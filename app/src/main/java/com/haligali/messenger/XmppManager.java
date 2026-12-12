@@ -4308,6 +4308,44 @@ public class XmppManager {
         if (query == null) return out;
         String q = query.trim();
         if (q.isEmpty()) return out;
+
+        // HTTP directory first: the server runs without mod_search, so its
+        // public users endpoint is the reliable source. A successful HTTP
+        // response (even with zero matches) is authoritative — skip the
+        // slow XMPP probe; fall through to it only when HTTP is unreachable.
+        String httpQ = q.startsWith("@") ? q.substring(1) : q;
+        boolean httpOk = false;
+        try {
+            java.net.HttpURLConnection hc = (java.net.HttpURLConnection) new java.net.URL(
+                    "https://xmpp.h2onetwork.pro/api/public/users?q="
+                            + java.net.URLEncoder.encode(httpQ, "UTF-8")).openConnection();
+            hc.setConnectTimeout(5000);
+            hc.setReadTimeout(5000);
+            hc.setRequestProperty("Accept", "application/json");
+            int code = hc.getResponseCode();
+            if (code >= 200 && code < 300) {
+                StringBuilder sb = new StringBuilder();
+                try (java.io.BufferedReader r = new java.io.BufferedReader(
+                        new java.io.InputStreamReader(hc.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = r.readLine()) != null) sb.append(line);
+                }
+                org.json.JSONArray users = new org.json.JSONObject(sb.toString()).optJSONArray("users");
+                httpOk = true;
+                if (users != null) {
+                    for (int i = 0; i < users.length(); i++) {
+                        org.json.JSONObject u = users.optJSONObject(i);
+                        String normalized = normalizeJid(u != null ? u.optString("jid", "") : "");
+                        if (normalized.isEmpty()) continue;
+                        if (ownBareJid() != null && normalized.equalsIgnoreCase(ownBareJid())) continue;
+                        if (!out.contains(normalized)) out.add(normalized);
+                    }
+                }
+            }
+            hc.disconnect();
+        } catch (Throwable ignored) {}
+        if (httpOk) return out;
+
         org.jivesoftware.smack.AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return out;
 
