@@ -69,20 +69,22 @@
             <LinearLayout android:id="@+id/captchaWrap" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="10dp" android:gravity="center_vertical" android:orientation="horizontal"
                 android:visibility="gone">
-                <ImageView android:id="@+id/captchaImage" android:layout_width="124dp" android:layout_height="46dp"
+                <ImageView android:id="@+id/captchaImage" android:layout_width="108dp" android:layout_height="44dp"
                     android:background="@drawable/bg_field" android:scaleType="fitXY"
                     android:contentDescription="@string/auth_captcha_hint"/>
-                <ImageButton android:id="@+id/captchaRefresh" android:layout_width="40dp" android:layout_height="40dp"
-                    android:layout_marginStart="4dp" android:background="?attr/selectableItemBackgroundBorderless"
+                <ImageButton android:id="@+id/captchaRefresh" android:layout_width="36dp" android:layout_height="36dp"
+                    android:layout_marginStart="2dp" android:background="?attr/selectableItemBackgroundBorderless"
                     android:src="@android:drawable/ic_popup_sync" android:tint="@color/text_secondary"
-                    android:scaleType="centerInside" android:padding="8dp"
+                    android:scaleType="centerInside" android:padding="6dp"
                     android:contentDescription="@string/auth_captcha_hint"/>
                 <EditText android:id="@+id/captchaCode" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="4dp"
                     android:background="@drawable/bg_field" android:hint="@string/auth_captcha_hint"
-                    android:inputType="text" android:padding="14dp" android:singleLine="true"
+                    android:inputType="textCapCharacters" android:maxLength="5"
+                    android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="13dp" android:paddingBottom="13dp"
+                    android:singleLine="true"
                     android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
-                    android:textSize="16sp" android:autofillHints=""/>
+                    android:textSize="15sp" android:letterSpacing="0.08" android:autofillHints=""/>
             </LinearLayout>
 
             <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp">
