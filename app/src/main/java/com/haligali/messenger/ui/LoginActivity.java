@@ -39,7 +39,7 @@ public class LoginActivity extends AppCompatActivity {
     private View password2Wrap;
     private Button actionBtn;
     private ProgressBar progress;
-    private TextView status, serverNotice, tabLogin, tabRegister;
+    private TextView status, tabLogin, tabRegister;
     private int mode = MODE_LOGIN;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
@@ -58,18 +58,12 @@ public class LoginActivity extends AppCompatActivity {
         actionBtn = findViewById(R.id.login);
         progress = findViewById(R.id.loginProgress);
         status = findViewById(R.id.status);
-        serverNotice = findViewById(R.id.serverNotice);
         tabLogin = findViewById(R.id.tabLogin);
         tabRegister = findViewById(R.id.tabRegister);
-        TextView suffix = findViewById(R.id.usernameSuffix);
-        if (suffix != null) suffix.setText("@" + XmppDefaults.XMPP_DOMAIN);
         ImageButton passwordEye = findViewById(R.id.passwordEye);
         ImageButton password2Eye = findViewById(R.id.password2Eye);
         if (passwordEye != null) passwordEye.setOnClickListener(v -> togglePasswordVisibility(password, passwordEye));
         if (password2Eye != null) password2Eye.setOnClickListener(v -> togglePasswordVisibility(password2, password2Eye));
-
-        // built-in server: users don't type server details
-        serverNotice.setText(getString(R.string.login_server_notice, XmppDefaults.XMPP_DOMAIN));
 
         tabLogin.setOnClickListener(v -> setMode(MODE_LOGIN));
         tabRegister.setOnClickListener(v -> setMode(MODE_REGISTER));
