@@ -3,21 +3,20 @@
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import html as _html
-import json
 import math
+import json
 import os
 import shutil
 import sqlite3
+import ssl
 import subprocess
 import threading
 import time
 import urllib.parse
-import urllib.request
-import urllib.error
-import socket
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 
+MAX_JSON_BODY = 1 << 20  # 1 MiB: cap request bodies (DoS)
 DOMAIN = os.environ.get("EJABBERD_DOMAIN", "localhost")
 MUC_SERVICE = os.environ.get("EJABBERD_MUC", "conference." + DOMAIN)
 CONTAINER = os.environ.get("EJABBERD_CONTAINER", "haligali-ejabberd")
@@ -53,6 +52,7 @@ _EJ_READ_TTL = {
     "get_loglevel": 60,
     "modules_installed": 300,
     "modules_available": 300,
+    "status": 10,
 }
 
 def _cache_get(store, key):
@@ -67,17 +67,32 @@ def _cache_put(store, key, ttl, value):
         store[key] = (time.time() + ttl, value)
 
 _inflight = {}  # endpoint key -> Event, while one thread computes it
+_cache_generation = 0
 
-def cached(key, ttl, fn):
-    """Return a cached snapshot, computing it once if stale (coalesced)."""
-    while True:
-        hit = _cache_get(_cache, key)
-        if hit is not None:
-            return hit
+def _refresh_in_background(key, ttl, fn, ev, gen):
+    try:
+        value = fn()
         with _cache_lock:
-            hit = _cache_get(_cache, key)
-            if hit is not None:
-                return hit
+            if gen == _cache_generation:
+                _cache[key] = (time.time() + ttl, value)
+    except BaseException as e:
+        print(json.dumps({"time": int(time.time() * 1000), "cache_refresh_error": key, "error": str(e)}, ensure_ascii=False), flush=True)
+    finally:
+        with _cache_lock:
+            _inflight.pop(key, None)
+        ev.set()
+
+def cached(key, ttl, fn, allow_stale=True):
+    """Return a cached snapshot. When allow_stale is true, expired values are
+    served immediately while a background thread refreshes them. Health/status
+    checks pass allow_stale=False so they never report a stale "all good"."""
+    while True:
+        now = time.time()
+        with _cache_lock:
+            gen = _cache_generation
+            hit = _cache.get(key)
+            if hit is not None and hit[0] > now:
+                return hit[1]
             ev = _inflight.get(key)
             if ev is None:
                 ev = threading.Event()
@@ -85,24 +100,37 @@ def cached(key, ttl, fn):
                 owner = True
             else:
                 owner = False
+            stale = hit[1] if hit is not None else None
+
         if not owner:
+            if stale is not None and allow_stale:
+                return stale
             ev.wait()
             continue
+
+        if stale is not None and allow_stale:
+            threading.Thread(target=_refresh_in_background, args=(key, ttl, fn, ev, gen),
+                             name="cache-refresh-" + str(key), daemon=True).start()
+            return stale
+
         try:
-            value = fn()  # may raise; exceptions are never cached
+            value = fn()  # no cached value yet: first caller pays the cold read once
         except BaseException:
             with _cache_lock:
                 _inflight.pop(key, None)
             ev.set()
             raise
-        _cache_put(_cache, key, ttl, value)
         with _cache_lock:
+            if gen == _cache_generation:
+                _cache[key] = (time.time() + ttl, value)
             _inflight.pop(key, None)
         ev.set()
         return value
 
 def invalidate_caches():
+    global _cache_generation
     with _cache_lock:
+        _cache_generation += 1
         _cache.clear()
         _ej_cache.clear()
 
@@ -161,7 +189,7 @@ import re
 BOTS_FILE = "/opt/botfather/bots.json"
 ROLES_FILE = "/opt/botfather/roles.json"
 REPORTS_FILE = "/opt/botfather/reports.json"
-BOT_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,25}_bot$")
+BOT_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{2,29}$")
 
 
 def bots_load():
@@ -434,6 +462,10 @@ def bot_avatar_bytes(name):
         return None
 
 
+
+
+
+
 def int_or_none(value):
     try:
         return int(str(value).strip())
@@ -564,6 +596,41 @@ def read_cpu():
     except Exception:
         return 0, 0
 
+_net_prev = None
+
+def net_bytes():
+    rx = tx = 0
+    try:
+        with open('/proc/net/dev') as f:
+            for line in f.readlines()[2:]:
+                if ':' not in line:
+                    continue
+                iface, rest = line.split(':', 1)
+                iface = iface.strip()
+                if iface == 'lo':
+                    continue
+                parts = rest.split()
+                if len(parts) >= 16:
+                    rx += int(parts[0])
+                    tx += int(parts[8])
+    except Exception:
+        pass
+    return rx, tx
+
+def net_rate():
+    global _net_prev
+    now = time.time()
+    rx, tx = net_bytes()
+    if _net_prev is None:
+        _net_prev = (now, rx, tx)
+        return {"rxBytes": rx, "txBytes": tx, "rxBps": 0.0, "txBps": 0.0}
+    pt, prx, ptx = _net_prev
+    dt = max(0.001, now - pt)
+    rx_bps = max(0.0, (rx - prx) / dt)
+    tx_bps = max(0.0, (tx - ptx) / dt)
+    _net_prev = (now, rx, tx)
+    return {"rxBytes": rx, "txBytes": tx, "rxBps": round(rx_bps, 2), "txBps": round(tx_bps, 2)}
+
 def cpu_percent():
     global _prev_cpu
     total, idle = read_cpu()
@@ -613,7 +680,20 @@ def registered_users():
 
 def user_rows():
     online = connected_users(); onlineBare = {x.split("/")[0].lower() for x in online};
-    bannedOut = ej(["list_banned"]); banned = [x.strip().split("@")[0].lower() for x in lines(bannedOut)]
+    bannedOut = ej(["list_banned", DOMAIN])
+    if not bannedOut:
+        bannedOut = ej(["list_banned"])  # fallback for older ejabberd
+    banned = set()
+    for line in lines(bannedOut):
+        v = line.strip().lower()
+        if not v or v.startswith("command name") or v.startswith("arguments") or v.startswith("result"):
+            continue
+        # format: user@host or user@host/reason-like; take bare jid localpart
+        bare = v.split("/")[0]
+        local = bare.split("@")[0] if "@" in bare else bare
+        if local:
+            banned.add(local)
+            banned.add(bare)
     # One call for every session instead of one ejabberdctl per user.
     sessions_by_bare = {}
     try:
@@ -628,15 +708,193 @@ def user_rows():
     for u in registered_users():
         bare = u.split("/")[0].lower(); user = bare.split("@")[0]; host = u.split("@",1)[1] if "@" in u else DOMAIN
         n_sessions = sessions_by_bare.get(bare, 0)
-        moderator = is_moderator(roles, bare)
         rows.append({
             "jid": u.split("/")[0], "localpart": user, "host": host,
             "online": bare in onlineBare, "sessions": n_sessions,
             "resources": n_sessions, "banned": user.lower() in banned or u.lower() in banned,
-            "moderator": moderator,
-            "registered": True, "role": "admin" if u.split("@")[0].lower()=="admin" else ("moderator" if moderator else "user"),
+            "moderator": is_moderator(roles, bare), "registered": True, "role": "admin" if u.split("@")[0].lower()=="admin" else ("moderator" if is_moderator(roles, bare) else "user"),
         })
+    rows.sort(key=lambda r: (not r["online"], r["localpart"]))
     return rows
+
+
+def users_snapshot(q="", status="all", sort="jid", direction="asc", page=1, limit=50):
+    rows = cached("users", 10, user_rows)
+    total_all = len(rows)
+    counts = {
+        "total": total_all,
+        "online": sum(1 for r in rows if r.get("online")),
+        "offline": sum(1 for r in rows if not r.get("online")),
+        "banned": sum(1 for r in rows if r.get("banned")),
+    }
+    q = (q or "").strip().lower()
+    if q:
+        rows = [r for r in rows if q in (r.get("jid") or "").lower() or q in (r.get("localpart") or "").lower()]
+    if status == "online":
+        rows = [r for r in rows if r.get("online")]
+    elif status == "offline":
+        rows = [r for r in rows if not r.get("online")]
+    elif status == "banned":
+        rows = [r for r in rows if r.get("banned")]
+    reverse = str(direction).lower() == "desc"
+    sort_key = {
+        "jid": lambda r: (r.get("localpart") or "").lower(),
+        "online": lambda r: (1 if r.get("online") else 0, r.get("sessions") or 0),
+        "sessions": lambda r: (r.get("sessions") or 0),
+        "status": lambda r: (1 if r.get("banned") else 0, r.get("localpart") or ""),
+    }.get(sort, lambda r: (r.get("localpart") or "").lower())
+    rows = sorted(rows, key=sort_key, reverse=reverse)
+    total = len(rows)
+    page = max(1, int(page or 1))
+    limit = max(1, min(500, int(limit or 50)))
+    pages = max(1, (total + limit - 1) // limit)
+    page = min(page, pages)
+    start = (page - 1) * limit
+    items = rows[start:start + limit]
+    return {"items": items, "total": total, "page": page, "pages": pages, "limit": limit,
+            "counts": counts, "q": q, "status": status, "sort": sort, "dir": "desc" if reverse else "asc"}
+
+
+def user_card(localpart):
+    if not valid_localpart(localpart):
+        raise ValueError("bad_localpart")
+    user = localpart.strip().lower()
+    host = DOMAIN
+    bare = (user + "@" + host).lower()
+    rows = cached("users", 10, user_rows)
+    base = next((r for r in rows if (r.get("jid") or "").lower() == bare), None)
+    if not base:
+        base = {"jid": bare, "localpart": user, "host": host, "online": False, "sessions": 0,
+                "resources": 0, "banned": False, "registered": False, "role": "user"}
+    try:
+        sessions = [s for s in connected_sessions() if (s.get("jid") or "").lower() == bare]
+    except Exception:
+        sessions = []
+    mam = ejabberd_int(["get_mam_count", user, host])
+    offline = ejabberd_int(["get_offline_count", user, host])
+    last = {"status": "unknown", "last": None, "text": None}
+    out, err, code = ej_result(["get_last", user, host], timeout=8)
+    if code == 0:
+        txt = (out or "").strip()
+        last["text"] = txt[:300]
+        if not txt or txt.lower().startswith("never") or txt == "0":
+            last["status"] = "never"
+            last["last"] = None
+        else:
+            last["status"] = "ok"
+            last["last"] = txt
+    else:
+        last = {"status": "unavailable", "last": None, "text": (err or out or "")[:200]}
+    # rooms where user has an affiliation (best effort, bounded by room count)
+    rooms_in = []
+    try:
+        for room in cached("rooms", 10, rooms):
+            rname = room.get("name") or (room.get("jid") or "").split("@")[0]
+            if not rname:
+                continue
+            aff_out = ej(["get_room_affiliations", rname, MUC_SERVICE])
+            for line in lines(aff_out):
+                parts = line.split()
+                if parts and parts[0].lower() == bare:
+                    rooms_in.append({"name": rname, "jid": room.get("jid") or (rname + "@" + MUC_SERVICE), "affiliation": parts[1] if len(parts) > 1 else ""})
+                    break
+    except Exception:
+        rooms_in = []
+    return {
+        "user": {**base, "jid": bare},
+        "sessions": sessions,
+        "mamCount": mam,
+        "offlineCount": offline,
+        "lastActivity": last,
+        "rooms": rooms_in,
+    }
+
+
+def bans_snapshot():
+    out = ej(["list_banned", DOMAIN])
+    if not out:
+        out = ej(["list_banned"])  # fallback
+    items = []
+    for line in lines(out):
+        v = line.strip()
+        if not v or v.lower().startswith("command name") or v.lower().startswith("arguments") or v.lower().startswith("result"):
+            continue
+        bare = v.split()[0].strip().lower()
+        if "@" not in bare:
+            # skip help/noise
+            if not valid_localpart(bare):
+                continue
+            bare = bare + "@" + DOMAIN
+        user, host = bare.split("@", 1)
+        detail = {"jid": bare, "localpart": user, "host": host, "reason": "", "banDate": None, "lastDate": None, "lastReason": ""}
+        dout = ej(["get_ban_details", user, host])
+        for dline in lines(dout):
+            if "\t" in dline:
+                k, val = dline.split("\t", 1)
+            else:
+                parts = dline.split(None, 1)
+                if len(parts) < 2:
+                    continue
+                k, val = parts[0], parts[1]
+            k = k.strip().lower(); val = val.strip()
+            if k == "reason": detail["reason"] = val
+            elif k in ("bandate", "ban_date"): detail["banDate"] = val
+            elif k in ("lastdate", "last_date"): detail["lastDate"] = val
+            elif k in ("lastreason", "last_reason"): detail["lastReason"] = val
+        items.append(detail)
+    items.sort(key=lambda r: (r.get("banDate") or "", r.get("jid") or ""), reverse=True)
+    return {"items": items, "total": len(items)}
+
+
+def ensure_backup_dir():
+    os.makedirs(BACKUP_DIR, mode=0o700, exist_ok=True)
+    return BACKUP_DIR
+
+def list_backups():
+    ensure_backup_dir()
+    items = []
+    for name in sorted(os.listdir(BACKUP_DIR), reverse=True):
+        p = os.path.join(BACKUP_DIR, name)
+        if not os.path.isfile(p): continue
+        st = os.stat(p)
+        items.append({"name": name, "size": st.st_size, "mtime": int(st.st_mtime * 1000)})
+    return {"items": items[:200], "total": len(items)}
+
+def safe_backup_name(name):
+    name = os.path.basename((name or "").strip())
+    if not name or "/" in name or "\\" in name or name in (".",".."):
+        return None
+    import re
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", name):
+        return None
+    return name
+
+def write_json_backup(prefix, payload):
+    ensure_backup_dir()
+    name = "%s-%s.json" % (prefix, time.strftime("%Y%m%d-%H%M%S"))
+    path = os.path.join(BACKUP_DIR, name)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=2)
+    os.chmod(path, 0o600)
+    return name
+
+def create_ejabberd_backup():
+    ensure_backup_dir()
+    ts = time.strftime("%Y%m%d-%H%M%S")
+    name = "ejabberd-%s.backup" % ts
+    host_path = os.path.join(BACKUP_DIR, name)
+    # copy into container, run backup, copy back
+    container_tmp = "/tmp/" + name
+    out, err, code = ej_result(["backup", container_tmp], timeout=120)
+    if code != 0:
+        return None, (err or out or "backup_failed")
+    cp_out, cp_err, cp_code = run(["docker", "cp", CONTAINER + ":" + container_tmp, host_path], timeout=60)
+    run(["docker", "exec", CONTAINER, "rm", "-f", container_tmp], timeout=10)
+    if cp_code != 0:
+        return None, (cp_err or cp_out or "copy_failed")
+    try: os.chmod(host_path, 0o600)
+    except OSError: pass
+    return name, None
 
 def connected_count():
     s = ej(["connected_users_number"]); 
@@ -667,6 +925,48 @@ def rooms():
                 "persistent": opts.get("persistent")=="true",
                 "moderated": opts.get("moderated")=="true", "mam": opts.get("mam")=="true"}
     return parallel_map(one_room, lines(raw))
+
+
+def room_detail(name):
+    if not safe_name(name):
+        raise ValueError("bad_room_name")
+    jid = name + "@" + MUC_SERVICE
+    opts = parse_opts(ej(["get_room_options", name, MUC_SERVICE]))
+    # occupants: lines like "jid\tnick\trole" (format may vary)
+    occ = []
+    for line in lines(ej(["get_room_occupants", name, MUC_SERVICE])):
+        parts = line.split("\t")
+        if not parts or not parts[0].strip():
+            continue
+        occ.append({
+            "jid": parts[0].strip(),
+            "nick": (parts[1].strip() if len(parts) > 1 else ""),
+            "role": (parts[2].strip() if len(parts) > 2 else ""),
+        })
+    affs = []
+    for line in lines(ej(["get_room_affiliations", name, MUC_SERVICE])):
+        parts = line.split()
+        if not parts:
+            continue
+        affs.append({"jid": parts[0].strip(), "affiliation": (parts[1].strip() if len(parts) > 1 else "")})
+    return {
+        "jid": jid, "name": name,
+        "title": opts.get("title") or name,
+        "description": opts.get("description") or "",
+        "options": {
+            "title": opts.get("title") or "",
+            "description": opts.get("description") or "",
+            "public": opts.get("public") == "true",
+            "members_only": opts.get("members_only") == "true",
+            "moderated": opts.get("moderated") == "true",
+            "persistent": opts.get("persistent") == "true",
+            "mam": opts.get("mam") == "true",
+            "max_users": opts.get("max_users") or "",
+        },
+        "occupants": occ,
+        "occupantsCount": len(occ),
+        "affiliations": affs,
+    }
 
 def safe_name(name):
     if not name or len(name)>64: return False
@@ -731,9 +1031,40 @@ def modules_snapshot():
     installed = lines(ej(["modules_installed"])); available = lines(ej(["modules_available"]))
     return {"installed": installed, "available": available, "installedCount": len(installed), "availableCount": len(available)}
 
-def logs_snapshot():
+ALLOWED_LOG_FILES = {"ejabberd.log", "error.log", "crash.log", "erlang.log"}
+
+def logs_snapshot(lines_count=200, q="", level_filter="", file_name="ejabberd.log"):
     level = (ej(["get_loglevel"]) or "").strip()
-    return {"loglevel": level, "level": level, "contentsExposed": False}
+    file_name = os.path.basename((file_name or "ejabberd.log").strip()) or "ejabberd.log"
+    if file_name not in ALLOWED_LOG_FILES:
+        file_name = "ejabberd.log"
+    lines_count = max(20, min(1000, int(lines_count or 200)))
+    out, err, code = run(["docker", "exec", CONTAINER, "tail", "-n", str(lines_count), "/home/ejabberd/logs/" + file_name], timeout=8)
+    raw = (out or "")
+    if code != 0 and not raw:
+        raw = (err or "").strip()
+    rows = []
+    ql = (q or "").strip().lower()
+    ll = (level_filter or "").strip().lower()
+    for line in raw.splitlines():
+        if ql and ql not in line.lower():
+            continue
+        if ll:
+            # crude level match: [info], [warning], [error], [critical], [debug], [notice]
+            tag = line.lower()
+            if ("[" + ll + "]") not in tag and (" " + ll + " ") not in tag and not tag.startswith(ll):
+                # also accept common erlang logger format like "warning:"
+                if (ll + ":") not in tag:
+                    continue
+        rows.append(line[:4000])
+    return {
+        "loglevel": level, "level": level,
+        "file": file_name,
+        "files": sorted(ALLOWED_LOG_FILES),
+        "lines": rows[-lines_count:],
+        "count": len(rows[-lines_count:]),
+        "contentsExposed": True,
+    }
 
 def settings_snapshot():
     vhosts = lines(ej(["registered_vhosts"])); online = connected_users(); registered = registered_users(); modules = modules_snapshot()
@@ -792,77 +1123,637 @@ def acl_snapshot():
         try: os.unlink(tmp_host)
         except FileNotFoundError: pass
 
-def _tcp_check(name, host, port, timeout=2.0):
-    t = time.time()
+def backup_metrics():
     try:
-        with socket.create_connection((host, port), timeout=timeout):
-            pass
-        return {"name": name, "target": "%s:%d" % (host, port), "ok": True,
-                "ms": round((time.time() - t) * 1000), "detail": "tcp open"}
-    except Exception as e:
-        return {"name": name, "target": "%s:%d" % (host, port), "ok": False,
-                "ms": round((time.time() - t) * 1000), "detail": str(e)[:120]}
-
-def _http_check(name, url, timeout=5.0):
-    t = time.time()
+        items = list_backups()
+        if isinstance(items, dict):
+            items = items.get("items", [])
+    except Exception:
+        items = []
+    total_size = sum(int(x.get("size") or 0) for x in items)
+    last = items[0] if items else None
+    last_age = None
+    if last and last.get("mtime"):
+        try:
+            mt = last["mtime"]
+            if isinstance(mt, (int, float)):
+                last_age = int(time.time() - (mt / 1000.0))
+            else:
+                last_age = int(time.time() - time.mktime(time.strptime(str(mt), "%Y-%m-%dT%H:%M:%SZ")))
+        except Exception:
+            last_age = None
+    # disk for backup dir
+    path = BACKUP_DIR
+    bdisk = {"total":0,"used":0,"free":0,"percent":0}
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "haligali-admin"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            r.read(512)
-            return {"name": name, "target": url, "ok": r.status < 500,
-                    "ms": round((time.time() - t) * 1000), "detail": str(r.status)}
-    except urllib.error.HTTPError as e:
-        # Any HTTP response (401/404 included) means the service is reachable.
-        return {"name": name, "target": url, "ok": e.code < 500,
-                "ms": round((time.time() - t) * 1000), "detail": str(e.code)}
-    except Exception as e:
-        return {"name": name, "target": url, "ok": False,
-                "ms": round((time.time() - t) * 1000), "detail": str(e)[:120]}
-
-def services_snapshot():
-    services = [
-        _tcp_check("XMPP C2S", "127.0.0.1", 5222),
-        _tcp_check("XMPP S2S", "127.0.0.1", 5269),
-        _tcp_check("HTTPS Caddy", "127.0.0.1", 443),
-        _http_check("Admin API health", "http://172.17.0.1:8787/api/health"),
-        _http_check("Bot API gateway", "http://172.17.0.1:8789/botinvalidtoken/getMe"),
-        _http_check("Media APK", "http://127.0.0.1:8081/apk"),
-        _tcp_check("Backup server SSH", "213.171.30.186", 22),
-        _http_check("Backup Uptime Kuma", "http://213.171.30.186:3001/"),
-    ]
-    return {"services": services, "allUp": all(s["ok"] for s in services),
-            "checkedAt": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())}
+        u = shutil.disk_usage(path if os.path.exists(path) else "/")
+        bdisk = {"total": u.total, "used": u.used, "free": u.free, "percent": round(u.used / u.total * 100, 1) if u.total else 0}
+    except Exception:
+        pass
+    return {"count": len(items), "totalSize": total_size, "last": last, "lastAgeSec": last_age, "path": path, "disk": bdisk}
 
 def snapshot():
     online = connected_users(); registered = registered_users(); muc = rooms()
     cpu = cpu_percent(); m = mem(); d = disk(); l = loadavg(); up = uptime()
+    net = net_rate()
+    bkp = backup_metrics()
     metrics = {
         "cpu": cpu, "memoryPercent": m["percent"], "diskPercent": d["percent"],
         "load1": round(l[0],2), "load5": round(l[1],2), "load15": round(l[2],2),
         "uptimeSeconds": up, "users": len(registered), "online": len(online),
         "muc": len(muc), "mamCount": mam_count(), "offline": offline_count(),
+        "rxBps": net.get("rxBps", 0.0), "txBps": net.get("txBps", 0.0),
     }
     sample = {"time": int(time.time() * 1000), **metrics}
     with _lock: _history.append(sample)
+    record_metrics(sample)
     online_bare = {x.split("/")[0].lower() for x in online}
     return {
+        "generatedAt": sample["time"],
         "server": {"domain": DOMAIN, "muc": MUC_SERVICE, "online": len(online) > 0},
         "cards": {"users": len(registered), "online": len(online), "muc": len(muc), "messages": sample["mamCount"] + sample["offline"]},
-        "system": {"cpu": {"percent": cpu, "load": l}, "memory": m, "disk": d, "uptimeSeconds": up},
+        "system": {"cpu": {"percent": cpu, "load": l}, "memory": m, "disk": d, "uptimeSeconds": up, "net": net},
         "xmpp": {"mamCount": sample["mamCount"], "offline": sample["offline"], "mucOccupants": sum(x.get("occupants") or 0 for x in muc)},
+        "backups": bkp,
         "channels": muc,
         "users": [{"jid": u, "online": u.split("/")[0].lower() in online_bare} for u in registered],
         "onlineSessions": online,
     }
 
-def history():
-    with _lock: return list(_history)
+# ---------------- Metrics history (SQLite) ----------------
+# Dashboard samples used to live only in a 120-point in-memory deque, so the
+# graphs reset on every restart and only advanced while someone had the page
+# open. Persisting them keeps history across restarts and page closes.
+METRICS_DB = os.environ.get("ADMIN_METRICS_DB", "/var/lib/hg-server-admin/metrics.db")
+METRICS_INTERVAL = max(5, int(os.environ.get("ADMIN_METRICS_INTERVAL", "10")))
+METRICS_RETENTION_DAYS = int(os.environ.get("ADMIN_METRICS_RETENTION_DAYS", "30"))
+METRICS_RANGES = {"1h": 3600, "6h": 21600, "24h": 86400, "7d": 604800}
+_metrics_lock = threading.Lock()
+_metrics_ready = False
+_metrics_writes = 0
+_last_metrics_ts = 0
+
+_METRICS_COLUMNS = ("cpu", "memoryPercent", "diskPercent", "load1", "load5", "load15",
+                    "uptimeSeconds", "users", "online", "muc", "mamCount", "offline", "rxBps", "txBps")
+
+
+def metrics_init():
+    global _metrics_ready
+    try:
+        parent = os.path.dirname(METRICS_DB) or "."
+        os.makedirs(parent, mode=0o700, exist_ok=True)
+        conn = sqlite3.connect(METRICS_DB, timeout=5)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS metrics (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts INTEGER NOT NULL,
+                    cpu REAL, memoryPercent REAL, diskPercent REAL,
+                    load1 REAL, load5 REAL, load15 REAL,
+                    uptimeSeconds INTEGER, users INTEGER, online INTEGER,
+                    muc INTEGER, mamCount INTEGER, offline INTEGER,
+                    rxBps REAL, txBps REAL
+                )""")
+            for col in ("rxBps", "txBps"):
+                try:
+                    conn.execute(f"ALTER TABLE metrics ADD COLUMN {col} REAL")
+                except Exception:
+                    pass
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_metrics_ts ON metrics(ts)")
+            conn.commit()
+            metrics_prune(conn)
+        finally:
+            conn.close()
+        try:
+            os.chmod(METRICS_DB, 0o600)
+        except OSError:
+            pass
+        _metrics_ready = True
+    except Exception as e:
+        _metrics_ready = False
+        print(json.dumps({"time": int(time.time() * 1000), "metrics_init_error": str(e)}, ensure_ascii=False), flush=True)
+
+
+def metrics_prune(conn=None):
+    cutoff = int((time.time() - METRICS_RETENTION_DAYS * 86400) * 1000)
+    own = conn is None
+    if own:
+        conn = sqlite3.connect(METRICS_DB, timeout=5)
+    try:
+        conn.execute("DELETE FROM metrics WHERE ts < ?", (cutoff,))
+        conn.commit()
+    finally:
+        if own:
+            conn.close()
+
+
+def record_metrics(sample):
+    """Persist a sample at most once per METRICS_INTERVAL seconds."""
+    global _metrics_ready, _metrics_writes, _last_metrics_ts
+    now = int(sample.get("time") or time.time() * 1000)
+    if now - _last_metrics_ts < METRICS_INTERVAL * 1000:
+        return
+    if not _metrics_ready:
+        metrics_init()
+        if not _metrics_ready:
+            return
+    try:
+        with _metrics_lock:
+            if now - _last_metrics_ts < METRICS_INTERVAL * 1000:
+                return
+            conn = sqlite3.connect(METRICS_DB, timeout=5)
+            try:
+                cols = ", ".join(_METRICS_COLUMNS)
+                placeholders = ", ".join(["?"] * (1 + len(_METRICS_COLUMNS)))
+                conn.execute(
+                    f"INSERT INTO metrics(ts, {cols}) VALUES({placeholders})",
+                    (now,) + tuple(sample.get(k) for k in _METRICS_COLUMNS),
+                )
+                conn.commit()
+                _last_metrics_ts = now
+                _metrics_writes += 1
+                if _metrics_writes % 500 == 0:
+                    metrics_prune(conn)
+            finally:
+                conn.close()
+    except Exception as e:
+        print(json.dumps({"time": int(time.time() * 1000), "metrics_write_error": str(e)}, ensure_ascii=False), flush=True)
+
+
+def _downsample(rows, points):
+    if len(rows) <= points:
+        return rows
+    step = len(rows) / float(points)
+    out = []
+    for i in range(points):
+        chunk = rows[int(i * step):int((i + 1) * step)] or [rows[-1]]
+        item = {"time": chunk[-1].get("time")}
+        for key in _METRICS_COLUMNS:
+            vals = [r[key] for r in chunk if isinstance(r.get(key), (int, float))]
+            item[key] = round(sum(vals) / len(vals), 2) if vals else 0
+        out.append(item)
+    return out
+
+
+def history(range_key="1h", points=240):
+    key = range_key if range_key in METRICS_RANGES else "1h"
+    seconds = METRICS_RANGES[key]
+    now = int(time.time() * 1000)
+    since = now - seconds * 1000
+    rows = []
+    if _metrics_ready or METRICS_DB:
+        if not _metrics_ready:
+            metrics_init()
+        if _metrics_ready:
+            try:
+                bucket = max(METRICS_INTERVAL * 1000, int(seconds * 1000 / points))
+                conn = sqlite3.connect(METRICS_DB, timeout=5)
+                conn.row_factory = sqlite3.Row
+                try:
+                    cur = conn.execute(
+                        "SELECT (ts / ?) AS bucket, MAX(ts) AS ts,"
+                        " AVG(cpu) AS cpu, AVG(memoryPercent) AS memoryPercent, AVG(diskPercent) AS diskPercent,"
+                        " AVG(load1) AS load1, AVG(load5) AS load5, AVG(load15) AS load15,"
+                        " MAX(uptimeSeconds) AS uptimeSeconds, AVG(users) AS users, AVG(online) AS online,"
+                        " AVG(muc) AS muc, MAX(mamCount) AS mamCount, MAX(offline) AS offline,"
+                        " AVG(rxBps) AS rxBps, AVG(txBps) AS txBps"
+                        " FROM metrics WHERE ts >= ? GROUP BY bucket ORDER BY bucket ASC",
+                        (bucket, since),
+                    )
+                    rows = [{k: (round(v, 2) if isinstance(v, float) else v) for k, v in dict(r).items() if k != "bucket"}
+                            for r in cur.fetchall()]
+                    for r in rows:
+                        r["time"] = r.pop("ts")
+                finally:
+                    conn.close()
+            except Exception as e:
+                print(json.dumps({"time": now, "metrics_read_error": str(e)}, ensure_ascii=False), flush=True)
+    source = "db"
+    if not rows:
+        with _lock:
+            rows = [dict(r) for r in _history if r.get("time", 0) >= since]
+        rows = _downsample(rows, points)
+        source = "memory"
+    updated = max([r.get("time") or 0 for r in rows] or [0])
+    return {"range": key, "rangeSeconds": seconds, "since": since, "items": rows,
+            "updatedAt": updated or None, "source": source, "points": len(rows)}
+
+# ---------------- Health / status checks ----------------
+PUBLIC_DOMAIN = os.environ.get("ADMIN_PUBLIC_DOMAIN", "xmpp.h2onetwork.pro")
+TLS_CERT = os.environ.get("ADMIN_TLS_CERT", "")
+DB_HOST = os.environ.get("ADMIN_DB_HOST", "127.0.0.1")
+DB_PORT = os.environ.get("ADMIN_DB_PORT", "5432")
+
+_tls_cache = {"checked": 0}
+
+
+def _read_cert_expiry(path):
+    if not path or not os.path.isfile(path) or not shutil.which("openssl"):
+        return None
+    out, err, code = run(["openssl", "x509", "-in", path, "-noout", "-enddate"], timeout=5)
+    if code != 0:
+        return None
+    import re as _re
+    from email.utils import parsedate_to_datetime
+    m = _re.search(r"notAfter=(.+)", out or "")
+    if not m:
+        return None
+    try:
+        return parsedate_to_datetime(m.group(1).strip()).timestamp()
+    except Exception:
+        return None
+
+
+def tls_health():
+    now = time.time()
+    if now - _tls_cache.get("checked", 0) < 300:
+        return dict(_tls_cache)
+    path = TLS_CERT
+    if not path:
+        import glob
+        pattern = "/var/lib/docker/volumes/hg_caddy_data/_data/caddy/certificates/*/" + PUBLIC_DOMAIN + "/*.crt"
+        matches = glob.glob(pattern)
+        path = max(matches, key=os.path.getmtime) if matches else ""
+    info = {"ok": None, "path": path, "daysLeft": None, "expires": None, "domain": PUBLIC_DOMAIN}
+    expires = _read_cert_expiry(path)
+    if expires:
+        days = (expires - now) / 86400.0
+        info.update({"ok": days > 0, "daysLeft": int(days), "expires": int(expires)})
+    info["checked"] = now
+    _tls_cache.update(info)
+    return info
+
+
+def db_health():
+    if not shutil.which("pg_isready"):
+        return {"ok": None, "detail": "pg_isready not found"}
+    t0 = time.time()
+    out, err, code = run(["pg_isready", "-h", DB_HOST, "-p", str(DB_PORT)], timeout=3)
+    return {
+        "ok": code == 0,
+        "latencyMs": int((time.time() - t0) * 1000),
+        "detail": (out or err or "")[:200],
+    }
+
+
+def status_snapshot():
+    problems = []
+    components = {"api": {"ok": True}}
+
+    # ejabberd node
+    try:
+        out, err, code = ej_result(["status"])
+        ej_ok = code == 0 and "started" in (out or "").lower()
+        import re as _re
+        m = _re.search(r"ejabberd (\S+) is running", out or "")
+        components["ejabberd"] = {
+            "ok": ej_ok,
+            "version": m.group(1) if m else None,
+            "detail": ((out or err or "").splitlines() or [""])[0][:200],
+        }
+    except Exception as e:
+        ej_ok = False
+        components["ejabberd"] = {"ok": False, "error": str(e)}
+    if not ej_ok:
+        problems.append({"code": "ejabberd", "title": "ejabberd недоступен", "severity": "critical"})
+
+    # PostgreSQL
+    try:
+        db = db_health()
+    except Exception as e:
+        db = {"ok": False, "error": str(e)}
+    components["db"] = db
+    if db.get("ok") is False:
+        problems.append({"code": "db", "title": "База данных недоступна", "severity": "critical"})
+
+    # MUC service (only meaningful when ejabberd itself is up)
+    try:
+        _mout, _merr, mcode = ej_result(["muc_online_rooms", MUC_SERVICE])
+        muc_ok = mcode == 0
+    except Exception:
+        muc_ok = False
+    components["muc"] = {"ok": muc_ok, "service": MUC_SERVICE}
+    if not muc_ok and ej_ok:
+        problems.append({"code": "muc", "title": "MUC-сервис недоступен", "severity": "critical"})
+
+    # TLS certificate
+    try:
+        tls = tls_health()
+    except Exception as e:
+        tls = {"ok": None, "error": str(e)}
+    components["tls"] = {k: v for k, v in tls.items() if k != "checked"}
+    if tls.get("daysLeft") is not None and tls["daysLeft"] < 14:
+        problems.append({"code": "tls", "title": "TLS-сертификат истекает через %d дн." % tls["daysLeft"], "severity": "warning"})
+
+    # Host resources
+    try:
+        m = mem(); d = disk(); cpu = cpu_percent(); net = net_rate()
+    except Exception:
+        m = {"percent": 0}; d = {"percent": 0}; cpu = 0; net = {"rxBps":0,"txBps":0}
+    components["memory"] = {"ok": m.get("percent", 0) < 90, "percent": m.get("percent", 0)}
+    components["disk"] = {"ok": d.get("percent", 0) < 90, "percent": d.get("percent", 0)}
+    components["cpu"] = {"ok": cpu < 95, "percent": cpu}
+    components["net"] = {"ok": True, "rxBps": net.get("rxBps", 0), "txBps": net.get("txBps", 0)}
+    try:
+        bkp = backup_metrics()
+        components["backup"] = {"ok": bkp.get("count", 0) > 0, "count": bkp.get("count", 0), "lastAgeSec": bkp.get("lastAgeSec"), "totalSize": bkp.get("totalSize")}
+    except Exception:
+        components["backup"] = {"ok": None}
+    if m.get("percent", 0) >= 90:
+        problems.append({"code": "memory", "title": "Память: %s%%" % m.get("percent"), "severity": "critical"})
+    if d.get("percent", 0) >= 90:
+        problems.append({"code": "disk", "title": "Диск: %s%%" % d.get("percent"), "severity": "critical"})
+    if cpu >= 95:
+        problems.append({"code": "cpu", "title": "CPU: %s%%" % cpu, "severity": "warning"})
+
+    result = {
+        "ok": not problems,
+        "checkedAt": int(time.time() * 1000),
+        "problems": problems,
+        "components": components,
+    }
+    try:
+        check_alerts(result)
+    except Exception:
+        pass
+    return result
+
+# ---------------- Alerts (HaliGali bot / webhook / Telegram) ----------------
+ALERT_WEBHOOK_URL = os.environ.get("ADMIN_ALERT_WEBHOOK_URL", "").strip()
+ALERT_TELEGRAM_TOKEN = os.environ.get("ADMIN_ALERT_TELEGRAM_TOKEN", "").strip()
+ALERT_TELEGRAM_CHAT_ID = os.environ.get("ADMIN_ALERT_TELEGRAM_CHAT_ID", "").strip()
+ALERT_BOT_TOKEN = os.environ.get("ADMIN_ALERT_BOT_TOKEN", "").strip()
+ALERT_BOT_NAME = os.environ.get("ADMIN_ALERT_BOT_NAME", "").strip()  # read token from /opt/botfather/bots.json
+ALERT_CHAT_ID = os.environ.get("ADMIN_ALERT_CHAT_ID", "admin@localhost").strip()  # recipient JID in our messenger
+ALERT_BOT_API = os.environ.get("ADMIN_ALERT_BOT_API", "http://172.17.0.1:8789").strip().rstrip("/")
+ALERT_COOLDOWN = max(30, int(os.environ.get("ADMIN_ALERT_COOLDOWN", "300")))
+_alert_lock = threading.Lock()
+_alert_state = {"problems": {}, "last_sent": {}, "last_fail_login": 0}
+
+def _alert_bot_token():
+    if ALERT_BOT_TOKEN:
+        return ALERT_BOT_TOKEN
+    if ALERT_BOT_NAME:
+        try:
+            bots = bots_load()
+            rec = bots.get(ALERT_BOT_NAME) or {}
+            tok = (rec.get("token") or "").strip()
+            if tok:
+                return tok
+        except Exception:
+            pass
+    return ""
+
+def alerts_enabled():
+    return bool(ALERT_WEBHOOK_URL or (ALERT_TELEGRAM_TOKEN and ALERT_TELEGRAM_CHAT_ID) or (_alert_bot_token() and ALERT_CHAT_ID))
+
+def _format_alert(status, title, details=None, ok=False):
+    # Uptime-Kuma-inspired structure, plain text for HaliGali messenger.
+    icon = "✅" if ok else "🔴"
+    state = "UP" if ok else "DOWN"
+    ts = time.strftime("%Y-%m-%d %H:%M:%S %Z", time.localtime())
+    lines = [
+        f"{icon} {status} | ejabberd admin",
+        "━━━━━━━━━━━━━━━━━━",
+        f"Сервис: {title}",
+        f"Статус: {state}",
+    ]
+    if details:
+        for k, v in details.items():
+            if v is None or v == "":
+                continue
+            lines.append(f"{k}: {v}")
+    lines.append(f"Хост: {PUBLIC_DOMAIN}")
+    lines.append(f"Время: {ts}")
+    return "\n".join(lines)
+
+def _alert_send(text):
+    # best-effort; never raise
+    import urllib.request
+    payloads = []
+    if ALERT_WEBHOOK_URL:
+        payloads.append((ALERT_WEBHOOK_URL, {"text": text}, {}))
+    if ALERT_TELEGRAM_TOKEN and ALERT_TELEGRAM_CHAT_ID:
+        payloads.append((
+            "https://api.telegram.org/bot%s/sendMessage" % ALERT_TELEGRAM_TOKEN,
+            {"chat_id": ALERT_TELEGRAM_CHAT_ID, "text": text},
+            {}
+        ))
+    bot_token = _alert_bot_token()
+    if bot_token and ALERT_CHAT_ID and ALERT_BOT_API:
+        payloads.append((
+            "%s/bot%s/sendMessage" % (ALERT_BOT_API, bot_token),
+            {"chat_id": ALERT_CHAT_ID, "text": text},
+            {}
+        ))
+    for url, payload, headers in payloads:
+        try:
+            req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
+                                         headers={"Content-Type": "application/json", **headers}, method="POST")
+            urllib.request.urlopen(req, timeout=10).read()
+        except Exception as e:
+            print(json.dumps({"time": int(time.time()*1000), "alert_error": str(e)[:200], "target": url.split("/")[2] if "://" in url else "local"}, ensure_ascii=False), flush=True)
+
+def check_alerts(status):
+    if not alerts_enabled():
+        return
+    now = time.time()
+    problems = {p.get("code") or p.get("title") or "unknown": p for p in (status.get("problems") or [])}
+    to_send = []
+    with _alert_lock:
+        prev = _alert_state["problems"]
+        # new problems
+        for code, p in problems.items():
+            if code not in prev:
+                last = _alert_state["last_sent"].get("problem:" + code, 0)
+                if now - last >= ALERT_COOLDOWN:
+                    to_send.append(_format_alert("Проблема", p.get("title") or code,
+                                                 {"Код": code, "Severity": p.get("severity", "critical")}, ok=False))
+                    _alert_state["last_sent"]["problem:" + code] = now
+        # recovered
+        for code in list(prev.keys()):
+            if code not in problems:
+                last = _alert_state["last_sent"].get("recovery:" + code, 0)
+                if now - last >= ALERT_COOLDOWN:
+                    to_send.append(_format_alert("Восстановлено", code,
+                                                 {"Код": code}, ok=True))
+                    _alert_state["last_sent"]["recovery:" + code] = now
+        _alert_state["problems"] = problems
+    for msg in to_send:
+        threading.Thread(target=_alert_send, args=(msg,), daemon=True).start()
+
+def alert_failed_login_burst(ip, username):
+    if not alerts_enabled():
+        return
+    now = time.time()
+    with _alert_lock:
+        # simple cooldown to avoid spam
+        if now - _alert_state.get("last_fail_login", 0) < ALERT_COOLDOWN:
+            return
+        _alert_state["last_fail_login"] = now
+    msg = _format_alert("Безопасность", "Всплеск неудачных логинов",
+                        {"IP": ip, "Пользователь": username, "Действие": "проверьте журнал"}, ok=False)
+    threading.Thread(target=_alert_send, args=(msg,), daemon=True).start()
+
+# ---------------- Background cache warmer ----------------
+# Expensive reads are `docker exec ejabberdctl` calls (~1s each). Warming the
+# main snapshots in the background keeps the dashboard instant on first open
+# instead of paying the cold cost in the request path.
+WARM_ENABLED = os.environ.get("ADMIN_WARM_ENABLED", "1") == "1"
+WARM_INTERVAL = max(2.0, float(os.environ.get("ADMIN_WARM_INTERVAL", "5")))
+WARM_TARGETS = (
+    ("snapshot", 10, snapshot, True),
+    ("users", 10, user_rows, True),
+    ("rooms", 10, rooms, True),
+    ("status", 10, status_snapshot, False),
+)
+
+_warm_state = {"lastRun": 0, "lastOk": 0, "lastError": None, "runs": 0, "failures": 0}
+
+
+def _warm_once():
+    for key, ttl, fn, allow_stale in WARM_TARGETS:
+        try:
+            cached(key, ttl, fn, allow_stale=allow_stale)
+            _warm_state["lastOk"] = int(time.time())
+        except Exception as e:
+            _warm_state["failures"] += 1
+            _warm_state["lastError"] = {"key": key, "error": str(e), "time": int(time.time())}
+            print(json.dumps({"time": int(time.time() * 1000), "warm_error": key, "error": str(e)}, ensure_ascii=False), flush=True)
+        # Stagger targets so parallel cold work does not spike CPU.
+        time.sleep(0.2)
+    _warm_state["runs"] += 1
+    _warm_state["lastRun"] = int(time.time())
+
+
+def _warm_loop():
+    # Let the HTTP server bind first; requests coalesce with the first warm.
+    time.sleep(1)
+    while True:
+        _warm_once()
+        time.sleep(WARM_INTERVAL)
+
+
+def warm_status():
+    return dict(_warm_state, interval=WARM_INTERVAL, enabled=WARM_ENABLED)
+
+# ---------------- Audit log (SQLite) ----------------
+AUDIT_DB = os.environ.get("ADMIN_AUDIT_DB", "/var/lib/hg-server-admin/audit.db")
+AUDIT_RETENTION_DAYS = int(os.environ.get("ADMIN_AUDIT_RETENTION_DAYS", "180"))
+BACKUP_DIR = os.environ.get("ADMIN_BACKUP_DIR", "/var/lib/hg-server-admin/backups")
+_audit_lock = threading.Lock()
+_audit_ready = False
+_audit_writes = 0
+
+
+def audit_init():
+    global _audit_ready
+    try:
+        parent = os.path.dirname(AUDIT_DB) or "."
+        os.makedirs(parent, mode=0o700, exist_ok=True)
+        conn = sqlite3.connect(AUDIT_DB, timeout=5)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS audit (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts INTEGER NOT NULL,
+                    action TEXT NOT NULL,
+                    target TEXT NOT NULL DEFAULT '',
+                    ip TEXT NOT NULL DEFAULT '',
+                    user TEXT NOT NULL DEFAULT '',
+                    result TEXT NOT NULL DEFAULT 'ok',
+                    details TEXT NOT NULL DEFAULT ''
+                )""")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit(ts DESC)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_action ON audit(action)")
+            conn.commit()
+            audit_prune(conn)
+        finally:
+            conn.close()
+        try:
+            os.chmod(AUDIT_DB, 0o600)
+        except OSError:
+            pass
+        _audit_ready = True
+    except Exception as e:
+        _audit_ready = False
+        print(json.dumps({"time": int(time.time() * 1000), "audit_init_error": str(e)}, ensure_ascii=False), flush=True)
+
+
+def audit_prune(conn=None):
+    cutoff = int((time.time() - AUDIT_RETENTION_DAYS * 86400) * 1000)
+    own = conn is None
+    if own:
+        conn = sqlite3.connect(AUDIT_DB, timeout=5)
+    try:
+        conn.execute("DELETE FROM audit WHERE ts < ?", (cutoff,))
+        conn.commit()
+    finally:
+        if own:
+            conn.close()
+
+
+def audit_write(action, target="", result="ok", ip="", user="", details=""):
+    global _audit_writes
+    if not _audit_ready:
+        audit_init()
+        if not _audit_ready:
+            return
+    try:
+        with _audit_lock:
+            conn = sqlite3.connect(AUDIT_DB, timeout=5)
+            try:
+                conn.execute(
+                    "INSERT INTO audit(ts, action, target, ip, user, result, details) VALUES(?,?,?,?,?,?,?)",
+                    (int(time.time() * 1000), str(action)[:120], str(target)[:300], str(ip)[:64],
+                     str(user)[:120], str(result)[:20], str(details)[:1000]),
+                )
+                conn.commit()
+                _audit_writes += 1
+                if _audit_writes % 500 == 0:
+                    audit_prune(conn)
+            finally:
+                conn.close()
+    except Exception as e:
+        print(json.dumps({"time": int(time.time() * 1000), "audit_write_error": str(e)}, ensure_ascii=False), flush=True)
+
+
+def audit_query(limit=100, offset=0, q="", result="", action="", since_ms=None):
+    where, args = [], []
+    if q:
+        like = "%" + q + "%"
+        where.append("(action LIKE ? OR target LIKE ? OR user LIKE ? OR ip LIKE ?)")
+        args.extend([like, like, like, like])
+    if result:
+        where.append("result = ?")
+        args.append(result)
+    if action:
+        where.append("action LIKE ?")
+        args.append(action + "%")
+    if since_ms:
+        where.append("ts >= ?")
+        args.append(int(since_ms))
+    where_sql = (" WHERE " + " AND ".join(where)) if where else ""
+    conn = sqlite3.connect(AUDIT_DB, timeout=5)
+    conn.row_factory = sqlite3.Row
+    try:
+        total = conn.execute("SELECT COUNT(*) FROM audit" + where_sql, args).fetchone()[0]
+        rows = conn.execute(
+            "SELECT id, ts, action, target, ip, user, result, details FROM audit" + where_sql +
+            " ORDER BY id DESC LIMIT ? OFFSET ?", args + [int(limit), int(offset)]
+        ).fetchall()
+    finally:
+        conn.close()
+    return {"items": [dict(r) for r in rows], "total": total, "limit": int(limit), "offset": int(offset)}
 
 # ---------------- Admin auth (single admin, no registration) ----------------
 import secrets
 import hashlib
 
 ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "admin").strip() or "admin"
+ADMIN_PASSWORD_FILE = os.environ.get("ADMIN_PASSWORD_FILE", "").strip()
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 SESSION_TTL = int(os.environ.get("ADMIN_SESSION_TTL", str(60 * 60 * 12)))
 COOKIE_NAME = "hg_admin_session"
@@ -871,6 +1762,17 @@ SERVE_STATIC = os.environ.get("SERVE_STATIC", "0") == "1"
 STATIC_ROOT = os.path.dirname(os.path.abspath(__file__))
 LOGIN_RATE_LIMIT = int(os.environ.get("ADMIN_LOGIN_RATE_LIMIT", "8"))
 LOGIN_RATE_WINDOW = int(os.environ.get("ADMIN_LOGIN_RATE_WINDOW", "300"))
+
+def _load_admin_password():
+    global ADMIN_PASSWORD
+    if ADMIN_PASSWORD_FILE:
+        try:
+            with open(ADMIN_PASSWORD_FILE, "r", encoding="utf-8") as f:
+                pw = f.read().strip()
+            if pw:
+                ADMIN_PASSWORD = pw
+        except Exception as e:
+            print(json.dumps({"time": int(time.time()*1000), "admin_password_file_error": str(e)}, ensure_ascii=False), flush=True)
 
 _sessions = {}
 _login_attempts = {}
@@ -916,14 +1818,19 @@ def _session(token):
         return dict(s)
 
 
-def _new_session(user):
+def _new_session(user, ip="", ua=""):
     token = secrets.token_urlsafe(32)
     csrf = secrets.token_urlsafe(32)
+    sid = secrets.token_hex(8)
     with _auth_lock:
         _sessions[token] = {
             "user": user,
             "csrf": csrf,
             "expires": time.time() + SESSION_TTL,
+            "created": time.time(),
+            "ip": (ip or "")[:64],
+            "ua": (ua or "")[:200],
+            "sid": sid,
         }
     return token, csrf
 
@@ -956,15 +1863,188 @@ def _record_audit(action, target):
     print(json.dumps({"time": int(time.time()*1000), "action": action, "target": target}, ensure_ascii=False), flush=True)
 
 
+
+# --- public registration: image captcha + rate limits -----------------------
+_captcha_lock = threading.Lock()
+_captchas = {}  # id -> (code_lower, expiry_ts, ip)
+_reg_lock = threading.Lock()
+_reg_buckets = {}  # (bucket, ip) -> [timestamps]
+_reg_success = deque()
+_RESERVED_LOCALPARTS = {
+    "admin", "root", "support", "botfather", "hydra", "localhost", "system",
+    "moderator", "help", "abuse", "postmaster", "webmaster", "ejabberd",
+    "conference", "pubsub",
+}
+
+def _auth_rate_limited(bucket, ip, limit, window):
+    now = time.time()
+    key = (bucket, ip or "unknown")
+    with _reg_lock:
+        lst = [t for t in _reg_buckets.get(key, []) if now - t < window]
+        _reg_buckets[key] = lst
+        return len(lst) >= limit
+
+def _auth_record(bucket, ip):
+    with _reg_lock:
+        _reg_buckets.setdefault((bucket, ip or "unknown"), []).append(time.time())
+
+def _valid_reg_username(user):
+    if not user or len(user) < 3 or len(user) > 30:
+        return False
+    if user.endswith("_bot") or user in _RESERVED_LOCALPARTS:
+        return False
+    return bool(re.fullmatch(r"[a-z][a-z0-9_]*", user))
+
+def _make_captcha_png(code):
+    import io, random
+    from PIL import Image, ImageDraw, ImageFont
+    rnd = random.Random(secrets.randbits(64))
+    W, H = 220, 64
+    img = Image.new("RGB", (W, H), (23, 31, 45))
+    d = ImageDraw.Draw(img)
+    for _ in range(320):
+        x = rnd.randrange(W); y = rnd.randrange(H); c = rnd.randrange(50, 110)
+        d.point((x, y), fill=(c, c + 10, c + 30))
+    for li in range(2):
+        y0 = rnd.randrange(8, H - 8)
+        col = (rnd.randrange(70, 130), rnd.randrange(90, 150), rnd.randrange(120, 180))
+        pts = [(x, y0 + int(6 * math.sin(x / 18.0 + li))) for x in range(0, W, 6)]
+        d.line(pts, fill=col, width=2)
+    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+    x = 18
+    for ch in code:
+        size = rnd.randint(30, 38)
+        try:
+            f = ImageFont.truetype(font_path, size)
+        except Exception:
+            f = ImageFont.load_default()
+        tile = Image.new("RGBA", (46, 54), (0, 0, 0, 0))
+        td = ImageDraw.Draw(tile)
+        col = (230, 240, 255) if rnd.random() < 0.7 else (140, 220, 255)
+        td.text((4, 6), ch, font=f, fill=col + (255,))
+        try:
+            tile = tile.rotate(rnd.uniform(-12, 12), expand=True, resample=Image.BICUBIC)
+        except Exception:
+            tile = tile.rotate(rnd.uniform(-12, 12), expand=True)
+        img.paste(tile, (x, rnd.randint(2, 10)), tile)
+        x += 38
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
 class Handler(BaseHTTPRequestHandler):
+    timeout = 60  # drop connections that stall (slowloris)
     def log_message(self, fmt, *args): pass
     def send_json(self, obj, status=200):
         body = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(status); self.send_header("Content-Type","application/json; charset=utf-8")
-        self.send_header("Cache-Control","no-store")
+        self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body)))
         if getattr(self, "path", "").startswith("/api/public/"):
             self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers(); self.wfile.write(body)
+
+    def _csv_safe(self, v):
+        s = str(v if v is not None else "")
+        return "'" + s if s[:1] in ("=", "+", "-", "@", "\t", "\r") else s
+
+    def send_csv_rows(self, filename, headers, rows):
+        import csv, io
+        buf = io.StringIO()
+        buf.write("\ufeff")
+        w = csv.writer(buf)
+        w.writerow(headers)
+        for r in rows:
+            w.writerow([self._csv_safe(r.get(h, "")) for h in headers])
+        body = buf.getvalue().encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/csv; charset=utf-8")
+        self.send_header("Content-Disposition", 'attachment; filename="%s"' % filename)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers(); self.wfile.write(body)
+
+    def send_csv(self, filename, rows):
+        headers = ["id", "ts", "time", "action", "target", "user", "ip", "result", "details"]
+        out = []
+        for r in rows:
+            ts = int(r.get("ts") or 0)
+            out.append({
+                "id": r.get("id", ""), "ts": ts,
+                "time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts / 1000)) if ts else "",
+                "action": r.get("action", ""), "target": r.get("target", ""), "user": r.get("user", ""),
+                "ip": r.get("ip", ""), "result": r.get("result", ""), "details": r.get("details", ""),
+            })
+        self.send_csv_rows(filename, headers, out)
+
+    def send_prometheus(self):
+        snap = cached("snapshot", 10, snapshot)
+        st = cached("status", 10, status_snapshot, allow_stale=False)
+        lines = []
+        def add(name, value, help_text=None, typ="gauge", labels=None):
+            if help_text:
+                lines.append("# HELP %s %s" % (name, help_text))
+                lines.append("# TYPE %s %s" % (name, typ))
+            if labels:
+                lab = ",".join('%s="%s"' % (k, str(v).replace('\\','\\\\').replace('"','\\"')) for k,v in labels.items())
+                lines.append("%s{%s} %s" % (name, lab, value))
+            else:
+                lines.append("%s %s" % (name, value))
+        # health
+        add("ejabberd_admin_up", 1 if st.get("ok") else 0, "Admin/API health status (1=ok)", "gauge")
+        comps = st.get("components") or {}
+        for k,v in comps.items():
+            if isinstance(v, dict) and "ok" in v:
+                val = 1 if v.get("ok") else 0
+                add("ejabberd_component_ok", val, "Component health (1=ok)", "gauge", {"component": k})
+        # users/sessions/rooms
+        cards = snap.get("cards") or {}
+        add("ejabberd_users_registered", int(cards.get("users") or 0), "Registered users", "gauge")
+        add("ejabberd_sessions_online", int(cards.get("online") or 0), "Online sessions", "gauge")
+        add("ejabberd_muc_rooms_online", int(cards.get("muc") or 0), "Online MUC rooms", "gauge")
+        xmpp = snap.get("xmpp") or {}
+        add("ejabberd_mam_messages", int(xmpp.get("mamCount") or 0), "MAM messages total count (sum)", "gauge")
+        add("ejabberd_offline_messages", int(xmpp.get("offline") or 0), "Offline messages queued", "gauge")
+        add("ejabberd_muc_occupants", int(xmpp.get("mucOccupants") or 0), "MUC occupants total", "gauge")
+        # system
+        sysm = snap.get("system") or {}
+        cpu = (sysm.get("cpu") or {}).get("percent")
+        if cpu is not None: add("ejabberd_host_cpu_percent", cpu, "Host CPU percent", "gauge")
+        mem = sysm.get("memory") or {}
+        if mem.get("percent") is not None: add("ejabberd_host_memory_percent", mem.get("percent"), "Host memory percent", "gauge")
+        if mem.get("used") is not None: add("ejabberd_host_memory_used_bytes", int(mem.get("used") or 0), "Host memory used bytes", "gauge")
+        disk = sysm.get("disk") or {}
+        if disk.get("percent") is not None: add("ejabberd_host_disk_percent", disk.get("percent"), "Host disk percent", "gauge")
+        if disk.get("used") is not None: add("ejabberd_host_disk_used_bytes", int(disk.get("used") or 0), "Host disk used bytes", "gauge")
+        if sysm.get("uptimeSeconds") is not None: add("ejabberd_host_uptime_seconds", int(sysm.get("uptimeSeconds") or 0), "Host uptime seconds", "gauge")
+        net = sysm.get("net") or {}
+        if net.get("rxBps") is not None: add("ejabberd_host_net_rx_bps", float(net.get("rxBps") or 0), "Host network RX bytes/sec", "gauge")
+        if net.get("txBps") is not None: add("ejabberd_host_net_tx_bps", float(net.get("txBps") or 0), "Host network TX bytes/sec", "gauge")
+        if net.get("rxBytes") is not None: add("ejabberd_host_net_rx_bytes_total", int(net.get("rxBytes") or 0), "Host network RX bytes total", "counter")
+        if net.get("txBytes") is not None: add("ejabberd_host_net_tx_bytes_total", int(net.get("txBytes") or 0), "Host network TX bytes total", "counter")
+        bkp = snap.get("backups") or {}
+        if bkp.get("count") is not None: add("ejabberd_backups_count", int(bkp.get("count") or 0), "Backup files count", "gauge")
+        if bkp.get("totalSize") is not None: add("ejabberd_backups_total_bytes", int(bkp.get("totalSize") or 0), "Backup files total size bytes", "gauge")
+        if bkp.get("lastAgeSec") is not None: add("ejabberd_backup_last_age_seconds", int(bkp.get("lastAgeSec") or 0), "Seconds since last backup", "gauge")
+        # cert
+        tls = comps.get("tls") or {}
+        if tls.get("daysLeft") is not None:
+            add("ejabberd_tls_cert_days_left", int(tls.get("daysLeft") or 0), "TLS certificate days left", "gauge")
+        body = ("\n".join(lines) + "\n").encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers(); self.wfile.write(body)
+
+    def client_ip(self):
+        # X-Forwarded-For may be spoofed by the client. The rightmost entry is
+        # the one added by the closest proxy (Caddy), so it is the trustworthy one.
+        xff = (self.headers.get("X-Forwarded-For") or "").strip()
+        if xff:
+            entries = [x.strip() for x in xff.split(",") if x.strip()]
+            if entries:
+                return entries[-1]
+        return self.client_address[0] if self.client_address else ""
     def _auth_session(self):
         token = _cookie_token(self.headers.get("Cookie"), COOKIE_NAME)
         return token, _session(token)
@@ -983,6 +2063,10 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if path == "/api/login" and method == "POST":
             return True
+        if path == "/api/auth/captcha" and method == "GET":
+            return True
+        if path == "/api/auth/register" and method == "POST":
+            return True
         _token, sess = self._auth_session()
         if not sess:
             self._reject_unauthorized()
@@ -995,6 +2079,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 ok = False
             if not ok:
+                self.audit("auth.csrf_failed", path, result="failed", details="bad_csrf")
                 self.send_json({"error": "csrf_failed"}, 403)
                 return False
             # Origin check when provided
@@ -1015,23 +2100,6 @@ class Handler(BaseHTTPRequestHandler):
         if REQUIRE_SECURE_COOKIE:
             parts.append("Secure")
         return "; ".join(parts)
-
-    def send_bot_avatar(self, path):
-        parts = [p for p in path.split("/") if p]
-        name = parts[3].strip().lower() if len(parts) >= 5 else ""
-        known = set(bots_load().keys()) | {"botfather", "hydra_updates_bot"}
-        if not re.fullmatch(r"[a-z0-9_]+", name or "") or name not in known:
-            return self.send_json({"error": "not_found"}, 404)
-        got = bot_avatar_bytes(name)
-        if not got:
-            return self.send_json({"error": "not_found"}, 404)
-        mime, data = got
-        self.send_response(200)
-        self.send_header("Content-Type", mime)
-        self.send_header("Cache-Control", "public, max-age=86400")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
 
     def serve_landing(self, path):
         """Landing page with per-entity OpenGraph tags (link previews unfurl
@@ -1107,6 +2175,62 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200); self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body))); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(body)
 
+    def _auth_captcha(self):
+        import base64 as _b64
+        ip = self.client_ip()
+        if _auth_rate_limited("captcha", ip, 30, 3600):
+            return self.send_json({"error": "rate_limited"}, 429)
+        _auth_record("captcha", ip)
+        alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        code = "".join(secrets.choice(alphabet) for _ in range(5))
+        cid = secrets.token_urlsafe(18)
+        try:
+            png = _make_captcha_png(code)
+        except Exception:
+            return self.send_json({"error": "captcha_unavailable"}, 503)
+        now = time.time()
+        with _captcha_lock:
+            for k in [k for k, v in _captchas.items() if v[1] < now]:
+                del _captchas[k]
+            _captchas[cid] = (code.lower(), now + 300, ip)
+        return self.send_json({"id": cid, "image": _b64.b64encode(png).decode(), "expires_in": 300})
+
+    def _auth_register(self, body):
+        ip = self.client_ip()
+        if _auth_rate_limited("register", ip, 8, 3600):
+            return self.send_json({"error": "rate_limited"}, 429)
+        _auth_record("register", ip)
+        user = (body.get("username") or "").strip().lower()
+        password = body.get("password") or ""
+        cid = (body.get("captcha_id") or "").strip()
+        answer = (body.get("captcha") or "").strip().lower()
+        if not _valid_reg_username(user):
+            return self.send_json({"error": "bad_username"}, 400)
+        if not password or len(password) < 6 or len(password) > 256:
+            return self.send_json({"error": "bad_password"}, 400)
+        with _captcha_lock:
+            entry = _captchas.pop(cid, None)
+        if not entry or entry[1] < time.time() or entry[2] != ip or entry[0] != answer:
+            return self.send_json({"error": "bad_captcha"}, 400)
+        now = time.time()
+        with _reg_lock:
+            while _reg_success and now - _reg_success[0] >= 86400:
+                _reg_success.popleft()
+            if len(_reg_success) >= 60:
+                return self.send_json({"error": "rate_limited"}, 429)
+        if user in lines(_ej_run(["registered_users", DOMAIN], timeout=15)[0]):
+            return self.send_json({"error": "login_taken"}, 409)
+        ej(["register", user, DOMAIN, password], timeout=15)
+        if user not in lines(_ej_run(["registered_users", DOMAIN], timeout=15)[0]):
+            return self.send_json({"error": "register_failed"}, 502)
+        with _reg_lock:
+            _reg_success.append(now)
+        try:
+            self.audit("user.register_public", user, "ok", "", user)
+        except Exception:
+            pass
+        return self.send_json({"ok": True, "user": user})
+
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
@@ -1119,16 +2243,110 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"authenticated": False})
                 return self.send_json({"authenticated": True, "user": sess.get("user"), "csrfToken": sess.get("csrf")})
             if path == "/api/dashboard": self.send_json(cached("snapshot", 10, snapshot))
-            elif path == "/api/dashboard/history": self.send_json(history())
-            elif path == "/api/users": self.send_json(cached("users", 10, user_rows))
+            elif path == "/api/dashboard/history":
+                qs = urllib.parse.parse_qs(parsed.query)
+                rk = ((qs.get("range") or ["1h"])[0] or "1h").strip()
+                self.send_json(history(rk))
+            elif path == "/api/users":
+                qs = urllib.parse.parse_qs(parsed.query)
+                def _q(name, default=""):
+                    return (qs.get(name) or [default])[0]
+                fmt = (_q("format") or "").strip().lower()
+                try:
+                    page = int(_q("page", "1") or 1)
+                    limit = int(_q("limit", "10000" if fmt == "csv" else "50") or 50)
+                except ValueError:
+                    page, limit = 1, 50
+                if fmt == "csv":
+                    page, limit = 1, 50000
+                args = dict(
+                    q=(_q("q") or "").strip()[:100],
+                    status=(_q("status") or "all").strip().lower(),
+                    sort=(_q("sort") or "jid").strip().lower(),
+                    direction=(_q("dir") or "asc").strip().lower(),
+                    page=page,
+                    limit=limit,
+                )
+                data = users_snapshot(**args)
+                if fmt == "csv":
+                    rows = []
+                    for r in data.get("items", []):
+                        rows.append({"jid": r.get("jid",""), "localpart": r.get("localpart",""), "host": r.get("host",""),
+                                     "online": "yes" if r.get("online") else "no", "sessions": r.get("sessions",0),
+                                     "banned": "yes" if r.get("banned") else "no", "role": r.get("role","")})
+                    return self.send_csv_rows("users-" + time.strftime("%Y%m%d-%H%M%S") + ".csv",
+                                              ["jid","localpart","host","online","sessions","banned","role"], rows)
+                self.send_json(data)
+            elif path.startswith("/api/users/") and path.endswith("/card"):
+                localpart = urllib.parse.unquote(path[len("/api/users/"):-len("/card")].strip("/"))
+                if not valid_localpart(localpart):
+                    return self.send_json({"error": "bad_localpart"}, 400)
+                self.send_json(user_card(localpart))
             elif path == "/api/rooms": self.send_json(cached("rooms", 10, rooms))
+            elif path.startswith("/api/rooms/") and len(path.split("/")) == 4:
+                room = urllib.parse.unquote(path.split("/")[3]).strip().lower()
+                if not safe_name(room):
+                    return self.send_json({"error":"bad_room_name"},400)
+                self.send_json(room_detail(room))
+            elif path == "/api/bans": self.send_json(cached("bans", 10, bans_snapshot))
+            elif path == "/api/backups":
+                self.send_json(list_backups())
+            elif path == "/api/backups/download":
+                qs = urllib.parse.parse_qs(parsed.query)
+                name = safe_backup_name((qs.get("name") or [""])[0])
+                if not name:
+                    return self.send_json({"error":"bad_name"},400)
+                full = os.path.join(BACKUP_DIR, name)
+                if not os.path.isfile(full):
+                    return self.send_json({"error":"not_found"},404)
+                with open(full, "rb") as f: body = f.read()
+                ctype = "application/json; charset=utf-8" if name.endswith('.json') else "application/octet-stream"
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Disposition", 'attachment; filename="%s"' % name)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers(); self.wfile.write(body)
+                return
+            elif path == "/api/export/users":
+                qs = urllib.parse.parse_qs(parsed.query)
+                fmt = ((qs.get("format") or ["json"])[0] or "json").lower()
+                rows = cached("users", 10, user_rows)
+                if fmt == "csv":
+                    return self.send_csv_rows("users-export-" + time.strftime("%Y%m%d-%H%M%S") + ".csv",
+                                              ["jid","localpart","host","online","sessions","banned","role"],
+                                              [{**r, "online":"yes" if r.get("online") else "no", "banned":"yes" if r.get("banned") else "no"} for r in rows])
+                self.send_json({"items": rows, "total": len(rows)})
+            elif path == "/api/export/rooms":
+                rows = cached("rooms", 10, rooms)
+                self.send_json({"items": rows, "total": len(rows)})
+            elif path == "/api/export/acl":
+                self.send_json(cached("acl", 120, acl_snapshot))
             elif path == "/api/sessions": self.send_json(cached("sessions", 5, connected_sessions))
             elif path == "/api/messages": self.send_json(cached("messages", 15, messages_snapshot))
             elif path == "/api/mam": self.send_json(cached("messages", 15, messages_snapshot))
             elif path == "/api/offline": self.send_json(cached("messages", 15, messages_snapshot))
             elif path == "/api/vhosts": self.send_json(cached("vhosts", 30, vhost_rows))
             elif path == "/api/modules": self.send_json(cached("modules", 300, modules_snapshot))
-            elif path == "/api/logs": self.send_json(cached("logs", 60, logs_snapshot))
+            elif path == "/api/logs":
+                qs = urllib.parse.parse_qs(parsed.query)
+                def _q(name, default=""):
+                    return (qs.get(name) or [default])[0]
+                try:
+                    n = int(_q("lines", "200") or 200)
+                except ValueError:
+                    n = 200
+                data = logs_snapshot(lines_count=n, q=_q("q", ""), level_filter=_q("level", ""), file_name=_q("file", "ejabberd.log"))
+                if (_q("format") or "").strip().lower() == "text":
+                    body = ("\n".join(data.get("lines", [])) + "\n").encode("utf-8", errors="replace")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/plain; charset=utf-8")
+                    self.send_header("Content-Disposition", 'attachment; filename="%s"' % data.get("file", "ejabberd.log"))
+                    self.send_header("Content-Length", str(len(body)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers(); self.wfile.write(body)
+                    return
+                self.send_json(data)
             elif path == "/api/settings": self.send_json(cached("settings", 30, settings_snapshot))
             elif path == "/api/acl": self.send_json(cached("acl", 120, acl_snapshot))
             elif path == "/api/bots": self.send_json(bots_snapshot())
@@ -1141,8 +2359,60 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/public/rooms": self.send_json(public_rooms_snapshot())
             elif path.startswith("/api/public/bots/") and path.endswith("/avatar"):
                 self.send_bot_avatar(path)
-            elif path == "/api/services": self.send_json(cached("services", 10, services_snapshot))
-            elif path == "/api/health": self.send_json({"ok": True})
+            elif path == "/api/warm": self.send_json(warm_status())
+            elif path == "/api/admin/sessions":
+                token, sess = self._auth_session()
+                now = time.time()
+                with _auth_lock:
+                    items = []
+                    for t,s in list(_sessions.items()):
+                        if s.get("expires",0) < now:
+                            _sessions.pop(t, None); continue
+                        items.append({
+                            "sid": s.get("sid") or "",
+                            "user": s.get("user") or "",
+                            "ip": s.get("ip") or "",
+                            "ua": s.get("ua") or "",
+                            "created": int((s.get("created") or 0) * 1000),
+                            "expires": int((s.get("expires") or 0) * 1000),
+                            "current": t == token,
+                        })
+                items.sort(key=lambda x: x.get("created") or 0, reverse=True)
+                self.send_json({"items": items, "total": len(items)})
+            elif path == "/api/metrics":
+                return self.send_prometheus()
+            elif path == "/api/status": self.send_json(cached("status", 10, status_snapshot, allow_stale=False))
+            elif path == "/api/audit":
+                qs = urllib.parse.parse_qs(parsed.query)
+                def _p(name, default=""):
+                    return (qs.get(name) or [default])[0]
+                fmt = (_p("format") or "").strip().lower()
+                try:
+                    limit = int(_p("limit", "10000" if fmt == "csv" else "100"))
+                    offset = int(_p("offset", "0"))
+                except ValueError:
+                    limit, offset = (10000 if fmt == "csv" else 100), 0
+                limit = max(1, min(50000 if fmt == "csv" else 500, limit))
+                offset = max(0, offset)
+                since = (_p("since") or "").strip()
+                since_ms = None
+                if since:
+                    try:
+                        v = float(since)
+                        since_ms = int(v) if v >= 10**12 else int(v * 1000)
+                    except ValueError:
+                        since_ms = None
+                data = audit_query(limit=limit, offset=offset, q=(_p("q") or "").strip()[:100],
+                                   result=(_p("result") or "").strip()[:20],
+                                   action=(_p("action") or "").strip()[:60], since_ms=since_ms)
+                if fmt == "csv":
+                    return self.send_csv("audit-" + time.strftime("%Y%m%d-%H%M%S") + ".csv", data["items"])
+                self.send_json(data)
+            elif path == "/api/health":
+                st = cached("status", 10, status_snapshot, allow_stale=False)
+                self.send_json({"ok": bool(st.get("ok")), "checkedAt": st.get("checkedAt"), "problems": len(st.get("problems") or [])})
+            elif path == "/api/auth/captcha":
+                self._auth_captcha()
             elif path.startswith("/api/"): self.send_json({"error":"not_found","path":path},404)
             elif re.fullmatch(r"/(c|join|chat|u|b)/[a-z0-9._-]+", path) or path == "/share":
                 self.serve_landing(path)
@@ -1151,43 +2421,65 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e: self.send_json({"error": str(e)},500)
 
     def read_json(self):
+        n = int(self.headers.get("Content-Length", "0") or "0")
+        if n < 0 or n > MAX_JSON_BODY:
+            raise ValueError("body_too_large")
         try:
-            n = int(self.headers.get("Content-Length", "0")); raw = self.rfile.read(n); return json.loads(raw.decode("utf-8") or "{}")
-        except Exception: return {}
+            raw = self.rfile.read(n) if n > 0 else b""
+            return json.loads(raw.decode("utf-8") or "{}")
+        except Exception:
+            return {}
 
-    def audit(self, action, target):
-        print(json.dumps({"time": int(time.time()*1000), "action": action, "target": target}, ensure_ascii=False), flush=True)
+    def audit(self, action, target="", result="ok", details="", user=None):
+        ip = self.client_ip()
+        if user is None:
+            _token, sess = self._auth_session()
+            user = (sess or {}).get("user") or ""
+        audit_write(action, target, result, ip, user, details)
+        print(json.dumps({"time": int(time.time()*1000), "action": action, "target": target,
+                          "ip": ip, "user": user, "result": result}, ensure_ascii=False), flush=True)
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path); path = parsed.path.rstrip("/")
-        body = self.read_json(); 
+        try:
+            body = self.read_json()
+        except ValueError:
+            return self.send_json({"error": "body_too_large"}, 413)
         try:
             if path == "/api/login":
-                ip = self.client_address[0] if self.client_address else ""
-                if _rate_limited(ip):
-                    return self.send_json({"error": "rate_limited"}, 429)
+                ip = self.client_ip()
                 username = (body.get("username") or body.get("user") or "").strip()
                 password = body.get("password") or ""
+                if _rate_limited(ip):
+                    self.audit("admin.login_blocked", username[:32], result="failed", details="rate_limited", user=username[:120])
+                    try: alert_failed_login_burst(ip, username[:32])
+                    except Exception: pass
+                    return self.send_json({"error": "rate_limited"}, 429)
                 _record_attempt(ip)
                 if not ADMIN_PASSWORD:
+                    self.audit("admin.login_failed", username[:32], result="failed", details="admin_password_not_set", user=username[:120])
                     return self.send_json({"error": "admin_password_not_set"}, 503)
                 if _user_match(username) and _pw_match(password, ADMIN_PASSWORD):
-                    token, csrf = _new_session(username)
+                    token, csrf = _new_session(username, ip=ip, ua=self.headers.get("User-Agent", ""))
                     body = json.dumps({"ok": True, "user": username, "csrfToken": csrf}, ensure_ascii=False).encode()
                     self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8")
                     self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body)))
                     self.send_header("Set-Cookie", self._set_session_cookie(token, SESSION_TTL)); self.end_headers(); self.wfile.write(body)
-                    self.audit("admin.login", username); return
-                self.audit("admin.login_failed", username[:32])
+                    self.audit("admin.login", username, user=username); return
+                self.audit("admin.login_failed", username[:32], result="failed", details="invalid_credentials", user=username[:120])
                 return self.send_json({"error": "invalid_credentials"}, 401)
             if path == "/api/logout":
-                token, _sess = self._auth_session(); _drop_session(token); 
+                token, _sess = self._auth_session()
+                self.audit("admin.logout", (_sess or {}).get("user") or "", user=(_sess or {}).get("user") or "")
+                _drop_session(token)
                 body = json.dumps({"ok": True}).encode()
                 self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8")
                 self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body)))
                 self.send_header("Set-Cookie", self._set_session_cookie("", 0)); self.end_headers(); self.wfile.write(body); return
             if not self._check_auth("POST", path):
                 return
+            if path == "/api/auth/register":
+                return self._auth_register(body)
             invalidate_caches()
             if path == "/api/logs/rotate":
                 out, err, code = ej_result(["rotate_log"])
@@ -1197,6 +2489,75 @@ class Handler(BaseHTTPRequestHandler):
                 out, err, code = ej_result(["reopen_log"])
                 if code != 0: return self.send_json({"error":"reopen_log_failed"},502)
                 self.audit("logs.reopen", ""); return self.send_json({"ok":True})
+            if path == "/api/logs/level":
+                level = str(body.get("level") or "").strip().lower()
+                allowed = {"debug","info","notice","warning","error","critical","alert","emergency"}
+                if level not in allowed:
+                    return self.send_json({"error":"bad_level"},400)
+                out, err, code = ej_result(["set_loglevel", level])
+                if code != 0:
+                    return self.send_json({"error":"set_loglevel_failed","details":(err or out or "")[:200]},502)
+                self.audit("logs.set_level", level)
+                return self.send_json({"ok":True,"level":level})
+            if path == "/api/backup":
+                name, err = create_ejabberd_backup()
+                if err:
+                    return self.send_json({"error":"backup_failed","details":str(err)[:300]},502)
+                self.audit("backup.create", name)
+                return self.send_json({"ok":True,"name":name})
+            if path == "/api/admin/sessions/revoke":
+                token, _sess = self._auth_session()
+                sid = str(body.get("sid") or "").strip()
+                all_except_current = bool(body.get("all_except_current"))
+                revoked = 0
+                with _auth_lock:
+                    for t,s in list(_sessions.items()):
+                        if all_except_current and t != token:
+                            _sessions.pop(t, None); revoked += 1
+                        elif sid and s.get("sid") == sid:
+                            _sessions.pop(t, None); revoked += 1
+                self.audit("admin.sessions_revoke", sid or ("all_except_current" if all_except_current else ""), details="revoked=%d" % revoked)
+                return self.send_json({"ok":True,"revoked":revoked})
+            if path == "/api/export/snapshot":
+                snap = {
+                    "createdAt": int(time.time()*1000),
+                    "users": cached("users", 10, user_rows),
+                    "rooms": cached("rooms", 10, rooms),
+                    "vhosts": cached("vhosts", 30, vhost_rows),
+                    "acl": cached("acl", 120, acl_snapshot),
+                }
+                name = write_json_backup("export-snapshot", snap)
+                self.audit("backup.export_snapshot", name)
+                return self.send_json({"ok":True,"name":name})
+            if path == "/api/maintenance/mam/purge":
+                # preview by default
+                dry = bool(body.get("dryRun", True))
+                typ = str(body.get("type") or "all").strip().lower()
+                if typ not in ("chat","groupchat","all"):
+                    return self.send_json({"error":"bad_type"},400)
+                try:
+                    days = int(body.get("days", 0))
+                except Exception:
+                    days = 0
+                days = max(0, min(36500, days))
+                preview = {"mamCount": mam_count(), "type": typ, "days": days}
+                if dry:
+                    return self.send_json({"ok":True,"dryRun":True,"preview":preview, "warning":"Удаление необратимо. Отправьте dryRun:false для выполнения."})
+                out, err, code = ej_result(["delete_old_mam_messages", typ, str(days)], timeout=120)
+                if code != 0:
+                    return self.send_json({"error":"mam_purge_failed","details":(err or out or "")[:300]},502)
+                self.audit("maintenance.mam_purge", "%s:%sd" % (typ, days), details=(out or "")[:200])
+                return self.send_json({"ok":True,"dryRun":False,"result":(out or "").strip(),"preview":preview})
+            if path == "/api/maintenance/offline/purge":
+                dry = bool(body.get("dryRun", True))
+                preview = {"offline": offline_count()}
+                if dry:
+                    return self.send_json({"ok":True,"dryRun":True,"preview":preview, "warning":"Удаление необратимо. Отправьте dryRun:false для выполнения."})
+                out, err, code = ej_result(["delete_expired_messages"], timeout=120)
+                if code != 0:
+                    return self.send_json({"error":"offline_purge_failed","details":(err or out or "")[:300]},502)
+                self.audit("maintenance.offline_purge", "expired", details=(out or "")[:200])
+                return self.send_json({"ok":True,"dryRun":False,"result":(out or "").strip(),"preview":preview})
             if path == "/api/sessions/kick_user":
                 try:
                     user, host, _ = session_target(body)
@@ -1228,13 +2589,14 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/rooms":
                 name=(body.get("name") or "").strip().lower(); title=(body.get("title") or name).strip(); desc=(body.get("description") or "").strip()
                 if not safe_name(name): return self.send_json({"error":"bad_room_name"},400)
-                if not re.fullmatch(r"[a-z][a-z0-9_]{2,29}", name): return self.send_json({"error":"bad_room_name"},400)
                 ej(["create_room", name, MUC_SERVICE, DOMAIN])
                 for k,v in [("title",title[:255]),("description",desc[:2000]),("public","true" if body.get("public",True) else "false"),("members_only","true" if body.get("membersOnly") else "false"),("persistent","true" if body.get("persistent",True) else "false"),("moderated","true" if body.get("moderated",True) else "false"),("mam","true" if body.get("mam",True) else "false")]:
                     ej(["change_room_option", name, MUC_SERVICE, k, v])
                 owner=(body.get("owner") or "").strip().lower()
                 if owner:
                     user, host = (owner.split("@",1)+[DOMAIN])[:2] if "@" in owner else (owner,DOMAIN)
+                    if not valid_localpart(user) or not valid_host(host):
+                        return self.send_json({"error":"bad_owner"},400)
                     ej(["set_room_affiliation", name, MUC_SERVICE, user, host, "owner"])
                 self.audit("room.create", name); return self.send_json({"ok":True,"jid":name+"@"+MUC_SERVICE})
             if path == "/api/bots":
@@ -1247,6 +2609,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "bot_exists"}, 409)
                 if name in lines(ej(["registered_users", DOMAIN], timeout=15)):
                     return self.send_json({"error": "user_exists"}, 409)
+                owner = (body.get("owner") or "alice@localhost").strip().lower()
+                if "@" in owner:
+                    _ou, ohost = owner.split("@", 1)
+                    if not valid_localpart(_ou) or not valid_host(ohost):
+                        return self.send_json({"error": "bad_owner"}, 400)
+                elif not valid_localpart(owner):
+                    return self.send_json({"error": "bad_owner"}, 400)
                 token = secrets.token_urlsafe(32)
                 ej(["register", name, DOMAIN, token], timeout=15)
                 if name not in lines(ej(["registered_users", DOMAIN], timeout=15)):
@@ -1259,20 +2628,87 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/users":
                 user = (body.get("user") or body.get("localpart") or "").strip().lower(); password = body.get("password") or ""
                 if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
-                if user.endswith("_bot"): return self.send_json({"error":"bot_suffix_reserved"},400)
                 if not password or len(password) > 256: return self.send_json({"error":"bad_password"},400)
                 ej(["register", user, DOMAIN, password]); self.audit("user.create", user); return self.send_json({"ok": True, "user": user})
+            if path == "/api/users/bulk":
+                action = (body.get("action") or "").strip().lower()
+                users = body.get("users") or []
+                reason = (body.get("reason") or "admin panel")
+                if not isinstance(reason, str): reason = "admin panel"
+                reason = reason[:200]
+                if action not in ("ban", "unban", "delete", "kick"):
+                    return self.send_json({"error": "bad_action"}, 400)
+                if not isinstance(users, list) or not users:
+                    return self.send_json({"error": "bad_users"}, 400)
+                users = list(dict.fromkeys([str(u).strip().lower() for u in users if str(u).strip()]))[:200]
+                results = []
+                ok_count = 0
+                for localpart in users:
+                    if not valid_localpart(localpart):
+                        results.append({"user": localpart, "ok": False, "error": "bad_localpart"})
+                        continue
+                    try:
+                        if action == "ban":
+                            out, err, code = ej_result(["ban_account", localpart, DOMAIN, reason])
+                        elif action == "unban":
+                            out, err, code = ej_result(["unban_account", localpart, DOMAIN])
+                        elif action == "delete":
+                            out, err, code = ej_result(["unregister", localpart, DOMAIN])
+                        else:  # kick
+                            _kicked, kicked_ok = kick_user(localpart, DOMAIN)
+                            code = 0 if kicked_ok else 1
+                            err = "" if kicked_ok else "kick_failed"
+                        if code == 0:
+                            ok_count += 1
+                            self.audit("user." + action, localpart, details="bulk")
+                            results.append({"user": localpart, "ok": True})
+                        else:
+                            results.append({"user": localpart, "ok": False, "error": (err or "failed")[:120]})
+                    except Exception as e:
+                        results.append({"user": localpart, "ok": False, "error": str(e)[:120]})
+                return self.send_json({"ok": True, "action": action, "count": len(results), "okCount": ok_count, "results": results})
             parts = [x for x in path.split("/") if x]
             if len(parts)==4 and parts[:2]==["api","rooms"]:
                 room=(parts[2] or "").strip().lower(); 
                 if not safe_name(room): return self.send_json({"error":"bad_room_name"},400)
-                if parts[3]=="destroy": ej(["destroy_room",room,MUC_SERVICE]); self.audit("room.destroy",room); return self.send_json({"ok":True})
+                if parts[3]=="destroy":
+                    try:
+                        detail = room_detail(room)
+                        write_json_backup("room-" + room, {"room": detail, "deletedAt": int(time.time()*1000)})
+                    except Exception:
+                        pass
+                    ej(["destroy_room",room,MUC_SERVICE]); self.audit("room.destroy",room); return self.send_json({"ok":True})
+            if len(parts) == 4 and parts[:2] == ["api", "rooms"] and parts[3] == "options":
+                room = (parts[2] or "").strip().lower()
+                if not safe_name(room): return self.send_json({"error":"bad_room_name"},400)
+                opts = []
+                def add_bool(key, opt_name):
+                    if key in body:
+                        opts.append((opt_name, "true" if bool(body.get(key)) else "false"))
+                if "title" in body:
+                    opts.append(("title", str(body.get("title") or "")[:255]))
+                if "description" in body:
+                    opts.append(("description", str(body.get("description") or "")[:2000]))
+                add_bool("public", "public")
+                add_bool("membersOnly", "members_only")
+                add_bool("members_only", "members_only")
+                add_bool("moderated", "moderated")
+                add_bool("persistent", "persistent")
+                add_bool("mam", "mam")
+                dedup = {}
+                for k,v in opts: dedup[k]=v
+                for k,v in dedup.items():
+                    ej(["change_room_option", room, MUC_SERVICE, k, v])
+                self.audit("room.options", room, details=",".join(dedup.keys()))
+                return self.send_json({"ok": True, "updated": list(dedup.keys())})
             if len(parts)==4 and parts[:2]==["api","rooms"] and parts[3]=="affiliation":
                 room=(parts[2] or "").strip().lower(); jid=(body.get("jid") or "").strip().lower(); aff=(body.get("affiliation") or "").strip().lower()
                 if aff=="subscriber": aff="member"
                 if aff not in ("owner","admin","member","none","outcast"): return self.send_json({"error":"bad_affiliation"},400)
+                if not safe_name(room): return self.send_json({"error":"bad_room_name"},400)
                 user, host=(jid.split("@",1)+[DOMAIN])[:2] if "@" in jid else (jid,DOMAIN)
                 if not valid_localpart(user): return self.send_json({"error":"bad_user"},400)
+                if not valid_host(host): return self.send_json({"error":"bad_host"},400)
                 ej(["set_room_affiliation",room,MUC_SERVICE,user,host,aff]); self.audit("room.affiliation",room+":"+jid+":"+aff); return self.send_json({"ok":True})
             if len(parts)==4 and parts[:2]==["api","users"] and parts[3]=="moderator":
                 user=(parts[2] or "").strip().lower()
@@ -1319,9 +2755,20 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts)==4 and parts[:2]==["api","users"] and parts[3] in ("ban","unban"):
                 user=(parts[2] or "").strip().lower(); 
                 if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
-                if parts[3]=="ban": ej(["ban_account", user, DOMAIN, body.get("reason","admin panel")]); self.audit("user.ban", user)
-                else: ej(["unban_account", user, DOMAIN]); self.audit("user.unban", user)
+                if parts[3]=="ban":
+                    reason = body.get("reason","admin panel")
+                    if not isinstance(reason, str): reason = "admin panel"
+                    ej(["ban_account", user, DOMAIN, reason[:200]]); self.audit("user.ban", user, details=("reason=" + reason[:120]))
+                else:
+                    ej(["unban_account", user, DOMAIN]); self.audit("user.unban", user)
                 return self.send_json({"ok": True})
+            if len(parts)==4 and parts[:2]==["api","users"] and parts[3]=="kick":
+                user=(parts[2] or "").strip().lower()
+                if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
+                kicked_sessions, ok = kick_user(user, DOMAIN)
+                if not ok: return self.send_json({"error":"kick_user_failed"}, 502)
+                self.audit("user.kick", user + "@" + DOMAIN, details=("sessions=" + str(kicked_sessions)))
+                return self.send_json({"ok": True, "kickedSessions": kicked_sessions})
             if len(parts)==4 and parts[:2]==["api","users"] and parts[3]=="password":
                 user=(parts[2] or "").strip().lower(); password=body.get("password") or ""
                 if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
@@ -1344,13 +2791,23 @@ class Handler(BaseHTTPRequestHandler):
                 bots = bots_load()
                 if name not in bots:
                     return self.send_json({"error": "bot_not_found"}, 404)
-                bots[name]["webhook_url"] = (body.get("url") or "").strip() or None
+                url = (body.get("url") or "").strip()
+                if url:
+                    pu = urllib.parse.urlparse(url)
+                    if pu.scheme not in ("http", "https") or not pu.netloc:
+                        return self.send_json({"error": "bad_url"}, 400)
+                bots[name]["webhook_url"] = url or None
                 bots[name]["webhook_secret"] = (body.get("secret") or "").strip() or None
                 bots_save(bots)
                 self.audit("bot.webhook", name)
                 return self.send_json({"ok": True})
             return self.send_json({"error":"not_found","path":path},404)
-        except Exception as e: return self.send_json({"error":str(e)},500)
+        except Exception as e:
+            try:
+                self.audit(path, "", result="error", details=str(e)[:300])
+            except Exception:
+                pass
+            return self.send_json({"error":str(e)},500)
 
     def do_DELETE(self):
         parsed=urllib.parse.urlparse(self.path); parts=[x for x in parsed.path.split("/") if x]
@@ -1362,6 +2819,11 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts)==3 and parts[:2]==["api","rooms"]:
                 room=(parts[2] or "").strip().lower(); 
                 if not safe_name(room): return self.send_json({"error":"bad_room_name"},400)
+                try:
+                    detail = room_detail(room)
+                    write_json_backup("room-" + room, {"room": detail, "deletedAt": int(time.time()*1000)})
+                except Exception:
+                    pass
                 ej(["destroy_room",room,MUC_SERVICE]); self.audit("room.destroy",room); return self.send_json({"ok":True})
             if len(parts)==3 and parts[:2]==["api","users"]:
                 user=(parts[2] or "").strip().lower(); 
@@ -1369,6 +2831,8 @@ class Handler(BaseHTTPRequestHandler):
                 ej(["unregister", user, DOMAIN]); self.audit("user.delete", user); return self.send_json({"ok": True})
             if len(parts) == 3 and parts[:2] == ["api", "bots"]:
                 name = (parts[2] or "").strip().lower()
+                if not BOT_NAME_RE.match(name):
+                    return self.send_json({"error": "bad_bot_name"}, 400)
                 bots = bots_load()
                 ej(["unregister", name, DOMAIN])
                 bots.pop(name, None)
@@ -1385,7 +2849,17 @@ class Handler(BaseHTTPRequestHandler):
                 self.audit("bot.webhook_clear", name)
                 return self.send_json({"ok": True})
             return self.send_json({"error":"not_found"},404)
-        except Exception as e: return self.send_json({"error":str(e)},500)
+        except Exception as e:
+            try:
+                self.audit(path, "", result="error", details=str(e)[:300])
+            except Exception:
+                pass
+            return self.send_json({"error":str(e)},500)
 
 if __name__ == "__main__":
+    _load_admin_password()
+    audit_init()
+    metrics_init()
+    if WARM_ENABLED:
+        threading.Thread(target=_warm_loop, name="admin-cache-warmer", daemon=True).start()
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
