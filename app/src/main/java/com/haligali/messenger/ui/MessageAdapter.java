@@ -264,6 +264,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     }
                     @Override public void onLongPress(android.view.MotionEvent e) {
                         // Same action a long press on the bubble performs.
+                        // Articles keep their menu on the manual timer only.
+                        if (h.currentMsg != null && com.haligali.messenger.util.Article.isArticle(h.currentMsg.text)) return;
+                        if (suppressSpuriousLongPress()) return;
                         Msg msg = h.currentMsg;
                         if (msg == null || actionListener == null) return;
                         com.haligali.messenger.util.UiHaptics.longPress(h.bubble);
@@ -321,7 +324,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.articlePhotoTouchListener = articlePhotoTouch;
         // Double tap anywhere on the bubble body, photo, file or voice row likes it.
         h.bubble.setOnTouchListener(likeTouch);
-        if (h.articleCard != null) h.articleCard.setOnTouchListener(likeTouch);
+        // The card itself must track the press too: non-clickable children
+        // report ACTION_DOWN to their listener but never see ACTION_UP (the
+        // clickable card becomes the touch target), so a timer started on a
+        // child would never be cancelled and the menu popped after any tap.
+        if (h.articleCard != null) h.articleCard.setOnTouchListener(articleTouch);
         if (h.articleBody != null) h.articleBody.setOnTouchListener(articleTouch);
         if (h.articleTitle != null) h.articleTitle.setOnTouchListener(articleTouch);
         if (h.articleSource != null) h.articleSource.setOnTouchListener(articleTouch);
@@ -898,6 +905,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
         if (actionListener != null) {
             View.OnLongClickListener actions = v -> {
+                // Articles: the menu comes only from the manual 600ms press in
+                // trackArticlePress(). Swallow the framework long-press here so
+                // the device touch-&-hold setting can never pop it on a tap.
+                if (com.haligali.messenger.util.Article.isArticle(m.text)) return true;
+                if (suppressSpuriousLongPress()) return true;
                 com.haligali.messenger.util.UiHaptics.longPress(v);
                 if (selectionMode) { toggleSelection(m); return true; }
                 pulseId = m.id;
@@ -1168,12 +1180,19 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
      */
     private void attachMessageGestures(View parent, H h, boolean inArticle) {
         if (parent == null || !(parent instanceof ViewGroup)) return;
+        // For an article message EVERY descendant tracks the manual press:
+        // whichever view ends up as the touch target (clickable card, bubble,
+        // chip, meta row...) then receives the matching ACTION_UP and cancels
+        // the timer. Tracking only inside the card left taps on its background
+        // or the bubble with a dangling timer that fired the menu on any tap.
+        boolean articleMsg = h.currentMsg != null
+                && com.haligali.messenger.util.Article.isArticle(h.currentMsg.text);
         ViewGroup group = (ViewGroup) parent;
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
             if (child == h.image || child == h.fileRow || child == h.articleImage
                     || child == h.inlineVideo) continue;
-            boolean art = inArticle || child == h.articleCard;
+            boolean art = inArticle || articleMsg || child == h.articleCard;
             View.OnTouchListener listener = art ? h.articleTouchListener : h.likeTouchListener;
             if (listener != null) child.setOnTouchListener(listener);
             if (child instanceof ViewGroup) attachMessageGestures(child, h, art);
@@ -2948,6 +2967,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             openAuthorProfile(ctx, profileJid, profileTitle);
         });
         h.authorRow.setOnLongClickListener(v -> {
+            // Article menu is manual-timer only (see the actions listener).
+            if (com.haligali.messenger.util.Article.isArticle(m.text)) return true;
             if (suppressSpuriousLongPress()) return true;
             com.haligali.messenger.util.UiHaptics.longPress(v);
             if (selectionMode) { toggleSelection(m); return true; }
