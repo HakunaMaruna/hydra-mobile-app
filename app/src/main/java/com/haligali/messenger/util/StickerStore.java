@@ -335,7 +335,9 @@ public final class StickerStore {
             byte[] buf = new byte[8192];
             while ((entry = zin.getNextEntry()) != null) {
                 String name = entry.getName();
-                if (name == null || name.endsWith("/") || name.contains("__MACOSX")) continue;
+                if (name == null) continue;
+                name = name.replace('\\', '/'); // tolerate Windows-made zips
+                if (name.endsWith("/") || name.contains("__MACOSX")) continue;
                 String base = name.substring(name.lastIndexOf('/') + 1);
                 if (base.isEmpty() || base.endsWith(".DS_Store")) continue;
                 if (base.equalsIgnoreCase("manifest.json") || base.equalsIgnoreCase("pack.json")) {
@@ -373,7 +375,11 @@ public final class StickerStore {
                 }
             }
             zin.close();
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STICKER", "zip extract failed: " + t);
+        }
+        com.haligali.messenger.util.DiagLog.i("STICKER",
+                "zip extracted files=" + files.size() + " manifest=" + (manifestBytes != null));
 
         // Manifest present: honor its order/names, resolving local files.
         if (manifestBytes != null && manifestBytes.length > 0) {
@@ -426,13 +432,19 @@ public final class StickerStore {
             else if (lc.endsWith(".mp4")) mime = "video/mp4";
             else if (lc.endsWith(".webm")) mime = "video/webm";
             else mime = "image/jpeg";
-            MediaStore.UploadResult up = MediaStore.uploadEncrypted(
-                    ctx, android.net.Uri.fromFile(file), null);
+            // Same upload path as chat media: direct HTTP first, XEP-0363 slot
+            // fallback when the direct endpoint is unreachable (e.g. carrier
+            // blocking the non-standard port). The direct-only call used
+            // before made ZIP import fail outright on such networks.
+            MediaStore.UploadResult up = com.haligali.messenger.XmppManager.get(ctx)
+                    .uploadMediaEncrypted(android.net.Uri.fromFile(file));
             if (up == null || up.url == null) return null;
             return mime.startsWith("video")
                     ? Sticker.remoteVideo(up.url, up.keyB64, mime, file.getName())
                     : Sticker.remoteImage(up.url, up.keyB64, mime, file.getName());
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STICKER",
+                    "zip upload failed " + file.getName() + ": " + t);
             return null;
         }
     }
