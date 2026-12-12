@@ -279,7 +279,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         android.view.View.OnTouchListener photoTouch = (view, event) -> { photoGesture.onTouchEvent(event); return true; };
 
         // Article long-press is timed manually in trackArticlePress()
-        // (menu only after a deliberate ~450ms hold). The framework
+        // (menu only after a deliberate ~600ms hold). The framework
         // long-press timeout raced quick taps into opening the menu:
         // GestureDetector and View long-click both use the device hold
         // delay, which can be far shorter than a normal tap.
@@ -1079,11 +1079,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     @Override public void onViewRecycled(@NonNull H h) {
         super.onViewRecycled(h);
         stopInlineVideo(h);
+        cancelArticlePress(h);
     }
 
     /**
      * Manual article long-press: the menu opens only after a deliberate
-     * ~450ms hold without moving. Quick taps (including double-tap like
+     * ~600ms hold without moving. Quick taps (including double-tap like
      * attempts) cancel the timer on UP, so they can never open the menu —
      * unlike the framework detectors/View long-click, whose delay is the
      * device "touch & hold" setting and can be shorter than a tap.
@@ -1095,6 +1096,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 h.articlePressActive = true;
                 h.articlePressX = e.getX();
                 h.articlePressY = e.getY();
+                h.articleDownAt = e.getEventTime();
+                h.articleLastAction = e.getActionMasked();
                 final long token = ++h.articlePressToken;
                 Runnable r = () -> {
                     if (h.articlePressActive && h.articlePressToken == token) {
@@ -1103,10 +1106,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     }
                 };
                 h.articlePressRunnable = r;
-                h.itemView.postDelayed(r, 450);
+                h.itemView.postDelayed(r, 600);
                 break;
             }
             case android.view.MotionEvent.ACTION_MOVE: {
+                h.articleLastAction = e.getActionMasked();
                 if (h.articlePressActive) {
                     float dx = e.getX() - h.articlePressX;
                     float dy = e.getY() - h.articlePressY;
@@ -1118,6 +1122,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
             case android.view.MotionEvent.ACTION_UP:
             case android.view.MotionEvent.ACTION_CANCEL:
+                h.articleLastAction = e.getActionMasked();
                 cancelArticlePress(h);
                 break;
             default:
@@ -1135,6 +1140,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     private void showArticleMenu(H h) {
+        com.haligali.messenger.util.DiagLog.i("MENU",
+                "article manual fire id=" + (h.currentMsg != null ? h.currentMsg.id : null)
+                        + " elapsed=" + (android.os.SystemClock.uptimeMillis() - h.articleDownAt)
+                        + " lastAction=" + h.articleLastAction);
         if (suppressSpuriousLongPress()) return;
         Msg msg = h.currentMsg;
         if (msg == null || actionListener == null) return;
@@ -2248,7 +2257,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // centered inside it with equal insets on both sides instead of
             // sizing the plate to a fixed-width player.
             if (h.replyBlock != null) {
-                setChildMarginsDp(h, h.replyBlock, 12, 12, 12, 4);
+                setChildMarginsDp(h, h.replyBlock, 12, 12, 12, 2);
                 ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
                 rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.replyBlock.setLayoutParams(rlp);
@@ -2259,7 +2268,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 vlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.voiceRow.setLayoutParams(vlp);
             }
-            setChildMarginsDp(h, h.metaRow, 12, 4, 12, 6);
+            // Meta line hugs the player exactly like under a plain voice
+            // capsule (no top/bottom plate margins beyond a small inset).
+            setChildMarginsDp(h, h.metaRow, 12, 0, 12, 4);
             if (h.meta != null) h.meta.setPadding(0, 0, 0, 0);
         } else {
             // Dark capsule stays; the outer bubble plate under the player is removed.
@@ -2813,6 +2824,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         boolean articlePressActive;
         float articlePressX;
         float articlePressY;
+        long articleDownAt;
+        int articleLastAction;
         H(View v) {
             super(v);
             bubble = v.findViewById(R.id.bubble);
