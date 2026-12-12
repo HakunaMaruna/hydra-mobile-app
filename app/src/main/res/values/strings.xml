@@ -426,6 +426,9 @@
     <!-- HG Aurora: extracted layout copy -->
     <string name="login_server_hint">Сервер встроенный. Ничего вводить не нужно — только логин и пароль.</string>
     <string name="login_footer">Шифрование сообщений end-to-end. HG Aurora.</string>
+    <string name="auth_domain_suffix">@localhost</string>
+    <string name="auth_show_password">Показать пароль</string>
+    <string name="auth_hide_password">Скрыть пароль</string>
     <string name="register_server_hint">Регистрация на встроенном сервере. Ничего вводить не нужно — только логин и пароль.</string>
     <string name="settings_upload_photo">Загрузить фото профиля</string>
     <string name="settings_diagnostics">Диагностика</string>

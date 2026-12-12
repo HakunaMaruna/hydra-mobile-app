@@ -32,7 +32,11 @@ public class HomeActivity extends AppCompatActivity {
         brand.setEmbeddedMode(true);
 
         findViewById(R.id.btnLogin).setOnClickListener(v -> startActivity(new Intent(this, LoginActivity.class)));
-        findViewById(R.id.btnRegister).setOnClickListener(v -> startActivity(new Intent(this, RegisterActivity.class)));
+        findViewById(R.id.btnRegister).setOnClickListener(v -> {
+            Intent i = new Intent(this, LoginActivity.class);
+            i.putExtra(LoginActivity.EXTRA_MODE, LoginActivity.MODE_REGISTER);
+            startActivity(i);
+        });
 
         SwitchCompat noir = findViewById(R.id.noirSwitch);
         noir.setChecked(ThemePrefs.isNoir(this));
