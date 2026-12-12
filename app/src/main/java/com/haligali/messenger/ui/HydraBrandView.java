@@ -152,28 +152,43 @@ public class HydraBrandView extends View {
         float h = getHeight();
         if (w <= 0 || h <= 0) return;
         float cx = w / 2f;
-        float bubbleH = h * 0.48f;
-        float bubbleW = bubbleH * 1.55f;
+        float bubbleH = h * 0.44f;
+        float bubbleW = bubbleH * 1.28f;
         float bLeft = cx - bubbleW / 2f;
         float bRight = cx + bubbleW / 2f;
-        float bTop = h * 0.04f;
+        float bTop = h * 0.03f;
         float bBottom = bTop + bubbleH;
-        float radius = bubbleH * 0.34f;
+        float radius = bubbleH * 0.42f;
 
         android.graphics.Paint bubblePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         bubblePaint.setStyle(android.graphics.Paint.Style.STROKE);
-        bubblePaint.setStrokeWidth(dp(3f));
+        bubblePaint.setStrokeWidth(dp(3.25f));
         bubblePaint.setShader(new android.graphics.LinearGradient(
                 bLeft, bTop, bRight, bBottom,
                 new int[]{0xFF22D3EE, 0xFF2DD4BF, 0xFF4ADE80}, null,
                 android.graphics.Shader.TileMode.CLAMP));
         android.graphics.RectF bubbleRect = new android.graphics.RectF(bLeft, bTop, bRight, bBottom);
         canvas.drawRoundRect(bubbleRect, radius, radius, bubblePaint);
-        // chat tail, bottom-left
+
+        // Chat tail at the bottom-left: cover the bottom stroke between the
+        // attach points with the card colour, then stroke the tail edges so
+        // the outline reads as one speech bubble.
+        float tailX1 = bLeft + bubbleW * 0.16f;
+        float tailX2 = bLeft + bubbleW * 0.44f;
+        float tailTipX = bLeft + bubbleW * 0.07f;
+        float tailTipY = bBottom + bubbleH * 0.24f;
+        android.graphics.Paint coverPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        coverPaint.setColor(0xFF0D111D);
+        android.graphics.Path cover = new android.graphics.Path();
+        cover.moveTo(tailX1, bBottom);
+        cover.lineTo(tailTipX, tailTipY);
+        cover.lineTo(tailX2, bBottom);
+        cover.close();
+        canvas.drawPath(cover, coverPaint);
         android.graphics.Path tail = new android.graphics.Path();
-        tail.moveTo(bLeft + bubbleW * 0.20f, bBottom - dp(2f));
-        tail.lineTo(bLeft + bubbleW * 0.12f, bBottom + bubbleH * 0.20f);
-        tail.lineTo(bLeft + bubbleW * 0.40f, bBottom - dp(2f));
+        tail.moveTo(tailX1, bBottom);
+        tail.lineTo(tailTipX, tailTipY);
+        tail.lineTo(tailX2, bBottom);
         canvas.drawPath(tail, bubblePaint);
         bubblePaint.setShader(null);
 
@@ -181,37 +196,37 @@ public class HydraBrandView extends View {
         hyPaint.setColor(0xFFF8FAFC);
         hyPaint.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD_ITALIC));
         hyPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
-        hyPaint.setTextSize(bubbleH * 0.54f);
+        hyPaint.setTextSize(bubbleH * 0.50f);
         android.graphics.Paint.FontMetrics hyFm = hyPaint.getFontMetrics();
         float hyBaseline = bTop + bubbleH / 2f - (hyFm.ascent + hyFm.descent) / 2f;
         canvas.drawText("hy", cx, hyBaseline, hyPaint);
 
-        // little lock under the "y"
-        float lockX = cx + bubbleW * 0.17f;
-        float lockY = bTop + bubbleH * 0.52f;
+        // little lock below-right of the "y" descender, clear of the glyphs
+        float lockX = cx + bubbleW * 0.20f;
+        float lockY = hyBaseline + dp(9f);
         android.graphics.Paint lockPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         lockPaint.setColor(0xFF34D399);
         lockPaint.setStyle(android.graphics.Paint.Style.STROKE);
-        lockPaint.setStrokeWidth(dp(2f));
-        canvas.drawArc(lockX - dp(4.5f), lockY - dp(7f), lockX + dp(4.5f), lockY + dp(2f), 180, 180, false, lockPaint);
+        lockPaint.setStrokeWidth(dp(1.6f));
+        canvas.drawArc(lockX - dp(3.4f), lockY - dp(5.4f), lockX + dp(3.4f), lockY + dp(1.2f), 180, 180, false, lockPaint);
         lockPaint.setStyle(android.graphics.Paint.Style.FILL);
         canvas.drawRoundRect(new android.graphics.RectF(
-                lockX - dp(6f), lockY - dp(1f), lockX + dp(6f), lockY + dp(8f)), dp(2f), dp(2f), lockPaint);
+                lockX - dp(4.6f), lockY - dp(0.6f), lockX + dp(4.6f), lockY + dp(6.2f)), dp(1.6f), dp(1.6f), lockPaint);
 
         android.graphics.Paint namePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         namePaint.setColor(0xFFF8FAFC);
         namePaint.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD));
         namePaint.setTextAlign(android.graphics.Paint.Align.CENTER);
         namePaint.setTextSize(dp(21f));
-        float tailBottom = bBottom + bubbleH * 0.20f;
-        canvas.drawText("hydra", cx, tailBottom + dp(20f), namePaint);
+        float hydraBaseline = tailTipY + dp(25f);
+        canvas.drawText("hydra", cx, hydraBaseline, namePaint);
 
         android.graphics.Paint tagPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         tagPaint.setColor(0xFF8A94A6);
         tagPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
         tagPaint.setTextSize(dp(7.5f));
         tagPaint.setLetterSpacing(0.35f);
-        canvas.drawText("SECURE MESSENGER", cx, tailBottom + dp(33f), tagPaint);
+        canvas.drawText("SECURE MESSENGER", cx, hydraBaseline + dp(13f), tagPaint);
     }
 
     @Override
