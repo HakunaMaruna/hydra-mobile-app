@@ -1170,6 +1170,8 @@ public final class ChatStore {
         e.deletedForAll = m.deletedForAll;
         e.replyToId = m.replyToId;
         e.replyPreview = m.replyPreview;
+        e.quoteToId = m.quoteToId;
+        e.quotePreview = m.quotePreview;
         e.forwardedFrom = m.forwardedFrom;
         e.mediaUrl = m.mediaUrl;
         e.mediaKey = m.mediaKey;
@@ -1217,6 +1219,8 @@ public final class ChatStore {
         m.deletedForAll = e.deletedForAll;
         m.replyToId = e.replyToId;
                 m.replyPreview = e.replyPreview;
+        m.quoteToId = e.quoteToId;
+        m.quotePreview = e.quotePreview;
 
         m.forwardedFrom = e.forwardedFrom;
         m.reactionUsers = e.reactionUsers;

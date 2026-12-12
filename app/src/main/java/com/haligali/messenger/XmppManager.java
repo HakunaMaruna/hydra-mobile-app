@@ -1092,6 +1092,14 @@ public class XmppManager {
 
     /** Send one comment under a channel post into the discussion room. */
     public boolean sendChannelComment(String channelJid, String postId, String postPreview, String text) {
+        return sendChannelComment(channelJid, postId, postPreview, text, null, null);
+    }
+
+    /** Comment under a post, optionally quoting another comment (quoteId/quotePreview). */
+    public boolean sendChannelComment(String channelJid, String postId, String postPreview, String text,
+                                      String quoteId, String quotePreview) {
+        String effReplyId = (quoteId != null && !quoteId.isEmpty()) ? quoteId : postId;
+        String effPreview = effReplyId.equals(postId) ? postPreview : quotePreview;
         if (channelJid == null || postId == null || postId.isEmpty() || text == null || text.trim().isEmpty()) return false;
         ChatStore.init(ctx);
         if (ctx != null && !com.haligali.messenger.util.ChannelSettings.commentsEnabled(ctx, channelJid)) {
@@ -1112,15 +1120,15 @@ public class XmppManager {
             mb.setBody(text);
             try {
                 mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("reply", "urn:xmpp:reply:0")
-                        .addAttribute("id", postId)
-                        .addAttribute("to", channelJid)
+                        .addAttribute("id", effReplyId)
+                        .addAttribute("to", effReplyId.equals(postId) ? channelJid : discussionJid)
                         .build());
             } catch (Throwable ignored) {}
             try {
                 org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
                         org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
-                                .addAttribute("id", postId);
-                String safePreview = xmlSafe(postPreview == null ? "" : postPreview);
+                                .addAttribute("id", effReplyId);
+                String safePreview = xmlSafe(effPreview == null ? "" : effPreview);
                 if (!safePreview.isEmpty()) b.addAttribute("preview", safePreview);
                 mb.addExtension(b.build());
             } catch (Throwable ignored) {}
@@ -1137,6 +1145,8 @@ public class XmppManager {
             m.status = 1;
             m.replyToId = postId;
             m.replyPreview = postPreview;
+            m.quoteToId = effReplyId.equals(postId) ? null : effReplyId;
+            m.quotePreview = effReplyId.equals(postId) ? null : effPreview;
             ChatStore.addMessage(m);
             emitMessage(m);
             return true;
@@ -1150,6 +1160,17 @@ public class XmppManager {
     public boolean sendChannelCommentMedia(String channelJid, String postId, String postPreview,
                                            android.net.Uri source, String kind, String caption,
                                            long durationMs, String waveform) {
+        return sendChannelCommentMedia(channelJid, postId, postPreview, source, kind, caption,
+                durationMs, waveform, null, null);
+    }
+
+    /** Media comment under a post, optionally quoting another comment. */
+    public boolean sendChannelCommentMedia(String channelJid, String postId, String postPreview,
+                                           android.net.Uri source, String kind, String caption,
+                                           long durationMs, String waveform,
+                                           String quoteId, String quotePreview) {
+        String effReplyId = (quoteId != null && !quoteId.isEmpty()) ? quoteId : postId;
+        String effPreview = effReplyId.equals(postId) ? postPreview : quotePreview;
         if (channelJid == null || postId == null || postId.isEmpty() || source == null || kind == null) return false;
         ChatStore.init(ctx);
         if (ctx != null && !com.haligali.messenger.util.ChannelSettings.commentsEnabled(ctx, channelJid)) {
@@ -1178,6 +1199,8 @@ public class XmppManager {
         if (m.text == null || m.text.isEmpty()) m.text = com.haligali.messenger.util.MediaStore.displayLabel(m);
         m.replyToId = postId;
         m.replyPreview = postPreview;
+        m.quoteToId = effReplyId.equals(postId) ? null : effReplyId;
+        m.quotePreview = effReplyId.equals(postId) ? null : effPreview;
         ChatStore.addMessage(m);
         ChatStore.updateUploadProgress(m.id, 0, true);
         try {
@@ -1199,15 +1222,15 @@ public class XmppManager {
             mb.setBody(body);
             try {
                 mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("reply", "urn:xmpp:reply:0")
-                        .addAttribute("id", postId)
-                        .addAttribute("to", channelJid)
+                        .addAttribute("id", effReplyId)
+                        .addAttribute("to", effReplyId.equals(postId) ? channelJid : discussionJid)
                         .build());
             } catch (Throwable ignored) {}
             try {
                 org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
                         org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
-                                .addAttribute("id", postId);
-                String safePreview = xmlSafe(postPreview == null ? "" : postPreview);
+                                .addAttribute("id", effReplyId);
+                String safePreview = xmlSafe(effPreview == null ? "" : effPreview);
                 if (!safePreview.isEmpty()) b.addAttribute("preview", safePreview);
                 mb.addExtension(b.build());
             } catch (Throwable ignored) {}
@@ -4421,7 +4444,17 @@ public class XmppManager {
             if (comment instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
                 String post = ((org.jivesoftware.smack.packet.StandardExtensionElement) comment)
                         .getAttributeValue("post");
-                if (post != null && !post.trim().isEmpty()) msgObj.replyToId = post.trim();
+                if (post != null && !post.trim().isEmpty()) {
+                    String postId = post.trim();
+                    // A reply whose XEP-0461/hg-reply target is another comment
+                    // keeps that as its quote; replyToId stays the thread post.
+                    if (msgObj.replyToId != null && !msgObj.replyToId.isEmpty()
+                            && !msgObj.replyToId.equals(postId)) {
+                        msgObj.quoteToId = msgObj.replyToId;
+                        if (msgObj.quotePreview == null) msgObj.quotePreview = msgObj.replyPreview;
+                    }
+                    msgObj.replyToId = postId;
+                }
             }
         } catch (Throwable ignored) {}
     }

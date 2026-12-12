@@ -26,6 +26,10 @@ public class Msg {
     // reply / forward / edit / delete
     public String replyToId;
     public String replyPreview;
+    // Comment-to-comment quote inside a channel thread: replyToId stays the
+    // post id (thread key for messagesForReply), the quoted comment lives here.
+    public String quoteToId;
+    public String quotePreview;
     public String forwardedFrom;
     public boolean edited;
     // channel post metadata (stage 3)

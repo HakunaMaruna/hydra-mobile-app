@@ -8,7 +8,7 @@ import androidx.room.RoomDatabase;
 import androidx.room.migration.Migration;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 
-@Database(entities = {MessageEntity.class, ConversationEntity.class}, version = 5, exportSchema = false)
+@Database(entities = {MessageEntity.class, ConversationEntity.class}, version = 6, exportSchema = false)
 public abstract class AppDatabase extends RoomDatabase {
     /** v1 -> v2: add media attachment columns (voice/photo/video/file). */
     static final Migration MIGRATION_1_2 = new Migration(1, 2) {
@@ -46,6 +46,13 @@ public abstract class AppDatabase extends RoomDatabase {
             db.execSQL("ALTER TABLE messages ADD COLUMN myReaction TEXT");
         }
     };
+    /** v5 -> v6: quoted comment inside a channel thread (reply within comments). */
+    static final Migration MIGRATION_5_6 = new Migration(5, 6) {
+        @Override public void migrate(SupportSQLiteDatabase db) {
+            db.execSQL("ALTER TABLE messages ADD COLUMN quoteToId TEXT");
+            db.execSQL("ALTER TABLE messages ADD COLUMN quotePreview TEXT");
+        }
+    };
     private static volatile AppDatabase INSTANCE;
 
     public abstract MessageDao messages();
@@ -56,7 +63,7 @@ public abstract class AppDatabase extends RoomDatabase {
             synchronized (AppDatabase.class) {
                 if (INSTANCE == null) {
                     INSTANCE = Room.databaseBuilder(ctx.getApplicationContext(), AppDatabase.class, "haligali.db")
-                            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                             // No fallbackToDestructiveMigration(): a missing migration
                             // must fail loudly instead of silently wiping local chat
                             // history on an app update.

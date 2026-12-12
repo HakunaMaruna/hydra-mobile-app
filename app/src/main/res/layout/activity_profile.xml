@@ -27,7 +27,7 @@
                     android:textColor="@color/hg_on_primary" android:textSize="34sp" android:textStyle="bold"/>
                 <ImageView android:id="@+id/avatarPhoto" android:layout_width="94dp" android:layout_height="94dp"
                     android:layout_gravity="center"
-                    android:background="@drawable/avatar_bg" android:clipToOutline="true"
+                    android:background="@drawable/avatar_bg" android:outlineProvider="background" android:clipToOutline="true"
                     android:scaleType="centerCrop" android:visibility="gone"
                     android:importantForAccessibility="no"/>
             </FrameLayout>
