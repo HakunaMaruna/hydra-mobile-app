@@ -322,25 +322,45 @@ public final class StickerStore {
         if (ctx == null || in == null) return null;
         java.util.LinkedHashMap<String, java.io.File> files = new java.util.LinkedHashMap<>();
         byte[] manifestBytes = null;
+        int entries = 0, accepted = 0, skipNonMedia = 0, skipLarge = 0, tgsCount = 0;
+        String magic = "";
         try {
             java.io.File dir = new java.io.File(ctx.getCacheDir(),
                     "sticker-zip-" + System.currentTimeMillis());
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
+            java.io.BufferedInputStream bin = new java.io.BufferedInputStream(in, 8192);
+            try {
+                bin.mark(4);
+                byte[] head = new byte[4];
+                int hn = 0;
+                while (hn < 4) { int r = bin.read(head, hn, 4 - hn); if (r < 0) break; hn += r; }
+                for (int i = 0; i < hn; i++) magic += String.format(java.util.Locale.ROOT, "%02x", head[i]);
+                bin.reset();
+            } catch (Throwable ignored) {}
+            com.haligali.messenger.util.DiagLog.i("STICKER", "zip magic=" + magic);
             java.util.zip.ZipInputStream zin =
-                    new java.util.zip.ZipInputStream(new java.io.BufferedInputStream(in));
+                    new java.util.zip.ZipInputStream(bin, java.nio.charset.StandardCharsets.UTF_8);
             java.util.zip.ZipEntry entry;
             int count = 0;
             long total = 0;
             byte[] buf = new byte[8192];
             while ((entry = zin.getNextEntry()) != null) {
+                entries++;
                 String name = entry.getName();
                 if (name == null) continue;
                 name = name.replace('\\', '/'); // tolerate Windows-made zips
                 if (name.endsWith("/") || name.contains("__MACOSX")) continue;
                 String base = name.substring(name.lastIndexOf('/') + 1);
                 if (base.isEmpty() || base.endsWith(".DS_Store")) continue;
-                if (base.equalsIgnoreCase("manifest.json") || base.equalsIgnoreCase("pack.json")) {
+                if (entries <= 60) {
+                    com.haligali.messenger.util.DiagLog.i("STICKER",
+                            "zip entry #" + entries + " name=" + base + " size=" + entry.getSize()
+                                    + " method=" + entry.getMethod());
+                }
+                if (base.equalsIgnoreCase("manifest.json") || base.equalsIgnoreCase("pack.json")
+                        || base.equalsIgnoreCase("stickers.json") || base.equalsIgnoreCase("index.json")
+                        || base.equalsIgnoreCase("meta.json")) {
                     java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
                     int n;
                     while ((n = zin.read(buf)) > 0) {
@@ -351,10 +371,14 @@ public final class StickerStore {
                     continue;
                 }
                 String lc = base.toLowerCase(java.util.Locale.ROOT);
+                if (lc.endsWith(".tgs")) tgsCount++;
                 boolean media = lc.endsWith(".png") || lc.endsWith(".jpg") || lc.endsWith(".jpeg")
-                        || lc.endsWith(".webp") || lc.endsWith(".gif")
+                        || lc.endsWith(".webp") || lc.endsWith(".gif") || lc.endsWith(".apng")
+                        || lc.endsWith(".avif") || lc.endsWith(".bmp") || lc.endsWith(".heic")
+                        || lc.endsWith(".heif")
                         || lc.endsWith(".mp4") || lc.endsWith(".webm");
-                if (!media || ++count > 100 || total > 40L * 1024 * 1024) continue;
+                if (!media) { skipNonMedia++; continue; }
+                if (++count > 100 || total > 200L * 1024 * 1024) { skipLarge++; continue; }
                 String safe = base.replaceAll("[^A-Za-z0-9_.-]", "_");
                 java.io.File out = new java.io.File(dir, safe);
                 long written = 0;
@@ -362,14 +386,18 @@ public final class StickerStore {
                     int n;
                     while ((n = zin.read(buf)) > 0) {
                         written += n;
-                        if (written > 8L * 1024 * 1024) break;
+                        if (written > 25L * 1024 * 1024) break;
                         fos.write(buf, 0, n);
                     }
                 }
-                if (written > 0 && written <= 8L * 1024 * 1024) {
+                if (written > 0 && written <= 25L * 1024 * 1024) {
                     files.put(base, out);
                     total += written;
+                    accepted++;
                 } else {
+                    skipLarge++;
+                    com.haligali.messenger.util.DiagLog.w("STICKER",
+                            "zip entry too large/empty: " + base + " bytes=" + written);
                     //noinspection ResultOfMethodCallIgnored
                     out.delete();
                 }
@@ -379,7 +407,10 @@ public final class StickerStore {
             com.haligali.messenger.util.DiagLog.w("STICKER", "zip extract failed: " + t);
         }
         com.haligali.messenger.util.DiagLog.i("STICKER",
-                "zip extracted files=" + files.size() + " manifest=" + (manifestBytes != null));
+                "zip summary magic=" + magic + " entries=" + entries + " accepted=" + accepted
+                        + " skipNonMedia=" + skipNonMedia + " skipLarge=" + skipLarge
+                        + " tgs=" + tgsCount + " files=" + files.size()
+                        + " manifest=" + (manifestBytes != null));
 
         // Manifest present: honor its order/names, resolving local files.
         if (manifestBytes != null && manifestBytes.length > 0) {
@@ -426,25 +457,69 @@ public final class StickerStore {
         try {
             String lc = file.getName().toLowerCase(java.util.Locale.ROOT);
             String mime;
-            if (lc.endsWith(".png")) mime = "image/png";
+            if (lc.endsWith(".png") || lc.endsWith(".apng")) mime = "image/png";
             else if (lc.endsWith(".webp")) mime = "image/webp";
             else if (lc.endsWith(".gif")) mime = "image/gif";
             else if (lc.endsWith(".mp4")) mime = "video/mp4";
             else if (lc.endsWith(".webm")) mime = "video/webm";
             else mime = "image/jpeg";
+            java.io.File effective = file;
+            String effectiveName = file.getName();
+            if (lc.endsWith(".heic") || lc.endsWith(".heif") || lc.endsWith(".avif") || lc.endsWith(".bmp")) {
+                java.io.File transcoded = transcodeToPng(ctx, file);
+                if (transcoded != null) {
+                    effective = transcoded;
+                    effectiveName = file.getName().replaceAll("(?i)\\.(heic|heif|avif|bmp)$", ".png");
+                    mime = "image/png";
+                } else if (lc.endsWith(".avif")) mime = "image/avif";
+                else if (lc.endsWith(".bmp")) mime = "image/bmp";
+                else mime = "image/heic";
+            }
             // Same upload path as chat media: direct HTTP first, XEP-0363 slot
             // fallback when the direct endpoint is unreachable (e.g. carrier
             // blocking the non-standard port). The direct-only call used
             // before made ZIP import fail outright on such networks.
             MediaStore.UploadResult up = com.haligali.messenger.XmppManager.get(ctx)
-                    .uploadMediaEncrypted(android.net.Uri.fromFile(file));
+                    .uploadMediaEncrypted(android.net.Uri.fromFile(effective));
             if (up == null || up.url == null) return null;
+            com.haligali.messenger.util.DiagLog.i("STICKER",
+                    "zip upload ok " + effectiveName + " bytes=" + effective.length() + " mime=" + mime);
             return mime.startsWith("video")
-                    ? Sticker.remoteVideo(up.url, up.keyB64, mime, file.getName())
-                    : Sticker.remoteImage(up.url, up.keyB64, mime, file.getName());
+                    ? Sticker.remoteVideo(up.url, up.keyB64, mime, effectiveName)
+                    : Sticker.remoteImage(up.url, up.keyB64, mime, effectiveName);
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("STICKER",
                     "zip upload failed " + file.getName() + ": " + t);
+            return null;
+        }
+    }
+
+    /** Decode HEIC/HEIF/AVIF/BMP stills to a PNG file (renders everywhere);
+     *  returns null when the platform cannot decode the source. */
+    private static java.io.File transcodeToPng(Context ctx, java.io.File src) {
+        try {
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeFile(src.getAbsolutePath(), bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+            android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+            int sample = 1;
+            while (bounds.outWidth / sample > 1024 || bounds.outHeight / sample > 1024) sample *= 2;
+            opts.inSampleSize = sample;
+            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeFile(src.getAbsolutePath(), opts);
+            if (bmp == null) return null;
+            java.io.File out = new java.io.File(ctx.getCacheDir(),
+                    "sticker-xcode-" + System.currentTimeMillis() + ".png");
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
+                if (!bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, fos)) {
+                    bmp.recycle();
+                    return null;
+                }
+            }
+            bmp.recycle();
+            return out;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STICKER", "transcode failed " + src.getName() + ": " + t);
             return null;
         }
     }
