@@ -1,0 +1,76 @@
+name: release-hydra
+
+# Public Hydra releases. Triggered by pushing a version tag (e.g. v1.0.0);
+# the app version itself is pinned in the `hydra` product flavor in
+# app/build.gradle. Test builds (alice/bob) keep using build-apk.yml.
+on:
+  push:
+    tags: [ "v*" ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish, e.g. v1.0.0"
+        required: true
+        type: string
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        shell: bash
+        run: |
+          set -e
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          TOOLS="$(ls -d "$ANDROID_HOME"/cmdline-tools/* 2>/dev/null | sort -V | tail -n1)"
+          SDKM="$TOOLS/bin/sdkmanager"
+          if [ -x "$SDKM" ]; then
+            yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+            "$SDKM" "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
+          fi
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build Hydra release
+        shell: bash
+        run: |
+          set -o pipefail
+          for i in 1 2 3; do
+            if ./gradlew :app:assembleHydraRelease --no-daemon 2>&1 | tee /tmp/gradle-build.log; then exit 0; fi
+            echo "build attempt $i failed; retrying after backoff..."
+            sleep 20
+          done
+          exit 1
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euxo pipefail
+          TAG="${{ github.ref_name }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then TAG="${{ inputs.tag }}"; fi
+          OUT="hydra-${TAG#v}.apk"
+          cp app/build/outputs/apk/hydra/release/app-hydra-release.apk "$OUT"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$OUT" --clobber
+          else
+            gh release create "$TAG" "$OUT" --title "Hydra ${TAG#v}" \
+              --notes "Публичный релиз Hydra. Приложение ставится отдельно от тестовых HG Alice и HG Bob (свой пакет com.haligali.messenger.hydra) и называется просто Hydra. Регистрация аккаунта — на экране входа, вкладка «Регистрация», с кодом с картинки."
+          fi

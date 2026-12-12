@@ -131,9 +131,11 @@ public class LoginActivity extends AppCompatActivity {
                 // auto-login (login mode only): form hidden, retries until success
                 if (mode == MODE_LOGIN) startAutoLogin();
             }
-        } else if (mode == MODE_LOGIN) {
-            username.setText(BuildConfig.TEST_USER); // pre-filled test login for the alice/bob test build
-            password.setText("123456"); // TEST-ONLY demo password; server account set to match. NOT for production.
+        } else if (mode == MODE_LOGIN
+                && ("alice".equals(BuildConfig.TEST_USER) || "bob".equals(BuildConfig.TEST_USER))) {
+            // Pre-filled test login exists only in the alice/bob test builds.
+            username.setText(BuildConfig.TEST_USER);
+            password.setText("123456"); // TEST-ONLY demo password; server account set to match. NOT for the public build.
         }
     }
 
