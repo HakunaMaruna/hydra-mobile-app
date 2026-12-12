@@ -327,7 +327,9 @@ public class LoginActivity extends AppCompatActivity {
             return;
         }
 
-        String code = captchaCode.getText() != null ? captchaCode.getText().toString().trim() : "";
+        // The picture shows upper-case letters: normalize whatever was typed.
+        String code = captchaCode.getText() != null
+                ? captchaCode.getText().toString().trim().toUpperCase(Locale.ROOT) : "";
         if (captchaId == null || captchaId.isEmpty() || code.isEmpty()) {
             captchaCode.setError(getString(R.string.auth_captcha_bad));
             showStatus(getString(R.string.auth_captcha_bad));
