@@ -1964,6 +1964,25 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 com.haligali.messenger.util.StickerStore.Pack pack = null;
                 try {
                     if (zipUri != null) {
+                        try {
+                            android.database.Cursor sc = getContentResolver().query(zipUri,
+                                    new String[]{android.provider.OpenableColumns.DISPLAY_NAME,
+                                            android.provider.OpenableColumns.SIZE},
+                                    null, null, null);
+                            String dn = "?";
+                            long sz = -1;
+                            if (sc != null) {
+                                try {
+                                    if (sc.moveToFirst()) {
+                                        dn = sc.getString(0);
+                                        if (!sc.isNull(1)) sz = sc.getLong(1);
+                                    }
+                                } finally { sc.close(); }
+                            }
+                            com.haligali.messenger.util.DiagLog.i("STICKER",
+                                    "zip source name=" + dn + " size=" + sz
+                                            + " type=" + getContentResolver().getType(zipUri));
+                        } catch (Throwable ignored) {}
                         try (java.io.InputStream in = getContentResolver().openInputStream(zipUri)) {
                             pack = com.haligali.messenger.util.StickerStore.fromZip(
                                     getApplicationContext(), in, name.isEmpty() ? null : name);
@@ -1992,6 +2011,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.w("STICKER", "pack load failed: " + t);
                 }
+                com.haligali.messenger.util.DiagLog.i("STICKER",
+                        "pack import result=" + (pack == null ? "null"
+                                : ("name=" + pack.name + " items=" + pack.items.size())));
                 final com.haligali.messenger.util.StickerStore.Pack finalPack = pack;
                 ui.post(() -> {
                     if (finalPack == null) {
