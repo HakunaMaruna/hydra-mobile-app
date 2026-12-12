@@ -4,17 +4,30 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
+import android.util.Base64;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 
 import com.haligali.messenger.BuildConfig;
 import com.haligali.messenger.R;
@@ -35,8 +48,13 @@ public class LoginActivity extends AppCompatActivity {
     public static final int MODE_LOGIN = 0;
     public static final int MODE_REGISTER = 1;
 
-    private EditText username, password, password2;
-    private View password2Wrap, passwordWrap, segmentControl;
+    // Public auth endpoints live on the landing domain (Caddy -> admin API).
+    private static final String AUTH_BASE = "https://hydra.h2onetwork.pro";
+
+    private EditText username, password, password2, captchaCode;
+    private View password2Wrap, passwordWrap, segmentControl, captchaWrap;
+    private ImageView captchaImage;
+    private String captchaId;
     private Button actionBtn;
     private ProgressBar progress;
     private TextView status, tabLogin, tabRegister;
@@ -68,6 +86,11 @@ public class LoginActivity extends AppCompatActivity {
         password2Wrap = findViewById(R.id.password2Wrap);
         passwordWrap = findViewById(R.id.passwordWrap);
         segmentControl = findViewById(R.id.segmentControl);
+        captchaWrap = findViewById(R.id.captchaWrap);
+        captchaImage = findViewById(R.id.captchaImage);
+        captchaCode = findViewById(R.id.captchaCode);
+        View captchaRefresh = findViewById(R.id.captchaRefresh);
+        if (captchaRefresh != null) captchaRefresh.setOnClickListener(v -> fetchCaptcha());
         actionBtn = findViewById(R.id.login);
         progress = findViewById(R.id.loginProgress);
         status = findViewById(R.id.status);
@@ -93,6 +116,7 @@ public class LoginActivity extends AppCompatActivity {
         username.setOnKeyListener(enter);
         password.setOnKeyListener(enter);
         password2.setOnKeyListener(enter);
+        captchaCode.setOnKeyListener(enter);
 
         int initialMode = getIntent() != null
                 ? getIntent().getIntExtra(EXTRA_MODE, MODE_LOGIN) : MODE_LOGIN;
@@ -130,6 +154,11 @@ public class LoginActivity extends AppCompatActivity {
         } else {
             password2Wrap.setVisibility(View.GONE);
         }
+        if (captchaWrap != null) {
+            captchaWrap.setVisibility(register ? View.VISIBLE : View.GONE);
+            if (register && captchaId == null) fetchCaptcha();
+        }
+        if (captchaCode != null) captchaCode.setError(null);
         actionBtn.setText(register ? R.string.btn_create_account : R.string.btn_login);
         int on = ContextCompat.getColor(this, R.color.white);
         int off = ContextCompat.getColor(this, R.color.text_secondary);
@@ -184,6 +213,7 @@ public class LoginActivity extends AppCompatActivity {
         username.setVisibility(View.GONE);
         if (passwordWrap != null) passwordWrap.setVisibility(View.GONE);
         password2Wrap.setVisibility(View.GONE);
+        if (captchaWrap != null) captchaWrap.setVisibility(View.GONE);
         doLogin(true);
     }
 
@@ -192,6 +222,9 @@ public class LoginActivity extends AppCompatActivity {
         username.setVisibility(View.VISIBLE);
         if (passwordWrap != null) passwordWrap.setVisibility(View.VISIBLE);
         password2Wrap.setVisibility(mode == MODE_REGISTER ? View.VISIBLE : View.GONE);
+        if (captchaWrap != null) {
+            captchaWrap.setVisibility(mode == MODE_REGISTER ? View.VISIBLE : View.GONE);
+        }
     }
 
     private void doLogin() {
@@ -238,6 +271,39 @@ public class LoginActivity extends AppCompatActivity {
         super.onDestroy();
     }
 
+    private void fetchCaptcha() {
+        new Thread(() -> {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(AUTH_BASE + "/api/auth/captcha").openConnection();
+                c.setConnectTimeout(10000);
+                c.setReadTimeout(10000);
+                c.setRequestProperty("Accept", "application/json");
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(
+                        new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = r.readLine()) != null) sb.append(line);
+                }
+                JSONObject o = new JSONObject(sb.toString());
+                final String id = o.optString("id", "");
+                byte[] png = Base64.decode(o.optString("image", ""), Base64.DEFAULT);
+                final Bitmap bmp = BitmapFactory.decodeByteArray(png, 0, png.length);
+                ui.post(() -> {
+                    if (isFinishing() || isDestroyed() || bmp == null || id.isEmpty()) return;
+                    captchaId = id;
+                    captchaImage.setImageBitmap(bmp);
+                    captchaCode.setText("");
+                });
+            } catch (Throwable t) {
+                ui.post(() -> {
+                    if (!isFinishing() && !isDestroyed() && mode == MODE_REGISTER) {
+                        showStatus(getString(R.string.auth_captcha_load_failed));
+                    }
+                });
+            }
+        }, "auth-captcha").start();
+    }
+
     private void doRegister() {
         String user = stripDomain(username.getText().toString().trim()).toLowerCase(Locale.ROOT);
         String pass = password.getText().toString();
@@ -259,26 +325,91 @@ public class LoginActivity extends AppCompatActivity {
             return;
         }
 
+        String code = captchaCode.getText() != null ? captchaCode.getText().toString().trim() : "";
+        if (captchaId == null || captchaId.isEmpty() || code.isEmpty()) {
+            captchaCode.setError(getString(R.string.auth_captcha_bad));
+            showStatus(getString(R.string.auth_captcha_bad));
+            fetchCaptcha();
+            return;
+        }
+
         setWorking(true);
 
-        // built-in server; user creates only the part before '@'
-        XmppManager.get(this).register(user, pass, (ok, error) -> ui.post(() -> {
-            setWorking(false);
-            if (ok) {
-                enterChats();
-            } else {
+        // Accounts are created only by the server endpoint (image captcha +
+        // rate limits); raw XMPP in-band registration is disabled there.
+        final String captchaIdAtSubmit = captchaId;
+        new Thread(() -> {
+            String serverError = null;
+            int statusCode = 0;
+            try {
+                JSONObject body = new JSONObject();
+                body.put("username", user);
+                body.put("password", pass);
+                body.put("captcha_id", captchaIdAtSubmit);
+                body.put("captcha", code);
+                HttpURLConnection c = (HttpURLConnection) new URL(AUTH_BASE + "/api/auth/register").openConnection();
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(15000);
+                c.setRequestMethod("POST");
+                c.setDoOutput(true);
+                c.setRequestProperty("Content-Type", "application/json");
+                c.setRequestProperty("Accept", "application/json");
+                try (OutputStream out = c.getOutputStream()) {
+                    out.write(body.toString().getBytes(StandardCharsets.UTF_8));
+                }
+                statusCode = c.getResponseCode();
+                java.io.InputStream stream = statusCode >= 200 && statusCode < 300
+                        ? c.getInputStream() : c.getErrorStream();
+                StringBuilder sb = new StringBuilder();
+                if (stream != null) {
+                    try (BufferedReader r = new BufferedReader(
+                            new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = r.readLine()) != null) sb.append(line);
+                    }
+                }
+                try {
+                    serverError = new JSONObject(sb.toString()).optString("error", null);
+                } catch (Throwable ignored) {}
+                c.disconnect();
+            } catch (Throwable t) {
+                serverError = "network";
+            }
+            final String errKey = serverError;
+            final int codeAtSubmit = statusCode;
+            ui.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                captchaId = null;
+                if (codeAtSubmit >= 200 && codeAtSubmit < 300) {
+                    // Account created server-side: log in over XMPP as usual.
+                    XmppManager.get(this).connectAndLogin(user, pass, (ok, error) -> ui.post(() -> {
+                        setWorking(false);
+                        if (ok) {
+                            enterChats();
+                        } else {
+                            showStatus(getString(R.string.err_connect, error == null ? "?" : error));
+                        }
+                    }));
+                    return;
+                }
+                setWorking(false);
                 String msg;
-                String e = error == null ? "" : error.toLowerCase(Locale.ROOT);
-                if (e.contains("conflict") || e.contains("409") || e.contains("already") || e.contains("exists") || e.contains("not-acceptable")) {
+                if ("bad_captcha".equals(errKey)) {
+                    captchaCode.setError(getString(R.string.auth_captcha_bad));
+                    msg = getString(R.string.auth_captcha_bad);
+                } else if ("login_taken".equals(errKey)) {
                     msg = getString(R.string.err_login_taken);
-                } else if ("XEP-0077".equals(error)) {
-                    msg = getString(R.string.err_no_server_reg);
+                } else if ("rate_limited".equals(errKey)) {
+                    msg = getString(R.string.auth_rate_limited);
+                } else if ("bad_password".equals(errKey)) {
+                    msg = getString(R.string.err_password_short);
                 } else {
-                    msg = getString(R.string.err_register, error == null ? "?" : error);
+                    msg = getString(R.string.err_register, errKey == null ? "network" : errKey);
                 }
                 showStatus(msg);
-            }
-        }));
+                fetchCaptcha();
+            });
+        }, "auth-register").start();
     }
 
     private String validateUsername(String user) {

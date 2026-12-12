@@ -65,6 +65,26 @@
                     android:contentDescription="@string/auth_show_password"/>
             </FrameLayout>
 
+            <!-- captcha: registration mode only -->
+            <LinearLayout android:id="@+id/captchaWrap" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="10dp" android:gravity="center_vertical" android:orientation="horizontal"
+                android:visibility="gone">
+                <ImageView android:id="@+id/captchaImage" android:layout_width="124dp" android:layout_height="46dp"
+                    android:background="@drawable/bg_field" android:scaleType="fitXY"
+                    android:contentDescription="@string/auth_captcha_hint"/>
+                <ImageButton android:id="@+id/captchaRefresh" android:layout_width="40dp" android:layout_height="40dp"
+                    android:layout_marginStart="4dp" android:background="?attr/selectableItemBackgroundBorderless"
+                    android:src="@android:drawable/ic_popup_sync" android:tint="@color/text_secondary"
+                    android:scaleType="centerInside" android:padding="8dp"
+                    android:contentDescription="@string/auth_captcha_hint"/>
+                <EditText android:id="@+id/captchaCode" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_field" android:hint="@string/auth_captcha_hint"
+                    android:inputType="text" android:padding="14dp" android:singleLine="true"
+                    android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
+                    android:textSize="16sp" android:autofillHints=""/>
+            </LinearLayout>
+
             <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp">
                 <Button android:id="@+id/login" android:layout_width="match_parent" android:layout_height="52dp"
                     android:text="@string/btn_login" android:textAllCaps="false" android:textColor="@color/white" android:textSize="16sp" android:background="@drawable/bg_button"/>
