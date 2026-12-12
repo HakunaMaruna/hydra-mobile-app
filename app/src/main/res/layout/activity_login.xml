@@ -19,15 +19,6 @@
                 android:layout_marginBottom="12dp"
                 android:importantForAccessibility="no" />
 
-            <!-- compact built-in server line -->
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
-                android:gravity="center_vertical" android:background="@drawable/chip_bg" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="7dp" android:paddingBottom="7dp" android:layout_marginBottom="12dp">
-                <ImageView android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/ic_lock"/>
-                <TextView android:id="@+id/serverNotice" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:layout_marginStart="7dp" android:textColor="@color/text_secondary" android:textSize="12sp"
-                    android:text="@string/login_server_hint"/>
-            </LinearLayout>
-
             <!-- segmented mode switch -->
             <LinearLayout android:id="@+id/segmentControl" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="horizontal" android:background="@drawable/bg_segment_track" android:padding="3dp" android:layout_marginBottom="14dp">
@@ -39,18 +30,11 @@
                     android:text="@string/register_title" android:textColor="@color/text_secondary" android:textSize="14sp" android:textStyle="bold"/>
             </LinearLayout>
 
-            <!-- username with translucent @domain suffix inside the field -->
-            <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
-                <EditText android:id="@+id/username" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:hint="@string/field_username_hint" android:textColor="@color/text_primary"
-                    android:textColorHint="@color/text_secondary" android:inputType="text"
-                    android:background="@drawable/bg_field" android:paddingStart="14dp" android:paddingEnd="92dp" android:paddingTop="14dp" android:paddingBottom="14dp"
-                    android:textSize="16sp" android:autofillHints="" android:singleLine="true"/>
-                <TextView android:id="@+id/usernameSuffix" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_gravity="end|center_vertical" android:layout_marginEnd="14dp"
-                    android:text="@string/auth_domain_suffix" android:textColor="@color/text_tertiary" android:textSize="14sp"
-                    android:importantForAccessibility="no"/>
-            </FrameLayout>
+            <EditText android:id="@+id/username" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:hint="@string/field_username_hint" android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_secondary" android:inputType="text"
+                android:background="@drawable/bg_field" android:padding="14dp"
+                android:textSize="16sp" android:autofillHints="" android:singleLine="true"/>
 
             <!-- password with visibility eye -->
             <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp">

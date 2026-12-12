@@ -142,10 +142,86 @@ public class HydraBrandView extends View {
         }
     }
 
+    /**
+     * Embedded screens (login/home) draw a transparent vector logo —
+     * "hy" inside a chat bubble, wordmark below — so the emblem sits on
+     * the parent card background with no bitmap rectangle behind it.
+     */
+    private void drawVectorLogo(Canvas canvas) {
+        float w = getWidth();
+        float h = getHeight();
+        if (w <= 0 || h <= 0) return;
+        float cx = w / 2f;
+        float bubbleH = h * 0.48f;
+        float bubbleW = bubbleH * 1.55f;
+        float bLeft = cx - bubbleW / 2f;
+        float bRight = cx + bubbleW / 2f;
+        float bTop = h * 0.04f;
+        float bBottom = bTop + bubbleH;
+        float radius = bubbleH * 0.34f;
+
+        android.graphics.Paint bubblePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        bubblePaint.setStyle(android.graphics.Paint.Style.STROKE);
+        bubblePaint.setStrokeWidth(dp(3f));
+        bubblePaint.setShader(new android.graphics.LinearGradient(
+                bLeft, bTop, bRight, bBottom,
+                new int[]{0xFF22D3EE, 0xFF2DD4BF, 0xFF4ADE80}, null,
+                android.graphics.Shader.TileMode.CLAMP));
+        android.graphics.RectF bubbleRect = new android.graphics.RectF(bLeft, bTop, bRight, bBottom);
+        canvas.drawRoundRect(bubbleRect, radius, radius, bubblePaint);
+        // chat tail, bottom-left
+        android.graphics.Path tail = new android.graphics.Path();
+        tail.moveTo(bLeft + bubbleW * 0.20f, bBottom - dp(2f));
+        tail.lineTo(bLeft + bubbleW * 0.12f, bBottom + bubbleH * 0.20f);
+        tail.lineTo(bLeft + bubbleW * 0.40f, bBottom - dp(2f));
+        canvas.drawPath(tail, bubblePaint);
+        bubblePaint.setShader(null);
+
+        android.graphics.Paint hyPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        hyPaint.setColor(0xFFF8FAFC);
+        hyPaint.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD_ITALIC));
+        hyPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
+        hyPaint.setTextSize(bubbleH * 0.54f);
+        android.graphics.Paint.FontMetrics hyFm = hyPaint.getFontMetrics();
+        float hyBaseline = bTop + bubbleH / 2f - (hyFm.ascent + hyFm.descent) / 2f;
+        canvas.drawText("hy", cx, hyBaseline, hyPaint);
+
+        // little lock under the "y"
+        float lockX = cx + bubbleW * 0.17f;
+        float lockY = bTop + bubbleH * 0.52f;
+        android.graphics.Paint lockPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        lockPaint.setColor(0xFF34D399);
+        lockPaint.setStyle(android.graphics.Paint.Style.STROKE);
+        lockPaint.setStrokeWidth(dp(2f));
+        canvas.drawArc(lockX - dp(4.5f), lockY - dp(7f), lockX + dp(4.5f), lockY + dp(2f), 180, 180, false, lockPaint);
+        lockPaint.setStyle(android.graphics.Paint.Style.FILL);
+        canvas.drawRoundRect(new android.graphics.RectF(
+                lockX - dp(6f), lockY - dp(1f), lockX + dp(6f), lockY + dp(8f)), dp(2f), dp(2f), lockPaint);
+
+        android.graphics.Paint namePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        namePaint.setColor(0xFFF8FAFC);
+        namePaint.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD));
+        namePaint.setTextAlign(android.graphics.Paint.Align.CENTER);
+        namePaint.setTextSize(dp(21f));
+        float tailBottom = bBottom + bubbleH * 0.20f;
+        canvas.drawText("hydra", cx, tailBottom + dp(20f), namePaint);
+
+        android.graphics.Paint tagPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        tagPaint.setColor(0xFF8A94A6);
+        tagPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
+        tagPaint.setTextSize(dp(7.5f));
+        tagPaint.setLetterSpacing(0.35f);
+        canvas.drawText("SECURE MESSENGER", cx, tailBottom + dp(33f), tagPaint);
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if (cardRect.isEmpty()) return;
+        if (embeddedMode) {
+            drawVectorLogo(canvas);
+            return;
+        }
 
         canvas.save();
         canvas.clipPath(cardPath);
