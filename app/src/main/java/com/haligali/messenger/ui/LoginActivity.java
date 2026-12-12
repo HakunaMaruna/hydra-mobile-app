@@ -36,12 +36,23 @@ public class LoginActivity extends AppCompatActivity {
     public static final int MODE_REGISTER = 1;
 
     private EditText username, password, password2;
-    private View password2Wrap;
+    private View password2Wrap, passwordWrap, segmentControl;
     private Button actionBtn;
     private ProgressBar progress;
     private TextView status, tabLogin, tabRegister;
     private int mode = MODE_LOGIN;
     private final Handler ui = new Handler(Looper.getMainLooper());
+
+    // Saved-account auto-login: the form stays hidden and attempts repeat
+    // until the server accepts — fields only reappear after explicit
+    // logout (no saved account) or when the saved password cannot be
+    // recovered (SecretBox decrypt failure, logged there).
+    private static final int AUTO_LOGIN_MAX_ATTEMPTS = 40;
+    private boolean autoLoginActive;
+    private int autoAttempts;
+    private final Runnable autoRetry = () -> {
+        if (autoLoginActive) doLogin(true);
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -55,6 +66,8 @@ public class LoginActivity extends AppCompatActivity {
         password = findViewById(R.id.password);
         password2 = findViewById(R.id.password2);
         password2Wrap = findViewById(R.id.password2Wrap);
+        passwordWrap = findViewById(R.id.passwordWrap);
+        segmentControl = findViewById(R.id.segmentControl);
         actionBtn = findViewById(R.id.login);
         progress = findViewById(R.id.loginProgress);
         status = findViewById(R.id.status);
@@ -91,8 +104,8 @@ public class LoginActivity extends AppCompatActivity {
             String savedPw = xmpp.savedPassword();
             if (savedPw != null && !savedPw.isEmpty()) {
                 password.setText(savedPw);
-                // auto-login (login mode only)
-                if (mode == MODE_LOGIN) doLogin();
+                // auto-login (login mode only): form hidden, retries until success
+                if (mode == MODE_LOGIN) startAutoLogin();
             }
         } else if (mode == MODE_LOGIN) {
             username.setText(BuildConfig.TEST_USER); // pre-filled test login for the alice/bob test build
@@ -164,7 +177,29 @@ public class LoginActivity extends AppCompatActivity {
         finish();
     }
 
+    private void startAutoLogin() {
+        autoLoginActive = true;
+        autoAttempts = 0;
+        if (segmentControl != null) segmentControl.setVisibility(View.GONE);
+        username.setVisibility(View.GONE);
+        if (passwordWrap != null) passwordWrap.setVisibility(View.GONE);
+        password2Wrap.setVisibility(View.GONE);
+        doLogin(true);
+    }
+
+    private void showAuthForm() {
+        if (segmentControl != null) segmentControl.setVisibility(View.VISIBLE);
+        username.setVisibility(View.VISIBLE);
+        if (passwordWrap != null) passwordWrap.setVisibility(View.VISIBLE);
+        password2Wrap.setVisibility(mode == MODE_REGISTER ? View.VISIBLE : View.GONE);
+    }
+
     private void doLogin() {
+        doLogin(false);
+    }
+
+    private void doLogin(final boolean auto) {
+        if (auto) autoAttempts++;
         String user = stripDomain(username.getText().toString().trim()).toLowerCase(Locale.ROOT);
         String pass = password.getText().toString();
 
@@ -178,13 +213,29 @@ public class LoginActivity extends AppCompatActivity {
 
         // built-in server; user gives only the part before '@'
         XmppManager.get(this).connectAndLogin(user, pass, (ok, error) -> ui.post(() -> {
-            setWorking(false);
             if (ok) {
+                autoLoginActive = false;
+                ui.removeCallbacks(autoRetry);
+                setWorking(false);
                 enterChats();
+            } else if (auto && autoLoginActive && autoAttempts < AUTO_LOGIN_MAX_ATTEMPTS) {
+                // Transient failure right after update/cold start: keep the
+                // form hidden and retry instead of asking to log in again.
+                setWorking(true);
+                ui.postDelayed(autoRetry, 3000);
             } else {
+                autoLoginActive = false;
+                setWorking(false);
+                showAuthForm();
                 showStatus(getString(R.string.err_connect, error == null ? "?" : error));
             }
         }));
+    }
+
+    @Override protected void onDestroy() {
+        autoLoginActive = false;
+        ui.removeCallbacks(autoRetry);
+        super.onDestroy();
     }
 
     private void doRegister() {
