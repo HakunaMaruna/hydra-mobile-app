@@ -508,6 +508,14 @@ public class XmppManager {
     }
 
     /** Rich catalog of public MUC rooms: name, description, member count. */
+    /** ejabberd disco#items appends occupant info to room names ("name (2)",
+     *  "name (private, 1)"); the roomconfig name carries no such suffix.
+     *  Strip it so catalogs and settings show the real room name. */
+    public static String cleanRoomDisplayName(String name) {
+        if (name == null) return "";
+        return name.replaceAll("\\s*\\((?:private,\\s*)?\\d+\\)\\s*$", "").trim();
+    }
+
     public java.util.List<Channel> listChannelCatalog() {
         ChatStore.init(ctx);
         java.util.List<Channel> out = new java.util.ArrayList<>();
@@ -529,14 +537,14 @@ public class XmppManager {
                         if (at > 0) local = local.substring(0, at);
                         nm = local;
                     }
-                    ch.name = nm.trim();
+                    ch.name = cleanRoomDisplayName(nm);
                     // Prefer the title stored on this device: the conference service may
                     // report a different/default name and "rename" channels on its own.
                     try {
                         for (com.haligali.messenger.model.Conversation cc : ChatStore.conversations()) {
                             if (cc != null && cc.peer != null && cc.peer.equalsIgnoreCase(ch.jid)
                                     && cc.title != null && !cc.title.trim().isEmpty()) {
-                                ch.name = cc.title.trim();
+                                ch.name = cleanRoomDisplayName(cc.title);
                                 break;
                             }
                         }
@@ -544,9 +552,10 @@ public class XmppManager {
                     try {
                         org.jivesoftware.smackx.muc.RoomInfo info = mgr.getRoomInfo(r.getJid());
                         if (info != null) {
-                            if ((ch.name == null || ch.name.trim().isEmpty())
-                                    && info.getName() != null && !info.getName().trim().isEmpty())
-                                ch.name = info.getName().trim();
+                            // Roomconfig name is authoritative (disco#items names
+                            // carry ejabberd's occupant-count suffix).
+                            if (info.getName() != null && !info.getName().trim().isEmpty())
+                                ch.name = cleanRoomDisplayName(info.getName());
                             if (info.getDescription() != null && !info.getDescription().trim().isEmpty())
                                 ch.description = info.getDescription().trim();
                             ch.subscriberCount = info.getOccupantsCount();
@@ -1326,6 +1335,18 @@ public class XmppManager {
             }
             for (org.jivesoftware.smackx.muc.Affiliate a : muc.getAdmins()) {
                 if (a.getJid() != null && a.getJid().toString().equalsIgnoreCase(want)) return true;
+            }
+            // Fallback when affiliation lists are denied: our own occupant
+            // affiliation from MUC presence (owner/admin only — a plain
+            // subscriber has affiliation "none" and stays excluded).
+            for (org.jxmpp.jid.EntityFullJid full : muc.getOccupants()) {
+                if (!want.equalsIgnoreCase(full.asBareJid().toString())) continue;
+                org.jivesoftware.smackx.muc.Occupant me = muc.getOccupant(full);
+                if (me != null && me.getAffiliation() != null) {
+                    org.jivesoftware.smackx.muc.MUCAffiliation aff = me.getAffiliation();
+                    if (aff == org.jivesoftware.smackx.muc.MUCAffiliation.owner
+                            || aff == org.jivesoftware.smackx.muc.MUCAffiliation.admin) return true;
+                }
             }
         } catch (Throwable ignored) {}
         return false;

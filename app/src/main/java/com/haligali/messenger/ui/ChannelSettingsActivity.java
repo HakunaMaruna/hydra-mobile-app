@@ -106,6 +106,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         title = getIntent().getStringExtra(EXTRA_TITLE);
         if (roomJid == null) roomJid = "";
         if (title == null || title.isEmpty()) title = XmppManager.displayName(roomJid);
+        title = XmppManager.cleanRoomDisplayName(title);
 
         findViewById(R.id.back).setOnClickListener(v -> finish());
 
@@ -130,15 +131,19 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         memberCount = findViewById(R.id.memberCount);
 
         channelNameField = findViewById(R.id.channelName);
-        if (channelNameField != null) channelNameField.setText(title);
+        if (channelNameField != null) { channelNameField.setText(title); channelNameField.setEnabled(false); }
         ((TextView) findViewById(R.id.channelJid)).setText(roomJid);
 
+        findViewById(R.id.changePhoto).setVisibility(View.GONE);
         findViewById(R.id.changePhoto).setOnClickListener(v -> pickPhoto.launch("image/*"));
 
         descriptionField.setText(RichText.fromHtml(ChannelSettings.description(this, roomJid)));
+        descriptionField.setEnabled(false);
+        findViewById(R.id.saveDescription).setEnabled(false);
         findViewById(R.id.saveDescription).setOnClickListener(v -> saveDescription());
         RichTextPanel.attach(findViewById(android.R.id.content), (RichEditText) descriptionField);
 
+        omemoSwitch.setEnabled(false);
         omemoSwitch.setChecked(ChannelSettings.encrypted(this, roomJid));
         omemoSwitch.setOnCheckedChangeListener((btn, checked) -> setEncryption(checked));
 
@@ -163,14 +168,14 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         adminsOnlySwitch = findViewById(R.id.adminsOnlySwitch);
         settingsTitle = findViewById(R.id.settingsTitle);
         membersTitle = findViewById(R.id.membersTitle);
-        // Show owner/admin cards by default until role is known, so a failed
-        // affiliation lookup does not hide channel settings from the real owner.
-        if (privacyCard != null) privacyCard.setVisibility(View.VISIBLE);
-        if (inviteLinksCard != null) inviteLinksCard.setVisibility(View.VISIBLE);
-        if (signatureCard != null) signatureCard.setVisibility(View.VISIBLE);
-        if (protectedCard != null) protectedCard.setVisibility(View.VISIBLE);
-        if (addAdminButton != null) addAdminButton.setVisibility(View.VISIBLE);
-        if (publishedCard != null) publishedCard.setVisibility(View.VISIBLE);
+        // Owner/admin cards start hidden and are revealed by applyRoleUi once
+        // the affiliation is known (fail closed: unknown role is not owner).
+        if (privacyCard != null) privacyCard.setVisibility(View.GONE);
+        if (inviteLinksCard != null) inviteLinksCard.setVisibility(View.GONE);
+        if (signatureCard != null) signatureCard.setVisibility(View.GONE);
+        if (protectedCard != null) protectedCard.setVisibility(View.GONE);
+        if (addAdminButton != null) addAdminButton.setVisibility(View.GONE);
+        if (publishedCard != null) publishedCard.setVisibility(View.GONE);
         privateSwitch.setChecked(ChannelSettings.inviteOnly(this, roomJid));
         privateSwitch.setOnCheckedChangeListener((btn, checked) -> {
             if (bindingPrivate) return;
@@ -185,7 +190,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             if (membersTitle != null) membersTitle.setText(R.string.group_members_title);
             TextView inviteBtn = findViewById(R.id.inviteButton);
             if (inviteBtn != null) inviteBtn.setText(R.string.group_invite_members);
-            if (adminsOnlyCard != null) adminsOnlyCard.setVisibility(View.VISIBLE);
+            if (adminsOnlyCard != null) adminsOnlyCard.setVisibility(View.GONE);
         }
         styleSwitch(privateSwitch);
         styleSwitch(omemoSwitch);
@@ -242,16 +247,20 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         channelPublicLink = findViewById(R.id.channelPublicLink);
         inviteLinksCard = findViewById(R.id.inviteLinksCard);
         inviteLinkList = findViewById(R.id.inviteLinkList);
-        if (inviteLinksCard != null) inviteLinksCard.setVisibility(View.VISIBLE);
+        if (inviteLinksCard != null) inviteLinksCard.setVisibility(View.GONE);
         bindAddress();
 
         signatureCard = findViewById(R.id.signatureCard);
         signatureSwitch = findViewById(R.id.signatureSwitch);
         protectedCard = findViewById(R.id.protectedCard);
         protectedSwitch = findViewById(R.id.protectedSwitch);
+        if (signatureCard != null) signatureCard.setVisibility(View.GONE);
+        if (protectedCard != null) protectedCard.setVisibility(View.GONE);
         commentsCard = findViewById(R.id.commentsCard);
         commentsSwitch = findViewById(R.id.commentsSwitch);
+        if (commentsCard != null) commentsCard.setVisibility(View.GONE);
         autoDeleteLabel = findViewById(R.id.autoDeleteLabel);
+        if (autoDeleteLabel != null) autoDeleteLabel.setEnabled(false);
         if (signatureSwitch != null) {
             signatureSwitch.setChecked(ChannelSettings.signatureEnabled(this, roomJid));
             signatureSwitch.setOnCheckedChangeListener((btn, checked) ->
@@ -540,12 +549,13 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             final String r = role;
             final List<String> a = admins;
             runOnUiThread(() -> {
-                // If the role lookup failed (empty/UNKNOWN), keep the settings
-                // visible: the real owner must not lose access to channel settings
-                // because an affiliation query was denied or the room was not joined.
-                boolean unknown = r == null || r.trim().isEmpty() || "UNKNOWN".equals(r);
-                boolean owner = "OWNER".equals(r) || unknown;
-                boolean admin = owner || "ADMIN".equals(r) || unknown;
+                // Fail closed: an unknown role (affiliation query denied, not
+                // joined yet) must never present a plain subscriber as owner.
+                // Managers are still recognized reliably: ChannelRoles reads the
+                // own occupant affiliation from presence, which every joined
+                // owner/admin carries.
+                boolean owner = "OWNER".equals(r);
+                boolean admin = owner || "ADMIN".equals(r);
                 if (roleLabel != null) {
                     roleLabel.setText(owner ? R.string.channel_role_owner
                             : admin ? R.string.channel_role_admin
@@ -557,6 +567,16 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                     privacyCard.setVisibility(owner ? View.VISIBLE : View.GONE);
                 }
                 managerRole = admin;
+                // Basic profile fields are editable by managers only; a plain
+                // subscriber sees the channel info read-only.
+                if (channelNameField != null) channelNameField.setEnabled(admin);
+                if (descriptionField != null) descriptionField.setEnabled(admin);
+                android.view.View saveBtn = findViewById(R.id.saveDescription);
+                if (saveBtn != null) saveBtn.setEnabled(admin);
+                android.view.View changePhotoView = findViewById(R.id.changePhoto);
+                if (changePhotoView != null) changePhotoView.setVisibility(admin ? View.VISIBLE : View.GONE);
+                if (omemoSwitch != null) omemoSwitch.setEnabled(admin);
+                if (autoDeleteLabel != null) autoDeleteLabel.setEnabled(admin);
                 if (publishedCard != null) {
                     publishedCard.setVisibility(owner ? View.VISIBLE : View.GONE);
                 }
