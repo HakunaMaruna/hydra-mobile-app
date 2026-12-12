@@ -338,6 +338,22 @@ def _bot_score(users, messages, rating_avg, rating_count, completeness):
     return int(round(100 * (0.35 * reach + 0.25 * activity + 0.25 * rating_part + 0.15 * completeness)))
 
 
+def public_users_snapshot(q=""):
+    """Substring search over registered (non-bot) accounts for the app directory.
+    ejabberd runs without mod_search, so the app uses this public endpoint
+    instead of jabber:iq:search."""
+    needle = (q or "").strip().lower().lstrip("@")
+    out = []
+    for user in lines(ej(["registered_users", DOMAIN], timeout=15)):
+        if user.lower().endswith("_bot"):
+            continue
+        if needle and needle not in user.lower():
+            continue
+        out.append({"jid": user + "@" + DOMAIN, "name": user})
+        if len(out) >= 50:
+            break
+    return {"users": out}
+
 def public_bots_snapshot():
     """Sanitized bot catalog for the mobile app (no tokens or webhook URLs)."""
     bots = bots_load()
@@ -2356,6 +2372,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"reports": reps, "counts": {"new": sum(1 for r in reps if r.get("status") == "new")}})
             elif path == "/api/public/bots": self.send_json(public_bots_snapshot())
             elif path == "/api/public/roles": self.send_json(public_roles_snapshot())
+            elif path == "/api/public/users":
+                qs = urllib.parse.parse_qs(parsed.query)
+                self.send_json(public_users_snapshot((qs.get("q") or [""])[0]))
             elif path == "/api/public/rooms": self.send_json(public_rooms_snapshot())
             elif path.startswith("/api/public/bots/") and path.endswith("/avatar"):
                 self.send_bot_avatar(path)
