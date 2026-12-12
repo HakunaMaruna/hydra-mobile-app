@@ -246,7 +246,7 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         if (msg == null) return;
         android.view.View menu = getLayoutInflater().inflate(R.layout.msg_context_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                menu, menuWidth(),
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
@@ -256,72 +256,67 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
                 com.haligali.messenger.XmppManager.get(this).setMyReaction(msg.peer, msg.id, emoji));
         popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
 
-        android.widget.TextView favText = menu.findViewById(R.id.textFavorite);
-        boolean fav = com.haligali.messenger.util.ChatFolders.isFavorite(this, msg.id);
-        if (favText != null) favText.setText(fav ? R.string.msg_unfavorite : R.string.msg_favorite);
+        // The wall menu is deliberately minimal: reactions (like), share,
+        // forward. Everything else (edit/delete/pin/...) stays hidden so the
+        // sheet stays a small centered card instead of a full-screen list.
+        int[] hideIds = {R.id.menuStatusLine, R.id.menuQuickCard, R.id.actionEdit,
+                R.id.actionReply, R.id.actionPin, R.id.actionFavorite,
+                R.id.actionSelect, R.id.actionJumpFirst, R.id.actionReport,
+                R.id.actionDelete};
+        for (int id : hideIds) {
+            View row = menu.findViewById(id);
+            if (row != null) row.setVisibility(View.GONE);
+        }
 
         android.view.View copy = menu.findViewById(R.id.actionCopy);
-        if (copy != null) copy.setOnClickListener(v -> {
-            popup.dismiss();
-            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            String clip = msg.text == null ? "" : msg.text;
-            if (com.haligali.messenger.util.Article.isArticle(clip)) {
-                clip = com.haligali.messenger.util.Article.title(clip) + "\n\n"
-                        + com.haligali.messenger.ui.RichText.toPlain(
-                                com.haligali.messenger.util.Article.body(clip));
-            }
-            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", clip));
-            android.widget.Toast.makeText(this, R.string.copied, android.widget.Toast.LENGTH_SHORT).show();
-        });
-        android.view.View favBtn = menu.findViewById(R.id.actionFavorite);
-        if (favBtn != null) favBtn.setOnClickListener(v -> {
-            popup.dismiss();
-            com.haligali.messenger.util.ChatFolders.toggleFavorite(this, msg.id);
-            android.widget.Toast.makeText(this, R.string.msg_fav_added, android.widget.Toast.LENGTH_SHORT).show();
-        });
-        android.view.View open = menu.findViewById(R.id.actionReply);
-        if (open != null) {
-            // actionReply is a LinearLayout row; relabel its TextView child.
-            if (open instanceof android.view.ViewGroup) {
-                android.view.ViewGroup row = (android.view.ViewGroup) open;
+        if (copy != null) {
+            // The copy row becomes Share on the wall.
+            if (copy instanceof android.view.ViewGroup) {
+                android.view.ViewGroup row = (android.view.ViewGroup) copy;
                 for (int i = 0; i < row.getChildCount(); i++) {
-                    if (row.getChildAt(i) instanceof android.widget.TextView) {
-                        ((android.widget.TextView) row.getChildAt(i)).setText(R.string.profile_open_chat);
-                        break;
+                    android.view.View child = row.getChildAt(i);
+                    if (child instanceof android.widget.ImageView) {
+                        ((android.widget.ImageView) child).setImageResource(R.drawable.ic_share);
+                    } else if (child instanceof android.widget.TextView) {
+                        ((android.widget.TextView) child).setText(R.string.msg_share);
                     }
                 }
             }
-            open.setOnClickListener(v -> { popup.dismiss(); openPost(msg); });
+            copy.setOnClickListener(v -> { popup.dismiss(); shareMessage(msg); });
         }
         android.view.View fwd = menu.findViewById(R.id.actionForward);
         if (fwd != null) fwd.setOnClickListener(v -> { popup.dismiss(); showForwardPicker(msg); });
-        android.view.View pin = menu.findViewById(R.id.actionPin);
-        if (pin != null) {
-            android.widget.TextView pinText = menu.findViewById(R.id.textPin);
-            boolean pinned = com.haligali.messenger.util.PinnedStore.isPinned(this, msg.peer, msg.id);
-            if (pinText != null) pinText.setText(pinned ? R.string.msg_unpin : R.string.msg_pin);
-            pin.setOnClickListener(v -> {
-                popup.dismiss();
-                com.haligali.messenger.util.PinnedStore.toggle(this, msg.peer, msg.id);
-                android.widget.Toast.makeText(this, R.string.msg_pinned, android.widget.Toast.LENGTH_SHORT).show();
-            });
-        }
-        android.view.View del = menu.findViewById(R.id.actionDelete);
-        if (del != null) {
-            final android.view.View delRow = del;
-            delRow.setVisibility(android.view.View.GONE);
-            new Thread(() -> {
-                boolean mgr = false;
-                try { mgr = XmppManager.get(WallActivity.this).isRoomManager(msg.peer, XmppManager.get(WallActivity.this).ownBareJid()); } catch (Throwable ignored) {}
-                final boolean isMgr = mgr;
-                WallActivity.this.runOnUiThread(() -> delRow.setVisibility(isMgr ? android.view.View.VISIBLE : android.view.View.GONE));
-            }, "wall-delete-gate").start();
-        }
-        if (del != null) del.setOnClickListener(v -> {
-            popup.dismiss();
-            com.haligali.messenger.data.ChatStore.deleteMessageLocal(msg.peer, msg.id);
-            refresh();
-        });
+        // No delete/edit/pin wiring on the wall by design (see hideIds above).
+    }
+
+    private void shareMessage(com.haligali.messenger.model.Msg msg) {
+        try {
+            android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_SEND);
+            String local = msg.mediaLocalPath;
+            if (local != null && local.startsWith("/")) {
+                java.io.File f = new java.io.File(local);
+                if (f.exists()) {
+                    android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
+                            this, getPackageName() + ".fileprovider", f);
+                    intent.setType(msg.mime != null && !msg.mime.isEmpty() ? msg.mime : "*/*");
+                    intent.putExtra(android.content.Intent.EXTRA_STREAM, uri);
+                    intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                }
+            }
+            if (intent.getType() == null) {
+                intent.setType("text/plain");
+                String clip = msg.text == null ? "" : msg.text;
+                if (com.haligali.messenger.util.Article.isArticle(clip)) {
+                    clip = com.haligali.messenger.util.Article.title(clip) + "\n\n"
+                            + com.haligali.messenger.ui.RichText.toPlain(
+                                    com.haligali.messenger.util.Article.body(clip));
+                } else {
+                    clip = com.haligali.messenger.ui.RichText.toPlain(clip);
+                }
+                intent.putExtra(android.content.Intent.EXTRA_TEXT, clip);
+            }
+            startActivity(android.content.Intent.createChooser(intent, getString(R.string.msg_share)));
+        } catch (Throwable ignored) {}
     }
 
     private void showForwardPicker(com.haligali.messenger.model.Msg msg) {

@@ -270,6 +270,7 @@
     <string name="msg_reply_video">Видео</string>
     <string name="msg_reply_file">Файл</string>
     <string name="msg_forward">Переслать</string>
+    <string name="msg_share">Поделиться</string>
     <string name="reactions_all">Все эмодзи</string>
     <string name="msg_favorite">В избранное</string>
     <string name="msg_unfavorite">Убрать из избранного</string>

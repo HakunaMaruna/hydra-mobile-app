@@ -63,6 +63,28 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     // Comments screen: hide reply-quote blocks and the comment action itself.
     private boolean commentsMode;
     public void setCommentsMode(boolean on) { this.commentsMode = on; }
+    // In comments mode top-level comments reply to the post (shown pinned at
+    // the top of the screen, not as a quote); only a quote of another comment
+    // renders as a quote block.
+    private String threadPostId;
+    public void setThreadPostId(String postId) { this.threadPostId = postId; }
+
+    /** Whether the quote block above this message should be drawn. */
+    private boolean showsQuote(Msg m) {
+        if (m == null) return false;
+        if (m.quoteToId != null && !m.quoteToId.isEmpty()) return true;
+        boolean has = (m.replyToId != null && !m.replyToId.isEmpty())
+                || (m.replyPreview != null && !m.replyPreview.isEmpty());
+        if (!has) return false;
+        if (!commentsMode) return true;
+        return m.replyToId != null && !m.replyToId.isEmpty()
+                && (threadPostId == null || !m.replyToId.equals(threadPostId));
+    }
+
+    private static String quoteTargetId(Msg m) {
+        return (m != null && m.quoteToId != null && !m.quoteToId.isEmpty())
+                ? m.quoteToId : (m != null ? m.replyToId : null);
+    }
     private android.content.Context hostContext;
     private final java.util.HashMap<String, Integer> footerState = new java.util.HashMap<>();
     private final List<Msg> items = new ArrayList<>();
@@ -714,8 +736,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
 
         // Reply preview (XEP-0461-style local quote)
-        boolean hasReply = !commentsMode && ((m.replyToId != null && !m.replyToId.isEmpty())
-                || (m.replyPreview != null && !m.replyPreview.isEmpty()));
+        boolean hasReply = showsQuote(m);
         if (hasReply && h.replyBlock != null) {
             h.replyBlock.setVisibility(View.VISIBLE);
             // Restore the layout-default quote margins/width (voice replies
@@ -742,11 +763,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         out ? R.color.hg_meta_on_primary : R.color.hg_text_2));
             }
             String author = null;
-            String preview = m.replyPreview;
+            final String qTarget = quoteTargetId(m);
+            String preview = (m.quoteToId != null && !m.quoteToId.isEmpty() && m.quotePreview != null)
+                    ? m.quotePreview : m.replyPreview;
             // Prefer the real original message: old stored previews may be truncated.
-            if (m.replyToId != null) {
+            if (qTarget != null) {
                 try {
-                    Msg ref = com.haligali.messenger.data.ChatStore.getMessage(m.peer, m.replyToId);
+                    Msg ref = com.haligali.messenger.data.ChatStore.getMessage(m.peer, qTarget);
                     if (ref != null) preview = fullReplyPreview(ref, m.peer);
                 } catch (Throwable ignored) {}
             }
@@ -774,7 +797,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.replyPreview.setText(formatPreview(preview));
             h.replyBlock.setOnClickListener(v -> {
                 if (selectionMode) { toggleSelection(m); return; }
-                if (actionListener != null && m.replyToId != null) actionListener.onReplyJump(m.replyToId);
+                if (actionListener != null && qTarget != null) actionListener.onReplyJump(qTarget);
             });
         }
 
@@ -2262,8 +2285,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // In comments every message renders exactly like in a normal chat:
         // a voice comment is a plain voice (its reply link to the post is
         // not a quote), so no bubble plate around the capsule.
-        boolean hasReply = !commentsMode && ((m.replyToId != null && !m.replyToId.isEmpty())
-                || (m.replyPreview != null && !m.replyPreview.isEmpty()));
+        boolean hasReply = showsQuote(m);
         if (hasReply) {
             // Quoted reply: keep the bubble plate so the quote block sits on
             // top of the compact player inside one bubble (Telegram-style).
@@ -2276,7 +2298,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // centered inside it with equal insets on both sides instead of
             // sizing the plate to a fixed-width player.
             if (h.replyBlock != null) {
-                setChildMarginsDp(h, h.replyBlock, 12, 12, 12, 2);
+                setChildMarginsDp(h, h.replyBlock, 12, 12, 12, 6);
                 ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
                 rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.replyBlock.setLayoutParams(rlp);
@@ -2287,9 +2309,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 vlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.voiceRow.setLayoutParams(vlp);
             }
-            // Meta line hugs the player exactly like under a plain voice
-            // capsule (no top/bottom plate margins beyond a small inset).
-            setChildMarginsDp(h, h.metaRow, 12, 0, 12, 4);
+            // Uniform 12dp frame inside the plate: the bottom inset mirrors
+            // the top one instead of pinching the time line to the edge.
+            setChildMarginsDp(h, h.metaRow, 12, 2, 12, 12);
             if (h.meta != null) h.meta.setPadding(0, 0, 0, 0);
         } else {
             // Dark capsule stays; the outer bubble plate under the player is removed.

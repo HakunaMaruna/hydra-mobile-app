@@ -72,6 +72,10 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
     private ImageButton recordPauseBtn;
     private WaveformView recordWave;
     private MessageAdapter adapter;
+    private Msg commentReplyTarget;
+    private View commentReplyBar;
+    private TextView commentReplyAuthorView;
+    private TextView commentReplyTextView;
     private int lastCount = -1;
     private final Set<String> avatarRequested = new HashSet<>();
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -203,6 +207,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         list.setItemAnimator(null);
         adapter = new MessageAdapter();
         adapter.setCommentsMode(true);
+        adapter.setThreadPostId(postId);
         adapter.setActionListener(new MessageAdapter.ActionListener() {
             @Override public void onRetry(Msg msg) {
                 // Failed comments are resent from the composer; nothing to retry here.
@@ -211,13 +216,22 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                 showCommentActions(msg);
             }
             @Override public void onReplyJump(String replyToId) {
-                // The jump target is the post pinned at the top of this screen.
+                if (replyToId == null || adapter == null || list == null) return;
+                int pos = adapter.indexOfId(replyToId);
+                if (pos >= 0) list.scrollToPosition(pos);
             }
             @Override public void onLike(Msg msg, View anchor) {
                 toggleCommentLike(msg, anchor);
             }
         });
         list.setAdapter(adapter);
+
+        commentReplyBar = findViewById(R.id.commentReplyBar);
+        commentReplyAuthorView = findViewById(R.id.commentReplyAuthor);
+        commentReplyTextView = findViewById(R.id.commentReplyText);
+        View replyClose = findViewById(R.id.commentReplyClose);
+        if (replyClose != null) replyClose.setOnClickListener(v -> clearCommentReply());
+        attachCommentSwipeReply();
 
         RichTextPanel.attach(findViewById(android.R.id.content), input);
         // Move the Aa toggle into the composer island, exactly like in chats.
@@ -519,13 +533,14 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             Toast.makeText(this, R.string.channel_comments_disabled, Toast.LENGTH_SHORT).show();
             return;
         }
+        final String[] quote = takeCommentQuote();
         if ("emoji".equals(st.type)) {
             final String text = st.value;
             if (text == null || text.isEmpty()) return;
             new Thread(() -> {
                 boolean ok = false;
                 try {
-                    ok = XmppManager.get(this).sendChannelComment(channelJid, postId, postPreview, text);
+                    ok = XmppManager.get(this).sendChannelComment(channelJid, postId, postPreview, text, quote[0], quote[1]);
                 } catch (Throwable t) {
                     DiagLog.w("COMMENT", "emoji sticker send failed: " + t);
                 }
@@ -584,7 +599,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                 String kind = video ? MediaStore.KIND_VIDEO : MediaStore.KIND_IMAGE;
                 String caption = video ? "" : "\uD83D\uDCF7\u0001HGSTK1";
                 ok = XmppManager.get(this).sendChannelCommentMedia(
-                        channelJid, postId, postPreview, Uri.fromFile(out), kind, caption, 0, null);
+                        channelJid, postId, postPreview, Uri.fromFile(out), kind, caption, 0, null, quote[0], quote[1]);
             } catch (Throwable t) {
                 DiagLog.w("COMMENT", "sticker send failed: " + t);
             }
@@ -673,11 +688,12 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             updateSendIcon();
         }
         final String cap = caption;
+        final String[] quote = takeCommentQuote();
         new Thread(() -> {
             boolean ok = false;
             try {
                 ok = XmppManager.get(this).sendChannelCommentMedia(
-                        channelJid, postId, postPreview, uri, kind, cap, 0, null);
+                        channelJid, postId, postPreview, uri, kind, cap, 0, null, quote[0], quote[1]);
             } catch (Throwable t) {
                 DiagLog.w("COMMENT", "media send failed: " + t);
             }
@@ -794,6 +810,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         final File f = recordPreviewFile;
         final long duration = recordPreviewDur;
         final String waveform = recordPreviewWave;
+        final String[] quote = takeCommentQuote();
         recordPreview = false;
         recordPreviewFile = null;
         resetRecordUi();
@@ -802,7 +819,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             boolean ok = false;
             try {
                 ok = XmppManager.get(this).sendChannelCommentMedia(channelJid, postId, postPreview,
-                        Uri.fromFile(f), MediaStore.KIND_VOICE, "", duration, waveform);
+                        Uri.fromFile(f), MediaStore.KIND_VOICE, "", duration, waveform, quote[0], quote[1]);
             } catch (Throwable t) {
                 DiagLog.w("COMMENT", "voice send failed: " + t);
             }
@@ -877,6 +894,133 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         return text;
     }
 
+    // -------------------------------------------------- swipe-to-reply to a comment
+
+    private String commentAuthorName(Msg m) {
+        if (m == null) return getString(R.string.msg_reply_quote);
+        if (m.outgoing) return getString(R.string.you_sender);
+        String a = m.author;
+        if (a != null && a.trim().contains("@")) {
+            return XmppManager.displayName(a.trim().split("/")[0]);
+        }
+        if (a != null && !a.trim().isEmpty()) return a.trim();
+        return getString(R.string.msg_reply_quote);
+    }
+
+    private String commentPreviewText(Msg m) {
+        if (m == null) return "";
+        String t = m.text == null ? "" : RichText.toPlain(m.text).trim();
+        if (t.isEmpty()) t = MediaStore.displayLabel(m);
+        return t;
+    }
+
+    private void setCommentReply(Msg msg) {
+        if (msg == null || msg.id == null) return;
+        commentReplyTarget = msg;
+        if (commentReplyBar != null) commentReplyBar.setVisibility(View.VISIBLE);
+        if (commentReplyAuthorView != null) commentReplyAuthorView.setText(commentAuthorName(msg));
+        if (commentReplyTextView != null) commentReplyTextView.setText(commentPreviewText(msg));
+    }
+
+    private void clearCommentReply() {
+        commentReplyTarget = null;
+        if (commentReplyBar != null) commentReplyBar.setVisibility(View.GONE);
+    }
+
+    /** Quote id+preview for the next send; clears the pending reply (like chats). */
+    private String[] takeCommentQuote() {
+        Msg t = commentReplyTarget;
+        clearCommentReply();
+        if (t == null || t.id == null) return new String[]{null, null};
+        return new String[]{t.id, commentAuthorName(t) + "\u241F" + commentPreviewText(t)};
+    }
+
+    // Same swipe-to-reply as in chats: row slides with the finger, a reply
+    // arrow grows in the revealed gutter, release past the threshold replies.
+    private void attachCommentSwipeReply() {
+        if (list == null) return;
+        final android.graphics.Paint swipeBg = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        swipeBg.setColor(ContextCompat.getColor(this, R.color.hg_primary));
+        final android.graphics.drawable.Drawable swipeIcon = ContextCompat.getDrawable(this, R.drawable.ic_reply);
+        new androidx.recyclerview.widget.ItemTouchHelper(new androidx.recyclerview.widget.ItemTouchHelper.Callback() {
+            private Msg pendingReply = null;
+            private boolean armed = false;
+
+            @Override public void onSelectedChanged(RecyclerView.ViewHolder vh, int actionState) {
+                super.onSelectedChanged(vh, actionState);
+                if (actionState == androidx.recyclerview.widget.ItemTouchHelper.ACTION_STATE_SWIPE) {
+                    armed = false;
+                    pendingReply = null;
+                }
+            }
+
+            @Override public int getMovementFlags(RecyclerView rv, RecyclerView.ViewHolder vh) {
+                if (adapter != null && adapter.isSelectionMode()) return makeMovementFlags(0, 0);
+                if (recording || recordPreview) return makeMovementFlags(0, 0);
+                return makeMovementFlags(0, androidx.recyclerview.widget.ItemTouchHelper.RIGHT);
+            }
+
+            @Override public boolean onMove(RecyclerView rv, RecyclerView.ViewHolder vh, RecyclerView.ViewHolder target) { return false; }
+
+            @Override public void onSwiped(RecyclerView.ViewHolder vh, int direction) {
+                vh.itemView.setTranslationX(0f);
+                vh.itemView.setAlpha(1f);
+                vh.itemView.clearAnimation();
+                final Msg m = pendingReply;
+                pendingReply = null;
+                armed = false;
+                if (m != null) list.post(() -> setCommentReply(m));
+            }
+
+            @Override public void clearView(RecyclerView rv, RecyclerView.ViewHolder vh) {
+                super.clearView(rv, vh);
+                vh.itemView.setTranslationX(0f);
+                vh.itemView.setAlpha(1f);
+                final Msg m = pendingReply;
+                pendingReply = null;
+                armed = false;
+                vh.itemView.setTranslationX(0f);
+                vh.itemView.setAlpha(1f);
+                vh.itemView.clearAnimation();
+                if (m != null) rv.post(() -> setCommentReply(m));
+            }
+
+            @Override public void onChildDraw(android.graphics.Canvas c, RecyclerView rv,
+                                              RecyclerView.ViewHolder vh, float dX, float dY,
+                                              int actionState, boolean isCurrentlyActive) {
+                float max = vh.itemView.getWidth() * 0.45f;
+                if (dX > max) dX = max;
+                if (dX > 0 && isCurrentlyActive) {
+                    float progress = Math.min(1f, dX / dp(74));
+                    float cx = vh.itemView.getLeft() + dp(24);
+                    float cy = vh.itemView.getTop() + vh.itemView.getHeight() / 2f;
+                    swipeBg.setAlpha((int) (70 * progress));
+                    c.drawCircle(cx, cy, dp(15) * (0.55f + 0.45f * progress), swipeBg);
+                    if (swipeIcon != null) {
+                        int s = dp(17);
+                        swipeIcon.setBounds((int) (cx - s / 2f), (int) (cy - s / 2f),
+                                (int) (cx + s / 2f), (int) (cy + s / 2f));
+                        swipeIcon.setAlpha((int) (255 * progress));
+                        swipeIcon.draw(c);
+                    }
+                    if (!armed && dX >= dp(74)) {
+                        int pos = vh.getBindingAdapterPosition();
+                        Msg m = (pos >= 0 && adapter != null) ? adapter.getItem(pos) : null;
+                        if (m != null) {
+                            pendingReply = m;
+                            armed = true;
+                            try { vh.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); } catch (Throwable ignored) {}
+                        }
+                    }
+                }
+                super.onChildDraw(c, rv, vh, dX, dY, actionState, isCurrentlyActive);
+            }
+
+            @Override public float getSwipeThreshold(RecyclerView.ViewHolder vh) { return 1f; }
+            @Override public float getSwipeEscapeVelocity(float defaultValue) { return Float.MAX_VALUE; }
+        }).attachToRecyclerView(list);
+    }
+
     private void sendComment() {
         if (input == null) return;
         String plain = input.getText() == null ? "" : input.getText().toString().trim();
@@ -888,11 +1032,12 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         String text = RichText.toHtml(input.getText()).trim();
         if (text.isEmpty()) text = plain;
         final String msgText = text;
+        final String[] quote = takeCommentQuote();
         input.setText("");
         updateSendIcon();
         new Thread(() -> {
             boolean ok = false;
-            try { ok = XmppManager.get(this).sendChannelComment(channelJid, postId, postPreview, msgText); }
+            try { ok = XmppManager.get(this).sendChannelComment(channelJid, postId, postPreview, msgText, quote[0], quote[1]); }
             catch (Throwable t) { DiagLog.w("COMMENT", "send failed: " + t); }
             final boolean done = ok;
             runOnUiThread(() -> {
@@ -983,12 +1128,18 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
 
         // Rows that make no sense for a comment stay hidden.
         int[] hideIds = {R.id.menuStatusLine, R.id.menuQuickCard, R.id.actionEdit,
-                R.id.actionReply, R.id.actionForward, R.id.actionSave, R.id.actionPin,
+                R.id.actionForward, R.id.actionSave, R.id.actionPin,
                 R.id.actionSelect, R.id.actionJumpFirst};
         for (int id : hideIds) {
             View row = menu.findViewById(id);
             if (row != null) row.setVisibility(View.GONE);
         }
+
+        View replyBtn = menu.findViewById(R.id.actionReply);
+        if (replyBtn != null) replyBtn.setOnClickListener(v -> {
+            popup.dismiss();
+            setCommentReply(msg);
+        });
 
         View copyBtn = menu.findViewById(R.id.actionCopy);
         if (copyBtn != null) copyBtn.setOnClickListener(v -> {

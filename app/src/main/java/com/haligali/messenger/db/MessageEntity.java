@@ -23,6 +23,8 @@ public class MessageEntity {
     public boolean deletedForAll;
     public String replyToId;
     public String replyPreview;
+    public String quoteToId;
+    public String quotePreview;
     public String forwardedFrom;
 
     // media
