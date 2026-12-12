@@ -2786,6 +2786,12 @@ public class XmppManager {
         }
     }
 
+    /** Upload a local file to the encrypted media store (direct HTTP with
+     *  XEP-0363 fallback, same path as chat media). Used by sticker ZIP import. */
+    public com.haligali.messenger.util.MediaStore.UploadResult uploadMediaEncrypted(android.net.Uri source) throws Exception {
+        return uploadEncryptedMedia(source, null);
+    }
+
     private com.haligali.messenger.util.MediaStore.UploadResult uploadEncryptedMedia(android.net.Uri source, com.haligali.messenger.util.MediaStore.ProgressListener progress) throws Exception {
         // Direct HTTP upload is the reliable path (our server supports POST /upload).
         // XEP-0363 slot discovery/request can hang on some connections, so use it only
