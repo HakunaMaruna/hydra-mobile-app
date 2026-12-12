@@ -53,6 +53,19 @@ android {
             resValue "string", "app_name", "HG Bob"
             resValue "string", "app_name_short", "HG·B"
         }
+        hydra {
+            dimension "testUser"
+            // Public release: its own package, so it installs NEXT TO the
+            // HG Alice / HG Bob test builds instead of replacing them.
+            applicationIdSuffix ".hydra"
+            // Release versioning is pinned here, not derived from the CI
+            // -Pvc run counter: bump both for every public release.
+            versionCode 1
+            versionName "1.0.0"
+            buildConfigField "String", "TEST_USER", "\"hydra\""
+            resValue "string", "app_name", "Hydra"
+            resValue "string", "app_name_short", "Hydra"
+        }
     }
     buildTypes {
         debug {
