@@ -602,6 +602,15 @@
     <string name="stickers_empty">Нет доступных стикеров</string>
     <string name="video_stickers">Видео</string>
     <string name="create_sticker_pack">＋ Создать набор</string>
+    <string name="pack_name_hint">Название набора</string>
+    <string name="pack_create_hint">Ссылки на картинки (по одной на строку), JSON-манифест или ссылка на набор</string>
+    <string name="pack_zip_choose">Выбрать ZIP-архив</string>
+    <string name="pack_zip_hint">Или загрузите ZIP: картинки PNG/JPG/WebP/GIF, видео MP4 и необязательный manifest.json внутри.</string>
+    <string name="sticker_pack_cancel">Отмена</string>
+    <string name="sticker_pack_create_btn">Создать</string>
+    <string name="sticker_pack_subtitle">Набор стикеров · %1$d</string>
+    <string name="sticker_pack_tap_install">Нажмите, чтобы установить</string>
+    <string name="sticker_pack_installed_short">Установлен</string>
     <string name="sticker_pack_share">Поделиться набором</string>
     <string name="sticker_pack_installed">Набор установлен</string>
     <string name="sticker_pack_install">Установить</string>
