@@ -882,9 +882,13 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 com.haligali.messenger.util.ChannelInviteStore.list(this);
         java.util.List<String> requests = com.haligali.messenger.util.FriendsStore.incoming(this);
         StringBuilder sig = new StringBuilder();
-        for (com.haligali.messenger.util.ChannelInviteStore.Invite inv : invites) sig.append(inv.room).append('|');
+        for (com.haligali.messenger.util.ChannelInviteStore.Invite inv : invites)
+            sig.append(inv.room).append('@')
+                    .append(com.haligali.messenger.util.AvatarStore.lastModified(this, inv.room)).append('|');
         sig.append('#');
-        for (String jid : requests) sig.append(jid).append('|');
+        for (String jid : requests)
+            sig.append(jid).append('@')
+                    .append(com.haligali.messenger.util.AvatarStore.lastModified(this, jid)).append('|');
         String signature = sig.toString();
         boolean empty = invites.isEmpty() && requests.isEmpty();
         if (signature.equals(renderedInvites)) {
@@ -900,6 +904,26 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         host.setVisibility(empty ? View.GONE : View.VISIBLE);
     }
 
+    /** Photo when cached, otherwise the letter avatar (friend cards also kick off a fetch). */
+    private void bindInviteAvatar(View card, String peerJid, String fallbackName) {
+        TextView letter = card.findViewById(R.id.invAvatar);
+        ImageView photo = card.findViewById(R.id.invPhoto);
+        android.graphics.Bitmap bmp = peerJid == null ? null
+                : com.haligali.messenger.util.AvatarStore.load(this, peerJid);
+        if (photo != null && bmp != null) {
+            photo.setImageBitmap(bmp);
+            photo.setVisibility(View.VISIBLE);
+            if (letter != null) letter.setVisibility(View.GONE);
+            return;
+        }
+        if (photo != null) photo.setVisibility(View.GONE);
+        if (letter != null) {
+            letter.setVisibility(View.VISIBLE);
+            String n = fallbackName == null ? "" : fallbackName;
+            letter.setText(n.isEmpty() ? "?" : n.substring(0, 1).toUpperCase(Locale.getDefault()));
+        }
+    }
+
     private View channelInviteCard(final com.haligali.messenger.util.ChannelInviteStore.Invite inv) {
         View card = getLayoutInflater().inflate(R.layout.item_social_invite, null, false);
         String channelName = inv.name != null && !inv.name.isEmpty()
@@ -907,9 +931,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         ((TextView) card.findViewById(R.id.invTitle)).setText(R.string.invite_channel_title);
         ((TextView) card.findViewById(R.id.invSubtitle))
                 .setText(getString(R.string.invite_channel_subtitle, channelName));
-        ((TextView) card.findViewById(R.id.invAvatar))
-                .setText(channelName.isEmpty() ? "?"
-                        : channelName.substring(0, 1).toUpperCase(Locale.getDefault()));
+        bindInviteAvatar(card, inv.room, channelName);
         card.findViewById(R.id.invAccept).setOnClickListener(v -> acceptChannelInvite(inv));
         card.findViewById(R.id.invDecline).setOnClickListener(v -> declineChannelInvite(inv));
         // A tap on the card itself shows what the channel is before a decision.
@@ -1038,8 +1060,12 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         ((TextView) card.findViewById(R.id.invTitle)).setText(R.string.invite_friend_title);
         ((TextView) card.findViewById(R.id.invSubtitle))
                 .setText(getString(R.string.invite_friend_subtitle, name));
-        ((TextView) card.findViewById(R.id.invAvatar))
-                .setText(name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.getDefault()));
+        bindInviteAvatar(card, jid, name);
+        // Pull the sender's photo now; fetchAvatar caches it and nudges the
+        // store, which re-renders this card with the photo (see signature).
+        if (com.haligali.messenger.util.AvatarStore.load(this, jid) == null) {
+            try { XmppManager.get(this).fetchAvatar(jid); } catch (Throwable ignored) {}
+        }
         card.findViewById(R.id.invAccept).setOnClickListener(v -> {
             boolean ok = XmppManager.get(this).acceptFriend(jid);
             if (ok) {
