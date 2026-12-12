@@ -311,6 +311,132 @@ public final class StickerStore {
         return p.name;
     }
 
+    /**
+     * Build a pack from a ZIP archive: image/video entries (extracted and
+     * uploaded to the encrypted media store so the pack stays shareable),
+     * plus an optional manifest.json whose local file references resolve
+     * against the archive contents. Remote items in a manifest are kept
+     * as-is. Returns null when nothing usable was found.
+     */
+    public static Pack fromZip(Context ctx, java.io.InputStream in, String suggestedName) {
+        if (ctx == null || in == null) return null;
+        java.util.LinkedHashMap<String, java.io.File> files = new java.util.LinkedHashMap<>();
+        byte[] manifestBytes = null;
+        try {
+            java.io.File dir = new java.io.File(ctx.getCacheDir(),
+                    "sticker-zip-" + System.currentTimeMillis());
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+            java.util.zip.ZipInputStream zin =
+                    new java.util.zip.ZipInputStream(new java.io.BufferedInputStream(in));
+            java.util.zip.ZipEntry entry;
+            int count = 0;
+            long total = 0;
+            byte[] buf = new byte[8192];
+            while ((entry = zin.getNextEntry()) != null) {
+                String name = entry.getName();
+                if (name == null || name.endsWith("/") || name.contains("__MACOSX")) continue;
+                String base = name.substring(name.lastIndexOf('/') + 1);
+                if (base.isEmpty() || base.endsWith(".DS_Store")) continue;
+                if (base.equalsIgnoreCase("manifest.json") || base.equalsIgnoreCase("pack.json")) {
+                    java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                    int n;
+                    while ((n = zin.read(buf)) > 0) {
+                        if (bos.size() + n > 512 * 1024) break;
+                        bos.write(buf, 0, n);
+                    }
+                    manifestBytes = bos.toByteArray();
+                    continue;
+                }
+                String lc = base.toLowerCase(java.util.Locale.ROOT);
+                boolean media = lc.endsWith(".png") || lc.endsWith(".jpg") || lc.endsWith(".jpeg")
+                        || lc.endsWith(".webp") || lc.endsWith(".gif")
+                        || lc.endsWith(".mp4") || lc.endsWith(".webm");
+                if (!media || ++count > 100 || total > 40L * 1024 * 1024) continue;
+                String safe = base.replaceAll("[^A-Za-z0-9_.-]", "_");
+                java.io.File out = new java.io.File(dir, safe);
+                long written = 0;
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
+                    int n;
+                    while ((n = zin.read(buf)) > 0) {
+                        written += n;
+                        if (written > 8L * 1024 * 1024) break;
+                        fos.write(buf, 0, n);
+                    }
+                }
+                if (written > 0 && written <= 8L * 1024 * 1024) {
+                    files.put(base, out);
+                    total += written;
+                } else {
+                    //noinspection ResultOfMethodCallIgnored
+                    out.delete();
+                }
+            }
+            zin.close();
+        } catch (Throwable ignored) {}
+
+        // Manifest present: honor its order/names, resolving local files.
+        if (manifestBytes != null && manifestBytes.length > 0) {
+            try {
+                Pack mp = fromJsonManifest(new JSONObject(new String(manifestBytes, "UTF-8")));
+                if (mp != null) {
+                    java.util.ArrayList<Sticker> items = new ArrayList<>();
+                    for (Sticker s : mp.items) {
+                        if (s == null) continue;
+                        if (s.url != null && !s.url.contains("://")) {
+                            String base = s.url.substring(s.url.lastIndexOf('/') + 1);
+                            java.io.File f = files.get(base);
+                            if (f == null) continue;
+                            Sticker uploaded = uploadLocalFile(ctx, f);
+                            if (uploaded != null) items.add(uploaded);
+                        } else {
+                            items.add(s);
+                        }
+                    }
+                    if (!items.isEmpty()) {
+                        String nm = suggestedName != null && !suggestedName.trim().isEmpty()
+                                ? suggestedName.trim() : mp.name;
+                        return new Pack(nm, items, false);
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        if (files.isEmpty()) return null;
+        java.util.ArrayList<java.io.File> ordered = new java.util.ArrayList<>(files.values());
+        java.util.Collections.sort(ordered, (a, b) -> a.getName().compareTo(b.getName()));
+        java.util.ArrayList<Sticker> items = new ArrayList<>();
+        for (java.io.File f : ordered) {
+            Sticker uploaded = uploadLocalFile(ctx, f);
+            if (uploaded != null) items.add(uploaded);
+        }
+        if (items.isEmpty()) return null;
+        String nm = suggestedName != null && !suggestedName.trim().isEmpty()
+                ? suggestedName.trim() : "Мой набор";
+        return new Pack(nm, items, false);
+    }
+
+    private static Sticker uploadLocalFile(Context ctx, java.io.File file) {
+        try {
+            String lc = file.getName().toLowerCase(java.util.Locale.ROOT);
+            String mime;
+            if (lc.endsWith(".png")) mime = "image/png";
+            else if (lc.endsWith(".webp")) mime = "image/webp";
+            else if (lc.endsWith(".gif")) mime = "image/gif";
+            else if (lc.endsWith(".mp4")) mime = "video/mp4";
+            else if (lc.endsWith(".webm")) mime = "video/webm";
+            else mime = "image/jpeg";
+            MediaStore.UploadResult up = MediaStore.uploadEncrypted(
+                    ctx, android.net.Uri.fromFile(file), null);
+            if (up == null || up.url == null) return null;
+            return mime.startsWith("video")
+                    ? Sticker.remoteVideo(up.url, up.keyB64, mime, file.getName())
+                    : Sticker.remoteImage(up.url, up.keyB64, mime, file.getName());
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     /** Detect whether a text contains a sticker-pack deep link. */
     public static String findDeepLink(String text) {
         if (text == null) return null;

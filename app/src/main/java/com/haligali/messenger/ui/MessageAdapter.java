@@ -812,7 +812,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     } catch (Throwable ignored) {}
                 }
                 String __sp = com.haligali.messenger.util.StickerStore.findDeepLink(m.text);
-                if (__sp != null && stickerPackListener != null) {
+                if (__sp != null && __sp.contains("?d=")) {
+                    // Pack card (bindLinkPreview) replaces the raw link text.
+                    String clean = m.text.replace(__sp, "").trim();
+                    if (clean.isEmpty()) h.body.setVisibility(View.GONE);
+                    else h.body.setText(formatBody(clean));
+                } else if (__sp != null && stickerPackListener != null) {
                     CharSequence __cur = h.body.getText();
                     android.text.SpannableStringBuilder __ssb = new android.text.SpannableStringBuilder(__cur);
                     if (__ssb.length() > 0) __ssb.append("\n");
@@ -1409,6 +1414,16 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.linkPreview.setVisibility(View.GONE);
         if (h.linkImage != null) { h.linkImage.setVisibility(View.GONE); h.linkImage.setImageDrawable(null); }
         if (m.deletedForAll) return;
+        // Sticker-pack deep link: beautiful pack card instead of a web preview.
+        String packLink = com.haligali.messenger.util.StickerStore.findDeepLink(m.text);
+        if (packLink != null && packLink.contains("?d=")) {
+            com.haligali.messenger.util.StickerStore.Pack pack =
+                    com.haligali.messenger.util.StickerStore.fromDeepLink(packLink);
+            if (pack != null) {
+                bindStickerPackCard(h, m, pack, packLink);
+                return;
+            }
+        }
         String link = com.haligali.messenger.util.LinkPreviewFetcher.firstLink(m.text);
         if (link == null) link = internalMentionLink(m.text);
         if (link == null) return;
@@ -1458,6 +1473,102 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 }));
             }
         }));
+    }
+
+    /** Sticker-pack card inside a message: name, count, first sticker thumb. */
+    private void bindStickerPackCard(final H h, final Msg m,
+                                     final com.haligali.messenger.util.StickerStore.Pack pack,
+                                     final String link) {
+        Context ctx = h.itemView.getContext();
+        h.linkPreview.setVisibility(View.VISIBLE);
+        h.linkPreview.setBackgroundResource(m.outgoing
+                ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
+        if (h.linkTitle != null) h.linkTitle.setTextColor(ContextCompat.getColor(ctx,
+                m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
+        if (h.linkDesc != null) h.linkDesc.setTextColor(ContextCompat.getColor(ctx,
+                m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+        if (h.linkDomain != null) h.linkDomain.setTextColor(ContextCompat.getColor(ctx,
+                m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_primary_text));
+        boolean installed = false;
+        try {
+            for (com.haligali.messenger.util.StickerStore.Pack p :
+                    com.haligali.messenger.util.StickerStore.packs(ctx)) {
+                if (p.name != null && p.name.equals(pack.name)) { installed = true; break; }
+            }
+        } catch (Throwable ignored) {}
+        if (h.linkTitle != null) h.linkTitle.setText(pack.name);
+        if (h.linkDesc != null) {
+            h.linkDesc.setVisibility(View.VISIBLE);
+            h.linkDesc.setText(ctx.getString(R.string.sticker_pack_subtitle, pack.items.size())
+                    + " · " + ctx.getString(installed
+                            ? R.string.sticker_pack_installed_short
+                            : R.string.sticker_pack_tap_install));
+        }
+        if (h.linkDomain != null) h.linkDomain.setText("hydra://stickerpack");
+        if (h.linkImage != null) {
+            h.linkImage.setImageDrawable(null);
+            h.linkImage.setVisibility(View.GONE);
+            h.linkImage.setTag("pack:" + m.id);
+        }
+        com.haligali.messenger.util.StickerStore.Sticker first = null;
+        for (com.haligali.messenger.util.StickerStore.Sticker s : pack.items) {
+            if (s != null && !"emoji".equals(s.type) && !"video".equals(s.type)) { first = s; break; }
+        }
+        if (first != null) loadPackThumb(h, first);
+        h.linkPreview.setOnClickListener(v -> {
+            if (selectionMode) { toggleSelection(m); return; }
+            if (stickerPackListener != null) stickerPackListener.onStickerPack(link);
+            else installPackDirect(v, link);
+        });
+    }
+
+    private void loadPackThumb(final H h, final com.haligali.messenger.util.StickerStore.Sticker st) {
+        final Context ctx = h.itemView.getContext();
+        if (st.url == null && st.value != null) {
+            int rid = ctx.getResources().getIdentifier(st.value, "drawable", ctx.getPackageName());
+            if (rid != 0 && h.linkImage != null) {
+                h.linkImage.setImageResource(rid);
+                h.linkImage.setVisibility(View.VISIBLE);
+            }
+            return;
+        }
+        if (st.url == null) return;
+        final int pos = h.getBindingAdapterPosition();
+        new Thread(() -> {
+            android.graphics.Bitmap bmp = null;
+            try {
+                if (st.url.startsWith("file://")) {
+                    bmp = android.graphics.BitmapFactory.decodeFile(Uri.parse(st.url).getPath());
+                } else if (st.key != null && !st.key.isEmpty()) {
+                    java.io.File f = com.haligali.messenger.util.MediaStore.downloadDecrypted(
+                            ctx, st.url, st.key, "sticker");
+                    if (f != null) bmp = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath());
+                } else {
+                    com.haligali.messenger.util.LinkPreviewFetcher.loadImage(st.url, 640,
+                            b -> h.itemView.post(() -> applyPackThumb(h, pos, b)));
+                    return;
+                }
+            } catch (Throwable ignored) {}
+            final android.graphics.Bitmap result = bmp;
+            h.itemView.post(() -> applyPackThumb(h, pos, result));
+        }, "pack-thumb").start();
+    }
+
+    private void applyPackThumb(H h, int pos, android.graphics.Bitmap bmp) {
+        if (bmp == null || h.linkImage == null) return;
+        if (h.getBindingAdapterPosition() != pos) return;
+        h.linkImage.setImageBitmap(bmp);
+        h.linkImage.setVisibility(View.VISIBLE);
+    }
+
+    private void installPackDirect(final View anchor, final String link) {
+        final Context ctx = anchor.getContext();
+        new Thread(() -> {
+            final boolean ok = com.haligali.messenger.util.StickerStore.installFromLink(ctx, link) != null;
+            anchor.post(() -> android.widget.Toast.makeText(ctx,
+                    ok ? R.string.sticker_pack_installed : R.string.pack_failed,
+                    android.widget.Toast.LENGTH_SHORT).show());
+        }, "pack-install").start();
     }
 
     private android.widget.FrameLayout makeAlbumCell(Context ctx, H h, String src, int w, int hh, boolean overlay, int remaining) {

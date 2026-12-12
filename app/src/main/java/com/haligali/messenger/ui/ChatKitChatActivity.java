@@ -160,6 +160,25 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 try { detected = kindForMime(getContentResolver().getType(uri)); } catch (Throwable ignored) {}
                 onMediaPicked(uri, detected);
             });
+    private Uri pendingZipUri;
+    private android.widget.TextView packZipNameView;
+    private final ActivityResultLauncher<String[]> pickStickerZip =
+            registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
+                if (uri == null) return;
+                pendingZipUri = uri;
+                if (packZipNameView != null) {
+                    String name = uri.getLastPathSegment();
+                    try {
+                        android.database.Cursor c = getContentResolver().query(uri,
+                                new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null);
+                        if (c != null) {
+                            try { if (c.moveToFirst()) name = c.getString(0); } finally { c.close(); }
+                        }
+                    } catch (Throwable ignored) {}
+                    packZipNameView.setText(name);
+                    packZipNameView.setVisibility(android.view.View.VISIBLE);
+                }
+            });
     private final ActivityResultLauncher<Uri> takePhoto =
             registerForActivityResult(new ActivityResultContracts.TakePicture(), ok -> {
                 if (!ok) return;
@@ -1392,17 +1411,65 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
 
         private void showStickerPackPreview(String link) {
-            com.haligali.messenger.util.StickerStore.Pack p = com.haligali.messenger.util.StickerStore.fromDeepLink(link);
+            final com.haligali.messenger.util.StickerStore.Pack p =
+                    com.haligali.messenger.util.StickerStore.fromDeepLink(link);
             if (p == null) { Toast.makeText(this, R.string.pack_failed, Toast.LENGTH_SHORT).show(); return; }
-            new AlertDialog.Builder(this)
-                    .setTitle(p.name)
-                    .setMessage("Стикеров: " + p.items.size() + "\nУстановить этот набор?")
-                    .setPositiveButton(R.string.sticker_pack_install, (d, w) -> {
-                        boolean ok = com.haligali.messenger.util.StickerStore.addPack(this, p.name, p.items);
-                        Toast.makeText(this, ok ? R.string.sticker_pack_installed : R.string.pack_failed, Toast.LENGTH_SHORT).show();
-                    })
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
+            View v = getLayoutInflater().inflate(R.layout.dialog_sticker_pack_preview, null, false);
+            TextView nameView = v.findViewById(R.id.packDialogName);
+            TextView countView = v.findViewById(R.id.packDialogCount);
+            android.widget.GridLayout grid = v.findViewById(R.id.packDialogGrid);
+            nameView.setText(p.name);
+            countView.setText(getString(R.string.sticker_pack_subtitle, p.items.size()));
+            if (grid != null) {
+                grid.removeAllViews();
+                int shown = 0;
+                int cell = dp(60);
+                for (final com.haligali.messenger.util.StickerStore.Sticker st : p.items) {
+                    if (st == null || shown >= 12) continue;
+                    shown++;
+                    if ("emoji".equals(st.type) && st.value != null) {
+                        TextView tv = new TextView(this);
+                        tv.setText(st.value);
+                        tv.setTextSize(30);
+                        tv.setGravity(android.view.Gravity.CENTER);
+                        android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
+                        lp.width = cell; lp.height = cell;
+                        lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+                        tv.setLayoutParams(lp);
+                        grid.addView(tv);
+                        continue;
+                    }
+                    android.widget.ImageView iv = new android.widget.ImageView(this);
+                    iv.setAdjustViewBounds(true);
+                    iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                    android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
+                    lp.width = cell; lp.height = cell;
+                    lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+                    iv.setLayoutParams(lp);
+                    if (st.value != null && st.url == null) {
+                        int rid = getResources().getIdentifier(st.value, "drawable", getPackageName());
+                        if (rid != 0) iv.setImageResource(rid);
+                    } else if (st.url != null) {
+                        loadImageInto(iv, st.url, st.key);
+                    }
+                    grid.addView(iv);
+                }
+            }
+            final AlertDialog dlg = new AlertDialog.Builder(this).setView(v).create();
+            if (dlg.getWindow() != null) {
+                dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            }
+            v.findViewById(R.id.packDialogCancel).setOnClickListener(x -> dlg.dismiss());
+            v.findViewById(R.id.packDialogInstall).setOnClickListener(x -> {
+                dlg.dismiss();
+                boolean ok = com.haligali.messenger.util.StickerStore.addPack(this, p.name, p.items);
+                Toast.makeText(this, ok ? R.string.sticker_pack_installed : R.string.pack_failed, Toast.LENGTH_SHORT).show();
+            });
+            dlg.show();
+            if (dlg.getWindow() != null) {
+                int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.92f);
+                dlg.getWindow().setLayout(w, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
         }
 
         private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
@@ -1671,21 +1738,31 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         selectedPack[0] = p.name;
                         renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick, popup);
                     });
-                    if (!p.builtIn) {
-                        chip.setOnLongClickListener(v -> {
-                            new AlertDialog.Builder(this)
-                                    .setTitle(R.string.pack_delete)
-                                    .setMessage(p.name)
-                                    .setPositiveButton(R.string.clear, (d, w) -> {
-                                        com.haligali.messenger.util.StickerStore.removePack(this, p.name);
-                                        selectedPack[0] = null;
-                                        renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick, popup);
-                                    })
-                                    .setNegativeButton(android.R.string.cancel, null)
-                                    .show();
-                            return true;
-                        });
-                    }
+                    chip.setOnLongClickListener(v -> {
+                        java.util.ArrayList<String> actions = new java.util.ArrayList<>();
+                        actions.add(getString(R.string.sticker_pack_share));
+                        if (!p.builtIn) actions.add(getString(R.string.pack_delete));
+                        new AlertDialog.Builder(this)
+                                .setTitle(p.name)
+                                .setItems(actions.toArray(new String[0]), (d, w) -> {
+                                    if (w == 0) {
+                                        offerSharePack(p);
+                                    } else {
+                                        new AlertDialog.Builder(this)
+                                                .setTitle(R.string.pack_delete)
+                                                .setMessage(p.name)
+                                                .setPositiveButton(R.string.clear, (dd, ww) -> {
+                                                    com.haligali.messenger.util.StickerStore.removePack(this, p.name);
+                                                    selectedPack[0] = null;
+                                                    renderPicker(grid, packStrip, packChips, emojis, mode, selectedPack, afterPick, popup);
+                                                })
+                                                .setNegativeButton(android.R.string.cancel, null)
+                                                .show();
+                                    }
+                                })
+                                .show();
+                        return true;
+                    });
                     packChips.addView(chip);
                 }
             }
@@ -1834,28 +1911,87 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
 
         private void promptAddPackLink() {
-            final EditText field = new EditText(this);
-            field.setHint(R.string.pack_link_hint);
-            field.setSingleLine(true);
-            int pad = dp(16);
-            field.setPadding(pad, pad, pad, pad);
-            new AlertDialog.Builder(this)
-                    .setTitle(R.string.add_pack_by_link)
-                    .setView(field)
-                    .setPositiveButton(android.R.string.ok, (d, w) -> {
-                        String url = field.getText().toString().trim();
-                        if (!url.isEmpty()) installPackFromLink(url);
-                    })
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
+            showStickerPackDialog(false);
         }
 
-        private void installPackFromLink(final String url) {
+        private void promptCreatePack() {
+            showStickerPackDialog(true);
+        }
+
+        private void showStickerPackDialog(final boolean createMode) {
+            pendingZipUri = null;
+            View v = getLayoutInflater().inflate(R.layout.dialog_sticker_pack, null, false);
+            TextView title = v.findViewById(R.id.packDialogTitle);
+            title.setText(createMode ? R.string.create_sticker_pack : R.string.add_pack_by_link);
+            final EditText nameField = v.findViewById(R.id.packNameField);
+            final EditText linksField = v.findViewById(R.id.packLinksField);
+            TextView zipName = v.findViewById(R.id.packZipName);
+            packZipNameView = zipName;
+            zipName.setVisibility(View.GONE);
+            android.widget.Button createBtn = v.findViewById(R.id.packCreateBtn);
+            createBtn.setText(createMode ? R.string.sticker_pack_create_btn : R.string.sticker_pack_install);
+            final AlertDialog dlg = new AlertDialog.Builder(this).setView(v).create();
+            if (dlg.getWindow() != null) {
+                dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            }
+            v.findViewById(R.id.packCancelBtn).setOnClickListener(x -> dlg.dismiss());
+            v.findViewById(R.id.packZipButton).setOnClickListener(x -> {
+                try {
+                    pickStickerZip.launch(new String[]{"application/zip", "application/x-zip-compressed", "*/*"});
+                } catch (Throwable ignored) {}
+            });
+            createBtn.setOnClickListener(x -> {
+                String name = nameField.getText() != null ? nameField.getText().toString().trim() : "";
+                String raw = linksField.getText() != null ? linksField.getText().toString().trim() : "";
+                if (pendingZipUri == null && raw.isEmpty()) {
+                    Toast.makeText(this, R.string.err_fields, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                dlg.dismiss();
+                installPackFromDialog(createMode, name, raw, pendingZipUri);
+            });
+            dlg.show();
+            if (dlg.getWindow() != null) {
+                int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.92f);
+                dlg.getWindow().setLayout(w, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+        }
+
+        private void installPackFromDialog(final boolean createMode, final String name,
+                                           final String raw, final Uri zipUri) {
             Toast.makeText(this, "Загрузка набора…", Toast.LENGTH_SHORT).show();
             new Thread(() -> {
-                com.haligali.messenger.util.StickerStore.Pack pack =
-                        com.haligali.messenger.util.StickerStore.fromDeepLink(url);
-                if (pack == null) pack = com.haligali.messenger.util.StickerStore.fromUrl(url);
+                com.haligali.messenger.util.StickerStore.Pack pack = null;
+                try {
+                    if (zipUri != null) {
+                        try (java.io.InputStream in = getContentResolver().openInputStream(zipUri)) {
+                            pack = com.haligali.messenger.util.StickerStore.fromZip(
+                                    getApplicationContext(), in, name.isEmpty() ? null : name);
+                        }
+                    } else {
+                        pack = com.haligali.messenger.util.StickerStore.fromDeepLink(raw);
+                        if (pack == null) pack = com.haligali.messenger.util.StickerStore.fromUrl(raw);
+                        if (pack == null) {
+                            java.util.ArrayList<com.haligali.messenger.util.StickerStore.Sticker> list =
+                                    new java.util.ArrayList<>();
+                            for (String line : raw.split("[\\r\\n]+")) {
+                                String s = line.trim();
+                                if (s.isEmpty()) continue;
+                                list.add(com.haligali.messenger.util.StickerStore.Sticker.remoteImage(s, null, null, null));
+                            }
+                            if (!list.isEmpty()) {
+                                pack = new com.haligali.messenger.util.StickerStore.Pack(
+                                        name.isEmpty() ? "Мой набор" : name, list, false);
+                            }
+                        } else if (!name.isEmpty()) {
+                            pack = new com.haligali.messenger.util.StickerStore.Pack(name, pack.items, false);
+                        } else if (createMode) {
+                            pack = new com.haligali.messenger.util.StickerStore.Pack("Мой набор", pack.items, false);
+                        }
+                    }
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("STICKER", "pack load failed: " + t);
+                }
                 final com.haligali.messenger.util.StickerStore.Pack finalPack = pack;
                 ui.post(() -> {
                     if (finalPack == null) {
@@ -1864,86 +2000,28 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     }
                     boolean ok = com.haligali.messenger.util.StickerStore.addPack(this, finalPack.name, finalPack.items);
                     Toast.makeText(this, ok ? R.string.pack_added : R.string.pack_failed, Toast.LENGTH_SHORT).show();
-                    if (ok) {
-                        String dl = com.haligali.messenger.util.StickerStore.deepLink(finalPack);
-                        if (dl != null) {
-                            new AlertDialog.Builder(this)
-                                    .setTitle(R.string.sticker_pack_share)
-                                    .setMessage(dl)
-                                    .setPositiveButton("Копировать", (d, w) -> {
-                                        android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                                        if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("stickerpack", dl));
-                                        Toast.makeText(this, "Скопировано", Toast.LENGTH_SHORT).show();
-                                    })
-                                    .setNegativeButton(android.R.string.cancel, null)
-                                    .show();
-                        }
-                    }
+                    if (ok) offerSharePack(finalPack);
                 });
             }, "pack-load").start();
         }
 
-        private void promptCreatePack() {
-            final android.widget.LinearLayout container = new android.widget.LinearLayout(this);
-            container.setOrientation(android.widget.LinearLayout.VERTICAL);
-            int pad = dp(12);
-            final EditText nameField = new EditText(this);
-            nameField.setHint("Название набора");
-            nameField.setPadding(pad, pad, pad, pad);
-            final EditText itemsField = new EditText(this);
-            itemsField.setHint("Ссылки на картинки (по одной на строку) или JSON-манифест");
-            itemsField.setMinLines(4);
-            itemsField.setPadding(pad, pad, pad, pad);
-            container.addView(nameField);
-            container.addView(itemsField);
+        private void offerSharePack(com.haligali.messenger.util.StickerStore.Pack pack) {
+            if (pack == null) return;
+            final String dl = com.haligali.messenger.util.StickerStore.deepLink(pack);
+            if (dl == null) return;
             new AlertDialog.Builder(this)
-                    .setTitle(R.string.create_sticker_pack)
-                    .setView(container)
-                    .setPositiveButton(android.R.string.ok, (d, w) -> {
-                        String name = nameField.getText().toString().trim();
-                        if (name.isEmpty()) name = "Мой набор";
-                        String raw = itemsField.getText().toString().trim();
-                        if (raw.isEmpty()) return;
-                        com.haligali.messenger.util.StickerStore.Pack p = com.haligali.messenger.util.StickerStore.fromDeepLink(raw);
-                        if (p == null) p = com.haligali.messenger.util.StickerStore.fromUrl(raw);
-                        if (p == null) {
-                            java.util.ArrayList<com.haligali.messenger.util.StickerStore.Sticker> list =
-                                    new java.util.ArrayList<>();
-                            for (String line : raw.split("[\\r\\n]+")) {
-                                String s = line.trim();
-                                if (s.isEmpty()) continue;
-                                list.add(com.haligali.messenger.util.StickerStore.Sticker.remoteImage(s, null, null, null));
-                            }
-                            if (!list.isEmpty()) p = new com.haligali.messenger.util.StickerStore.Pack(name, list, false);
-                        }
-                        if (p == null) {
-                            Toast.makeText(this, R.string.pack_failed, Toast.LENGTH_SHORT).show();
-                            return;
-                        }
-                        com.haligali.messenger.util.StickerStore.Pack finalPack = new com.haligali.messenger.util.StickerStore.Pack(name, p.items, false);
-                        boolean ok = com.haligali.messenger.util.StickerStore.addPack(this, finalPack.name, finalPack.items);
-                        Toast.makeText(this, ok ? R.string.pack_added : R.string.pack_failed, Toast.LENGTH_SHORT).show();
-                        if (ok) {
-                            String dl = com.haligali.messenger.util.StickerStore.deepLink(finalPack);
-                            if (dl != null) {
-                                new AlertDialog.Builder(this)
-                                        .setTitle(R.string.sticker_pack_share)
-                                        .setMessage(dl)
-                                        .setPositiveButton("Копировать", (dd, ww) -> {
-                                            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                                            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("stickerpack", dl));
-                                            Toast.makeText(this, "Скопировано", Toast.LENGTH_SHORT).show();
-                                        })
-                                        .setNegativeButton("Отправить в чат", (dd, ww) -> {
-                                            xmpp.sendMessage(peer, dl);
-                                        })
-                                        .show();
-                            }
-                        }
+                    .setTitle(R.string.sticker_pack_share)
+                    .setMessage(dl)
+                    .setPositiveButton("Копировать", (d, w) -> {
+                        android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("stickerpack", dl));
+                        Toast.makeText(this, "Скопировано", Toast.LENGTH_SHORT).show();
                     })
+                    .setNeutralButton("Отправить в чат", (d, w) -> xmpp.sendMessage(peer, dl))
                     .setNegativeButton(android.R.string.cancel, null)
                     .show();
         }
+
         // ---------------- voice recording ----------------
 
         private void startRecording() {
