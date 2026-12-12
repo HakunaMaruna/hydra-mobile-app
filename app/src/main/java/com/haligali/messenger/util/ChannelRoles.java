@@ -32,12 +32,20 @@ public final class ChannelRoles {
             if (contains(muc.getMembers(), ownBareJid)) return Role.SUBSCRIBER;
         } catch (Throwable ignored) {}
         // Affiliation lists may be forbidden for a plain member; the occupant
-        // role still tells us whether posting is allowed (visitor = no voice).
+        // still carries our own affiliation from presence, which is
+        // authoritative for self: owner/admin are managers, no affiliation
+        // (or outcast) is a plain subscriber. Members fall through to the
+        // role-based mapping below.
         try {
             for (EntityFullJid full : muc.getOccupants()) {
                 if (!ownBareJid.equalsIgnoreCase(full.asBareJid().toString())) continue;
                 Occupant me = muc.getOccupant(full);
                 if (me == null) continue;
+                org.jivesoftware.smackx.muc.MUCAffiliation aff = me.getAffiliation();
+                if (aff == org.jivesoftware.smackx.muc.MUCAffiliation.owner) return Role.OWNER;
+                if (aff == org.jivesoftware.smackx.muc.MUCAffiliation.admin) return Role.ADMIN;
+                if (aff == org.jivesoftware.smackx.muc.MUCAffiliation.none
+                        || aff == org.jivesoftware.smackx.muc.MUCAffiliation.outcast) return Role.SUBSCRIBER;
                 MUCRole role = me.getRole();
                 if (role == MUCRole.moderator || role == MUCRole.participant) return Role.ADMIN;
                 if (role == MUCRole.visitor) return Role.SUBSCRIBER;
