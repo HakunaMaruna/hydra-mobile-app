@@ -1903,6 +1903,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
             }
             v.findViewById(R.id.packCancelBtn).setOnClickListener(x -> dlg.dismiss());
+            View packClose = v.findViewById(R.id.packDialogClose);
+            if (packClose != null) packClose.setOnClickListener(x -> dlg.dismiss());
             v.findViewById(R.id.packZipButton).setOnClickListener(x -> {
                 try {
                     pickStickerZip.launch(new String[]{"application/zip", "application/x-zip-compressed", "*/*"});
@@ -1923,6 +1925,28 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             dlg.show();
             if (dlg.getWindow() != null) {
                 int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.92f);
+                dlg.getWindow().setLayout(w, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+        }
+
+        /** Branded info/error dialog (card surface, close X, primary OK). */
+        private void showInfoDialog(int titleRes, String message) {
+            View v = getLayoutInflater().inflate(R.layout.dialog_info, null, false);
+            TextView title = v.findViewById(R.id.infoTitle);
+            if (title != null) title.setText(titleRes);
+            TextView msgView = v.findViewById(R.id.infoMessage);
+            if (msgView != null) msgView.setText(message == null ? "" : message);
+            final AlertDialog dlg = new AlertDialog.Builder(this).setView(v).create();
+            if (dlg.getWindow() != null) {
+                dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            }
+            View closeBtn = v.findViewById(R.id.infoClose);
+            if (closeBtn != null) closeBtn.setOnClickListener(x -> dlg.dismiss());
+            View okBtn = v.findViewById(R.id.infoOk);
+            if (okBtn != null) okBtn.setOnClickListener(x -> dlg.dismiss());
+            dlg.show();
+            if (dlg.getWindow() != null) {
+                int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.9f);
                 dlg.getWindow().setLayout(w, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
             }
         }
@@ -2040,11 +2064,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     if (finalPack == null) {
                         String msg = finalError != null && !finalError.trim().isEmpty()
                                 ? finalError : getString(R.string.pack_failed);
-                        new AlertDialog.Builder(this)
-                                .setTitle(R.string.pack_failed)
-                                .setMessage(msg)
-                                .setPositiveButton(android.R.string.ok, null)
-                                .show();
+                        showInfoDialog(R.string.pack_failed, msg);
                         return;
                     }
                     boolean ok = com.haligali.messenger.util.StickerStore.addPack(this, finalPack);
