@@ -1462,7 +1462,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 if (delAll != null) delAll.setVisibility(View.GONE);
                 new Thread(() -> {
                     boolean mgr = false;
-                    try { mgr = XmppManager.get(ChatKitChatActivity.this).isRoomManager(peer, XmppManager.get(ChatKitChatActivity.this).ownBareJid()); } catch (Throwable ignored) {}
+                    try {
+                        mgr = XmppManager.get(ChatKitChatActivity.this).isRoomManager(peer, XmppManager.get(ChatKitChatActivity.this).ownBareJid())
+                                || "OWNER".equals(channelRole) || "ADMIN".equals(channelRole);
+                    } catch (Throwable ignored) {}
+                    com.haligali.messenger.util.DiagLog.i("DELETE",
+                            "delete gate peer=" + peer + " manager=" + mgr + " role=" + channelRole);
                     final boolean isMgr = mgr;
                     ui.post(() -> {
                         if (!popup.isShowing()) return;
@@ -2354,7 +2359,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 final java.util.List<Msg> selCopy = selected;
                 new Thread(() -> {
                     boolean mgr = false;
-                    try { mgr = XmppManager.get(ChatKitChatActivity.this).isRoomManager(peer, XmppManager.get(ChatKitChatActivity.this).ownBareJid()); } catch (Throwable ignored) {}
+                    try {
+                        mgr = XmppManager.get(ChatKitChatActivity.this).isRoomManager(peer, XmppManager.get(ChatKitChatActivity.this).ownBareJid())
+                                || "OWNER".equals(channelRole) || "ADMIN".equals(channelRole);
+                    } catch (Throwable ignored) {}
+                    com.haligali.messenger.util.DiagLog.i("DELETE",
+                            "delete gate peer=" + peer + " manager=" + mgr + " role=" + channelRole);
                     final boolean isMgrSel = mgr;
                     ui.post(() -> {
                         java.util.List<Msg> allowed = new java.util.ArrayList<>();
@@ -2588,10 +2598,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         // ---------------- lifecycle / store ----------------
         /**
-         * Channels are broadcast: subscribers get a read-only strip instead of the
-         * composer, the owner and admins keep it. Unknown roles keep posting so a
-         * failed affiliation lookup never locks the real owner out (the room itself
-         * rejects posts from non-admins).
+         * Channels are broadcast: subscribers get a read-only hint strip instead
+         * of the composer, the owner and admins keep it. Fail-closed: the
+         * composer appears only after an OWNER/ADMIN role is positively
+         * resolved; banned (outcast) accounts get a "posting forbidden" hint
+         * instead of the plain "admins only" one. Open groups are unaffected.
          */
         private void applyChannelPermissions() {
             if (peer == null || !(com.haligali.messenger.data.ChatStore.isChannel(peer)
@@ -2599,20 +2610,54 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             final View host = findViewById(R.id.composerHost);
             final View readOnly = findViewById(R.id.channelReadOnly);
             if (host == null) return;
+            // No composer flash for non-posters: hide the input right away and
+            // show the read-only hint until the role resolves. Only an open
+            // group (posting unrestricted) keeps its composer immediately.
+            boolean openGroup = false;
+            try {
+                openGroup = com.haligali.messenger.data.ChatStore.typeOf(peer)
+                        == com.haligali.messenger.model.ChatType.GROUP
+                        && !com.haligali.messenger.util.ChannelSettings.adminsOnly(this, peer);
+            } catch (Throwable ignored) {}
+            if (!openGroup) {
+                host.setVisibility(View.GONE);
+                if (readOnly != null) {
+                    if (readOnly instanceof TextView) {
+                        ((TextView) readOnly).setText(R.string.channel_read_only);
+                    }
+                    readOnly.setVisibility(View.VISIBLE);
+                }
+            }
+            final boolean groupOpen = openGroup;
             new Thread(() -> {
-                boolean canPost = true;
+                boolean canPost = groupOpen;
                 String role = "";
+                boolean banned = false;
                 try {
                     canPost = XmppManager.get(this).canPublishInChannel(peer);
                     role = XmppManager.get(this).channelRole(peer);
+                    banned = XmppManager.get(this).isBannedFromChannel(peer);
                 } catch (Throwable ignored) {}
                 final boolean post = canPost;
+                final boolean isBanned = banned;
                 final String resolvedRole = role == null ? "" : role;
+                com.haligali.messenger.util.DiagLog.i("CHANNEL",
+                        "permissions peer=" + peer + " role=" + resolvedRole
+                                + " canPost=" + post + " banned=" + isBanned);
                 ui.post(() -> {
                     // The three-dot menu is built from this role when it opens.
                     channelRole = resolvedRole;
                     host.setVisibility(post ? View.VISIBLE : View.GONE);
-                    if (readOnly != null) readOnly.setVisibility(post ? View.GONE : View.VISIBLE);
+                    if (readOnly != null) {
+                        if (!post && readOnly instanceof TextView) {
+                            // Banned accounts get the "forbidden to post" hint,
+                            // plain subscribers the "admins only" one.
+                            ((TextView) readOnly).setText(isBanned
+                                    ? R.string.channel_posting_banned
+                                    : R.string.channel_read_only);
+                        }
+                        readOnly.setVisibility(post ? View.GONE : View.VISIBLE);
+                    }
                 });
             }, "channel-permissions").start();
         }
@@ -2976,12 +3021,18 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         /**
          * Actions of a channel, chosen by the role of this account: an owner or an
-         * admin manages the channel, a plain member reports or leaves it. An unknown
-         * role stays allowed, like posting does, so a failed lookup never hides the
-         * real owner's controls.
+         * admin manages the channel, a plain member reports or leaves it.
+         * Fail-closed: only a positively resolved OWNER/ADMIN sees the management
+         * items. An unknown role (lookup failed / not answered yet) is treated
+         * like a plain subscriber, so channel settings never appear for
+         * non-admins. Posting is equally fail-closed for channels
+         * (see canPublishInChannel): no composer until an OWNER/ADMIN role
+         * is positively resolved.
          */
         private void addChannelItems(java.util.List<ChatMenu.Item> items) {
-            boolean manager = !"SUBSCRIBER".equals(channelRole);
+            boolean manager = "OWNER".equals(channelRole) || "ADMIN".equals(channelRole);
+            com.haligali.messenger.util.DiagLog.i("MENU",
+                    "channel menu peer=" + peer + " role=" + channelRole + " manager=" + manager);
             if (manager) {
                 items.add(ChatMenu.Item.of(R.drawable.ic_settings, getString(ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP ? R.string.group_settings_title : R.string.channel_settings),
                         () -> openChannelSettings(false)));
