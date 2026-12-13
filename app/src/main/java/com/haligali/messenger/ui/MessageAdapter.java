@@ -2172,8 +2172,17 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.bubble.setElevation(dp(h, 2));
             h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
             // 4dp gutter around the photo on the left, right and top; the
-            // caption keeps the normal 20dp text line (4dp + 16dp).
-            h.bubble.setPadding(dp(h, 4), dp(h, 4), dp(h, 4), 0);
+            // caption keeps the normal 20dp text line (4dp + 16dp). With a
+            // quote the gutter grows to the shared 8dp on every side so the
+            // quote card never sits flush against (or past) the bubble edge
+            // and lines up with the photo and the caption edges.
+            boolean quotedCaption = showsQuote(m);
+            if (quotedCaption) {
+                h.bubble.setPadding(dp(h, 8), 0, dp(h, 8), 0);
+                setChildMarginsDp(h, h.replyBlock, 0, 8, 0, 8);
+            } else {
+                h.bubble.setPadding(dp(h, 4), dp(h, 4), dp(h, 4), 0);
+            }
             // The whole bubble must be exactly as wide as the rendered photo: wrap
             // the photo and let the caption plate stretch to that same width.
             FrameLayout.LayoutParams bubbleLp = (FrameLayout.LayoutParams) h.bubble.getLayoutParams();
@@ -2191,7 +2200,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(formatBody(m.text.trim()));
             h.body.setMaxWidth(imgMax);
-            h.body.setPadding(dp(h, 16), dp(h, 8), dp(h, 16), 0);
+            // Caption text line stays at 20dp from the bubble edge either way:
+            // 4dp gutter + 16dp padding, or 8dp gutter (quoted) + 12dp.
+            int captionPadH = quotedCaption ? 12 : 16;
+            h.body.setPadding(dp(h, captionPadH), dp(h, 8), dp(h, captionPadH), 0);
             android.view.ViewGroup.LayoutParams bodyLp = h.body.getLayoutParams();
             if (bodyLp != null) {
                 bodyLp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
@@ -2199,18 +2211,36 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
             // Time and delivery marks sit at the bottom right of the caption plate.
             h.meta.setVisibility(View.VISIBLE);
-            h.meta.setPadding(dp(h, 16), dp(h, 2), dp(h, 16), dp(h, 6));
+            h.meta.setPadding(dp(h, captionPadH), dp(h, 2), dp(h, captionPadH), dp(h, 6));
             setMeta(h, h.meta, time, m);
             if (h.metaRow != null) h.metaRow.setVisibility(View.VISIBLE);
             if (h.imageMetaBar != null) h.imageMetaBar.setVisibility(View.GONE);
             h.imageMeta.setVisibility(View.GONE);
         } else {
             // Photo-only: no bubble behind image, time overlaid on photo.
-            h.bubble.setBackgroundResource(0);
-            h.bubble.setClipToOutline(false);
-            // No plate means no gutter either: the photo is the whole bubble,
-            // so the bubble must wrap it exactly instead of keeping 75% width.
-            h.bubble.setPadding(0, 0, 0, 0);
+            // Exception: a quoted photo keeps the plate — without it the
+            // quote card sat flush against the bubble edges (padding 0) and
+            // read as spilling past the bubble. The quoted layout uses the
+            // shared 8dp gutter on the sides and bottom; applyPhotoSize()
+            // below pins the bubble width from this very padding.
+            boolean quotedPhotoOnly = showsQuote(m) && !sticker;
+            if (quotedPhotoOnly) {
+                android.content.Context pctx = h.itemView.getContext();
+                h.bubble.setBackground(new BubbleDrawable(pctx, m.outgoing,
+                        ContextCompat.getColor(pctx, m.outgoing ? R.color.hg_bubble_out : R.color.hg_bubble_in),
+                        ContextCompat.getColor(pctx, m.outgoing ? R.color.hg_bubble_out_end : R.color.hg_bubble_in_end)));
+                h.bubble.setClipToOutline(true);
+                h.bubble.setElevation(dp(h, 2));
+                h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+                h.bubble.setPadding(dp(h, 8), 0, dp(h, 8), dp(h, 8));
+                setChildMarginsDp(h, h.replyBlock, 0, 8, 0, 8);
+            } else {
+                h.bubble.setBackgroundResource(0);
+                h.bubble.setClipToOutline(false);
+                // No plate means no gutter either: the photo is the whole bubble,
+                // so the bubble must wrap it exactly instead of keeping 75% width.
+                h.bubble.setPadding(0, 0, 0, 0);
+            }
             android.view.ViewGroup.LayoutParams bareLp = h.bubble.getLayoutParams();
             if (bareLp instanceof FrameLayout.LayoutParams) {
                 ((FrameLayout.LayoutParams) bareLp).width = ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -2221,6 +2251,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.metaRow != null) h.metaRow.setVisibility(View.GONE);
             if (sticker) {
                 h.bubble.setPadding(0, 0, 0, 0);
+                // Quoted sticker: bubble padding is 0 here, so the quote
+                // card carries the shared 8dp inset in its own margins.
+                if (showsQuote(m)) setChildMarginsDp(h, h.replyBlock, 8, 8, 8, 8);
                 setChildMarginsDp(h, h.imageWrap, 0, 0, 0, 0);
                 h.imageWrap.setBackgroundResource(0);
                 h.imageWrap.setClipToOutline(false);
@@ -2787,9 +2820,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.voiceRow != null) {
                 h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule);
                 h.voiceRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 10));
-                // Equal 8dp inset on every side: aligns with the quote card and
-                // gives the player the same breathing room top/bottom/left/right.
-                setChildMarginsDp(h, h.voiceRow, 8, 8, 8, 8);
+                // Same 8dp inset from the bubble edges and top as the quote
+                // card, so the player lines up with the quote on both sides.
+                // Bottom margin stays 2dp: the meta row below carries the
+                // visible bottom inset (its 8dp bottom padding, below).
+                setChildMarginsDp(h, h.voiceRow, 8, 8, 8, 2);
                 ViewGroup.LayoutParams rawVlp = h.voiceRow.getLayoutParams();
                 if (rawVlp instanceof LinearLayout.LayoutParams) {
                     LinearLayout.LayoutParams vlp = (LinearLayout.LayoutParams) rawVlp;
@@ -2799,9 +2834,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     h.voiceRow.setLayoutParams(vlp);
                 }
             }
-            // Time and ticks on their own line under the player.
+            // Time and ticks on their own line under the player. The 8dp
+            // bottom padding matches the side/top insets of the quote card
+            // and the player, so the whole column sits one equal gutter
+            // from every bubble edge.
             setChildMarginsDp(h, h.metaRow, 0, 0, 0, 0);
-            if (h.meta != null) h.meta.setPadding(dp(h, 8), 0, dp(h, 8), dp(h, 5));
+            if (h.meta != null) h.meta.setPadding(dp(h, 8), 0, dp(h, 8), dp(h, 8));
         } else {
             // Dark capsule stays; the outer bubble plate under the player is removed.
             h.bubble.setBackground(null);
