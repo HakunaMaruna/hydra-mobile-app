@@ -31,7 +31,7 @@
         android:paddingStart="16dp" android:paddingEnd="16dp"
         android:paddingTop="8dp" android:paddingBottom="8dp"
         android:text="@string/wall_open_catalog"
-        android:textColor="@color/hg_primary_text" android:textSize="14sp"
+        android:textColor="@color/hg_primary_text" android:textSize="15sp"
         android:textStyle="bold" android:gravity="center"
         android:background="?attr/selectableItemBackground"/>
 
@@ -69,7 +69,7 @@
             <TextView android:id="@+id/wallOpenCatalog"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="16dp" android:text="@string/wall_open_catalog"
-                android:textColor="@color/hg_primary_text" android:textSize="14sp"
+                android:textColor="@color/hg_primary_text" android:textSize="15sp"
                 android:textStyle="bold" android:padding="8dp"
                 android:background="?attr/selectableItemBackground"/>
         </LinearLayout>

@@ -16,7 +16,7 @@
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider"/>
     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_margin="12dp"
-        android:text="@string/shops_sorted" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+        android:text="@string/shops_sorted" android:textColor="@color/text_secondary" android:textSize="13sp"/>
     <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:divider="@color/divider" android:dividerHeight="0.5dp" android:background="@color/screen_bg"/>
     <include layout="@layout/island"/>

@@ -27,7 +27,7 @@
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/compress_and_send" android:textColor="@color/text_primary" android:textSize="15sp"/>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/compress_hint" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                android:text="@string/compress_hint" android:textColor="@color/text_secondary" android:textSize="13sp"/>
         </LinearLayout>
     </LinearLayout>
 
@@ -40,7 +40,7 @@
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/send_as_file" android:textColor="@color/text_primary" android:textSize="15sp"/>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/send_as_file_hint" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                android:text="@string/send_as_file_hint" android:textColor="@color/text_secondary" android:textSize="13sp"/>
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

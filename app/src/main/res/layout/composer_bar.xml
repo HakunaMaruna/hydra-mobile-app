@@ -15,7 +15,7 @@
             android:orientation="vertical" android:layout_marginStart="10dp">
             <TextView android:id="@+id/replyTitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/msg_reply" android:textColor="@color/hg_primary_text"
-                android:textSize="12sp" android:textStyle="bold"/>
+                android:textSize="13sp" android:textStyle="bold"/>
             <TextView android:id="@+id/replyText" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:textColor="@color/text_secondary" android:textSize="13sp"
                 android:lineSpacingExtra="1dp"/>

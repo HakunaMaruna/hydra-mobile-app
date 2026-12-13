@@ -41,7 +41,7 @@
                     android:orientation="vertical" android:gravity="bottom|start" android:padding="12dp">
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:background="@drawable/bg_pinned_card" android:padding="8dp"
-                        android:text="Привет! Это пример сообщения." android:textColor="@color/text_primary" android:textSize="14sp"/>
+                        android:text="Привет! Это пример сообщения." android:textColor="@color/text_primary" android:textSize="15sp"/>
                 </LinearLayout>
             </FrameLayout>
 
@@ -51,18 +51,18 @@
                 android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
 
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="8dp" android:textColor="@color/text_secondary" android:textSize="12sp"
+                android:layout_marginTop="8dp" android:textColor="@color/text_secondary" android:textSize="13sp"
                 android:text="Выберите изображение из галереи. Файл будет скопирован во внутреннее хранилище приложения."/>
 
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="horizontal" android:layout_marginTop="12dp">
                 <TextView android:id="@+id/pickWallpaper" android:layout_width="0dp" android:layout_height="40dp"
                     android:layout_weight="1" android:gravity="center" android:text="Выбрать из галереи"
-                    android:textColor="@color/hg_on_primary" android:textSize="14sp" android:textStyle="bold"
+                    android:textColor="@color/hg_on_primary" android:textSize="15sp" android:textStyle="bold"
                     android:background="@drawable/bg_send_pill"/>
                 <TextView android:id="@+id/resetWallpaper" android:layout_width="0dp" android:layout_height="40dp"
                     android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="center"
-                    android:text="Сбросить" android:textColor="@color/text_secondary" android:textSize="14sp"
+                    android:text="Сбросить" android:textColor="@color/text_secondary" android:textSize="15sp"
                     android:background="@drawable/tab_ripple"/>
             </LinearLayout>
 

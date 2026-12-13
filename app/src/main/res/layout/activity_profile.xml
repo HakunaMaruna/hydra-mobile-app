@@ -36,14 +36,14 @@
                 android:layout_marginTop="16dp" android:textColor="@color/text_primary"
                 android:textSize="22sp" android:textStyle="bold"/>
             <TextView android:id="@+id/jid" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginTop="4dp" android:textColor="@color/text_secondary" android:textSize="14sp"/>
+                android:layout_marginTop="4dp" android:textColor="@color/text_secondary" android:textSize="15sp"/>
             <TextView android:id="@+id/roleBadge" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" android:background="@drawable/tag_moderator"
                 android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="3dp" android:paddingBottom="3dp"
-                android:text="@string/tag_moderator" android:textColor="@color/white" android:textSize="12sp" android:textStyle="bold"
+                android:text="@string/tag_moderator" android:textColor="@color/white" android:textSize="13sp" android:textStyle="bold"
                 android:visibility="gone"/>
             <TextView android:id="@+id/status" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginTop="8dp" android:textColor="@color/hg_primary_text" android:textSize="14sp"/>
+                android:layout_marginTop="8dp" android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
 
             <LinearLayout android:id="@+id/fingerprintCard" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="24dp" android:orientation="vertical"
@@ -64,11 +64,11 @@
                     android:textColor="@color/hg_accent" android:textSize="13sp"/>
                 <TextView android:id="@+id/fingerprint" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="10dp" android:textColor="@color/text_secondary"
-                    android:textSize="12sp" android:lineSpacingExtra="4dp"
+                    android:textSize="13sp" android:lineSpacingExtra="4dp"
                     android:fontFamily="monospace" android:textIsSelectable="true"/>
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="8dp" android:text="@string/encryption_hint"
-                    android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                    android:textColor="@color/text_secondary" android:textSize="13sp"/>
             </LinearLayout>
 
             <TextView android:id="@+id/addFriend" android:layout_width="match_parent" android:layout_height="48dp"

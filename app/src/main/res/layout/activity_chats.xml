@@ -64,7 +64,7 @@
         <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:gravity="center" android:padding="@dimen/hg_space_8" android:text="@string/no_chats"
-            android:textColor="@color/text_secondary" android:textSize="14sp" android:visibility="gone"/>
+            android:textColor="@color/text_secondary" android:textSize="15sp" android:visibility="gone"/>
 
         <ImageButton android:id="@+id/newChat" android:layout_width="56dp"
             android:layout_height="56dp" android:layout_gravity="bottom|end"

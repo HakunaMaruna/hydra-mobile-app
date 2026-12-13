@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Outgoing tab/page: fade away and drift up a hair, giving the new screen
+     a sense of direction without a hard slide. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shareInterpolator="false">
+    <alpha
+        android:duration="180"
+        android:fromAlpha="1.0"
+        android:interpolator="@android:interpolator/accelerate_cubic"
+        android:toAlpha="0.0" />
+    <translate
+        android:duration="180"
+        android:fromYDelta="0"
+        android:interpolator="@android:interpolator/accelerate_cubic"
+        android:toYDelta="-1%p" />
+</set>

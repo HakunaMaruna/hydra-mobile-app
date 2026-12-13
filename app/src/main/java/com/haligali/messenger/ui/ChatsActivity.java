@@ -390,7 +390,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                     TextView row = new TextView(this);
                     row.setText(it.name);
                     row.setTextColor(getColor(R.color.text_primary));
-                    row.setTextSize(14f);
+                    row.setTextSize(15f);
                     row.setPadding(dp(10), dp(10), dp(10), dp(10));
                     row.setBackgroundResource(R.drawable.tab_ripple);
                     row.setMaxLines(1);
@@ -613,7 +613,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                             android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                     nm.setText(com.haligali.messenger.XmppManager.displayName(fjid));
                     nm.setTextColor(getColor(R.color.text_primary));
-                    nm.setTextSize(14);
+                    nm.setTextSize(15);
                     row.addView(nm);
                     android.widget.TextView ck = new android.widget.TextView(this);
                     ck.setText("\u2713");

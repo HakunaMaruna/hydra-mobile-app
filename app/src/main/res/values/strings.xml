@@ -498,6 +498,9 @@
     <string name="notify_summary_title">HaliGali</string>
     <string name="notify_unread">Непрочитанных: %1$d</string>
     <string name="notify_new_message">Новое сообщение</string>
+    <string name="notify_action_reply">Ответить</string>
+    <string name="notify_action_read">Прочитано</string>
+    <string name="notify_reply_hint">Быстрый ответ…</string>
     <string name="notify_permission_on">Уведомления включены</string>
     <string name="notify_permission_off">Уведомления выключены. Включите их в настройках приложения.</string>
     <string name="notify_service_channel">Подключение</string>

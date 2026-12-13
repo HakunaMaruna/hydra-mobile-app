@@ -17,6 +17,7 @@ import android.os.Build;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
+import androidx.core.app.RemoteInput;
 import androidx.core.content.ContextCompat;
 
 import com.haligali.messenger.R;
@@ -156,7 +157,8 @@ public final class Notifier {
                     | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             PendingIntent pi = PendingIntent.getActivity(ctx, id, intent, pendingFlags());
 
-            Notification n = new NotificationCompat.Builder(ctx, muted ? CHANNEL_SILENT : CHANNEL)
+            NotificationCompat.Builder builder =
+                    new NotificationCompat.Builder(ctx, muted ? CHANNEL_SILENT : CHANNEL)
                     .setSmallIcon(R.drawable.ic_stat_hy)
                     .setColor(ContextCompat.getColor(ctx, R.color.hg_primary))
                     .setLargeIcon(senderLargeIcon(ctx, peer))
@@ -179,8 +181,9 @@ public final class Notifier {
                     .setShowWhen(true)
                     .setOnlyAlertOnce(false)
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                    .setSortKey(peer == null ? "" : peer)
-                    .build();
+                    .setSortKey(peer == null ? "" : peer);
+            addQuickActions(ctx, builder, peer, id);
+            Notification n = builder.build();
             NotificationManagerCompat.from(ctx).notify(id, n);
             updateSummary(ctx);
         } catch (Throwable t) {
@@ -353,6 +356,51 @@ public final class Notifier {
     private static int pendingFlags() {
         return PendingIntent.FLAG_UPDATE_CURRENT
                 | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+    }
+
+    /** RemoteInput fills the reply PendingIntent, so it must be mutable on 12+. */
+    private static int replyPendingFlags() {
+        return PendingIntent.FLAG_UPDATE_CURRENT
+                | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                        ? PendingIntent.FLAG_MUTABLE : 0);
+    }
+
+    /**
+     * Quick actions under the notification: inline reply (direct chats only —
+     * a channel reply would post to the whole channel) and "mark read".
+     */
+    private static void addQuickActions(Context ctx, NotificationCompat.Builder b,
+                                        String peer, int notificationId) {
+        if (peer == null) return;
+        try {
+            boolean channel = ChatStore.isChannel(peer);
+            if (!channel) {
+                Intent reply = new Intent(ctx, NotificationActionReceiver.class);
+                reply.setAction(NotificationActionReceiver.ACTION_REPLY);
+                reply.putExtra(NotificationActionReceiver.EXTRA_PEER, peer);
+                PendingIntent replyPi = PendingIntent.getBroadcast(ctx,
+                        notificationId + 101, reply, replyPendingFlags());
+                RemoteInput input = new RemoteInput.Builder(NotificationActionReceiver.KEY_REPLY_TEXT)
+                        .setLabel(ctx.getString(R.string.notify_reply_hint))
+                        .build();
+                b.addAction(new NotificationCompat.Action.Builder(
+                        R.drawable.ic_notif_reply,
+                        ctx.getString(R.string.notify_action_reply), replyPi)
+                        .addRemoteInput(input)
+                        .setAllowGeneratedReplies(true)
+                        .build());
+            }
+            Intent read = new Intent(ctx, NotificationActionReceiver.class);
+            read.setAction(NotificationActionReceiver.ACTION_MARK_READ);
+            read.putExtra(NotificationActionReceiver.EXTRA_PEER, peer);
+            PendingIntent readPi = PendingIntent.getBroadcast(ctx,
+                    notificationId + 102, read, pendingFlags());
+            b.addAction(new NotificationCompat.Action.Builder(
+                    R.drawable.ic_notif_check,
+                    ctx.getString(R.string.notify_action_read), readPi).build());
+        } catch (Throwable t) {
+            DiagLog.w("NOTIFY", "quick actions failed: " + t);
+        }
     }
 
     /** Strip paired markdown markers (**bold**, ~~strike~~, `code`) for one-line previews. */

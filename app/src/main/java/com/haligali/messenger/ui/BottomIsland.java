@@ -173,6 +173,7 @@ public final class BottomIsland {
         i.putExtra(ProfileActivity.EXTRA_JID, jid);
         i.putExtra(ProfileActivity.EXTRA_TITLE, com.haligali.messenger.XmppManager.displayName(jid));
         a.startActivity(i);
+        applyTabTransition(a);
     }
 
     private static void setBadge(View root, int id, int count) {
@@ -231,5 +232,31 @@ public final class BottomIsland {
         Intent i = new Intent(a, target);
         i.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         a.startActivity(i);
+        applyTabTransition(a);
+        com.haligali.messenger.util.DiagLog.i("NAV", "tab open " + target.getSimpleName());
+    }
+
+    /**
+     * Cross-fade between island tabs. Each tab is its own activity, so without
+     * an explicit transition Android either cuts hard (REORDER_TO_FRONT often
+     * has no animation at all) or shows the system slide, which read as a
+     * freeze. The fade keeps the old screen visible while the new one is being
+     * built, then dissolves into it.
+     */
+    private static void applyTabTransition(Activity a) {
+        try {
+            a.overridePendingTransition(R.anim.hg_tab_enter, R.anim.hg_tab_exit);
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("NAV", "tab transition failed: " + t);
+        }
+    }
+
+    /** Same transition when a tab screen leaves (back arrow / system back). */
+    public static void finishWithTransition(Activity a) {
+        if (a == null) return;
+        a.finish();
+        try {
+            a.overridePendingTransition(R.anim.hg_tab_enter, R.anim.hg_tab_exit);
+        } catch (Throwable ignored) {}
     }
 }

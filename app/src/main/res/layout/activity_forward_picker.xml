@@ -71,7 +71,7 @@
                 android:paddingEnd="16dp"
                 android:background="@drawable/bg_cache_chip"
                 android:text="@string/favorites_title"
-                android:textSize="14sp" />
+                android:textSize="15sp" />
 
             <TextView
                 android:id="@+id/chipFriends"
@@ -83,7 +83,7 @@
                 android:paddingEnd="16dp"
                 android:background="@drawable/bg_cache_chip"
                 android:text="@string/forward_tab_friends"
-                android:textSize="14sp" />
+                android:textSize="15sp" />
 
             <TextView
                 android:id="@+id/chipChannels"
@@ -95,7 +95,7 @@
                 android:paddingEnd="16dp"
                 android:background="@drawable/bg_cache_chip"
                 android:text="@string/forward_tab_channels"
-                android:textSize="14sp" />
+                android:textSize="15sp" />
         </LinearLayout>
     </HorizontalScrollView>
 

@@ -24,17 +24,17 @@
         <TextView android:id="@+id/tabEmoji" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:paddingStart="8dp" android:paddingEnd="16dp"
             android:paddingTop="6dp" android:paddingBottom="6dp"
-            android:text="@string/emoji" android:textSize="14sp" android:textStyle="bold"
+            android:text="@string/emoji" android:textSize="15sp" android:textStyle="bold"
             android:textColor="@color/hg_primary_text"/>
         <TextView android:id="@+id/tabStickers" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:paddingStart="8dp" android:paddingEnd="16dp"
             android:paddingTop="6dp" android:paddingBottom="6dp"
-            android:text="@string/stickers" android:textSize="14sp"
+            android:text="@string/stickers" android:textSize="15sp"
             android:textColor="@color/text_secondary"/>
         <TextView android:id="@+id/tabVideoStickers" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:paddingStart="8dp" android:paddingEnd="16dp"
             android:paddingTop="6dp" android:paddingBottom="6dp"
-            android:text="@string/video_stickers" android:textSize="14sp"
+            android:text="@string/video_stickers" android:textSize="15sp"
             android:textColor="@color/text_secondary"/>
     </LinearLayout>
 

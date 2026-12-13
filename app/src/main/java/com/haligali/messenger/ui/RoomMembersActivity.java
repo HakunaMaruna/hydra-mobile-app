@@ -226,7 +226,7 @@ public class RoomMembersActivity extends AppCompatActivity {
                 // as separate blocks instead of one continuous text list.
                 tv.setBackgroundColor(getColor(R.color.hg_surface_2));
                 tv.setTextColor(getColor(R.color.text_secondary));
-                tv.setTextSize(12);
+                tv.setTextSize(13);
                 tv.setTypeface(null, android.graphics.Typeface.BOLD);
                 tv.setLetterSpacing(0.06f);
                 return new Holder(tv, null, null, null);

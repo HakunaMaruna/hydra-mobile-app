@@ -17,7 +17,7 @@
             <ImageView android:id="@+id/icWall" android:layout_width="24dp" android:layout_height="24dp"
                 android:src="@drawable/ic_wallpaper" android:importantForAccessibility="no"/>
             <TextView android:id="@+id/labelWall" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/tab_wall" android:textSize="10sp" android:textColor="@color/text_secondary"
+                android:text="@string/tab_wall" android:textSize="11sp" android:textColor="@color/text_secondary"
                 android:importantForAccessibility="no"/>
             <View android:id="@+id/indWall" android:layout_width="18dp" android:layout_height="3dp"
                 android:layout_marginTop="2dp" android:background="@drawable/bg_tab_indicator" android:visibility="gone"/>
@@ -33,17 +33,17 @@
                     android:gravity="center_vertical" android:clipChildren="false" android:importantForAccessibility="no">
                     <TextView android:id="@+id/badgeChatsMention" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:text="@string/mention_badge" android:textColor="@color/hg_primary_text"
-                        android:textSize="9sp" android:textStyle="bold"
+                        android:textSize="11sp" android:textStyle="bold"
                         android:background="@drawable/bg_mention_badge" android:visibility="gone" android:layout_marginEnd="2dp"/>
                     <TextView android:id="@+id/badgeChats" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:minWidth="18dp" android:gravity="center" android:paddingStart="4dp" android:paddingEnd="4dp"
                         android:paddingTop="1dp" android:paddingBottom="1dp"
-                        android:textColor="@color/hg_on_primary" android:textSize="9sp" android:textStyle="bold"
+                        android:textColor="@color/hg_on_primary" android:textSize="11sp" android:textStyle="bold"
                         android:background="@drawable/bg_unread_badge" android:visibility="gone"/>
                 </LinearLayout>
             </FrameLayout>
             <TextView android:id="@+id/labelChats" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/tab_chats" android:textSize="10sp" android:textColor="@color/text_secondary"
+                android:text="@string/tab_chats" android:textSize="11sp" android:textColor="@color/text_secondary"
                 android:importantForAccessibility="no"/>
             <View android:id="@+id/indChats" android:layout_width="18dp" android:layout_height="3dp"
                 android:layout_marginTop="2dp" android:background="@drawable/bg_tab_indicator" android:visibility="gone"/>
@@ -54,7 +54,7 @@
             <ImageView android:id="@+id/icBots" android:layout_width="24dp" android:layout_height="24dp"
                 android:src="@drawable/ic_bot" android:importantForAccessibility="no"/>
             <TextView android:id="@+id/labelBots" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/tab_bots" android:textSize="10sp" android:textColor="@color/text_secondary"
+                android:text="@string/tab_bots" android:textSize="11sp" android:textColor="@color/text_secondary"
                 android:importantForAccessibility="no"/>
             <View android:id="@+id/indBots" android:layout_width="18dp" android:layout_height="3dp"
                 android:layout_marginTop="2dp" android:background="@drawable/bg_tab_indicator" android:visibility="gone"/>
@@ -65,7 +65,7 @@
             <ImageView android:id="@+id/icSettings" android:layout_width="24dp" android:layout_height="24dp"
                 android:src="@drawable/ic_settings" android:importantForAccessibility="no"/>
             <TextView android:id="@+id/labelSettings" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/tab_settings" android:textSize="10sp" android:textColor="@color/text_secondary"
+                android:text="@string/tab_settings" android:textSize="11sp" android:textColor="@color/text_secondary"
                 android:importantForAccessibility="no"/>
             <View android:id="@+id/indSettings" android:layout_width="18dp" android:layout_height="3dp"
                 android:layout_marginTop="2dp" android:background="@drawable/bg_tab_indicator" android:visibility="gone"/>
@@ -81,7 +81,7 @@
                     android:importantForAccessibility="no"/>
             </FrameLayout>
             <TextView android:id="@+id/labelProfile" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/tab_profile" android:textSize="10sp" android:textColor="@color/text_secondary"
+                android:text="@string/tab_profile" android:textSize="11sp" android:textColor="@color/text_secondary"
                 android:importantForAccessibility="no"/>
             <View android:id="@+id/indProfile" android:layout_width="18dp" android:layout_height="3dp"
                 android:layout_marginTop="2dp" android:background="@drawable/bg_tab_indicator" android:visibility="gone"/>

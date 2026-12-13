@@ -1104,19 +1104,36 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     // menu when it resumes (the viewer cannot reuse the chat's menu code).
     private static volatile String pendingMenuPeer;
     private static volatile String pendingMenuId;
+    private static volatile long pendingMenuAt;
+    private static final long PENDING_MENU_TTL_MS = 8000L;
 
     public static void requestMenuOnReturn(String peer, String msgId) {
         pendingMenuPeer = peer;
         pendingMenuId = msgId;
+        pendingMenuAt = android.os.SystemClock.uptimeMillis();
     }
 
-    /** Returns {peer,msgId} once and clears it, or null. */
+    /** Drop a queued "menu on return" request (leaving the chat, new screen). */
+    public static void clearPendingMenu() {
+        pendingMenuPeer = null;
+        pendingMenuId = null;
+        pendingMenuAt = 0;
+    }
+
+    /** Returns {peer,msgId} once and clears it, or null. Requests older than a
+     *  few seconds are ignored: a stale request must never open a menu when the
+     *  user later enters the chat from somewhere else. */
     public static String[] consumePendingMenu() {
         String peer = pendingMenuPeer;
         String id = pendingMenuId;
-        pendingMenuPeer = null;
-        pendingMenuId = null;
-        return (peer != null && id != null) ? new String[]{peer, id} : null;
+        long at = pendingMenuAt;
+        clearPendingMenu();
+        if (peer == null || id == null) return null;
+        if (at <= 0 || android.os.SystemClock.uptimeMillis() - at > PENDING_MENU_TTL_MS) {
+            com.haligali.messenger.util.DiagLog.i("MENU", "stale pending menu dropped id=" + id);
+            return null;
+        }
+        return new String[]{peer, id};
     }
 
     @Override public void onViewRecycled(@NonNull H h) {
@@ -1354,7 +1371,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         Context ctx = h.itemView.getContext();
         TextView qv = new TextView(ctx);
         qv.setText(q);
-        qv.setTextSize(14f);
+        qv.setTextSize(15f);
         qv.setTypeface(null, android.graphics.Typeface.BOLD);
         qv.setTextColor(ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_text));
         qv.setPadding(0, dp(h, 2), 0, dp(h, 4));

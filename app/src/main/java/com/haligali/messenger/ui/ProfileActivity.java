@@ -194,7 +194,7 @@ public class ProfileActivity extends AppCompatActivity {
         box.setPadding(pad, pad / 2, pad, 0);
         android.widget.TextView note = new TextView(this);
         note.setText(R.string.report_note);
-        note.setTextSize(12);
+        note.setTextSize(13);
         box.addView(note);
         android.widget.RadioGroup group = new android.widget.RadioGroup(this);
         for (int i = 0; i < reasons.length; i++) {

@@ -70,7 +70,7 @@
                 android:paddingBottom="2dp"
                 android:singleLine="true"
                 android:textColor="@color/hg_chat_badge_public_text"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:visibility="gone" />
         </LinearLayout>
 
@@ -90,6 +90,6 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:textColor="@color/text_secondary"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
     </LinearLayout>
 </LinearLayout>

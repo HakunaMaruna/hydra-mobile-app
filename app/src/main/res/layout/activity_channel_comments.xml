@@ -14,7 +14,7 @@
                 android:text="@string/channel_comments_title" android:textColor="@color/text_primary"
                 android:textSize="18sp" android:textStyle="bold"/>
             <TextView android:id="@+id/commentsSubtitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:textColor="@color/text_secondary" android:textSize="12sp"
+                android:textColor="@color/text_secondary" android:textSize="13sp"
                 android:maxLines="1" android:ellipsize="end"/>
         </LinearLayout>
     </LinearLayout>
@@ -33,7 +33,7 @@
         <TextView android:id="@+id/commentsEmpty" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_gravity="center" android:gravity="center"
             android:text="@string/channel_comments_empty" android:textColor="@color/text_secondary"
-            android:textSize="14sp" android:visibility="gone"/>
+            android:textSize="15sp" android:visibility="gone"/>
     </FrameLayout>
 
     <!-- Exactly the same composer panel as in a normal chat. -->

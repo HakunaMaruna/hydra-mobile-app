@@ -9,9 +9,9 @@
         <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold"/>
         <TextView android:id="@+id/price" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="3dp" android:textColor="@color/hg_primary_text" android:textSize="14sp" android:textStyle="bold"/>
+            android:layout_marginTop="3dp" android:textColor="@color/hg_primary_text" android:textSize="15sp" android:textStyle="bold"/>
         <TextView android:id="@+id/stock" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="2dp" android:textColor="@color/online_green" android:textSize="11sp"/>
+            android:layout_marginTop="2dp" android:textColor="@color/online_green" android:textSize="12sp"/>
     </LinearLayout>
     <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_arrow_right"/>
 </LinearLayout>
