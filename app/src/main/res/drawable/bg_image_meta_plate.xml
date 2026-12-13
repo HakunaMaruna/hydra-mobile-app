@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Translucent plate behind the time and ticks on a photo without a caption. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/hg_image_scrim"/>
+    <corners android:radius="8dp"/>
+</shape>

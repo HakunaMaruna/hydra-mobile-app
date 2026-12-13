@@ -761,11 +761,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // stretch the quote to the player width with zeroed margins).
             if (h.replyBlock.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                 ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) h.replyBlock.getLayoutParams();
-                // Inset from the bubble edge on both sides: the quote plate and
-                // its accent stripe must not touch the bubble border. 4dp here
-                // + bubble gutter 8dp + stripe 3dp + text margin 5dp puts the
-                // quote text on the same 20dp line as the message text.
-                mlp.setMargins(dp(h, 4), dp(h, 6), dp(h, 4), dp(h, 2));
+                // The quote card spans the full bubble content width and sits
+                // on the bubble's own 8dp gutter: 0 margins here + 8dp bubble
+                // padding = 8dp from the left, right and top edges. The stripe
+                // is drawn by the card background, so it can never touch the
+                // bubble border or detach from the card corners.
+                mlp.setMargins(0, dp(h, 8), 0, 0);
                 // A quote card always spans the bubble content width. With
                 // WRAP_CONTENT a short quote collapsed to a narrow plate that
                 // ended mid-bubble and looked misaligned next to the text.
@@ -833,8 +834,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 h.replyAuthor.setVisibility(View.VISIBLE);
                 h.replyAuthor.setText(author);
             }
-            h.replyPreview.setMaxLines(Integer.MAX_VALUE);
-            h.replyPreview.setEllipsize(null);
+            h.replyPreview.setMaxLines(2);
+            h.replyPreview.setEllipsize(android.text.TextUtils.TruncateAt.END);
             h.replyPreview.setText(formatPreview(preview));
             h.replyBlock.setOnClickListener(v -> {
                 if (selectionMode) { toggleSelection(m); return; }
@@ -1931,9 +1932,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // bubble radius, so the picture never looks shifted inside the bubble.
         setChildMarginsDp(h, h.imageWrap, 0, 0, 0, 0);
         h.imageWrap.setBackgroundResource(R.drawable.bg_photo_rounded);
-        roundFrame(h.imageWrap, 14);
+        // The photo keeps a 4dp gap to the bubble edge, so its radius is the
+        // bubble radius (14dp) minus that gap: the two corners stay concentric.
+        roundFrame(h.imageWrap, 10);
         if (h.image instanceof RoundImageView) {
-            ((RoundImageView) h.image).setCornerRadiusPx(dp(h, 14));
+            ((RoundImageView) h.image).setCornerRadiusPx(dp(h, 10));
         }
         View imageMetaBar = h.itemView.findViewById(R.id.imageMetaBar);
         if (imageMetaBar != null) imageMetaBar.setVisibility(View.VISIBLE);
@@ -1985,9 +1988,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.bubble.setClipToOutline(true);
             h.bubble.setElevation(dp(h, 2));
             h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-            // Same 8dp gutter as a text bubble: the photo and the caption start
-            // and end on the same vertical lines.
-            h.bubble.setPadding(dp(h, 8), 0, dp(h, 8), 0);
+            // 4dp gutter around the photo on the left, right and top; the
+            // caption keeps the normal 20dp text line (4dp + 16dp).
+            h.bubble.setPadding(dp(h, 4), dp(h, 4), dp(h, 4), 0);
             // The whole bubble must be exactly as wide as the rendered photo: wrap
             // the photo and let the caption plate stretch to that same width.
             FrameLayout.LayoutParams bubbleLp = (FrameLayout.LayoutParams) h.bubble.getLayoutParams();
@@ -2005,7 +2008,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(formatBody(m.text.trim()));
             h.body.setMaxWidth(imgMax);
-            h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
+            h.body.setPadding(dp(h, 16), dp(h, 8), dp(h, 16), 0);
             android.view.ViewGroup.LayoutParams bodyLp = h.body.getLayoutParams();
             if (bodyLp != null) {
                 bodyLp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
@@ -2013,7 +2016,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
             // Time and delivery marks sit at the bottom right of the caption plate.
             h.meta.setVisibility(View.VISIBLE);
-            h.meta.setPadding(dp(h, 12), dp(h, 2), dp(h, 12), dp(h, 6));
+            h.meta.setPadding(dp(h, 16), dp(h, 2), dp(h, 16), dp(h, 6));
             setMeta(h, h.meta, time, m);
             if (h.metaRow != null) h.metaRow.setVisibility(View.VISIBLE);
             if (h.imageMetaBar != null) h.imageMetaBar.setVisibility(View.GONE);
@@ -2022,6 +2025,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // Photo-only: no bubble behind image, time overlaid on photo.
             h.bubble.setBackgroundResource(0);
             h.bubble.setClipToOutline(false);
+            // No plate means no gutter either: the photo is the whole bubble,
+            // so the bubble must wrap it exactly instead of keeping 75% width.
+            h.bubble.setPadding(0, 0, 0, 0);
+            android.view.ViewGroup.LayoutParams bareLp = h.bubble.getLayoutParams();
+            if (bareLp instanceof FrameLayout.LayoutParams) {
+                ((FrameLayout.LayoutParams) bareLp).width = ViewGroup.LayoutParams.WRAP_CONTENT;
+                h.bubble.setLayoutParams(bareLp);
+            }
             h.body.setVisibility(View.GONE);
             h.meta.setVisibility(View.GONE);
             if (h.metaRow != null) h.metaRow.setVisibility(View.GONE);
@@ -2058,8 +2069,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h == null || h.image == null || bitmapW <= 0 || bitmapH <= 0) return;
         android.util.DisplayMetrics dm = h.itemView.getResources().getDisplayMetrics();
         int bubbleMax = (int) (dm.widthPixels * (wallMode ? 0.95f : 0.75f));
-        // The bubble keeps an 8dp gutter on both sides of the photo.
-        int maxW = Math.max(dp(h, 96), bubbleMax - dp(h, 16));
+        // The photo spans the bubble content width: subtract the bubble's own
+        // left/right padding (4dp with a caption, 0 for a photo-only message).
+        int gutters = h.bubble != null
+                ? h.bubble.getPaddingLeft() + h.bubble.getPaddingRight() : 0;
+        int maxW = Math.max(dp(h, 96), bubbleMax - gutters);
         int maxH = Math.max(dp(h, 96), (int) (dm.heightPixels * 0.55f));
         float scale = Math.min(1f, Math.min(maxW / (float) bitmapW, maxH / (float) bitmapH));
         int w = Math.max(1, Math.round(bitmapW * scale));
@@ -2082,6 +2096,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             llp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
             llp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
             h.imageWrap.setLayoutParams(llp);
+        }
+        // A long caption must not widen the bubble past the photo: cap it at
+        // the photo width so the bubble, the photo and the caption share edges.
+        if (h.body != null && h.body.getVisibility() == View.VISIBLE) {
+            h.body.setMaxWidth(w);
         }
     }
 
@@ -2500,7 +2519,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // plate spans the full content width.
             h.bubble.setPadding(dp(h, 8), 0, dp(h, 8), 0);
             if (h.replyBlock != null) {
-                setChildMarginsDp(h, h.replyBlock, 4, 12, 4, 6);
+                setChildMarginsDp(h, h.replyBlock, 0, 8, 0, 0);
                 ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
                 rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.replyBlock.setLayoutParams(rlp);

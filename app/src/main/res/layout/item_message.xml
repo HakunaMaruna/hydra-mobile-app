@@ -61,31 +61,31 @@
                 android:textColor="@color/hg_primary_text" android:textSize="13sp" android:textStyle="bold"/>
         </LinearLayout>
 
+        <!-- Quote card. The 3dp accent stripe is drawn by the plate background
+             (bg_reply_quote_in/out), so no extra bar view is needed: the stripe
+             can never detach from the plate or the rounded corners.
+             The card sits on the bubble's 8dp gutter and spans the full content
+             width; its text column starts 12dp in (3dp stripe + 9dp gap) and
+             therefore lands on the same 20dp line as the message text
+             (8dp gutter + 12dp body padding). -->
         <LinearLayout
             android:id="@+id/replyBlock"
-            android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:orientation="horizontal" android:paddingStart="0dp" android:paddingEnd="8dp"
-            android:paddingTop="7dp" android:paddingBottom="7dp" android:visibility="gone"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingStart="0dp" android:paddingEnd="8dp"
+            android:paddingTop="6dp" android:paddingBottom="6dp"
+            android:visibility="gone"
             android:layout_marginStart="0dp" android:layout_marginEnd="0dp"
-            android:layout_marginTop="6dp" android:layout_marginBottom="2dp"
+            android:layout_marginTop="8dp" android:layout_marginBottom="0dp"
             android:background="@drawable/bg_reply_quote">
-            <View android:id="@+id/replyLine" android:layout_width="3dp" android:layout_height="match_parent"
-                android:layout_gravity="fill_vertical"
-                android:layout_marginTop="8dp" android:layout_marginBottom="8dp"
-                android:minHeight="12dp" android:background="@drawable/bg_reply_bar"/>
-            <!-- Bar (3dp) + this 5dp gap put the quote text 8dp from the card
-                 edge. The card is inset 4dp from the bubble content, so the
-                 text lands at 8dp bubble gutter + 4dp + 3dp + 5dp = 20dp, the
-                 same line the message text starts on (8 + hg_bubble_padding_h).
-                 The visible stripe is drawn by bg_reply_quote_in/out; this view
-                 only reserves the 3dp slot. -->
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginStart="5dp" android:orientation="vertical">
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="12dp" android:orientation="vertical">
                 <TextView android:id="@+id/replyAuthor" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:textColor="@color/hg_primary" android:textSize="13sp" android:textStyle="bold"
                     android:maxLines="1" android:ellipsize="end" android:visibility="gone"/>
-                <TextView android:id="@+id/replyPreview" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:maxWidth="@dimen/hg_bubble_max_width"
+                <TextView android:id="@+id/replyPreview" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:maxLines="2" android:ellipsize="end"
                     android:textColor="@color/text_secondary" android:textSize="13sp"
                     android:lineSpacingExtra="1dp"/>
             </LinearLayout>
@@ -113,12 +113,17 @@
                 android:layout_height="match_parent"
                 android:visibility="gone"
                 android:importantForAccessibility="no"/>
+            <!-- Time and ticks over a photo that has no caption: bottom right,
+                 on one translucent rounded plate. -->
             <LinearLayout
                 android:id="@+id/imageMetaBar"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_gravity="bottom|start"
-                android:layout_marginStart="10dp"
-                android:layout_marginBottom="10dp"
+                android:layout_gravity="bottom|end"
+                android:layout_marginEnd="8dp"
+                android:layout_marginBottom="8dp"
+                android:paddingStart="4dp" android:paddingEnd="8dp"
+                android:paddingTop="2dp" android:paddingBottom="2dp"
+                android:background="@drawable/bg_image_meta_plate"
                 android:orientation="horizontal" android:gravity="center_vertical">
                 <ImageView
                     android:id="@+id/imageAction"
@@ -135,8 +140,8 @@
                 <TextView
                     android:id="@+id/imageMeta"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="2dp" android:paddingBottom="2dp"
-                    android:background="@color/hg_image_scrim"
+                    android:paddingStart="4dp" android:paddingEnd="4dp" android:paddingTop="2dp" android:paddingBottom="2dp"
+                    android:background="@android:color/transparent"
                     android:textColor="@color/hg_on_primary" android:textSize="12sp"
                     android:fontFeatureSettings="tnum"/>
             </LinearLayout>
