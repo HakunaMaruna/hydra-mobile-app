@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rounded frame for photos/videos inside a message bubble. The shape's
+     outline is also what makes clipToOutline actually round the image
+     corners, so the drawable must carry the corners (a bare ImageView has
+     no outline to clip against). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/hg_surface_2" />
+    <corners android:radius="14dp" />
+</shape>
