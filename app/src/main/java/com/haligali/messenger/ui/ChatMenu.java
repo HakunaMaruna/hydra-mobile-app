@@ -117,6 +117,13 @@ public final class ChatMenu {
         final AnimatedPopup popup = new AnimatedPopup(root, width,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         holder[0] = popup;
+        View closeBtn = root.findViewById(R.id.menuClose);
+        if (closeBtn != null) {
+            closeBtn.setOnClickListener(v -> {
+                AnimatedPopup p = holder[0];
+                if (p != null) p.dismissAnimated(null);
+            });
+        }
         popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setFocusable(true);

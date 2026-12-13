@@ -16,21 +16,27 @@
         android:paddingBottom="@dimen/hg_menu_pad_v"
         android:elevation="@dimen/hg_menu_elevation">
 
-        <TextView
-            android:id="@+id/menuStatusLine"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingStart="@dimen/hg_menu_pad_h"
-            android:paddingEnd="@dimen/hg_menu_pad_h"
-            android:paddingTop="10dp"
-            android:paddingBottom="10dp"
-            android:textColor="@color/text_secondary"
-            android:textSize="@dimen/hg_text_body_sm"
-            android:maxLines="1"
-            android:ellipsize="end"
-            android:drawableStart="@drawable/ic_check_circle_on"
-            android:drawablePadding="6dp"
-            android:drawableTint="@color/text_secondary" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical"
+            android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="4dp"
+            android:paddingTop="6dp" android:paddingBottom="2dp">
+            <TextView
+                android:id="@+id/menuStatusLine"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:paddingTop="4dp" android:paddingBottom="4dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="@dimen/hg_text_body_sm"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:drawableStart="@drawable/ic_check_circle_on"
+                android:drawablePadding="6dp"
+                android:drawableTint="@color/text_secondary" />
+            <ImageButton android:id="@+id/menuClose" android:layout_width="36dp"
+                android:layout_height="36dp" android:src="@drawable/ic_close"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:padding="8dp" android:scaleType="centerInside"
+                android:contentDescription="@string/close"/>
+        </LinearLayout>
 
         <View
             android:layout_width="match_parent"

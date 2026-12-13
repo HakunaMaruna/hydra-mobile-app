@@ -578,6 +578,42 @@ public final class StickerStore {
         }
     }
 
+    /**
+     * Identify an image/video entry by its leading bytes. Returns a canonical
+     * extension ("png", "webp", "jpg", "gif", "mp4", "webm", "avif", "bmp",
+     * "heic") or null when the signature is unknown. Many sticker packs ship
+     * extension-less numeric/hash file names, so the extension alone cannot
+     * be trusted to decide whether an entry is media.
+     */
+    private static String sniffMediaExt(byte[] h, int len) {
+        if (h == null || len <= 0) return null;
+        if (len >= 8 && (h[0] & 0xFF) == 0x89 && h[1] == 'P' && h[2] == 'N' && h[3] == 'G') return "png";
+        if (len >= 3 && (h[0] & 0xFF) == 0xFF && (h[1] & 0xFF) == 0xD8 && (h[2] & 0xFF) == 0xFF) return "jpg";
+        if (len >= 6 && h[0] == 'G' && h[1] == 'I' && h[2] == 'F' && h[3] == '8') return "gif";
+        if (len >= 12 && h[0] == 'R' && h[1] == 'I' && h[2] == 'F' && h[3] == 'F'
+                && h[8] == 'W' && h[9] == 'E' && h[10] == 'B' && h[11] == 'P') return "webp";
+        if (len >= 4 && h[0] == 'B' && h[1] == 'M') return "bmp";
+        if (len >= 12 && h[4] == 'f' && h[5] == 't' && h[6] == 'y' && h[7] == 'p') {
+            String brand = new String(h, 8, 4, java.nio.charset.StandardCharsets.US_ASCII)
+                    .toLowerCase(java.util.Locale.ROOT);
+            if (brand.startsWith("avif") || brand.startsWith("avis")) return "avif";
+            if (brand.startsWith("heic") || brand.startsWith("heix") || brand.startsWith("hevc")
+                    || brand.startsWith("mif1") || brand.startsWith("msf1")) return "heic";
+            return "mp4";
+        }
+        if (len >= 4 && (h[0] & 0xFF) == 0x1A && (h[1] & 0xFF) == 0x45
+                && (h[2] & 0xFF) == 0xDF && (h[3] & 0xFF) == 0xA3) return "webm";
+        return null;
+    }
+
+    private static String hexHead(byte[] h, int len) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < Math.min(len, 8); i++) {
+            sb.append(String.format(java.util.Locale.ROOT, "%02x", h[i] & 0xFF));
+        }
+        return sb.toString();
+    }
+
     public static Pack fromZip(Context ctx, java.io.InputStream in, String suggestedName) {
         return importZip(ctx, in, suggestedName, 0L, null).pack;
     }
@@ -666,30 +702,66 @@ public final class StickerStore {
                         || lc.endsWith(".avif") || lc.endsWith(".bmp") || lc.endsWith(".heic")
                         || lc.endsWith(".heif")
                         || lc.endsWith(".mp4") || lc.endsWith(".webm");
-                if (!media) { skipNonMedia++; continue; }
+                // Plain-text side files never become stickers; skip without
+                // reading. Everything else with an unknown/missing extension
+                // is read and judged by content signature below: many packs
+                // ship numeric/hash file names with no extension at all.
+                boolean knownOther = lc.endsWith(".json") || lc.endsWith(".txt") || lc.endsWith(".md")
+                        || lc.endsWith(".xml") || lc.endsWith(".html") || lc.endsWith(".htm");
+                if (knownOther) { skipNonMedia++; continue; }
                 if (++count > 100 || total > 200L * 1024 * 1024) { skipLarge++; continue; }
                 String safe = base.replaceAll("[^A-Za-z0-9_.-]", "_");
                 java.io.File out = new java.io.File(dir, safe);
                 long written = 0;
+                byte[] head = new byte[16];
+                int headLen = 0;
                 try (java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
                     int n;
                     while ((n = zin.read(buf)) > 0) {
+                        if (headLen < head.length) {
+                            int c = Math.min(n, head.length - headLen);
+                            System.arraycopy(buf, 0, head, headLen, c);
+                            headLen += c;
+                        }
                         written += n;
                         if (written > 25L * 1024 * 1024) break;
                         fos.write(buf, 0, n);
                     }
                 }
-                if (written > 0 && written <= 25L * 1024 * 1024) {
-                    files.put(base, out);
-                    total += written;
-                    accepted++;
-                } else {
+                String sniffed = sniffMediaExt(head, headLen);
+                if (!media && sniffed == null) {
+                    skipNonMedia++;
+                    com.haligali.messenger.util.DiagLog.i("STICKER",
+                            "zip entry not media: " + base + " head=" + hexHead(head, headLen));
+                    //noinspection ResultOfMethodCallIgnored
+                    out.delete();
+                    continue;
+                }
+                if (written <= 0 || written > 25L * 1024 * 1024) {
                     skipLarge++;
                     com.haligali.messenger.util.DiagLog.w("STICKER",
                             "zip entry too large/empty: " + base + " bytes=" + written);
                     //noinspection ResultOfMethodCallIgnored
                     out.delete();
+                    continue;
                 }
+                java.io.File acceptedFile = out;
+                if (!media && sniffed != null) {
+                    // Extension-less (or foreign) name: give the extracted file
+                    // the sniffed extension so mime detection downstream works.
+                    java.io.File renamed = new java.io.File(dir, safe + "." + sniffed);
+                    int suffix = 1;
+                    while (renamed.exists()) {
+                        renamed = new java.io.File(dir, safe + "_" + suffix + "." + sniffed);
+                        suffix++;
+                    }
+                    if (out.renameTo(renamed)) acceptedFile = renamed;
+                    com.haligali.messenger.util.DiagLog.i("STICKER",
+                            "zip entry sniffed as " + sniffed + ": " + base);
+                }
+                files.put(base, acceptedFile);
+                total += written;
+                accepted++;
                 if (totalBytes > 0) {
                     int pct = 5 + (int) (30.0 * Math.min(1.0, (double) counted.count / totalBytes));
                     notifyProgress(progress, lastPct, pct, "Распаковка…");

@@ -93,6 +93,8 @@ public final class StickerPreview {
             dlg.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         }
         v.findViewById(R.id.packDialogCancel).setOnClickListener(x -> dlg.dismiss());
+        android.view.View previewClose = v.findViewById(R.id.packPreviewClose);
+        if (previewClose != null) previewClose.setOnClickListener(x -> dlg.dismiss());
         install.setOnClickListener(x -> {
             boolean ok = StickerStore.addPack(activity.getApplicationContext(), pack);
             if (!ok) {
