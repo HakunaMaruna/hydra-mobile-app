@@ -12,6 +12,9 @@ import subprocess
 import threading
 import time
 import urllib.parse
+import urllib.request
+import urllib.error
+import re
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 
@@ -1510,6 +1513,12 @@ _PANEL_ALERT_TITLES = {
     "admin.sessions_revoke": "Отозваны сессии панели администратора",
     "auth.csrf_failed": "Отклонён запрос панели с неверной защитной меткой",
     "report.status": "Изменён статус жалобы",
+    "powerdns.zone_create": "Создана DNS-зона",
+    "powerdns.zone_delete": "Удалена DNS-зона",
+    "powerdns.rrset_replace": "Изменены DNS-записи",
+    "powerdns.rrset_delete": "Удалены DNS-записи",
+    "powerdns.notify": "Отправлено уведомление secondaries (notify)",
+    "powerdns.reload": "Перечитаны DNS-зоны (notify all)",
 }
 
 def alert_panel_action(action, target="", result="ok", details=""):
@@ -1547,6 +1556,8 @@ def alert_panel_action(action, target="", result="ok", details=""):
         links.append(("Журналы", _panel_link("logs")))
     elif action_name.startswith("maintenance."):
         links.append(("Обслуживание", _panel_link("settings")))
+    elif action_name.startswith("powerdns."):
+        links.append(("DNS / PowerDNS", _panel_link("powerdns")))
     return alert_event(
         "Панель", title, detail_map, ok=not urgent, label="Событие",
         cooldown=120, key=key, links=links,
@@ -1985,6 +1996,118 @@ def audit_query(limit=100, offset=0, q="", result="", action="", since_ms=None):
         conn.close()
     return {"items": [dict(r) for r in rows], "total": total, "limit": int(limit), "offset": int(offset)}
 
+# ---------------- PowerDNS (authoritative DNS, docker container "powerdns") ----------------
+POWERDNS_API_URL = os.environ.get("POWERDNS_API_URL", "http://127.0.0.1:18081").rstrip("/")
+POWERDNS_API_KEY_FILE = os.environ.get("POWERDNS_API_KEY_FILE", "/etc/hg-server-admin/powerdns-api-key").strip()
+POWERDNS_API_KEY = os.environ.get("POWERDNS_API_KEY", "").strip()
+_PDNS_ZONE_RE = re.compile(r"^([a-z0-9_]([a-z0-9_-]*[a-z0-9_])?\.)+$")
+PDNS_RRTYPES = {"A", "AAAA", "CNAME", "MX", "TXT", "NS", "SOA", "SRV", "CAA", "PTR", "DS", "TLSA", "SSHFP", "NAPTR", "SVCB", "HTTPS"}
+
+def _pdns_key():
+    global POWERDNS_API_KEY
+    if POWERDNS_API_KEY:
+        return POWERDNS_API_KEY
+    if POWERDNS_API_KEY_FILE:
+        try:
+            with open(POWERDNS_API_KEY_FILE, "r", encoding="utf-8") as f:
+                POWERDNS_API_KEY = f.read().strip()
+        except Exception:
+            POWERDNS_API_KEY = ""
+    return POWERDNS_API_KEY
+
+def pdns_request(method, path, body=None):
+    key = _pdns_key()
+    if not key:
+        return 0, {"error": "powerdns_not_configured"}
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(POWERDNS_API_URL + path, data=data, method=method,
+                                 headers={"X-API-Key": key, "Content-Type": "application/json",
+                                          "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            raw = resp.read().decode("utf-8", "replace")
+            return resp.status, (json.loads(raw) if raw else {})
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", "replace")
+        try:
+            parsed = json.loads(raw)
+        except Exception:
+            parsed = {"error": raw[:300]}
+        return e.code, parsed
+    except Exception as e:
+        return 0, {"error": str(e)[:300]}
+
+def _pdns_zone_id(name):
+    z = str(name or "").strip().lower().rstrip(".") + "."
+    if len(z) > 254 or ".." in z or not _PDNS_ZONE_RE.match(z):
+        raise ValueError("bad_zone")
+    return z
+
+def _pdns_fqdn(name, zone_id):
+    n = str(name or "").strip().lower()
+    if n in ("", "@"):
+        return zone_id
+    if n.endswith("."):
+        return n
+    if n == zone_id.rstrip(".") or n.endswith("." + zone_id.rstrip(".")):
+        return n + "."
+    return n.rstrip(".") + "." + zone_id
+
+def pdns_status():
+    st, data = pdns_request("GET", "/api/v1/servers/localhost")
+    return {"ok": st == 200, "configured": bool(_pdns_key()), "apiUrl": POWERDNS_API_URL,
+            "version": (data or {}).get("version") if isinstance(data, dict) else None,
+            "daemonType": (data or {}).get("daemon_type") if isinstance(data, dict) else None,
+            "error": None if st == 200 else ((data or {}).get("error") if isinstance(data, dict) else str(data))}
+
+def pdns_zones():
+    st, data = pdns_request("GET", "/api/v1/servers/localhost/zones")
+    if st != 200:
+        return st, data
+    items = [{"id": z.get("id"), "name": z.get("name"), "kind": z.get("kind"),
+              "serial": z.get("serial"), "dnssec": bool(z.get("dnssec"))} for z in (data or [])]
+    items.sort(key=lambda z: z.get("name") or "")
+    return 200, {"items": items, "total": len(items)}
+
+def pdns_zone(name):
+    zid = _pdns_zone_id(name)
+    return pdns_request("GET", "/api/v1/servers/localhost/zones/" + urllib.parse.quote(zid, safe=""))
+
+def pdns_patch_rrsets(zone_id, rrsets):
+    return pdns_request("PATCH", "/api/v1/servers/localhost/zones/" + urllib.parse.quote(zone_id, safe=""), {"rrsets": rrsets})
+
+def _pdns_rrset_from_body(body, zone_id, require_contents=True):
+    name = _pdns_fqdn(body.get("name") or "", zone_id)
+    if len(name) > 254 or ".." in name or not _PDNS_ZONE_RE.match(name):
+        raise ValueError("bad_record_name")
+    rtype = str(body.get("type") or "").strip().upper()
+    if rtype not in PDNS_RRTYPES:
+        raise ValueError("bad_record_type")
+    if rtype == "SOA":
+        raise ValueError("protected_type")
+    try:
+        ttl = int(body.get("ttl") or 3600)
+    except Exception:
+        raise ValueError("bad_ttl")
+    if ttl < 60 or ttl > 604800:
+        raise ValueError("bad_ttl")
+    contents = body.get("contents")
+    if contents is None and body.get("content") is not None:
+        contents = body.get("content")
+    if isinstance(contents, str):
+        contents = [c.strip() for c in contents.replace(";", "\n").splitlines()]
+    if contents is None and not require_contents:
+        contents = []
+    if not isinstance(contents, list):
+        raise ValueError("bad_contents")
+    contents = [str(c).strip() for c in contents if str(c).strip()]
+    if rtype == "TXT":
+        # PowerDNS API wants TXT character-strings quoted; panel users type plain text.
+        contents = [c if (len(c) >= 2 and c[0] == '"' and c[-1] == '"') else '"' + c.replace("\\", "\\\\").replace('"', '\\"') + '"' for c in contents]
+    if len(contents) > 100 or any(len(c) > 1024 or "\n" in c or "\r" in c for c in contents) or (require_contents and not contents):
+        raise ValueError("bad_contents")
+    return name, rtype, ttl, contents
+
 # ---------------- Admin auth (single admin, no registration) ----------------
 import secrets
 import hashlib
@@ -2416,6 +2539,26 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/settings": self.send_json(cached("settings", 30, settings_snapshot))
             elif path == "/api/acl": self.send_json(cached("acl", 120, acl_snapshot))
             elif path == "/api/bots": self.send_json(bots_snapshot())
+            elif path == "/api/powerdns/status": self.send_json(pdns_status())
+            elif path == "/api/powerdns/zones":
+                st, data = pdns_zones()
+                if st != 200:
+                    self.send_json({"error": "powerdns_request_failed", "details": str((data or {}).get("error", ""))[:300]}, 502)
+                else:
+                    self.send_json(data)
+            elif path.startswith("/api/powerdns/zones/"):
+                zone_name = urllib.parse.unquote(path[len("/api/powerdns/zones/"):])
+                try:
+                    st, data = pdns_zone(zone_name)
+                except ValueError as e:
+                    return self.send_json({"error": str(e)}, 400)
+                if st == 404:
+                    return self.send_json({"error": "zone_not_found"}, 404)
+                if st != 200:
+                    return self.send_json({"error": "powerdns_request_failed", "details": str((data or {}).get("error", ""))[:300]}, 502)
+                self.send_json({"id": data.get("id"), "name": data.get("name"), "kind": data.get("kind"),
+                                "serial": data.get("serial"), "dnssec": bool(data.get("dnssec")),
+                                "rrsets": data.get("rrsets") or []})
             elif path == "/api/warm": self.send_json(warm_status())
             elif path == "/api/alerts/status": self.send_json(alerts_status())
             elif path == "/api/admin/sessions":
@@ -2576,6 +2719,72 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error":"set_loglevel_failed","details":(err or out or "")[:200]},502)
                 self.audit("logs.set_level", level)
                 return self.send_json({"ok":True,"level":level})
+            _pdns_parts = [x for x in path.split("/") if x]
+            if path == "/api/powerdns/zones":
+                try:
+                    zid = _pdns_zone_id(body.get("name") or "")
+                except ValueError as e:
+                    return self.send_json({"error": str(e)}, 400)
+                ns_raw = body.get("nameservers") or ["ns1.h2onetwork.pro.", "ns2.h2onetwork.pro."]
+                if isinstance(ns_raw, str):
+                    ns_raw = [x.strip() for x in ns_raw.replace(",", "\n").splitlines() if x.strip()]
+                if not isinstance(ns_raw, list) or not ns_raw or len(ns_raw) > 10:
+                    return self.send_json({"error": "bad_nameservers"}, 400)
+                try:
+                    nameservers = [_pdns_zone_id(n) for n in ns_raw]
+                except ValueError:
+                    return self.send_json({"error": "bad_nameservers"}, 400)
+                st, data = pdns_request("POST", "/api/v1/servers/localhost/zones",
+                                        {"name": zid, "kind": "Native", "nameservers": nameservers})
+                if st == 409:
+                    return self.send_json({"error": "zone_exists"}, 409)
+                if st >= 300:
+                    return self.send_json({"error": "powerdns_zone_create_failed", "details": str((data or {}).get("error", ""))[:300]}, 502)
+                self.audit("powerdns.zone_create", zid, details="ns=" + ",".join(nameservers))
+                return self.send_json({"ok": True, "name": zid})
+            if path == "/api/powerdns/reload":
+                st, data = pdns_zones()
+                if st != 200:
+                    return self.send_json({"error": "powerdns_request_failed", "details": str((data or {}).get("error", ""))[:300]}, 502)
+                notified, failed = [], []
+                for z in data.get("items") or []:
+                    zid = z.get("id") or z.get("name") or ""
+                    nst, _nd = pdns_request("PUT", "/api/v1/servers/localhost/zones/" + urllib.parse.quote(zid, safe="") + "/notify", {})
+                    (notified if nst in (200, 204) else failed).append(zid)
+                self.audit("powerdns.reload", ",".join(notified)[:300], details="failed=%d" % len(failed))
+                return self.send_json({"ok": len(failed) == 0, "notified": notified, "failed": failed})
+            if len(_pdns_parts) == 5 and _pdns_parts[:3] == ["api", "powerdns", "zones"] and _pdns_parts[4] in ("rrset", "notify"):
+                try:
+                    zid = _pdns_zone_id(urllib.parse.unquote(_pdns_parts[3]))
+                except ValueError as e:
+                    return self.send_json({"error": str(e)}, 400)
+                if _pdns_parts[4] == "notify":
+                    st, data = pdns_request("PUT", "/api/v1/servers/localhost/zones/" + urllib.parse.quote(zid, safe="") + "/notify", {})
+                    if st == 404:
+                        return self.send_json({"error": "zone_not_found"}, 404)
+                    if st not in (200, 204):
+                        return self.send_json({"error": "powerdns_notify_failed", "details": str((data or {}).get("error", ""))[:300]}, 502)
+                    self.audit("powerdns.notify", zid)
+                    return self.send_json({"ok": True})
+                action = str(body.get("action") or "replace").strip().lower()
+                if action not in ("replace", "delete"):
+                    return self.send_json({"error": "bad_action"}, 400)
+                try:
+                    rec_name, rec_type, rec_ttl, contents = _pdns_rrset_from_body(body, zid, require_contents=(action != "delete"))
+                except ValueError as e:
+                    return self.send_json({"error": str(e)}, 400)
+                if action == "delete":
+                    rrset = {"name": rec_name, "type": rec_type, "changetype": "DELETE", "records": []}
+                else:
+                    rrset = {"name": rec_name, "type": rec_type, "ttl": rec_ttl, "changetype": "REPLACE",
+                             "records": [{"content": c, "disabled": False} for c in contents]}
+                st, data = pdns_patch_rrsets(zid, [rrset])
+                if st == 404:
+                    return self.send_json({"error": "zone_not_found"}, 404)
+                if st not in (200, 204):
+                    return self.send_json({"error": "powerdns_rrset_failed", "details": str((data or {}).get("error", ""))[:300]}, 502)
+                self.audit("powerdns.rrset_" + action, zid, details="%s %s ttl=%s values=%d" % (rec_type, rec_name, rec_ttl, len(contents)))
+                return self.send_json({"ok": True, "name": rec_name, "type": rec_type})
             if path == "/api/backup":
                 name, err = create_ejabberd_backup()
                 if err:
@@ -2883,6 +3092,18 @@ class Handler(BaseHTTPRequestHandler):
                 bots.pop(name, None)
                 bots_save(bots)
                 self.audit("bot.delete", name)
+                return self.send_json({"ok": True})
+            if len(parts) == 4 and parts[:3] == ["api", "powerdns", "zones"]:
+                try:
+                    zid = _pdns_zone_id(urllib.parse.unquote(parts[3]))
+                except ValueError as e:
+                    return self.send_json({"error": str(e)}, 400)
+                st, data = pdns_request("DELETE", "/api/v1/servers/localhost/zones/" + urllib.parse.quote(zid, safe=""))
+                if st == 404:
+                    return self.send_json({"error": "zone_not_found"}, 404)
+                if st not in (200, 204):
+                    return self.send_json({"error": "powerdns_zone_delete_failed", "details": str((data or {}).get("error", ""))[:300]}, 502)
+                self.audit("powerdns.zone_delete", zid)
                 return self.send_json({"ok": True})
             if len(parts) == 4 and parts[:2] == ["api", "bots"] and parts[3] == "webhook":
                 name = (parts[2] or "").strip().lower()

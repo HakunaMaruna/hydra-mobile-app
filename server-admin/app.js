@@ -1170,6 +1170,139 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
     }));
   }
 
+  let pdnsState = { zone: '' };
+
+  async function renderPowerdns(){
+    if(!$content) return;
+    renderLoading('DNS / PowerDNS');
+    let status=null, zones=[], loadError='';
+    try { status=await apiFetch('/api/powerdns/status'); } catch(e){ loadError=e?.message||String(e); }
+    try { const d=await apiFetch('/api/powerdns/zones'); zones=d.items||[]; } catch(e){ if(!loadError) loadError=e?.message||String(e); }
+    if(!pdnsState.zone && zones.length) pdnsState.zone=zones[0].name;
+    let zoneData=null;
+    if(pdnsState.zone){
+      try { zoneData=await apiFetch('/api/powerdns/zones/'+encodeURIComponent(pdnsState.zone)); pdnsState.zone=zoneData.name||pdnsState.zone; }
+      catch(e){ if(!loadError) loadError=e?.message||String(e); }
+    }
+    const rrsets=zoneData?.rrsets||[];
+    const zoneName=(zoneData?.name||pdnsState.zone||'').replace(/\.$/,'');
+    const relName=(fqdn)=>{ const n=(fqdn||'').replace(/\.$/,''); if(!n||n===zoneName) return '@'; if(zoneName && n.endsWith('.'+zoneName)) return n.slice(0,-zoneName.length-1); return n; };
+    const stPill = status && status.ok ? pill('online · PowerDNS '+(status.version||''),'pillGreen') : pill('offline','pillRed');
+    async function pdnsPost(action, payload){
+      try {
+        const r=await apiFetch(action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload||{})});
+        return r;
+      } catch(e){ alert('Ошибка: '+(e?.message||e)); return null; }
+    }
+    $content.innerHTML=`
+      <div class="pageHead"><div><h1>DNS / PowerDNS</h1><p>Authoritative-сервер на этом хосте (порт 53). Зоны: <span class="mono">panel.h2onetwork.pro</span>, <span class="mono">cluster.h2onetwork.pro</span>, <span class="mono">12o4.space</span> — NS <span class="mono">ns1/ns2.h2onetwork.pro</span> уже указывают сюда. Изменения записей применяются сразу; делегирование делается в родительской зоне/у регистратора.</p></div>
+        <div class="rowActions"><button class="btn" id="pdnsRefresh">Обновить</button><button class="btn" id="pdnsReload">Reload всех зон (notify)</button></div></div>
+      ${loadError?`<div class="empty">Ошибка загрузки: ${esc(loadError)}</div>`:''}
+      <div class="panel"><div class="toolbar">${stPill}<span class="mono muted">API: ${esc(status?.apiUrl||'—')}</span><span class="muted">ключ: ${status?.configured?'настроен':'не настроен'}</span></div></div>
+      <div class="panel">
+        <h2 style="margin:0 0 8px">Зоны</h2>
+        <div class="tableWrap"><table>
+          <thead><tr><th>Зона</th><th>Тип</th><th class="right">Serial</th><th>DNSSEC</th><th class="right">Действия</th></tr></thead>
+          <tbody>${zones.length?zones.map(z=>`<tr>
+            <td class="mono"><strong>${esc(z.name||'—')}</strong></td><td>${esc(z.kind||'—')}</td>
+            <td class="right mono">${esc(z.serial ?? '—')}</td><td>${z.dnssec?pill('on','pillGreen'):pill('off')}</td>
+            <td class="actions"><button class="btn btnSm" data-zone-act="open" data-zone="${esc(z.name)}">Записи</button> <button class="btn btnSm" data-zone-act="notify" data-zone="${esc(z.name)}">Notify</button> <button class="btn btnSm btnDanger" data-zone-act="delete" data-zone="${esc(z.name)}">Удалить зону</button></td>
+          </tr>`).join(''):'<tr><td colspan="5" class="empty">Зон нет</td></tr>'}
+          </tbody></table></div>
+        <div class="formGrid" style="margin-top:12px">
+          <label>Новая зона<input id="pdnsNewZone" placeholder="example.space"/></label>
+          <label>Nameservers (через запятую)<input id="pdnsNewNs" value="ns1.h2onetwork.pro., ns2.h2onetwork.pro."/></label>
+        </div>
+        <div style="margin-top:10px"><button class="btn btnPrimary" id="pdnsCreateZone">Создать зону</button></div>
+      </div>
+      <div class="panel">
+        <h2 style="margin:0 0 8px">Записи ${zoneName?`— <span class="mono">${esc(zoneName)}</span>`:''}</h2>
+        <div class="toolbar"><select id="pdnsZoneSelect">${zones.map(z=>`<option value="${esc(z.name)}" ${z.name===pdnsState.zone?'selected':''}>${esc(z.name)}</option>`).join('')}</select>${zoneData?pill('serial '+(zoneData.serial??'—'),'pillBlue'):''}</div>
+        <div class="tableWrap"><table>
+          <thead><tr><th>Имя</th><th>Тип</th><th class="right">TTL</th><th>Значения</th><th class="right">Действия</th></tr></thead>
+          <tbody>${rrsets.length?rrsets.map((rr,i)=>`<tr>
+            <td class="mono">${esc(relName(rr.name))}<div class="sub mono muted">${esc(rr.name||'')}</div></td>
+            <td>${pill(esc(rr.type||'—'),'pillBlue')}</td>
+            <td class="right mono">${esc(rr.ttl ?? '—')}</td>
+            <td class="mono">${(rr.records||[]).map(r=>esc(r.content||'')).join('<br>')}</td>
+            <td class="actions">${rr.type==='SOA'
+              ? '<span class="muted">SOA защищена</span>'
+              : `<button class="btn btnSm" data-rr-act="edit" data-rr-idx="${i}">Изменить</button> <button class="btn btnSm btnDanger" data-rr-act="delete" data-rr-idx="${i}">Удалить</button>`}
+            </td>
+          </tr>`).join(''):'<tr><td colspan="5" class="empty">Нет записей (выберите зону)</td></tr>'}
+          </tbody></table></div>
+        <div class="formGrid" style="margin-top:12px">
+          <label>Имя (@ = корень зоны)<input id="pdnsRecName" placeholder="www"/></label>
+          <label>Тип записи<select id="pdnsRecType">${['A','AAAA','CNAME','MX','TXT','NS','SRV','CAA','PTR','DS','TLSA','SSHFP','NAPTR','SVCB','HTTPS'].map(t=>`<option>${t}</option>`).join('')}</select></label>
+          <label>TTL (сек)<input id="pdnsRecTtl" type="number" value="3600" min="60" max="604800"/></label>
+          <label class="wide">Значения — одно на строку (для MX: &quot;10 mail.example.space.&quot;)<textarea id="pdnsRecContents" placeholder="201.8.90.241"></textarea></label>
+        </div>
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btnPrimary" id="pdnsSaveRec">Сохранить запись</button>
+          <button class="btn btnDanger" id="pdnsDeleteRec">Удалить этот RRset</button>
+        </div>
+        <p class="muted" style="margin-top:10px;font-size:12px">Сохранить = заменить весь набор значений для пары «имя + тип». SOA редактировать нельзя. После правок для secondaries используйте Notify/Reload.</p>
+      </div>`;
+    document.getElementById('pdnsRefresh')?.addEventListener('click', renderPowerdns);
+    document.getElementById('pdnsReload')?.addEventListener('click', async()=>{
+      if(!confirm('Отправить notify по всем зонам?')) return;
+      const r=await pdnsPost('/api/powerdns/reload',{});
+      if(r) { alert('Notify отправлен: '+(r.notified||[]).length+' зон(ы)'+((r.failed||[]).length?(', ошибок: '+(r.failed||[]).join(', ')):'')); renderPowerdns(); }
+    });
+    document.getElementById('pdnsCreateZone')?.addEventListener('click', async()=>{
+      const name=(document.getElementById('pdnsNewZone')?.value||'').trim();
+      const ns=(document.getElementById('pdnsNewNs')?.value||'').split(',').map(s=>s.trim()).filter(Boolean);
+      if(!name) return;
+      if(!confirm('Создать зону '+name+'?')) return;
+      const r=await pdnsPost('/api/powerdns/zones',{name, nameservers: ns.length?ns:undefined});
+      if(r){ pdnsState.zone=name; renderPowerdns(); }
+    });
+    document.getElementById('pdnsZoneSelect')?.addEventListener('change', e=>{ pdnsState.zone=e.target.value; renderPowerdns(); });
+    document.querySelectorAll('[data-zone-act]').forEach(b=>b.addEventListener('click', async()=>{
+      const zone=b.dataset.zone, act=b.dataset.zoneAct;
+      if(act==='open'){ pdnsState.zone=zone; renderPowerdns(); return; }
+      if(act==='notify'){ if(await pdnsPost('/api/powerdns/zones/'+encodeURIComponent(zone)+'/notify',{})) renderPowerdns(); return; }
+      if(act==='delete'){
+        if(!confirm('Удалить зону '+zone+' с этого сервера? Делегирование в родительской зоне нужно снять отдельно.')) return;
+        try { await apiFetch('/api/powerdns/zones/'+encodeURIComponent(zone),{method:'DELETE'}); if(pdnsState.zone===zone) pdnsState.zone=''; renderPowerdns(); }
+        catch(e){ alert('Ошибка: '+(e?.message||e)); }
+      }
+    }));
+    const rrsetUrl=()=>'/api/powerdns/zones/'+encodeURIComponent(pdnsState.zone)+'/rrset';
+    const readForm=()=>({
+      name:(document.getElementById('pdnsRecName')?.value||'').trim(),
+      type:(document.getElementById('pdnsRecType')?.value||'A').trim(),
+      ttl:parseInt(document.getElementById('pdnsRecTtl')?.value||'3600',10),
+      contents:(document.getElementById('pdnsRecContents')?.value||'').split('\n').map(s=>s.trim()).filter(Boolean),
+    });
+    document.getElementById('pdnsSaveRec')?.addEventListener('click', async()=>{
+      if(!pdnsState.zone) return;
+      const f=readForm();
+      if(!f.contents.length){ alert('Укажите хотя бы одно значение'); return; }
+      if(await pdnsPost(rrsetUrl(),{action:'replace',...f})) renderPowerdns();
+    });
+    document.getElementById('pdnsDeleteRec')?.addEventListener('click', async()=>{
+      if(!pdnsState.zone) return;
+      const f=readForm();
+      if(!confirm('Удалить RRset '+f.type+' для «'+(f.name||'@')+'» в зоне '+pdnsState.zone+'?')) return;
+      if(await pdnsPost(rrsetUrl(),{action:'delete',name:f.name,type:f.type,ttl:f.ttl})) renderPowerdns();
+    });
+    document.querySelectorAll('[data-rr-act]').forEach(b=>b.addEventListener('click', async()=>{
+      const rr=rrsets[Number(b.dataset.rrIdx)]; if(!rr) return;
+      if(b.dataset.rrAct==='edit'){
+        const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.value=v; };
+        set('pdnsRecName', relName(rr.name)); set('pdnsRecType', rr.type||'A'); set('pdnsRecTtl', rr.ttl||3600);
+        set('pdnsRecContents', (rr.records||[]).map(r=>r.content||'').join('\n'));
+        document.getElementById('pdnsRecName')?.focus();
+        return;
+      }
+      if(b.dataset.rrAct==='delete'){
+        if(!confirm('Удалить RRset '+rr.type+' «'+relName(rr.name)+'»?')) return;
+        if(await pdnsPost(rrsetUrl(),{action:'delete',name:rr.name,type:rr.type,ttl:rr.ttl||3600})) renderPowerdns();
+      }
+    }));
+  }
+
   const AUDIT_LABELS = {
     'admin.login': 'Вход', 'admin.login_failed': 'Неудачный вход', 'admin.login_blocked': 'Вход заблокирован',
     'admin.logout': 'Выход',
@@ -1180,6 +1313,9 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
     'room.create': 'Создана комната', 'room.destroy': 'Удалена комната', 'room.affiliation': 'Аффилиация', 'room.options': 'Опции комнаты',
     'session.kick_user': 'Кик пользователя', 'session.kick_session': 'Кик сессии',
     'logs.rotate': 'Ротация логов', 'logs.reopen': 'Переоткрытие логов', 'logs.set_level': 'Уровень логов',
+    'powerdns.zone_create': 'Создана DNS-зона', 'powerdns.zone_delete': 'Удалена DNS-зона',
+    'powerdns.rrset_replace': 'Изменены DNS-записи', 'powerdns.rrset_delete': 'Удалены DNS-записи',
+    'powerdns.notify': 'DNS notify', 'powerdns.reload': 'DNS reload (notify all)',
     'auth.csrf_failed': 'Отказ CSRF'
   };
   let auditState = { q: '', result: '', offset: 0, limit: 50 };
@@ -1248,7 +1384,7 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
     document.getElementById('auditNext')?.addEventListener('click', () => { auditState.offset += auditState.limit; renderAudit(); });
   }
 
-  const VALID_PAGES=new Set(['dashboard','users','bans','reports','rooms','channels','groups','sessions','messages','mam','reactions','offline','bots','vhosts','acl','modules','logs','audit','docs','settings']);
+  const VALID_PAGES=new Set(['dashboard','users','bans','reports','rooms','channels','groups','sessions','messages','mam','reactions','offline','bots','vhosts','acl','modules','logs','audit','docs','settings','powerdns']);
   function normalizePage(page){ return (page==='channels'||page==='groups') ? 'rooms' : (VALID_PAGES.has(page) ? page : 'dashboard'); }
   function pageFromHash(){ const h=(location.hash||'').replace(/^#/, '').split('?')[0]; return VALID_PAGES.has(h) ? h : null; }
   let currentPage=pageFromHash() || 'dashboard';
@@ -1285,6 +1421,7 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
     else if(currentPage==='audit') renderAudit();
     else if(currentPage==='docs') renderDocs();
     else if(currentPage==='bots') renderBots();
+    else if(currentPage==='powerdns') renderPowerdns();
     else if(currentPage==='settings') renderSettings();
     updateReportsBadge().catch(()=>{});
   }
