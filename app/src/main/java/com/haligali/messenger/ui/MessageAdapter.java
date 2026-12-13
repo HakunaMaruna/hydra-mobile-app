@@ -754,6 +754,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         int bubbleMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels
                 * (wallMode ? 0.95f : 0.75f));
         lp.width = bubbleMax; // cap at 75%
+        // A recycled row must not keep a height from an earlier message.
+        lp.height = FrameLayout.LayoutParams.WRAP_CONTENT;
         h.bubble.setLayoutParams(lp);
         h.bubble.setBackground(new BubbleDrawable(ctx, out,
                 ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out : R.color.hg_bubble_in),
@@ -2745,42 +2747,42 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // top of the player inside one bubble.
             // One column: quote band, player, then the meta row. The band is
             // flush with the bubble border, so the bubble has no padding of its
-            // own and the player is centred by its own 8dp margins.
+            // own. The player sits 2dp from the band, from both sides and from
+            // the row below it, so the bubble stays compact.
             h.bubble.setPadding(0, 0, 0, 0);
+            int gap = dp(h, 2);
             if (h.replyBlock != null) {
                 setChildMarginsDp(h, h.replyBlock, 0, 0, 0, 0);
                 ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
                 rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.replyBlock.setLayoutParams(rlp);
-                // 20dp inset: the quote text sits on the message text line and
-                // the right side has the same inset, so lines are not clipped.
-                // Slimmer vertical padding keeps the whole bubble shorter.
-                h.replyBlock.setPadding(dp(h, 20), dp(h, 5), dp(h, 20), dp(h, 5));
+                // 20dp side inset keeps the quote text on the message text line;
+                // slimmer vertical padding keeps the bubble short, and only
+                // 2dp below the text, the same gap as around the player.
+                h.replyBlock.setPadding(dp(h, 20), dp(h, 5), dp(h, 20), gap);
             }
             if (h.voiceRow != null) {
                 // The player keeps its own card, exactly as it looks in the feed.
                 h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule);
                 h.voiceRow.setPadding(dp(h, 12), dp(h, 7), dp(h, 12), dp(h, 7));
-                // Fixed width, 16dp narrower than the bubble, and centred: the
-                // gap on the left is then exactly the gap on the right. The
-                // player sits 10dp below the quote band (plus the band's own
-                // bottom padding) so it reads as a separate card, not glued
-                // to the quote.
-                int side = dp(h, 8);
+                // Fixed width, 4dp narrower than the bubble, and centred: the
+                // gap on the left equals the gap on the right, and the 2dp gap
+                // under the band and above the meta row matches them.
                 int bubbleW = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels
                         * (wallMode ? 0.95f : 0.75f));
-                setChildMarginsDp(h, h.voiceRow, 0, dp(h, 10), 0, side);
+                setChildMarginsDp(h, h.voiceRow, 0, 0, 0, gap);
                 ViewGroup.LayoutParams rawVlp = h.voiceRow.getLayoutParams();
                 if (rawVlp instanceof LinearLayout.LayoutParams) {
                     LinearLayout.LayoutParams vlp = (LinearLayout.LayoutParams) rawVlp;
-                    vlp.width = Math.max(dp(h, 180), bubbleW - 2 * side);
+                    vlp.width = Math.max(dp(h, 180), bubbleW - 2 * gap);
+                    vlp.height = LinearLayout.LayoutParams.WRAP_CONTENT;
                     vlp.gravity = Gravity.CENTER_HORIZONTAL;
                     h.voiceRow.setLayoutParams(vlp);
                 }
             }
             // Time and ticks on their own line, 2dp under the player.
-            setChildMarginsDp(h, h.metaRow, 0, 2, 0, 0);
-            if (h.meta != null) h.meta.setPadding(dp(h, 8), 0, dp(h, 8), dp(h, 5));
+            setChildMarginsDp(h, h.metaRow, 0, gap, 0, 0);
+            if (h.meta != null) h.meta.setPadding(dp(h, 2), 0, dp(h, 2), gap);
         } else {
             // Dark capsule stays; the outer bubble plate under the player is removed.
             h.bubble.setBackground(null);
