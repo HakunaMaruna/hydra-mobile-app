@@ -268,7 +268,25 @@ public class XmppManager {
             if (!muc.isJoined()) muc.join(org.jxmpp.jid.parts.Resourcepart.from(resource));
             muc.addMessageListener(msg -> {
                 try {
-                    if (msg == null || msg.getBody() == null) return;
+                    if (msg == null) return;
+                    // Standard retraction has no body: handle it before the
+                    // body checks (same gate as HGDEL1: author or manager).
+                    {
+                        String[] retract = parseRetract(msg);
+                        if (retract != null && retract[0] != null && !retract[0].isEmpty()) {
+                            if (retractionAllowed(roomJid, msg, retract[0])) {
+                                ChatStore.deleteMessageForAll(roomJid, retract[0]);
+                                com.haligali.messenger.util.DiagLog.i("DELETE",
+                                        "MUC standard retraction applied room=" + roomJid
+                                        + " id=" + retract[0] + " moderated=" + retract[1]);
+                            } else {
+                                com.haligali.messenger.util.DiagLog.w("DELETE",
+                                        "MUC standard retraction dropped room=" + roomJid + " id=" + retract[0]);
+                            }
+                            return;
+                        }
+                    }
+                    if (msg.getBody() == null) return;
                     String sid = msg.getStanzaId();
                     String mucBody = msg.getBody();
                     if (mucBody != null && mucBody.startsWith(DEL_PREFIX)) {
@@ -3786,8 +3804,103 @@ public class XmppManager {
         sendRetraction(normalized, msgId);
     }
 
+    /**
+     * Standard XEP-0424 message retraction element, sent alongside the
+     * reliable HGDEL1 control: other XMPP clients tombstone on the standard
+     * element, ours tombstone on either. Moderators retracting someone
+     * else's message mark it moderated (XEP-0425).
+     */
+    private static final class RetractExt implements org.jivesoftware.smack.packet.ExtensionElement {
+        private final String id;
+        private final boolean moderated;
+
+        RetractExt(String id, boolean moderated) {
+            this.id = id == null ? "" : id;
+            this.moderated = moderated;
+        }
+
+        @Override public String getElementName() { return "retract"; }
+
+        @Override public String getNamespace() { return "urn:xmpp:message-retract:1"; }
+
+        @Override public CharSequence toXML(org.jivesoftware.smack.packet.XmlEnvironment env) {
+            StringBuilder buf = new StringBuilder();
+            buf.append("<retract xmlns=\"urn:xmpp:message-retract:1\" id=\"");
+            for (int i = 0; i < id.length(); i++) {
+                char ch = id.charAt(i);
+                switch (ch) {
+                    case '&': buf.append("&amp;"); break;
+                    case '<': buf.append("&lt;"); break;
+                    case '>': buf.append("&gt;"); break;
+                    case '"': buf.append("&quot;"); break;
+                    case '\'': buf.append("&apos;"); break;
+                    default: buf.append(ch); break;
+                }
+            }
+            if (moderated) buf.append("\" moderated=\"true");
+            buf.append("\"/>");
+            return buf;
+        }
+    }
+
+    private static final java.util.regex.Pattern RETRACT_TAG_RE =
+            java.util.regex.Pattern.compile("<retract\\b[^>]*>");
+    private static final java.util.regex.Pattern RETRACT_ID_RE =
+            java.util.regex.Pattern.compile("\\bid\\s*=\\s*\"([^\"]*)\"");
+    private static final java.util.regex.Pattern RETRACT_MOD_RE =
+            java.util.regex.Pattern.compile("\\bmoderated\\s*=\\s*\"([^\"]*)\"");
+
+    /**
+     * Extract a standard retraction (id + moderated flag) from a stanza, or
+     * null. Parsed from the stanza XML: ejabberd forwards the element
+     * generically to the peer/room, so no provider registration is needed
+     * for it to arrive intact (also through MAM replay).
+     */
+    private static String[] parseRetract(org.jivesoftware.smack.packet.Message m) {
+        try {
+            String xml = String.valueOf(m.toXML());
+            java.util.regex.Matcher tags = RETRACT_TAG_RE.matcher(xml);
+            while (tags.find()) {
+                String tag = tags.group();
+                if (!tag.contains("urn:xmpp:message-retract:1")) continue;
+                java.util.regex.Matcher ids = RETRACT_ID_RE.matcher(tag);
+                if (!ids.find()) continue;
+                String moderated = "false";
+                java.util.regex.Matcher mm = RETRACT_MOD_RE.matcher(tag);
+                if (mm.find()) moderated = mm.group(1);
+                return new String[]{ids.group(1), moderated};
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
     private void sendRetraction(String peerBare, String msgId) {
         sendControlReliableAsync(peerBare, DEL_PREFIX + msgId, "DELETE");
+        // Standard retraction for other clients. Best effort live send: the
+        // reliable HGDEL1 above guarantees delivery to our own clients
+        // (including offline via MAM), the standard element covers the rest.
+        try {
+            AbstractXMPPConnection c = conn;
+            if (c == null || !c.isAuthenticated()) return;
+            boolean moderated = false;
+            try {
+                com.haligali.messenger.model.Msg target =
+                        com.haligali.messenger.data.ChatStore.getMessage(peerBare, msgId);
+                moderated = target != null && !target.outgoing;
+            } catch (Throwable ignored) {}
+            Message.Type type = isConferenceJid(peerBare) ? Message.Type.groupchat : Message.Type.chat;
+            Message msg = c.getStanzaFactory().buildMessageStanza()
+                    .to(JidCreate.entityBareFrom(peerBare))
+                    .ofType(type)
+                    .addExtension(new RetractExt(msgId, moderated))
+                    .build();
+            msg.setStanzaId(java.util.UUID.randomUUID().toString());
+            c.sendStanza(msg);
+            com.haligali.messenger.util.DiagLog.i("DELETE",
+                    "standard retraction sent peer=" + peerBare + " id=" + msgId + " moderated=" + moderated);
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("DELETE", "standard retraction failed: " + t);
+        }
     }
 
     /**
@@ -3921,7 +4034,6 @@ public class XmppManager {
                     + " type=" + m.getType() + " id=" + (stableId != null ? stableId : m.getStanzaId())
                     + " body=" + preview);
         }
-        if (body == null || body.isEmpty()) return;
         Jid from = m.getFrom();
         Jid to = m.getTo();
         String fromBare = from != null ? bare(from.toString()) : "";
@@ -3941,6 +4053,39 @@ public class XmppManager {
         // A chat the user explicitly deleted must never be recreated by an
         // incoming message or an archive replay.
         if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, peer)) return;
+        // Standard retraction (XEP-0424/0425): carries no body, so it must be
+        // handled before the empty-body return below. Same gating as the
+        // HGDEL1 control: in rooms only the author or a manager may retract;
+        // in DM a peer can only retract incoming (their own) messages.
+        {
+            String[] retract = parseRetract(m);
+            if (retract != null && retract[0] != null && !retract[0].isEmpty()) {
+                String targetId = retract[0];
+                boolean allowed;
+                if (isConferenceJid(peer)) {
+                    allowed = retractionAllowed(peer, m, targetId);
+                } else {
+                    allowed = true;
+                    try {
+                        com.haligali.messenger.model.Msg target =
+                                com.haligali.messenger.data.ChatStore.getMessage(peer, targetId);
+                        if (target != null && target.outgoing) allowed = false;
+                    } catch (Throwable ignored) {}
+                }
+                if (allowed) {
+                    ChatStore.deleteMessageForAll(peer, targetId);
+                    com.haligali.messenger.util.DiagLog.i("DELETE",
+                            "standard retraction applied peer=" + peer + " id=" + targetId
+                            + " moderated=" + retract[1]);
+                } else {
+                    com.haligali.messenger.util.DiagLog.w("DELETE",
+                            "standard retraction dropped peer=" + peer + " id=" + targetId);
+                }
+                return;
+            }
+        }
+        if (body == null || body.isEmpty()) return;
+
         // Shared clear-history control from either participant. It is not a chat
         // message; apply a monotonically increasing per-chat clearing marker.
         if (body.startsWith(CLEAR_PREFIX)) {
