@@ -448,6 +448,18 @@ public final class ChatStore {
         }
         if (changed) notifyChanged();
     }
+    /** True when a thread exists for this peer (mention resolution, badges). */
+    public static synchronized boolean hasConversation(String peer) {
+        return peer != null && threads.containsKey(peer);
+    }
+
+    /** Stored display title for a peer, or null when unknown. */
+    public static synchronized String titleFor(String peer) {
+        if (peer == null) return null;
+        String t = titles.get(peer);
+        return t == null || t.isEmpty() ? null : t;
+    }
+
     public static synchronized int unreadCount(String peer) { Integer v = unread.get(peer); return v == null ? 0 : v; }
     public static synchronized boolean hasMention(String peer) { Boolean v = mentions.get(peer); return v != null && v; }
     public static synchronized int totalUnread() {
