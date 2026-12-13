@@ -2760,12 +2760,20 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 // The player keeps its own card, exactly as it looks in the feed.
                 h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule);
                 h.voiceRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 10));
-                // 8dp on the left, right and bottom; the band's own bottom
-                // padding gives the same 8dp on top.
-                setChildMarginsDp(h, h.voiceRow, 8, 0, 8, 8);
-                ViewGroup.LayoutParams vlp = h.voiceRow.getLayoutParams();
-                vlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
-                h.voiceRow.setLayoutParams(vlp);
+                // Fixed width, 16dp narrower than the bubble, and centred: the
+                // gap on the left is then exactly the gap on the right. The
+                // band's own bottom padding gives the same 8dp above the card.
+                int side = dp(h, 8);
+                int bubbleW = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels
+                        * (wallMode ? 0.95f : 0.75f));
+                setChildMarginsDp(h, h.voiceRow, 0, 0, 0, side);
+                ViewGroup.LayoutParams rawVlp = h.voiceRow.getLayoutParams();
+                if (rawVlp instanceof LinearLayout.LayoutParams) {
+                    LinearLayout.LayoutParams vlp = (LinearLayout.LayoutParams) rawVlp;
+                    vlp.width = Math.max(dp(h, 180), bubbleW - 2 * side);
+                    vlp.gravity = Gravity.CENTER_HORIZONTAL;
+                    h.voiceRow.setLayoutParams(vlp);
+                }
             }
             // Time and ticks on their own line, 4dp under the player.
             setChildMarginsDp(h, h.metaRow, 0, 4, 0, 0);
