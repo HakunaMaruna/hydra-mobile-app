@@ -1120,6 +1120,31 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         h.meta.setPadding(dp(h, 12), 0, dp(h, 12), dp(h, 8));
                     }
                 }
+                // Diagnostic for the quote/player alignment reports: records
+                // the exact insets/widths this normalization ended with.
+                try {
+                    ViewGroup.MarginLayoutParams rmlp = h.replyBlock.getLayoutParams()
+                            instanceof ViewGroup.MarginLayoutParams
+                            ? (ViewGroup.MarginLayoutParams) h.replyBlock.getLayoutParams() : null;
+                    String vinfo = "";
+                    if (h.voiceRow != null && h.voiceRow.getLayoutParams()
+                            instanceof ViewGroup.MarginLayoutParams) {
+                        ViewGroup.MarginLayoutParams vmlp =
+                                (ViewGroup.MarginLayoutParams) h.voiceRow.getLayoutParams();
+                        vinfo = " voiceVis=" + h.voiceRow.getVisibility()
+                                + " voiceL=" + vmlp.leftMargin
+                                + " voiceStart=" + vmlp.getMarginStart()
+                                + " voiceW=" + h.voiceRow.getLayoutParams().width;
+                    }
+                    com.haligali.messenger.util.DiagLog.i("QUOTE",
+                            "kind=" + m.mediaKind + " bubbleW=" + bubbleWpx + " cardW=" + cardW
+                            + " bubPad=" + h.bubble.getPaddingLeft() + "," + h.bubble.getPaddingTop()
+                            + "," + h.bubble.getPaddingRight() + "," + h.bubble.getPaddingBottom()
+                            + " replyL=" + (rmlp != null ? rmlp.leftMargin : -1)
+                            + " replyStart=" + (rmlp != null ? rmlp.getMarginStart() : -1)
+                            + " replyTop=" + (rmlp != null ? rmlp.topMargin : -1)
+                            + " replyW=" + h.replyBlock.getLayoutParams().width + vinfo);
+                } catch (Throwable ignored) {}
             }
         }
 
