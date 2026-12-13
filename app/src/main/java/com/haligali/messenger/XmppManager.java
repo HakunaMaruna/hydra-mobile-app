@@ -1861,6 +1861,11 @@ public class XmppManager {
         b.setUsernameAndPassword(username, password);
         b.setResource(Resourcepart.from(resource));
         b.setSecurityMode(ConnectionConfiguration.SecurityMode.ifpossible);
+        // XEP-0138 stream compression: Smack negotiates zlib only if the
+        // server offers it in stream features, so this is a no-op against
+        // servers without it (ejabberd 26.9 no longer offers compression;
+        // BOSH/WebSocket on 5280 are the live alternatives there).
+        b.setCompressionEnabled(true);
         b.setSendPresence(true);
         b.setConnectTimeout(20000);
         XMPPTCPConnection c = new XMPPTCPConnection(b.build());
