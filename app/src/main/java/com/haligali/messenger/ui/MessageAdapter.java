@@ -1638,7 +1638,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), r);
             }
         });
-        android.widget.ImageView iv = new android.widget.ImageView(ctx);
+        android.widget.ImageView iv = new RoundImageView(ctx);
+        ((RoundImageView) iv).setCornerRadiusPx(12f * ctx.getResources().getDisplayMetrics().density);
         roundFrame(iv, 14);
         android.widget.FrameLayout.LayoutParams ivLp = new android.widget.FrameLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT);
@@ -1801,12 +1802,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private void bindImage(H h, Msg m) {
         h.imageWrap.setVisibility(View.VISIBLE);
         h.image.setVisibility(View.VISIBLE);
-        // Rounded photo frame: same uniform inset on every side (recycled rows
-        // may carry leftovers), clipped by the rounded background outline.
-        setChildMarginsDp(h, h.imageWrap, 6, 6, 6, 6);
+        // Thin rounded frame: 3dp around the photo inside the bubble, with the
+        // corners drawn by RoundImageView (clipToOutline is ignored inside the
+        // bubble's software layer, which is why the photo stayed square).
+        setChildMarginsDp(h, h.imageWrap, 3, 3, 3, 3);
         h.imageWrap.setBackgroundResource(R.drawable.bg_photo_rounded);
-        roundFrame(h.imageWrap, 14);
-        roundFrame(h.image, 14);
+        roundFrame(h.imageWrap, 12);
+        if (h.image instanceof RoundImageView) {
+            ((RoundImageView) h.image).setCornerRadiusPx(dp(h, 12));
+        }
         View imageMetaBar = h.itemView.findViewById(R.id.imageMetaBar);
         if (imageMetaBar != null) imageMetaBar.setVisibility(View.VISIBLE);
         h.meta.setVisibility(View.GONE);
@@ -1856,7 +1860,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.bubble.setClipToOutline(true);
             h.bubble.setElevation(dp(h, 2));
             h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-            h.bubble.setPadding(dp(h, 8), 0, dp(h, 8), 0);
+            h.bubble.setPadding(dp(h, 4), 0, dp(h, 4), 0);
             // The whole bubble must be exactly as wide as the rendered photo: wrap
             // the photo and let the caption plate stretch to that same width.
             FrameLayout.LayoutParams bubbleLp = (FrameLayout.LayoutParams) h.bubble.getLayoutParams();
@@ -1907,6 +1911,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 h.imageWrap.setBackgroundResource(0);
                 h.imageWrap.setClipToOutline(false);
                 h.image.setClipToOutline(false);
+                if (h.image instanceof RoundImageView) {
+                    ((RoundImageView) h.image).setCornerRadiusPx(0f);
+                }
                 h.imageMeta.setVisibility(View.GONE);
                 if (h.imageMetaBar != null) h.imageMetaBar.setVisibility(View.GONE);
             } else {
@@ -2077,9 +2084,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.imageWrap.setVisibility(View.VISIBLE);
             h.image.setVisibility(View.VISIBLE);
             h.fileRow.setVisibility(View.GONE);
-            setChildMarginsDp(h, h.imageWrap, 6, 6, 6, 6);
+            setChildMarginsDp(h, h.imageWrap, 3, 3, 3, 3);
             h.imageWrap.setBackgroundResource(R.drawable.bg_photo_rounded);
-            roundFrame(h.imageWrap, 14);
+            roundFrame(h.imageWrap, 12);
+            if (h.image instanceof RoundImageView) {
+                ((RoundImageView) h.image).setCornerRadiusPx(dp(h, 12));
+            }
             roundFrame(h.image, 14);
             android.view.ViewGroup.LayoutParams rawWrap = h.imageWrap.getLayoutParams();
             if (rawWrap instanceof LinearLayout.LayoutParams) {
@@ -2129,7 +2139,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.bubble.setClipToOutline(true);
             h.bubble.setElevation(dp(h, 2));
             h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-            h.bubble.setPadding(dp(h, 8), 0, dp(h, 8), 0);
+            h.bubble.setPadding(dp(h, 4), 0, dp(h, 4), 0);
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(formatBody(m.text.trim()));
             h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);

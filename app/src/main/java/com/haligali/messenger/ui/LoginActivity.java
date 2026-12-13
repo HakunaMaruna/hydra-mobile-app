@@ -171,14 +171,25 @@ public class LoginActivity extends AppCompatActivity {
     }
 
     private void togglePasswordVisibility(EditText field, ImageButton eye) {
-        boolean visible = (field.getInputType() & InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD) != 0;
-        field.setInputType(InputType.TYPE_CLASS_TEXT
-                | (visible ? InputType.TYPE_TEXT_VARIATION_PASSWORD
-                           : InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD));
+        int type = field.getInputType();
+        // TYPE_TEXT_VARIATION_VISIBLE_PASSWORD (0x90) contains the
+        // TYPE_TEXT_VARIATION_PASSWORD bit (0x10), so a plain AND test was true
+        // for a hidden password too: the eye only ever re-hid the field. Match
+        // the whole variation instead.
+        boolean visible = (type & InputType.TYPE_MASK_VARIATION)
+                == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD;
+        int variation = visible ? InputType.TYPE_TEXT_VARIATION_PASSWORD
+                : InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD;
+        field.setInputType(InputType.TYPE_CLASS_TEXT | variation);
+        // Changing the input type resets the caret and may drop focus; put the
+        // caret back at the end and keep the keyboard open.
+        if (field.getText() != null) field.setSelection(field.getText().length());
+        field.requestFocus();
         eye.setSelected(!visible);
         eye.setAlpha(!visible ? 1f : 0.55f);
         eye.setContentDescription(getString(!visible ? R.string.auth_hide_password : R.string.auth_show_password));
-        if (field.getText() != null) field.setSelection(field.getText().length());
+        com.haligali.messenger.util.DiagLog.i("AUTH", "password visibility=" + !visible
+                + " for " + (field.getId() == R.id.password ? "password" : "password2"));
     }
 
     private void doAction() {
