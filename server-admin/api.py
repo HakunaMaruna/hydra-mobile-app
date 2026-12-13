@@ -1138,7 +1138,7 @@ def history(range_key="1h", points=240):
             "updatedAt": updated or None, "source": source, "points": len(rows)}
 
 # ---------------- Health / status checks ----------------
-PUBLIC_DOMAIN = os.environ.get("ADMIN_PUBLIC_DOMAIN", "xmpp.h2onetwork.pro")
+PUBLIC_DOMAIN = os.environ.get("ADMIN_PUBLIC_DOMAIN", "panel.hydrachat.online")
 TLS_CERT = os.environ.get("ADMIN_TLS_CERT", "")
 DB_HOST = os.environ.get("ADMIN_DB_HOST", "127.0.0.1")
 DB_PORT = os.environ.get("ADMIN_DB_PORT", "5432")
@@ -1569,16 +1569,50 @@ def _short_list(values, limit=20):
         return ", ".join(vals[:limit]) + " и ещё %d" % (len(vals) - limit)
     return ", ".join(vals)
 
+def _dns_sync_batch(kind, names, delete=False):
+    """Best-effort A-record sync for external username/channel links.
+
+    Every person gets <localpart>.member.hydrachat.online and every chat-room
+    gets <name>.channel.hydrachat.online pointing at this host, created in
+    PowerDNS automatically when the entity appears (registration / room
+    creation in any client, not only through this panel).
+    """
+    zone = DNS_EXTERNAL_ZONES.get(kind)
+    if not zone:
+        return
+    rrsets = []
+    seen = set()
+    for raw in names or []:
+        name = str(raw or "").split("@")[0].strip().lower()
+        if not name or name in seen or not _dns_label_ok(name):
+            continue
+        seen.add(name)
+        fqdn = name + "." + zone
+        if delete:
+            rrsets.append({"name": fqdn, "type": "A", "changetype": "DELETE", "records": []})
+        else:
+            rrsets.append({"name": fqdn, "type": "A", "ttl": 3600, "changetype": "REPLACE",
+                           "records": [{"content": DNS_EXTERNAL_IP, "disabled": False}]})
+    if not rrsets:
+        return
+    try:
+        st, data = pdns_patch_rrsets(zone, rrsets)
+        print(json.dumps({"time": int(time.time() * 1000), "dns_sync": kind,
+                          "action": "delete" if delete else "create",
+                          "count": len(rrsets), "status": st}, ensure_ascii=False), flush=True)
+    except Exception as e:
+        print(json.dumps({"time": int(time.time() * 1000), "dns_sync_error": str(e)[:200]}, ensure_ascii=False), flush=True)
+
 def watch_snapshot_events(registered, muc_rooms):
     """Detect accounts/bots and chat rooms that appeared since the last snapshot.
 
     The first snapshot after startup only establishes the baseline, so a
-    restart never replays the whole user/room list as if everything were new.
+    restart never replays the whole user/room list as alerts. It does backfill
+    external DNS links (<name>.channel…, <user>.member…) once, and later diffs
+    keep those A-records in PowerDNS in sync with new registrations/rooms.
     This catches registrations made in the mobile app (not only through the
     admin panel) and chat rooms created through any client.
     """
-    if not alerts_enabled():
-        return
     users_now = []
     for value in registered or []:
         bare = str(value or "").split("/")[0].strip().lower()
@@ -1604,11 +1638,26 @@ def watch_snapshot_events(registered, muc_rooms):
         _event_watch_state["users"] = set(users_now)
         _event_watch_state["rooms"] = set(rooms_now.keys())
     if previous_users is None or previous_rooms is None:
+        # First snapshot after startup: backfill external DNS links once.
+        _dns_sync_batch("member", [u.split("@")[0] for u in users_now
+                                   if not u.split("@")[0].endswith("_bot")])
+        _dns_sync_batch("channel", [j.split("@")[0] for j in rooms_now.keys()])
         return
 
     new_users = sorted(set(users_now) - previous_users)
+    deleted_users = sorted(previous_users - set(users_now))
     new_bots = [u for u in new_users if u.split("@")[0].endswith("_bot")]
     new_people = [u for u in new_users if u not in new_bots]
+    # Keep external DNS links in sync (independent of alert settings).
+    if new_people:
+        _dns_sync_batch("member", [u.split("@")[0] for u in new_people])
+    if deleted_users:
+        _dns_sync_batch("member", [u.split("@")[0] for u in deleted_users], delete=True)
+    _new_room_ids_early = sorted(set(rooms_now.keys()) - previous_rooms)
+    if _new_room_ids_early:
+        _dns_sync_batch("channel", [j.split("@")[0] for j in _new_room_ids_early])
+    if not alerts_enabled():
+        return
     if new_people:
         links = []
         if len(new_people) == 1:
@@ -2108,6 +2157,38 @@ def _pdns_rrset_from_body(body, zone_id, require_contents=True):
         raise ValueError("bad_contents")
     return name, rtype, ttl, contents
 
+# External per-name links: <user>.member.hydrachat.online, <room>.channel.hydrachat.online
+DNS_EXTERNAL_ZONES = {"member": "member.hydrachat.online.", "channel": "channel.hydrachat.online."}
+DNS_EXTERNAL_IP = os.environ.get("POWERDNS_EXTERNAL_IP", "201.8.90.241")
+DNS_SKIP_LABELS = {"www", "panel", "ns1", "ns2", "mail", "autoconfig", "api", "bot", "bots", "test", "tmpcheck"}
+_DNS_LABEL_RE = re.compile(r"^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$")
+
+def _dns_label_ok(name):
+    n = str(name or "").strip().lower()
+    if not n or len(n) > 100 or ".." in n or n in DNS_SKIP_LABELS:
+        return False
+    if any(len(part) > 63 for part in n.split(".")):
+        return False
+    return bool(_DNS_LABEL_RE.match(n))
+
+def _caddy_ask_ok(domain):
+    """On-demand TLS gate for Caddy: allow only external-link names that
+    actually exist as A-records in PowerDNS (created by the watcher above)."""
+    d = str(domain or "").strip().lower().rstrip(".")
+    for zone in DNS_EXTERNAL_ZONES.values():
+        z = zone.rstrip(".")
+        suffix = "." + z
+        if d.endswith(suffix):
+            name = d[: -len(suffix)]
+            if not _dns_label_ok(name):
+                return False
+            st, data = pdns_zone(zone)
+            if st != 200 or not isinstance(data, dict):
+                return False
+            fqdn = name + "." + zone
+            return any(rr.get("name") == fqdn and rr.get("type") == "A" for rr in (data.get("rrsets") or []))
+    return False
+
 # ---------------- Admin auth (single admin, no registration) ----------------
 import secrets
 import hashlib
@@ -2344,7 +2425,7 @@ class Handler(BaseHTTPRequestHandler):
         """Return True if request is allowed. Handles /api/login, /api/session, /api/health publicly."""
         if not path.startswith("/api/"):
             return True
-        public = {"/api/health", "/api/login", "/api/session"}
+        public = {"/api/health", "/api/login", "/api/session", "/api/caddy/ask"}
         if path in public and method == "GET":
             return True
         if path == "/api/login" and method == "POST":
@@ -2539,6 +2620,13 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/settings": self.send_json(cached("settings", 30, settings_snapshot))
             elif path == "/api/acl": self.send_json(cached("acl", 120, acl_snapshot))
             elif path == "/api/bots": self.send_json(bots_snapshot())
+            elif path == "/api/caddy/ask":
+                qs = urllib.parse.parse_qs(parsed.query)
+                domain = (qs.get("domain") or [""])[0]
+                if _caddy_ask_ok(domain):
+                    self.send_json({})
+                else:
+                    self.send_json({"error": "ask_denied"}, 404)
             elif path == "/api/powerdns/status": self.send_json(pdns_status())
             elif path == "/api/powerdns/zones":
                 st, data = pdns_zones()
@@ -2946,6 +3034,8 @@ class Handler(BaseHTTPRequestHandler):
                             err = "" if kicked_ok else "kick_failed"
                         if code == 0:
                             ok_count += 1
+                            if action == "delete":
+                                _dns_sync_batch("member", [localpart], delete=True)
                             self.audit("user." + action, localpart, details="bulk")
                             results.append({"user": localpart, "ok": True})
                         else:
@@ -3078,11 +3168,11 @@ class Handler(BaseHTTPRequestHandler):
                     write_json_backup("room-" + room, {"room": detail, "deletedAt": int(time.time()*1000)})
                 except Exception:
                     pass
-                ej(["destroy_room",room,MUC_SERVICE]); self.audit("room.destroy",room); return self.send_json({"ok":True})
+                ej(["destroy_room",room,MUC_SERVICE]); _dns_sync_batch("channel", [room], delete=True); self.audit("room.destroy",room); return self.send_json({"ok":True})
             if len(parts)==3 and parts[:2]==["api","users"]:
                 user=(parts[2] or "").strip().lower(); 
                 if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
-                ej(["unregister", user, DOMAIN]); self.audit("user.delete", user); return self.send_json({"ok": True})
+                ej(["unregister", user, DOMAIN]); _dns_sync_batch("member", [user], delete=True); self.audit("user.delete", user); return self.send_json({"ok": True})
             if len(parts) == 3 and parts[:2] == ["api", "bots"]:
                 name = (parts[2] or "").strip().lower()
                 if not BOT_NAME_RE.match(name):

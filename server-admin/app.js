@@ -657,7 +657,7 @@
     let bots=[];
     try{ const d=await apiFetch('/api/bots'); bots=(d&&d.bots)||[]; }catch(e){ bots=[]; }
     $content.innerHTML=`
-      <div class="pageHead"><div><h1>Боты</h1><p>Bot API-шлюз: https://xmpp.h2onetwork.pro/bot&lt;TOKEN&gt;/метод. Токен показывается один раз.</p></div><button class="btn btnPrimary" id="newBot">+ Бот</button></div>
+      <div class="pageHead"><div><h1>Боты</h1><p>Bot API-шлюз: https://panel.hydrachat.online/bot&lt;TOKEN&gt;/метод. Токен показывается один раз.</p></div><button class="btn btnPrimary" id="newBot">+ Бот</button></div>
       <div class="panel"><div class="tableWrap"><table>
         <thead><tr><th>Имя</th><th>JID</th><th>Владелец</th><th>Создан</th><th>Webhook</th><th>Токен</th><th class="right">Действия</th></tr></thead>
         <tbody id="botRows">${bots.length?bots.map(b=>`<tr data-bot="${esc(b.name)}"><td><strong>${esc(b.name)}</strong></td><td class="mono muted">${esc(b.jid||'')}</td><td>${esc(b.owner||'')}</td><td>${esc((b.created||'').slice(0,10))}</td><td class="mono muted">${b.webhook_url?esc(b.webhook_url):pill('нет')}</td><td>${b.has_token?pill('есть','muted'):pill('нет','danger')}</td><td class="actions"><button class="btn btnSm" data-act="token">Токен</button> <button class="btn btnSm" data-act="webhook">Webhook</button> <button class="btn btnSm btnDanger" data-act="delete">Удалить</button></td></tr>`).join(''):'<tr><td colspan="7" class="empty">Нет ботов</td></tr>'}</tbody>
@@ -948,11 +948,11 @@
     const card = (title, body) => `<div class="panel"><div class="panelHead"><h2>${esc(title)}</h2></div><div style="line-height:1.75;color:#cbd5e1;font-size:14px">${body}</div></div>`;
     const pre = (s) => `<pre style="white-space:pre-wrap;background:#0f172a;border:1px solid #263248;padding:12px;border-radius:10px;overflow:auto;color:#dbe4f0;margin:10px 0">${esc(s)}</pre>`;
     $content.innerHTML = `
-      <div class="pageHead"><div><h1>Документация</h1><p>Справка по админ-панели, ботам и API. Публичная документация: <a href="https://hydra.h2onetwork.pro/docs/ru/" target="_blank" rel="noopener">RU</a> · <a href="https://hydra.h2onetwork.pro/docs/en/" target="_blank" rel="noopener">EN</a>.</p></div></div>
+      <div class="pageHead"><div><h1>Документация</h1><p>Справка по админ-панели, ботам и API. Публичная документация: <a href="https://hydrachat.online/docs/ru/" target="_blank" rel="noopener">RU</a> · <a href="https://hydrachat.online/docs/en/" target="_blank" rel="noopener">EN</a>.</p></div></div>
       <div class="grid2">
         ${card('Публичная документация', `
-          <p>На сайте <span class="mono">hydra.h2onetwork.pro</span> опубликована пользовательская и developer-документация (RU/EN): регистрация, вход, чаты, E2EE, стикеры, deep links, витрины, боты, BotFather, Bot API.</p>
-          <p><a class="btn btnSm" href="https://hydra.h2onetwork.pro/docs/ru/" target="_blank" rel="noopener">Открыть RU</a> <a class="btn btnSm" href="https://hydra.h2onetwork.pro/docs/en/" target="_blank" rel="noopener" style="margin-left:8px">Open EN</a></p>
+          <p>На сайте <span class="mono">hydrachat.online</span> опубликована пользовательская и developer-документация (RU/EN): регистрация, вход, чаты, E2EE, стикеры, deep links, витрины, боты, BotFather, Bot API.</p>
+          <p><a class="btn btnSm" href="https://hydrachat.online/docs/ru/" target="_blank" rel="noopener">Открыть RU</a> <a class="btn btnSm" href="https://hydrachat.online/docs/en/" target="_blank" rel="noopener" style="margin-left:8px">Open EN</a></p>
         `)}
         ${card('Админ-панель: быстрые действия', `
           <ul style="margin:0 0 0 18px;padding:0">
@@ -966,7 +966,7 @@
       </div>
       ${card('Боты: как устроено', `
         <p><b>BotFather</b> (<span class="mono">botfather@localhost</span>, сервис <span class="mono">hg-botfather</span>) — создаёт XMPP-аккаунт бота и выдаёт токен. Токен = пароль XMPP-аккаунта бота.</p>
-        <p><b>Bot API</b> (<span class="mono">hg-bot-api</span>, <span class="mono">172.17.0.1:8789</span>, наружу через Caddy: <span class="mono">https://xmpp.h2onetwork.pro/bot&lt;TOKEN&gt;/&lt;METHOD&gt;</span>) — Telegram-style HTTP шлюз, держит XMPP-подключение бота и доставляет сообщения.</p>
+        <p><b>Bot API</b> (<span class="mono">hg-bot-api</span>, <span class="mono">172.17.0.1:8789</span>, наружу через Caddy: <span class="mono">https://panel.hydrachat.online/bot&lt;TOKEN&gt;/&lt;METHOD&gt;</span>) — Telegram-style HTTP шлюз, держит XMPP-подключение бота и доставляет сообщения.</p>
         <p>Реестр ботов: <span class="mono">/opt/botfather/bots.json</span> (владелец, токен/hash, webhook, метаданные). Ключи E2EE: <span class="mono">/opt/botapi/keys.json</span>. Очередь updates: SQLite <span class="mono">/opt/botapi/updates.db</span>.</p>
       `)}
       ${card('BotFather: команды', `
@@ -983,7 +983,7 @@
         <p class="muted">Управление ограничено BOTFATHER_OWNERS (по умолчанию alice@localhost).</p>
       `)}
       ${card('Bot API: основные методы', `
-        ${pre(`POST/GET https://xmpp.h2onetwork.pro/bot<TOKEN>/getMe
+        ${pre(`POST/GET https://panel.hydrachat.online/bot<TOKEN>/getMe
 POST     .../sendMessage        {"chat_id":"admin@localhost","text":"Привет"}
 POST     .../sendPhoto|sendDocument
 POST     .../getUpdates         {"offset":0,"limit":100}
@@ -994,7 +994,7 @@ POST     .../answerCallbackQuery
 POST     .../deleteMessage|forwardMessage|editMessageText
 POST     .../sendChatAction     {"chat_id":"...","action":"typing"}`)}
         <p><b>Пример:</b></p>
-        ${pre(`curl -X POST "https://xmpp.h2onetwork.pro/bot<TOKEN>/sendMessage" \\
+        ${pre(`curl -X POST "https://panel.hydrachat.online/bot<TOKEN>/sendMessage" \\
   -H "Content-Type: application/json" \\
   -d '{"chat_id":"admin@localhost","text":"Hello from bot"}'`)}
         <p class="muted">chat_id — JID получателя (например <span class="mono">admin@localhost</span>). Ответ Telegram-style: <span class="mono">{ok:true,result:{...}}</span>.</p>
@@ -1195,7 +1195,7 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
       } catch(e){ alert('Ошибка: '+(e?.message||e)); return null; }
     }
     $content.innerHTML=`
-      <div class="pageHead"><div><h1>DNS / PowerDNS</h1><p>Authoritative-сервер на этом хосте (порт 53). Зоны: <span class="mono">panel.h2onetwork.pro</span>, <span class="mono">cluster.h2onetwork.pro</span>, <span class="mono">12o4.space</span> — NS <span class="mono">ns1/ns2.h2onetwork.pro</span> уже указывают сюда. Изменения записей применяются сразу; делегирование делается в родительской зоне/у регистратора.</p></div>
+      <div class="pageHead"><div><h1>DNS / PowerDNS</h1><p>Authoritative-сервер на этом хосте (порт 53). Зоны: <span class="mono">hydrachat.online</span> (основной домен; панель — <span class="mono">panel.hydrachat.online</span>), внешние ссылки <span class="mono">&lt;имя&gt;.channel.hydrachat.online</span> и <span class="mono">&lt;пользователь&gt;.member.hydrachat.online</span> (A-записи создаются автоматически), <span class="mono">panel.h2onetwork.pro</span>, <span class="mono">cluster.h2onetwork.pro</span>, <span class="mono">12o4.space</span> — NS <span class="mono">ns1/ns2.h2onetwork.pro</span> уже указывают сюда. Изменения записей применяются сразу; делегирование делается в родительской зоне/у регистратора.</p></div>
         <div class="rowActions"><button class="btn" id="pdnsRefresh">Обновить</button><button class="btn" id="pdnsReload">Reload всех зон (notify)</button></div></div>
       ${loadError?`<div class="empty">Ошибка загрузки: ${esc(loadError)}</div>`:''}
       <div class="panel"><div class="toolbar">${stPill}<span class="mono muted">API: ${esc(status?.apiUrl||'—')}</span><span class="muted">ключ: ${status?.configured?'настроен':'не настроен'}</span></div></div>
