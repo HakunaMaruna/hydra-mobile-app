@@ -3546,21 +3546,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     /** Emoji reaction chips under a message: "emoji xN", own reaction highlighted. */
     private void bindReactions(H h, Msg m, android.widget.LinearLayout row) {
         if (row == null) return;
-        // Voice messages: the reaction chip overlaps the player capsule's
-        // bottom-right corner (Telegram-style) instead of taking a full row
-        // under it, which made quoted voice bubbles tall and empty below
-        // the player. Quoted voice has a bubble plate behind the capsule,
-        // so a half-hanging chip is fine there; plain voice has no plate
-        // (the capsule IS the bubble), so the chip must sit fully on the
-        // capsule or it hangs detached over the wallpaper.
-        if (row == h.reactionsRow && row.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
-            boolean voice = "voice".equals(m.mediaKind);
-            int overlap = !voice ? 2 : (showsQuote(m) ? -12 : -20);
-            ((ViewGroup.MarginLayoutParams) row.getLayoutParams()).topMargin = dp(h, overlap);
-        }
         row.removeAllViews();
         java.util.LinkedHashMap<String, Integer> counts =
                 com.haligali.messenger.data.ChatStore.reactionCountsOf(m);
+        if ("voice".equals(m.mediaKind)) {
+            com.haligali.messenger.util.DiagLog.i("REACT",
+                    "voice reactions id=" + m.id + " counts=" + counts.size()
+                            + " my=" + (m.myReaction == null ? "" : m.myReaction));
+        }
         if (counts.isEmpty()) { row.setVisibility(View.GONE); return; }
         row.setVisibility(View.VISIBLE);
         Context ctx = h.itemView.getContext();
