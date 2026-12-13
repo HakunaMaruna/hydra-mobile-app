@@ -1,20 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Quote card plate (outgoing), accent bar drawn by the plate itself. -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape android:shape="rectangle">
-            <solid android:color="#2BFFFFFF"/>
-            <corners android:radius="8dp"/>
-        </shape>
-    </item>
-    <item android:gravity="left" android:width="3dp">
-        <shape android:shape="rectangle">
-            <solid android:color="#FFFFFFFF"/>
-            <corners
-                android:topLeftRadius="8dp"
-                android:bottomLeftRadius="8dp"
-                android:topRightRadius="2dp"
-                android:bottomRightRadius="2dp"/>
-        </shape>
-    </item>
-</layer-list>
+<!-- Quote band for an outgoing message. The outgoing bubble is blue, so the
+     band is a stronger white overlay to read as a lighter tone of the same
+     blue. Same shape as the incoming band: full width, rounded top corners. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#33FFFFFF"/>
+    <corners
+        android:topLeftRadius="14dp"
+        android:topRightRadius="14dp"
+        android:bottomLeftRadius="0dp"
+        android:bottomRightRadius="0dp"/>
+</shape>

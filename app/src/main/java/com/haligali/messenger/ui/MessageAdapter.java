@@ -920,12 +920,16 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // stretch the quote to the player width with zeroed margins).
             if (h.replyBlock.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                 ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) h.replyBlock.getLayoutParams();
-                // One gutter for the whole bubble: 8dp on every side. The card
-                // sits inside it, and its own 12dp padding puts the quote text
-                // on the same 20dp line as the message text.
+                // The quote band spans the whole bubble: no margins and no
+                // bubble padding, so the fill runs from the left border to the
+                // right border and its top corners follow the bubble corners.
                 mlp.setMargins(0, 0, 0, 0);
-                h.bubble.setPadding(dp(h, 8), dp(h, 8), dp(h, 8), dp(h, 8));
-                h.replyBlock.setPadding(dp(h, 12), dp(h, 6), dp(h, 12), dp(h, 6));
+                h.bubble.setPadding(0, 0, 0, 0);
+                // The text keeps the 20dp line of the message text and never
+                // touches the band edge, so the end of a line is not clipped.
+                h.replyBlock.setPadding(dp(h, 20), dp(h, 8), dp(h, 20), dp(h, 8));
+                h.body.setPadding(dp(h, 20), dp(h, 8), dp(h, 20), 0);
+                h.meta.setPadding(dp(h, 20), dp(h, 2), dp(h, 20), dp(h, 8));
                 // A quote card always spans the bubble content width. With
                 // WRAP_CONTENT a short quote collapsed to a narrow plate that
                 // ended mid-bubble and looked misaligned next to the text.
@@ -2739,36 +2743,33 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (hasReply) {
             // Quoted reply: keep the bubble plate so the quote block sits on
             // top of the player inside one bubble.
-            // One bubble, one column: quote, 8dp gap, player, then the meta
-            // row. The bubble keeps an 8dp gutter on all four sides, and both
-            // the quote plate and the player span that same content width, so
-            // their left and right edges can never drift apart.
-            h.bubble.setPadding(dp(h, 8), dp(h, 8), dp(h, 8), dp(h, 8));
+            // One column: quote band, player, then the meta row. The band is
+            // flush with the bubble border, so the bubble has no padding of its
+            // own and the player is centred by its own 8dp margins.
+            h.bubble.setPadding(0, 0, 0, 0);
             if (h.replyBlock != null) {
-                setChildMarginsDp(h, h.replyBlock, 0, 0, 0, 8);
+                setChildMarginsDp(h, h.replyBlock, 0, 0, 0, 0);
                 ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
                 rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.replyBlock.setLayoutParams(rlp);
-                // 8dp bubble gutter + 12dp card padding = the 20dp text line.
-                // Same 12dp on the right, so the end of a quote line is never
-                // cut off by the card edge.
-                h.replyBlock.setPadding(dp(h, 12), dp(h, 6), dp(h, 12), dp(h, 6));
+                // 20dp inset: the quote text sits on the message text line and
+                // the right side has the same inset, so lines are not clipped.
+                h.replyBlock.setPadding(dp(h, 20), dp(h, 8), dp(h, 20), dp(h, 8));
             }
             if (h.voiceRow != null) {
-                // The player keeps its own card, exactly as it looks in the feed:
-                // same background, same padding. The bubble gutter around it is
-                // 8dp on every side, so the card is centred in the bubble.
+                // The player keeps its own card, exactly as it looks in the feed.
                 h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule);
                 h.voiceRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 10));
-                setChildMarginsDp(h, h.voiceRow, 0, 0, 0, 0);
+                // 8dp on the left, right and bottom; the band's own bottom
+                // padding gives the same 8dp on top.
+                setChildMarginsDp(h, h.voiceRow, 8, 0, 8, 8);
                 ViewGroup.LayoutParams vlp = h.voiceRow.getLayoutParams();
                 vlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.voiceRow.setLayoutParams(vlp);
             }
-            // Time and ticks on their own line, 4dp under the player, flush
-            // with the same right edge as the quote and the wave.
+            // Time and ticks on their own line, 4dp under the player.
             setChildMarginsDp(h, h.metaRow, 0, 4, 0, 0);
-            if (h.meta != null) h.meta.setPadding(0, 0, 0, 0);
+            if (h.meta != null) h.meta.setPadding(dp(h, 8), 0, dp(h, 8), dp(h, 8));
         } else {
             // Dark capsule stays; the outer bubble plate under the player is removed.
             h.bubble.setBackground(null);
