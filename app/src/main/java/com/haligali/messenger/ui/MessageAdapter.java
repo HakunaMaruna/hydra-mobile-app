@@ -2783,8 +2783,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     h.voiceRow.setLayoutParams(vlp);
                 }
             }
-            // Time and ticks on their own line right under the player.
-            setChildMarginsDp(h, h.metaRow, 0, 0, 0, 0);
+            // Time and ticks on their own line, 2dp under the player: enough
+            // breathing room that the meta glyph does not tuck under the
+            // capsule's rounded corner.
+            setChildMarginsDp(h, h.metaRow, 0, dp(h, 2), 0, 0);
             if (h.meta != null) h.meta.setPadding(dp(h, 8), 0, dp(h, 8), dp(h, 5));
         } else {
             // Dark capsule stays; the outer bubble plate under the player is removed.
@@ -2798,6 +2800,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 h.voiceRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 10));
             }
             setChildMarginsDp(h, h.voiceRow, 0, 0, 0, 0);
+            // Meta line gets 4dp of air under the capsule so its glyph does
+            // not tuck under the capsule's rounded bottom-left corner.
+            setChildMarginsDp(h, h.metaRow, 0, dp(h, 4), 0, 0);
             if (h.voiceRow != null) {
                 ViewGroup.LayoutParams vlp = h.voiceRow.getLayoutParams();
                 if (vlp != null) {
