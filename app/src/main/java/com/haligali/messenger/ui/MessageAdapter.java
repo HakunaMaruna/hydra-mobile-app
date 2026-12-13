@@ -3546,6 +3546,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     /** Emoji reaction chips under a message: "emoji xN", own reaction highlighted. */
     private void bindReactions(H h, Msg m, android.widget.LinearLayout row) {
         if (row == null) return;
+        // Voice messages: the reaction chip overlaps the player capsule's
+        // bottom-right corner (Telegram-style) instead of taking a full row
+        // under it, which made quoted voice bubbles tall and empty below
+        // the player. Other messages keep the inline row.
+        if (row == h.reactionsRow && row.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            boolean voice = "voice".equals(m.mediaKind);
+            ((ViewGroup.MarginLayoutParams) row.getLayoutParams()).topMargin =
+                    dp(h, voice ? -12 : 2);
+        }
         row.removeAllViews();
         java.util.LinkedHashMap<String, Integer> counts =
                 com.haligali.messenger.data.ChatStore.reactionCountsOf(m);
