@@ -13,7 +13,9 @@
             <corners android:radius="6dp"/>
         </shape>
     </item>
-    <item android:width="3dp" android:top="8dp" android:bottom="8dp" android:gravity="start">
+    <!-- Stripe spans the card's straight left edge (inset = corner radius),
+         so the plate reads as one finished card, not a floating dash. -->
+    <item android:width="3dp" android:top="6dp" android:bottom="6dp" android:gravity="start">
         <shape android:shape="rectangle">
             <solid android:color="@color/hg_primary"/>
             <corners android:radius="2dp"/>

@@ -10,7 +10,8 @@
             <corners android:radius="6dp"/>
         </shape>
     </item>
-    <item android:width="3dp" android:top="8dp" android:bottom="8dp" android:gravity="start">
+    <!-- Stripe spans the card's straight left edge (see bg_reply_quote_in). -->
+    <item android:width="3dp" android:top="6dp" android:bottom="6dp" android:gravity="start">
         <shape android:shape="rectangle">
             <solid android:color="#FFFFFFFF"/>
             <corners android:radius="2dp"/>
