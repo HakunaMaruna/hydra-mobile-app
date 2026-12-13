@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Quote card plate (incoming). The accent bar is a real view next to the
-     text column, measured to the card height in code. -->
+<!-- Quote band for an incoming message: a solid fill in the bubble tone that
+     spans the full bubble width. No accent stripe. The top corners use the
+     bubble radius (14dp), so the band follows the bubble outline; the bottom
+     corners stay square, where the band meets the message content. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="@color/hg_quote_in"/>
-    <corners android:radius="10dp"/>
+    <solid android:color="#1FFFFFFF"/>
+    <corners
+        android:topLeftRadius="14dp"
+        android:topRightRadius="14dp"
+        android:bottomLeftRadius="0dp"
+        android:bottomRightRadius="0dp"/>
 </shape>

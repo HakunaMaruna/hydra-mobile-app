@@ -61,30 +61,31 @@
                 android:textColor="@color/hg_primary_text" android:textSize="13sp" android:textStyle="bold"/>
         </LinearLayout>
 
+        <!-- Quote card. The 3dp accent stripe is drawn by the plate background
+             (bg_reply_quote_in/out), so no extra bar view is needed: the stripe
+             can never detach from the plate or the rounded corners.
+             The card sits on the bubble's 8dp gutter and spans the full content
+             width; its text column starts 12dp in (3dp stripe + 9dp gap) and
+             therefore lands on the same 20dp line as the message text
+             (8dp gutter + 12dp body padding). -->
         <LinearLayout
             android:id="@+id/replyBlock"
-            android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:orientation="horizontal" android:paddingStart="0dp" android:paddingEnd="12dp"
-            android:paddingTop="7dp" android:paddingBottom="7dp" android:visibility="gone"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingStart="0dp" android:paddingEnd="8dp"
+            android:paddingTop="6dp" android:paddingBottom="6dp"
+            android:visibility="gone"
             android:layout_marginStart="0dp" android:layout_marginEnd="0dp"
-            android:layout_marginTop="6dp" android:layout_marginBottom="2dp"
+            android:layout_marginTop="8dp" android:layout_marginBottom="0dp"
             android:background="@drawable/bg_reply_quote">
-            <View android:id="@+id/replyLine" android:layout_width="3dp" android:layout_height="match_parent"
-                android:layout_gravity="fill_vertical"
-                android:layout_marginTop="8dp" android:layout_marginBottom="8dp"
-                android:minHeight="12dp" android:background="@drawable/bg_reply_bar"/>
-            <!-- Bar (3dp) + this 9dp gap put the quote text 12dp from the card
-                 edge: bubble gutter 8dp + 12dp = where the body text starts
-                 (8dp + hg_bubble_padding_h). The bar's height is re-measured
-                 to the card height in code — as a plain match_parent child it
-                 collapsed to half height inside the wrap_content parent. -->
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginStart="9dp" android:orientation="vertical">
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="0dp" android:orientation="vertical">
                 <TextView android:id="@+id/replyAuthor" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:textColor="@color/hg_primary" android:textSize="13sp" android:textStyle="bold"
                     android:maxLines="1" android:ellipsize="end" android:visibility="gone"/>
-                <TextView android:id="@+id/replyPreview" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:maxWidth="@dimen/hg_bubble_max_width"
+                <TextView android:id="@+id/replyPreview" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:maxLines="4" android:ellipsize="end"
                     android:textColor="@color/text_secondary" android:textSize="13sp"
                     android:lineSpacingExtra="1dp"/>
             </LinearLayout>
@@ -93,7 +94,7 @@
         <FrameLayout
             android:id="@+id/imageWrap"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_margin="6dp"
+            android:layout_margin="0dp"
             android:background="@drawable/bg_photo_rounded"
             android:clipToOutline="true"
             android:visibility="gone">
@@ -112,12 +113,17 @@
                 android:layout_height="match_parent"
                 android:visibility="gone"
                 android:importantForAccessibility="no"/>
+            <!-- Time and ticks over a photo that has no caption: bottom right,
+                 on one translucent rounded plate. -->
             <LinearLayout
                 android:id="@+id/imageMetaBar"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_gravity="bottom|start"
-                android:layout_marginStart="10dp"
-                android:layout_marginBottom="10dp"
+                android:layout_gravity="bottom|end"
+                android:layout_marginEnd="8dp"
+                android:layout_marginBottom="8dp"
+                android:paddingStart="4dp" android:paddingEnd="8dp"
+                android:paddingTop="2dp" android:paddingBottom="2dp"
+                android:background="@drawable/bg_image_meta_plate"
                 android:orientation="horizontal" android:gravity="center_vertical">
                 <ImageView
                     android:id="@+id/imageAction"
@@ -134,8 +140,8 @@
                 <TextView
                     android:id="@+id/imageMeta"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="2dp" android:paddingBottom="2dp"
-                    android:background="@color/hg_image_scrim"
+                    android:paddingStart="4dp" android:paddingEnd="4dp" android:paddingTop="2dp" android:paddingBottom="2dp"
+                    android:background="@android:color/transparent"
                     android:textColor="@color/hg_on_primary" android:textSize="12sp"
                     android:fontFeatureSettings="tnum"/>
             </LinearLayout>
@@ -193,44 +199,28 @@
 
                 <ImageButton
                     android:id="@+id/voicePlay"
-                    android:layout_width="42dp"
-                    android:layout_height="42dp"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:background="@drawable/bg_voice_btn"
                     android:src="@drawable/ic_play"
                     android:tint="#E2E5F0"
-                    android:padding="11dp"
+                    android:padding="10dp"
                     android:scaleType="centerInside"
                     android:contentDescription="@string/play" />
 
+                <!-- One row: play 40dp, 8dp gap, wave takes the rest, 8dp gap,
+                     then the compact speed chip. No other button here: forward
+                     lives in the meta row like on every other message. -->
                 <com.haligali.messenger.ui.WaveformView
                     android:id="@+id/voiceWave"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
-                    android:layout_marginStart="10dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="8dp"
                     android:layout_weight="1" />
-
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:id="@+id/voiceDuration"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:fontFamily="monospace"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp"
-                    android:text="0:00 / 0:00" />
 
                 <TextView
                     android:id="@+id/voiceSpeed"
-                    android:layout_marginStart="10dp"
+                    android:layout_marginStart="8dp"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_voice_chip"
@@ -245,22 +235,28 @@
                     android:singleLine="true"
                     android:visibility="gone" />
 
+                <!-- Kept only so the adapter can find it; never shown. -->
                 <ImageButton
                     android:id="@+id/voiceShare"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:background="@drawable/bg_voice_chip"
-                    android:src="@drawable/ic_forward"
-                    android:tint="#E2E5F0"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="4dp"
-                    android:scaleType="centerInside"
+                    android:layout_width="1dp"
+                    android:layout_height="1dp"
+                    android:background="@null"
+                    android:visibility="gone"
                     android:contentDescription="@string/msg_forward" />
 
             </LinearLayout>
+
+            <!-- Timer under the wave: 40dp play button + 8dp gap. -->
+            <TextView
+                android:id="@+id/voiceDuration"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="48dp"
+                android:layout_marginTop="2dp"
+                android:fontFamily="monospace"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:text="0:00 / 0:00" />
         </LinearLayout>
         <LinearLayout
             android:id="@+id/fileRow"
