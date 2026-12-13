@@ -2745,46 +2745,44 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (hasReply) {
             // Quoted reply: keep the bubble plate so the quote block sits on
             // top of the player inside one bubble.
-            // One column: quote band, player, then the meta row. The band is
-            // flush with the bubble border, so the bubble has no padding of its
-            // own. The same 6dp gap sits above, below and on both sides of the
-            // player, so the card is centred in the bubble.
+            // One column: quote band flush with the bubble top, then the
+            // player card dropped 10dp below the band, then the meta row.
+            // Normal player proportions: full capsule padding and wave gaps —
+            // the compact 2-6dp gap series flattened the player visually.
             h.bubble.setPadding(0, 0, 0, 0);
-            int gap = dp(h, 6);
             if (h.replyBlock != null) {
                 setChildMarginsDp(h, h.replyBlock, 0, 0, 0, 0);
                 ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
                 rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.replyBlock.setLayoutParams(rlp);
-                // 20dp side inset keeps the quote text on the message text line;
-                // the gap below the text is the same 6dp as around the player,
-                // so the card is not glued to the quote.
-                h.replyBlock.setPadding(dp(h, 20), dp(h, 5), dp(h, 20), gap);
+                // 20dp side inset keeps the quote text on the message text line.
+                h.replyBlock.setPadding(dp(h, 20), dp(h, 5), dp(h, 20), dp(h, 5));
             }
             if (h.voiceRow != null) {
-                // The card keeps its own dark fill but a 10dp radius: the bubble
-                // clips content to its 14dp outline, so a 28dp capsule lost its
-                // corners at this inner gap.
-                h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule_inset);
-                h.voiceRow.setPadding(dp(h, 12), dp(h, 7), dp(h, 12), dp(h, 7));
-                // Fixed width, 12dp narrower than the bubble, and centred: the
-                // gap on the left equals the gap on the right, and the gap
-                // above and below the card equals them too.
+                // The player keeps its own card, exactly as it looks in the feed.
+                h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule);
+                h.voiceRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 10));
+                // Fixed width, 16dp narrower than the bubble, and centred: the
+                // gap on the left is then exactly the gap on the right. The
+                // player sits 10dp below the quote band (plus the band's own
+                // bottom padding) so it reads as a separate card, not glued
+                // to the quote.
+                int side = dp(h, 8);
                 int bubbleW = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels
                         * (wallMode ? 0.95f : 0.75f));
-                setChildMarginsDp(h, h.voiceRow, 0, 0, 0, gap);
+                setChildMarginsDp(h, h.voiceRow, 0, dp(h, 10), 0, side);
                 ViewGroup.LayoutParams rawVlp = h.voiceRow.getLayoutParams();
                 if (rawVlp instanceof LinearLayout.LayoutParams) {
                     LinearLayout.LayoutParams vlp = (LinearLayout.LayoutParams) rawVlp;
-                    vlp.width = Math.max(dp(h, 180), bubbleW - 2 * gap);
+                    vlp.width = Math.max(dp(h, 180), bubbleW - 2 * side);
                     vlp.height = LinearLayout.LayoutParams.WRAP_CONTENT;
                     vlp.gravity = Gravity.CENTER_HORIZONTAL;
                     h.voiceRow.setLayoutParams(vlp);
                 }
             }
-            // Time and ticks on their own line, 6dp under the player.
-            setChildMarginsDp(h, h.metaRow, 0, gap, 0, 0);
-            if (h.meta != null) h.meta.setPadding(dp(h, 2), 0, dp(h, 2), gap);
+            // Time and ticks on their own line, 2dp under the player.
+            setChildMarginsDp(h, h.metaRow, 0, 2, 0, 0);
+            if (h.meta != null) h.meta.setPadding(dp(h, 8), 0, dp(h, 8), dp(h, 5));
         } else {
             // Dark capsule stays; the outer bubble plate under the player is removed.
             h.bubble.setBackground(null);
@@ -2794,7 +2792,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 // The capsule is the plate here, so restore it after a quoted
                 // voice row had removed it.
                 h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule);
-                h.voiceRow.setPadding(dp(h, 12), dp(h, 7), dp(h, 12), dp(h, 7));
+                h.voiceRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 10));
             }
             setChildMarginsDp(h, h.voiceRow, 0, 0, 0, 0);
             if (h.voiceRow != null) {
