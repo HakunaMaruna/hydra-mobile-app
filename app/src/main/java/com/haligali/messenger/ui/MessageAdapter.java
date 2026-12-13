@@ -2082,12 +2082,28 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             flp.gravity = Gravity.NO_GRAVITY;
             h.image.setLayoutParams(flp);
         }
+        // The frame gets the exact size of the photo, so the photo always sits
+        // at 0 in the frame and the bubble gutter comes from the bubble padding
+        // only. With wrap_content the frame could stay wider than the picture
+        // and the photo looked shifted to one side.
         android.view.ViewGroup.LayoutParams wlp = h.imageWrap.getLayoutParams();
         if (wlp instanceof LinearLayout.LayoutParams) {
             LinearLayout.LayoutParams llp = (LinearLayout.LayoutParams) wlp;
-            llp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
-            llp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+            llp.width = w;
+            llp.height = ht;
             h.imageWrap.setLayoutParams(llp);
+        }
+        // Pin the bubble to the photo plus its own padding: 4dp on every side
+        // when there is a caption, no gutter when the photo is the message.
+        // Without this the caption or the meta row could widen the bubble and
+        // leave a gap on one side of the picture.
+        if (h.bubble != null) {
+            android.view.ViewGroup.LayoutParams blp = h.bubble.getLayoutParams();
+            if (blp instanceof FrameLayout.LayoutParams) {
+                ((FrameLayout.LayoutParams) blp).width = w
+                        + h.bubble.getPaddingLeft() + h.bubble.getPaddingRight();
+                h.bubble.setLayoutParams(blp);
+            }
         }
         // Cut the corners in the pixels. Rounding the view alone left the photo
         // square: the bubble is drawn in a software layer, where clipping a
