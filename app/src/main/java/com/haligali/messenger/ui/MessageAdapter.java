@@ -748,15 +748,19 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.replyBlock.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                 ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) h.replyBlock.getLayoutParams();
                 mlp.setMargins(0, dp(h, 6), 0, dp(h, 2));
-                mlp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+                // A quote card always spans the bubble content width. With
+                // WRAP_CONTENT a short quote collapsed to a narrow plate that
+                // ended mid-bubble and looked misaligned next to the text.
+                mlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.replyBlock.setLayoutParams(mlp);
             }
             // The quote needs to read as a separate card inside the bubble, and to
             // stay visible on the darker outgoing colour too.
             h.replyBlock.setBackgroundResource(out ? R.drawable.bg_reply_quote_out : R.drawable.bg_reply_quote_in);
             if (h.replyLine != null) {
-                h.replyLine.setBackgroundColor(out ? 0xFFFFFFFF
-                        : ContextCompat.getColor(ctx, R.color.hg_primary));
+                h.replyLine.setBackgroundResource(R.drawable.bg_reply_bar);
+                h.replyLine.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                        out ? 0xFFFFFFFF : ContextCompat.getColor(ctx, R.color.hg_primary)));
             }
             if (h.replyAuthor != null) {
                 h.replyAuthor.setTextColor(out ? 0xFFFFFFFF
@@ -2335,30 +2339,26 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (hasReply) {
             // Quoted reply: keep the bubble plate so the quote block sits on
             // top of the compact player inside one bubble (Telegram-style).
-            // Explicit uniform 12dp frame via child margins (not bubble
-            // padding, which other bind paths reset): quote, player and meta
-            // all share the same left/right/top/bottom inset from the plate.
-            h.bubble.setPadding(0, 0, 0, 0);
-            // Bubble keeps its normal size (the same bubbleMax width a plain
-            // voice capsule gets in bind()); quote, player and meta are
-            // centered inside it with equal insets on both sides instead of
-            // sizing the plate to a fixed-width player.
+            // Same 8dp bubble gutter as a text message: the quote plate, the
+            // player and the meta line all start at that gutter, and the quote
+            // plate spans the full content width.
+            h.bubble.setPadding(dp(h, 8), 0, dp(h, 8), 0);
             if (h.replyBlock != null) {
-                setChildMarginsDp(h, h.replyBlock, 12, 12, 12, 6);
+                setChildMarginsDp(h, h.replyBlock, 0, 12, 0, 6);
                 ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
                 rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.replyBlock.setLayoutParams(rlp);
             }
             if (h.voiceRow != null) {
-                setChildMarginsDp(h, h.voiceRow, 12, 0, 12, 0);
+                setChildMarginsDp(h, h.voiceRow, 0, 0, 0, 0);
                 ViewGroup.LayoutParams vlp = h.voiceRow.getLayoutParams();
                 vlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.voiceRow.setLayoutParams(vlp);
             }
-            // Uniform 12dp frame inside the plate: the bottom inset mirrors
-            // the top one instead of pinching the time line to the edge.
-            setChildMarginsDp(h, h.metaRow, 12, 2, 12, 12);
-            if (h.meta != null) h.meta.setPadding(0, 0, 0, 0);
+            // Meta keeps its normal 12dp inner padding, which lines the
+            // timestamp up with the text column (8 + 12 = 20dp).
+            setChildMarginsDp(h, h.metaRow, 0, 2, 0, 8);
+            if (h.meta != null) h.meta.setPadding(dp(h, 12), dp(h, 2), dp(h, 12), dp(h, 8));
         } else {
             // Dark capsule stays; the outer bubble plate under the player is removed.
             h.bubble.setBackground(null);
