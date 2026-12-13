@@ -143,6 +143,30 @@
     const h = Math.round(m/60);
     return h + ' ч назад';
   }
+  let dashboardSoftBusy=false;
+  async function updateDashboardData(){
+    if(dashboardSoftBusy || !$content || currentPage!=='dashboard' || document.hidden || !authenticated) return;
+    dashboardSoftBusy=true;
+    try {
+      const [dr,hr]=await Promise.allSettled([apiFetch('/api/dashboard'), apiFetch('/api/dashboard/history?range='+encodeURIComponent(metricsRange))]);
+      if(dr.status!=='fulfilled' || !dr.value || dr.value.error) return;
+      const d=dr.value; const hist=hr.status==='fulfilled'?hr.value:{};
+      const sys=d.system||{}; const mem=sys.memory||{}; const disk=sys.disk||{}; const cpu=sys.cpu||{};
+      const cards=d.cards||{}; const net=sys.net||{}; const bkp=d.backups||{}; const bkpDisk=bkp.disk||{};
+      const updatedAt=(hist&&hist.updatedAt)||d.generatedAt||0;
+      const fresh=document.getElementById('dataFresh'); if(fresh) fresh.textContent='Данные: '+fmtAgo(updatedAt);
+      const hdrStatus=document.getElementById('hdrStatus'); if(hdrStatus){ const on=!!(d.server&&d.server.online); hdrStatus.textContent=on?'online':'offline'; hdrStatus.className='pill '+(on?'pillGreen':'pillRed'); }
+      const hdrDomain=document.getElementById('hdrDomain'); if(hdrDomain) hdrDomain.textContent=(d.server&&d.server.domain)||'—';
+      const monitorBox=document.getElementById('monitorBox'); if(monitorBox) monitorBox.innerHTML=monitorBlock(d,sys,null);
+      const kpis=$content.querySelectorAll('.cards .kpi');
+      const lastBackupAge=bkp.lastAgeSec!=null?fmtUptime(bkp.lastAgeSec)+' назад':'нет';
+      const vals=[cards.users||0,cards.online||0,cards.muc||0,cards.messages||0,(cpu.percent||0)+'%',fmtBytes(mem.used),fmtBytes(disk.used),fmtUptime(sys.uptimeSeconds),fmtBytes(net.rxBps||0)+'/s',fmtBytes(net.txBps||0)+'/s',bkp.count||0,fmtBytes(bkp.totalSize||0)];
+      vals.forEach((v,i)=>{ if(kpis[i]) kpis[i].textContent=String(v); });
+      const subs=$content.querySelectorAll('.cards .sub');
+      const subVals={8:'всего '+fmtBytes(net.rxBytes||0),9:'всего '+fmtBytes(net.txBytes||0),10:'последний: '+lastBackupAge,11:fmtBytes(bkpDisk.free||0)+' свободно'};
+      Object.entries(subVals).forEach(([i,v])=>{ const el=subs[Number(i)]; if(el) el.textContent=v; });
+    } catch(e) {} finally { dashboardSoftBusy=false; }
+  }
   async function renderDashboard(){
     if(!$content || dashboardLoading) return;
     dashboardLoading=true;
@@ -540,6 +564,93 @@
     }));
   }
 
+  let reportsState = { status:'new', q:'', reportId:'' };
+  async function updateReportsBadge(){
+    const badge=document.getElementById('reportsBadge'); if(!badge || !authenticated) return;
+    try {
+      const d=await apiFetch('/api/reports?status=new&limit=1');
+      const n=(d && d.counts && d.counts.new) || 0;
+      badge.textContent=n?String(n):'';
+      badge.style.display=n?'':'none';
+    } catch(e) {}
+  }
+
+  async function renderReports(){
+    if(!$content) return;
+    try { const qs=new URLSearchParams(location.search); if(qs.get('report')) reportsState.reportId=qs.get('report'); } catch(e) {}
+    renderLoading('Жалобы');
+    const params=new URLSearchParams({status:reportsState.status,q:reportsState.q,limit:'200',offset:'0'});
+    let d;
+    try { d=await apiFetch('/api/reports?'+params.toString()); } catch(e){ pageError('Жалобы',e); return; }
+    const items=(d&&d.items)||[]; const counts=(d&&d.counts)||{};
+    const fmtDate=(v)=>{ if(!v) return '—'; const dt=new Date(v); return isNaN(dt)?String(v):dt.toLocaleString('ru-RU'); };
+    const statusPill=(st)=> st==='new'?pill('новая','pillAmber'):st==='resolved'?pill('решена','pillGreen'):pill('отклонена');
+    const reasonLabel=(r)=>esc(r.reasonLabel||r.reason||'Другое');
+    $content.innerHTML=`
+      <div class="pageHead"><div><h1>Жалобы</h1><p>Сообщения и аккаунты, на которые пожаловались пользователи. Отметьте результат проверки или заблокируйте нарушителя.</p></div><div class="rowActions"><button class="btn" id="reportsRefresh">Обновить</button></div></div>
+      <div class="cards">
+        ${card('Новые',counts.new||0,'ждут проверки')}
+        ${card('Решено',counts.resolved||0,'жалоб')}
+        ${card('Отклонено',counts.dismissed||0,'жалоб')}
+        ${card('Всего',counts.total||0,'жалоб')}
+      </div>
+      <div class="panel">
+        <div class="toolbar">
+          <select id="reportStatus">
+            <option value="new">Новые</option><option value="all">Все</option><option value="resolved">Решённые</option><option value="dismissed">Отклонённые</option>
+          </select>
+          <input id="reportQ" placeholder="Поиск: аккаунт, чат, причина, текст" value="${esc(reportsState.q)}"/>
+          <button class="btn btnPrimary" id="reportsApply">Применить</button>
+        </div>
+        <div class="tableWrap"><table>
+          <thead><tr><th>Дата</th><th>Причина</th><th>Жалоба на</th><th>Где</th><th>От кого</th><th>Сообщение / комментарий</th><th>Статус</th><th class="right">Действия</th></tr></thead>
+          <tbody id="reportRows">
+          ${items.length?items.map(r=>{
+            const selected=reportsState.reportId && reportsState.reportId===r.id;
+            const targetLocal=(r.targetJid||'').split('/')[0].split('@')[0];
+            const roomLocal=(r.roomJid||'').split('/')[0].split('@')[0];
+            const isRoomTarget=!r.roomJid || r.targetJid===r.roomJid;
+            return `<tr id="report-${esc(r.id)}" data-report-id="${esc(r.id)}" data-target="${esc(r.targetJid||'')}" data-room="${esc(r.roomJid||'')}" ${selected?'style="background:rgba(255,176,60,.14)"':''}>
+              <td class="muted">${esc(fmtDate(r.ts))}<div class="mono muted" style="font-size:11px">${esc(r.id)}</div></td>
+              <td>${reasonLabel(r)}</td>
+              <td class="mono">${esc(r.targetJid||'—')}</td>
+              <td class="mono muted">${esc(r.roomJid||'Личный чат')}</td>
+              <td class="mono muted">${esc(r.reporter||'—')}</td>
+              <td style="max-width:360px">${r.preview?`<div>${esc(r.preview)}</div>`:''}${r.comment?`<div class="muted" style="margin-top:4px">${esc(r.comment)}</div>`:''}${(!r.preview&&!r.comment)?'<span class="muted">—</span>':''}</td>
+              <td>${statusPill(r.status)}</td>
+              <td class="actions">
+                ${isRoomTarget&&roomLocal?`<button class="btn btnSm" data-act="room">Чат-комната</button>`:''}
+                ${!isRoomTarget&&targetLocal?`<button class="btn btnSm" data-act="user">Пользователь</button>`:''}
+                ${r.status==='new'?`<button class="btn btnSm" data-act="resolved">Решена</button><button class="btn btnSm" data-act="dismissed">Отклонить</button>${!isRoomTarget&&targetLocal?`<button class="btn btnSm btnDanger" data-act="ban">Заблокировать</button>`:''}`:`<button class="btn btnSm" data-act="new">Снова новая</button>`}
+              </td></tr>`;
+          }).join(''):'<tr><td colspan="8" class="empty">Жалоб нет</td></tr>'}
+          </tbody></table></div></div>`;
+    const sel=document.getElementById('reportStatus'); if(sel) sel.value=reportsState.status;
+    const apply=()=>{ reportsState.status=document.getElementById('reportStatus')?.value||'new'; reportsState.q=(document.getElementById('reportQ')?.value||'').trim(); reportsState.reportId=''; renderReports(); };
+    document.getElementById('reportsRefresh')?.addEventListener('click', renderReports);
+    document.getElementById('reportsApply')?.addEventListener('click', apply);
+    document.getElementById('reportQ')?.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); apply(); } });
+    document.querySelectorAll('#reportRows [data-act]').forEach(btn=>btn.addEventListener('click', async()=>{
+      const row=btn.closest('tr'); const id=row?.dataset.reportId; const act=btn.dataset.act; if(!id||!act) return;
+      const target=(row.dataset.target||'').split('/')[0]; const room=(row.dataset.room||'').split('/')[0];
+      const targetLocal=target.split('@')[0]; const roomLocal=room.split('@')[0];
+      try {
+        if(act==='user'){ window.__usersPrefillQuery=targetLocal; renderPage('users'); return; }
+        if(act==='room'){ window.__roomsPrefillQuery=roomLocal; renderPage('rooms'); return; }
+        if(act==='ban'){
+          if(!confirm('Заблокировать '+targetLocal+' и закрыть жалобу?')) return;
+          await apiFetch('/api/users/'+encodeURIComponent(targetLocal)+'/ban',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason:'Жалоба '+id})});
+          await apiFetch('/api/reports/'+encodeURIComponent(id)+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'resolved'})});
+        } else {
+          await apiFetch('/api/reports/'+encodeURIComponent(id)+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:act})});
+        }
+        updateReportsBadge();
+        renderReports();
+      } catch(e){ alert('Не удалось выполнить действие: '+(e?.message||e)); }
+    }));
+    if(reportsState.reportId){ const el=document.getElementById('report-'+CSS.escape(reportsState.reportId)); if(el) el.scrollIntoView({block:'center'}); }
+  }
+
   async function renderBots(){
     if(!$content) return;
     renderLoading('Боты');
@@ -684,6 +795,11 @@
       const q=(document.getElementById('roomFilter')?.value||'').toLowerCase().trim();
       document.querySelectorAll('#roomRows tr[data-search]').forEach(r=>{ r.style.display=!q || (r.dataset.search||'').includes(q)?'':'none'; });
     });
+    if(window.__roomsPrefillQuery){
+      const q=String(window.__roomsPrefillQuery); window.__roomsPrefillQuery='';
+      const input=document.getElementById('roomFilter');
+      if(input){ input.value=q; input.dispatchEvent(new Event('input',{bubbles:true})); }
+    }
     document.getElementById('newRoom')?.addEventListener('click', async()=>{
       const name=prompt('Имя комнаты (localpart)'); if(!name) return;
       const title=prompt('Название', name)||name;
@@ -1132,9 +1248,21 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
     document.getElementById('auditNext')?.addEventListener('click', () => { auditState.offset += auditState.limit; renderAudit(); });
   }
 
-  let currentPage='dashboard';
+  const VALID_PAGES=new Set(['dashboard','users','bans','reports','rooms','channels','groups','sessions','messages','mam','reactions','offline','bots','vhosts','acl','modules','logs','audit','docs','settings']);
+  function normalizePage(page){ return (page==='channels'||page==='groups') ? 'rooms' : (VALID_PAGES.has(page) ? page : 'dashboard'); }
+  function pageFromHash(){ const h=(location.hash||'').replace(/^#/, '').split('?')[0]; return VALID_PAGES.has(h) ? h : null; }
+  let currentPage=pageFromHash() || 'dashboard';
   function renderPage(page){
-    currentPage=page || 'dashboard';
+    currentPage=normalizePage(page || 'dashboard');
+    try {
+      const qs=new URLSearchParams(location.search);
+      if(currentPage==='users' && qs.get('user')) window.__usersPrefillQuery=qs.get('user');
+      if(currentPage==='rooms' && qs.get('room')) window.__roomsPrefillQuery=qs.get('room');
+      if(currentPage==='reports' && qs.get('report')) reportsState.reportId=qs.get('report');
+      if(qs.get('user') || qs.get('room') || qs.get('report')) history.replaceState(null,'',location.pathname+'#'+currentPage);
+      else if(location.hash !== '#'+currentPage) history.replaceState(null,'','#'+currentPage);
+    } catch(e) {}
+    document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('active', normalizePage(a.dataset.page||'')===currentPage));
     authenticated=true;
     document.body.classList.add('authed');
     document.body.classList.remove('not-authed');
@@ -1143,6 +1271,7 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
     if(currentPage==='dashboard') renderDashboard();
     else if(currentPage==='users') renderUsers();
     else if(currentPage==='bans') renderBans();
+    else if(currentPage==='reports') renderReports();
     else if(currentPage==='rooms' || currentPage==='channels' || currentPage==='groups') renderRooms();
     else if(currentPage==='sessions') renderSessions();
     else if(currentPage==='messages') renderMessages();
@@ -1157,7 +1286,9 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
     else if(currentPage==='docs') renderDocs();
     else if(currentPage==='bots') renderBots();
     else if(currentPage==='settings') renderSettings();
+    updateReportsBadge().catch(()=>{});
   }
+  window.addEventListener('hashchange', ()=>{ if(authenticated) renderPage(pageFromHash() || 'dashboard'); });
 
   document.querySelectorAll('.nav a').forEach(a=>a.addEventListener('click',(e)=>{
     e.preventDefault(); document.querySelectorAll('.nav a').forEach(x=>x.classList.remove('active')); a.classList.add('active');
@@ -1223,5 +1354,6 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
       }
     } catch(e) { renderLogin(); }
   })();
-  setInterval(()=>{ if(authenticated && currentPage==='dashboard' && !document.hidden) renderDashboard().catch(()=>{}); },15000);
+  setInterval(()=>{ updateDashboardData().catch(()=>{}); }, 10000);
+  setInterval(()=>{ if(authenticated && !document.hidden) updateReportsBadge().catch(()=>{}); }, 30000);
 })();

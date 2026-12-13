@@ -2,6 +2,7 @@
 """HaliGali ejabberd admin dashboard API. Run on server; admin-only."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import html as _html
 import json
 import os
 import shutil
@@ -957,6 +958,10 @@ def snapshot():
         watch_snapshot_events(registered, muc)
     except Exception:
         pass
+    try:
+        watch_reports_events()
+    except Exception:
+        pass
     online_bare = {x.split("/")[0].lower() for x in online}
     return {
         "generatedAt": sample["time"],
@@ -1282,6 +1287,10 @@ ALERT_CHAT_ID = os.environ.get("ADMIN_ALERT_CHAT_ID", "admin@localhost").strip()
 ALERT_CHAT_IDS_RAW = os.environ.get("ADMIN_ALERT_CHAT_IDS", "").strip()
 ALERT_BOT_API = os.environ.get("ADMIN_ALERT_BOT_API", "http://172.17.0.1:8789").strip().rstrip("/")
 ALERT_COOLDOWN = max(30, int(os.environ.get("ADMIN_ALERT_COOLDOWN", "300")))
+PANEL_URL = os.environ.get("ADMIN_PANEL_URL", "https://" + PUBLIC_DOMAIN).strip().rstrip("/")
+REPORTS_FILE = os.environ.get("ADMIN_REPORTS_FILE", "/opt/botfather/reports.json")
+REPORT_STATUS_FILE = os.environ.get("ADMIN_REPORT_STATUS_FILE", "/var/lib/hg-server-admin/report-status.json")
+REPORTS_LOCK = threading.Lock()
 _alert_lock = threading.Lock()
 _alert_state = {
     "problems": {}, "last_sent": {}, "last_fail_login": 0,
@@ -1289,7 +1298,7 @@ _alert_state = {
     "deliveries_ok": 0, "deliveries_failed": 0,
 }
 _event_watch_lock = threading.Lock()
-_event_watch_state = {"users": None, "rooms": None}
+_event_watch_state = {"users": None, "rooms": None, "reports": None}
 
 def _alert_bot_token():
     if ALERT_BOT_TOKEN:
@@ -1317,25 +1326,46 @@ def _alert_recipients():
 def alerts_enabled():
     return bool(ALERT_WEBHOOK_URL or (ALERT_TELEGRAM_TOKEN and ALERT_TELEGRAM_CHAT_ID) or (_alert_bot_token() and _alert_recipients()))
 
-def _format_alert(status, title, details=None, ok=False, label="Сервис"):
-    # Uptime-Kuma-inspired structure, plain text for HaliGali messenger.
+def _panel_link(page, query=None):
+    url = PANEL_URL + "/"
+    if query:
+        url += "?" + urllib.parse.urlencode(query)
+    return url + "#" + page
+
+def _format_alert(status, title, details=None, ok=False, label="Сервис", links=None):
+    # The messenger renders a small HTML subset (bold/links). Dynamic values
+    # are escaped first; webhook/Telegram deliveries receive a plain-text
+    # conversion in _deliver_alert.
+    def esc(v):
+        return _html.escape(str(v), quote=True).replace("\n", "<br/>")
     icon = "✅" if ok else "🔴"
     state = "OK" if ok else "DOWN"
-    ts = time.strftime("%Y-%m-%d %H:%M:%S %Z", time.localtime())
+    ts = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
     lines = [
-        f"{icon} {status} | HaliGali — панель",
+        f"<b>{icon} {esc(status)}</b> | HaliGali — панель",
         "━━━━━━━━━━━━━━━━━━",
-        f"{label}: {title}",
-        f"Статус: {state}",
+        f"<b>{esc(label)}:</b> {esc(title)}",
+        f"<b>Статус:</b> {state}",
     ]
     if details:
         for k, v in details.items():
             if v is None or v == "":
                 continue
-            lines.append(f"{k}: {v}")
-    lines.append(f"Хост: {PUBLIC_DOMAIN}")
-    lines.append(f"Время: {ts}")
-    return "\n".join(lines)
+            lines.append(f"<b>{esc(k)}:</b> {esc(v)}")
+    link_items = list(links or [])
+    link_items.append(("Открыть панель", _panel_link("dashboard")))
+    lines.append(
+        "<b>🔗 Быстрые ссылки:</b> " + " · ".join(
+            '<a href="%s">%s</a>' % (esc(url), esc(text)) for text, url in link_items
+        )
+    )
+    lines.append(f"<b>Время:</b> {ts}")
+    return "<br/>".join(lines)
+
+def _plain_alert_text(text):
+    text = re.sub(r'<a href="([^"]+)">(.*?)</a>', r"\2 (\1)", text or "", flags=re.S)
+    text = re.sub(r"<[^>]+>", "", text)
+    return _html.unescape(text)
 
 def _deliver_alert(text):
     """Deliver one alert synchronously. Returns sanitized delivery results."""
@@ -1392,13 +1422,14 @@ def _deliver_alert(text):
         deliveries.append(item)
         return item
 
+    plain_text = _plain_alert_text(text)
     if ALERT_WEBHOOK_URL:
-        _attempt("webhook", _target_name(ALERT_WEBHOOK_URL), ALERT_WEBHOOK_URL, {"text": text})
+        _attempt("webhook", _target_name(ALERT_WEBHOOK_URL), ALERT_WEBHOOK_URL, {"text": plain_text})
     if ALERT_TELEGRAM_TOKEN and ALERT_TELEGRAM_CHAT_ID:
         _attempt(
             "telegram", ALERT_TELEGRAM_CHAT_ID,
             "https://api.telegram.org/bot%s/sendMessage" % ALERT_TELEGRAM_TOKEN,
-            {"chat_id": ALERT_TELEGRAM_CHAT_ID, "text": text},
+            {"chat_id": ALERT_TELEGRAM_CHAT_ID, "text": plain_text},
         )
     bot_token = _alert_bot_token()
     if bot_token and ALERT_BOT_API:
@@ -1436,9 +1467,10 @@ def alerts_status():
         "lastDeliveryError": state.get("last_delivery_error") or "",
         "deliveriesOk": state.get("deliveries_ok") or 0,
         "deliveriesFailed": state.get("deliveries_failed") or 0,
+        "reportsNew": reports_snapshot(status="new", limit=1).get("counts", {}).get("new", 0),
     }
 
-def alert_event(status, title, details=None, ok=False, label="Событие", cooldown=None, key=None):
+def alert_event(status, title, details=None, ok=False, label="Событие", cooldown=None, key=None, links=None):
     """Send a throttled operational event alert in a background thread."""
     if not alerts_enabled():
         return False
@@ -1450,7 +1482,7 @@ def alert_event(status, title, details=None, ok=False, label="Событие", c
         if guard > 0 and now - last < guard:
             return False
         _alert_state["last_sent"][guard_key] = now
-    msg = _format_alert(status, title, details, ok=ok, label=label)
+    msg = _format_alert(status, title, details, ok=ok, label=label, links=links)
     threading.Thread(target=_alert_send, args=(msg,), daemon=True).start()
     return True
 
@@ -1477,6 +1509,7 @@ _PANEL_ALERT_TITLES = {
     "maintenance.offline_purge": "Очищена очередь недоставленных сообщений",
     "admin.sessions_revoke": "Отозваны сессии панели администратора",
     "auth.csrf_failed": "Отклонён запрос панели с неверной защитной меткой",
+    "report.status": "Изменён статус жалобы",
 }
 
 def alert_panel_action(action, target="", result="ok", details=""):
@@ -1495,9 +1528,28 @@ def alert_panel_action(action, target="", result="ok", details=""):
         "user.ban", "user.password", "session.kick_user", "session.kick_session",
         "admin.sessions_revoke", "auth.csrf_failed",
     }
+    links = []
+    action_name = action
+    localpart = str(target or "").split("@")[0].split("/")[0]
+    if action_name.startswith("user.") or action_name.startswith("session."):
+        if localpart:
+            links.append(("Открыть пользователя", _panel_link("users", {"user": localpart})))
+    elif action_name.startswith("room."):
+        if localpart:
+            links.append(("Открыть чат-комнату", _panel_link("rooms", {"room": localpart})))
+    elif action_name == "report.status":
+        links.append(("Открыть жалобу", _panel_link("reports", {"report": str(target or "")})))
+    elif action_name.startswith("bot."):
+        links.append(("Боты", _panel_link("bots")))
+    elif action_name.startswith("backup."):
+        links.append(("Настройки и backup", _panel_link("settings")))
+    elif action_name.startswith("logs."):
+        links.append(("Журналы", _panel_link("logs")))
+    elif action_name.startswith("maintenance."):
+        links.append(("Обслуживание", _panel_link("settings")))
     return alert_event(
         "Панель", title, detail_map, ok=not urgent, label="Событие",
-        cooldown=120, key=key,
+        cooldown=120, key=key, links=links,
     )
 
 def _short_list(values, limit=20):
@@ -1547,10 +1599,15 @@ def watch_snapshot_events(registered, muc_rooms):
     new_bots = [u for u in new_users if u.split("@")[0].endswith("_bot")]
     new_people = [u for u in new_users if u not in new_bots]
     if new_people:
+        links = []
+        if len(new_people) == 1:
+            links.append(("Открыть пользователя", _panel_link("users", {"user": new_people[0].split("@")[0]})))
+        else:
+            links.append(("Пользователи", _panel_link("users")))
         alert_event(
             "Регистрация", "Новый аккаунт",
             {"Аккаунты": _short_list(new_people), "Всего аккаунтов": len(users_now)},
-            ok=True, label="Событие", cooldown=0,
+            ok=True, label="Событие", cooldown=0, links=links,
             key="watch:users:%d:%s" % (len(new_people), ",".join(new_people[:3])),
         )
     if new_bots:
@@ -1558,6 +1615,7 @@ def watch_snapshot_events(registered, muc_rooms):
             "Бот", "Создан новый бот",
             {"Боты": _short_list(new_bots), "Всего аккаунтов": len(users_now)},
             ok=True, label="Событие", cooldown=0,
+            links=[("Боты", _panel_link("bots"))],
             key="watch:bots:%d:%s" % (len(new_bots), ",".join(new_bots[:3])),
         )
 
@@ -1566,10 +1624,12 @@ def watch_snapshot_events(registered, muc_rooms):
         labels = [rooms_now[jid] for jid in new_room_ids]
         # One alert per room, with a one-hour guard against online/offline flapping.
         for jid in new_room_ids:
+            room_name = jid.split("@")[0]
             alert_event(
                 "Чат-комната", "Создана новая чат-комната",
                 {"Название и адрес": rooms_now[jid], "Всего чат-комнат онлайн": len(rooms_now)},
                 ok=True, label="Событие", cooldown=3600,
+                links=[("Открыть чат-комнату", _panel_link("rooms", {"room": room_name}))],
                 key="watch:room:" + jid,
             )
 
@@ -1591,7 +1651,8 @@ def check_alerts(status):
                 last_any = _alert_state["last_sent"].get("any:" + code, 0)
                 if now - last_any >= ALERT_COOLDOWN:
                     to_send.append(_format_alert("Проблема", p.get("title") or code,
-                                                 {"Код": code, "Severity": p.get("severity", "critical")}, ok=False))
+                                                 {"Код": code, "Severity": p.get("severity", "critical")}, ok=False,
+                                                 links=[("Дашборд", _panel_link("dashboard"))]))
                     _alert_state["last_sent"]["any:" + code] = now
         # recovered
         for code in list(prev.keys()):
@@ -1599,7 +1660,8 @@ def check_alerts(status):
                 last_any = _alert_state["last_sent"].get("any:" + code, 0)
                 if now - last_any >= ALERT_COOLDOWN:
                     to_send.append(_format_alert("Восстановлено", code,
-                                                 {"Код": code}, ok=True))
+                                                 {"Код": code}, ok=True,
+                                                 links=[("Дашборд", _panel_link("dashboard"))]))
                     _alert_state["last_sent"]["any:" + code] = now
         _alert_state["problems"] = problems
     for msg in to_send:
@@ -1617,6 +1679,159 @@ def alert_failed_login_burst(ip, username):
     msg = _format_alert("Безопасность", "Всплеск неудачных логинов",
                         {"IP": ip, "Пользователь": username, "Действие": "проверьте журнал"}, ok=False)
     threading.Thread(target=_alert_send, args=(msg,), daemon=True).start()
+
+# ---------------- Reports (complaints) ----------------
+_REPORT_REASON_LABELS = {
+    "spam": "Спам",
+    "abuse": "Оскорбления/угрозы",
+    "violence": "Насилие",
+    "adult": "Взрослый контент",
+    "fraud": "Мошенничество",
+    "other": "Другое",
+}
+
+def _load_reports_raw():
+    try:
+        with open(REPORTS_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except FileNotFoundError:
+        return []
+    except Exception:
+        return []
+
+def _load_report_status_overrides():
+    try:
+        with open(REPORT_STATUS_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+def _save_report_status_overrides(overrides):
+    parent = os.path.dirname(REPORT_STATUS_FILE) or "."
+    os.makedirs(parent, mode=0o700, exist_ok=True)
+    tmp = REPORT_STATUS_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(overrides, f, ensure_ascii=False, indent=1)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, REPORT_STATUS_FILE)
+
+def _clean_report(raw, overrides=None):
+    if not isinstance(raw, dict):
+        return None
+    rid = str(raw.get("id") or "").strip()
+    if not rid:
+        return None
+    overrides = overrides or {}
+    override = overrides.get(rid) if isinstance(overrides.get(rid), dict) else {}
+    status = str(override.get("status") or raw.get("status") or "new").strip().lower()
+    if status not in ("new", "resolved", "dismissed"):
+        status = "new"
+    return {
+        "id": rid[:128],
+        "ts": str(raw.get("ts") or "")[:64],
+        "reporter": str(raw.get("reporter") or "")[:160],
+        "targetJid": str(raw.get("targetJid") or "")[:160],
+        "roomJid": str(raw.get("roomJid") or "")[:160],
+        "messageId": str(raw.get("messageId") or "")[:128],
+        "reason": str(raw.get("reason") or "other")[:32],
+        "reasonLabel": _REPORT_REASON_LABELS.get(str(raw.get("reason") or "other"), "Другое"),
+        "comment": str(raw.get("comment") or "")[:500],
+        "preview": str(raw.get("preview") or "")[:300],
+        "status": status,
+        "statusUpdatedAt": override.get("updated_at") or None,
+    }
+
+def reports_snapshot(status="new", q="", limit=100, offset=0):
+    with REPORTS_LOCK:
+        overrides = _load_report_status_overrides()
+        raw_items = _load_reports_raw()
+    items = []
+    for raw in raw_items:
+        item = _clean_report(raw, overrides)
+        if item:
+            items.append(item)
+    items.sort(key=lambda x: (x.get("ts") or "", x.get("id") or ""), reverse=True)
+    counts = {"new": 0, "resolved": 0, "dismissed": 0, "total": len(items)}
+    for item in items:
+        counts[item["status"]] = counts.get(item["status"], 0) + 1
+    wanted = str(status or "new").strip().lower()
+    if wanted != "all":
+        items = [x for x in items if x["status"] == wanted]
+    needle = str(q or "").strip().lower()
+    if needle:
+        items = [x for x in items if needle in " ".join(
+            str(x.get(k) or "") for k in ("id", "reporter", "targetJid", "roomJid", "reasonLabel", "comment", "preview")
+        ).lower()]
+    total = len(items)
+    limit = max(1, min(500, int(limit or 100)))
+    offset = max(0, int(offset or 0))
+    return {"items": items[offset:offset + limit], "total": total, "limit": limit, "offset": offset, "counts": counts}
+
+def set_report_status(report_id, status):
+    report_id = str(report_id or "").strip()
+    status = str(status or "").strip().lower()
+    if status not in ("new", "resolved", "dismissed"):
+        raise ValueError("bad_status")
+    with REPORTS_LOCK:
+        overrides = _load_report_status_overrides()
+        found = None
+        for raw in _load_reports_raw():
+            item = _clean_report(raw, overrides)
+            if item and item["id"] == report_id:
+                found = item
+                break
+        if not found:
+            raise ValueError("report_not_found")
+        overrides[report_id] = {"status": status, "updated_at": int(time.time() * 1000)}
+        _save_report_status_overrides(overrides)
+        found["status"] = status
+        return found
+
+def watch_reports_events():
+    if not alerts_enabled():
+        return
+    with REPORTS_LOCK:
+        overrides = _load_report_status_overrides()
+        raw_items = _load_reports_raw()
+    current = {}
+    ordered = []
+    for raw in raw_items:
+        item = _clean_report(raw, overrides)
+        if item:
+            current[item["id"]] = item
+            ordered.append(item)
+    with _event_watch_lock:
+        previous = _event_watch_state.get("reports")
+        _event_watch_state["reports"] = set(current.keys())
+    if previous is None:
+        return
+    new_items = [x for x in ordered if x["id"] not in previous]
+    for item in new_items:
+        links = [("Открыть жалобу", _panel_link("reports", {"report": item["id"]}))] 
+        target_local = item["targetJid"].split("@")[0].split("/")[0]
+        room_local = item["roomJid"].split("@")[0].split("/")[0] if item["roomJid"] else ""
+        if target_local and not item["roomJid"].startswith(item["targetJid"].split("@")[0]):
+            links.append(("Открыть пользователя", _panel_link("users", {"user": target_local})))
+        if room_local:
+            links.append(("Открыть чат-комнату", _panel_link("rooms", {"room": room_local})))
+        details = {
+            "Причина": item["reasonLabel"],
+            "На кого": item["targetJid"],
+        }
+        if item["roomJid"]:
+            details["Где"] = item["roomJid"]
+        details["От кого"] = item["reporter"]
+        if item["preview"]:
+            details["Сообщение"] = item["preview"]
+        if item["comment"]:
+            details["Комментарий"] = item["comment"]
+        alert_event(
+            "Жалоба", "Новая жалоба — нужна проверка", details,
+            ok=False, label="Событие", cooldown=0, links=links,
+            key="watch:report:" + item["id"],
+        )
 
 # ---------------- Background cache warmer ----------------
 # Expensive reads are `docker exec ejabberdctl` calls (~1s each). Warming the
@@ -2128,6 +2343,18 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error":"bad_room_name"},400)
                 self.send_json(room_detail(room))
             elif path == "/api/bans": self.send_json(cached("bans", 10, bans_snapshot))
+            elif path == "/api/reports":
+                qs = urllib.parse.parse_qs(parsed.query)
+                def _rq(name, default=""):
+                    return (qs.get(name) or [default])[0]
+                try:
+                    _limit = int(_rq("limit", "100") or 100)
+                    _offset = int(_rq("offset", "0") or 0)
+                except ValueError:
+                    _limit, _offset = 100, 0
+                self.send_json(reports_snapshot(
+                    status=(_rq("status", "new") or "new").strip().lower(),
+                    q=(_rq("q", "") or "")[:100], limit=_limit, offset=_offset))
             elif path == "/api/backups":
                 self.send_json(list_backups())
             elif path == "/api/backups/download":
@@ -2310,6 +2537,15 @@ class Handler(BaseHTTPRequestHandler):
             if not self._check_auth("POST", path):
                 return
             invalidate_caches()
+            _report_parts = [x for x in path.split("/") if x]
+            if len(_report_parts) == 4 and _report_parts[:2] == ["api", "reports"] and _report_parts[3] == "status":
+                report_id = urllib.parse.unquote(_report_parts[2])
+                try:
+                    item = set_report_status(report_id, body.get("status") or "")
+                except ValueError as e:
+                    return self.send_json({"error": str(e)}, 400 if str(e) == "bad_status" else 404)
+                self.audit("report.status", report_id, details="status=" + item["status"])
+                return self.send_json({"ok": True, "report": item})
             if path == "/api/alerts/test":
                 text = _format_alert(
                     "Оповещение", "Тест доставки уведомлений",
