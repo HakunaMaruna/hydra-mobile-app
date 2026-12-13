@@ -934,6 +934,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 // below; its text lands on the same 20dp line as the body
                 // (8dp gutter + 12dp card padding = 8dp gutter + 12dp body).
                 mlp.setMargins(0, dp(h, 8), 0, dp(h, 2));
+                mlp.setMarginStart(0);
+                mlp.setMarginEnd(0);
                 h.bubble.setPadding(dp(h, 8), 0, dp(h, 8), 0);
                 h.replyBlock.setPadding(dp(h, 12), dp(h, 7), dp(h, 12), dp(h, 7));
                 h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
@@ -1080,6 +1082,45 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // keep media hidden for tombstones
             h.body.setVisibility(View.VISIBLE);
             h.body.setText("Сообщение удалено");
+        }
+
+        // Final quote-column normalization, after the kind binder ran (the
+        // voice/photo binders reset bubble padding and child margins in
+        // their own ways). The quote card and the voice player get explicit
+        // pixel widths derived from the bubble width — MATCH_PARENT measured
+        // to the bubble's outer width on these paths, so the grey card spilled
+        // past the bubble's right edge while the player stayed inside. Both
+        // cards now share one 8dp gutter: from the bubble edges, from the top,
+        // and (via the meta row's bottom padding) from the bottom.
+        if (!tombstone && showsQuote(m) && h.replyBlock != null
+                && h.replyBlock.getVisibility() == View.VISIBLE) {
+            android.view.ViewGroup.LayoutParams blp2 = h.bubble.getLayoutParams();
+            int bubbleWpx = blp2 != null ? blp2.width : ViewGroup.LayoutParams.WRAP_CONTENT;
+            if (bubbleWpx > 0) {
+                int side8 = dp(h, 8);
+                int cardW = Math.max(0, bubbleWpx - 2 * side8);
+                boolean voiceKind = "voice".equals(m.mediaKind) || "audio".equals(m.mediaKind);
+                boolean photoKind = "image".equals(m.mediaKind) || "video".equals(m.mediaKind)
+                        || (m.imageUri != null && m.mediaKind == null);
+                if (voiceKind) {
+                    // bindVoice model: bubble padding 0, cards carry the inset.
+                    setChildMarginsDp(h, h.replyBlock, 8, 8, 8, 0);
+                    h.replyBlock.getLayoutParams().width = cardW;
+                    h.replyBlock.setLayoutParams(h.replyBlock.getLayoutParams());
+                    if (h.voiceRow != null && h.voiceRow.getVisibility() == View.VISIBLE) {
+                        setChildMarginsDp(h, h.voiceRow, 8, 8, 8, 2);
+                        h.voiceRow.getLayoutParams().width = cardW;
+                        h.voiceRow.setLayoutParams(h.voiceRow.getLayoutParams());
+                    }
+                } else {
+                    // Bubble-padding model: the bubble's own 8dp gutter insets
+                    // the card; media blocks get an 8dp gap below the quote,
+                    // plain text keeps the tighter 2dp above the body.
+                    setChildMarginsDp(h, h.replyBlock, 0, 8, 0, photoKind ? 8 : 2);
+                    h.replyBlock.getLayoutParams().width = cardW;
+                    h.replyBlock.setLayoutParams(h.replyBlock.getLayoutParams());
+                }
+            }
         }
 
         String time = fmt.format(new Date(m.timestamp));
@@ -2768,7 +2809,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private static void setChildMarginsDp(H h, View v, int l, int t, int r, int b) {
         if (v == null || !(v.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) return;
         ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) v.getLayoutParams();
+        // Absolute + start/end margins together: the layout XML defines
+        // marginStart/End=0 on the quote card, and once the layout direction
+        // resolves those raw start/end values win over setMargins() — the
+        // card then measured past the bubble's right edge. Setting both
+        // makes the inset stick in either direction (callers pass symmetric
+        // left/right insets, so RTL swapping is a no-op here).
         mlp.setMargins(dp(h, l), dp(h, t), dp(h, r), dp(h, b));
+        mlp.setMarginStart(dp(h, l));
+        mlp.setMarginEnd(dp(h, r));
         v.setLayoutParams(mlp);
     }
 
