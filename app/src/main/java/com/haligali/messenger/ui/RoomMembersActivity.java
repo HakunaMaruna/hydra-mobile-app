@@ -6,6 +6,7 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -35,6 +36,17 @@ public class RoomMembersActivity extends AppCompatActivity {
 
     private static final int TYPE_HEADER = 0;
     private static final int TYPE_MEMBER = 1;
+
+    /**
+     * Section header row. Must be a distinct type from member rows (bare JID
+     * strings): when both were plain Strings, every row rendered as a header
+     * — members showed as uppercase "headers" with a permanent "· 0" count
+     * and wrap-content widths (the staircase blocks).
+     */
+    private static final class Header {
+        final String title;
+        Header(String title) { this.title = title; }
+    }
 
     private String roomJid;
     private boolean isMgr;
@@ -111,12 +123,22 @@ public class RoomMembersActivity extends AppCompatActivity {
                 if (p != null) for (String j : p) pend.add(j.toLowerCase(Locale.ROOT));
                 mgr = xmpp.isRoomManager(roomJid, xmpp.ownBareJid());
             } catch (Throwable ignored) {}
-            // Banned and admins are not participants even if an old affiliation lingers.
+            // Banned, owners and admins are not participants even if an old
+            // affiliation lingers. The admins section lists owners first
+            // (Telegram-style), then plain admins.
             Set<String> adminLower = new HashSet<>();
             for (String j : adminList) adminLower.add(j.toLowerCase(Locale.ROOT));
+            adminLower.addAll(ownerSet);
             partSet.removeIf(j -> adminLower.contains(j.toLowerCase(Locale.ROOT))
                     || banSet.contains(j));
-            final List<String> fAdmins = adminList;
+            List<String> mergedAdmins = new ArrayList<>();
+            for (String j : ownerSet) if (!mergedAdmins.contains(j)) mergedAdmins.add(j);
+            for (String j : adminList) {
+                boolean seen = false;
+                for (String m : mergedAdmins) if (m.equalsIgnoreCase(j)) { seen = true; break; }
+                if (!seen) mergedAdmins.add(j);
+            }
+            final List<String> fAdmins = mergedAdmins;
             final Set<String> fOwners = ownerSet;
             final List<String> fParts = new ArrayList<>(partSet);
             final List<String> fBanned = new ArrayList<>(banSet);
@@ -124,6 +146,12 @@ public class RoomMembersActivity extends AppCompatActivity {
             final boolean fmgr = mgr;
             runOnUiThread(() -> {
                 isMgr = fmgr;
+                View invite = findViewById(R.id.inviteFriends);
+                if (invite != null) invite.setVisibility(fmgr ? View.VISIBLE : View.GONE);
+                com.haligali.messenger.util.DiagLog.i("CHANNEL",
+                        "members loaded room=" + roomJid + " owners=" + fOwners.size()
+                                + " admins=" + fAdmins.size() + " participants=" + fParts.size()
+                                + " banned=" + fBanned.size() + " mgr=" + fmgr);
                 admins.clear(); admins.addAll(fAdmins);
                 owners.clear(); owners.addAll(fOwners);
                 participants.clear(); participants.addAll(fParts);
@@ -147,7 +175,7 @@ public class RoomMembersActivity extends AppCompatActivity {
         List<String> filtered = new ArrayList<>();
         for (String j : jids) if (matches(j)) filtered.add(j);
         if (filtered.isEmpty()) return;
-        rows.add(title);
+        rows.add(new Header(title));
         rows.addAll(filtered);
     }
 
@@ -160,32 +188,59 @@ public class RoomMembersActivity extends AppCompatActivity {
         if (emptyView != null) emptyView.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
+    /** Branded confirm dialog (card surface, close X, ghost Cancel + action). */
+    private void showConfirmDialog(int titleRes, int messageRes, int okRes,
+                                   boolean danger, Runnable onOk) {
+        View v = getLayoutInflater().inflate(R.layout.dialog_confirm, null, false);
+        ((TextView) v.findViewById(R.id.confirmTitle)).setText(titleRes);
+        ((TextView) v.findViewById(R.id.confirmMessage)).setText(messageRes);
+        Button ok = v.findViewById(R.id.confirmOk);
+        ok.setText(okRes);
+        if (danger) {
+            ok.setBackgroundResource(R.drawable.bg_btn_secondary);
+            ok.setTextColor(getColor(R.color.hg_danger));
+        }
+        final androidx.appcompat.app.AlertDialog dlg =
+                new androidx.appcompat.app.AlertDialog.Builder(this).setView(v).create();
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setBackgroundDrawable(
+                    new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        }
+        View close = v.findViewById(R.id.confirmClose);
+        if (close != null) close.setOnClickListener(x -> dlg.dismiss());
+        View cancel = v.findViewById(R.id.confirmCancel);
+        if (cancel != null) cancel.setOnClickListener(x -> dlg.dismiss());
+        ok.setOnClickListener(x -> {
+            dlg.dismiss();
+            if (onOk != null) onOk.run();
+        });
+        dlg.show();
+        if (dlg.getWindow() != null) {
+            int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.9f);
+            dlg.getWindow().setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+    }
+
     private void confirmKick(String jid) {
         String own = XmppManager.get(this).ownBareJid();
         if (own != null && own.equalsIgnoreCase(jid)) return;
-        new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setMessage(R.string.room_member_kick_confirm)
-                .setPositiveButton(R.string.room_member_kick, (d, w) -> {
+        showConfirmDialog(R.string.room_member_kick, R.string.room_member_kick_confirm,
+                R.string.room_member_kick, true, () -> {
                     new Thread(() -> {
                         try { XmppManager.get(this).removeRoomMember(roomJid, jid); } catch (Throwable ignored) {}
                         runOnUiThread(this::load);
                     }, "member-kick").start();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                });
     }
 
     private void confirmUnban(String jid) {
-        new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setMessage(R.string.room_member_unban_confirm)
-                .setPositiveButton(R.string.room_member_unban, (d, w) -> {
+        showConfirmDialog(R.string.room_member_unban, R.string.room_member_unban_confirm,
+                R.string.room_member_unban, false, () -> {
                     new Thread(() -> {
                         try { XmppManager.get(this).unbanRoomUser(roomJid, jid); } catch (Throwable ignored) {}
                         runOnUiThread(this::load);
                     }, "member-unban").start();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                });
     }
 
     private void showMuteMenu(String jid) {
@@ -214,12 +269,14 @@ public class RoomMembersActivity extends AppCompatActivity {
 
     private class MembersAdapter extends RecyclerView.Adapter<MembersAdapter.Holder> {
         @Override public int getItemViewType(int pos) {
-            return rows.get(pos) instanceof String ? TYPE_HEADER : TYPE_MEMBER;
+            return rows.get(pos) instanceof Header ? TYPE_HEADER : TYPE_MEMBER;
         }
 
         @Override public Holder onCreateViewHolder(ViewGroup parent, int vt) {
             if (vt == TYPE_HEADER) {
                 TextView tv = new TextView(RoomMembersActivity.this);
+                tv.setLayoutParams(new RecyclerView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                 tv.setPadding(dp(16), dp(14), dp(16), dp(8));
                 // Section strip: a surface bar with a muted label and a
                 // member count, so administrators/participants/banned read
@@ -232,6 +289,8 @@ public class RoomMembersActivity extends AppCompatActivity {
                 return new Holder(tv, null, null, null);
             }
             LinearLayout row = new LinearLayout(RoomMembersActivity.this);
+            row.setLayoutParams(new RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             row.setOrientation(LinearLayout.VERTICAL);
             row.setBackgroundResource(android.R.drawable.list_selector_background);
             LinearLayout inner = new LinearLayout(RoomMembersActivity.this);
@@ -278,11 +337,11 @@ public class RoomMembersActivity extends AppCompatActivity {
 
         @Override public void onBindViewHolder(Holder h, int pos) {
             Object row = rows.get(pos);
-            if (row instanceof String) {
+            if (row instanceof Header) {
                 int count = 0;
-                for (int i = pos + 1; i < rows.size() && !(rows.get(i) instanceof String); i++) count++;
+                for (int i = pos + 1; i < rows.size() && !(rows.get(i) instanceof Header); i++) count++;
                 ((TextView) h.row).setText(
-                        ((String) row).toUpperCase(Locale.getDefault()) + "  ·  " + count);
+                        ((Header) row).title.toUpperCase(Locale.getDefault()) + "  ·  " + count);
                 h.row.setOnClickListener(null);
                 h.row.setOnLongClickListener(null);
                 return;
@@ -309,7 +368,8 @@ public class RoomMembersActivity extends AppCompatActivity {
             if (mark.isEmpty() && pending.contains(lower)) {
                 mark = "  ·  " + getString(R.string.channel_invited);
             }
-            h.mark.setText(jid + mark);
+            String local = lower.contains("@") ? lower.substring(0, lower.indexOf('@')) : lower;
+            h.mark.setText("@" + local + mark);
             h.mark.setTextColor(getColor(
                     mark.isEmpty() ? R.color.text_secondary : R.color.hg_accent));
             if (isMgr) {
