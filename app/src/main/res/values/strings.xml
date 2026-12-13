@@ -185,6 +185,7 @@
     <string name="channel_invite_empty">Друзья не найдены</string>
     <string name="channel_invite_jid_hint">jid@server</string>
     <string name="channel_invite_selected">Пригласить выбранных (%1$d)</string>
+    <string name="channel_invite_picked_count">Выбрано: %1$d</string>
     <string name="channel_invite_sending">Отправка…</string>
     <string name="channel_invited">Приглашён</string>
     <string name="channel_invite_cancel">Отмена</string>
@@ -704,7 +705,8 @@
     <string name="channel_admin_revoke_title">Снять администратора</string>
     <string name="channel_admin_revoke_confirm">Снять %1$s с роли администратора?</string>
     <string name="channel_admin_self">%1$s (вы)</string>
-    <string name="channel_read_only">Только администраторы могут публиковать</string>
+    <string name="channel_read_only">В этом канале писать сообщения могут только администратор или модератор</string>
+    <string name="channel_posting_banned">Администраторы запретили вам писать здесь</string>
     <string name="channel_address_section">Адрес канала</string>
     <string name="channel_address_username">Имя канала: @%1$s</string>
     <string name="channel_address_copy">Скопировать публичную ссылку</string>

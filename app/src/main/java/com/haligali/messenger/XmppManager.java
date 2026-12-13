@@ -273,13 +273,13 @@ public class XmppManager {
                     String mucBody = msg.getBody();
                     if (mucBody != null && mucBody.startsWith(DEL_PREFIX)) {
                         String targetId = mucBody.substring(DEL_PREFIX.length()).trim();
-                        String senderBare = msg.getFrom() != null ? msg.getFrom().asBareJid().toString() : "";
-                        boolean mgr = !senderBare.isEmpty() && isRoomManager(roomJid, senderBare);
-                        if (mgr) DiagLog.i("DELETE", "MUC retraction by manager room=" + roomJid + " id=" + targetId);
-                        else DiagLog.w("DELETE", "MUC retraction IGNORED (not manager) room=" + roomJid + " from=" + senderBare + " id=" + targetId);
-                        if (!targetId.isEmpty() && mgr) {
+                        boolean allowed = !targetId.isEmpty()
+                                && retractionAllowed(roomJid, msg, targetId);
+                        if (allowed) {
                             ChatStore.deleteMessageForAll(roomJid, targetId);
-                            com.haligali.messenger.util.DiagLog.i("DELETE", "MUC retraction received room=" + roomJid + " id=" + targetId);
+                            com.haligali.messenger.util.DiagLog.i("DELETE", "MUC retraction applied room=" + roomJid + " id=" + targetId);
+                        } else {
+                            com.haligali.messenger.util.DiagLog.w("DELETE", "MUC retraction dropped room=" + roomJid + " from=" + msg.getFrom() + " id=" + targetId);
                         }
                         return;
                     }
@@ -873,9 +873,11 @@ public class XmppManager {
     }
 
     /**
-     * True when this account may publish in the channel. Unknown roles stay
-     * allowed: the room itself rejects posts from non-admins, and guessing
-     * "no" would lock a real owner out when an affiliation lookup fails.
+     * True when this account may publish in the channel. Fail-closed for
+     * channels (and for groups with "admins only" posting): only a positively
+     * resolved OWNER/ADMIN may post, an unknown role may not — subscribers
+     * never even see the composer. Open groups (posting not restricted)
+     * stay open to every member.
      */
     public boolean canPublishInChannel(String roomJid) {
         try {
@@ -884,7 +886,24 @@ public class XmppManager {
                 return true;
             }
         } catch (Throwable ignored) {}
-        return !"SUBSCRIBER".equals(channelRole(roomJid));
+        String role = channelRole(roomJid);
+        boolean ok = "OWNER".equals(role) || "ADMIN".equals(role);
+        com.haligali.messenger.util.DiagLog.i("CHANNEL",
+                "canPublish room=" + roomJid + " role=" + role + " ok=" + ok);
+        return ok;
+    }
+
+    /** True when this account is banned (outcast) in the room. */
+    public boolean isBannedFromChannel(String roomJid) {
+        if (roomJid == null) return false;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return false;
+            return com.haligali.messenger.util.ChannelRoles.isOutcast(muc, ownBareJid());
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("CHANNEL", "ban check failed " + roomJid + ": " + t);
+            return false;
+        }
     }
 
     /** Public switching for channels: members-only (private) or open (public). */
@@ -1336,17 +1355,37 @@ public class XmppManager {
             for (org.jivesoftware.smackx.muc.Affiliate a : muc.getAdmins()) {
                 if (a.getJid() != null && a.getJid().toString().equalsIgnoreCase(want)) return true;
             }
-            // Fallback when affiliation lists are denied: our own occupant
-            // affiliation from MUC presence (owner/admin only — a plain
-            // subscriber has affiliation "none" and stays excluded).
+            // Fallback when affiliation lists are denied: the occupant's own
+            // affiliation/role from MUC presence (owner/admin/moderator only —
+            // a plain subscriber has affiliation "none" and stays excluded).
+            // Occupants are matched by real JID when the server exposes it,
+            // otherwise by resource: this app joins with resource = username,
+            // so the localpart of the wanted bare JID identifies the occupant.
+            // (Comparing full.asBareJid() here was the bug: for an occupant
+            // that is always the ROOM bare JID, never the user's.)
+            String wantLocal = want.contains("@") ? want.substring(0, want.indexOf('@')) : want;
             for (org.jxmpp.jid.EntityFullJid full : muc.getOccupants()) {
-                if (!want.equalsIgnoreCase(full.asBareJid().toString())) continue;
-                org.jivesoftware.smackx.muc.Occupant me = muc.getOccupant(full);
-                if (me != null && me.getAffiliation() != null) {
-                    org.jivesoftware.smackx.muc.MUCAffiliation aff = me.getAffiliation();
-                    if (aff == org.jivesoftware.smackx.muc.MUCAffiliation.owner
-                            || aff == org.jivesoftware.smackx.muc.MUCAffiliation.admin) return true;
+                org.jivesoftware.smackx.muc.Occupant occ = muc.getOccupant(full);
+                if (occ == null) continue;
+                boolean sameUser = false;
+                try {
+                    org.jxmpp.jid.Jid real = occ.getJid();
+                    if (real != null && real.asBareJid() != null
+                            && want.equalsIgnoreCase(real.asBareJid().toString())) sameUser = true;
+                } catch (Throwable ignored) {}
+                if (!sameUser) {
+                    try {
+                        if (full.getResourcepart() != null
+                                && wantLocal.equalsIgnoreCase(full.getResourcepart().toString())) {
+                            sameUser = true;
+                        }
+                    } catch (Throwable ignored) {}
                 }
+                if (!sameUser) continue;
+                org.jivesoftware.smackx.muc.MUCAffiliation aff = occ.getAffiliation();
+                if (aff == org.jivesoftware.smackx.muc.MUCAffiliation.owner
+                        || aff == org.jivesoftware.smackx.muc.MUCAffiliation.admin) return true;
+                if (occ.getRole() == org.jivesoftware.smackx.muc.MUCRole.moderator) return true;
             }
         } catch (Throwable ignored) {}
         return false;
@@ -3819,8 +3858,22 @@ public class XmppManager {
 
         // Message retraction (delete-for-all) from the other participant.
         if (body.startsWith(DEL_PREFIX)) {
-            if (isConferenceJid(peer)) return; // room retraction gated in MUC listener
             String targetId = body.substring(DEL_PREFIX.length()).trim();
+            if (isConferenceJid(peer)) {
+                // Room retractions delivered through MAM (offline sync) land
+                // here, not in the MUC listener: gate them the same way a
+                // live reflection is gated (manager, or the message author).
+                // Dropping them silently left deleted posts alive forever.
+                if (!targetId.isEmpty() && retractionAllowed(peer, m, targetId)) {
+                    ChatStore.deleteMessageForAll(peer, targetId);
+                    com.haligali.messenger.util.DiagLog.i("DELETE",
+                            "archived retraction applied peer=" + peer + " id=" + targetId);
+                } else if (!targetId.isEmpty()) {
+                    com.haligali.messenger.util.DiagLog.w("DELETE",
+                            "archived retraction dropped peer=" + peer + " from=" + m.getFrom() + " id=" + targetId);
+                }
+                return;
+            }
             if (!targetId.isEmpty()) {
                 com.haligali.messenger.data.ChatStore.deleteMessageForAll(peer, targetId);
                 com.haligali.messenger.util.DiagLog.i("DELETE", "retraction received peer=" + peer + " id=" + targetId);
@@ -4540,21 +4593,72 @@ public class XmppManager {
         }
     }
 
-    /** True when the MUC sender currently holds the moderator role or a manager affiliation. */
+    /**
+     * True when the MUC sender currently holds a manager affiliation
+     * (owner/admin) or the moderator role. Judged on the exact occupant from
+     * the stanza's From JID — unlike a bare-JID comparison (the room bare JID
+     * matches every occupant), this identifies the actual sender. When the
+     * occupant is not in the local presence cache (archived stanzas), falls
+     * back to the real JID exposed on the occupant, if any.
+     */
     private boolean isMucManagerSender(String roomJid, org.jivesoftware.smack.packet.Message stanza) {
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
-            if (muc != null && stanza.getFrom() instanceof org.jxmpp.jid.EntityFullJid) {
-                org.jivesoftware.smackx.muc.Occupant occupant =
-                        muc.getOccupant((org.jxmpp.jid.EntityFullJid) stanza.getFrom());
-                if (occupant != null
-                        && occupant.getRole() == org.jivesoftware.smackx.muc.MUCRole.moderator) {
-                    return true;
+            if (muc == null || !(stanza.getFrom() instanceof org.jxmpp.jid.EntityFullJid)) return false;
+            org.jivesoftware.smackx.muc.Occupant occ =
+                    muc.getOccupant((org.jxmpp.jid.EntityFullJid) stanza.getFrom());
+            if (occ == null) return false;
+            org.jivesoftware.smackx.muc.MUCAffiliation aff = occ.getAffiliation();
+            if (aff == org.jivesoftware.smackx.muc.MUCAffiliation.owner
+                    || aff == org.jivesoftware.smackx.muc.MUCAffiliation.admin) return true;
+            if (occ.getRole() == org.jivesoftware.smackx.muc.MUCRole.moderator) return true;
+            try {
+                org.jxmpp.jid.Jid real = occ.getJid();
+                if (real != null && real.asBareJid() != null) {
+                    String realBare = real.asBareJid().toString();
+                    if (!realBare.equalsIgnoreCase(roomJid)) {
+                        return isRoomManager(roomJid, realBare);
+                    }
                 }
+            } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    /** Occupant nick (resource part) of a MUC stanza sender, or null. */
+    private static String mucSenderNick(org.jivesoftware.smack.packet.Message stanza) {
+        try {
+            if (stanza != null && stanza.getFrom() instanceof org.jxmpp.jid.EntityFullJid) {
+                org.jxmpp.jid.EntityFullJid full = (org.jxmpp.jid.EntityFullJid) stanza.getFrom();
+                return full.getResourcepart() == null ? null : full.getResourcepart().toString();
             }
         } catch (Throwable ignored) {}
-        String senderBare = mucSenderBare(stanza);
-        return senderBare != null && !senderBare.isEmpty() && isRoomManager(roomJid, senderBare);
+        return null;
+    }
+
+    /**
+     * May this MUC retraction apply? Managers (owner/admin/moderator) may
+     * retract anyone's message; anyone else only their own (sender nick ==
+     * stored author). Logged either way so a silently dropped delete is
+     * visible in diagnostics.
+     */
+    private boolean retractionAllowed(String roomJid, org.jivesoftware.smack.packet.Message stanza,
+                                      String targetId) {
+        boolean mgr = isMucManagerSender(roomJid, stanza);
+        boolean own = false;
+        try {
+            com.haligali.messenger.model.Msg target =
+                    com.haligali.messenger.data.ChatStore.getMessage(roomJid, targetId);
+            String nick = mucSenderNick(stanza);
+            if (target != null && nick != null && !nick.isEmpty()) {
+                own = nick.equals(target.author)
+                        || (target.outgoing && username != null && username.equalsIgnoreCase(nick));
+            }
+        } catch (Throwable ignored) {}
+        com.haligali.messenger.util.DiagLog.i("DELETE",
+                "retraction gate room=" + roomJid + " id=" + targetId
+                        + " manager=" + mgr + " own=" + own);
+        return mgr || own;
     }
 
     private String buildReplyPreview(Msg ref, String peer) {

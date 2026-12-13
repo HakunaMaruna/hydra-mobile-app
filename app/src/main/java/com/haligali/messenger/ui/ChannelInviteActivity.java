@@ -47,6 +47,7 @@ public class ChannelInviteActivity extends AppCompatActivity {
     private LinearLayout list;
     private TextView empty;
     private TextView inviteButton;
+    private TextView pickedCount;
 
     private final List<String> friends = new ArrayList<>();
     private final List<String> members = new ArrayList<>();
@@ -70,6 +71,7 @@ public class ChannelInviteActivity extends AppCompatActivity {
         list = findViewById(R.id.inviteList);
         empty = findViewById(R.id.inviteEmpty);
         inviteButton = findViewById(R.id.btnInvite);
+        pickedCount = findViewById(R.id.invitePickedCount);
 
         findViewById(R.id.inviteBack).setOnClickListener(v -> finish());
         findViewById(R.id.btnCancel).setOnClickListener(v -> finish());
@@ -199,9 +201,18 @@ public class ChannelInviteActivity extends AppCompatActivity {
         boolean ready = count > 0 && !sending;
         inviteButton.setEnabled(ready);
         inviteButton.setAlpha(ready ? 1f : 0.5f);
+        // The button itself stays a plain "Invite"; how many people are
+        // picked is shown in its own line above the list.
         if (sending) inviteButton.setText(R.string.channel_invite_sending);
-        else if (count > 0) inviteButton.setText(getString(R.string.channel_invite_selected, count));
         else inviteButton.setText(R.string.channel_invite_action);
+        if (pickedCount != null) {
+            if (count > 0) {
+                pickedCount.setText(getString(R.string.channel_invite_picked_count, count));
+                pickedCount.setVisibility(View.VISIBLE);
+            } else {
+                pickedCount.setVisibility(View.GONE);
+            }
+        }
     }
 
     private void sendInvites() {

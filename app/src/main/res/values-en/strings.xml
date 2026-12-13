@@ -78,6 +78,7 @@
     <string name="channel_invite_empty">No friends found</string>
     <string name="channel_invite_jid_hint">jid@server</string>
     <string name="channel_invite_selected">Invite selected (%1$d)</string>
+    <string name="channel_invite_picked_count">Selected: %1$d</string>
     <string name="channel_invite_sending">Sending…</string>
     <string name="channel_invited">Invited</string>
     <string name="channel_invite_cancel">Cancel</string>
@@ -161,7 +162,8 @@
     <string name="channel_admin_revoke_title">Remove admin</string>
     <string name="channel_admin_revoke_confirm">Remove %1$s from channel admins?</string>
     <string name="channel_admin_self">%1$s (you)</string>
-    <string name="channel_read_only">Only admins can post</string>
+    <string name="channel_read_only">Only an admin or moderator can post in this channel</string>
+    <string name="channel_posting_banned">The administrators forbade you to post here</string>
     <string name="channel_address_section">Channel address</string>
     <string name="channel_address_username">Channel name: @%1$s</string>
     <string name="channel_address_copy">Copy public link</string>

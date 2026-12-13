@@ -59,6 +59,28 @@ public final class ChannelRoles {
         return role == Role.OWNER || role == Role.ADMIN;
     }
 
+    /**
+     * True when this account is banned (outcast affiliation) in the room.
+     * Presence carries our own affiliation, so this also works when the
+     * outcast list itself is forbidden for plain members.
+     */
+    public static boolean isOutcast(MultiUserChat muc, String ownBareJid) {
+        if (muc == null || ownBareJid == null || ownBareJid.isEmpty()) return false;
+        try {
+            if (contains(muc.getOutcasts(), ownBareJid)) return true;
+        } catch (Throwable ignored) {}
+        try {
+            for (EntityFullJid full : muc.getOccupants()) {
+                if (!ownBareJid.equalsIgnoreCase(full.asBareJid().toString())) continue;
+                Occupant me = muc.getOccupant(full);
+                if (me != null && me.getAffiliation() == org.jivesoftware.smackx.muc.MUCAffiliation.outcast) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
     private static boolean contains(List<Affiliate> list, String ownBareJid) {
         if (list == null) return false;
         for (Affiliate a : list) {

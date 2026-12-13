@@ -259,18 +259,32 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         View v = LayoutInflater.from(p.getContext()).inflate(R.layout.item_message, p, false);
         H h = new H(v);
         hostContext = p.getContext().getApplicationContext();
-        // Instagram-style double-tap to like, on both messages and photos.
-        final android.view.GestureDetector likeGesture = new android.view.GestureDetector(v.getContext(),
-                new android.view.GestureDetector.SimpleOnGestureListener() {
-                    @Override public boolean onDoubleTap(android.view.MotionEvent e) {
-                        if (actionListener != null && h.currentMsg != null) {
-                            android.view.View anchor = (h.articleCard != null && h.articleCard.getVisibility() == android.view.View.VISIBLE)
-                                    ? h.articleCard : h.bubble;
-                            actionListener.onLike(h.currentMsg, anchor);
-                        }
-                        return true;
-                    }
-                });
+        // Instagram-style double-tap to like. Tracked manually on ACTION_DOWN:
+        // the framework GestureDetector fed through a return-false bubble
+        // listener missed second taps whenever a clickable/link child owned
+        // the touch stream, so the heart never appeared. Raw coordinates make
+        // taps on different children of the same bubble comparable.
+        final long[] lastTapDownMs = {0L};
+        final float[] lastTapRaw = {0f, 0f};
+        final java.util.function.Consumer<android.view.MotionEvent> tapTracker = event -> {
+            if (event.getActionMasked() != android.view.MotionEvent.ACTION_DOWN) return;
+            long now = event.getDownTime();
+            float x = event.getRawX();
+            float y = event.getRawY();
+            boolean dbl = lastTapDownMs[0] != 0L
+                    && now - lastTapDownMs[0] <= 400L
+                    && Math.hypot(x - lastTapRaw[0], y - lastTapRaw[1]) <= 140f;
+            lastTapDownMs[0] = dbl ? 0L : now;
+            lastTapRaw[0] = x;
+            lastTapRaw[1] = y;
+            if (dbl && actionListener != null && h.currentMsg != null) {
+                android.view.View anchor = (h.articleCard != null && h.articleCard.getVisibility() == android.view.View.VISIBLE)
+                        ? h.articleCard : h.bubble;
+                com.haligali.messenger.util.DiagLog.i("LIKE",
+                        "double tap id=" + h.currentMsg.id + " peer=" + h.currentMsg.peer);
+                actionListener.onLike(h.currentMsg, anchor);
+            }
+        };
         // A photo opened its viewer on the very first tap, so the second tap of a
         // fast double tap never reached the like gesture. On photos the detector now
         // owns every tap: single tap opens, double tap likes, long press shows menu.
@@ -300,7 +314,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         else actionListener.onMessageAction(msg, v);
                     }
                 });
-        android.view.View.OnTouchListener likeTouch = (view, event) -> { likeGesture.onTouchEvent(event); return false; };
+        android.view.View.OnTouchListener likeTouch = (view, event) -> { tapTracker.accept(event); return false; };
         android.view.View.OnTouchListener photoTouch = (view, event) -> { photoGesture.onTouchEvent(event); return true; };
 
         // Article long-press is timed manually in trackArticlePress()
@@ -309,7 +323,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // GestureDetector and View long-click both use the device hold
         // delay, which can be far shorter than a normal tap.
         android.view.View.OnTouchListener articleTouch = (view, event) -> {
-            likeGesture.onTouchEvent(event);
+            tapTracker.accept(event);
             trackArticlePress(h, event);
             return false;
         };
@@ -757,11 +771,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // The quote needs to read as a separate card inside the bubble, and to
             // stay visible on the darker outgoing colour too.
             h.replyBlock.setBackgroundResource(out ? R.drawable.bg_reply_quote_out : R.drawable.bg_reply_quote_in);
-            if (h.replyLine != null) {
-                h.replyLine.setBackgroundResource(R.drawable.bg_reply_bar);
-                h.replyLine.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
-                        out ? 0xFFFFFFFF : ContextCompat.getColor(ctx, R.color.hg_primary)));
-            }
+            // The accent bar is baked into the card background (layer drawable),
+            // flush with the card's left edge at full height.
             if (h.replyAuthor != null) {
                 h.replyAuthor.setTextColor(out ? 0xFFFFFFFF
                         : ContextCompat.getColor(ctx, R.color.hg_primary));
