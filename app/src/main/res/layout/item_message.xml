@@ -362,17 +362,17 @@
         <LinearLayout android:id="@+id/reactionsRow"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_gravity="end" android:orientation="horizontal"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="2dp"
             android:paddingStart="@dimen/hg_bubble_padding_h"
             android:paddingEnd="@dimen/hg_bubble_padding_h"
-            android:paddingBottom="4dp" android:visibility="gone"/>
+            android:paddingBottom="2dp" android:visibility="gone"/>
 
         <!-- Time, ticks and the encryption lock: green locked, red open. -->
         <LinearLayout android:id="@+id/metaRow"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_gravity="end" android:orientation="horizontal"
             android:gravity="center_vertical">
-        <ImageButton android:id="@+id/metaForward" android:layout_width="28dp" android:layout_height="28dp" android:layout_marginStart="8dp" android:padding="6dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_forward" android:tint="@color/text_secondary" android:contentDescription="@string/msg_forward"/>
+        <ImageButton android:id="@+id/metaForward" android:layout_width="24dp" android:layout_height="24dp" android:layout_marginStart="8dp" android:padding="5dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_forward" android:tint="@color/text_secondary" android:contentDescription="@string/msg_forward"/>
         <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
             <ImageView
                 android:id="@+id/lockIcon"
