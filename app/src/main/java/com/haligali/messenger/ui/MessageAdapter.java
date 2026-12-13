@@ -775,27 +775,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
             // The quote needs to read as a separate card inside the bubble, and to
             // stay visible on the darker outgoing colour too.
+            // The 3dp accent stripe is part of this plate, so it always spans
+            // the card height and follows its rounded corners: no separate bar
+            // view to re-measure and no way for the stripe to detach.
             h.replyBlock.setBackgroundResource(out ? R.drawable.bg_reply_quote_out : R.drawable.bg_reply_quote_in);
-            if (h.replyLine != null) {
-                h.replyLine.setVisibility(View.VISIBLE);
-                h.replyLine.setBackgroundResource(R.drawable.bg_reply_bar);
-                h.replyLine.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
-                        out ? 0xFFFFFFFF : ContextCompat.getColor(ctx, R.color.hg_primary)));
-                // The bar must span the card height minus its 8dp top/bottom
-                // margins. As a match_parent child of the wrap_content card it
-                // collapsed to ~half height, looking detached. Re-measure it
-                // against the laid-out card instead.
-                h.replyBlock.post(() -> {
-                    try {
-                        int target = Math.max(dp(h, 12), h.replyBlock.getHeight() - dp(h, 16));
-                        ViewGroup.LayoutParams barLp = h.replyLine.getLayoutParams();
-                        if (barLp != null && barLp.height != target) {
-                            barLp.height = target;
-                            h.replyLine.setLayoutParams(barLp);
-                        }
-                    } catch (Throwable ignored) {}
-                });
-            }
             if (h.replyAuthor != null) {
                 h.replyAuthor.setTextColor(out ? 0xFFFFFFFF
                         : ContextCompat.getColor(ctx, R.color.hg_primary));
@@ -3065,7 +3048,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final ImageView linkImage;
         final TextView linkTitle, linkDesc, linkDomain;
         final android.widget.LinearLayout replyBlock;
-        final View replyLine;
         final View authorRow;
         final TextView authorAvatar, authorName;
         final ImageView authorPhoto;
@@ -3120,7 +3102,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             authorName = v.findViewById(R.id.authorName);
             replyPreview = v.findViewById(R.id.replyPreview);
             replyAuthor = v.findViewById(R.id.replyAuthor);
-            replyLine = v.findViewById(R.id.replyLine);
             likeHeart = v.findViewById(R.id.likeHeart);
             articleLikeHeart = v.findViewById(R.id.articleLikeHeart);
             linkPreview = v.findViewById(R.id.linkPreview);
