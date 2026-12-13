@@ -1102,23 +1102,23 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 boolean voiceKind = "voice".equals(m.mediaKind) || "audio".equals(m.mediaKind);
                 boolean photoKind = "image".equals(m.mediaKind) || "video".equals(m.mediaKind)
                         || (m.imageUri != null && m.mediaKind == null);
-                if (voiceKind) {
-                    // bindVoice model: bubble padding 0, cards carry the inset.
-                    setChildMarginsDp(h, h.replyBlock, 8, 8, 8, 0);
-                    h.replyBlock.getLayoutParams().width = cardW;
-                    h.replyBlock.setLayoutParams(h.replyBlock.getLayoutParams());
-                    if (h.voiceRow != null && h.voiceRow.getVisibility() == View.VISIBLE) {
-                        setChildMarginsDp(h, h.voiceRow, 8, 8, 8, 2);
-                        h.voiceRow.getLayoutParams().width = cardW;
-                        h.voiceRow.setLayoutParams(h.voiceRow.getLayoutParams());
+                // One model for every quoted bubble: the bubble's own 8dp
+                // side padding is the gutter (top/bottom padding kept from
+                // the kind binder — photo-only quoted bubbles carry an 8dp
+                // bottom pad), cards carry no side margins and START gravity
+                // so recycled holders from any previous model re-align.
+                h.bubble.setPadding(side8, h.bubble.getPaddingTop(), side8,
+                        h.bubble.getPaddingBottom());
+                setChildMarginsDp(h, h.replyBlock, 0, 8, 0,
+                        voiceKind ? 0 : (photoKind ? 8 : 2));
+                setCardWidthAndGravity(h.replyBlock, cardW);
+                if (voiceKind && h.voiceRow != null
+                        && h.voiceRow.getVisibility() == View.VISIBLE) {
+                    setChildMarginsDp(h, h.voiceRow, 0, 8, 0, 2);
+                    setCardWidthAndGravity(h.voiceRow, cardW);
+                    if (h.meta != null) {
+                        h.meta.setPadding(dp(h, 12), 0, dp(h, 12), dp(h, 8));
                     }
-                } else {
-                    // Bubble-padding model: the bubble's own 8dp gutter insets
-                    // the card; media blocks get an 8dp gap below the quote,
-                    // plain text keeps the tighter 2dp above the body.
-                    setChildMarginsDp(h, h.replyBlock, 0, 8, 0, photoKind ? 8 : 2);
-                    h.replyBlock.getLayoutParams().width = cardW;
-                    h.replyBlock.setLayoutParams(h.replyBlock.getLayoutParams());
                 }
             }
         }
@@ -2821,6 +2821,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         v.setLayoutParams(mlp);
     }
 
+    /** Pin a card inside the bubble to an explicit width at START gravity. */
+    private static void setCardWidthAndGravity(View v, int widthPx) {
+        if (v == null) return;
+        android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
+        if (lp == null) return;
+        lp.width = widthPx;
+        if (lp instanceof LinearLayout.LayoutParams) {
+            ((LinearLayout.LayoutParams) lp).gravity = Gravity.START;
+        }
+        v.setLayoutParams(lp);
+    }
+
     /** Clip a view (and its children) to a rounded rectangle. Applied to both
      *  the media frame and the image itself: some OEM renderers ignore
      *  clipToOutline inherited through a software-layered bubble, and the
@@ -2853,42 +2865,42 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         boolean hasReply = showsQuote(m);
         if (hasReply) {
             // Quoted reply: keep the bubble plate so the quote block and the
-            // voice player sit in one tidy column. Both cards use the same 8dp
-            // inset from the bubble edges and the same 8dp gap between them,
-            // so the player aligns with the quote and has equal spacing on all sides.
-            h.bubble.setPadding(0, 0, 0, 0);
+            // voice player sit in one tidy column. ONE inset model for every
+            // quoted bubble (same as text/photo): the bubble's own 8dp side
+            // padding is the gutter, the cards carry no side margins. The
+            // final normalization in bind() re-asserts widths/margins after
+            // this binder, so recycled holders cannot drift between models.
+            h.bubble.setPadding(dp(h, 8), 0, dp(h, 8), 0);
             if (h.replyBlock != null) {
-                setChildMarginsDp(h, h.replyBlock, 8, 8, 8, 0);
+                setChildMarginsDp(h, h.replyBlock, 0, 8, 0, 0);
                 ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
                 rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.replyBlock.setLayoutParams(rlp);
-                // 8dp card inset + 12dp card padding (3dp stripe + 9dp gap)
+                // 8dp bubble gutter + 12dp card padding (3dp stripe + 9dp gap)
                 // puts quote text on the 20dp message line.
                 h.replyBlock.setPadding(dp(h, 12), dp(h, 7), dp(h, 12), dp(h, 7));
             }
             if (h.voiceRow != null) {
                 h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule);
                 h.voiceRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 10));
-                // Same 8dp inset from the bubble edges and top as the quote
-                // card, so the player lines up with the quote on both sides.
-                // Bottom margin stays 2dp: the meta row below carries the
-                // visible bottom inset (its 8dp bottom padding, below).
-                setChildMarginsDp(h, h.voiceRow, 8, 8, 8, 2);
+                // Player shares the quote card's edges exactly: same gutter,
+                // 8dp gap below the quote, 2dp bottom margin (the meta row
+                // below carries the visible bottom inset).
+                setChildMarginsDp(h, h.voiceRow, 0, 8, 0, 2);
                 ViewGroup.LayoutParams rawVlp = h.voiceRow.getLayoutParams();
                 if (rawVlp instanceof LinearLayout.LayoutParams) {
                     LinearLayout.LayoutParams vlp = (LinearLayout.LayoutParams) rawVlp;
                     vlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                     vlp.height = LinearLayout.LayoutParams.WRAP_CONTENT;
-                    vlp.gravity = Gravity.NO_GRAVITY;
+                    vlp.gravity = Gravity.START;
                     h.voiceRow.setLayoutParams(vlp);
                 }
             }
-            // Time and ticks on their own line under the player. The 8dp
-            // bottom padding matches the side/top insets of the quote card
-            // and the player, so the whole column sits one equal gutter
-            // from every bubble edge.
+            // Time and ticks on their own line under the player, on the same
+            // 20dp text column as the quote (8dp gutter + 12dp padding); the
+            // 8dp bottom padding matches every other side's gutter.
             setChildMarginsDp(h, h.metaRow, 0, 0, 0, 0);
-            if (h.meta != null) h.meta.setPadding(dp(h, 8), 0, dp(h, 8), dp(h, 8));
+            if (h.meta != null) h.meta.setPadding(dp(h, 12), 0, dp(h, 12), dp(h, 8));
         } else {
             // Dark capsule stays; the outer bubble plate under the player is removed.
             h.bubble.setBackground(null);
