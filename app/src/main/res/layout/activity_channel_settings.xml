@@ -40,7 +40,7 @@
                         android:importantForAccessibility="no"/>
                     <TextView android:id="@+id/changePhoto" android:layout_width="94dp" android:layout_height="94dp"
                         android:layout_gravity="center" android:gravity="center" android:text="@string/channel_photo_change"
-                        android:textColor="@color/hg_on_primary" android:textSize="12sp"
+                        android:textColor="@color/hg_on_primary" android:textSize="13sp"
                         android:background="#66000000"/>
                 </FrameLayout>
                 <EditText android:id="@+id/channelName" android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -72,7 +72,7 @@
                     android:background="@drawable/bg_input" android:padding="10dp"
                     android:gravity="top" android:minLines="2" android:maxLines="5"
                     android:hint="@string/channel_description_hint" android:textColorHint="@color/text_secondary"
-                    android:textColor="@color/text_primary" android:textSize="14sp"
+                    android:textColor="@color/text_primary" android:textSize="15sp"
                     android:inputType="textCapSentences|textMultiLine"/>
                 <Button android:id="@+id/saveDescription" android:layout_width="match_parent"
                     android:layout_height="44dp" android:layout_marginTop="10dp"
@@ -100,7 +100,7 @@
                         android:textSize="15sp"/>
                     <TextView android:id="@+id/omemoHint" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginTop="2dp" android:text="@string/channel_encryption_hint"
-                        android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                        android:textColor="@color/text_secondary" android:textSize="13sp"/>
                 </LinearLayout>
                 <androidx.appcompat.widget.SwitchCompat android:id="@+id/omemoSwitch"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"/>
@@ -121,7 +121,7 @@
                         android:textSize="15sp"/>
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginTop="2dp" android:text="@string/channel_private_hint"
-                        android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                        android:textColor="@color/text_secondary" android:textSize="13sp"/>
                 </LinearLayout>
                 <androidx.appcompat.widget.SwitchCompat android:id="@+id/privateSwitch"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"/>
@@ -141,7 +141,7 @@
                         android:textSize="15sp"/>
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginTop="2dp" android:text="@string/room_published_hint"
-                        android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                        android:textColor="@color/text_secondary" android:textSize="13sp"/>
                 </LinearLayout>
                 <androidx.appcompat.widget.SwitchCompat android:id="@+id/publishedSwitch"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"/>
@@ -161,7 +161,7 @@
                         android:textSize="15sp"/>
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginTop="2dp" android:text="@string/group_admins_only_hint"
-                        android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                        android:textColor="@color/text_secondary" android:textSize="13sp"/>
                 </LinearLayout>
                 <androidx.appcompat.widget.SwitchCompat android:id="@+id/adminsOnlySwitch"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"/>
@@ -182,7 +182,7 @@
                         android:textSize="15sp"/>
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginTop="2dp" android:text="@string/channel_signature_hint"
-                        android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                        android:textColor="@color/text_secondary" android:textSize="13sp"/>
                 </LinearLayout>
                 <androidx.appcompat.widget.SwitchCompat android:id="@+id/signatureSwitch"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"/>
@@ -203,7 +203,7 @@
                         android:textSize="15sp"/>
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginTop="2dp" android:text="@string/channel_protected_hint"
-                        android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                        android:textColor="@color/text_secondary" android:textSize="13sp"/>
                 </LinearLayout>
                 <androidx.appcompat.widget.SwitchCompat android:id="@+id/protectedSwitch"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"/>
@@ -224,7 +224,7 @@
                         android:textSize="15sp"/>
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginTop="2dp" android:text="@string/channel_comments_hint"
-                        android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                        android:textColor="@color/text_secondary" android:textSize="13sp"/>
                 </LinearLayout>
                 <androidx.appcompat.widget.SwitchCompat android:id="@+id/commentsSwitch"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"/>
@@ -244,7 +244,7 @@
                         android:textSize="15sp" android:textStyle="bold"/>
                     <TextView android:id="@+id/autoDeleteLabel" android:layout_width="match_parent"
                         android:layout_height="wrap_content" android:layout_marginTop="2dp"
-                        android:textColor="@color/hg_primary_text" android:textSize="14sp"/>
+                        android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
                 </LinearLayout>
             </LinearLayout>
 
@@ -262,7 +262,7 @@
                 <TextView android:id="@+id/addAdminButton" android:layout_width="match_parent"
                     android:layout_height="40dp" android:layout_marginTop="8dp" android:gravity="center"
                     android:text="@string/channel_admin_pick" android:textColor="@color/hg_primary_text"
-                    android:textSize="14sp" android:textStyle="bold"
+                    android:textSize="15sp" android:textStyle="bold"
                     android:background="@drawable/bg_btn_secondary" android:visibility="gone"/>
             </LinearLayout>
 
@@ -334,11 +334,11 @@
                             android:textSize="15sp" android:textStyle="bold"/>
                         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                             android:layout_marginTop="2dp" android:text="@string/channel_members_subtitle"
-                            android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                            android:textColor="@color/text_secondary" android:textSize="13sp"/>
                     </LinearLayout>
                     <TextView android:id="@+id/memberCount" android:layout_width="wrap_content"
                         android:layout_height="wrap_content" android:textColor="@color/text_secondary"
-                        android:textSize="12sp"/>
+                        android:textSize="13sp"/>
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
                 </LinearLayout>
@@ -359,7 +359,7 @@
                     android:textSize="15sp" android:textStyle="bold"/>
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="4dp" android:text="@string/channel_links_hint"
-                    android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                    android:textColor="@color/text_secondary" android:textSize="13sp"/>
                 <TextView android:id="@+id/createInviteLink" android:layout_width="match_parent"
                     android:layout_height="44dp" android:layout_marginTop="10dp" android:gravity="center"
                     android:text="@string/channel_link_create" android:textColor="@color/hg_on_primary"

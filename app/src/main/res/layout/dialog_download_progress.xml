@@ -31,14 +31,14 @@
         android:layout_marginTop="10dp" android:orientation="horizontal" android:gravity="center_vertical">
         <TextView android:id="@+id/dlPercent" android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:text="0%" android:textColor="@color/text_primary"
-            android:textSize="14sp" android:textStyle="bold" android:fontFeatureSettings="tnum"/>
+            android:textSize="15sp" android:textStyle="bold" android:fontFeatureSettings="tnum"/>
         <TextView android:id="@+id/dlHint" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="@string/download_in_progress" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+            android:text="@string/download_in_progress" android:textColor="@color/text_secondary" android:textSize="13sp"/>
     </LinearLayout>
 
     <TextView android:id="@+id/dlBackground" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_gravity="end" android:layout_marginTop="16dp"
         android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="8dp" android:paddingBottom="8dp"
         android:text="@string/download_background" android:textColor="@color/hg_primary_text"
-        android:textSize="14sp" android:textStyle="bold" android:background="@drawable/tab_ripple"/>
+        android:textSize="15sp" android:textStyle="bold" android:background="@drawable/tab_ripple"/>
 </LinearLayout>

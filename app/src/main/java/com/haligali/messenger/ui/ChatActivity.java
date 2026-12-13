@@ -226,7 +226,7 @@ public class ChatActivity extends AppCompatActivity implements XmppManager.XmppL
             }
             TextView time = new TextView(ctx);
             time.setText(timeFmt.format(new Date(m.timestamp)));
-            time.setTextSize(9);
+            time.setTextSize(11);
             time.setTextColor(m.outgoing ? Color.argb(180,255,255,255) : ctx.getColor(R.color.text_secondary));
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);

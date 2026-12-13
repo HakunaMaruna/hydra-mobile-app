@@ -607,7 +607,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             String name = XmppManager.displayName(jid);
             row.setText(self ? getString(R.string.channel_admin_self, name) : name);
             row.setTextColor(getColor(R.color.text_primary));
-            row.setTextSize(14);
+            row.setTextSize(15);
             row.setPadding(0, 6, 0, 6);
             if (owner && !self) {
                 final String target = jid;
@@ -823,7 +823,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             TextView empty = new TextView(this);
             empty.setText(R.string.channel_link_empty);
             empty.setTextColor(getColor(R.color.text_secondary));
-            empty.setTextSize(12);
+            empty.setTextSize(13);
             empty.setPadding(0, 4, 0, 4);
             inviteLinkList.addView(empty);
             return;
@@ -859,7 +859,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             TextView metaView = new TextView(this);
             metaView.setText(meta.toString());
             metaView.setTextColor(getColor(R.color.text_secondary));
-            metaView.setTextSize(11);
+            metaView.setTextSize(12);
             col.addView(metaView);
 
             row.addView(col, new LinearLayout.LayoutParams(0,

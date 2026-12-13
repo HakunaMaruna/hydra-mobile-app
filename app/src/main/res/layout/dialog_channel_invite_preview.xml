@@ -13,7 +13,7 @@
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="@string/invite_channel_title"
-            android:textColor="@color/hg_invite_text_dim" android:textSize="12sp"
+            android:textColor="@color/hg_invite_text_dim" android:textSize="13sp"
             android:textAllCaps="true" android:letterSpacing="0.08"/>
         <ImageButton android:id="@+id/previewClose"
             android:layout_width="36dp" android:layout_height="36dp"
@@ -43,7 +43,7 @@
             android:layout_width="wrap_content" android:layout_height="26dp"
             android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp"
             android:background="@drawable/bg_chat_badge_public"
-            android:textColor="@color/hg_invite_text" android:textSize="11sp"
+            android:textColor="@color/hg_invite_text" android:textSize="12sp"
             android:textStyle="bold" android:textAllCaps="true"/>
         <TextView android:id="@+id/previewEncryption"
             android:layout_width="wrap_content" android:layout_height="26dp"
@@ -51,7 +51,7 @@
             android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp"
             android:background="@drawable/bg_chat_badge_private"
             android:text="@string/invite_preview_encrypted"
-            android:textColor="@color/hg_accent" android:textSize="11sp"
+            android:textColor="@color/hg_accent" android:textSize="12sp"
             android:textStyle="bold" android:visibility="gone"/>
     </LinearLayout>
 
@@ -63,14 +63,14 @@
     <TextView android:id="@+id/previewDescription"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:textColor="@color/hg_invite_text" android:textSize="14sp"
+        android:textColor="@color/hg_invite_text" android:textSize="15sp"
         android:lineSpacingExtra="3dp"
         android:visibility="gone"/>
 
     <TextView android:id="@+id/previewInviter"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:textColor="@color/hg_invite_text_dim" android:textSize="12sp"/>
+        android:textColor="@color/hg_invite_text_dim" android:textSize="13sp"/>
 
     <TextView android:id="@+id/previewAccept"
         android:layout_width="match_parent" android:layout_height="46dp"
@@ -85,6 +85,6 @@
         android:layout_marginTop="8dp" android:gravity="center"
         android:background="@drawable/bg_btn_secondary"
         android:text="@string/invite_decline"
-        android:textColor="@color/hg_danger" android:textSize="14sp"
+        android:textColor="@color/hg_danger" android:textSize="15sp"
         android:textStyle="bold"/>
 </LinearLayout>

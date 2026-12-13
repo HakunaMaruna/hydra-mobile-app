@@ -12,11 +12,11 @@
         android:layout_weight="1" android:orientation="vertical">
         <TextView android:id="@+id/pinAuthor"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textColor="@color/hg_primary_text" android:textSize="10sp" android:textStyle="bold"
+            android:textColor="@color/hg_primary_text" android:textSize="11sp" android:textStyle="bold"
             android:singleLine="true" android:ellipsize="end"/>
         <TextView android:id="@+id/pinPreview"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textColor="@color/text_primary" android:textSize="12sp"
+            android:textColor="@color/text_primary" android:textSize="13sp"
             android:singleLine="true" android:ellipsize="end"/>
     </LinearLayout>
 

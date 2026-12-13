@@ -17,7 +17,7 @@
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:layout_marginStart="4dp"
             android:text="@string/article_editor_title"
-            android:textColor="@color/text_primary" android:textSize="17sp"
+            android:textColor="@color/text_primary" android:textSize="16sp"
             android:fontFamily="sans-serif-medium"/>
         <ImageButton android:id="@+id/articleCollapse"
             android:layout_width="@dimen/hg_touch_target" android:layout_height="@dimen/hg_touch_target"
@@ -30,7 +30,7 @@
             android:gravity="center_vertical"
             android:paddingStart="12dp" android:paddingEnd="12dp"
             android:text="@string/article_clear"
-            android:textColor="@color/text_secondary" android:textSize="14sp"
+            android:textColor="@color/text_secondary" android:textSize="15sp"
             android:textStyle="bold"
             android:background="?attr/selectableItemBackground"/>
 <TextView android:id="@+id/articleSample"
@@ -38,7 +38,7 @@
             android:gravity="center_vertical"
             android:paddingStart="12dp" android:paddingEnd="12dp"
             android:text="@string/article_sample"
-            android:textColor="@color/hg_primary_text" android:textSize="14sp"
+            android:textColor="@color/hg_primary_text" android:textSize="15sp"
             android:textStyle="bold"
             android:background="?attr/selectableItemBackground"/>
     </LinearLayout>
@@ -80,36 +80,36 @@
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center">
 <TextView android:id="@+id/tbH1" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:textSize="15sp" android:textColor="@color/text_primary"
             android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:textStyle="bold" android:contentDescription="@string/article_h1" android:text="H1"/><TextView android:id="@+id/tbH2" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:textSize="15sp" android:textColor="@color/text_primary"
             android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:textStyle="bold" android:contentDescription="@string/article_h2" android:text="H2"/><TextView android:id="@+id/tbBold" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:textSize="15sp" android:textColor="@color/text_primary"
             android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:textStyle="bold" android:contentDescription="Жирный" android:text="B"/><TextView android:id="@+id/tbItalic" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:textSize="15sp" android:textColor="@color/text_primary"
             android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:textStyle="italic" android:contentDescription="Курсив" android:text="I"/><TextView android:id="@+id/tbUnderline" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:textSize="15sp" android:textColor="@color/text_primary"
             android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Подчёркнутый" android:text="U"/><TextView android:id="@+id/tbStrike" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:textSize="15sp" android:textColor="@color/text_primary"
             android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Зачёркнутый" android:text="S"/><TextView android:id="@+id/tbBullet" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:textSize="15sp" android:textColor="@color/text_primary"
             android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="@string/article_bullet" android:text="•"/>
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:orientation="horizontal" android:gravity="center">
 <TextView android:id="@+id/tbOrdered" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:textSize="15sp" android:textColor="@color/text_primary"
             android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="@string/article_numbered" android:text="1."/><TextView android:id="@+id/tbQuote" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:textSize="15sp" android:textColor="@color/text_primary"
             android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Цитата" android:text="“”"/><TextView android:id="@+id/tbLink" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:textSize="15sp" android:textColor="@color/text_primary"
             android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Ссылка" android:text="🔗"/><TextView android:id="@+id/tbUndo" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:textSize="15sp" android:textColor="@color/text_primary"
             android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="@string/article_undo" android:text="↶"/><TextView android:id="@+id/tbRedo" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:textSize="15sp" android:textColor="@color/text_primary"
             android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="@string/article_redo" android:text="↷"/><TextView android:id="@+id/tbClean" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="14sp" android:textColor="@color/text_primary"
+            android:textSize="15sp" android:textColor="@color/text_primary"
             android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Снять форматирование" android:text="Tx"/>
         </LinearLayout>
     </LinearLayout>
@@ -144,7 +144,7 @@
                     android:clickable="false" android:focusable="false"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Фото" android:textSize="10sp"
+                    android:text="Фото" android:textSize="11sp"
                     android:textColor="@color/text_secondary"
                     android:clickable="false" android:focusable="false"/>
             </LinearLayout>
@@ -161,7 +161,7 @@
                     android:clickable="false" android:focusable="false"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Файл" android:textSize="10sp"
+                    android:text="Файл" android:textSize="11sp"
                     android:textColor="@color/text_secondary"
                     android:clickable="false" android:focusable="false"/>
             </LinearLayout>
@@ -181,7 +181,7 @@
                     android:clickable="false" android:focusable="false"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="@string/article_format" android:textSize="10sp"
+                    android:text="@string/article_format" android:textSize="11sp"
                     android:textColor="@color/text_secondary"
                     android:clickable="false" android:focusable="false"/>
             </LinearLayout>
@@ -196,12 +196,12 @@
             <TextView android:id="@+id/articleCounterWords"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:gravity="center" android:maxLines="1" android:ellipsize="end"
-                    android:textColor="@color/text_secondary" android:textSize="11sp"
+                    android:textColor="@color/text_secondary" android:textSize="12sp"
                     android:fontFeatureSettings="tnum"/>
             <TextView android:id="@+id/articleCounterChars"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:gravity="center" android:maxLines="1" android:ellipsize="end"
-                    android:textColor="@color/text_secondary" android:textSize="11sp"
+                    android:textColor="@color/text_secondary" android:textSize="12sp"
                     android:fontFeatureSettings="tnum"/>
         </LinearLayout>
         <ImageButton android:id="@+id/articleSend"

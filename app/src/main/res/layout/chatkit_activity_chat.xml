@@ -47,7 +47,7 @@
                         android:paddingTop="2dp" android:paddingBottom="2dp"
                         android:singleLine="true"
                         android:textColor="@color/hg_chat_badge_public_text"
-                        android:textSize="11sp"
+                        android:textSize="12sp"
                         android:visibility="gone"/>
                 </LinearLayout>
                 <!-- Second row: presence, mute and encryption stay here, so they
@@ -58,7 +58,7 @@
                         android:layout_height="@dimen/hg_presence_dot" android:background="@drawable/status_offline"/>
                     <TextView android:id="@+id/subtitle" android:layout_width="0dp" android:layout_height="wrap_content"
                         android:layout_weight="1" android:layout_marginStart="6dp"
-                        android:textColor="@color/text_secondary" android:textSize="12sp"
+                        android:textColor="@color/text_secondary" android:textSize="13sp"
                         android:singleLine="true" android:ellipsize="end"
                         android:text=""/>
                     <ImageButton android:id="@+id/encLock" android:layout_width="24dp"
@@ -121,7 +121,7 @@
             android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:layout_marginStart="8dp"
             android:text="@string/chat_encryption_off_banner"
-            android:textColor="@color/text_primary" android:textSize="12sp"/>
+            android:textColor="@color/text_primary" android:textSize="13sp"/>
         <ImageButton android:id="@+id/encBannerClose"
             android:layout_width="28dp" android:layout_height="28dp"
             android:src="@drawable/ic_close" android:tint="@color/text_secondary"
@@ -149,7 +149,7 @@
                 android:importantForAccessibility="no"/>
             <TextView android:id="@+id/pinnedCounter" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:layout_marginStart="4dp"
-                android:textColor="@color/text_secondary" android:textSize="10sp"
+                android:textColor="@color/text_secondary" android:textSize="11sp"
                 android:fontFeatureSettings="tnum"/>
         </LinearLayout>
 

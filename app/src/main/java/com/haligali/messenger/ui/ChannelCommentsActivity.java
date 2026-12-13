@@ -430,7 +430,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                 final boolean active = p.name.equals(activePack.name);
                 TextView chip = new TextView(this);
                 chip.setText(p.name);
-                chip.setTextSize(12f);
+                chip.setTextSize(13f);
                 chip.setPadding(dp(10), dp(5), dp(10), dp(5));
                 chip.setTextColor(ContextCompat.getColor(this,
                         active ? R.color.hg_primary_text : R.color.text_secondary));
@@ -1236,7 +1236,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         box.setPadding(pad, pad / 2, pad, 0);
         android.widget.TextView note = new android.widget.TextView(this);
         note.setText(R.string.report_note);
-        note.setTextSize(12);
+        note.setTextSize(13);
         box.addView(note);
         final android.widget.RadioGroup group = new android.widget.RadioGroup(this);
         for (int i = 0; i < reasons.length; i++) {

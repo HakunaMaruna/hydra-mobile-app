@@ -50,5 +50,5 @@
 
     <TextView android:id="@+id/dlEmpty" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:text="@string/downloads_empty" android:textColor="@color/text_secondary"
-        android:textSize="14sp" android:padding="10dp" android:visibility="gone"/>
+        android:textSize="15sp" android:padding="10dp" android:visibility="gone"/>
 </LinearLayout>

@@ -26,7 +26,7 @@
 
     <TextView android:id="@+id/membersEmpty" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:gravity="center" android:padding="32dp" android:text="@string/room_members_empty"
-        android:textColor="@color/text_secondary" android:textSize="14sp" android:visibility="gone"/>
+        android:textColor="@color/text_secondary" android:textSize="15sp" android:visibility="gone"/>
 
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/membersRv"
         android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"

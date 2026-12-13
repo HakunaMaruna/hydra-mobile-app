@@ -102,7 +102,7 @@ public class WallpaperSettingsActivity extends AppCompatActivity {
 
             TextView label = new TextView(this);
             label.setText(labels[i]);
-            label.setTextSize(11f);
+            label.setTextSize(12f);
             label.setMaxLines(1);
             label.setEllipsize(android.text.TextUtils.TruncateAt.END);
             label.setGravity(android.view.Gravity.CENTER);

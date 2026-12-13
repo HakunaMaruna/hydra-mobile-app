@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tab/page switch: a soft cross-fade with a tiny rise, so the eye follows
+     the content instead of the screen blinking. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shareInterpolator="false">
+    <alpha
+        android:duration="220"
+        android:fromAlpha="0.0"
+        android:interpolator="@android:interpolator/decelerate_cubic"
+        android:toAlpha="1.0" />
+    <translate
+        android:duration="240"
+        android:fromYDelta="2%p"
+        android:interpolator="@android:interpolator/decelerate_cubic"
+        android:toYDelta="0" />
+</set>

@@ -72,6 +72,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     /** OWNER / ADMIN / SUBSCRIBER of the current channel; empty when unknown. */
     private volatile String channelRole = "";
     private long lastComposingSent = 0;
+    /** Suppress message-action menus right after the screen appears: a stray
+     *  press from the previous screen (or a framework long-press delivered
+     *  before the first frame) used to pop the menu on channel entry. */
+    private long menuBlockUntilUptime = 0;
     private View recordingBar;
 
     private TextView recordTimer;
@@ -1073,6 +1077,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         private void showMessageActions(Msg msg) {
             if (msg == null) return;
+            if (android.os.SystemClock.uptimeMillis() < menuBlockUntilUptime) {
+                com.haligali.messenger.util.DiagLog.i("MENU",
+                        "suppressed action menu right after open id=" + msg.id);
+                return;
+            }
             View menu = getLayoutInflater().inflate(R.layout.msg_context_menu, null, false);
             final android.widget.PopupWindow popup = new android.widget.PopupWindow(
                     menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -1276,7 +1285,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 TextView chip = new TextView(this);
                 chip.setText("@" + cand);
                 chip.setTextColor(getColor(R.color.text_primary));
-                chip.setTextSize(14);
+                chip.setTextSize(15);
                 chip.setPadding(dp(12), dp(7), dp(12), dp(7));
                 chip.setBackgroundResource(R.drawable.bg_fmt_button);
                 android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
@@ -1729,7 +1738,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     final boolean active = p.name.equals(activePack.name);
                     TextView chip = new TextView(this);
                     chip.setText(p.name);
-                    chip.setTextSize(12f);
+                    chip.setTextSize(13f);
                     chip.setPadding(dp(10), dp(5), dp(10), dp(5));
                     chip.setTextColor(ContextCompat.getColor(this,
                             active ? R.color.hg_primary_text : R.color.text_secondary));
@@ -2554,6 +2563,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         @Override protected void onResume() {
             super.onResume();
+            // Entering a chat must never pop the message menu by itself. For
+            // the first 800ms any action-menu request is treated as a stray
+            // touch from the previous screen and dropped.
+            menuBlockUntilUptime = android.os.SystemClock.uptimeMillis() + 800;
             View wallpaperTarget = findViewById(R.id.chatContent);
             View chatWallpaper = findViewById(R.id.chatWallpaper);
             com.haligali.messenger.util.WallpaperStore.apply(this, peer, wallpaperTarget,
@@ -2599,6 +2612,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         @Override protected void onPause() {
             super.onPause();
+            // A pending "show menu on return" from the video viewer must live
+            // for that return only, never leak into the next channel opening.
+            try { MessageAdapter.clearPendingMenu(); } catch (Throwable ignored) {}
             // Keep whatever is typed in the composer as a draft for this chat.
             if (input != null) {
                 com.haligali.messenger.util.DraftStore.save(this, peer, RichText.toHtml(input.getText()));
@@ -2973,7 +2989,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             box.setPadding(pad, pad / 2, pad, 0);
             android.widget.TextView note = new android.widget.TextView(this);
             note.setText(R.string.report_note);
-            note.setTextSize(12);
+            note.setTextSize(13);
             box.addView(note);
             final android.widget.RadioGroup group = new android.widget.RadioGroup(this);
             for (int i = 0; i < reasons.length; i++) {
@@ -3190,7 +3206,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             TextView tv = new TextView(this);
             tv.setText(label);
             tv.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
-            tv.setTextSize(14);
+            tv.setTextSize(15);
             tv.setPadding(dp(12), dp(12), dp(12), dp(12));
             tv.setLayoutParams(new android.view.ViewGroup.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -3375,7 +3391,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             TextView t = new TextView(this);
             t.setText(title);
             t.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
-            t.setTextSize(14);
+            t.setTextSize(15);
             t.setMaxLines(1);
             t.setEllipsize(android.text.TextUtils.TruncateAt.END);
             card.addView(t);
@@ -3383,7 +3399,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 TextView sub = new TextView(this);
                 sub.setText(subtitle);
                 sub.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
-                sub.setTextSize(12);
+                sub.setTextSize(13);
                 sub.setMaxLines(1);
                 sub.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
                 card.addView(sub);

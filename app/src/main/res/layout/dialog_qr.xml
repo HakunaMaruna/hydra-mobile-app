@@ -5,24 +5,24 @@
     android:padding="20dp">
     <TextView android:id="@+id/qrTitle" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:textColor="@color/text_primary"
-        android:textSize="17sp" android:textStyle="bold"/>
+        android:textSize="16sp" android:textStyle="bold"/>
     <ImageView android:id="@+id/qrImage" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:layout_marginTop="14dp"
         android:adjustViewBounds="true" android:scaleType="fitCenter"
         android:background="@drawable/bg_qr_frame" android:padding="14dp"/>
     <TextView android:id="@+id/qrLink" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:layout_marginTop="12dp"
-        android:gravity="center" android:textColor="@color/text_secondary" android:textSize="12sp"/>
+        android:gravity="center" android:textColor="@color/text_secondary" android:textSize="13sp"/>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="16dp" android:orientation="horizontal">
         <TextView android:id="@+id/qrCancel" android:layout_width="0dp" android:layout_height="44dp"
             android:layout_weight="1" android:gravity="center"
             android:background="@drawable/bg_btn_secondary" android:text="@android:string/cancel"
-            android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold"/>
+            android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold"/>
         <View android:layout_width="10dp" android:layout_height="1dp"/>
         <TextView android:id="@+id/qrShare" android:layout_width="0dp" android:layout_height="44dp"
             android:layout_weight="1" android:gravity="center"
             android:background="@drawable/bg_button" android:text="@string/profile_qr_share"
-            android:textColor="#FFFFFFFF" android:textSize="14sp" android:textStyle="bold"/>
+            android:textColor="#FFFFFFFF" android:textSize="15sp" android:textStyle="bold"/>
     </LinearLayout>
 </LinearLayout>

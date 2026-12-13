@@ -19,7 +19,7 @@
             android:singleLine="true" android:ellipsize="end"/>
         <TextView android:id="@+id/friendJid"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textColor="@color/text_secondary" android:textSize="12sp"
+            android:textColor="@color/text_secondary" android:textSize="13sp"
             android:singleLine="true" android:ellipsize="end"/>
     </LinearLayout>
 
@@ -28,14 +28,14 @@
         android:gravity="center" android:minWidth="74dp"
         android:paddingStart="10dp" android:paddingEnd="10dp"
         android:text="@string/channel_invite_action"
-        android:textColor="@color/hg_primary_text" android:textSize="12sp"
+        android:textColor="@color/hg_primary_text" android:textSize="13sp"
         android:textStyle="bold" android:background="@drawable/bg_chip"
         android:layout_marginStart="6dp"/>
 
     <TextView android:id="@+id/friendInvited"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:text="@string/channel_invited"
-        android:textColor="@color/hg_accent" android:textSize="12sp"
+        android:textColor="@color/hg_accent" android:textSize="13sp"
         android:textStyle="bold" android:layout_marginStart="6dp"
         android:visibility="gone"/>
 
@@ -43,7 +43,7 @@
         android:layout_width="wrap_content" android:layout_height="30dp"
         android:gravity="center" android:paddingStart="6dp" android:paddingEnd="6dp"
         android:text="@string/channel_invite_cancel"
-        android:textColor="@color/text_secondary" android:textSize="12sp"
+        android:textColor="@color/text_secondary" android:textSize="13sp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:visibility="gone"/>
 

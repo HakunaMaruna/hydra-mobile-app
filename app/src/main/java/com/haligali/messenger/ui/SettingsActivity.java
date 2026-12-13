@@ -154,7 +154,7 @@ public class SettingsActivity extends AppCompatActivity {
         if (wallpaperRow != null) wallpaperRow.setOnClickListener(v ->
                 startActivity(new Intent(this, WallpaperSettingsActivity.class)));
 
-        findViewById(R.id.back).setOnClickListener(v -> finish());
+        findViewById(R.id.back).setOnClickListener(v -> BottomIsland.finishWithTransition(this));
         BottomIsland.attach(this, BottomIsland.TAB_SETTINGS);
     }
 

@@ -74,7 +74,7 @@
         android:layout_marginTop="8dp"
         android:text="@string/pack_zip_hint"
         android:textColor="@color/text_secondary"
-        android:textSize="12sp"/>
+        android:textSize="13sp"/>
 
     <LinearLayout
         android:layout_width="match_parent"

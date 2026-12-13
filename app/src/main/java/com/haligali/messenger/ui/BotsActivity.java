@@ -117,7 +117,7 @@ public class BotsActivity extends AppCompatActivity {
 
         adapter = new BotAdapter();
         list.setAdapter(adapter);
-        findViewById(R.id.back).setOnClickListener(v -> finish());
+        findViewById(R.id.back).setOnClickListener(v -> BottomIsland.finishWithTransition(this));
         if (clearBtn != null) clearBtn.setOnClickListener(v -> {
             search.setText("");
             search.requestFocus();

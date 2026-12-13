@@ -21,14 +21,14 @@
             android:singleLine="true" android:ellipsize="end"/>
         <TextView android:id="@+id/userJid"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textColor="@color/text_secondary" android:textSize="12sp"
+            android:textColor="@color/text_secondary" android:textSize="13sp"
             android:singleLine="true" android:ellipsize="end"/>
     </LinearLayout>
 
     <TextView android:id="@+id/userInvited"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:text="@string/channel_invited"
-        android:textColor="@color/hg_accent" android:textSize="12sp"
+        android:textColor="@color/hg_accent" android:textSize="13sp"
         android:textStyle="bold" android:layout_marginStart="8dp"
         android:visibility="gone"/>
 
