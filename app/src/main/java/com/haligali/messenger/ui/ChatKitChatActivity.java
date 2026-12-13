@@ -3140,13 +3140,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             new Thread(() -> {
                 boolean ok = false;
                 try { ok = xmpp.reportChannel(peer, reason); } catch (Throwable ignored) {}
+                boolean botOk = false;
                 try {
                     String key = reason != null && reason.contains("Спам") ? "spam"
                             : reason != null && reason.contains("Оскорб") ? "abuse"
                             : reason != null && reason.contains("Мошен") ? "fraud" : "other";
-                    xmpp.reportTarget(peer, peer, key, "");
+                    // BotFather path: stored + owners notified by the bot
+                    // even when the direct owner list was not visible.
+                    botOk = xmpp.reportTarget(peer, peer, key, "");
                 } catch (Throwable ignored) {}
-                final boolean sent = ok;
+                final boolean sent = ok || botOk;
                 runOnUiThread(() -> Toast.makeText(this,
                         sent ? R.string.channel_report_sent : R.string.channel_report_failed,
                         Toast.LENGTH_SHORT).show());

@@ -1454,8 +1454,15 @@ public class XmppManager {
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("MUC", "owners failed " + roomJid + ": " + t);
         }
-        if (targets.isEmpty() && domain != null && !domain.isEmpty()) {
-            targets.add("abuse@" + domain);
+        // No owners visible (affiliation lists are usually denied to plain
+        // subscribers): do NOT fall back to abuse@<domain> — that address
+        // does not exist and the complaint vanished silently. The bot path
+        // (HGREPORT1 via reportTarget) covers this case: BotFather stores
+        // the report and notifies the server owners + room managers.
+        if (targets.isEmpty()) {
+            com.haligali.messenger.util.DiagLog.w("REPORT",
+                    "reportChannel: no owners visible for " + roomJid + ", bot path only");
+            return false;
         }
         String body = "Жалоба на канал " + roomJid + ": " + reason;
         boolean sent = false;
@@ -3405,13 +3412,13 @@ public class XmppManager {
         sendReportJson(msg.peer, room, msg.id == null ? "" : msg.id, preview, reason, comment);
     }
 
-    /** Report a whole user/channel (no specific message). */
-    public void reportTarget(String targetJid, String roomJid, String reason, String comment) {
-        if (targetJid == null || targetJid.isEmpty()) return;
-        sendReportJson(targetJid, roomJid == null ? "" : roomJid, "", "", reason, comment);
+    /** Report a whole user/channel (no specific message). True when queued to the bot. */
+    public boolean reportTarget(String targetJid, String roomJid, String reason, String comment) {
+        if (targetJid == null || targetJid.isEmpty()) return false;
+        return sendReportJson(targetJid, roomJid == null ? "" : roomJid, "", "", reason, comment);
     }
 
-    private void sendReportJson(String targetJid, String roomJid, String messageId,
+    private boolean sendReportJson(String targetJid, String roomJid, String messageId,
                                 String preview, String reason, String comment) {
         try {
             org.json.JSONObject o = new org.json.JSONObject();
@@ -3421,9 +3428,13 @@ public class XmppManager {
             o.put("preview", preview == null ? "" : preview);
             o.put("reason", reason == null ? "other" : reason);
             o.put("comment", comment == null ? "" : comment);
+            // Reliable: sent now when online, queued in hg_pending_controls
+            // otherwise and flushed after login — BotFather always gets it.
             sendControlReliableAsync("botfather@localhost", "HGREPORT1:" + o.toString(), "REPORT");
+            return true;
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("REPORT", "build failed: " + t);
+            return false;
         }
     }
 
