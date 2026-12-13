@@ -2770,7 +2770,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 int side = dp(h, 8);
                 int bubbleW = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels
                         * (wallMode ? 0.95f : 0.75f));
-                setChildMarginsDp(h, h.voiceRow, 0, dp(h, 10), 0, side);
+                // Bottom margin stays small (2dp): the meta row below already
+                // carries its own height, and a bigger gap left a visible
+                // empty void between the capsule and the time line.
+                setChildMarginsDp(h, h.voiceRow, 0, dp(h, 10), 0, dp(h, 2));
                 ViewGroup.LayoutParams rawVlp = h.voiceRow.getLayoutParams();
                 if (rawVlp instanceof LinearLayout.LayoutParams) {
                     LinearLayout.LayoutParams vlp = (LinearLayout.LayoutParams) rawVlp;
@@ -2780,8 +2783,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     h.voiceRow.setLayoutParams(vlp);
                 }
             }
-            // Time and ticks on their own line, 2dp under the player.
-            setChildMarginsDp(h, h.metaRow, 0, 2, 0, 0);
+            // Time and ticks on their own line right under the player.
+            setChildMarginsDp(h, h.metaRow, 0, 0, 0, 0);
             if (h.meta != null) h.meta.setPadding(dp(h, 8), 0, dp(h, 8), dp(h, 5));
         } else {
             // Dark capsule stays; the outer bubble plate under the player is removed.
