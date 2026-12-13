@@ -920,12 +920,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // stretch the quote to the player width with zeroed margins).
             if (h.replyBlock.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                 ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) h.replyBlock.getLayoutParams();
-                // The quote card spans the full bubble content width and sits
-                // on the bubble's own 8dp gutter: 0 margins here + 8dp bubble
-                // padding = 8dp from the left, right and top edges. The stripe
-                // is drawn by the card background, so it can never touch the
-                // bubble border or detach from the card corners.
+                // The quote card is flush with the bubble border: no bubble
+                // side padding and no card margin, so the 3dp accent stripe
+                // starts at the very left edge. The stripe is drawn by the card
+                // background, it can never detach from the card corners.
                 mlp.setMargins(0, dp(h, 8), 0, 0);
+                h.bubble.setPadding(0, 0, 0, 0);
+                // Text keeps its 20dp line: the card padding below carries it.
+                h.body.setPadding(dp(h, 20), dp(h, 8), dp(h, 20), 0);
+                h.meta.setPadding(dp(h, 20), dp(h, 2), dp(h, 20), dp(h, 8));
+                // Card text inset: 20dp from the edge = the same line the
+                // message text sits on, so the column never looks shifted.
+                h.replyBlock.setPadding(dp(h, 20), dp(h, 6), dp(h, 8), dp(h, 6));
                 // A quote card always spans the bubble content width. With
                 // WRAP_CONTENT a short quote collapsed to a narrow plate that
                 // ended mid-bubble and looked misaligned next to the text.
@@ -976,7 +982,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 h.replyAuthor.setVisibility(View.VISIBLE);
                 h.replyAuthor.setText(author);
             }
-            h.replyPreview.setMaxLines(2);
+            // Four lines: a quoted message is often longer than two lines and
+            // the end of the quote has to stay readable.
+            h.replyPreview.setMaxLines(4);
             h.replyPreview.setEllipsize(android.text.TextUtils.TruncateAt.END);
             h.replyPreview.setText(formatPreview(preview));
             h.replyBlock.setOnClickListener(v -> {
@@ -2750,6 +2758,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
                 rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.replyBlock.setLayoutParams(rlp);
+                // 8dp bubble gutter + 12dp card padding = the 20dp text line.
+                h.replyBlock.setPadding(dp(h, 12), dp(h, 6), dp(h, 8), dp(h, 6));
             }
             if (h.voiceRow != null) {
                 // No second plate inside the bubble: the player drops its own
