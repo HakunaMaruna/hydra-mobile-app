@@ -159,7 +159,7 @@ public final class Notifier {
             Notification n = new NotificationCompat.Builder(ctx, muted ? CHANNEL_SILENT : CHANNEL)
                     .setSmallIcon(R.drawable.ic_stat_hy)
                     .setColor(ContextCompat.getColor(ctx, R.color.hg_primary))
-                    .setLargeIcon(appLargeIcon(ctx))
+                    .setLargeIcon(senderLargeIcon(ctx, peer))
                     .setContentTitle(unread > 1 ? title + " · " + unread : title)
                     .setContentText(body)
                     .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
@@ -214,7 +214,8 @@ public final class Notifier {
             Notification n = new NotificationCompat.Builder(ctx, CHANNEL)
                     .setSmallIcon(R.drawable.ic_stat_hy)
                     .setColor(ContextCompat.getColor(ctx, R.color.hg_primary))
-                    .setLargeIcon(appLargeIcon(ctx))
+                    .setLargeIcon(senderLargeIcon(ctx,
+                            inviterJid != null && !inviterJid.isEmpty() ? inviterJid : room))
                     .setContentTitle(ctx.getString(R.string.notify_channel_invite_title))
                     .setContentText(body)
                     .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
@@ -291,6 +292,43 @@ public final class Notifier {
     }
 
     /** App/chat icon shown in the expanded notification; status bar uses the mono "hy" glyph. */
+    /** Circular sender photo for the notification large icon (heads-up/shade),
+     *  falling back to the app icon. Kicks off an avatar fetch when uncached so
+     *  the next notification already carries the photo. */
+    private static Bitmap senderLargeIcon(Context ctx, String peerJid) {
+        try {
+            Bitmap bmp = peerJid == null ? null : AvatarStore.load(ctx, peerJid);
+            if (bmp == null) {
+                DiagLog.i("NOTIFY", "avatar icon miss peer=" + peerJid + " (fetching)");
+                if (peerJid != null && !peerJid.isEmpty()) {
+                    try { XmppManager.get(ctx).fetchAvatar(peerJid); } catch (Throwable ignored) {}
+                }
+                return appLargeIcon(ctx);
+            }
+            int sizePx = Math.round(ctx.getResources().getDisplayMetrics().density * 56f);
+            if (sizePx < 96) sizePx = 96;
+            int side = Math.min(bmp.getWidth(), bmp.getHeight());
+            if (side <= 0) return appLargeIcon(ctx);
+            Bitmap square = Bitmap.createBitmap(bmp, (bmp.getWidth() - side) / 2,
+                    (bmp.getHeight() - side) / 2, side, side);
+            Bitmap scaled = square.getWidth() == sizePx ? square
+                    : Bitmap.createScaledBitmap(square, sizePx, sizePx, true);
+            if (scaled != square && square != bmp) square.recycle();
+            Bitmap out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(out);
+            android.graphics.Path circle = new android.graphics.Path();
+            circle.addCircle(sizePx / 2f, sizePx / 2f, sizePx / 2f, android.graphics.Path.Direction.CW);
+            canvas.clipPath(circle);
+            canvas.drawBitmap(scaled, 0, 0, null);
+            if (scaled != bmp) scaled.recycle();
+            DiagLog.i("NOTIFY", "avatar icon hit peer=" + peerJid);
+            return out;
+        } catch (Throwable t) {
+            DiagLog.w("NOTIFY", "avatar icon failed peer=" + peerJid + ": " + t);
+            return appLargeIcon(ctx);
+        }
+    }
+
     private static Bitmap appLargeIcon(Context ctx) {
         try {
             Bitmap src = BitmapFactory.decodeResource(ctx.getResources(), R.mipmap.ic_launcher_foreground);
