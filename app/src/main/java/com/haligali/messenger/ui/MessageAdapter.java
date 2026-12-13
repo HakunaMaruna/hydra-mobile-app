@@ -771,8 +771,26 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // The quote needs to read as a separate card inside the bubble, and to
             // stay visible on the darker outgoing colour too.
             h.replyBlock.setBackgroundResource(out ? R.drawable.bg_reply_quote_out : R.drawable.bg_reply_quote_in);
-            // The accent bar is baked into the card background (layer drawable),
-            // flush with the card's left edge at full height.
+            if (h.replyLine != null) {
+                h.replyLine.setVisibility(View.VISIBLE);
+                h.replyLine.setBackgroundResource(R.drawable.bg_reply_bar);
+                h.replyLine.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                        out ? 0xFFFFFFFF : ContextCompat.getColor(ctx, R.color.hg_primary)));
+                // The bar must span the card height minus its 8dp top/bottom
+                // margins. As a match_parent child of the wrap_content card it
+                // collapsed to ~half height, looking detached. Re-measure it
+                // against the laid-out card instead.
+                h.replyBlock.post(() -> {
+                    try {
+                        int target = Math.max(dp(h, 12), h.replyBlock.getHeight() - dp(h, 16));
+                        ViewGroup.LayoutParams barLp = h.replyLine.getLayoutParams();
+                        if (barLp != null && barLp.height != target) {
+                            barLp.height = target;
+                            h.replyLine.setLayoutParams(barLp);
+                        }
+                    } catch (Throwable ignored) {}
+                });
+            }
             if (h.replyAuthor != null) {
                 h.replyAuthor.setTextColor(out ? 0xFFFFFFFF
                         : ContextCompat.getColor(ctx, R.color.hg_primary));
