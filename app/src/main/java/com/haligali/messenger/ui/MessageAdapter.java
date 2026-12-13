@@ -754,6 +754,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         int bubbleMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels
                 * (wallMode ? 0.95f : 0.75f));
         lp.width = bubbleMax; // cap at 75%
+        // A recycled row must not keep a height from an earlier message.
+        lp.height = FrameLayout.LayoutParams.WRAP_CONTENT;
         h.bubble.setLayoutParams(lp);
         h.bubble.setBackground(new BubbleDrawable(ctx, out,
                 ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out : R.color.hg_bubble_in),
@@ -2743,24 +2745,23 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (hasReply) {
             // Quoted reply: keep the bubble plate so the quote block sits on
             // top of the player inside one bubble.
-            // One column: quote band, player, then the meta row. The band is
-            // flush with the bubble border, so the bubble has no padding of its
-            // own and the player is centred by its own 8dp margins.
+            // One column: quote band flush with the bubble top, then the
+            // player card dropped 10dp below the band, then the meta row.
+            // Normal player proportions: full capsule padding and wave gaps —
+            // the compact 2-6dp gap series flattened the player visually.
             h.bubble.setPadding(0, 0, 0, 0);
             if (h.replyBlock != null) {
                 setChildMarginsDp(h, h.replyBlock, 0, 0, 0, 0);
                 ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
                 rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.replyBlock.setLayoutParams(rlp);
-                // 20dp inset: the quote text sits on the message text line and
-                // the right side has the same inset, so lines are not clipped.
-                // Slimmer vertical padding keeps the whole bubble shorter.
+                // 20dp side inset keeps the quote text on the message text line.
                 h.replyBlock.setPadding(dp(h, 20), dp(h, 5), dp(h, 20), dp(h, 5));
             }
             if (h.voiceRow != null) {
                 // The player keeps its own card, exactly as it looks in the feed.
                 h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule);
-                h.voiceRow.setPadding(dp(h, 12), dp(h, 7), dp(h, 12), dp(h, 7));
+                h.voiceRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 10));
                 // Fixed width, 16dp narrower than the bubble, and centred: the
                 // gap on the left is then exactly the gap on the right. The
                 // player sits 10dp below the quote band (plus the band's own
@@ -2774,6 +2775,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 if (rawVlp instanceof LinearLayout.LayoutParams) {
                     LinearLayout.LayoutParams vlp = (LinearLayout.LayoutParams) rawVlp;
                     vlp.width = Math.max(dp(h, 180), bubbleW - 2 * side);
+                    vlp.height = LinearLayout.LayoutParams.WRAP_CONTENT;
                     vlp.gravity = Gravity.CENTER_HORIZONTAL;
                     h.voiceRow.setLayoutParams(vlp);
                 }
@@ -2790,7 +2792,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 // The capsule is the plate here, so restore it after a quoted
                 // voice row had removed it.
                 h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule);
-                h.voiceRow.setPadding(dp(h, 12), dp(h, 7), dp(h, 12), dp(h, 7));
+                h.voiceRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 10));
             }
             setChildMarginsDp(h, h.voiceRow, 0, 0, 0, 0);
             if (h.voiceRow != null) {
