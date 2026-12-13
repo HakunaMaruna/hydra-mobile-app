@@ -920,18 +920,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // stretch the quote to the player width with zeroed margins).
             if (h.replyBlock.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                 ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) h.replyBlock.getLayoutParams();
-                // The quote card is flush with the bubble border: no bubble
-                // side padding and no card margin, so the 3dp accent stripe
-                // starts at the very left edge. The stripe is drawn by the card
-                // background, it can never detach from the card corners.
-                mlp.setMargins(0, dp(h, 8), 0, 0);
-                h.bubble.setPadding(0, 0, 0, 0);
-                // Text keeps its 20dp line: the card padding below carries it.
-                h.body.setPadding(dp(h, 20), dp(h, 8), dp(h, 20), 0);
-                h.meta.setPadding(dp(h, 20), dp(h, 2), dp(h, 20), dp(h, 8));
-                // Card text inset: 20dp from the edge = the same line the
-                // message text sits on, so the column never looks shifted.
-                h.replyBlock.setPadding(dp(h, 20), dp(h, 6), dp(h, 8), dp(h, 6));
+                // One gutter for the whole bubble: 8dp on every side. The card
+                // sits inside it, and its own 12dp padding puts the quote text
+                // on the same 20dp line as the message text.
+                mlp.setMargins(0, 0, 0, 0);
+                h.bubble.setPadding(dp(h, 8), dp(h, 8), dp(h, 8), dp(h, 8));
+                h.replyBlock.setPadding(dp(h, 12), dp(h, 6), dp(h, 12), dp(h, 6));
                 // A quote card always spans the bubble content width. With
                 // WRAP_CONTENT a short quote collapsed to a narrow plate that
                 // ended mid-bubble and looked misaligned next to the text.
@@ -2744,10 +2738,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         boolean hasReply = showsQuote(m);
         if (hasReply) {
             // Quoted reply: keep the bubble plate so the quote block sits on
-            // top of the compact player inside one bubble (Telegram-style).
-            // Same 8dp bubble gutter as a text message: the quote plate, the
-            // player and the meta line all start at that gutter, and the quote
-            // plate spans the full content width.
+            // top of the player inside one bubble.
             // One bubble, one column: quote, 8dp gap, player, then the meta
             // row. The bubble keeps an 8dp gutter on all four sides, and both
             // the quote plate and the player span that same content width, so
@@ -2759,13 +2750,16 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.replyBlock.setLayoutParams(rlp);
                 // 8dp bubble gutter + 12dp card padding = the 20dp text line.
-                h.replyBlock.setPadding(dp(h, 12), dp(h, 6), dp(h, 8), dp(h, 6));
+                // Same 12dp on the right, so the end of a quote line is never
+                // cut off by the card edge.
+                h.replyBlock.setPadding(dp(h, 12), dp(h, 6), dp(h, 12), dp(h, 6));
             }
             if (h.voiceRow != null) {
-                // No second plate inside the bubble: the player drops its own
-                // background and outer margins and only fills the content width.
-                h.voiceRow.setBackground(null);
-                h.voiceRow.setPadding(0, dp(h, 6), 0, 0);
+                // The player keeps its own card, exactly as it looks in the feed:
+                // same background, same padding. The bubble gutter around it is
+                // 8dp on every side, so the card is centred in the bubble.
+                h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule);
+                h.voiceRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 10));
                 setChildMarginsDp(h, h.voiceRow, 0, 0, 0, 0);
                 ViewGroup.LayoutParams vlp = h.voiceRow.getLayoutParams();
                 vlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
