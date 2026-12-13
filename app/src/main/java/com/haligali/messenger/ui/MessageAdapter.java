@@ -2766,8 +2766,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 // clips content to its 14dp outline, so a 28dp capsule lost its
                 // corners at this inner gap.
                 h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule_inset);
-                // Symmetric positioning: keep left/right gaps identical.
-                h.voiceRow.setPadding(0, dp(h, 7), 0, dp(h, 7));
+                h.voiceRow.setPadding(dp(h, 12), dp(h, 7), dp(h, 12), dp(h, 7));
                 // Fixed width, 12dp narrower than the bubble, and centred: the
                 // gap on the left equals the gap on the right, and the gap
                 // above and below the card equals them too.
@@ -2795,7 +2794,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 // The capsule is the plate here, so restore it after a quoted
                 // voice row had removed it.
                 h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule);
-                h.voiceRow.setPadding(0, dp(h, 7), 0, dp(h, 7));
+                h.voiceRow.setPadding(dp(h, 12), dp(h, 7), dp(h, 12), dp(h, 7));
             }
             setChildMarginsDp(h, h.voiceRow, 0, 0, 0, 0);
             if (h.voiceRow != null) {
