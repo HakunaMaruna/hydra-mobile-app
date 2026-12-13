@@ -3549,11 +3549,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // Voice messages: the reaction chip overlaps the player capsule's
         // bottom-right corner (Telegram-style) instead of taking a full row
         // under it, which made quoted voice bubbles tall and empty below
-        // the player. Other messages keep the inline row.
+        // the player. Quoted voice has a bubble plate behind the capsule,
+        // so a half-hanging chip is fine there; plain voice has no plate
+        // (the capsule IS the bubble), so the chip must sit fully on the
+        // capsule or it hangs detached over the wallpaper.
         if (row == h.reactionsRow && row.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
             boolean voice = "voice".equals(m.mediaKind);
-            ((ViewGroup.MarginLayoutParams) row.getLayoutParams()).topMargin =
-                    dp(h, voice ? -12 : 2);
+            int overlap = !voice ? 2 : (showsQuote(m) ? -12 : -20);
+            ((ViewGroup.MarginLayoutParams) row.getLayoutParams()).topMargin = dp(h, overlap);
         }
         row.removeAllViews();
         java.util.LinkedHashMap<String, Integer> counts =
