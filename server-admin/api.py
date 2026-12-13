@@ -131,6 +131,12 @@ def invalidate_caches():
         _cache_generation += 1
         _cache.clear()
         _ej_cache.clear()
+    try:
+        with _message_totals_lock:
+            _message_totals_cache["value"] = None
+            _message_totals_cache["checked_at"] = 0
+    except Exception:
+        pass
 
 def parallel_map(fn, items, workers=8):
     if not items:
@@ -728,18 +734,43 @@ def safe_name(name):
     import re
     return bool(re.fullmatch(r"[a-zA-Z0-9._-]+", name))
 
-def _per_user_int(command):
+# The built-in statistics commands do not expose archive/offline totals, so
+# the dashboard totals still need per-account counts. Recomputing them on
+# every snapshot is O(users) docker-exec calls; keep the pair cached for two
+# minutes and recompute both counters in one parallel pass. The dedicated
+# messages page still computes exact per-account rows on demand.
+MESSAGE_TOTALS_TTL = max(0, int(os.environ.get("ADMIN_MESSAGE_TOTALS_TTL", "120")))
+_message_totals_lock = threading.Lock()
+_message_totals_cache = {"value": None, "checked_at": 0}
+
+def _message_totals(force=False):
+    now = time.time()
+    if not force and MESSAGE_TOTALS_TTL > 0:
+        with _message_totals_lock:
+            if _message_totals_cache["value"] is not None and now - _message_totals_cache["checked_at"] < MESSAGE_TOTALS_TTL:
+                return _message_totals_cache["value"]
     def one(u):
         user, host = u.split("@",1) if "@" in u else (u, DOMAIN)
-        try: return int(lines(ej([command, user, host]))[-1])
-        except Exception: return 0
-    return sum(parallel_map(one, registered_users()))
+        vals = []
+        for command in ("get_mam_count", "get_offline_count"):
+            try:
+                vals.append(int(lines(ej([command, user, host]))[-1]))
+            except Exception:
+                vals.append(0)
+        return tuple(vals)
+    pairs = parallel_map(one, registered_users())
+    total = (sum(x[0] for x in pairs), sum(x[1] for x in pairs))
+    if MESSAGE_TOTALS_TTL > 0:
+        with _message_totals_lock:
+            _message_totals_cache["value"] = total
+            _message_totals_cache["checked_at"] = now
+    return total
 
-def mam_count():
-    return _per_user_int("get_mam_count")
+def mam_count(force=False):
+    return _message_totals(force=force)[0]
 
-def offline_count():
-    return _per_user_int("get_offline_count")
+def offline_count(force=False):
+    return _message_totals(force=force)[1]
 
 def ejabberd_int(args):
     out = ej(args)
@@ -922,6 +953,10 @@ def snapshot():
     sample = {"time": int(time.time() * 1000), **metrics}
     with _lock: _history.append(sample)
     record_metrics(sample)
+    try:
+        watch_snapshot_events(registered, muc)
+    except Exception:
+        pass
     online_bare = {x.split("/")[0].lower() for x in online}
     return {
         "generatedAt": sample["time"],
@@ -1241,10 +1276,20 @@ ALERT_TELEGRAM_CHAT_ID = os.environ.get("ADMIN_ALERT_TELEGRAM_CHAT_ID", "").stri
 ALERT_BOT_TOKEN = os.environ.get("ADMIN_ALERT_BOT_TOKEN", "").strip()
 ALERT_BOT_NAME = os.environ.get("ADMIN_ALERT_BOT_NAME", "").strip()  # read token from /opt/botfather/bots.json
 ALERT_CHAT_ID = os.environ.get("ADMIN_ALERT_CHAT_ID", "admin@localhost").strip()  # recipient JID in our messenger
+# Optional comma/semicolon separated list. This is important in practice:
+# alerts sent only to an account that is not open in the messenger remain in
+# the offline queue, so the operator may never see them.
+ALERT_CHAT_IDS_RAW = os.environ.get("ADMIN_ALERT_CHAT_IDS", "").strip()
 ALERT_BOT_API = os.environ.get("ADMIN_ALERT_BOT_API", "http://172.17.0.1:8789").strip().rstrip("/")
 ALERT_COOLDOWN = max(30, int(os.environ.get("ADMIN_ALERT_COOLDOWN", "300")))
 _alert_lock = threading.Lock()
-_alert_state = {"problems": {}, "last_sent": {}, "last_fail_login": 0}
+_alert_state = {
+    "problems": {}, "last_sent": {}, "last_fail_login": 0,
+    "last_delivery_at": 0, "last_delivery_ok": False, "last_delivery_error": "",
+    "deliveries_ok": 0, "deliveries_failed": 0,
+}
+_event_watch_lock = threading.Lock()
+_event_watch_state = {"users": None, "rooms": None}
 
 def _alert_bot_token():
     if ALERT_BOT_TOKEN:
@@ -1260,18 +1305,27 @@ def _alert_bot_token():
             pass
     return ""
 
-def alerts_enabled():
-    return bool(ALERT_WEBHOOK_URL or (ALERT_TELEGRAM_TOKEN and ALERT_TELEGRAM_CHAT_ID) or (_alert_bot_token() and ALERT_CHAT_ID))
+def _alert_recipients():
+    raw = ALERT_CHAT_IDS_RAW or ALERT_CHAT_ID
+    out = []
+    for part in raw.replace(";", ",").split(","):
+        value = part.strip().lower()
+        if value and value not in out:
+            out.append(value)
+    return out
 
-def _format_alert(status, title, details=None, ok=False):
+def alerts_enabled():
+    return bool(ALERT_WEBHOOK_URL or (ALERT_TELEGRAM_TOKEN and ALERT_TELEGRAM_CHAT_ID) or (_alert_bot_token() and _alert_recipients()))
+
+def _format_alert(status, title, details=None, ok=False, label="Сервис"):
     # Uptime-Kuma-inspired structure, plain text for HaliGali messenger.
     icon = "✅" if ok else "🔴"
-    state = "UP" if ok else "DOWN"
+    state = "OK" if ok else "DOWN"
     ts = time.strftime("%Y-%m-%d %H:%M:%S %Z", time.localtime())
     lines = [
-        f"{icon} {status} | ejabberd admin",
+        f"{icon} {status} | HaliGali — панель",
         "━━━━━━━━━━━━━━━━━━",
-        f"Сервис: {title}",
+        f"{label}: {title}",
         f"Статус: {state}",
     ]
     if details:
@@ -1283,32 +1337,241 @@ def _format_alert(status, title, details=None, ok=False):
     lines.append(f"Время: {ts}")
     return "\n".join(lines)
 
-def _alert_send(text):
-    # best-effort; never raise
+def _deliver_alert(text):
+    """Deliver one alert synchronously. Returns sanitized delivery results."""
+    import urllib.error
     import urllib.request
-    payloads = []
+    deliveries = []
+
+    def _target_name(url):
+        try:
+            return urllib.parse.urlparse(url).netloc or "local"
+        except Exception:
+            return "local"
+
+    def _attempt(channel, target, url, payload):
+        item = {"channel": channel, "target": target, "ok": False}
+        try:
+            req = urllib.request.Request(
+                url, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                body = resp.read().decode("utf-8", errors="replace")
+                if resp.status >= 400:
+                    raise RuntimeError(body[:200] or ("HTTP %s" % resp.status))
+                # The local bot gateway is Telegram-shaped; do not treat a
+                # well-formed {"ok": false} body as a delivered alert.
+                try:
+                    parsed = json.loads(body or "{}")
+                    if isinstance(parsed, dict) and parsed.get("ok") is False:
+                        raise RuntimeError(str(parsed.get("description") or parsed)[:200])
+                except RuntimeError:
+                    raise
+                except Exception:
+                    pass
+            item["ok"] = True
+        except Exception as e:
+            detail = str(e)[:300]
+            try:
+                detail += " " + e.read().decode("utf-8", errors="replace")[:200]
+            except Exception:
+                pass
+            item["error"] = detail.strip()
+            print(json.dumps({
+                "time": int(time.time() * 1000), "alert_error": item["error"],
+                "channel": channel, "target": target,
+            }, ensure_ascii=False), flush=True)
+        with _alert_lock:
+            _alert_state["last_delivery_at"] = int(time.time())
+            _alert_state["last_delivery_ok"] = bool(item["ok"])
+            _alert_state["last_delivery_error"] = "" if item["ok"] else item.get("error", "")
+            if item["ok"]:
+                _alert_state["deliveries_ok"] += 1
+            else:
+                _alert_state["deliveries_failed"] += 1
+        deliveries.append(item)
+        return item
+
     if ALERT_WEBHOOK_URL:
-        payloads.append((ALERT_WEBHOOK_URL, {"text": text}, {}))
+        _attempt("webhook", _target_name(ALERT_WEBHOOK_URL), ALERT_WEBHOOK_URL, {"text": text})
     if ALERT_TELEGRAM_TOKEN and ALERT_TELEGRAM_CHAT_ID:
-        payloads.append((
+        _attempt(
+            "telegram", ALERT_TELEGRAM_CHAT_ID,
             "https://api.telegram.org/bot%s/sendMessage" % ALERT_TELEGRAM_TOKEN,
             {"chat_id": ALERT_TELEGRAM_CHAT_ID, "text": text},
-            {}
-        ))
+        )
     bot_token = _alert_bot_token()
-    if bot_token and ALERT_CHAT_ID and ALERT_BOT_API:
-        payloads.append((
-            "%s/bot%s/sendMessage" % (ALERT_BOT_API, bot_token),
-            {"chat_id": ALERT_CHAT_ID, "text": text},
-            {}
-        ))
-    for url, payload, headers in payloads:
-        try:
-            req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
-                                         headers={"Content-Type": "application/json", **headers}, method="POST")
-            urllib.request.urlopen(req, timeout=10).read()
-        except Exception as e:
-            print(json.dumps({"time": int(time.time()*1000), "alert_error": str(e)[:200], "target": url.split("/")[2] if "://" in url else "local"}, ensure_ascii=False), flush=True)
+    if bot_token and ALERT_BOT_API:
+        for recipient in _alert_recipients():
+            _attempt(
+                "haligali_bot", recipient,
+                "%s/bot%s/sendMessage" % (ALERT_BOT_API, bot_token),
+                {"chat_id": recipient, "text": text},
+            )
+    return deliveries
+
+def _alert_send(text):
+    # best-effort; never raise
+    try:
+        _deliver_alert(text)
+    except Exception as e:
+        print(json.dumps({"time": int(time.time() * 1000), "alert_error": str(e)[:300]}, ensure_ascii=False), flush=True)
+
+def send_alert_now(text):
+    return _deliver_alert(text)
+
+def alerts_status():
+    with _alert_lock:
+        state = dict(_alert_state)
+    return {
+        "enabled": alerts_enabled(),
+        "botConfigured": bool(_alert_bot_token()),
+        "botName": ALERT_BOT_NAME or None,
+        "recipients": _alert_recipients(),
+        "cooldownSeconds": ALERT_COOLDOWN,
+        "webhookConfigured": bool(ALERT_WEBHOOK_URL),
+        "telegramConfigured": bool(ALERT_TELEGRAM_TOKEN and ALERT_TELEGRAM_CHAT_ID),
+        "lastDeliveryAt": state.get("last_delivery_at") or None,
+        "lastDeliveryOk": bool(state.get("last_delivery_ok")),
+        "lastDeliveryError": state.get("last_delivery_error") or "",
+        "deliveriesOk": state.get("deliveries_ok") or 0,
+        "deliveriesFailed": state.get("deliveries_failed") or 0,
+    }
+
+def alert_event(status, title, details=None, ok=False, label="Событие", cooldown=None, key=None):
+    """Send a throttled operational event alert in a background thread."""
+    if not alerts_enabled():
+        return False
+    now = time.time()
+    guard = cooldown if cooldown is not None else 60
+    guard_key = "event:" + (key or (status + ":" + title))
+    with _alert_lock:
+        last = _alert_state["last_sent"].get(guard_key, 0)
+        if guard > 0 and now - last < guard:
+            return False
+        _alert_state["last_sent"][guard_key] = now
+    msg = _format_alert(status, title, details, ok=ok, label=label)
+    threading.Thread(target=_alert_send, args=(msg,), daemon=True).start()
+    return True
+
+_PANEL_ALERT_TITLES = {
+    "user.ban": "Заблокирован аккаунт",
+    "user.unban": "Разблокирован аккаунт",
+    "user.delete": "Удалён аккаунт",
+    "user.password": "Изменён пароль аккаунта",
+    "session.kick_user": "Выполнен принудительный выход пользователя",
+    "session.kick_session": "Закрыта сессия пользователя",
+    "room.destroy": "Удалена чат-комната",
+    "room.options": "Изменены настройки чат-комнаты",
+    "room.affiliation": "Изменена роль участника чат-комнаты",
+    "bot.delete": "Удалён бот",
+    "bot.token": "Перевыпущен секретный токен бота",
+    "bot.webhook": "Настроены уведомления бота по HTTPS",
+    "bot.webhook_clear": "Удалены HTTPS-уведомления бота",
+    "backup.create": "Создан backup сервера",
+    "backup.export_snapshot": "Создан экспортный снимок",
+    "logs.rotate": "Выполнена ротация журнала сервера",
+    "logs.reopen": "Журнал сервера переоткрыт",
+    "logs.set_level": "Изменён уровень подробности журнала",
+    "maintenance.mam_purge": "Очищен архив сообщений",
+    "maintenance.offline_purge": "Очищена очередь недоставленных сообщений",
+    "admin.sessions_revoke": "Отозваны сессии панели администратора",
+    "auth.csrf_failed": "Отклонён запрос панели с неверной защитной меткой",
+}
+
+def alert_panel_action(action, target="", result="ok", details=""):
+    if result != "ok" or (details or "") == "bulk":
+        return False
+    title = _PANEL_ALERT_TITLES.get(action)
+    if not title:
+        return False
+    detail_map = {}
+    if target:
+        detail_map["Объект"] = str(target)[:300]
+    if details:
+        detail_map["Подробности"] = str(details)[:300]
+    key = "panel:%s:%s" % (action, str(target or "").lower())
+    urgent = action in {
+        "user.ban", "user.password", "session.kick_user", "session.kick_session",
+        "admin.sessions_revoke", "auth.csrf_failed",
+    }
+    return alert_event(
+        "Панель", title, detail_map, ok=not urgent, label="Событие",
+        cooldown=120, key=key,
+    )
+
+def _short_list(values, limit=20):
+    vals = [str(v) for v in values if str(v)]
+    if len(vals) > limit:
+        return ", ".join(vals[:limit]) + " и ещё %d" % (len(vals) - limit)
+    return ", ".join(vals)
+
+def watch_snapshot_events(registered, muc_rooms):
+    """Detect accounts/bots and chat rooms that appeared since the last snapshot.
+
+    The first snapshot after startup only establishes the baseline, so a
+    restart never replays the whole user/room list as if everything were new.
+    This catches registrations made in the mobile app (not only through the
+    admin panel) and chat rooms created through any client.
+    """
+    if not alerts_enabled():
+        return
+    users_now = []
+    for value in registered or []:
+        bare = str(value or "").split("/")[0].strip().lower()
+        if bare:
+            users_now.append(bare)
+    rooms_now = {}
+    for room in muc_rooms or []:
+        if not isinstance(room, dict):
+            continue
+        jid = str(room.get("jid") or "").split("/")[0].strip().lower()
+        name = str(room.get("name") or "").strip()
+        if not jid and name:
+            jid = (name.lower() + "@" + MUC_SERVICE).lower()
+        if jid:
+            label = str(room.get("title") or name or jid).strip() or jid
+            if label.lower() != jid.lower():
+                label = "%s (%s)" % (label, jid)
+            rooms_now[jid] = label
+
+    with _event_watch_lock:
+        previous_users = _event_watch_state.get("users")
+        previous_rooms = _event_watch_state.get("rooms")
+        _event_watch_state["users"] = set(users_now)
+        _event_watch_state["rooms"] = set(rooms_now.keys())
+    if previous_users is None or previous_rooms is None:
+        return
+
+    new_users = sorted(set(users_now) - previous_users)
+    new_bots = [u for u in new_users if u.split("@")[0].endswith("_bot")]
+    new_people = [u for u in new_users if u not in new_bots]
+    if new_people:
+        alert_event(
+            "Регистрация", "Новый аккаунт",
+            {"Аккаунты": _short_list(new_people), "Всего аккаунтов": len(users_now)},
+            ok=True, label="Событие", cooldown=0,
+            key="watch:users:%d:%s" % (len(new_people), ",".join(new_people[:3])),
+        )
+    if new_bots:
+        alert_event(
+            "Бот", "Создан новый бот",
+            {"Боты": _short_list(new_bots), "Всего аккаунтов": len(users_now)},
+            ok=True, label="Событие", cooldown=0,
+            key="watch:bots:%d:%s" % (len(new_bots), ",".join(new_bots[:3])),
+        )
+
+    new_room_ids = sorted(set(rooms_now.keys()) - previous_rooms)
+    if new_room_ids:
+        labels = [rooms_now[jid] for jid in new_room_ids]
+        # One alert per room, with a one-hour guard against online/offline flapping.
+        for jid in new_room_ids:
+            alert_event(
+                "Чат-комната", "Создана новая чат-комната",
+                {"Название и адрес": rooms_now[jid], "Всего чат-комнат онлайн": len(rooms_now)},
+                ok=True, label="Событие", cooldown=3600,
+                key="watch:room:" + jid,
+            )
 
 def check_alerts(status):
     if not alerts_enabled():
@@ -1321,19 +1584,23 @@ def check_alerts(status):
         # new problems
         for code, p in problems.items():
             if code not in prev:
-                last = _alert_state["last_sent"].get("problem:" + code, 0)
-                if now - last >= ALERT_COOLDOWN:
+                # Shared bucket for problem+recovery stops alert storms when a
+                # metric oscillates around its threshold (for example CPU at
+                # 95%): problem/recovery/problem no longer repeats every few
+                # seconds just because the two transitions used separate keys.
+                last_any = _alert_state["last_sent"].get("any:" + code, 0)
+                if now - last_any >= ALERT_COOLDOWN:
                     to_send.append(_format_alert("Проблема", p.get("title") or code,
                                                  {"Код": code, "Severity": p.get("severity", "critical")}, ok=False))
-                    _alert_state["last_sent"]["problem:" + code] = now
+                    _alert_state["last_sent"]["any:" + code] = now
         # recovered
         for code in list(prev.keys()):
             if code not in problems:
-                last = _alert_state["last_sent"].get("recovery:" + code, 0)
-                if now - last >= ALERT_COOLDOWN:
+                last_any = _alert_state["last_sent"].get("any:" + code, 0)
+                if now - last_any >= ALERT_COOLDOWN:
                     to_send.append(_format_alert("Восстановлено", code,
                                                  {"Код": code}, ok=True))
-                    _alert_state["last_sent"]["recovery:" + code] = now
+                    _alert_state["last_sent"]["any:" + code] = now
         _alert_state["problems"] = problems
     for msg in to_send:
         threading.Thread(target=_alert_send, args=(msg,), daemon=True).start()
@@ -1923,6 +2190,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/acl": self.send_json(cached("acl", 120, acl_snapshot))
             elif path == "/api/bots": self.send_json(bots_snapshot())
             elif path == "/api/warm": self.send_json(warm_status())
+            elif path == "/api/alerts/status": self.send_json(alerts_status())
             elif path == "/api/admin/sessions":
                 token, sess = self._auth_session()
                 now = time.time()
@@ -1997,6 +2265,10 @@ class Handler(BaseHTTPRequestHandler):
         audit_write(action, target, result, ip, user, details)
         print(json.dumps({"time": int(time.time()*1000), "action": action, "target": target,
                           "ip": ip, "user": user, "result": result}, ensure_ascii=False), flush=True)
+        try:
+            alert_panel_action(action, target, result, details)
+        except Exception:
+            pass
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path); path = parsed.path.rstrip("/")
@@ -2038,6 +2310,18 @@ class Handler(BaseHTTPRequestHandler):
             if not self._check_auth("POST", path):
                 return
             invalidate_caches()
+            if path == "/api/alerts/test":
+                text = _format_alert(
+                    "Оповещение", "Тест доставки уведомлений",
+                    {"Получателей": ", ".join(_alert_recipients()) or "не настроены"},
+                    ok=True,
+                )
+                deliveries = send_alert_now(text) if alerts_enabled() else []
+                self.audit("alerts.test", ",".join(_alert_recipients()), details="deliveries=%d" % len(deliveries))
+                ok = bool(deliveries) and all(d.get("ok") for d in deliveries)
+                # The panel displays the per-recipient result, so return the
+                # diagnostic payload with 200 whenever delivery was attempted.
+                return self.send_json({"ok": ok, "deliveries": deliveries}, 200 if deliveries else 503)
             if path == "/api/logs/rotate":
                 out, err, code = ej_result(["rotate_log"])
                 if code != 0: return self.send_json({"error":"rotate_log_failed"},502)
@@ -2097,7 +2381,7 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:
                     days = 0
                 days = max(0, min(36500, days))
-                preview = {"mamCount": mam_count(), "type": typ, "days": days}
+                preview = {"mamCount": mam_count(force=True), "type": typ, "days": days}
                 if dry:
                     return self.send_json({"ok":True,"dryRun":True,"preview":preview, "warning":"Удаление необратимо. Отправьте dryRun:false для выполнения."})
                 out, err, code = ej_result(["delete_old_mam_messages", typ, str(days)], timeout=120)
@@ -2107,7 +2391,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok":True,"dryRun":False,"result":(out or "").strip(),"preview":preview})
             if path == "/api/maintenance/offline/purge":
                 dry = bool(body.get("dryRun", True))
-                preview = {"offline": offline_count()}
+                preview = {"offline": offline_count(force=True)}
                 if dry:
                     return self.send_json({"ok":True,"dryRun":True,"preview":preview, "warning":"Удаление необратимо. Отправьте dryRun:false для выполнения."})
                 out, err, code = ej_result(["delete_expired_messages"], timeout=120)
@@ -2223,6 +2507,16 @@ class Handler(BaseHTTPRequestHandler):
                             results.append({"user": localpart, "ok": False, "error": (err or "failed")[:120]})
                     except Exception as e:
                         results.append({"user": localpart, "ok": False, "error": str(e)[:120]})
+                if ok_count:
+                    try:
+                        alert_event(
+                            "Панель", "Массовая операция выполнена",
+                            {"Действие": action, "Успешно": ok_count, "Всего": len(results)},
+                            ok=True, label="Событие", cooldown=0,
+                            key="bulk:%s:%d:%d" % (action, ok_count, int(time.time())),
+                        )
+                    except Exception:
+                        pass
                 return self.send_json({"ok": True, "action": action, "count": len(results), "okCount": ok_count, "results": results})
             parts = [x for x in path.split("/") if x]
             if len(parts)==4 and parts[:2]==["api","rooms"]:

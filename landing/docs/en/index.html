@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hydra Documentation</title>
+  <meta name="theme-color" content="#0b1020">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+.doc{max-width:980px;margin:0 auto;padding:48px 24px 88px}
+.doc h1{font-size:clamp(30px,5vw,48px);margin:0 0 10px;letter-spacing:-.03em}
+.doc .lead{margin:0 0 24px;text-align:left;max-width:none}
+.doc-grid{display:grid;grid-template-columns:260px minmax(0,1fr);gap:24px;align-items:start}
+.toc{position:sticky;top:16px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px}
+.toc h3{margin:0 0 10px;font-size:14px;color:var(--text)}
+.toc a{display:block;color:var(--muted);text-decoration:none;padding:6px 0;font-size:14px;line-height:1.5}
+.toc a:hover{color:var(--text)}
+.doc-card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:28px;margin:0 0 18px}
+.doc-card h2{margin:0 0 14px;font-size:24px;letter-spacing:-.02em}
+.doc-card h3{margin:22px 0 10px;font-size:17px}
+.doc-card p,.doc-card li,.doc-card td,.doc-card th{color:var(--muted);line-height:1.8}
+.doc-card ul,.doc-card ol{margin:10px 0 0 20px;padding:0}
+.doc-card code{background:#0f1624;border:1px solid var(--line);padding:1px 6px;border-radius:6px;font-size:.92em;color:var(--text)}
+.doc-card pre{background:#0f1624;border:1px solid var(--line);padding:16px;border-radius:12px;overflow:auto;color:#dbe4f0;line-height:1.7}
+.doc-card pre code{background:transparent;border:0;padding:0}
+.note{padding:14px 16px;border-radius:12px;background:#101826;border:1px solid #263248;color:#c8d5e6;margin:14px 0}
+.warn{padding:14px 16px;border-radius:12px;background:#1a140d;border:1px solid #5a3d16;color:#f0d7a8;margin:14px 0}
+.table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+.table th,.table td{border-bottom:1px solid var(--line);padding:10px 8px;vertical-align:top;text-align:left}
+.table th{color:var(--text);font-weight:700}
+.lang{display:inline-flex;gap:8px;margin:0 0 18px}
+.lang a{padding:8px 12px;border:1px solid var(--line);border-radius:10px;color:var(--muted);text-decoration:none;background:var(--surface)}
+.lang a.active{color:var(--text);border-color:#3a4a63}
+@media(max-width:900px){.doc-grid{grid-template-columns:1fr}.toc{position:static}}
+</style>
+</head>
+<body>
+  <div class="bg-glow bg-glow-a"></div>
+  <header class="nav">
+    <a class="brand" href="/" aria-label="Hydra">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" width="22" height="22" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L13.8 7.2L19 9L13.8 10.8L12 16L10.2 10.8L5 9L10.2 7.2L12 2Z" fill="currentColor"/></svg></span>
+      <span class="brand-name">Hydra</span>
+    </a>
+    <nav class="nav-links"><a href="/">Home</a><a href="/docs/ru/">Docs (RU)</a><a href="/docs/en/">Documentation</a><a href="/privacy.html">Privacy</a><a href="/support.html">Support</a></nav>
+  </header>
+  <main class="doc">
+    <p class="eyebrow"><span class="dot"></span>Documentation</p>
+    <h1>Hydra Documentation</h1>
+    <p class="lead">A plain-language guide to Hydra: accounts, chats, encryption and bots.</p>
+    <div class="lang"><a class="" href="/docs/ru/">Русский</a><a class="active" href="/docs/en/">English</a></div>
+    <div class="doc-grid">
+      <aside class="toc"><h3>Contents</h3>
+<a href="#start">Getting started</a>
+<a href="#account">Account: sign up and sign in</a>
+<a href="#chats">Chats and messages</a>
+<a href="#encryption">Encryption</a>
+<a href="#profile">Profile and settings</a>
+<a href="#invites">Invites and links</a>
+<a href="#stickers">Stickers</a>
+<a href="#store">Storefronts and orders</a>
+<a href="#bots-user">Bots for users</a>
+<a href="#create-bot">Creating a bot</a>
+<a href="#bot-api">Bots for developers</a>
+<a href="#security">Security</a>
+<a href="#faq">FAQ</a>
+</aside>
+      <div>
+<section class="doc-card" id="start">
+  <h2>Getting started</h2>
+  <p>Hydra is a secure messenger with end-to-end encryption. The app is available for Android (APK).</p>
+  <h3>Installation</h3>
+  <ol>
+    <li>Open <a href="https://hydra.h2onetwork.pro/">hydra.h2onetwork.pro</a> and tap <strong>Android APK</strong> (or download a GitHub release).</li>
+    <li>Allow installation from the selected source if Android asks for confirmation.</li>
+    <li>Open Hydra and sign up or sign in.</li>
+  </ol>
+  <div class="note">You need internet access and a connection to the Hydra server. Connection settings are usually pre-filled in the app.</div>
+</section>
+
+<section class="doc-card" id="account">
+  <h2>Account: sign up and sign in</h2>
+  <p>Hydra does not require a phone number. An account is simply a username and password.</p>
+  <h3>Sign up</h3>
+  <ol>
+    <li>On the sign-in screen, choose registration.</li>
+    <li>Enter a username, password, and server/domain if needed (Hydra server by default).</li>
+    <li>Confirm registration. The app will create the account if the server allows self-registration.</li>
+  </ol>
+  <h3>Sign in</h3>
+  <ol>
+    <li>Enter your username and password. If the app asks for a server address, check the connection settings.</li>
+    <li>Tap sign in. The app will establish a secure connection and restore your session.</li>
+  </ol>
+  <div class="warn">Save your password. If you lose it, account recovery may not be possible.</div>
+  <table class="table">
+    <tr><th>Setting</th><th>Default value</th></tr>
+    <tr><td>Server</td><td>usually pre-filled in the app</td></tr>
+    <tr><td>Port</td><td><code>5222</code></td></tr>
+    <tr><td>Account address</td><td>Username in the form <code>name@server-address</code></td></tr>
+  </table>
+  <p>Exact values depend on your build; follow the app sign-in screen.</p>
+</section>
+
+<section class="doc-card" id="chats">
+  <h2>Chats and messages</h2>
+  <h3>Direct chats</h3>
+  <ul>
+    <li>Start a chat by contact name or using an invite link.</li>
+    <li>Messages are delivered through the Hydra server. Text and attachments are supported depending on the app version.</li>
+    <li>Delivery and online status depend on the network and active connection.</li>
+  </ul>
+  <h3>Groups and channels</h3>
+  <p>Hydra supports personal chats, groups and channels. Creating and configuring them depends on the app version and account permissions.</p>
+</section>
+
+<section class="doc-card" id="encryption">
+  <h2>Encryption</h2>
+  <p>Hydra is designed for protected messaging. The client uses end-to-end encryption.</p>
+  <h3>OMEMO (primary)</h3>
+  <ul>
+    <li>OMEMO is the main end-to-end encryption mode.</li>
+    <li>Provides forward secrecy / future secrecy and multi-device support (when server PEP/PubSub is available).</li>
+    <li>Keys are refreshed automatically when you sign in or change devices.</li>
+  </ul>
+  <h3>Fallback E2EE</h3>
+  <p>If a contact does not support OMEMO, a fallback scheme may be used: ECDH P-256 → AES-256-GCM, messages prefixed with <code>HGENC1:</code>. The server sees ciphertext only.</p>
+  <div class="note">Demo builds may use simplified key-trust policies. For best privacy, verify contact fingerprints/devices when available in the UI.</div>
+</section>
+
+<section class="doc-card" id="profile">
+  <h2>Profile and settings</h2>
+  <ul>
+    <li><strong>Profile:</strong> name/avatar and account details (version-dependent).</li>
+    <li><strong>Connection:</strong> server address and connection state.</li>
+    <li><strong>Security:</strong> E2EE/OMEMO device settings (if available).</li>
+    <li><strong>Notifications:</strong> configured in the app and Android system settings.</li>
+  </ul>
+</section>
+
+<section class="doc-card" id="invites">
+  <h2>Invites and links</h2>
+  <p>Hydra supports deep links with the <code>hydra://</code> scheme (legacy <code>haligali://</code> is also supported).</p>
+  <table class="table">
+    <tr><th>Type</th><th>Format</th></tr>
+    <tr><td>Open app</td><td><code>hydra://</code></td></tr>
+    <tr><td>Sticker pack</td><td><code>hydra://stickerpack?d=&lt;base64-json&gt;</code></td></tr>
+  </table>
+  <p>Web invite/share links may open <code>/link.html</code>, which prompts to open/install the app.</p>
+</section>
+
+<section class="doc-card" id="stickers">
+  <h2>Stickers</h2>
+  <ol>
+    <li>Get a <code>hydra://stickerpack?d=...</code> link.</li>
+    <li>Open it on a device with Hydra installed.</li>
+    <li>Review the preview and confirm installation.</li>
+  </ol>
+  <p><code>d</code> is a URL-safe base64 JSON manifest: name, version, items (<code>type</code>, <code>url</code>, <code>key</code>, <code>mime</code>).</p>
+</section>
+
+<section class="doc-card" id="store">
+  <h2>Storefronts and orders</h2>
+  <p>Storefronts can be available inside the messenger. An order is sent to the seller as a protected message.</p>
+  <ul>
+    <li>Store/product cards open in the app UI.</li>
+    <li>Orders are placed through the cart/order flow.</li>
+    <li>Availability depends on app build and store configuration.</li>
+  </ul>
+</section>
+
+<section class="doc-card" id="bots-user">
+  <h2>Bots for users</h2>
+  <p>Bots look like ordinary contacts. Their names usually end with <code>_bot</code>.</p>
+  <ul>
+    <li>Open a chat with the bot by name.</li>
+    <li>Bots can reply with text, buttons, or media depending on the bot.</li>
+    <li>Official/system bots may include metadata (name, description, commands).</li>
+  </ul>
+  <div class="note">Do not share secrets/passwords with bots you do not trust.</div>
+</section>
+
+<section class="doc-card" id="create-bot">
+  <h2>Creating a bot</h2>
+  <p>The bot manager is Hydra's service bot for creating and managing bots. Message it in the app to create a bot and receive a secret token.</p>
+  <h3>Commands</h3>
+  <table class="table">
+    <tr><th>Command</th><th>Description</th></tr>
+    <tr><td><code>/newbot &lt;name&gt;</code></td><td>Create a bot and get a token. Name: Latin letters/digits/<code>_</code>, must end with <code>_bot</code>.</td></tr>
+    <tr><td><code>/mybots</code></td><td>List your bots.</td></tr>
+    <tr><td><code>/token &lt;name&gt;</code></td><td>Rotate token (old token stops working).</td></tr>
+    <tr><td><code>/setdescription &lt;name&gt; &lt;text&gt;</code></td><td>Description (up to 512 chars).</td></tr>
+    <tr><td><code>/setabouttext &lt;name&gt; &lt;text&gt;</code></td><td>Short "about" text (up to 120 chars).</td></tr>
+    <tr><td><code>/setcommands &lt;name&gt;</code></td><td>Command list: each line <code>/command description</code> (empty to clear).</td></tr>
+    <tr><td><code>/setname &lt;name&gt; &lt;title&gt;</code></td><td>Display name (up to 64 chars).</td></tr>
+    <tr><td><code>/setphoto &lt;name&gt; &lt;base64&gt;</code></td><td>Bot photo (JPEG/PNG, base64, up to 64 KB).</td></tr>
+    <tr><td><code>/revoke &lt;name&gt;</code> / <code>/deletebot &lt;name&gt;</code></td><td>Delete bot (account and token stop working).</td></tr>
+    <tr><td><code>/help</code></td><td>Help.</td></tr>
+  </table>
+  <h3>Example</h3>
+  <pre><code>/newbot echo_bot</code></pre>
+  <p>The bot manager creates the bot account and returns a secret token. The token works like the bot password.</p>
+  <div class="warn">The token is shown once. Save it immediately. Never publish it. If leaked, rotate it with <code>/token</code>.</div>
+</section>
+
+<section class="doc-card" id="bot-api">
+  <h2>Bots for developers</h2>
+  <p>The bot programming interface lets software send and receive messages on behalf of a bot through ordinary HTTPS requests.</p>
+  <h3>Base URL</h3>
+  <pre><code>https://&lt;bot-service-address&gt;/bot&lt;TOKEN&gt;/&lt;METHOD&gt;</code></pre>
+  <p><code>TOKEN</code> is the bot secret token. Access is checked against this token; never publish it.</p>
+
+  <h3>Main methods</h3>
+  <table class="table">
+    <tr><th>Method</th><th>Purpose</th></tr>
+    <tr><td><code>getMe</code></td><td>Bot info.</td></tr>
+    <tr><td><code>sendMessage</code></td><td>Send a text message. Params: <code>chat_id</code>, <code>text</code>, optional <code>reply_markup</code> (inline keyboard).</td></tr>
+    <tr><td><code>sendPhoto</code> / <code>sendDocument</code></td><td>Send media (encrypted upload).</td></tr>
+    <tr><td><code>getUpdates</code></td><td>Get incoming updates (polling). Params: <code>offset</code>, <code>limit</code>.</td></tr>
+    <tr><td><code>setWebhook</code> / <code>deleteWebhook</code> / <code>getWebhookInfo</code></td><td>Webhook configuration for incoming updates.</td></tr>
+    <tr><td><code>answerCallbackQuery</code></td><td>Answer an inline button press.</td></tr>
+    <tr><td><code>deleteMessage</code> / <code>forwardMessage</code> / <code>editMessageText</code></td><td>Message operations (availability depends on implementation/client).</td></tr>
+    <tr><td><code>getMyCommands</code> / <code>setMyCommands</code> / <code>deleteMyCommands</code></td><td>Bot commands.</td></tr>
+    <tr><td><code>sendChatAction</code></td><td>Show that the user is typing a message.</td></tr>
+  </table>
+
+  <h3>Example: sendMessage</h3>
+  <pre><code>curl -X POST "https://&lt;bot-service-address&gt;/bot&lt;TOKEN&gt;/sendMessage" \
+  -H "Content-Type: application/json" \
+  -d '{"chat_id":"admin@localhost","text":"Hello from bot"}'</code></pre>
+
+  <h3>Example response</h3>
+  <pre><code>{
+  "ok": true,
+  "result": {
+    "message_id": "...",
+    "from": {"id": "my_bot@localhost"},
+    "chat": {"id": "admin@localhost", "type": "private"},
+    "date": 1797080645,
+    "text": "Hello from bot"
+  }
+}</code></pre>
+
+  <h3>Incoming updates</h3>
+  <ul>
+    <li><strong>Polling:</strong> call <code>getUpdates</code> with <code>offset</code>.</li>
+    <li><strong>Webhook:</strong> set URL via <code>setWebhook</code>. The gateway POSTs JSON updates; if a secret is set it adds <code>X-Telegram-Bot-Api-Secret-Token</code>.</li>
+  </ul>
+  <p>A normal incoming message arrives as a <code>message</code> update with <code>message_id</code>, <code>from.id</code>, <code>chat.id</code>, <code>text</code>, <code>date</code>.</p>
+
+  <h3>Inline buttons</h3>
+  <p>Pass <code>reply_markup.inline_keyboard</code> (similar to popular bot tools). Button presses arrive as <code>callback_query</code> updates.</p>
+
+  <h3>Encryption protocol (bot ↔ app)</h3>
+  <p>Bots and the app exchange keys automatically and protect messages like personal chats:</p>
+  <ul>
+    <li><code>HGKEY1:&lt;base64 SPKI DER P-256&gt;</code> — key announcement.</li>
+    <li><code>HGENC1:&lt;base64(iv12 + AES-256-GCM ciphertext+tag)&gt;</code> — encrypted message.</li>
+    <li>Shared key: <code>SHA-256(ECDH(shared_secret))</code>.</li>
+  </ul>
+  <p>If the peer has no known key, the gateway may send plain text; when a key is known, it encrypts.</p>
+
+  <h3>Limits and security</h3>
+  <ul>
+    <li>The token gives full control over the bot — store it like a password.</li>
+    <li>Webhook URLs are SSRF-checked (publicly routable addresses only).</li>
+    <li>Media upload limit: 100 MB (gateway-side).</li>
+    <li>Use HTTPS and verify webhook secret in production integrations.</li>
+  </ul>
+</section>
+
+<section class="doc-card" id="security">
+  <h2>Security</h2>
+  <ul>
+    <li>Use a unique account password.</li>
+    <li>Never share bot tokens or passwords.</li>
+    <li>Download APK only from official Hydra/GitHub sources.</li>
+    <li>If a bot token is compromised, rotate it with <code>/token &lt;name&gt;</code> in the bot manager or from admin panel.</li>
+    <li>Admins: store panel password in a root-only file (<code>ADMIN_PASSWORD_FILE</code>), use HTTPS, audit, and alerts.</li>
+  </ul>
+</section>
+
+<section class="doc-card" id="faq">
+  <h2>FAQ</h2>
+  <h3>Do I need a phone number?</h3>
+  <p>No. You only need a username and password.</p>
+  <h3>What is an account address?</h3>
+  <p>It is your username together with the server address, for example <code>name@server-address</code>. Usually you do not need to enter the full address — the username is enough.</p>
+  <h3>Why doesn't my bot reply?</h3>
+  <p>Check the token, bot-service availability and bot connectivity, and that your bot handler is running (polling/webhook).</p>
+  <h3>Where to get help?</h3>
+  <p>Email: <a href="mailto:support@h2onetwork.pro">support@h2onetwork.pro</a>. Include device model, Android version, Hydra version, and a short problem description.</p>
+</section>
+</div>
+    </div>
+  </main>
+  <footer class="footer">
+    <div class="footer-brand"><span class="brand-mark small" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" width="16" height="16" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L13.8 7.2L19 9L13.8 10.8L12 16L10.2 10.8L5 9L10.2 7.2L12 2Z" fill="currentColor"/></svg></span><span>Hydra</span></div>
+    <div class="footer-links"><a href="/privacy.html">Privacy</a><a href="/support.html">Support</a><a href="/docs/en/">Docs</a></div>
+    <div class="footer-copy">© 2026 Hydra</div>
+  </footer>
+</body>
+</html>

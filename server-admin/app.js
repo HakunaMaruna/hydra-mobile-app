@@ -891,9 +891,10 @@ HGENC1:<base64(iv12 + AES-256-GCM ciphertext+tag)> — зашифрованно�
         <p>Если peer-ключ известен — шлюз шифрует. Если нет — может отправить plain и запросить/анонсировать ключ. Callback кнопки: <span class="mono">HGCB1:&lt;message_id&gt;:&lt;data&gt;</span>.</p>
       `)}
       ${card('Алерты мониторинга (env)', `
-        <p>Алерты отправляются при переходе <span class="mono">ok → проблема</span> / восстановлении и при всплеске неудачных логинов (cooldown).</p>
+        <p>Бот присылает проблемы и восстановления доступности, новые аккаунты и боты, новые чат-комнаты, важные действия в панели, всплеск неудачных входов и результат проверок. Важно: получатель должен быть тем аккаунтом, который открыт в мессенджере; сообщения аккаунту, который не заходил в приложение, останутся в офлайн-очереди.</p>
         ${pre(`ADMIN_ALERT_BOT_NAME=hgmonitor_bot
 ADMIN_ALERT_CHAT_ID=admin@localhost
+ADMIN_ALERT_CHAT_IDS=admin@localhost,alice@localhost
 ADMIN_ALERT_BOT_API=http://172.17.0.1:8789
 ADMIN_ALERT_COOLDOWN=300
 # опционально:
@@ -907,13 +908,15 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
 
   async function renderSettings(){
     if(!$content) return;
-    renderLoading('Настройки'); let d={}, backups={items:[]}, adminSess={items:[]};
-    try { const [a,b,c]=await Promise.allSettled([apiFetch('/api/settings'), apiFetch('/api/backups'), apiFetch('/api/admin/sessions')]);
-      if(a.status==='fulfilled') d=a.value; if(b.status==='fulfilled') backups=b.value; if(c.status==='fulfilled') adminSess=c.value;
+    renderLoading('Настройки'); let d={}, backups={items:[]}, adminSess={items:[]}, alerts={};
+    try { const [a,b,c,e]=await Promise.allSettled([apiFetch('/api/settings'), apiFetch('/api/backups'), apiFetch('/api/admin/sessions'), apiFetch('/api/alerts/status')]);
+      if(a.status==='fulfilled') d=a.value; if(b.status==='fulfilled') backups=b.value; if(c.status==='fulfilled') adminSess=c.value; if(e.status==='fulfilled') alerts=e.value;
     } catch(e){ pageError('Настройки',e); return; }
     const entries=Object.entries(d||{}).map(([k,v])=>`<tr><td class="mono">${esc(k)}</td><td class="mono">${esc(Array.isArray(v)?v.join(', '):(typeof v==='object'?JSON.stringify(v):String(v)))}</td></tr>`);
     const bitems = backups.items || [];
     const sitems = adminSess.items || [];
+    const alertRecipients = (alerts.recipients||[]).join(', ') || 'не настроены';
+    const alertLast = alerts.lastDeliveryAt ? new Date(alerts.lastDeliveryAt*1000).toLocaleString('ru-RU') : 'ещё не было';
     $content.innerHTML=`<div class="pageHead"><div><h1>Настройки / обслуживание</h1><p>Runtime summary, бэкапы, экспорт, обслуживание, активные сессии админки.</p></div>
       <div class="rowActions"><button class="btn" id="doBackup">Backup ejabberd</button><button class="btn" id="doExport">Экспорт snapshot</button></div></div>
       <div class="panel"><div class="panelHead"><h2>Runtime</h2></div><div class="tableWrap"><table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody>${entries.join('') || '<tr><td colspan="2" class="empty">Нет данных</td></tr>'}</tbody></table></div></div>
@@ -943,6 +946,17 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
           </div>
         </div>
       </div>
+      <div class="panel"><div class="panelHead"><h2>Оповещения в мессенджер</h2>${pill(alerts.enabled?'включены':'выключены', alerts.enabled?'pillGreen':'pillYellow')}</div>
+        <div class="tableWrap"><table><tbody>
+          <tr><th style="width:220px">Бот</th><td class="mono">${esc(alerts.botName||'не настроен')}</td></tr>
+          <tr><th>Получатели</th><td class="mono">${esc(alertRecipients)}</td></tr>
+          <tr><th>Последняя доставка</th><td>${esc(alertLast)} · успешно: ${esc(alerts.deliveriesOk||0)} · ошибок: ${esc(alerts.deliveriesFailed||0)}</td></tr>
+          ${alerts.lastDeliveryError?`<tr><th>Последняя ошибка</th><td class="mono">${esc(alerts.lastDeliveryError)}</td></tr>`:''}
+          <tr><th>События</th><td>Доступность, новые аккаунты и боты, новые чат-комнаты, важные действия панели, неудачные входы, backup и обслуживание</td></tr>
+        </tbody></table></div>
+        <div class="rowActions" style="margin-top:10px"><button class="btn btnSm" id="sendAlertTest">Отправить тестовое сообщение</button></div>
+        <pre id="alertTestOut" class="muted" style="white-space:pre-wrap;margin:10px 0 0"></pre>
+      </div>
       <div class="panel"><div class="panelHead"><h2>Активные сессии админки</h2><span class="muted">${sitems.length}</span></div>
         <div class="rowActions" style="padding:0 0 10px 0"><button class="btn btnDanger" id="revokeOtherSessions">Завершить другие сессии</button></div>
         <div class="tableWrap"><table><thead><tr><th>Пользователь</th><th>IP</th><th>Создана</th><th>Истекает</th><th>User-Agent</th><th></th></tr></thead><tbody>
@@ -951,6 +965,7 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
         <div class="muted" style="margin-top:8px;font-size:12px">Пароль можно вынести из systemd в root-only файл через <span class="mono">ADMIN_PASSWORD_FILE</span>. Роли/2FA/TOTP — не включены (требует отдельной миграции auth).</div>
       </div>`;
     const out = (v)=>{ const el=document.getElementById('maintOut'); if(el) el.textContent = typeof v==='string'?v:JSON.stringify(v,null,2); };
+    document.getElementById('sendAlertTest')?.addEventListener('click', async()=>{ const el=document.getElementById('alertTestOut'); if(el) el.textContent='Отправляю...'; try{ const r=await apiFetch('/api/alerts/test',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); if(el) el.textContent=JSON.stringify(r,null,2); renderSettings(); }catch(e){ if(el) el.textContent='Ошибка: '+(e.message||e); } });
     document.getElementById('doBackup')?.addEventListener('click', async()=>{ out('Создаю бэкап...'); try{ out(await apiFetch('/api/backup',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})); renderSettings(); }catch(e){ out('Ошибка: '+(e.message||e)); } });
     document.getElementById('doExport')?.addEventListener('click', async()=>{ out('Экспорт...'); try{ out(await apiFetch('/api/export/snapshot',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})); renderSettings(); }catch(e){ out('Ошибка: '+(e.message||e)); } });
     document.getElementById('mamPreview')?.addEventListener('click', async()=>{ try{ out(await apiFetch('/api/maintenance/mam/purge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dryRun:true,type:'all',days:30})})); }catch(e){ out('Ошибка: '+(e.message||e)); } });
