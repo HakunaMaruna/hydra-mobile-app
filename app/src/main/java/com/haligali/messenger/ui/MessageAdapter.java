@@ -485,6 +485,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     spanned.removeSpan(span);
                     if (qs >= 0 && qe > qs) spanned.setSpan(new RichText.Quote(false), qs, qe, qf);
                 }
+                // Html folds separator newlines into the quote span; trim them
+                // and keep neighbouring quotes apart (see RichText).
+                RichText.normalizeQuoteSpans(spanned);
             }
             java.util.Set<URLSpan> existingSpans = new java.util.HashSet<>();
             URLSpan[] before = spanned.getSpans(0, spanned.length(), URLSpan.class);

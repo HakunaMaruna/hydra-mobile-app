@@ -629,9 +629,63 @@ public final class RichText {
                     out.setSpan(replacement, s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 }
             }
+            normalizeQuoteSpans(out);
             return out;
         } catch (Throwable t) {
             return html;
+        }
+    }
+
+    /**
+     * Android's Html parser folds the separator newlines it appends after a
+     * {@code </blockquote>} INTO the QuoteSpan, so a converted quote covers
+     * trailing blank lines. Quote plates are drawn over those blank lines too
+     * (and extended a few dp past the first/last line), which made two quotes
+     * in one article run into each other. Trim leading/trailing newlines out
+     * of every quote span, and guarantee at least one blank line between two
+     * neighbouring quote spans.
+     */
+    public static void normalizeQuoteSpans(SpannableStringBuilder out) {
+        if (out == null || out.length() == 0) return;
+        Quote[] quotes = out.getSpans(0, out.length(), Quote.class);
+        if (quotes == null || quotes.length == 0) return;
+        for (Quote q : quotes) {
+            int s = out.getSpanStart(q);
+            int e = out.getSpanEnd(q);
+            if (s < 0 || e <= s) continue;
+            int ns = s;
+            int ne = e;
+            while (ns < ne && out.charAt(ns) == '\n') ns++;
+            while (ne > ns && out.charAt(ne - 1) == '\n') ne--;
+            if (ns == s && ne == e) continue;
+            int flags = out.getSpanFlags(q);
+            out.removeSpan(q);
+            if (ne > ns) out.setSpan(q, ns, ne, flags);
+        }
+        // Neighbouring quotes separated by less than one blank line: their
+        // plates (extended past the outer lines) would overlap. Insert a
+        // newline between them (all other spans after the insert shift).
+        for (int guard = 0; guard < 8; guard++) {
+            Quote[] qs = out.getSpans(0, out.length(), Quote.class);
+            if (qs == null || qs.length < 2) return;
+            java.util.List<Quote> sorted = new java.util.ArrayList<>(java.util.Arrays.asList(qs));
+            sorted.sort(java.util.Comparator.comparingInt(q -> out.getSpanStart(q)));
+            boolean inserted = false;
+            for (int i = 0; i + 1 < sorted.size(); i++) {
+                int prevEnd = out.getSpanEnd(sorted.get(i));
+                int nextStart = out.getSpanStart(sorted.get(i + 1));
+                if (nextStart - prevEnd >= 2) continue;
+                boolean onlyNewlines = true;
+                for (int k = prevEnd; k < nextStart; k++) {
+                    if (out.charAt(k) != '\n') { onlyNewlines = false; break; }
+                }
+                if (onlyNewlines) {
+                    out.insert(prevEnd, "\n");
+                    inserted = true;
+                    break;
+                }
+            }
+            if (!inserted) return;
         }
     }
 

@@ -99,23 +99,43 @@ def build_post(manifest, from_backup, cover_url, repo_url):
     github = str(entry.get("apkUrl") or "")
     download_parts = []
     if github:
-        download_parts.append('<a href="%s">GitHub</a>' % html.escape(github, quote=True))
+        # Manifests from the backup mirror already rewrite apkUrl to the
+        # backup host, so the bare entry URL is NOT the GitHub link even
+        # though it was labelled as such. Rebuild the canonical GitHub
+        # release URL from the build number when it comes from backup.
+        github_url = github
+        if from_backup:
+            github_url = "%s/releases/download/build-%d/app-alice-%d.apk" % (
+                repo_url.rstrip("/"), code, code)
+        download_parts.append('<a href="%s">GitHub</a>' % html.escape(github_url, quote=True))
     if from_backup and github:
         download_parts.append('<a href="%s">backup-сервер</a>' % html.escape(backup_apk_url(github), quote=True))
     download_line = " · ".join(download_parts) if download_parts else "—"
 
+    # Layout notes (Android Html.fromHtml LEGACY in the client):
+    # - a </blockquote> span also covers the two newlines the parser appends
+    #   after the quote, and the client's quote plate is drawn over those
+    #   blank lines too. Two blockquotes in one article therefore visually
+    #   merged into / ran over each other.
+    # - So: exactly ONE blockquote per article (the "Что нового" card), and
+    #   the update hint below it is a plain paragraph. The download line is
+    #   a normal paragraph between them, with an explicit blank spacer
+    #   paragraph after the blockquote, so the plate has a whole empty line
+    #   to close on even in older clients.
+    notes_html = html.escape(notes[:600] if notes else "Свежая сборка мессенджера Hydra.")
+    notes_html = notes_html.replace("\r\n", "\n").replace("\n", "<br>")
     body_parts = []
     if cover_url:
         body_parts.append('<p><img src="%s"></p>' % html.escape(cover_url, quote=True))
     body_parts.append("<p><b>Свежая сборка мессенджера Hydra.</b></p>")
     body_parts.append(
-        "<blockquote><b>Что нового</b><br>%s</blockquote>"
-        % html.escape(notes[:600] if notes else "Свежая сборка мессенджера Hydra.")
+        "<blockquote><b>Что нового</b><br>%s</blockquote>" % notes_html
     )
+    body_parts.append("<p><br></p>")
     body_parts.append("<p><b>Скачать приложение:</b> %s</p>" % download_line)
     body_parts.append(
-        "<blockquote>Приложение само найдёт обновление: <b>Настройки → Обновления → "
-        "Проверить обновления</b>.</blockquote>"
+        "<p>Приложение само найдёт обновление: <b>Настройки → Обновления → "
+        "Проверить обновления</b>.</p>"
     )
     body_parts.append(
         '<p><a href="%s/releases/tag/build-%d">Страница релиза на GitHub</a></p>'
