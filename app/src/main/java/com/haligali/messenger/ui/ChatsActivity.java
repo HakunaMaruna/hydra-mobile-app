@@ -1285,6 +1285,12 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             android.net.Uri uri = intent.getData();
             String host = uri.getHost();
             String path = uri.getPath() == null ? "" : uri.getPath();
+            // Sticker packs: hydra://stickerpack?id=... (published) or ?d=...
+            if ("stickerpack".equalsIgnoreCase(host)) {
+                com.haligali.messenger.util.DiagLog.i("DEEPLINK", "stickerpack link " + uri);
+                StickerPreview.showLink(this, uri.toString(), null);
+                return;
+            }
             if ("download".equalsIgnoreCase(host) || "/download".equals(path)) {
                 startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://hydra.h2onetwork.pro/")));
                 return;
@@ -1324,6 +1330,9 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                     if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("hydra", text));
                     Toast.makeText(this, R.string.deeplink_copied, Toast.LENGTH_SHORT).show();
                 }
+            } else if ("s".equals(section) && !arg.isEmpty()) {
+                // Published sticker pack short link: https://…/s/<id>
+                StickerPreview.showLink(this, "hydra://stickerpack?id=" + arg, null);
             }
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("DEEPLINK", "handle failed: " + t);

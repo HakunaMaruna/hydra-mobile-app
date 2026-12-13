@@ -31,6 +31,23 @@
         android:autofillHints=""/>
 
     <EditText
+        android:id="@+id/packDescriptionField"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_field"
+        android:hint="@string/pack_description_hint"
+        android:inputType="textMultiLine"
+        android:maxLines="3"
+        android:minLines="1"
+        android:padding="14dp"
+        android:textColor="@color/text_primary"
+        android:textColorHint="@color/text_secondary"
+        android:textSize="15sp"
+        android:visibility="gone"
+        android:autofillHints=""/>
+
+    <EditText
         android:id="@+id/packLinksField"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

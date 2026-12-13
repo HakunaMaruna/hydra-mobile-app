@@ -59,6 +59,7 @@
                 <data android:scheme="hydra" android:pathPrefix="/u/"/>
                 <data android:scheme="hydra" android:pathPrefix="/b/"/>
                 <data android:scheme="hydra" android:host="download"/>
+                <data android:scheme="hydra" android:host="stickerpack"/>
             </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>
@@ -70,6 +71,8 @@
                 <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/u/"/>
                 <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/b/"/>
                 <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/share"/>
+                <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/s/"/>
+                <data android:scheme="https" android:host="xmpp.h2onetwork.pro" android:pathPrefix="/s/"/>
             </intent-filter>
         </activity>
 

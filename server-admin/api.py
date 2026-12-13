@@ -189,7 +189,12 @@ import re
 BOTS_FILE = "/opt/botfather/bots.json"
 ROLES_FILE = "/opt/botfather/roles.json"
 REPORTS_FILE = "/opt/botfather/reports.json"
+STICKER_PACKS_FILE = "/opt/botfather/sticker_packs.json"
 BOT_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{2,29}$")
+STICKER_ID_RE = re.compile(r"^[a-z0-9]{6,32}$")
+STICKER_LOCK = threading.RLock()
+_sticker_rate = {}
+_sticker_rate_lock = threading.Lock()
 
 
 def bots_load():
@@ -259,6 +264,151 @@ def reports_load():
 
 def reports_save(reports):
     _save_json_file(REPORTS_FILE, reports)
+
+
+# --- Sticker pack registry -------------------------------------------------
+# Packs published from the app live here. The app keeps the full manifest in
+# the link (`?d=`) for offline installs too; the registry adds a stable id,
+# description and the install counter used by the preview card.
+
+def sticker_packs_load():
+    d = _load_json_file(STICKER_PACKS_FILE, {})
+    return d if isinstance(d, dict) else {}
+
+
+def sticker_packs_save(packs):
+    with STICKER_LOCK:
+        _save_json_file(STICKER_PACKS_FILE, packs)
+
+
+def _sticker_item_clean(raw):
+    if not isinstance(raw, dict):
+        return None
+    kind = str(raw.get("type") or "").strip().lower()
+    if kind not in ("emoji", "image", "video"):
+        return None
+    out = {"type": kind}
+    for key, limit in (("value", 300), ("url", 900), ("key", 300),
+                       ("mime", 80), ("name", 200)):
+        v = raw.get(key)
+        if isinstance(v, str):
+            v = v.strip()
+            if v:
+                out[key] = v[:limit]
+    if kind == "emoji":
+        if not out.get("value"):
+            return None
+        out.pop("url", None)
+        out.pop("key", None)
+        out.pop("mime", None)
+    else:
+        url = out.get("url") or ""
+        if not (url.startswith("http://") or url.startswith("https://")):
+            return None
+    return out
+
+
+def sticker_pack_public(pack_id):
+    pack_id = (pack_id or "").strip()
+    if not STICKER_ID_RE.fullmatch(pack_id):
+        return None
+    pack = sticker_packs_load().get(pack_id)
+    if not isinstance(pack, dict):
+        return None
+    return {
+        "id": pack_id,
+        "name": pack.get("name") or "Набор",
+        "description": pack.get("description") or "",
+        "items": pack.get("items") or [],
+        "installs": int(pack.get("installs") or 0),
+        "created": int(pack.get("created") or 0),
+        "link": "hydra://stickerpack?id=" + pack_id,
+        "url": "https://xmpp.h2onetwork.pro/s/" + pack_id,
+    }
+
+
+def sticker_rate_ok(kind, ip, limit, window):
+    now = time.time()
+    key = (kind, ip or "")
+    with _sticker_rate_lock:
+        q = _sticker_rate.get(key)
+        if q is None:
+            q = deque()
+            _sticker_rate[key] = q
+        while q and q[0] < now - window:
+            q.popleft()
+        if len(q) >= limit:
+            return False
+        q.append(now)
+        return True
+
+
+def sticker_register(payload, ip):
+    """Validate and store a pack; identical manifests reuse the same id."""
+    if not isinstance(payload, dict):
+        return None, "bad_body"
+    name = str(payload.get("name") or "").strip()[:80]
+    description = str(payload.get("description") or "").strip()[:400]
+    raw_items = payload.get("items")
+    if not name:
+        return None, "name_required"
+    if not isinstance(raw_items, list) or not raw_items:
+        return None, "items_required"
+    items = []
+    for raw in raw_items[:120]:
+        item = _sticker_item_clean(raw)
+        if item:
+            items.append(item)
+    if not items:
+        return None, "items_empty"
+    if len(json.dumps(items, ensure_ascii=False)) > 512 * 1024:
+        return None, "too_large"
+    fingerprint = hashlib.sha256(json.dumps(
+        [name, description, items], ensure_ascii=False,
+        sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    with STICKER_LOCK:
+        packs = sticker_packs_load()
+        for pid, existing in packs.items():
+            if isinstance(existing, dict) and existing.get("fingerprint") == fingerprint:
+                return sticker_pack_public(pid), None
+        pid = secrets.token_hex(6)
+        while pid in packs:
+            pid = secrets.token_hex(6)
+        packs[pid] = {
+            "name": name,
+            "description": description,
+            "items": items,
+            "created": int(time.time()),
+            "installs": 0,
+            "installers": [],
+            "fingerprint": fingerprint,
+            "author_ip_hash": hashlib.sha256((ip or "").encode()).hexdigest()[:16],
+        }
+        sticker_packs_save(packs)
+    return sticker_pack_public(pid), None
+
+
+def sticker_install(pack_id, ip):
+    pack_id = (pack_id or "").strip()
+    if not STICKER_ID_RE.fullmatch(pack_id):
+        return None, "not_found"
+    ip_hash = hashlib.sha256((ip or "").encode()).hexdigest()[:16]
+    with STICKER_LOCK:
+        packs = sticker_packs_load()
+        pack = packs.get(pack_id)
+        if not isinstance(pack, dict):
+            return None, "not_found"
+        installers = pack.get("installers")
+        if not isinstance(installers, list):
+            installers = []
+        already = ip_hash in installers
+        if not already:
+            installers.append(ip_hash)
+            pack["installers"] = installers[-5000:]
+            pack["installs"] = int(pack.get("installs") or 0) + 1
+            sticker_packs_save(packs)
+    return {"ok": True, "installs": int(pack.get("installs") or 0),
+            "already": already}, None
 
 
 def bots_snapshot():
@@ -460,6 +610,13 @@ def _landing_meta(kind, name):
                 return (room.get("title") or lname,
                         room.get("description") or "Канал Hydra.", "")
         return ("@" + lname, "Откройте канал в приложении Hydra.", "")
+    if kind == "s":
+        pack = sticker_pack_public(lname)
+        if pack:
+            desc = pack.get("description") or "Набор стикеров Hydra."
+            return (pack.get("name") or "Набор стикеров",
+                    "%s · %d установок" % (desc, pack.get("installs") or 0), "")
+        return ("Набор стикеров", "Откройте набор стикеров в приложении Hydra.", "")
     if kind in ("u", "chat"):
         return ("@" + lname, "Пользователь Hydra.", "")
     return ("Hydra", "Откройте ссылку в приложении Hydra.", "")
@@ -2083,6 +2240,12 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if path == "/api/auth/register" and method == "POST":
             return True
+        # Public sticker packs: publishing from the app and counting installs
+        # are anonymous, protected by per-IP rate limits inside the handler.
+        if method == "POST" and path == "/api/public/stickers":
+            return True
+        if method == "POST" and re.fullmatch(r"/api/public/stickers/[a-z0-9]{6,32}/install", path):
+            return True
         _token, sess = self._auth_session()
         if not sess:
             self._reject_unauthorized()
@@ -2120,7 +2283,7 @@ class Handler(BaseHTTPRequestHandler):
     def serve_landing(self, path):
         """Landing page with per-entity OpenGraph tags (link previews unfurl
         channel/group/bot name, description and bot photo like website links)."""
-        m = re.fullmatch(r"/(c|join|chat|u|b)/([a-z0-9._-]+)", path or "")
+        m = re.fullmatch(r"/(c|join|chat|u|b|s)/([a-z0-9._-]+)", path or "")
         kind = m.group(1) if m else ""
         name = m.group(2) if m else ""
         title, desc, image = _landing_meta(kind, name)
@@ -2376,6 +2539,13 @@ class Handler(BaseHTTPRequestHandler):
                 qs = urllib.parse.parse_qs(parsed.query)
                 self.send_json(public_users_snapshot((qs.get("q") or [""])[0]))
             elif path == "/api/public/rooms": self.send_json(public_rooms_snapshot())
+            elif path.startswith("/api/public/stickers/"):
+                pid = path.rsplit("/", 1)[-1]
+                pack = sticker_pack_public(pid)
+                if pack is None:
+                    self.send_json({"error": "not_found"}, 404)
+                else:
+                    self.send_json(pack)
             elif path.startswith("/api/public/bots/") and path.endswith("/avatar"):
                 self.send_bot_avatar(path)
             elif path == "/api/warm": self.send_json(warm_status())
@@ -2433,7 +2603,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/auth/captcha":
                 self._auth_captcha()
             elif path.startswith("/api/"): self.send_json({"error":"not_found","path":path},404)
-            elif re.fullmatch(r"/(c|join|chat|u|b)/[a-z0-9._-]+", path) or path == "/share":
+            elif re.fullmatch(r"/(c|join|chat|u|b|s)/[a-z0-9._-]+", path) or path == "/share":
                 self.serve_landing(path)
             elif SERVE_STATIC: self.serve_static(path)
             else: self.send_json({"error":"not_found","path":path},404)
@@ -2497,6 +2667,30 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Set-Cookie", self._set_session_cookie("", 0)); self.end_headers(); self.wfile.write(body); return
             if not self._check_auth("POST", path):
                 return
+            if path == "/api/public/stickers":
+                ip = self.client_ip()
+                if not sticker_rate_ok("publish", ip, 20, 3600):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                pack, err = sticker_register(body, ip)
+                if err:
+                    return self.send_json({"error": err}, 400)
+                print(json.dumps({"time": int(time.time() * 1000),
+                                  "action": "stickers.publish",
+                                  "target": pack.get("id"), "ip": ip},
+                                 ensure_ascii=False), flush=True)
+                return self.send_json({"ok": True, **pack}, 201)
+            if re.fullmatch(r"/api/public/stickers/[a-z0-9]{6,32}/install", path):
+                ip = self.client_ip()
+                if not sticker_rate_ok("install", ip, 120, 3600):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                pid = path.split("/")[-2]
+                result, err = sticker_install(pid, ip)
+                if err:
+                    return self.send_json({"error": err}, 404)
+                print(json.dumps({"time": int(time.time() * 1000),
+                                  "action": "stickers.install",
+                                  "target": pid, "ip": ip}, ensure_ascii=False), flush=True)
+                return self.send_json(result)
             if path == "/api/auth/register":
                 return self._auth_register(body)
             invalidate_caches()
