@@ -64,7 +64,7 @@
         <LinearLayout
             android:id="@+id/replyBlock"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:orientation="horizontal" android:paddingStart="0dp" android:paddingEnd="12dp"
+            android:orientation="horizontal" android:paddingStart="0dp" android:paddingEnd="8dp"
             android:paddingTop="7dp" android:paddingBottom="7dp" android:visibility="gone"
             android:layout_marginStart="0dp" android:layout_marginEnd="0dp"
             android:layout_marginTop="6dp" android:layout_marginBottom="2dp"
@@ -73,13 +73,14 @@
                 android:layout_gravity="fill_vertical"
                 android:layout_marginTop="8dp" android:layout_marginBottom="8dp"
                 android:minHeight="12dp" android:background="@drawable/bg_reply_bar"/>
-            <!-- Bar (3dp) + this 9dp gap put the quote text 12dp from the card
-                 edge: bubble gutter 8dp + 12dp = where the body text starts
-                 (8dp + hg_bubble_padding_h). The bar's height is re-measured
-                 to the card height in code — as a plain match_parent child it
-                 collapsed to half height inside the wrap_content parent. -->
+            <!-- Bar (3dp) + this 5dp gap put the quote text 8dp from the card
+                 edge. The card is inset 4dp from the bubble content, so the
+                 text lands at 8dp bubble gutter + 4dp + 3dp + 5dp = 20dp, the
+                 same line the message text starts on (8 + hg_bubble_padding_h).
+                 The visible stripe is drawn by bg_reply_quote_in/out; this view
+                 only reserves the 3dp slot. -->
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginStart="9dp" android:orientation="vertical">
+                android:layout_marginStart="5dp" android:orientation="vertical">
                 <TextView android:id="@+id/replyAuthor" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:textColor="@color/hg_primary" android:textSize="13sp" android:textStyle="bold"
                     android:maxLines="1" android:ellipsize="end" android:visibility="gone"/>
@@ -93,7 +94,7 @@
         <FrameLayout
             android:id="@+id/imageWrap"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_margin="6dp"
+            android:layout_margin="0dp"
             android:background="@drawable/bg_photo_rounded"
             android:clipToOutline="true"
             android:visibility="gone">

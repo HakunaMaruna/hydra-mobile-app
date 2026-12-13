@@ -761,7 +761,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // stretch the quote to the player width with zeroed margins).
             if (h.replyBlock.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                 ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) h.replyBlock.getLayoutParams();
-                mlp.setMargins(0, dp(h, 6), 0, dp(h, 2));
+                // Inset from the bubble edge on both sides: the quote plate and
+                // its accent stripe must not touch the bubble border. 4dp here
+                // + bubble gutter 8dp + stripe 3dp + text margin 5dp puts the
+                // quote text on the same 20dp line as the message text.
+                mlp.setMargins(dp(h, 4), dp(h, 6), dp(h, 4), dp(h, 2));
                 // A quote card always spans the bubble content width. With
                 // WRAP_CONTENT a short quote collapsed to a narrow plate that
                 // ended mid-bubble and looked misaligned next to the text.
@@ -1922,36 +1926,37 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private void bindImage(H h, Msg m) {
         h.imageWrap.setVisibility(View.VISIBLE);
         h.image.setVisibility(View.VISIBLE);
-        // Thin rounded frame: 3dp around the photo inside the bubble, with the
-        // corners drawn by RoundImageView (clipToOutline is ignored inside the
-        // bubble's software layer, which is why the photo stayed square).
-        setChildMarginsDp(h, h.imageWrap, 3, 3, 3, 3);
+        // No coloured plate and no extra frame: the photo sits in the same 8dp
+        // gutter as the message text and carries its own rounded corners at the
+        // bubble radius, so the picture never looks shifted inside the bubble.
+        setChildMarginsDp(h, h.imageWrap, 0, 0, 0, 0);
         h.imageWrap.setBackgroundResource(R.drawable.bg_photo_rounded);
-        roundFrame(h.imageWrap, 12);
+        roundFrame(h.imageWrap, 14);
         if (h.image instanceof RoundImageView) {
-            ((RoundImageView) h.image).setCornerRadiusPx(dp(h, 12));
+            ((RoundImageView) h.image).setCornerRadiusPx(dp(h, 14));
         }
         View imageMetaBar = h.itemView.findViewById(R.id.imageMetaBar);
         if (imageMetaBar != null) imageMetaBar.setVisibility(View.VISIBLE);
         h.meta.setVisibility(View.GONE);
         String src = mediaSource(m);
         h.image.setTag(src);
+        int photoW = 0, photoH = 0;
         if (src != null) {
-            android.graphics.Bitmap cached = IMG_CACHE.get(src);
-            if (cached != null && !cached.isRecycled()) {
-                h.image.setImageBitmap(cached);
-            } else {
+            android.graphics.Bitmap bmp = IMG_CACHE.get(src);
+            if (bmp == null || bmp.isRecycled()) {
                 try {
-                    android.graphics.Bitmap bmp = decodeBitmapRespectExif(h.itemView.getContext(), src, 1280);
-                    if (bmp != null) {
-                        IMG_CACHE.put(src, bmp);
-                        h.image.setImageBitmap(bmp);
-                    } else {
-                        h.image.setImageURI(Uri.parse(src));
-                    }
+                    bmp = decodeBitmapRespectExif(h.itemView.getContext(), src, 1280);
                 } catch (Throwable t) {
-                    try { h.image.setImageURI(Uri.parse(src)); } catch (Throwable ignored) {}
+                    bmp = null;
                 }
+                if (bmp != null) IMG_CACHE.put(src, bmp);
+            }
+            if (bmp != null && !bmp.isRecycled()) {
+                h.image.setImageBitmap(bmp);
+                photoW = bmp.getWidth();
+                photoH = bmp.getHeight();
+            } else {
+                try { h.image.setImageURI(Uri.parse(src)); } catch (Throwable ignored) {}
             }
         }
         bindProgress(h, m);
@@ -1980,7 +1985,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.bubble.setClipToOutline(true);
             h.bubble.setElevation(dp(h, 2));
             h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-            h.bubble.setPadding(dp(h, 4), 0, dp(h, 4), 0);
+            // Same 8dp gutter as a text bubble: the photo and the caption start
+            // and end on the same vertical lines.
+            h.bubble.setPadding(dp(h, 8), 0, dp(h, 8), 0);
             // The whole bubble must be exactly as wide as the rendered photo: wrap
             // the photo and let the caption plate stretch to that same width.
             FrameLayout.LayoutParams bubbleLp = (FrameLayout.LayoutParams) h.bubble.getLayoutParams();
@@ -1993,15 +2000,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 wlp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
                 h.imageWrap.setLayoutParams(wlp);
             }
-            android.view.ViewGroup.LayoutParams imgLp = h.image.getLayoutParams();
-            if (imgLp instanceof FrameLayout.LayoutParams) {
-                FrameLayout.LayoutParams ilp = (FrameLayout.LayoutParams) imgLp;
-                ilp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
-                ilp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-                ilp.gravity = Gravity.NO_GRAVITY;
-                h.image.setLayoutParams(ilp);
-            }
-            h.image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            // The exact photo size is applied at the end of this method
+            // (applyPhotoSize), so the rounded corners land on the photo itself.
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(formatBody(m.text.trim()));
             h.body.setMaxWidth(imgMax);
@@ -2042,7 +2042,47 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 setMeta(h, h.imageMeta, time, m);
             }
         }
+        // Size the photo view to the scaled bitmap itself. A wrap_content view
+        // capped by maxWidth/maxHeight letterboxed the picture, so its real
+        // corners stayed square and the bubble plate showed through as bands.
+        if (!sticker && photoW > 0 && photoH > 0) {
+            applyPhotoSize(h, photoW, photoH);
+        }
         h.image.setOnClickListener(v -> open(h, m));
+    }
+
+    /** Give the photo view exactly the size of the scaled bitmap, inside the
+     *  bubble content box. Then FIT_CENTER fills the view with no letterbox
+     *  bands, and the 14dp clip path rounds the picture's own corners. */
+    private void applyPhotoSize(H h, int bitmapW, int bitmapH) {
+        if (h == null || h.image == null || bitmapW <= 0 || bitmapH <= 0) return;
+        android.util.DisplayMetrics dm = h.itemView.getResources().getDisplayMetrics();
+        int bubbleMax = (int) (dm.widthPixels * (wallMode ? 0.95f : 0.75f));
+        // The bubble keeps an 8dp gutter on both sides of the photo.
+        int maxW = Math.max(dp(h, 96), bubbleMax - dp(h, 16));
+        int maxH = Math.max(dp(h, 96), (int) (dm.heightPixels * 0.55f));
+        float scale = Math.min(1f, Math.min(maxW / (float) bitmapW, maxH / (float) bitmapH));
+        int w = Math.max(1, Math.round(bitmapW * scale));
+        int ht = Math.max(1, Math.round(bitmapH * scale));
+        h.image.setMaxWidth(Integer.MAX_VALUE);
+        h.image.setMaxHeight(Integer.MAX_VALUE);
+        h.image.setAdjustViewBounds(false);
+        h.image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        android.view.ViewGroup.LayoutParams lp = h.image.getLayoutParams();
+        if (lp instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) lp;
+            flp.width = w;
+            flp.height = ht;
+            flp.gravity = Gravity.NO_GRAVITY;
+            h.image.setLayoutParams(flp);
+        }
+        android.view.ViewGroup.LayoutParams wlp = h.imageWrap.getLayoutParams();
+        if (wlp instanceof LinearLayout.LayoutParams) {
+            LinearLayout.LayoutParams llp = (LinearLayout.LayoutParams) wlp;
+            llp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+            llp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+            h.imageWrap.setLayoutParams(llp);
+        }
     }
 
     /** Resolve the image source: content/file URIs are used as-is; only plain paths need wrapping. */
@@ -2204,11 +2244,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.imageWrap.setVisibility(View.VISIBLE);
             h.image.setVisibility(View.VISIBLE);
             h.fileRow.setVisibility(View.GONE);
-            setChildMarginsDp(h, h.imageWrap, 3, 3, 3, 3);
+            setChildMarginsDp(h, h.imageWrap, 0, 0, 0, 0);
             h.imageWrap.setBackgroundResource(R.drawable.bg_photo_rounded);
-            roundFrame(h.imageWrap, 12);
+            roundFrame(h.imageWrap, 14);
             if (h.image instanceof RoundImageView) {
-                ((RoundImageView) h.image).setCornerRadiusPx(dp(h, 12));
+                ((RoundImageView) h.image).setCornerRadiusPx(dp(h, 14));
             }
             roundFrame(h.image, 14);
             android.view.ViewGroup.LayoutParams rawWrap = h.imageWrap.getLayoutParams();
@@ -2259,7 +2299,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.bubble.setClipToOutline(true);
             h.bubble.setElevation(dp(h, 2));
             h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-            h.bubble.setPadding(dp(h, 4), 0, dp(h, 4), 0);
+            h.bubble.setPadding(dp(h, 8), 0, dp(h, 8), 0);
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(formatBody(m.text.trim()));
             h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
@@ -2460,7 +2500,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // plate spans the full content width.
             h.bubble.setPadding(dp(h, 8), 0, dp(h, 8), 0);
             if (h.replyBlock != null) {
-                setChildMarginsDp(h, h.replyBlock, 0, 12, 0, 6);
+                setChildMarginsDp(h, h.replyBlock, 4, 12, 4, 6);
                 ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
                 rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.replyBlock.setLayoutParams(rlp);
