@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Default quote band (incoming tone). The adapter swaps in the outgoing or
+<!-- Default quote card (incoming tone). The adapter swaps in the outgoing or
      incoming version per message; this one keeps the XML preview correct. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="#1FFFFFFF"/>
-    <corners
-        android:topLeftRadius="14dp"
-        android:topRightRadius="14dp"
-        android:bottomLeftRadius="0dp"
-        android:bottomRightRadius="0dp"/>
+    <solid android:color="@color/hg_quote_in"/>
+    <corners android:radius="10dp"/>
 </shape>
