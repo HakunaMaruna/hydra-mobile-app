@@ -1,14 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Quote band for an incoming message: a solid fill in the bubble tone that
-     spans the full bubble width. No accent stripe. The top corners use the
-     bubble radius (14dp), so the band follows the bubble outline; the bottom
-     corners stay square, where the band meets the message content. -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <solid android:color="#1FFFFFFF"/>
-    <corners
-        android:topLeftRadius="14dp"
-        android:topRightRadius="14dp"
-        android:bottomLeftRadius="0dp"
-        android:bottomRightRadius="0dp"/>
-</shape>
+<!-- Inset quote card (incoming), Telegram-style: a rounded plate floating
+     inside the bubble with margins on all sides, accent stripe baked into
+     the left edge (layer item, inset from the corners). The adapter insets
+     the card by margins; the stripe can never detach from the plate. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/hg_quote_in"/>
+            <corners android:radius="10dp"/>
+        </shape>
+    </item>
+    <item android:width="3dp" android:top="8dp" android:bottom="8dp" android:gravity="start">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/hg_primary"/>
+            <corners android:radius="2dp"/>
+        </shape>
+    </item>
+</layer-list>
