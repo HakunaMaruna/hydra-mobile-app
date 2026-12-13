@@ -614,13 +614,22 @@ public final class ChatStore {
     public static java.util.LinkedHashMap<String, Integer> reactionCountsOf(Msg m) {
         java.util.LinkedHashMap<String, Integer> counts = new java.util.LinkedHashMap<>();
         if (m == null || m.reactionUsers == null || m.reactionUsers.isEmpty()) return counts;
+        // Dedupe by normalized user first: legacy stored rows may contain the
+        // same person twice (bare JID vs full JID), which used to render as
+        // two likes from one person.
+        java.util.LinkedHashMap<String, String> byUser = new java.util.LinkedHashMap<>();
         for (String entry : m.reactionUsers.split(";")) {
             int i = entry.indexOf(RX_SEP);
             if (i < 0) continue;
+            String user = entry.substring(0, i);
             String emoji = entry.substring(i + 1);
             if (emoji.isEmpty()) continue;
-            counts.merge(emoji, 1, Integer::sum);
+            String norm = user.toLowerCase(java.util.Locale.ROOT).contains("@conference.")
+                    ? user.toLowerCase(java.util.Locale.ROOT)
+                    : user.split("/")[0].trim().toLowerCase(java.util.Locale.ROOT);
+            byUser.put(norm, emoji);
         }
+        for (String emoji : byUser.values()) counts.merge(emoji, 1, Integer::sum);
         java.util.List<java.util.Map.Entry<String, Integer>> list = new ArrayList<>(counts.entrySet());
         list.sort((a, b) -> Integer.compare(b.getValue(), a.getValue()));
         java.util.LinkedHashMap<String, Integer> sorted = new java.util.LinkedHashMap<>();
@@ -643,6 +652,13 @@ public final class ChatStore {
     public static synchronized boolean applyReaction(String peer, String msgId, String senderKey,
                                                      String emoji, String myKey) {
         if (peer == null || msgId == null || senderKey == null) return false;
+        // Normalize 1-1 sender identity to the bare JID so live, MAM-replayed
+        // and carbon copies of one reaction dedupe to a single entry. Room
+        // occupant keys (peer/nick) intentionally keep their resource part.
+        if (!peer.toLowerCase(java.util.Locale.ROOT).contains("@conference.")) {
+            senderKey = senderKey.split("/")[0].trim().toLowerCase(java.util.Locale.ROOT);
+            if (senderKey.isEmpty()) return false;
+        }
         List<Msg> list = threads.get(peer);
         if (list == null) return false;
         String clean = emoji == null ? "" : emoji.trim();

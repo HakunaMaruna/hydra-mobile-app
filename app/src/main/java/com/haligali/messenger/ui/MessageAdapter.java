@@ -280,6 +280,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final float[] lastTapRaw = {0f, 0f};
         final java.util.function.Consumer<android.view.MotionEvent> tapTracker = event -> {
             if (event.getActionMasked() != android.view.MotionEvent.ACTION_DOWN) return;
+            // Tapping play/pause on a voice note must never count as a
+            // double-tap like: quick play taps used to add a phantom heart.
+            if (h.currentMsg != null && h.currentMsg.mediaKind != null
+                    && ("voice".equals(h.currentMsg.mediaKind) || "audio".equals(h.currentMsg.mediaKind))) {
+                lastTapDownMs[0] = 0L;
+                return;
+            }
             long now = event.getDownTime();
             float x = event.getRawX();
             float y = event.getRawY();
@@ -995,11 +1002,22 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         String kind = m.mediaKind;
         boolean tombstone = m.deletedForAll;
         if (tombstone) {
+            // A deleted message is a plain muted line, not a ghost bubble:
+            // no plate, no shadow/elevation, no layered alpha, no meta row.
+            h.bubble.setBackground(null);
+            h.bubble.setElevation(0f);
+            h.bubble.setAlpha(1f);
+            if (h.metaRow != null) h.metaRow.setVisibility(View.GONE);
             h.body.setVisibility(View.VISIBLE);
             h.body.setText("Сообщение удалено");
-            h.body.setAlpha(0.55f);
+            h.body.setAlpha(1f);
             h.body.setTypeface(null, android.graphics.Typeface.ITALIC);
-            h.bubble.setAlpha(0.65f);
+            android.view.ViewGroup.LayoutParams blp = h.body.getLayoutParams();
+            if (blp instanceof android.widget.LinearLayout.LayoutParams) {
+                ((android.widget.LinearLayout.LayoutParams) blp).gravity =
+                        android.view.Gravity.CENTER_HORIZONTAL;
+                h.body.setLayoutParams(blp);
+            }
         } else {
             h.body.setAlpha(1f);
             h.body.setTypeface(null, android.graphics.Typeface.NORMAL);
