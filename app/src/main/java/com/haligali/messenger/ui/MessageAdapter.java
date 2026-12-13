@@ -6,9 +6,12 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.text.Spannable;
 import android.text.SpannableString;
+import android.text.SpannableStringBuilder;
 import android.text.Spanned;
+import android.text.TextPaint;
 import android.text.Html;
 import android.text.method.LinkMovementMethod;
+import android.text.style.ClickableSpan;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.URLSpan;
 import android.text.util.Linkify;
@@ -454,7 +457,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
 
         try {
-            SpannableString spanned = new SpannableString(rendered);
+            SpannableStringBuilder spanned = new SpannableStringBuilder(rendered);
             // Quotes use the app plate and multicolour bar, not Android's blue bar.
             android.text.style.QuoteSpan[] quoteSpans =
                     spanned.getSpans(0, spanned.length(), android.text.style.QuoteSpan.class);
@@ -509,6 +512,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     spanned.setSpan(new ExternalUrlSpan(normalizedUrl), start, end, flags);
                 }
             }
+            // Internal entity links (own channels/users/bots) render inside
+            // the app as compact @name deep links that open the chat or
+            // channel directly; the long URL form is only for sharing or
+            // opening from the internet.
+            try { shortenEntitySpans(spanned); } catch (Throwable ignored) {}
             // Hidden text: the editor marks spoilers with a sentinel colour.
             ForegroundColorSpan[] colors = spanned.getSpans(0, spanned.length(), ForegroundColorSpan.class);
             if (colors != null) {
@@ -521,7 +529,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     if (cs >= 0 && ce > cs) spanned.setSpan(new RichText.Spoiler(), cs, ce, cf);
                 }
             }
-            // @username mentions: accent-bold highlight (word-boundary aware).
+            // @username mentions: accent-bold highlight (word-boundary aware),
+            // tappable when the user/channel is known locally.
             try {
                 java.util.regex.Matcher mm = Usernames.MENTION_RE.matcher(spanned);
                 while (mm.find()) {
@@ -529,6 +538,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     if (s >= 0 && e > s && e <= spanned.length()) {
                         spanned.setSpan(new ForegroundColorSpan(0xFF7FC4FF), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         spanned.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        boolean hasLink = spanned.getSpans(s, e, URLSpan.class).length > 0;
+                        if (!hasLink) {
+                            String peer = resolveMentionPeer(mm.group());
+                            if (peer != null) {
+                                spanned.setSpan(new MentionSpan(peer), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                            }
+                        }
                     }
                 }
             } catch (Throwable ignored) {}
@@ -573,6 +589,140 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             } catch (RuntimeException ignored) {
                 // Malformed external links should remain readable.
             }
+        }
+    }
+
+    // Own entity URLs: https://(hydra|xmpp).h2onetwork.pro/(c|join|chat|u|b)/<name>
+    // and the hydra:// deep-link forms. Inside the app these read as @name.
+    private static final java.util.regex.Pattern ENTITY_URL_RE = java.util.regex.Pattern.compile(
+            "^(?:https?://)?(?:hydra|xmpp)\\.h2onetwork\\.pro/(c|join|chat|u|b)/([a-z0-9._-]+)"
+                    + "|^hydra://(c|join|chat|u|b)/([a-z0-9._-]+)",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    private static final java.util.regex.Pattern ENTITY_TEXT_RE = java.util.regex.Pattern.compile(
+            "(?:https?://)?(?:hydra|xmpp)\\.h2onetwork\\.pro/(?:c|join|chat|u|b)/([a-z0-9._-]+)"
+                    + "|hydra://(?:c|join|chat|u|b)/([a-z0-9._-]+)",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /** "@name" label for an own entity URL, or null for external links. */
+    private static String entityShortLabel(String url) {
+        if (url == null) return null;
+        java.util.regex.Matcher m = ENTITY_URL_RE.matcher(url.trim());
+        if (!m.find()) return null;
+        String name = m.group(2) != null ? m.group(2) : m.group(4);
+        if (name == null || name.isEmpty()) return null;
+        return "@" + name.toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Replace own entity URL spans with compact @name internal deep links.
+     * Back-to-front so replacements do not shift earlier offsets.
+     */
+    private static void shortenEntitySpans(SpannableStringBuilder spanned) {
+        if (spanned == null) return;
+        URLSpan[] all = spanned.getSpans(0, spanned.length(), URLSpan.class);
+        if (all == null) return;
+        for (int idx = all.length - 1; idx >= 0; idx--) {
+            URLSpan span = all[idx];
+            String label = entityShortLabel(span.getURL());
+            if (label == null) continue;
+            int s = spanned.getSpanStart(span);
+            int e = spanned.getSpanEnd(span);
+            int f = spanned.getSpanFlags(span);
+            if (s < 0 || e <= s || e > spanned.length()) continue;
+            spanned.removeSpan(span);
+            spanned.replace(s, e, label);
+            spanned.setSpan(new InternalEntitySpan(span.getURL()), s, s + label.length(), f);
+        }
+    }
+
+    /** Plain-text form of entity shortening (quote previews). */
+    static String shortenEntityLinks(String text) {
+        if (text == null || text.isEmpty()) return text;
+        java.util.regex.Matcher m = ENTITY_TEXT_RE.matcher(text);
+        StringBuffer sb = null;
+        while (m.find()) {
+            String name = m.group(1) != null ? m.group(1) : m.group(2);
+            if (name == null || name.isEmpty()) continue;
+            if (sb == null) sb = new StringBuffer();
+            m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(
+                    "@" + name.toLowerCase(Locale.ROOT)));
+        }
+        if (sb == null) return text;
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    /** Own entity (@channel/@user) link: opens inside the app, never the browser. */
+    private static final class InternalEntitySpan extends URLSpan {
+        InternalEntitySpan(String url) { super(url); }
+
+        @Override public void onClick(View widget) {
+            try {
+                if (widget != null && widget.getContext() != null
+                        && openInternalLink(widget.getContext(), getURL())) return;
+            } catch (Throwable ignored) {}
+            // Internal target unavailable: fall back to the browser landing.
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(getURL()));
+                intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                widget.getContext().startActivity(intent);
+            } catch (Throwable ignored) {}
+        }
+
+        @Override public void updateDrawState(TextPaint ds) {
+            super.updateDrawState(ds);
+            ds.setColor(0xFF7FC4FF);
+            ds.setUnderlineText(true);
+        }
+    }
+
+    /** Resolve an "@name" mention to a local peer JID, or null when unknown. */
+    private static String resolveMentionPeer(String mention) {
+        try {
+            if (mention == null || mention.length() < 2) return null;
+            String name = mention.substring(1).trim().toLowerCase(Locale.ROOT);
+            if (name.isEmpty()) return null;
+            String room = name + "@conference.localhost";
+            String user = name + "@localhost";
+            boolean roomKnown = com.haligali.messenger.data.ChatStore.hasConversation(room);
+            boolean userKnown = com.haligali.messenger.data.ChatStore.hasConversation(user);
+            if (roomKnown && userKnown) {
+                com.haligali.messenger.model.ChatType t =
+                        com.haligali.messenger.data.ChatStore.typeOf(room);
+                return (t == com.haligali.messenger.model.ChatType.CHANNEL
+                        || t == com.haligali.messenger.model.ChatType.GROUP) ? room : user;
+            }
+            if (roomKnown) return room;
+            if (userKnown) return user;
+            if (Usernames.isBot(user)) return user;
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    /** @mention of a known user/channel: opens that chat. */
+    private static final class MentionSpan extends ClickableSpan {
+        private final String peer;
+        MentionSpan(String peer) { this.peer = peer; }
+
+        @Override public void onClick(View widget) {
+            try {
+                Context ctx = widget.getContext();
+                String title = com.haligali.messenger.data.ChatStore.titleFor(peer);
+                if (title == null || title.isEmpty()) {
+                    title = com.haligali.messenger.XmppManager.displayName(peer);
+                }
+                Intent i = new Intent(ctx, ChatKitChatActivity.class);
+                i.putExtra(ChatActivity.EXTRA_PEER, peer);
+                i.putExtra(ChatActivity.EXTRA_TITLE, title);
+                ctx.startActivity(i);
+            } catch (Throwable ignored) {}
+        }
+
+        @Override public void updateDrawState(TextPaint ds) {
+            ds.setColor(0xFF7FC4FF);
+            ds.setUnderlineText(false);
         }
     }
 
@@ -1072,6 +1222,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (photo != null) articleHtml = articleHtml.replaceAll("(?i)<img[^>]*>", "");
         bindArticlePhoto(h, photo);
         CharSequence bodyText = RichText.fromHtml(articleHtml);
+        if (bodyText instanceof Spannable) {
+            SpannableStringBuilder ssb = new SpannableStringBuilder(bodyText);
+            try { shortenEntitySpans(ssb); } catch (Throwable ignored) {}
+            bodyText = ssb;
+        }
         h.articleBody.setText(bodyText);
         h.articleBody.setMovementMethod(LinkMovementMethod.getInstance());
         h.articleBody.setTextColor(ContextCompat.getColor(ctx, R.color.hg_text));
@@ -1476,17 +1631,28 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         return null;
     }
 
-    /** Open hydra.h2onetwork.pro entity links inside the app instead of the browser. */
+    /** Open own entity links (web hosts and hydra:// deep links) inside the app. */
     private static boolean openInternalLink(Context ctx, String link) {
         try {
             Uri u = Uri.parse(link);
+            String scheme = u.getScheme();
             String host = u.getHost();
-            if (host == null || !host.equalsIgnoreCase("hydra.h2onetwork.pro")) return false;
             String path = u.getPath() == null ? "" : u.getPath();
-            String[] seg = path.split("/");
-            if (seg.length < 3) return false;
-            String section = seg[1];
-            String arg = seg[2].split("@")[0].toLowerCase(Locale.ROOT);
+            String section;
+            String arg;
+            if (scheme != null && scheme.equalsIgnoreCase("hydra")) {
+                // hydra://c/<name>, hydra://u/<user>, hydra://b/<bot> ...
+                section = host == null ? "" : host.toLowerCase(Locale.ROOT);
+                String[] hseg = path.split("/");
+                arg = hseg.length > 1 ? hseg[1].split("@")[0].toLowerCase(Locale.ROOT) : "";
+            } else {
+                if (host == null || !(host.equalsIgnoreCase("hydra.h2onetwork.pro")
+                        || host.equalsIgnoreCase("xmpp.h2onetwork.pro"))) return false;
+                String[] seg = path.split("/");
+                if (seg.length < 3) return false;
+                section = seg[1];
+                arg = seg[2].split("@")[0].toLowerCase(Locale.ROOT);
+            }
             if (arg.isEmpty()) return false;
             if ("c".equals(section) || "join".equals(section)) {
                 final String room = arg + "@conference.localhost";
@@ -2548,7 +2714,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
      */
     private static CharSequence formatPreview(String preview) {
         if (preview == null || preview.isEmpty()) return "";
-        if (preview.indexOf('<') < 0 && preview.indexOf('&') < 0) return preview;
+        if (preview.indexOf('<') < 0 && preview.indexOf('&') < 0) return shortenEntityLinks(preview);
         CharSequence parsed = RichText.fromHtml(preview);
         if (!(parsed instanceof Spannable)) return RichText.toPlain(preview);
         Spannable spans = (Spannable) parsed;
