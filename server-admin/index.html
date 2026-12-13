@@ -3,27 +3,28 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>HaliGali ejabberd Admin</title>
-  <link rel="stylesheet" href="./styles.css"/>
+  <title>HaliGali чат-менеджер</title>
+  <link rel="stylesheet" href="./styles.css?v=20261213-reports1"/>
 </head>
 <body class="not-authed">
 <div id="loginRoot" class="loginScreen"></div>
 <div class="shell" hidden>
   <aside class="sidebar">
-    <div class="brand"><div class="brandMark">HG</div><span>ejabberd Admin</span></div>
+    <div class="brand"><div class="brandMark">HG</div><span>чат-менеджер</span></div>
     <div class="sectionTitle">Основное</div>
     <ul class="nav">
       <li><a class="active" href="#" data-page="dashboard">Дашборд</a></li>
       <li><a href="#" data-page="users">Пользователи</a></li>
       <li><a href="#" data-page="bans">Баны</a></li>
-      <li><a href="#" data-page="rooms">Комнаты (MUC)</a></li>
+      <li><a href="#" data-page="rooms">Чат-комнаты</a></li>
       <li><a href="#" data-page="sessions">Сессии</a></li>
     </ul>
-    <div class="sectionTitle">XMPP</div>
+    <div class="sectionTitle">Чат</div>
     <ul class="nav">
       <li><a href="#" data-page="messages">Сообщения / MAM</a></li>
       <li><a href="#" data-page="offline">Оффлайн-очередь</a></li>
       <li><a href="#" data-page="bots">Боты</a></li>
+      <li><a href="#" data-page="reports">Жалобы<span class="badge" id="reportsBadge"></span></a></li>
       <li><a href="#" data-page="reactions">Реакции <span class="muted" style="font-size:11px">(нет API)</span></a></li>
     </ul>
     <div class="sectionTitle">Сервер</div>
@@ -60,6 +61,6 @@
 
 
 
-<script src="./app.js"></script>
+<script src="./app.js?v=20261213-reports1"></script>
 </body>
 </html>

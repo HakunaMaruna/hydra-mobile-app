@@ -648,7 +648,7 @@
         renderReports();
       } catch(e){ alert('Не удалось выполнить действие: '+(e?.message||e)); }
     }));
-    if(reportsState.reportId){ const el=document.getElementById('report-'+CSS.escape(reportsState.reportId)); if(el) el.scrollIntoView({block:'center'}); }
+    if(reportsState.reportId){ const __escId=(window.CSS&&CSS.escape)?CSS.escape(reportsState.reportId):String(reportsState.reportId).replace(/[^a-zA-Z0-9_-]/g,'-'); const el=document.getElementById('report-'+__escId); if(el) el.scrollIntoView({block:'center'}); }
   }
 
   async function renderBots(){
@@ -1354,6 +1354,7 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
       }
     } catch(e) { renderLogin(); }
   })();
+  window.addEventListener('unhandledrejection', (e)=>{ try{ if(authenticated) pageError(currentPage||'dashboard', e.reason); }catch(_){} });
   setInterval(()=>{ updateDashboardData().catch(()=>{}); }, 10000);
   setInterval(()=>{ if(authenticated && !document.hidden) updateReportsBadge().catch(()=>{}); }, 30000);
 })();
