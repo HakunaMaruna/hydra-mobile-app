@@ -725,15 +725,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 // Best effort: if we know it's a reply but no author metadata, don't guess wrong.
                 author = ctx.getString(R.string.msg_reply_quote);
             }
-            if (preview == null || preview.trim().isEmpty()) {
+            if (preview == null || preview.trim().isEmpty() || isDecryptPlaceholderText(preview)) {
                 preview = ctx.getString(R.string.msg_reply_message);
             }
             if (h.replyAuthor != null) {
                 h.replyAuthor.setVisibility(View.VISIBLE);
                 h.replyAuthor.setText(author);
             }
-            h.replyPreview.setMaxLines(Integer.MAX_VALUE);
-            h.replyPreview.setEllipsize(null);
+            // A quote is a compact card, not a second full message: cap it at
+            // two lines (also keeps a quote above a voice player from
+            // stretching the bubble vertically).
+            h.replyPreview.setMaxLines(2);
+            h.replyPreview.setEllipsize(android.text.TextUtils.TruncateAt.END);
             h.replyPreview.setText(formatPreview(preview));
             h.replyBlock.setOnClickListener(v -> {
                 if (selectionMode) { toggleSelection(m); return; }
@@ -1774,7 +1777,27 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.voiceDuration.setText(s);
     }
 
+    private static boolean isDecryptPlaceholderText(String text) {
+        if (text == null) return false;
+        String t = text.toLowerCase(java.util.Locale.ROOT);
+        return t.contains("не удалось расшифровать")
+                || t.contains("ожидание ключа шифрования");
+    }
+
     private void bindVoice(H h, Msg m) {
+        // A voice note never shows its text body (it only carries the media
+        // label or a decrypt placeholder); keep the body hidden so no stray
+        // warning text is drawn inside the player bubble.
+        h.body.setVisibility(View.GONE);
+        if (h.voiceRow != null) {
+            android.view.ViewGroup.LayoutParams lp0 = h.voiceRow.getLayoutParams();
+            if (lp0 instanceof LinearLayout.LayoutParams) {
+                int top = (h.replyBlock != null && h.replyBlock.getVisibility() == View.VISIBLE)
+                        ? dp(h, 6) : 0;
+                ((LinearLayout.LayoutParams) lp0).topMargin = top;
+                h.voiceRow.setLayoutParams(lp0);
+            }
+        }
         // Dark capsule stays; the outer bubble plate under the player is removed.
         h.bubble.setBackground(null);
         h.bubble.setElevation(0f);
@@ -1860,13 +1883,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         } else if (ref.mediaKind != null && !"text".equals(ref.mediaKind)) {
             String label = com.haligali.messenger.util.MediaStore.displayLabel(ref);
             if (ref.text != null && !ref.text.isEmpty() && !ref.text.equals(label)
+                    && !isDecryptPlaceholderText(ref.text)
                     && !ref.text.startsWith("📷") && !ref.text.startsWith("🎬")
                     && !ref.text.startsWith("🎤") && !ref.text.startsWith("🎵") && !ref.text.startsWith("📎")) {
                 text = label + ": " + RichText.toPlain(ref.text).replace("\n", " ");
             } else {
                 text = (label != null && !label.isEmpty()) ? label : "Медиа";
             }
-        } else if (ref.text != null && !ref.text.isEmpty()) {
+        } else if (ref.text != null && !ref.text.isEmpty() && !isDecryptPlaceholderText(ref.text)) {
             text = RichText.toPlain(ref.text).replace("\n", " ");
         } else {
             text = "Сообщение";

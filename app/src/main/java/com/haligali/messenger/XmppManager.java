@@ -3683,8 +3683,42 @@ public class XmppManager {
                     com.haligali.messenger.util.DiagLog.i("KEY", "stored new key from " + peer);
                     announceKey(peer, true); // reciprocate exactly once
                     emitKeyUpdate(peer);
+                    // Messages that arrived before this key existed are stored
+                    // as decrypt placeholders. Rewind the archive cursor once
+                    // so MAM replays them and the placeholder-replacement path
+                    // can substitute the real text.
+                    try {
+                        prefs.edit().putLong("mam_since", 0L).apply();
+                        lastMamSync = 0L;
+                        AbstractXMPPConnection c = conn;
+                        if (c != null) syncMam(c);
+                    } catch (Throwable ignored) {}
                 } else {
-                    // key unchanged - skip noisy log
+                    // The peer may have lost *our* key while theirs is unchanged
+                    // here, so a silent skip deadlocks the exchange (each side
+                    // waits for the other's announcement). Answer back too;
+                    // announceKey's 60s rate limit prevents a ping-pong loop.
+                    announceKey(peer, false);
+                    // If this chat still holds decrypt placeholders from before
+                    // the exchange completed, replay the archive once so they
+                    // are replaced by the real text.
+                    try {
+                        boolean hasPlaceholder = false;
+                        for (com.haligali.messenger.model.Msg mm : com.haligali.messenger.data.ChatStore.messagesFor(peer)) {
+                            if (mm != null && mm.text != null
+                                    && (mm.text.contains("не удалось расшифровать")
+                                        || mm.text.contains("ожидание ключа шифрования"))) {
+                                hasPlaceholder = true;
+                                break;
+                            }
+                        }
+                        if (hasPlaceholder) {
+                            prefs.edit().putLong("mam_since", 0L).apply();
+                            lastMamSync = 0L;
+                            AbstractXMPPConnection c2 = conn;
+                            if (c2 != null) syncMam(c2);
+                        }
+                    } catch (Throwable ignored) {}
                 }
             } catch (GeneralSecurityException ignored) {}
             return;
