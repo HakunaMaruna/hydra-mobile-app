@@ -103,6 +103,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             new android.util.LruCache<String, android.graphics.Bitmap>(24) {
                 @Override protected int sizeOf(String key, android.graphics.Bitmap value) { return 1; }
             };
+    /** Corner radius of a chat photo, in dp. */
+    private static final int PHOTO_RADIUS_DP = 10;
+    // Photos with the corner radius baked into their pixels. Clipping a child
+    // view is ignored inside the software-layered bubble, so the corners are
+    // cut in the bitmap itself and stay round on every device.
+    private static final android.util.LruCache<String, android.graphics.Bitmap> ROUND_CACHE =
+            new android.util.LruCache<String, android.graphics.Bitmap>(4) {
+                @Override protected int sizeOf(String key, android.graphics.Bitmap value) { return 1; }
+            };
     private boolean selectionMode = false;
     private String pulseId = null;
     // Adapter creation time: a touch stream that opened this screen can leak
@@ -2080,10 +2089,59 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             llp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
             h.imageWrap.setLayoutParams(llp);
         }
+        // Cut the corners in the pixels. Rounding the view alone left the photo
+        // square: the bubble is drawn in a software layer, where clipping a
+        // child view is ignored.
+        android.graphics.drawable.Drawable current = h.image.getDrawable();
+        if (current instanceof android.graphics.drawable.BitmapDrawable) {
+            android.graphics.Bitmap raw = ((android.graphics.drawable.BitmapDrawable) current).getBitmap();
+            Object tag = h.image.getTag();
+            String key = tag instanceof String ? (String) tag : null;
+            float shownScale = w / (float) Math.max(1, bitmapW);
+            int radiusOnPhoto = Math.max(1,
+                    Math.round(dp(h, PHOTO_RADIUS_DP) / Math.max(0.05f, shownScale)));
+            android.graphics.Bitmap rounded = roundedPhoto(key, raw, radiusOnPhoto);
+            if (rounded != null && rounded != raw) {
+                // Drop any running scale type so the bitmap is not shrunk twice.
+                h.image.setImageBitmap(rounded);
+                android.view.ViewGroup.LayoutParams rlp = h.image.getLayoutParams();
+                if (rlp != null) {
+                    rlp.width = w;
+                    rlp.height = ht;
+                    h.image.setLayoutParams(rlp);
+                }
+            }
+        }
         // A long caption must not widen the bubble past the photo: cap it at
         // the photo width so the bubble, the photo and the caption share edges.
         if (h.body != null && h.body.getVisibility() == View.VISIBLE) {
             h.body.setMaxWidth(w);
+        }
+    }
+
+    /** Rounded copy of a photo. The corners live in the pixels, so the shape
+     *  does not depend on view clipping or on the rendering layer. */
+    private static android.graphics.Bitmap roundedPhoto(String key,
+                                                        android.graphics.Bitmap src,
+                                                        int radiusPx) {
+        if (src == null || src.isRecycled() || radiusPx <= 0) return src;
+        String cacheKey = (key == null ? "#" + System.identityHashCode(src) : key)
+                + "@" + src.getWidth() + "x" + src.getHeight() + "r" + radiusPx;
+        android.graphics.Bitmap hit = ROUND_CACHE.get(cacheKey);
+        if (hit != null && !hit.isRecycled()) return hit;
+        try {
+            android.graphics.Bitmap out = android.graphics.Bitmap.createBitmap(
+                    src.getWidth(), src.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(out);
+            android.graphics.Path clip = new android.graphics.Path();
+            clip.addRoundRect(new android.graphics.RectF(0f, 0f, src.getWidth(), src.getHeight()),
+                    radiusPx, radiusPx, android.graphics.Path.Direction.CW);
+            canvas.clipPath(clip);
+            canvas.drawBitmap(src, 0f, 0f, null);
+            ROUND_CACHE.put(cacheKey, out);
+            return out;
+        } catch (Throwable t) {
+            return src;
         }
     }
 
