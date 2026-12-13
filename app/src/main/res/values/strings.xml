@@ -373,6 +373,7 @@
     <string name="mention_badge">@</string>
     <string name="tab_selected">выбрано</string>
     <string name="unread_count">непрочитанных: %1$d</string>
+    <string name="unread_none">Непрочитанных нет</string>
     <string name="yesterday">Вчера</string>
     <string name="search_hint">Поиск пользователей и чатов</string>
     <string name="search_found_user">Пользователь найден — нажмите, чтобы открыть чат</string>

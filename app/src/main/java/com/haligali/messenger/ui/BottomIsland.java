@@ -58,6 +58,18 @@ public final class BottomIsland {
         set(root, R.id.tabSettings, () -> open(a, SettingsActivity.class));
 
         applyBadges(root);
+        // Long-press the chats badge: show exactly which peers make up the
+        // unread total (diagnostics for a badge that will not clear).
+        View badge = root.findViewById(R.id.badgeChats);
+        if (badge != null) {
+            badge.setOnLongClickListener(v -> {
+                String text = com.haligali.messenger.data.ChatStore.unreadBreakdown();
+                android.widget.Toast.makeText(a,
+                        text.isEmpty() ? a.getString(R.string.unread_none) : text,
+                        android.widget.Toast.LENGTH_LONG).show();
+                return true;
+            });
+        }
         applySelection(a, root, selectedTab);
         applyInsets(a, root);
     }
