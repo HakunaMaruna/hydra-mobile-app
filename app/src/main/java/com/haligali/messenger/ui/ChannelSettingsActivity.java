@@ -307,7 +307,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 String nm = XmppManager.displayName(roomJid);
                 com.haligali.messenger.util.QrUtil.show(this,
                         nm != null && !nm.isEmpty() ? nm : "@" + slug,
-                        "https://hydra.h2onetwork.pro/c/" + slug);
+                        "https://hydrachat.online/c/" + slug);
             });
         }
         findViewById(R.id.copyPublicLink).setOnClickListener(

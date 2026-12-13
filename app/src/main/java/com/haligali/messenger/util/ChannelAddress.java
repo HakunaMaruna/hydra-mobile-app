@@ -9,7 +9,7 @@ package com.haligali.messenger.util;
  */
 public final class ChannelAddress {
     /** Base for public links — the landing domain (valid TLS + App Links). */
-    private static final String BASE = "https://hydra.h2onetwork.pro";
+    private static final String BASE = "https://hydrachat.online";
 
     private ChannelAddress() {}
 

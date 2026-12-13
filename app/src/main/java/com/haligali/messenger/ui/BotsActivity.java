@@ -39,8 +39,8 @@ import java.util.Locale;
 /** Bots island tab: my bots first, then the global catalog (BotFather pinned). */
 public class BotsActivity extends AppCompatActivity {
     private static final String[] CATALOG_URLS = {
-            "https://backup.h2onetwork.pro/bots/catalog.json",
-            "https://xmpp.h2onetwork.pro/api/public/bots"
+            "https://hydrachat.online/bots/catalog.json",
+            "https://panel.hydrachat.online/api/public/bots"
     };
     private static final int TYPE_HEADER = 0;
     private static final int TYPE_BOT = 1;

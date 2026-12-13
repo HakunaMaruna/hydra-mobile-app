@@ -70,7 +70,7 @@ public final class UpdateManager {
     public static final String EXTRA_UPDATE_INSTALL = "com.haligali.messenger.extra.UPDATE_INSTALL";
 
     private static final String[] ENDPOINTS = {
-            "https://backup.h2onetwork.pro/updates/latest.json",
+            "https://hydrachat.online/updates/latest.json",
             "https://github.com/HakunaMaruna/hydra-mobile-app/releases/download/apk-latest/latest.json"
     };
 

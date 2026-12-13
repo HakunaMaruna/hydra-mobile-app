@@ -49,7 +49,7 @@ public class LoginActivity extends AppCompatActivity {
     public static final int MODE_REGISTER = 1;
 
     // Public auth endpoints live on the landing domain (Caddy -> admin API).
-    private static final String AUTH_BASE = "https://hydra.h2onetwork.pro";
+    private static final String AUTH_BASE = "https://hydrachat.online";
 
     private EditText username, password, password2, captchaCode;
     private View password2Wrap, passwordWrap, segmentControl, captchaWrap;

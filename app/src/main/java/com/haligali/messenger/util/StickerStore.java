@@ -402,7 +402,7 @@ public final class StickerStore {
 
     // ---- Server registry: stable id, description, install counter ---------
 
-    public static final String API_BASE = "https://xmpp.h2onetwork.pro/api/public/stickers";
+    public static final String API_BASE = "https://panel.hydrachat.online/api/public/stickers";
 
     private static final class Http {
         static String get(String url) throws Exception {
@@ -945,9 +945,9 @@ public final class StickerStore {
             if (end < 0) end = text.length();
             return text.substring(i, end);
         }
-        // Published short links: https://hydra.h2onetwork.pro/s/<id>
+        // Published short links: https://hydrachat.online/s/<id> (old h2onetwork.pro links still recognised)
         java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("https?://(?:hydra|xmpp)\\.h2onetwork\\.pro/s/[a-z0-9]{6,32}")
+                .compile("https?://(?:hydrachat\\.online|panel\\.hydrachat\\.online|(?:hydra|xmpp)\\.h2onetwork\\.pro)/s/[a-z0-9]{6,32}")
                 .matcher(text);
         if (m.find()) return m.group();
         return null;

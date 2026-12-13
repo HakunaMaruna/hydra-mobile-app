@@ -259,6 +259,6 @@ public class ProfileActivity extends AppCompatActivity {
         String local = forJid == null ? "" : forJid.split("@")[0];
         if (local.isEmpty()) return;
         com.haligali.messenger.util.QrUtil.show(this, "@" + local,
-                "https://hydra.h2onetwork.pro/chat/" + local);
+                "https://hydrachat.online/chat/" + local);
     }
 }

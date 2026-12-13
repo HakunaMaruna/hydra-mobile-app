@@ -608,15 +608,16 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
     }
 
-    // Own entity URLs: https://(hydra|xmpp).h2onetwork.pro/(c|join|chat|u|b)/<name>
-    // and the hydra:// deep-link forms. Inside the app these read as @name.
+    // Own entity URLs: https://hydrachat.online/(c|join|chat|u|b)/<name> (old
+    // hydra/xmpp.h2onetwork.pro links still recognised) and hydra:// forms.
+    // Inside the app these read as @name.
     private static final java.util.regex.Pattern ENTITY_URL_RE = java.util.regex.Pattern.compile(
-            "^(?:https?://)?(?:hydra|xmpp)\\.h2onetwork\\.pro/(c|join|chat|u|b)/([a-z0-9._-]+)"
+            "^(?:https?://)?(?:hydrachat\\.online|panel\\.hydrachat\\.online|(?:hydra|xmpp)\\.h2onetwork\\.pro)/(c|join|chat|u|b)/([a-z0-9._-]+)"
                     + "|^hydra://(c|join|chat|u|b)/([a-z0-9._-]+)",
             java.util.regex.Pattern.CASE_INSENSITIVE);
 
     private static final java.util.regex.Pattern ENTITY_TEXT_RE = java.util.regex.Pattern.compile(
-            "(?:https?://)?(?:hydra|xmpp)\\.h2onetwork\\.pro/(?:c|join|chat|u|b)/([a-z0-9._-]+)"
+            "(?:https?://)?(?:hydrachat\\.online|panel\\.hydrachat\\.online|(?:hydra|xmpp)\\.h2onetwork\\.pro)/(?:c|join|chat|u|b)/([a-z0-9._-]+)"
                     + "|hydra://(?:c|join|chat|u|b)/([a-z0-9._-]+)",
             java.util.regex.Pattern.CASE_INSENSITIVE);
 
@@ -1748,7 +1749,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 String[] hseg = path.split("/");
                 arg = hseg.length > 1 ? hseg[1].split("@")[0].toLowerCase(Locale.ROOT) : "";
             } else {
-                if (host == null || !(host.equalsIgnoreCase("hydra.h2onetwork.pro")
+                if (host == null || !(host.equalsIgnoreCase("hydrachat.online")
+                        || host.equalsIgnoreCase("panel.hydrachat.online")
+                        || host.equalsIgnoreCase("hydra.h2onetwork.pro")
                         || host.equalsIgnoreCase("xmpp.h2onetwork.pro"))) return false;
                 String[] seg = path.split("/");
                 if (seg.length < 3) return false;

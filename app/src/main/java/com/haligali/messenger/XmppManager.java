@@ -1553,7 +1553,7 @@ public class XmppManager {
     /**
      * Resolve a user-typed contact: 'name' -> name@domain. For user JIDs the
      * domain is ALWAYS forced to our own server domain: if a person types
-     * bob@194.226.187.109 or bob@hydra.h2onetwork.pro, keeping that domain
+     * bob@194.226.187.109 or bob@hydrachat.online, keeping that domain
      * would create a thread with a foreign server (messages bounce with
      * host-unknown) that never matches the real bob@localhost thread.
      * MUC domains are forced to conference.<own domain> too: a typed
@@ -4419,7 +4419,7 @@ public class XmppManager {
         boolean httpOk = false;
         try {
             java.net.HttpURLConnection hc = (java.net.HttpURLConnection) new java.net.URL(
-                    "https://xmpp.h2onetwork.pro/api/public/users?q="
+                    "https://panel.hydrachat.online/api/public/users?q="
                             + java.net.URLEncoder.encode(httpQ, "UTF-8")).openConnection();
             hc.setConnectTimeout(5000);
             hc.setReadTimeout(5000);

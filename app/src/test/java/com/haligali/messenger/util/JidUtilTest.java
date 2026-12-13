@@ -24,7 +24,7 @@ public class JidUtilTest {
     }
 
     @Test public void normalizeForcesOwnDomainForWebDomain() {
-        assertEquals("bob@localhost", XmppManager.normalizeJidStatic("Bob@hydra.h2onetwork.pro/res", "localhost"));
+        assertEquals("bob@localhost", XmppManager.normalizeJidStatic("Bob@hydrachat.online/res", "localhost"));
     }
 
     @Test public void normalizeKeepsConferenceDomain() {

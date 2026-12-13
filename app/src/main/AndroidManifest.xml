@@ -73,6 +73,14 @@
                 <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/share"/>
                 <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/s/"/>
                 <data android:scheme="https" android:host="xmpp.h2onetwork.pro" android:pathPrefix="/s/"/>
+                <data android:scheme="https" android:host="hydrachat.online" android:pathPrefix="/c/"/>
+                <data android:scheme="https" android:host="hydrachat.online" android:pathPrefix="/join/"/>
+                <data android:scheme="https" android:host="hydrachat.online" android:pathPrefix="/chat/"/>
+                <data android:scheme="https" android:host="hydrachat.online" android:pathPrefix="/u/"/>
+                <data android:scheme="https" android:host="hydrachat.online" android:pathPrefix="/b/"/>
+                <data android:scheme="https" android:host="hydrachat.online" android:pathPrefix="/share"/>
+                <data android:scheme="https" android:host="hydrachat.online" android:pathPrefix="/s/"/>
+                <data android:scheme="https" android:host="panel.hydrachat.online" android:pathPrefix="/s/"/>
             </intent-filter>
         </activity>
 

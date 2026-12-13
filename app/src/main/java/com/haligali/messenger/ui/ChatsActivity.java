@@ -1278,7 +1278,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         handleDeepLink(intent);
     }
 
-    /** hydra:// and https://hydra.h2onetwork.pro deep links: /c/, /join/, /chat/, /u/, /share. */
+    /** hydra:// and https://hydrachat.online deep links: /c/, /join/, /chat/, /u/, /share. */
     private void handleDeepLink(Intent intent) {
         if (intent == null || intent.getData() == null) return;
         try {
@@ -1292,7 +1292,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 return;
             }
             if ("download".equalsIgnoreCase(host) || "/download".equals(path)) {
-                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://hydra.h2onetwork.pro/")));
+                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://hydrachat.online/")));
                 return;
             }
             String[] seg = path.split("/");

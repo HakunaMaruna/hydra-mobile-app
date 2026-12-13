@@ -24,7 +24,7 @@ public final class RoleStore {
     private static final String PREFS = "hg_roles";
     private static final String KEY = "moderators";
     private static final String FETCHED = "fetched_at";
-    private static final String URL = "https://xmpp.h2onetwork.pro/api/public/roles";
+    private static final String URL = "https://panel.hydrachat.online/api/public/roles";
     private static final long REFRESH_MS = 5 * 60 * 1000L;
 
     private static volatile Set<String> cached;
