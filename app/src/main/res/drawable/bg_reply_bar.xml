@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Accent bar of the quote block. Rounded so it does not poke out of the
+     quote card's rounded top/bottom corners now that it sits flush left. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/hg_primary" />
+    <corners android:radius="2dp" />
+</shape>
