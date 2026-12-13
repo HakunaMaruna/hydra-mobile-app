@@ -450,7 +450,44 @@ public final class ChatStore {
     }
     public static synchronized int unreadCount(String peer) { Integer v = unread.get(peer); return v == null ? 0 : v; }
     public static synchronized boolean hasMention(String peer) { Boolean v = mentions.get(peer); return v != null && v; }
-    public static synchronized int totalUnread() { int n=0; for (Integer v: unread.values()) if (v!=null) n+=v; return n; }
+    public static synchronized int totalUnread() {
+        // Only visible conversations count. The raw map can hold phantom
+        // keys — peers whose thread is gone (deleted/self/market purges,
+        // legacy prefs keys) or deleted chats — which kept the island badge
+        // stuck at e.g. "1" after everything was read, since no row ever
+        // renders them. Count threads-backed peers only (discussion rooms
+        // excluded: they are comment storage, not chats), and prune the
+        // phantoms so they cannot resurrect on the next load.
+        int n = 0;
+        if (!loaded) {
+            for (Integer v : unread.values()) if (v != null) n += v;
+            return n;
+        }
+        int pruned = 0;
+        java.util.Iterator<Map.Entry<String, Integer>> it = unread.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<String, Integer> e = it.next();
+            String peer = e.getKey();
+            Integer v = e.getValue();
+            boolean hasThread = peer != null && threads.containsKey(peer);
+            boolean deleted = peer != null && appCtx != null
+                    && com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, peer);
+            if (!hasThread || deleted) {
+                it.remove();
+                if (peer != null) mentions.remove(peer);
+                pruned++;
+                com.haligali.messenger.util.DiagLog.i("STORE",
+                        "pruned stale unread peer=" + peer + " was=" + v);
+                continue;
+            }
+            if (com.haligali.messenger.util.ChannelSettings.isDiscussionJid(peer)) continue;
+            if (v != null) n += v;
+        }
+        if (pruned > 0) {
+            try { persistAll(); } catch (Throwable ignored) {}
+        }
+        return n;
+    }
 
     public static synchronized void setStatus(String peer, String status) { if (peer != null && status != null) { statuses.put(peer, status); notifyChanged(); } }
     public static synchronized String getStatus(String peer) {
