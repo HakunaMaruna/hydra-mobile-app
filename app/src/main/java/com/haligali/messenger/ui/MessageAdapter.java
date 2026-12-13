@@ -608,23 +608,60 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
     }
 
-    // Own entity URLs: https://hydrachat.online/(c|join|chat|u|b)/<name> (old
-    // hydra/xmpp.h2onetwork.pro links still recognised) and hydra:// forms.
-    // Inside the app these read as @name.
+    // Own entity URLs: https://hydrachat.online/(c|join|chat|u|b|s)/<name> (old
+    // hydra/xmpp.h2onetwork.pro links still recognised), external subdomain
+    // links (<name>.member/.channel/.bot/.app.hydrachat.online) and hydra://
+    // forms. Inside the app every one of them reads as @name; the deep link
+    // underneath stays exactly as designed.
     private static final java.util.regex.Pattern ENTITY_URL_RE = java.util.regex.Pattern.compile(
-            "^(?:https?://)?(?:hydrachat\\.online|panel\\.hydrachat\\.online|(?:hydra|xmpp)\\.h2onetwork\\.pro)/(c|join|chat|u|b)/([a-z0-9._-]+)"
-                    + "|^hydra://(c|join|chat|u|b)/([a-z0-9._-]+)",
+            "^(?:https?://)?(?:hydrachat\\.online|panel\\.hydrachat\\.online|(?:hydra|xmpp)\\.h2onetwork\\.pro)/(c|join|chat|u|b|s)/([a-z0-9._-]+)"
+                    + "|^hydra://(c|join|chat|u|b|s)/([a-z0-9._-]+)",
             java.util.regex.Pattern.CASE_INSENSITIVE);
 
     private static final java.util.regex.Pattern ENTITY_TEXT_RE = java.util.regex.Pattern.compile(
-            "(?:https?://)?(?:hydrachat\\.online|panel\\.hydrachat\\.online|(?:hydra|xmpp)\\.h2onetwork\\.pro)/(?:c|join|chat|u|b)/([a-z0-9._-]+)"
-                    + "|hydra://(?:c|join|chat|u|b)/([a-z0-9._-]+)",
+            "(?:https?://)?(?:hydrachat\\.online|panel\\.hydrachat\\.online|(?:hydra|xmpp)\\.h2onetwork\\.pro)/(?:c|join|chat|u|b|s)/([a-z0-9._-]+)"
+                    + "|hydra://(?:c|join|chat|u|b|s)/([a-z0-9._-]+)",
             java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    private static final java.util.regex.Pattern ENTITY_SUBDOMAIN_URL_RE = java.util.regex.Pattern.compile(
+            "^(?:https?://)?([a-z0-9][a-z0-9._-]*[a-z0-9])\\.(member|channel|bot|app)\\.hydrachat\\.online(?:/[^\\s]*)?$",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    private static final java.util.regex.Pattern ENTITY_SUBDOMAIN_TEXT_RE = java.util.regex.Pattern.compile(
+            "(?:https?://)?([a-z0-9][a-z0-9._-]*[a-z0-9])\\.(member|channel|bot|app)\\.hydrachat\\.online(?![a-z0-9.-])",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    private static final java.util.regex.Pattern STICKERPACK_TEXT_RE = java.util.regex.Pattern.compile(
+            "(?:hydra|haligali)://stickerpack\\?[^\\s]*",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /** "@name" label for a sticker-pack deep link (inline packs name themselves). */
+    private static String stickerPackLabel(String url) {
+        try {
+            com.haligali.messenger.util.StickerStore.Pack pack =
+                    com.haligali.messenger.util.StickerStore.fromDeepLinkInline(url);
+            if (pack != null && pack.name != null) {
+                String slug = pack.name.trim().toLowerCase(Locale.ROOT)
+                        .replaceAll("[^a-z0-9_]+", "_").replaceAll("^_+|_+$", "");
+                if (!slug.isEmpty()) return "@" + slug;
+            }
+        } catch (Throwable ignored) {}
+        return "@stickerpack";
+    }
 
     /** "@name" label for an own entity URL, or null for external links. */
     private static String entityShortLabel(String url) {
         if (url == null) return null;
-        java.util.regex.Matcher m = ENTITY_URL_RE.matcher(url.trim());
+        String trimmed = url.trim();
+        java.util.regex.Matcher sm = ENTITY_SUBDOMAIN_URL_RE.matcher(trimmed);
+        if (sm.find() && sm.group(1) != null && !sm.group(1).isEmpty()) {
+            return "@" + sm.group(1).toLowerCase(Locale.ROOT);
+        }
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("hydra://stickerpack") || lower.startsWith("haligali://stickerpack")) {
+            return stickerPackLabel(trimmed);
+        }
+        java.util.regex.Matcher m = ENTITY_URL_RE.matcher(trimmed);
         if (!m.find()) return null;
         String name = m.group(2) != null ? m.group(2) : m.group(4);
         if (name == null || name.isEmpty()) return null;
@@ -656,10 +693,32 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     /** Plain-text form of entity shortening (quote previews). */
     static String shortenEntityLinks(String text) {
         if (text == null || text.isEmpty()) return text;
-        java.util.regex.Matcher m = ENTITY_TEXT_RE.matcher(text);
+        // Sticker-pack deep links first: their ?d= payload must not be
+        // mistaken for a subdomain or path entity by the later passes.
+        try {
+            java.util.regex.Matcher sm = STICKERPACK_TEXT_RE.matcher(text);
+            StringBuffer ssb = null;
+            while (sm.find()) {
+                if (ssb == null) ssb = new StringBuffer();
+                sm.appendReplacement(ssb, java.util.regex.Matcher.quoteReplacement(stickerPackLabel(sm.group())));
+            }
+            if (ssb != null) {
+                sm.appendTail(ssb);
+                text = ssb.toString();
+            }
+        } catch (Throwable ignored) {}
+        text = shortenEntityText(text, ENTITY_TEXT_RE, true);
+        text = shortenEntityText(text, ENTITY_SUBDOMAIN_TEXT_RE, false);
+        return text;
+    }
+
+    private static String shortenEntityText(String text, java.util.regex.Pattern pattern, boolean twoGroups) {
+        java.util.regex.Matcher m = pattern.matcher(text);
         StringBuffer sb = null;
         while (m.find()) {
-            String name = m.group(1) != null ? m.group(1) : m.group(2);
+            String name = twoGroups
+                    ? (m.group(1) != null ? m.group(1) : m.group(2))
+                    : m.group(1);
             if (name == null || name.isEmpty()) continue;
             if (sb == null) sb = new StringBuffer();
             m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(
@@ -1748,6 +1807,35 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 section = host == null ? "" : host.toLowerCase(Locale.ROOT);
                 String[] hseg = path.split("/");
                 arg = hseg.length > 1 ? hseg[1].split("@")[0].toLowerCase(Locale.ROOT) : "";
+                if ("stickerpack".equals(section)) {
+                    String id = u.getQueryParameter("id");
+                    arg = id != null ? id.toLowerCase(Locale.ROOT) : "";
+                    // Inline packs carry no id: the preview needs the full link.
+                    if (arg.isEmpty() && ctx instanceof android.app.Activity) {
+                        StickerPreview.showLink((android.app.Activity) ctx, link, null);
+                        return true;
+                    }
+                }
+            } else if (host != null && host.toLowerCase(Locale.ROOT).endsWith(".hydrachat.online")
+                    && !(host.equalsIgnoreCase("hydrachat.online")
+                         || host.equalsIgnoreCase("panel.hydrachat.online"))) {
+                // External subdomain links: <name>.member/.channel/.bot/.app…
+                String hl = host.toLowerCase(Locale.ROOT);
+                String suffix = ".member.hydrachat.online";
+                if (hl.endsWith(suffix)) {
+                    section = "u";
+                    arg = hl.substring(0, hl.length() - suffix.length());
+                } else if (hl.endsWith(".channel.hydrachat.online")) {
+                    section = "c";
+                    arg = hl.substring(0, hl.length() - ".channel.hydrachat.online".length());
+                } else if (hl.endsWith(".bot.hydrachat.online")) {
+                    section = "b";
+                    arg = hl.substring(0, hl.length() - ".bot.hydrachat.online".length());
+                } else {
+                    // <app>.app.hydrachat.online: let the browser/redirector
+                    // deliver the download; there is no in-app destination.
+                    return false;
+                }
             } else {
                 if (host == null || !(host.equalsIgnoreCase("hydrachat.online")
                         || host.equalsIgnoreCase("panel.hydrachat.online")
@@ -1759,6 +1847,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 arg = seg[2].split("@")[0].toLowerCase(Locale.ROOT);
             }
             if (arg.isEmpty()) return false;
+            if ("s".equals(section)) {
+                // Published sticker pack: https://…/s/<id> (same as in ChatsActivity).
+                if (ctx instanceof android.app.Activity) {
+                    StickerPreview.showLink((android.app.Activity) ctx, "hydra://stickerpack?id=" + arg, null);
+                    return true;
+                }
+                return false;
+            }
             if ("c".equals(section) || "join".equals(section)) {
                 final String room = arg + "@conference.localhost";
                 new Thread(() -> {
