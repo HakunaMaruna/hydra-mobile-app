@@ -2209,6 +2209,7 @@ import secrets
 import hashlib
 
 ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "admin").strip() or "admin"
+ADMIN_ACCOUNTS_FILE = os.environ.get("ADMIN_ACCOUNTS_FILE", "/etc/hg-server-admin/admin-accounts.json").strip()
 ADMIN_PASSWORD_FILE = os.environ.get("ADMIN_PASSWORD_FILE", "").strip()
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 SESSION_TTL = int(os.environ.get("ADMIN_SESSION_TTL", str(60 * 60 * 12)))
@@ -2231,8 +2232,122 @@ def _load_admin_password():
             print(json.dumps({"time": int(time.time()*1000), "admin_password_file_error": str(e)}, ensure_ascii=False), flush=True)
 
 _sessions = {}
+_pending_logins = {}
 _login_attempts = {}
 _auth_lock = threading.Lock()
+
+# ---------------- Multi-admin accounts, roles, TOTP (P3.13) ----------------
+# The built-in ADMIN_USERNAME/ADMIN_PASSWORD account always exists (role
+# admin) so migrating can never lock the owner out. Additional accounts
+# (viewer/operator/admin) live in ADMIN_ACCOUNTS_FILE (JSON, 600) with
+# PBKDF2 password hashes; the built-in account may also carry a TOTP secret
+# in that file. Roles: viewer = read-only (no exports/backups download),
+# operator = operations except deletions, password resets and account
+# management, admin = everything.
+import hmac as _hmac
+
+_ROLES = ("viewer", "operator", "admin")
+_ADMIN_NAME_RE = re.compile(r"^[a-z0-9_.\-]{3,32}$")
+
+def _load_admin_accounts():
+    try:
+        with open(ADMIN_ACCOUNTS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        users = data.get("users") if isinstance(data, dict) else None
+        return users if isinstance(users, dict) else {}
+    except Exception:
+        return {}
+
+def _save_admin_accounts(users):
+    path = ADMIN_ACCOUNTS_FILE
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump({"users": users}, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)
+    try:
+        os.chmod(path, 0o600)
+    except Exception:
+        pass
+
+def _hash_admin_pw(password):
+    import base64 as _b64
+    salt = secrets.token_bytes(16)
+    iterations = 240000
+    dk = hashlib.pbkdf2_hmac("sha256", str(password or "").encode(), salt, iterations)
+    return "pbkdf2$%d$%s$%s" % (iterations, _b64.b64encode(salt).decode(), _b64.b64encode(dk).decode())
+
+def _check_admin_pw(password, stored):
+    try:
+        import base64 as _b64
+        algo, iterations, salt_b64, hash_b64 = str(stored).split("$", 3)
+        if algo != "pbkdf2":
+            return False
+        dk = hashlib.pbkdf2_hmac("sha256", str(password or "").encode(),
+                                 _b64.b64decode(salt_b64), int(iterations))
+        return secrets.compare_digest(dk, _b64.b64decode(hash_b64))
+    except Exception:
+        return False
+
+def _totp_code_for(secret_b32, counter):
+    import base64 as _b64
+    import struct
+    s = str(secret_b32 or "").replace(" ", "").upper()
+    s += "=" * (-len(s) % 8)
+    key = _b64.b32decode(s)
+    digest = _hmac.new(key, struct.pack(">Q", int(counter)), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    value = struct.unpack(">I", digest[offset:offset + 4])[0] & 0x7FFFFFFF
+    return "%06d" % (value % 1000000)
+
+def _totp_verify(secret_b32, code, last_counter=-1):
+    code = str(code or "").replace(" ", "").strip()
+    if len(code) != 6 or not code.isdigit():
+        return -1
+    now_counter = int(time.time()) // 30
+    for counter in (now_counter - 1, now_counter, now_counter + 1):
+        if counter <= last_counter:
+            continue
+        try:
+            if secrets.compare_digest(_totp_code_for(secret_b32, counter), code):
+                return counter
+        except Exception:
+            return -1
+    return -1
+
+def _admin_account(username):
+    """Resolve a login account or None. check(pw) verifies the password."""
+    name = str(username or "").strip()
+    if not name:
+        return None
+    users = _load_admin_accounts()
+    entry = users.get(name)
+    if not isinstance(entry, dict):
+        entry = {}
+    if _user_match(name):
+        if not ADMIN_PASSWORD:
+            return None
+        return {
+            "user": ADMIN_USERNAME, "role": "admin", "builtin": True,
+            "check": lambda pw: _pw_match(pw, ADMIN_PASSWORD),
+            "totp_secret": entry.get("totp_secret", ""),
+            "totp_enabled": bool(entry.get("totp_enabled")),
+            "totp_last": int(entry.get("totp_last_counter") or -1),
+        }
+    if name not in users:
+        return None
+    stored = entry.get("pw", "")
+    role = entry.get("role") if entry.get("role") in _ROLES else "viewer"
+    return {
+        "user": name, "role": role, "builtin": False,
+        "check": lambda pw, s=stored: _check_admin_pw(pw, s),
+        "totp_secret": entry.get("totp_secret", ""),
+        "totp_enabled": bool(entry.get("totp_enabled")),
+        "totp_last": int(entry.get("totp_last_counter") or -1),
+    }
 
 
 def _pw_match(candidate, actual):
@@ -2274,13 +2389,14 @@ def _session(token):
         return dict(s)
 
 
-def _new_session(user, ip="", ua=""):
+def _new_session(user, ip="", ua="", role="admin"):
     token = secrets.token_urlsafe(32)
     csrf = secrets.token_urlsafe(32)
     sid = secrets.token_hex(8)
     with _auth_lock:
         _sessions[token] = {
             "user": user,
+            "role": role if role in _ROLES else "admin",
             "csrf": csrf,
             "expires": time.time() + SESSION_TTL,
             "created": time.time(),
@@ -2443,12 +2559,33 @@ class Handler(BaseHTTPRequestHandler):
         public = {"/api/health", "/api/login", "/api/session", "/api/caddy/ask"}
         if path in public and method == "GET":
             return True
-        if path == "/api/login" and method == "POST":
+        if path in ("/api/login", "/api/login/totp") and method == "POST":
             return True
         _token, sess = self._auth_session()
         if not sess:
             self._reject_unauthorized()
             return False
+        # Role gate (P3.13): viewer read-only, operator no deletions /
+        # password resets / account management, accounts admin-only.
+        _role = sess.get("role") or "admin"
+        if _role not in _ROLES:
+            _role = "admin"
+        _sensitive_get = (path in ("/api/admin/sessions", "/api/audit",
+                                   "/api/backups/download")
+                          or path.startswith("/api/export/"))
+        if _role == "viewer" and (method != "GET" or _sensitive_get):
+            self.send_json({"error": "forbidden_role"}, 403)
+            return False
+        if path.startswith("/api/admin/accounts") and _role != "admin":
+            self.send_json({"error": "forbidden_role"}, 403)
+            return False
+        if _role == "operator":
+            _parts = [p for p in path.split("/") if p]
+            _is_pw_change = (len(_parts) == 4 and _parts[0] == "api"
+                             and _parts[1] == "users" and _parts[3] == "password")
+            if method == "DELETE" or _is_pw_change:
+                self.send_json({"error": "forbidden_role"}, 403)
+                return False
         if method in ("POST", "DELETE", "PUT", "PATCH"):
             csrf_header = (self.headers.get("X-CSRF-Token") or "").strip()
             expected = sess.get("csrf") or ""
@@ -2514,7 +2651,7 @@ class Handler(BaseHTTPRequestHandler):
                 _token, sess = self._auth_session()
                 if not sess:
                     return self.send_json({"authenticated": False})
-                return self.send_json({"authenticated": True, "user": sess.get("user"), "csrfToken": sess.get("csrf")})
+                return self.send_json({"authenticated": True, "user": sess.get("user"), "role": sess.get("role") or "admin", "csrfToken": sess.get("csrf")})
             if path == "/api/dashboard": self.send_json(cached("snapshot", 10, snapshot))
             elif path == "/api/dashboard/history":
                 qs = urllib.parse.parse_qs(parsed.query)
@@ -2664,6 +2801,26 @@ class Handler(BaseHTTPRequestHandler):
                                 "rrsets": data.get("rrsets") or []})
             elif path == "/api/warm": self.send_json(warm_status())
             elif path == "/api/alerts/status": self.send_json(alerts_status())
+            elif path == "/api/admin/accounts":
+                users = _load_admin_accounts()
+                builtin_ent = users.get(ADMIN_USERNAME)
+                items = [{"user": ADMIN_USERNAME, "role": "admin", "builtin": True,
+                          "totpEnabled": bool(isinstance(builtin_ent, dict) and builtin_ent.get("totp_enabled")),
+                          "created": None}]
+                for _name in sorted(users.keys()):
+                    if _name == ADMIN_USERNAME:
+                        continue
+                    _ent = users.get(_name)
+                    if not isinstance(_ent, dict):
+                        continue
+                    items.append({
+                        "user": _name,
+                        "role": _ent.get("role") if _ent.get("role") in _ROLES else "viewer",
+                        "builtin": False,
+                        "totpEnabled": bool(_ent.get("totp_enabled")),
+                        "created": _ent.get("created"),
+                    })
+                self.send_json({"items": items, "total": len(items)})
             elif path == "/api/admin/sessions":
                 token, sess = self._auth_session()
                 now = time.time()
@@ -2675,12 +2832,16 @@ class Handler(BaseHTTPRequestHandler):
                         items.append({
                             "sid": s.get("sid") or "",
                             "user": s.get("user") or "",
+                            "role": s.get("role") or "admin",
                             "ip": s.get("ip") or "",
                             "ua": s.get("ua") or "",
                             "created": int((s.get("created") or 0) * 1000),
                             "expires": int((s.get("expires") or 0) * 1000),
                             "current": t == token,
                         })
+                if (sess.get("role") or "admin") != "admin":
+                    _me = sess.get("user") or ""
+                    items = [x for x in items if x.get("user") == _me]
                 items.sort(key=lambda x: x.get("created") or 0, reverse=True)
                 self.send_json({"items": items, "total": len(items)})
             elif path == "/api/metrics":
@@ -2760,18 +2921,63 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception: pass
                     return self.send_json({"error": "rate_limited"}, 429)
                 _record_attempt(ip)
-                if not ADMIN_PASSWORD:
+                if not ADMIN_PASSWORD and not _load_admin_accounts():
                     self.audit("admin.login_failed", username[:32], result="failed", details="admin_password_not_set", user=username[:120])
                     return self.send_json({"error": "admin_password_not_set"}, 503)
-                if _user_match(username) and _pw_match(password, ADMIN_PASSWORD):
-                    token, csrf = _new_session(username, ip=ip, ua=self.headers.get("User-Agent", ""))
-                    body = json.dumps({"ok": True, "user": username, "csrfToken": csrf}, ensure_ascii=False).encode()
+                account = _admin_account(username)
+                if account is not None and account["check"](password):
+                    if account["totp_enabled"] and account["totp_secret"]:
+                        pending = secrets.token_urlsafe(32)
+                        with _auth_lock:
+                            _pending_logins[pending] = {
+                                "user": account["user"], "role": account["role"],
+                                "expires": time.time() + 300,
+                            }
+                        self.audit("admin.login_totp_pending", account["user"], user=account["user"])
+                        return self.send_json({"ok": False, "totpRequired": True, "pendingToken": pending})
+                    token, csrf = _new_session(account["user"], ip=ip, ua=self.headers.get("User-Agent", ""), role=account["role"])
+                    body = json.dumps({"ok": True, "user": account["user"], "role": account["role"], "csrfToken": csrf}, ensure_ascii=False).encode()
                     self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8")
                     self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body)))
                     self.send_header("Set-Cookie", self._set_session_cookie(token, SESSION_TTL)); self.end_headers(); self.wfile.write(body)
-                    self.audit("admin.login", username, user=username); return
+                    self.audit("admin.login", account["user"], user=account["user"]); return
                 self.audit("admin.login_failed", username[:32], result="failed", details="invalid_credentials", user=username[:120])
                 return self.send_json({"error": "invalid_credentials"}, 401)
+            if path == "/api/login/totp":
+                ip = self.client_ip()
+                pending_token = str(body.get("pendingToken") or "")
+                code = str(body.get("code") or "")
+                if _rate_limited(ip):
+                    self.audit("admin.login_blocked", "", result="failed", details="rate_limited_totp")
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _record_attempt(ip)
+                with _auth_lock:
+                    pend = _pending_logins.pop(pending_token, None) if pending_token else None
+                if not pend or pend.get("expires", 0) < time.time():
+                    return self.send_json({"error": "totp_expired"}, 401)
+                account = _admin_account(pend.get("user") or "")
+                if account is None or not account["totp_enabled"] or not account["totp_secret"]:
+                    return self.send_json({"error": "totp_unavailable"}, 403)
+                counter = _totp_verify(account["totp_secret"], code, account["totp_last"])
+                if counter < 0:
+                    self.audit("admin.login_totp_failed", account["user"], result="failed", user=account["user"])
+                    return self.send_json({"error": "invalid_totp"}, 401)
+                try:
+                    users = _load_admin_accounts()
+                    ent = users.get(account["user"])
+                    if not isinstance(ent, dict):
+                        ent = {}
+                    ent["totp_last_counter"] = counter
+                    users[account["user"]] = ent
+                    _save_admin_accounts(users)
+                except Exception:
+                    pass
+                token, csrf = _new_session(account["user"], ip=ip, ua=self.headers.get("User-Agent", ""), role=account["role"])
+                body = json.dumps({"ok": True, "user": account["user"], "role": account["role"], "csrfToken": csrf}, ensure_ascii=False).encode()
+                self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8")
+                self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body)))
+                self.send_header("Set-Cookie", self._set_session_cookie(token, SESSION_TTL)); self.end_headers(); self.wfile.write(body)
+                self.audit("admin.login", account["user"], user=account["user"]); return
             if path == "/api/logout":
                 token, _sess = self._auth_session()
                 self.audit("admin.logout", (_sess or {}).get("user") or "", user=(_sess or {}).get("user") or "")
@@ -2792,6 +2998,98 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": str(e)}, 400 if str(e) == "bad_status" else 404)
                 self.audit("report.status", report_id, details="status=" + item["status"])
                 return self.send_json({"ok": True, "report": item})
+            # Admin accounts (admin role only, enforced in _check_auth)
+            _acct_parts = [x for x in path.split("/") if x]
+            if path == "/api/admin/accounts":
+                _name = str(body.get("username") or "").strip().lower()
+                _role = str(body.get("role") or "viewer").strip().lower()
+                _pw = str(body.get("password") or "")
+                if not _ADMIN_NAME_RE.match(_name):
+                    return self.send_json({"error": "bad_username"}, 400)
+                if _role not in _ROLES:
+                    return self.send_json({"error": "bad_role"}, 400)
+                if len(_pw) < 8:
+                    return self.send_json({"error": "weak_password"}, 400)
+                if _name == ADMIN_USERNAME:
+                    return self.send_json({"error": "builtin_account"}, 409)
+                _users = _load_admin_accounts()
+                if _name in _users:
+                    return self.send_json({"error": "account_exists"}, 409)
+                _users[_name] = {"pw": _hash_admin_pw(_pw), "role": _role,
+                                  "created": int(time.time() * 1000)}
+                _save_admin_accounts(_users)
+                self.audit("admin.account_create", _name, details="role=" + _role)
+                return self.send_json({"ok": True, "user": _name, "role": _role})
+            if len(_acct_parts) >= 5 and _acct_parts[:3] == ["api", "admin", "accounts"]:
+                _target = urllib.parse.unquote(_acct_parts[3]).strip().lower()
+                _rest = "/".join(_acct_parts[4:])
+                _users = _load_admin_accounts()
+                _ent = _users.get(_target)
+                if not isinstance(_ent, dict):
+                    _ent = None
+                _is_builtin = (_target == ADMIN_USERNAME)
+                if _rest == "password":
+                    if _is_builtin:
+                        return self.send_json({"error": "builtin_password_managed_by_file"}, 403)
+                    if _ent is None:
+                        return self.send_json({"error": "account_not_found"}, 404)
+                    _pw = str(body.get("password") or "")
+                    if len(_pw) < 8:
+                        return self.send_json({"error": "weak_password"}, 400)
+                    _ent["pw"] = _hash_admin_pw(_pw)
+                    _users[_target] = _ent
+                    _save_admin_accounts(_users)
+                    self.audit("admin.account_password", _target)
+                    return self.send_json({"ok": True})
+                if _rest == "totp/setup":
+                    if _ent is None and not _is_builtin:
+                        return self.send_json({"error": "account_not_found"}, 404)
+                    if _ent is None:
+                        _ent = {}
+                    import base64 as _b64
+                    _secret = _b64.b32encode(secrets.token_bytes(20)).decode()
+                    _ent["totp_secret"] = _secret
+                    _ent["totp_enabled"] = False
+                    _ent["totp_last_counter"] = -1
+                    _users[_target] = _ent
+                    _save_admin_accounts(_users)
+                    self.audit("admin.account_totp_setup", _target)
+                    _otp_url = ("otpauth://totp/HaliGali%20Admin:" + urllib.parse.quote(_target)
+                                + "?secret=" + _secret + "&issuer=HaliGali%20Admin&digits=6&period=30")
+                    return self.send_json({"ok": True, "secret": _secret, "otpauthUrl": _otp_url})
+                if _rest == "totp/verify":
+                    if _ent is None or not _ent.get("totp_secret"):
+                        return self.send_json({"error": "totp_not_setup"}, 400)
+                    _counter = _totp_verify(_ent.get("totp_secret", ""),
+                                             str(body.get("code") or ""),
+                                             int(_ent.get("totp_last_counter") or -1))
+                    if _counter < 0:
+                        return self.send_json({"error": "invalid_totp"}, 400)
+                    _ent["totp_enabled"] = True
+                    # Do not burn the enabling code: the first login usually
+                    # happens in the same 30s window with the same code.
+                    _ent["totp_last_counter"] = _counter - 1
+                    _users[_target] = _ent
+                    _save_admin_accounts(_users)
+                    self.audit("admin.account_totp_enable", _target)
+                    return self.send_json({"ok": True})
+                if _rest == "totp/disable":
+                    if _ent is None:
+                        return self.send_json({"ok": True, "disabled": False})
+                    if _ent.get("totp_enabled"):
+                        _counter = _totp_verify(_ent.get("totp_secret", ""),
+                                                 str(body.get("code") or ""),
+                                                 int(_ent.get("totp_last_counter") or -1))
+                        if _counter < 0:
+                            return self.send_json({"error": "invalid_totp"}, 403)
+                    _ent["totp_enabled"] = False
+                    _ent.pop("totp_secret", None)
+                    _ent["totp_last_counter"] = -1
+                    _users[_target] = _ent
+                    _save_admin_accounts(_users)
+                    self.audit("admin.account_totp_disable", _target)
+                    return self.send_json({"ok": True, "disabled": True})
+                return self.send_json({"error": "not_found"}, 404)
             if path == "/api/alerts/test":
                 text = _format_alert(
                     "Оповещение", "Тест доставки уведомлений",
@@ -2898,9 +3196,14 @@ class Handler(BaseHTTPRequestHandler):
                 token, _sess = self._auth_session()
                 sid = str(body.get("sid") or "").strip()
                 all_except_current = bool(body.get("all_except_current"))
+                _my_role = (_sess or {}).get("role") or "admin"
+                _my_user = (_sess or {}).get("user") or ""
                 revoked = 0
                 with _auth_lock:
                     for t,s in list(_sessions.items()):
+                        # Non-admins may only revoke their own sessions.
+                        if _my_role != "admin" and s.get("user") != _my_user:
+                            continue
                         if all_except_current and t != token:
                             _sessions.pop(t, None); revoked += 1
                         elif sid and s.get("sid") == sid:
@@ -3176,6 +3479,24 @@ class Handler(BaseHTTPRequestHandler):
             if not self._check_auth("DELETE", path if path.startswith("/api/") else "/api/" + "/".join(parts)):
                 return
             invalidate_caches()
+            if len(parts)==4 and parts[:3]==["api","admin","accounts"]:
+                _target = urllib.parse.unquote(parts[3]).strip().lower()
+                _tok, _sess = self._auth_session()
+                if _target == ADMIN_USERNAME:
+                    return self.send_json({"error": "builtin_account"}, 403)
+                if _target == ((_sess or {}).get("user") or ""):
+                    return self.send_json({"error": "cannot_delete_self"}, 400)
+                _users = _load_admin_accounts()
+                if _target not in _users:
+                    return self.send_json({"error": "account_not_found"}, 404)
+                _users.pop(_target, None)
+                _save_admin_accounts(_users)
+                with _auth_lock:
+                    for _t, _s in list(_sessions.items()):
+                        if _s.get("user") == _target:
+                            _sessions.pop(_t, None)
+                self.audit("admin.account_delete", _target)
+                return self.send_json({"ok": True})
             if len(parts)==3 and parts[:2]==["api","rooms"]:
                 room=(parts[2] or "").strip().lower(); 
                 if not safe_name(room): return self.send_json({"error":"bad_room_name"},400)

@@ -18,7 +18,7 @@
     return data;
   }
 
-  function renderLogin(message){
+  function renderLogin(message, pendingToken){
     authenticated=false;
     document.body.classList.remove('authed');
     document.body.classList.add('not-authed');
@@ -29,13 +29,19 @@
       <div class="loginCard">
         <div class="loginBrand"><span class="brandMark">HG</span><span>ejabberd Admin</span></div>
         <h1 class="loginTitle">Вход в админку</h1>
-        <p class="muted">Без регистрации. Введите логин и пароль администратора.</p>
+        <p class="muted">${pendingToken ? 'Пароль принят. Введите код из приложения-аутентификатора (TOTP).' : 'Без регистрации. Введите логин и пароль администратора.'}</p>
         ${message ? `<div class="empty err">${esc(message)}</div>` : ''}
+        ${pendingToken ? `
+        <form id="totpForm" class="form">
+          <label>Код TOTP <input id="totpCode" name="code" inputmode="numeric" autocomplete="one-time-code" required></label>
+          <button class="btn btnPrimary" type="submit">Подтвердить</button>
+          <button class="btn" type="button" id="totpBack">Назад к паролю</button>
+        </form>` : `
         <form id="loginForm" class="form">
           <label>Логин <input id="loginUser" name="username" autocomplete="username" required></label>
           <label>Пароль <input id="loginPass" name="password" type="password" autocomplete="current-password" required></label>
           <button class="btn btnPrimary" type="submit">Войти</button>
-        </form>
+        </form>`}
       </div>`;
     const form=document.getElementById('loginForm');
     form?.addEventListener('submit', async (e)=>{
@@ -44,6 +50,7 @@
       const password = document.getElementById('loginPass')?.value || '';
       try {
         const r = await apiFetch('/api/login',{method:'POST',body:JSON.stringify({username,password})});
+        if(r && r.totpRequired && r.pendingToken){ renderLogin('', r.pendingToken); return; }
         csrfToken = r.csrfToken || '';
         authenticated=true;
         renderPage(currentPage || 'dashboard');
@@ -51,7 +58,21 @@
         renderLogin(ex?.message==='invalid_credentials' ? 'Неверный логин или пароль' : (ex?.message || 'Ошибка входа'));
       }
     });
-    document.getElementById('loginUser')?.focus();
+    const totpForm=document.getElementById('totpForm');
+    totpForm?.addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      const code = document.getElementById('totpCode')?.value || '';
+      try {
+        const r = await apiFetch('/api/login/totp',{method:'POST',body:JSON.stringify({pendingToken,code})});
+        csrfToken = r.csrfToken || '';
+        authenticated=true;
+        renderPage(currentPage || 'dashboard');
+      } catch(ex) {
+        renderLogin(ex?.message==='invalid_totp' ? 'Неверный код TOTP — войдите заново по паролю' : (ex?.message || 'Ошибка входа'));
+      }
+    });
+    document.getElementById('totpBack')?.addEventListener('click', ()=>renderLogin(''));
+    document.getElementById(pendingToken ? 'totpCode' : 'loginUser')?.focus();
   }
 
   // (demo modal removed)
@@ -1042,13 +1063,14 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
 
   async function renderSettings(){
     if(!$content) return;
-    renderLoading('Настройки'); let d={}, backups={items:[]}, adminSess={items:[]}, alerts={};
-    try { const [a,b,c,e]=await Promise.allSettled([apiFetch('/api/settings'), apiFetch('/api/backups'), apiFetch('/api/admin/sessions'), apiFetch('/api/alerts/status')]);
-      if(a.status==='fulfilled') d=a.value; if(b.status==='fulfilled') backups=b.value; if(c.status==='fulfilled') adminSess=c.value; if(e.status==='fulfilled') alerts=e.value;
+    renderLoading('Настройки'); let d={}, backups={items:[]}, adminSess={items:[]}, alerts={}, accounts={items:[]};
+    try { const [a,b,c,e,f]=await Promise.allSettled([apiFetch('/api/settings'), apiFetch('/api/backups'), apiFetch('/api/admin/sessions'), apiFetch('/api/alerts/status'), apiFetch('/api/admin/accounts')]);
+      if(a.status==='fulfilled') d=a.value; if(b.status==='fulfilled') backups=b.value; if(c.status==='fulfilled') adminSess=c.value; if(e.status==='fulfilled') alerts=e.value; if(f.status==='fulfilled') accounts=f.value;
     } catch(e){ pageError('Настройки',e); return; }
     const entries=Object.entries(d||{}).map(([k,v])=>`<tr><td class="mono">${esc(k)}</td><td class="mono">${esc(Array.isArray(v)?v.join(', '):(typeof v==='object'?JSON.stringify(v):String(v)))}</td></tr>`);
     const bitems = backups.items || [];
     const sitems = adminSess.items || [];
+    const aitems = accounts.items || [];
     const alertRecipients = (alerts.recipients||[]).join(', ') || 'не настроены';
     const alertLast = alerts.lastDeliveryAt ? new Date(alerts.lastDeliveryAt*1000).toLocaleString('ru-RU') : 'ещё не было';
     $content.innerHTML=`<div class="pageHead"><div><h1>Настройки / обслуживание</h1><p>Runtime summary, бэкапы, экспорт, обслуживание, активные сессии админки.</p></div>
@@ -1094,9 +1116,17 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
       <div class="panel"><div class="panelHead"><h2>Активные сессии админки</h2><span class="muted">${sitems.length}</span></div>
         <div class="rowActions" style="padding:0 0 10px 0"><button class="btn btnDanger" id="revokeOtherSessions">Завершить другие сессии</button></div>
         <div class="tableWrap"><table><thead><tr><th>Пользователь</th><th>IP</th><th>Создана</th><th>Истекает</th><th>User-Agent</th><th></th></tr></thead><tbody>
-          ${sitems.length?sitems.map(s=>`<tr><td>${esc(s.user||'')}${s.current?' '+pill('current','pillGreen'):''}</td><td class="mono muted">${esc(s.ip||'—')}</td><td class="muted">${s.created?new Date(s.created).toLocaleString('ru-RU'):'—'}</td><td class="muted">${s.expires?new Date(s.expires).toLocaleString('ru-RU'):'—'}</td><td class="muted" style="max-width:260px;overflow:hidden;text-overflow:ellipsis">${esc(s.ua||'—')}</td><td>${s.current?'':`<button class="btn btnSm btnDanger" data-revoke-sid="${esc(s.sid)}">Отозвать</button>`}</td></tr>`).join(''):'<tr><td colspan="6" class="empty">Нет сессий</td></tr>'}
+          ${sitems.length?sitems.map(s=>`<tr><td>${esc(s.user||'')} <span class="muted">${esc(s.role||'admin')}</span>${s.current?' '+pill('current','pillGreen'):''}</td><td class="mono muted">${esc(s.ip||'—')}</td><td class="muted">${s.created?new Date(s.created).toLocaleString('ru-RU'):'—'}</td><td class="muted">${s.expires?new Date(s.expires).toLocaleString('ru-RU'):'—'}</td><td class="muted" style="max-width:260px;overflow:hidden;text-overflow:ellipsis">${esc(s.ua||'—')}</td><td>${s.current?'':`<button class="btn btnSm btnDanger" data-revoke-sid="${esc(s.sid)}">Отозвать</button>`}</td></tr>`).join(''):'<tr><td colspan="6" class="empty">Нет сессий</td></tr>'}
         </tbody></table></div>
-        <div class="muted" style="margin-top:8px;font-size:12px">Пароль можно вынести из systemd в root-only файл через <span class="mono">ADMIN_PASSWORD_FILE</span>. Роли/2FA/TOTP — не включены (требует отдельной миграции auth).</div>
+        <div class="muted" style="margin-top:8px;font-size:12px">Пароль основного админа можно вынести из systemd в root-only файл через <span class="mono">ADMIN_PASSWORD_FILE</span>.</div>
+      </div>
+      <div class="panel"><div class="panelHead"><h2>Аккаунты админки и роли</h2><span class="muted">${aitems.length}</span></div>
+        <div class="muted" style="font-size:12px">Роли: <b>viewer</b> — только чтение (без экспортов/бэкапов), <b>operator</b> — операции без удалений и смены паролей, <b>admin</b> — всё. Встроенный <span class="mono">admin</span> неудалим и всегда admin. TOTP включается настройкой ниже.</div>
+        <div class="rowActions" style="padding:10px 0"><button class="btn btnPrimary" id="newAdminAccount">+ Аккаунт админки</button></div>
+        <div class="tableWrap"><table><thead><tr><th>Пользователь</th><th>Роль</th><th>TOTP</th><th>Действия</th></tr></thead><tbody>
+          ${aitems.length?aitems.map(u=>`<tr><td class="mono">${esc(u.user||'')}${u.builtin?' '+pill('встроенный','pillYellow'):''}</td><td>${pill(u.role||'viewer', u.role==='admin'?'pillGreen':(u.role==='operator'?'pillBlue':'pillAmber'))}</td><td>${u.totpEnabled?pill('вкл','pillGreen'):pill('выкл','pillYellow')}</td><td class="actions">${u.builtin?'':`<button class="btn btnSm" data-acct-password="${esc(u.user)}">Пароль</button> <button class="btn btnSm btnDanger" data-acct-delete="${esc(u.user)}">Удалить</button> `}${u.totpEnabled?`<button class="btn btnSm" data-acct-totp-disable="${esc(u.user)}">TOTP выкл</button>`:`<button class="btn btnSm" data-acct-totp-setup="${esc(u.user)}">TOTP настройка</button>`}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">Нет аккаунтов</td></tr>'}
+        </tbody></table></div>
+        <pre id="acctOut" class="muted" style="white-space:pre-wrap;margin:10px 0 0"></pre>
       </div>`;
     const out = (v)=>{ const el=document.getElementById('maintOut'); if(el) el.textContent = typeof v==='string'?v:JSON.stringify(v,null,2); };
     document.getElementById('sendAlertTest')?.addEventListener('click', async()=>{ const el=document.getElementById('alertTestOut'); if(el) el.textContent='Отправляю...'; try{ const r=await apiFetch('/api/alerts/test',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); if(el) el.textContent=JSON.stringify(r,null,2); renderSettings(); }catch(e){ if(el) el.textContent='Ошибка: '+(e.message||e); } });
@@ -1108,6 +1138,38 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
     document.getElementById('offlinePurge')?.addEventListener('click', async()=>{ const t=prompt('Удалить expired offline messages. Введите PURGE для подтверждения:',''); if(t!=='PURGE') return; try{ out(await apiFetch('/api/maintenance/offline/purge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dryRun:false})})); }catch(e){ out('Ошибка: '+(e.message||e)); } });
     document.getElementById('revokeOtherSessions')?.addEventListener('click', async()=>{ if(!confirm('Завершить все другие сессии админки?')) return; await apiFetch('/api/admin/sessions/revoke',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({all_except_current:true})}); renderSettings(); });
     document.querySelectorAll('[data-revoke-sid]').forEach(btn=>btn.addEventListener('click', async()=>{ await apiFetch('/api/admin/sessions/revoke',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sid:btn.getAttribute('data-revoke-sid')})}); renderSettings(); }));
+    const acctOut=(v)=>{ const el=document.getElementById('acctOut'); if(el) el.textContent=typeof v==='string'?v:JSON.stringify(v,null,2); };
+    document.getElementById('newAdminAccount')?.addEventListener('click', async()=>{
+      const username=prompt('Имя аккаунта админки (3–32 символа: a-z, 0-9, _ . -)'); if(!username) return;
+      const password=prompt('Пароль (минимум 8 символов)'); if(!password) return;
+      const role=prompt('Роль: viewer / operator / admin','viewer'); if(!role) return;
+      try{ acctOut(await apiFetch('/api/admin/accounts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username.trim().toLowerCase(),password,role:role.trim().toLowerCase()})})); renderSettings(); }catch(e){ acctOut('Ошибка: '+(e.message||e)); }
+    });
+    document.querySelectorAll('[data-acct-password]').forEach(btn=>btn.addEventListener('click', async()=>{
+      const user=btn.getAttribute('data-acct-password');
+      const password=prompt('Новый пароль для '+user+' (минимум 8 символов)'); if(!password) return;
+      try{ acctOut(await apiFetch('/api/admin/accounts/'+encodeURIComponent(user)+'/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})})); }catch(e){ acctOut('Ошибка: '+(e.message||e)); }
+    }));
+    document.querySelectorAll('[data-acct-delete]').forEach(btn=>btn.addEventListener('click', async()=>{
+      const user=btn.getAttribute('data-acct-delete');
+      if(!confirm('Удалить аккаунт админки '+user+'? Его сессии будут отозваны.')) return;
+      try{ acctOut(await apiFetch('/api/admin/accounts/'+encodeURIComponent(user),{method:'DELETE'})); renderSettings(); }catch(e){ acctOut('Ошибка: '+(e.message||e)); }
+    }));
+    document.querySelectorAll('[data-acct-totp-setup]').forEach(btn=>btn.addEventListener('click', async()=>{
+      const user=btn.getAttribute('data-acct-totp-setup');
+      try{
+        const r=await apiFetch('/api/admin/accounts/'+encodeURIComponent(user)+'/totp/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+        acctOut('Секрет TOTP для '+user+': '+r.secret+'\nURL: '+r.otpauthUrl+'\nДобавьте секрет в приложение-аутентификатор и введите код ниже.');
+        const code=prompt('Код из аутентификатора для '+user+':'); if(!code) return;
+        acctOut(await apiFetch('/api/admin/accounts/'+encodeURIComponent(user)+'/totp/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:code.trim()})}));
+        renderSettings();
+      }catch(e){ acctOut('Ошибка: '+(e.message||e)); }
+    }));
+    document.querySelectorAll('[data-acct-totp-disable]').forEach(btn=>btn.addEventListener('click', async()=>{
+      const user=btn.getAttribute('data-acct-totp-disable');
+      const code=prompt('Текущий TOTP-код для отключения '+user+':'); if(!code) return;
+      try{ acctOut(await apiFetch('/api/admin/accounts/'+encodeURIComponent(user)+'/totp/disable',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:code.trim()})})); renderSettings(); }catch(e){ acctOut('Ошибка: '+(e.message||e)); }
+    }));
   }
 
   function jsonPanel(title,value){
