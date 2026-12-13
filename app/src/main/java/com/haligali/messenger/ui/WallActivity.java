@@ -46,8 +46,6 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
     private RecyclerView list;
     private View empty;
     private MessageAdapter adapter;
-    private int savedScrollPos = -1;
-    private int savedScrollOffset = 0;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -57,7 +55,10 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         list = findViewById(R.id.wallList);
         empty = findViewById(R.id.wallEmpty);
         LinearLayoutManager lm = new LinearLayoutManager(this);
-        lm.setStackFromEnd(!WallPrefs.newestFirst(this));
+        // Chronological feed, like a channel: oldest at the top, newest at the
+        // bottom, and a short wall sticks to the bottom instead of floating at
+        // the top of an empty screen.
+        lm.setStackFromEnd(true);
         list.setLayoutManager(lm);
         list.setItemAnimator(null);
 
@@ -85,6 +86,12 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
             @Override public void onScrolled(androidx.recyclerview.widget.RecyclerView rv, int dx, int dy) {
                 if (scrollDown == null) return;
                 scrollDown.setVisibility(rv.canScrollVertically(1) ? android.view.View.VISIBLE : android.view.View.GONE);
+            }
+
+            @Override public void onScrollStateChanged(androidx.recyclerview.widget.RecyclerView rv, int state) {
+                // Persist the reading position as soon as the user stops
+                // scrolling, so it survives the process being killed.
+                if (state == androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_IDLE) captureAnchor();
             }
         });
 
@@ -124,30 +131,62 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
             if (pendingMsg != null && list != null) list.post(() -> showMessageActions(pendingMsg));
         }
         BottomIsland.updateBadges(this);
-        if (savedScrollPos >= 0) {
-            final int pos = savedScrollPos;
-            final int off = savedScrollOffset;
-            list.post(() -> {
-                androidx.recyclerview.widget.LinearLayoutManager lm =
-                        (list.getLayoutManager() instanceof androidx.recyclerview.widget.LinearLayoutManager)
-                                ? (androidx.recyclerview.widget.LinearLayoutManager) list.getLayoutManager() : null;
-                if (lm != null) lm.scrollToPositionWithOffset(pos, off);
-            });
-        }
+        restoreAnchor();
     }
 
     @Override protected void onPause() {
         super.onPause();
-        try {
-            androidx.recyclerview.widget.LinearLayoutManager lm =
-                    (list.getLayoutManager() instanceof androidx.recyclerview.widget.LinearLayoutManager)
-                            ? (androidx.recyclerview.widget.LinearLayoutManager) list.getLayoutManager() : null;
-            if (lm != null) {
-                savedScrollPos = lm.findFirstVisibleItemPosition();
-                android.view.View v = lm.findViewByPosition(savedScrollPos);
-                savedScrollOffset = (v == null) ? 0 : v.getTop();
+        captureAnchor();
+    }
+
+    /** Put the list back where the reader left it, or on the newest post when
+     *  the previous visit ended at the tail. First ever visit lands on the
+     *  newest post too, the same way opening a channel shows the last message. */
+    private void restoreAnchor() {
+        if (adapter == null || list == null) return;
+        final int count = adapter.getItemCount();
+        if (count <= 0) return;
+        final String id = WallPrefs.anchorId(this);
+        final int savedIndex = WallPrefs.anchorIndex(this);
+        final int offset = WallPrefs.anchorOffset(this);
+        final boolean atBottom = WallPrefs.anchorAtBottom(this);
+        list.post(() -> {
+            LinearLayoutManager lm = list.getLayoutManager() instanceof LinearLayoutManager
+                    ? (LinearLayoutManager) list.getLayoutManager() : null;
+            if (lm == null) return;
+            int pos;
+            if (atBottom || id == null) {
+                pos = adapter.getItemCount() - 1;
+            } else {
+                pos = adapter.indexOfId(id);
+                // The anchored post may have been deleted or hidden meanwhile;
+                // fall back to its old index instead of jumping to the top.
+                if (pos < 0 && savedIndex >= 0) pos = Math.min(savedIndex, adapter.getItemCount() - 1);
             }
-        } catch (Throwable ignored) {}
+            if (pos < 0) pos = 0;
+            lm.scrollToPositionWithOffset(pos, atBottom ? 0 : offset);
+            com.haligali.messenger.util.DiagLog.i("WALL", "restore anchor atBottom=" + atBottom
+                    + " id=" + id + " index=" + savedIndex + " offset=" + offset
+                    + " -> pos=" + pos + " count=" + adapter.getItemCount());
+        });
+    }
+
+    /** Remember the first visible post and its offset. */
+    private void captureAnchor() {
+        if (adapter == null || list == null) return;
+        LinearLayoutManager lm = list.getLayoutManager() instanceof LinearLayoutManager
+                ? (LinearLayoutManager) list.getLayoutManager() : null;
+        if (lm == null) return;
+        int pos = lm.findFirstVisibleItemPosition();
+        if (pos == RecyclerView.NO_POSITION) return;
+        com.haligali.messenger.model.Msg m = adapter.getItem(pos);
+        android.view.View v = lm.findViewByPosition(pos);
+        int offset = (v == null) ? 0 : v.getTop() - list.getPaddingTop();
+        boolean atBottom = !list.canScrollVertically(1);
+        WallPrefs.setAnchor(this, m == null ? null : m.id, pos, offset, atBottom);
+        com.haligali.messenger.util.DiagLog.i("WALL", "capture anchor id=" + (m == null ? null : m.id)
+                + " index=" + pos + " offset=" + offset + " atBottom=" + atBottom
+                + " count=" + adapter.getItemCount());
     }
 
     // Live updates: a new channel post lands on the wall without reopening it.
@@ -158,7 +197,15 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
     @Override public void onMessage(Msg msg) {
         if (msg == null || msg.peer == null) return;
         if (!ChatStore.isChannel(msg.peer) && !ChannelSettings.isDiscussionJid(msg.peer)) return;
-        runOnUiThread(this::refresh);
+        runOnUiThread(() -> {
+            // Follow the tail only when the reader is already there; someone
+            // reading older posts must not be yanked down by a new post.
+            boolean follow = !list.canScrollVertically(1);
+            refresh();
+            if (follow && adapter.getItemCount() > 0) {
+                list.post(() -> list.scrollToPosition(adapter.getItemCount() - 1));
+            }
+        });
     }
 
     private void openComments(Msg msg) {
@@ -180,7 +227,6 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         if (adapter == null) return;
         Set<String> hidden = WallPrefs.hiddenChannels(this);
         boolean onlyArticles = WallPrefs.onlyArticles(this);
-        boolean newestFirst = WallPrefs.newestFirst(this);
 
         List<Msg> posts = new ArrayList<>();
         for (Conversation c : ChatStore.conversations()) {
@@ -195,12 +241,14 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
                 posts.add(m);
             }
         }
-        if (newestFirst) {
-            posts.sort((a, b) -> Long.compare(b.timestamp, a.timestamp));
-        } else {
-            posts.sort((a, b) -> Long.compare(a.timestamp, b.timestamp));
+        // Always chronological: oldest at the top, newest at the bottom, just
+        // like a channel feed. Ties keep their channel/thread order.
+        posts.sort((a, b) -> Long.compare(a.timestamp, b.timestamp));
+        // Keep the newest slice when trimming: the old code cut subList(0, n)
+        // and dropped the latest posts from a long wall.
+        if (posts.size() > MAX_POSTS) {
+            posts = new ArrayList<>(posts.subList(posts.size() - MAX_POSTS, posts.size()));
         }
-        if (posts.size() > MAX_POSTS) posts = new ArrayList<>(posts.subList(0, MAX_POSTS));
 
         adapter.setItems(posts);
         boolean noPosts = posts.isEmpty();
@@ -381,8 +429,6 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
 
         addSwitch(body, R.string.wall_only_articles, WallPrefs.onlyArticles(this),
                 on -> WallPrefs.setOnlyArticles(this, on));
-        addSwitch(body, R.string.wall_newest_first, WallPrefs.newestFirst(this),
-                on -> WallPrefs.setNewestFirst(this, on));
 
         TextView section = new TextView(this);
         section.setText(R.string.wall_channels_section);
