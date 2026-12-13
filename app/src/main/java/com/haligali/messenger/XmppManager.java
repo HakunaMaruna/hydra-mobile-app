@@ -1753,6 +1753,24 @@ public class XmppManager {
         b.setConnectTimeout(20000);
         XMPPTCPConnection c = new XMPPTCPConnection(b.build());
         try { c.setUseStreamManagement(false); c.setUseStreamManagementResumption(false); } catch (Throwable ignored) {}
+        // XEP-0237 roster versioning: ejabberd runs mod_roster with
+        // versioning:true. Smack negotiates the ver token automatically when
+        // a RosterStore is present, but the default in-memory store loses it
+        // on every process death. Persist entries+version on disk so a
+        // relogin with an unchanged roster is a single ver check instead of
+        // a full roster download.
+        try {
+            if (ctx != null) {
+                java.io.File rosterDir = new java.io.File(ctx.getFilesDir(), "roster-store");
+                org.jivesoftware.smack.roster.rosterstore.DirectoryRosterStore store;
+                try {
+                    store = org.jivesoftware.smack.roster.rosterstore.DirectoryRosterStore.open(rosterDir);
+                } catch (Throwable ignored) {
+                    store = org.jivesoftware.smack.roster.rosterstore.DirectoryRosterStore.init(rosterDir);
+                }
+                org.jivesoftware.smack.roster.Roster.getInstanceFor(c).setRosterStore(store);
+            }
+        } catch (Throwable ignored) {}
         return c;
     }
 
@@ -2019,6 +2037,12 @@ public class XmppManager {
                     Thread.sleep(1500);
                     org.jivesoftware.smack.roster.Roster roster =
                             org.jivesoftware.smack.roster.Roster.getInstanceFor(connection);
+                    if (attempt == 0) {
+                        try {
+                            com.haligali.messenger.util.DiagLog.i("ROSTER",
+                                    "versioningSupported=" + roster.isRosterVersioningSupported());
+                        } catch (Throwable ignored) {}
+                    }
                     java.util.Set<org.jivesoftware.smack.roster.RosterEntry> entries = roster.getEntries();
                     if (entries == null || entries.isEmpty()) continue;
                     for (org.jivesoftware.smack.roster.RosterEntry e : entries) {
