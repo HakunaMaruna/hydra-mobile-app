@@ -1642,6 +1642,14 @@ def watch_snapshot_events(registered, muc_rooms):
         _dns_sync_batch("member", [u.split("@")[0] for u in users_now
                                    if not u.split("@")[0].endswith("_bot")])
         _dns_sync_batch("channel", [j.split("@")[0] for j in rooms_now.keys()])
+        try:
+            _known_bots = set((bots_load() or {}).keys())
+        except Exception:
+            _known_bots = set()
+        _dns_sync_batch("bot", [u.split("@")[0] for u in users_now
+                                if u.split("@")[0].endswith("_bot")
+                                or u.split("@")[0] == "botfather"
+                                or u.split("@")[0] in _known_bots])
         return
 
     new_users = sorted(set(users_now) - previous_users)
@@ -1651,6 +1659,12 @@ def watch_snapshot_events(registered, muc_rooms):
     # Keep external DNS links in sync (independent of alert settings).
     if new_people:
         _dns_sync_batch("member", [u.split("@")[0] for u in new_people])
+    _deleted_bots = [u for u in deleted_users if u.split("@")[0].endswith("_bot")
+                     or u.split("@")[0] == "botfather"]
+    if new_bots:
+        _dns_sync_batch("bot", [u.split("@")[0] for u in new_bots])
+    if _deleted_bots:
+        _dns_sync_batch("bot", [u.split("@")[0] for u in _deleted_bots], delete=True)
     if deleted_users:
         _dns_sync_batch("member", [u.split("@")[0] for u in deleted_users], delete=True)
     _new_room_ids_early = sorted(set(rooms_now.keys()) - previous_rooms)
@@ -2158,7 +2172,8 @@ def _pdns_rrset_from_body(body, zone_id, require_contents=True):
     return name, rtype, ttl, contents
 
 # External per-name links: <user>.member.hydrachat.online, <room>.channel.hydrachat.online
-DNS_EXTERNAL_ZONES = {"member": "member.hydrachat.online.", "channel": "channel.hydrachat.online."}
+DNS_EXTERNAL_ZONES = {"member": "member.hydrachat.online.", "channel": "channel.hydrachat.online.",
+                      "bot": "bot.hydrachat.online.", "app": "app.hydrachat.online."}
 DNS_EXTERNAL_IP = os.environ.get("POWERDNS_EXTERNAL_IP", "201.8.90.241")
 DNS_SKIP_LABELS = {"www", "panel", "ns1", "ns2", "mail", "autoconfig", "api", "bot", "bots", "test", "tmpcheck"}
 _DNS_LABEL_RE = re.compile(r"^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$")
@@ -2996,6 +3011,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "register_failed"}, 502)
                 bots[name] = {"owner": owner, "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "token": token, "token_sha256": hashlib.sha256(token.encode()).hexdigest(), "webhook_url": None, "webhook_secret": None}
                 bots_save(bots)
+                _dns_sync_batch("bot", [name])
                 self.audit("bot.create", name)
                 return self.send_json({"ok": True, "name": name, "jid": name + "@" + DOMAIN, "token": token})
 
@@ -3181,6 +3197,7 @@ class Handler(BaseHTTPRequestHandler):
                 ej(["unregister", name, DOMAIN])
                 bots.pop(name, None)
                 bots_save(bots)
+                _dns_sync_batch("bot", [name], delete=True)
                 self.audit("bot.delete", name)
                 return self.send_json({"ok": True})
             if len(parts) == 4 and parts[:3] == ["api", "powerdns", "zones"]:
