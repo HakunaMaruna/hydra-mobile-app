@@ -2747,27 +2747,29 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // top of the player inside one bubble.
             // One column: quote band, player, then the meta row. The band is
             // flush with the bubble border, so the bubble has no padding of its
-            // own. The player sits 2dp from the band, from both sides and from
-            // the row below it, so the bubble stays compact.
+            // own. The same 6dp gap sits above, below and on both sides of the
+            // player, so the card is centred in the bubble.
             h.bubble.setPadding(0, 0, 0, 0);
-            int gap = dp(h, 2);
+            int gap = dp(h, 6);
             if (h.replyBlock != null) {
                 setChildMarginsDp(h, h.replyBlock, 0, 0, 0, 0);
                 ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
                 rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.replyBlock.setLayoutParams(rlp);
                 // 20dp side inset keeps the quote text on the message text line;
-                // slimmer vertical padding keeps the bubble short, and only
-                // 2dp below the text, the same gap as around the player.
+                // the gap below the text is the same 6dp as around the player,
+                // so the card is not glued to the quote.
                 h.replyBlock.setPadding(dp(h, 20), dp(h, 5), dp(h, 20), gap);
             }
             if (h.voiceRow != null) {
-                // The player keeps its own card, exactly as it looks in the feed.
-                h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule);
+                // The card keeps its own dark fill but a 10dp radius: the bubble
+                // clips content to its 14dp outline, so a 28dp capsule lost its
+                // corners at this inner gap.
+                h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule_inset);
                 h.voiceRow.setPadding(dp(h, 12), dp(h, 7), dp(h, 12), dp(h, 7));
-                // Fixed width, 4dp narrower than the bubble, and centred: the
-                // gap on the left equals the gap on the right, and the 2dp gap
-                // under the band and above the meta row matches them.
+                // Fixed width, 12dp narrower than the bubble, and centred: the
+                // gap on the left equals the gap on the right, and the gap
+                // above and below the card equals them too.
                 int bubbleW = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels
                         * (wallMode ? 0.95f : 0.75f));
                 setChildMarginsDp(h, h.voiceRow, 0, 0, 0, gap);
@@ -2780,7 +2782,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     h.voiceRow.setLayoutParams(vlp);
                 }
             }
-            // Time and ticks on their own line, 2dp under the player.
+            // Time and ticks on their own line, 6dp under the player.
             setChildMarginsDp(h, h.metaRow, 0, gap, 0, 0);
             if (h.meta != null) h.meta.setPadding(dp(h, 2), 0, dp(h, 2), gap);
         } else {
