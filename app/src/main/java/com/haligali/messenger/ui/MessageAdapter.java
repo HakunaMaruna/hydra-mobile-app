@@ -2574,28 +2574,42 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // Same 8dp bubble gutter as a text message: the quote plate, the
             // player and the meta line all start at that gutter, and the quote
             // plate spans the full content width.
-            h.bubble.setPadding(dp(h, 8), 0, dp(h, 8), 0);
+            // One bubble, one column: quote, 8dp gap, player, then the meta
+            // row. The bubble keeps an 8dp gutter on all four sides, and both
+            // the quote plate and the player span that same content width, so
+            // their left and right edges can never drift apart.
+            h.bubble.setPadding(dp(h, 8), dp(h, 8), dp(h, 8), dp(h, 8));
             if (h.replyBlock != null) {
-                setChildMarginsDp(h, h.replyBlock, 0, 8, 0, 0);
+                setChildMarginsDp(h, h.replyBlock, 0, 0, 0, 8);
                 ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
                 rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.replyBlock.setLayoutParams(rlp);
             }
             if (h.voiceRow != null) {
+                // No second plate inside the bubble: the player drops its own
+                // background and outer margins and only fills the content width.
+                h.voiceRow.setBackground(null);
+                h.voiceRow.setPadding(0, dp(h, 6), 0, 0);
                 setChildMarginsDp(h, h.voiceRow, 0, 0, 0, 0);
                 ViewGroup.LayoutParams vlp = h.voiceRow.getLayoutParams();
                 vlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.voiceRow.setLayoutParams(vlp);
             }
-            // Meta keeps its normal 12dp inner padding, which lines the
-            // timestamp up with the text column (8 + 12 = 20dp).
-            setChildMarginsDp(h, h.metaRow, 0, 2, 0, 8);
-            if (h.meta != null) h.meta.setPadding(dp(h, 12), dp(h, 2), dp(h, 12), dp(h, 8));
+            // Time and ticks on their own line, 4dp under the player, flush
+            // with the same right edge as the quote and the wave.
+            setChildMarginsDp(h, h.metaRow, 0, 4, 0, 0);
+            if (h.meta != null) h.meta.setPadding(0, 0, 0, 0);
         } else {
             // Dark capsule stays; the outer bubble plate under the player is removed.
             h.bubble.setBackground(null);
             h.bubble.setElevation(0f);
             h.bubble.setPadding(0, 0, 0, 0);
+            if (h.voiceRow != null) {
+                // The capsule is the plate here, so restore it after a quoted
+                // voice row had removed it.
+                h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule);
+                h.voiceRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 10));
+            }
             setChildMarginsDp(h, h.voiceRow, 0, 0, 0, 0);
             if (h.voiceRow != null) {
                 ViewGroup.LayoutParams vlp = h.voiceRow.getLayoutParams();
