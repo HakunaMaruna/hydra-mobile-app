@@ -974,7 +974,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 // Best effort: if we know it's a reply but no author metadata, don't guess wrong.
                 author = ctx.getString(R.string.msg_reply_quote);
             }
-            if (preview == null || preview.trim().isEmpty()) {
+            if (preview == null || preview.trim().isEmpty() || isDecryptPlaceholderText(preview)) {
                 preview = ctx.getString(R.string.msg_reply_message);
             }
             if (h.replyAuthor != null) {
@@ -2736,7 +2736,17 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         });
     }
 
+    private static boolean isDecryptPlaceholderText(String text) {
+        if (text == null) return false;
+        String t = text.toLowerCase(java.util.Locale.ROOT);
+        return t.contains("не удалось расшифровать")
+                || t.contains("ожидание ключа шифрования");
+    }
+
     private void bindVoice(H h, Msg m) {
+        // Voice bodies never show their text label/placeholder inside the
+        // player bubble.
+        h.body.setVisibility(View.GONE);
         // In comments every message renders exactly like in a normal chat:
         // a voice comment is a plain voice (its reply link to the post is
         // not a quote), so no bubble plate around the capsule.
@@ -2894,13 +2904,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         } else if (ref.mediaKind != null && !"text".equals(ref.mediaKind)) {
             String label = com.haligali.messenger.util.MediaStore.displayLabel(ref);
             if (ref.text != null && !ref.text.isEmpty() && !ref.text.equals(label)
+                    && !isDecryptPlaceholderText(ref.text)
                     && !ref.text.startsWith("📷") && !ref.text.startsWith("🎬")
                     && !ref.text.startsWith("🎤") && !ref.text.startsWith("🎵") && !ref.text.startsWith("📎")) {
                 text = label + ": " + RichText.toPlain(ref.text).replace("\n", " ");
             } else {
                 text = (label != null && !label.isEmpty()) ? label : "Медиа";
             }
-        } else if (ref.text != null && !ref.text.isEmpty()) {
+        } else if (ref.text != null && !ref.text.isEmpty() && !isDecryptPlaceholderText(ref.text)) {
             text = RichText.toPlain(ref.text).replace("\n", " ");
         } else {
             text = "Сообщение";
