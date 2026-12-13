@@ -15,6 +15,7 @@ import re
 import secrets
 import ssl
 import subprocess
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -109,9 +110,11 @@ class BotFather(slixmpp.ClientXMPP):
         super().__init__(jid, password,
                          plugin_config={'feature_mechanisms': {'unencrypted_plain': True}})
         self.ssl_context = ssl._create_unverified_context()
+        self._connected = False
         self.add_event_handler("session_start", self.on_session_start)
         self.add_event_handler("message", self.on_message)
         self.add_event_handler("presence", self.on_presence)
+        self.add_event_handler("disconnected", self.on_disconnected)
 
         data = load_json(KEYS_FILE, {})
         if data.get("priv"):
@@ -186,6 +189,7 @@ class BotFather(slixmpp.ClientXMPP):
 
     # --- xmpp events ----------------------------------------------------
     def on_session_start(self, event):
+        self._connected = True
         self.send_presence()
         try:
             self.get_roster()
@@ -202,6 +206,14 @@ class BotFather(slixmpp.ClientXMPP):
                 log("accepted subscription from", frm)
             except Exception as e:
                 log("presence error:", e)
+
+    def on_disconnected(self, event):
+        self._connected = False
+        log("disconnected from XMPP server")
+        try:
+            self.disconnect()
+        except Exception:
+            pass
 
     def on_message(self, msg):
         try:
@@ -496,6 +508,67 @@ class BotFather(slixmpp.ClientXMPP):
             return
         log("report accepted", report["id"], "target=", target, "reason=", reason)
         self.send_text(bare, "✅ Жалоба принята. Модераторы рассмотрят её в панели.")
+        self._notify_report(report)
+
+    def _room_managers(self, room_jid):
+        """Owner/admin bare JIDs of a MUC room via ejabberdctl affiliations."""
+        try:
+            name, _, service = (room_jid or "").partition("@")
+            if not name or not service:
+                return []
+            _rc, out = ejabberdctl("get_room_affiliations", name, service)
+            managers = []
+            for line in (out or "").splitlines():
+                parts = line.split("\t")
+                if len(parts) >= 2 and parts[1].strip().lower() in ("owner", "admin"):
+                    jid = parts[0].strip().lower()
+                    if jid and jid not in managers:
+                        managers.append(jid)
+            return managers
+        except Exception as e:
+            log("report: room managers lookup failed:", repr(e))
+            return []
+
+    def _notify_report(self, report):
+        """DM the complaint to the server owners and the room's owner/admins.
+
+        The report used to land only in the admin-panel queue file: nobody
+        actually learned about it, so channel owners waited for a bot DM
+        that never came. Notify OWNERS (deployment admins) plus the target
+        room's managers; the reporter is excluded.
+        """
+        try:
+            targets = set(OWNERS)
+            room = report.get("roomJid") or ""
+            if room:
+                targets.update(self._room_managers(room))
+            targets.discard(report.get("reporter") or "")
+            targets.discard(OWN_JID)
+            if not targets:
+                return
+            labels = {"spam": "Спам", "abuse": "Оскорбления",
+                      "violence": "Угрозы или насилие", "adult": "Контент 18+",
+                      "fraud": "Мошенничество", "other": "Другая причина"}
+            reason = labels.get(report.get("reason") or "other", "Другая причина")
+            if room:
+                lines = ["🚨 Новая жалоба на канал " + room]
+            else:
+                lines = ["🚨 Новая жалоба на пользователя " + (report.get("targetJid") or "?")]
+            lines.append("Причина: " + reason)
+            if report.get("preview"):
+                lines.append("Текст сообщения: «" + report["preview"] + "»")
+            if report.get("comment"):
+                lines.append("Комментарий заявителя: " + report["comment"])
+            lines.append("Заявитель: " + (report.get("reporter") or "?"))
+            text = "\n".join(lines)
+            for bare in sorted(targets):
+                try:
+                    self.send_text(bare, text)
+                    log("report notified", bare, "report=", report.get("id"))
+                except Exception as e:
+                    log("report notify failed:", bare, repr(e))
+        except Exception as e:
+            log("report notify failed:", repr(e))
 
     def cmd_rate(self, bare, text):
         # HGRATE1:<bot>:<1..5> — one rating per user, from any account (not only owners).
@@ -592,13 +665,42 @@ class BotFather(slixmpp.ClientXMPP):
 def main():
     with open(CREDS_FILE, "r", encoding="utf-8") as f:
         password = f.read().strip().splitlines()[0].strip()
+    current = {}
+    def watchdog():
+        down_since = None
+        while True:
+            time.sleep(15)
+            bot = current.get("bot")
+            if bot is None:
+                continue
+            now = time.time()
+            if getattr(bot, "_connected", False):
+                down_since = None
+                continue
+            if down_since is None:
+                down_since = now
+                continue
+            if now - down_since >= 75:
+                log("watchdog: BotFather still disconnected, forcing reconnect")
+                try:
+                    bot.disconnect()
+                except Exception:
+                    pass
+            if now - down_since >= 150:
+                # Last resort for a zombie slixmpp loop that did not wake up
+                # on disconnect(): exit nonzero so systemd restarts us.
+                log("watchdog: forcing process restart")
+                os._exit(75)
+    threading.Thread(target=watchdog, daemon=True, name="botfather-watchdog").start()
     while True:
         bot = BotFather(OWN_JID, password)
+        current["bot"] = bot
         try:
             bot.connect((HOST_CONNECT, PORT))
             bot.process(forever=True)
         except Exception as e:
             log("connection loop error:", repr(e))
+        bot._connected = False
         log("disconnected, reconnect in 5s")
         time.sleep(5)
 
