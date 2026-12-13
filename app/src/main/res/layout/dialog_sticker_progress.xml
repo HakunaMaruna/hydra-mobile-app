@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Branded ZIP import progress: title, stage line, percent and a horizontal
+     bar in the accent colour. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_card"
+    android:orientation="vertical"
+    android:padding="20dp">
+
+    <TextView
+        android:id="@+id/stickerProgressTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/sticker_pack_progress_title"
+        android:textColor="@color/text_primary"
+        android:textSize="18sp"
+        android:textStyle="bold"/>
+
+    <TextView
+        android:id="@+id/stickerProgressStage"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="@string/sticker_pack_unpacking"
+        android:textColor="@color/text_secondary"
+        android:textSize="13sp"/>
+
+    <ProgressBar
+        android:id="@+id/stickerProgressBar"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="8dp"
+        android:layout_marginTop="10dp"
+        android:max="100"
+        android:progress="0"
+        android:progressBackgroundTint="@color/hg_surface_3"
+        android:progressTint="@color/hg_primary"
+        android:progressTintMode="src_in"/>
+
+    <TextView
+        android:id="@+id/stickerProgressPercent"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:gravity="end"
+        android:text="0%"
+        android:textColor="@color/hg_primary_text"
+        android:textSize="15sp"
+        android:textStyle="bold"/>
+
+    <TextView
+        android:id="@+id/stickerProgressHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/pack_zip_hint"
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp"/>
+
+</LinearLayout>

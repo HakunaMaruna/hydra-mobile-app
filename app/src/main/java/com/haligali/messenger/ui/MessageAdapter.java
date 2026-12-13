@@ -1490,11 +1490,23 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (m.deletedForAll) return;
         // Sticker-pack deep link: beautiful pack card instead of a web preview.
         String packLink = com.haligali.messenger.util.StickerStore.findDeepLink(m.text);
-        if (packLink != null && packLink.contains("?d=")) {
-            com.haligali.messenger.util.StickerStore.Pack pack =
-                    com.haligali.messenger.util.StickerStore.fromDeepLink(packLink);
-            if (pack != null) {
-                bindStickerPackCard(h, m, pack, packLink);
+        if (packLink != null) {
+            if (packLink.contains("?d=")) {
+                com.haligali.messenger.util.StickerStore.Pack pack =
+                        com.haligali.messenger.util.StickerStore.fromDeepLink(packLink);
+                if (pack != null) {
+                    bindStickerPackCard(h, m, pack, packLink);
+                    return;
+                }
+            } else {
+                // Published pack: resolve the manifest on the server, never on
+                // the UI thread, and cache it for later scroll passes.
+                com.haligali.messenger.util.StickerStore.Pack cached = packCache.get(packLink);
+                if (cached != null) {
+                    bindStickerPackCard(h, m, cached, packLink);
+                    return;
+                }
+                showPackPlaceholder(h, m, packLink);
                 return;
             }
         }
@@ -1549,6 +1561,55 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }));
     }
 
+    private static final java.util.concurrent.ConcurrentHashMap<String,
+            com.haligali.messenger.util.StickerStore.Pack> packCache =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Published pack: show the finished card while the manifest loads. */
+    private void showPackPlaceholder(final H h, final Msg m, final String link) {
+        final Context ctx = h.itemView.getContext();
+        h.linkPreview.setVisibility(View.VISIBLE);
+        h.linkPreview.setBackgroundResource(m.outgoing
+                ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
+        if (h.linkTitle != null) {
+            h.linkTitle.setTextColor(ContextCompat.getColor(ctx,
+                    m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
+            h.linkTitle.setText(R.string.sticker_pack_label);
+        }
+        if (h.linkDesc != null) {
+            h.linkDesc.setTextColor(ContextCompat.getColor(ctx,
+                    m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+            h.linkDesc.setVisibility(View.VISIBLE);
+            h.linkDesc.setText(R.string.sticker_pack_loading);
+        }
+        if (h.linkDomain != null) {
+            h.linkDomain.setTextColor(ContextCompat.getColor(ctx,
+                    m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_primary_text));
+            h.linkDomain.setText("hydra://stickerpack");
+        }
+        if (h.linkImage != null) {
+            h.linkImage.setImageDrawable(null);
+            h.linkImage.setVisibility(View.GONE);
+        }
+        final String posKey = link + "#" + m.id;
+        h.linkPreview.setOnClickListener(v -> {
+            if (selectionMode) { toggleSelection(m); return; }
+            if (stickerPackListener != null) stickerPackListener.onStickerPack(link);
+        });
+        new Thread(() -> {
+            final com.haligali.messenger.util.StickerStore.Pack pack =
+                    com.haligali.messenger.util.StickerStore.fromDeepLink(link);
+            if (pack == null) return;
+            packCache.put(link, pack);
+            h.itemView.post(() -> {
+                if (!(h.itemView.getTag() instanceof Msg)) return;
+                Msg current = (Msg) h.itemView.getTag();
+                if (current == null || !m.id.equals(current.id)) return;
+                bindStickerPackCard(h, m, pack, link);
+            });
+        }, "pack-card").start();
+    }
+
     /** Sticker-pack card inside a message: name, count, first sticker thumb. */
     private void bindStickerPackCard(final H h, final Msg m,
                                      final com.haligali.messenger.util.StickerStore.Pack pack,
@@ -1573,10 +1634,19 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.linkTitle != null) h.linkTitle.setText(pack.name);
         if (h.linkDesc != null) {
             h.linkDesc.setVisibility(View.VISIBLE);
-            h.linkDesc.setText(ctx.getString(R.string.sticker_pack_subtitle, pack.items.size())
-                    + " · " + ctx.getString(installed
-                            ? R.string.sticker_pack_installed_short
-                            : R.string.sticker_pack_tap_install));
+            StringBuilder sb = new StringBuilder();
+            if (pack.description != null && !pack.description.trim().isEmpty()) {
+                sb.append(pack.description.trim());
+            } else {
+                sb.append(ctx.getString(R.string.sticker_pack_subtitle, pack.items.size()));
+            }
+            if (pack.installs > 0) {
+                sb.append(" · ").append(ctx.getString(R.string.sticker_pack_installs, pack.installs));
+            }
+            sb.append(" · ").append(ctx.getString(installed
+                    ? R.string.sticker_pack_installed_short
+                    : R.string.sticker_pack_tap_install));
+            h.linkDesc.setText(sb.toString());
         }
         if (h.linkDomain != null) h.linkDomain.setText("hydra://stickerpack");
         if (h.linkImage != null) {

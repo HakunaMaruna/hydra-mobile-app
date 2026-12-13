@@ -127,11 +127,25 @@ public final class StickerStore {
         public final String name;
         public final List<Sticker> items;
         public final boolean builtIn;
+        /** Server id of a published pack (null for local-only / inline links). */
+        public String id;
+        /** Short description shown in the preview card. */
+        public String description;
+        /** Install counter reported by the server. */
+        public int installs;
 
         public Pack(String name, List<Sticker> items, boolean builtIn) {
+            this(name, items, builtIn, null, null, 0);
+        }
+
+        public Pack(String name, List<Sticker> items, boolean builtIn,
+                    String id, String description, int installs) {
             this.name = name;
             this.items = items == null ? new ArrayList<Sticker>() : items;
             this.builtIn = builtIn;
+            this.id = id;
+            this.description = description;
+            this.installs = installs;
         }
     }
 
@@ -156,32 +170,92 @@ public final class StickerStore {
                     Sticker s = Sticker.fromJson(items.opt(j));
                     if (s != null) list.add(s);
                 }
-                if (!list.isEmpty()) out.add(new Pack(name, list, false));
+                if (!list.isEmpty()) {
+                    out.add(new Pack(name, list, false,
+                            emptyToNull(o.optString("id", null)),
+                            emptyToNull(o.optString("description", null)),
+                            o.optInt("installs", 0)));
+                }
             }
         } catch (Throwable ignored) {}
         return out;
     }
 
-    public static boolean addPack(Context ctx, String name, List<Sticker> items) {
-        if (name == null || name.trim().isEmpty() || items == null || items.isEmpty()) return false;
+    private static String emptyToNull(String s) {
+        return s == null || s.trim().isEmpty() ? null : s.trim();
+    }
+
+    /**
+     * Install (or update) a pack. Importing the same archive twice used to
+     * fail with "не удалось загрузить набор" because a name match returned
+     * false; now a same-id/same-name pack is replaced in place and the call
+     * still reports success.
+     */
+    public static boolean addPack(Context ctx, Pack pack) {
+        if (ctx == null || pack == null) return false;
+        String name = pack.name == null ? "" : pack.name.trim();
+        if (name.isEmpty() || pack.items == null || pack.items.isEmpty()) return false;
         try {
             JSONArray arr = new JSONArray(prefs(ctx).getString("packs", "[]"));
+            JSONArray list = new JSONArray();
+            for (Sticker s : pack.items) if (s != null) list.put(s.toJson());
+            if (list.length() == 0) return false;
+
+            JSONObject entry = new JSONObject();
+            entry.put("name", name);
+            entry.put("items", list);
+            if (pack.id != null && !pack.id.trim().isEmpty()) entry.put("id", pack.id.trim());
+            if (pack.description != null && !pack.description.trim().isEmpty()) {
+                entry.put("description", pack.description.trim());
+            }
+            if (pack.installs > 0) entry.put("installs", pack.installs);
+
+            int replaceAt = -1;
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.optJSONObject(i);
-                if (o != null && name.equalsIgnoreCase(o.optString("name"))) return false;
+                if (o == null) continue;
+                boolean sameId = pack.id != null && !pack.id.trim().isEmpty()
+                        && pack.id.trim().equals(o.optString("id", ""));
+                boolean sameName = name.equalsIgnoreCase(o.optString("name", ""));
+                if (sameId || sameName) { replaceAt = i; break; }
             }
-            JSONArray list = new JSONArray();
-            for (Sticker s : items) if (s != null) list.put(s.toJson());
-            if (list.length() == 0) return false;
-            JSONObject o = new JSONObject();
-            o.put("name", name.trim());
-            o.put("items", list);
-            arr.put(o);
-            prefs(ctx).edit().putString("packs", arr.toString()).apply();
+            JSONArray next = new JSONArray();
+            for (int i = 0; i < arr.length(); i++) {
+                if (i == replaceAt) next.put(entry);
+                else next.put(arr.opt(i));
+            }
+            if (replaceAt < 0) next.put(entry);
+            prefs(ctx).edit().putString("packs", next.toString()).apply();
             return true;
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    public static boolean addPack(Context ctx, String name, List<Sticker> items) {
+        return addPack(ctx, new Pack(name, items, false));
+    }
+
+    /** Persist the server id / description / install counter for an installed pack. */
+    public static void updatePackMeta(Context ctx, String name, String id,
+                                      String description, int installs) {
+        if (ctx == null || name == null) return;
+        try {
+            JSONArray arr = new JSONArray(prefs(ctx).getString("packs", "[]"));
+            boolean changed = false;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null || !name.equalsIgnoreCase(o.optString("name", ""))) continue;
+                if (id != null && !id.trim().isEmpty()) o.put("id", id.trim());
+                if (description != null && !description.trim().isEmpty()) {
+                    o.put("description", description.trim());
+                }
+                if (installs > 0) o.put("installs", installs);
+                changed = true;
+                break;
+            }
+            if (changed) prefs(ctx).edit().putString("packs", arr.toString()).apply();
+        } catch (Throwable ignored) {}
     }
 
 
@@ -202,7 +276,11 @@ public final class StickerStore {
         JSONObject o = new JSONObject();
         try {
             o.put("name", pack.name);
-            o.put("v", 1);
+            o.put("v", 2);
+            if (pack.description != null && !pack.description.trim().isEmpty()) {
+                o.put("description", pack.description.trim());
+            }
+            if (pack.id != null && !pack.id.trim().isEmpty()) o.put("id", pack.id.trim());
             JSONArray items = new JSONArray();
             for (Sticker s : pack.items) items.put(s.toJson());
             o.put("items", items);
@@ -224,12 +302,20 @@ public final class StickerStore {
             if (s != null) list.add(s);
         }
         if (list.isEmpty()) return null;
-        return new Pack(name, list, false);
+        return new Pack(name, list, false,
+                emptyToNull(o.optString("id", null)),
+                emptyToNull(o.optString("description", null)),
+                o.optInt("installs", 0));
     }
 
-    /** Build a deep link that installs this pack. */
+    /** Build a deep link that installs this pack. Published packs use the
+     *  short server id; local ones embed the manifest so they work offline. */
     public static String deepLink(Pack pack) {
         try {
+            if (pack.id != null && !pack.id.trim().isEmpty()) {
+                return com.haligali.messenger.util.DeepLinks.STICKER_PACK
+                        + "?id=" + android.net.Uri.encode(pack.id.trim());
+            }
             String json = toJson(pack).toString();
             String b64 = Base64.encodeToString(json.getBytes("UTF-8"), Base64.NO_WRAP | Base64.URL_SAFE);
             return com.haligali.messenger.util.DeepLinks.STICKER_PACK + "?d=" + b64;
@@ -238,8 +324,15 @@ public final class StickerStore {
         }
     }
 
-    /** Decode a deep link (or raw base64/json) into a pack. */
-    public static Pack fromDeepLink(String linkOrData) {
+    /** True when a link carries its manifest inline (no network needed). */
+    public static boolean hasInlineManifest(String linkOrData) {
+        if (linkOrData == null) return false;
+        String s = linkOrData.trim();
+        return s.contains("?d=") || s.startsWith("{") || (!s.contains("://") && s.length() > 24);
+    }
+
+    /** Decode only inline links (base64/json), never touches the network. */
+    public static Pack fromDeepLinkInline(String linkOrData) {
         if (linkOrData == null) return null;
         String data = linkOrData.trim();
         try {
@@ -247,25 +340,47 @@ public final class StickerStore {
                 android.net.Uri u = android.net.Uri.parse(data);
                 String d = u.getQueryParameter("d");
                 if (d != null) data = d;
-                else {
-                    String url = u.getQueryParameter("url");
-                    if (url != null) return fromUrl(url);
-                }
+                else return null;
             }
-            // Try base64.
             try {
                 byte[] b = Base64.decode(data, Base64.NO_WRAP | Base64.URL_SAFE);
-                String json = new String(b, "UTF-8");
-                JSONObject o = new JSONObject(json);
-                Pack p = fromJsonManifest(o);
-                if (p != null) return p;
+                JSONObject o = new JSONObject(new String(b, "UTF-8"));
+                return fromJsonManifest(o);
             } catch (Throwable ignored) {}
-            // Try raw json.
             try {
-                JSONObject o = new JSONObject(data);
-                Pack p = fromJsonManifest(o);
-                if (p != null) return p;
+                return fromJsonManifest(new JSONObject(data));
             } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    /** Extract a server pack id from a deep link, or null. */
+    public static String idFromLink(String link) {
+        if (link == null) return null;
+        try {
+            if (link.startsWith("hydra://stickerpack") || link.startsWith("haligali://stickerpack")) {
+                return android.net.Uri.parse(link).getQueryParameter("id");
+            }
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("^(?:https?://[^/]+)?/s/([a-z0-9]{6,32})").matcher(link.trim());
+            if (m.find()) return m.group(1);
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    /** Decode a deep link (or raw base64/json) into a pack. Server `?id=`
+     *  links are fetched; inline `?d=` links still work offline. */
+    public static Pack fromDeepLink(String linkOrData) {
+        if (linkOrData == null) return null;
+        String data = linkOrData.trim();
+        try {
+            String id = idFromLink(data);
+            if (id != null && !data.contains("?d=")) {
+                Pack fetched = fetchPack(id);
+                if (fetched != null) return fetched;
+            }
+            Pack inline = fromDeepLinkInline(data);
+            if (inline != null) return inline;
             // Try url.
             if (data.startsWith("http")) return fromUrl(data);
         } catch (Throwable ignored) {}
@@ -275,17 +390,7 @@ public final class StickerStore {
     /** Fetch a pack manifest from a URL. */
     public static Pack fromUrl(String url) {
         try {
-            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
-            c.setConnectTimeout(8000);
-            c.setReadTimeout(8000);
-            c.setInstanceFollowRedirects(true);
-            java.io.InputStream in = c.getInputStream();
-            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) >= 0 && bos.size() < 512 * 1024) bos.write(buf, 0, n);
-            in.close();
-            String text = bos.toString("UTF-8");
+            String text = Http.get(url);
             JSONObject o;
             try { o = new JSONObject(text); }
             catch (Throwable t) { return null; }
@@ -295,20 +400,186 @@ public final class StickerStore {
         }
     }
 
+    // ---- Server registry: stable id, description, install counter ---------
+
+    public static final String API_BASE = "https://xmpp.h2onetwork.pro/api/public/stickers";
+
+    private static final class Http {
+        static String get(String url) throws Exception {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(12000);
+            c.setRequestProperty("Accept", "application/json");
+            c.setInstanceFollowRedirects(true);
+            int code = c.getResponseCode();
+            java.io.InputStream in = code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream();
+            String text = readAll(in);
+            if (code < 200 || code >= 300) throw new RuntimeException("HTTP " + code + " " + text);
+            return text;
+        }
+
+        static String post(String url, JSONObject body) throws Exception {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(20000);
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            byte[] bytes = body.toString().getBytes("UTF-8");
+            c.setFixedLengthStreamingMode(bytes.length);
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            c.setRequestProperty("Accept", "application/json");
+            try (java.io.OutputStream os = c.getOutputStream()) {
+                os.write(bytes);
+            }
+            int code = c.getResponseCode();
+            java.io.InputStream in = code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream();
+            String text = readAll(in);
+            if (code < 200 || code >= 300) throw new RuntimeException("HTTP " + code + " " + text);
+            return text;
+        }
+
+        static String readAll(java.io.InputStream in) throws Exception {
+            if (in == null) return "";
+            try (java.io.InputStream src = in) {
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = src.read(buf)) >= 0 && bos.size() < 1024 * 1024) {
+                    bos.write(buf, 0, n);
+                }
+                return bos.toString("UTF-8");
+            }
+        }
+    }
+
+    /** GET a published pack (manifest + install counter). */
+    public static Pack fetchPack(String id) {
+        if (id == null || id.trim().isEmpty()) return null;
+        try {
+            String text = Http.get(API_BASE + "/" + android.net.Uri.encode(id.trim()));
+            JSONObject o = new JSONObject(text);
+            Pack p = fromJsonManifest(o);
+            if (p == null) return null;
+            p.id = emptyToNull(o.optString("id", id));
+            p.description = emptyToNull(o.optString("description", null));
+            p.installs = o.optInt("installs", 0);
+            return p;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STICKER", "fetch pack failed id=" + id + ": " + t);
+            return null;
+        }
+    }
+
+    /** Publish a pack; on success the pack gets a stable id and the short link. */
+    public static String publish(Pack pack) {
+        if (pack == null) return null;
+        try {
+            JSONObject o = new JSONObject();
+            o.put("name", pack.name == null ? "" : pack.name);
+            o.put("description", pack.description == null ? "" : pack.description);
+            JSONArray items = new JSONArray();
+            for (Sticker s : pack.items) items.put(s.toJson());
+            o.put("items", items);
+            String text = Http.post(API_BASE, o);
+            JSONObject r = new JSONObject(text);
+            String id = emptyToNull(r.optString("id", null));
+            if (id == null) return null;
+            pack.id = id;
+            pack.installs = r.optInt("installs", 0);
+            if (pack.description == null) pack.description = emptyToNull(r.optString("description", null));
+            com.haligali.messenger.util.DiagLog.i("STICKER",
+                    "published pack name=" + pack.name + " id=" + id + " items=" + pack.items.size());
+            return id;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STICKER", "publish failed: " + t);
+            return null;
+        }
+    }
+
+    /** Register an install on the server; returns the new counter or -1. */
+    public static int reportInstall(String id) {
+        if (id == null || id.trim().isEmpty()) return -1;
+        try {
+            String text = Http.post(API_BASE + "/" + android.net.Uri.encode(id.trim()) + "/install",
+                    new JSONObject());
+            JSONObject r = new JSONObject(text);
+            int n = r.optInt("installs", -1);
+            com.haligali.messenger.util.DiagLog.i("STICKER",
+                    "install reported id=" + id + " installs=" + n);
+            return n;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STICKER", "install report failed id=" + id + ": " + t);
+            return -1;
+        }
+    }
+
     /** Install a pack from a link/manifest/data; returns pack name or null. */
     public static String installFromLink(Context ctx, String urlOrData) {
         Pack p = fromDeepLink(urlOrData);
-        if (p == null) {
-            // Fall back to legacy emoji loader.
-            // Try URL as legacy.
-            try {
-                // reuse old logic by fetching text
-            } catch (Throwable ignored) {}
-        }
         if (p == null) return null;
-        boolean ok = addPack(ctx, p.name, p.items);
+        boolean ok = addPack(ctx, p);
         if (!ok) return null;
+        if (p.id != null && !p.id.trim().isEmpty()) {
+            final String id = p.id;
+            final String name = p.name;
+            final String desc = p.description;
+            new Thread(() -> {
+                int installs = reportInstall(id);
+                if (installs >= 0) updatePackMeta(ctx, name, id, desc, installs);
+            }, "pack-install-count").start();
+        }
         return p.name;
+    }
+
+    /** Progress sink for the ZIP importer (called from a worker thread). */
+    public interface Progress {
+        void onProgress(int percent, String stage);
+    }
+
+    /** Result of a ZIP import, including a human-readable failure reason. */
+    public static final class ZipImport {
+        public Pack pack;
+        public String error;
+        public int entries;
+        public int accepted;
+        public int uploaded;
+        public int failed;
+        public int ignored;
+        public int tgs;
+    }
+
+    private static void notifyProgress(Progress p, int[] last, int percent, String stage) {
+        if (p == null) return;
+        if (percent < 0) percent = 0;
+        if (percent > 100) percent = 100;
+        if (percent == last[0]) return;
+        last[0] = percent;
+        try { p.onProgress(percent, stage); } catch (Throwable ignored) {}
+    }
+
+    /** Wraps the archive stream so extraction progress can be measured. */
+    private static final class CountingInputStream extends java.io.FilterInputStream {
+        long count;
+        CountingInputStream(java.io.InputStream in) { super(in); }
+        @Override public int read() throws java.io.IOException {
+            int b = super.read();
+            if (b >= 0) count++;
+            return b;
+        }
+        @Override public int read(byte[] b, int off, int len) throws java.io.IOException {
+            int n = super.read(b, off, len);
+            if (n > 0) count += n;
+            return n;
+        }
+        @Override public long skip(long n) throws java.io.IOException {
+            long s = super.skip(n);
+            if (s > 0) count += s;
+            return s;
+        }
+    }
+
+    public static Pack fromZip(Context ctx, java.io.InputStream in, String suggestedName) {
+        return importZip(ctx, in, suggestedName, 0L, null).pack;
     }
 
     /**
@@ -316,14 +587,25 @@ public final class StickerStore {
      * uploaded to the encrypted media store so the pack stays shareable),
      * plus an optional manifest.json whose local file references resolve
      * against the archive contents. Remote items in a manifest are kept
-     * as-is. Returns null when nothing usable was found.
+     * as-is.
+     *
+     * <p>Reports progress in two phases: unpacking (0-35%) and uploading each
+     * sticker (35-100%). The returned {@link ZipImport#error} explains a
+     * failure instead of the old silent null.</p>
      */
-    public static Pack fromZip(Context ctx, java.io.InputStream in, String suggestedName) {
-        if (ctx == null || in == null) return null;
+    public static ZipImport importZip(Context ctx, java.io.InputStream in, String suggestedName,
+                                      long totalBytes, Progress progress) {
+        ZipImport result = new ZipImport();
+        if (ctx == null || in == null) {
+            result.error = "Не удалось открыть архив";
+            return result;
+        }
+        int[] lastPct = {-1};
         java.util.LinkedHashMap<String, java.io.File> files = new java.util.LinkedHashMap<>();
         byte[] manifestBytes = null;
         int entries = 0, accepted = 0, skipNonMedia = 0, skipLarge = 0, tgsCount = 0;
         String magic = "";
+        notifyProgress(progress, lastPct, 2, "Читаем архив…");
         try {
             java.io.File dir = new java.io.File(ctx.getCacheDir(),
                     "sticker-zip-" + System.currentTimeMillis());
@@ -338,9 +620,16 @@ public final class StickerStore {
                 for (int i = 0; i < hn; i++) magic += String.format(java.util.Locale.ROOT, "%02x", head[i]);
                 bin.reset();
             } catch (Throwable ignored) {}
-            com.haligali.messenger.util.DiagLog.i("STICKER", "zip magic=" + magic);
+            boolean zipMagic = magic.startsWith("504b");
+            com.haligali.messenger.util.DiagLog.i("STICKER",
+                    "zip magic=" + magic + " total=" + totalBytes + " zip=" + zipMagic);
+            if (!zipMagic) {
+                result.error = "Это не ZIP-архив";
+                return result;
+            }
+            CountingInputStream counted = new CountingInputStream(bin);
             java.util.zip.ZipInputStream zin =
-                    new java.util.zip.ZipInputStream(bin, java.nio.charset.StandardCharsets.UTF_8);
+                    new java.util.zip.ZipInputStream(counted, java.nio.charset.StandardCharsets.UTF_8);
             java.util.zip.ZipEntry entry;
             int count = 0;
             long total = 0;
@@ -401,16 +690,41 @@ public final class StickerStore {
                     //noinspection ResultOfMethodCallIgnored
                     out.delete();
                 }
+                if (totalBytes > 0) {
+                    int pct = 5 + (int) (30.0 * Math.min(1.0, (double) counted.count / totalBytes));
+                    notifyProgress(progress, lastPct, pct, "Распаковка…");
+                } else if (entries % 8 == 0) {
+                    notifyProgress(progress, lastPct, Math.min(34, 5 + entries / 2), "Распаковка…");
+                }
             }
             zin.close();
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("STICKER", "zip extract failed: " + t);
+            result.error = "Архив повреждён или защищён паролем";
+            return result;
         }
+        result.entries = entries;
+        result.accepted = accepted;
+        result.tgs = tgsCount;
+        result.ignored = skipNonMedia + skipLarge;
         com.haligali.messenger.util.DiagLog.i("STICKER",
                 "zip summary magic=" + magic + " entries=" + entries + " accepted=" + accepted
                         + " skipNonMedia=" + skipNonMedia + " skipLarge=" + skipLarge
                         + " tgs=" + tgsCount + " files=" + files.size()
                         + " manifest=" + (manifestBytes != null));
+
+        if (files.isEmpty() && manifestBytes == null) {
+            if (tgsCount > 0 && accepted == 0) {
+                result.error = "В архиве только анимированные .tgs — Telegram-стикеры не поддерживаются";
+            } else if (entries == 0) {
+                result.error = "Архив пустой или повреждён";
+            } else if (accepted == 0) {
+                result.error = "В архиве нет картинок или видео";
+            } else {
+                result.error = "Не удалось найти стикеры в архиве";
+            }
+            return result;
+        }
 
         // Manifest present: honor its order/names, resolving local files.
         if (manifestBytes != null && manifestBytes.length > 0) {
@@ -418,14 +732,20 @@ public final class StickerStore {
                 Pack mp = fromJsonManifest(new JSONObject(new String(manifestBytes, "UTF-8")));
                 if (mp != null) {
                     java.util.ArrayList<Sticker> items = new ArrayList<>();
+                    int idx = 0;
                     for (Sticker s : mp.items) {
                         if (s == null) continue;
                         if (s.url != null && !s.url.contains("://")) {
                             String base = s.url.substring(s.url.lastIndexOf('/') + 1);
                             java.io.File f = files.get(base);
                             if (f == null) continue;
+                            notifyProgress(progress, lastPct,
+                                    35 + (int) (60.0 * idx / Math.max(1, mp.items.size())),
+                                    "Загрузка стикеров " + (idx + 1) + "/" + mp.items.size() + "…");
                             Sticker uploaded = uploadLocalFile(ctx, f);
-                            if (uploaded != null) items.add(uploaded);
+                            if (uploaded != null) { items.add(uploaded); result.uploaded++; }
+                            else result.failed++;
+                            idx++;
                         } else {
                             items.add(s);
                         }
@@ -433,24 +753,42 @@ public final class StickerStore {
                     if (!items.isEmpty()) {
                         String nm = suggestedName != null && !suggestedName.trim().isEmpty()
                                 ? suggestedName.trim() : mp.name;
-                        return new Pack(nm, items, false);
+                        Pack pack = new Pack(nm, items, false, mp.id, mp.description, mp.installs);
+                        notifyProgress(progress, lastPct, 100, "Готово");
+                        result.pack = pack;
+                        return result;
                     }
                 }
             } catch (Throwable ignored) {}
         }
 
-        if (files.isEmpty()) return null;
+        if (files.isEmpty()) {
+            result.error = "В архиве нет файлов стикеров";
+            return result;
+        }
         java.util.ArrayList<java.io.File> ordered = new java.util.ArrayList<>(files.values());
         java.util.Collections.sort(ordered, (a, b) -> a.getName().compareTo(b.getName()));
         java.util.ArrayList<Sticker> items = new ArrayList<>();
-        for (java.io.File f : ordered) {
+        int totalFiles = ordered.size();
+        for (int i = 0; i < totalFiles; i++) {
+            java.io.File f = ordered.get(i);
+            notifyProgress(progress, lastPct,
+                    35 + (int) (60.0 * i / Math.max(1, totalFiles)),
+                    "Загрузка стикеров " + (i + 1) + "/" + totalFiles + "…");
             Sticker uploaded = uploadLocalFile(ctx, f);
-            if (uploaded != null) items.add(uploaded);
+            if (uploaded != null) { items.add(uploaded); result.uploaded++; }
+            else result.failed++;
         }
-        if (items.isEmpty()) return null;
+        result.accepted = totalFiles;
+        if (items.isEmpty()) {
+            result.error = "Не удалось выгрузить стикеры на сервер. Проверьте соединение";
+            return result;
+        }
         String nm = suggestedName != null && !suggestedName.trim().isEmpty()
                 ? suggestedName.trim() : "Мой набор";
-        return new Pack(nm, items, false);
+        result.pack = new Pack(nm, items, false);
+        notifyProgress(progress, lastPct, 100, "Готово");
+        return result;
     }
 
     private static Sticker uploadLocalFile(Context ctx, java.io.File file) {
@@ -535,6 +873,11 @@ public final class StickerStore {
             if (end < 0) end = text.length();
             return text.substring(i, end);
         }
+        // Published short links: https://hydra.h2onetwork.pro/s/<id>
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("https?://(?:hydra|xmpp)\\.h2onetwork\\.pro/s/[a-z0-9]{6,32}")
+                .matcher(text);
+        if (m.find()) return m.group();
         return null;
     }
 

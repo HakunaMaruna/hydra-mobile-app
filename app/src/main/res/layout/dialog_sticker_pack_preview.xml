@@ -24,6 +24,17 @@
         android:textColor="@color/text_secondary"
         android:textSize="13sp"/>
 
+    <TextView
+        android:id="@+id/packDialogDesc"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:maxLines="3"
+        android:ellipsize="end"
+        android:textColor="@color/text_secondary"
+        android:textSize="13sp"
+        android:visibility="gone"/>
+
     <GridLayout
         android:id="@+id/packDialogGrid"
         android:layout_width="match_parent"
