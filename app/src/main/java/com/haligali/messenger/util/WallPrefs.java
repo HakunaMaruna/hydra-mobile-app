@@ -12,7 +12,10 @@ public final class WallPrefs {
     private static final String PREF = "wall_prefs";
     private static final String KEY_HIDDEN = "hidden_channels";
     private static final String KEY_ONLY_ARTICLES = "only_articles";
-    private static final String KEY_NEWEST_FIRST = "newest_first";
+    private static final String KEY_ANCHOR_ID = "anchor_id";
+    private static final String KEY_ANCHOR_INDEX = "anchor_index";
+    private static final String KEY_ANCHOR_OFFSET = "anchor_offset";
+    private static final String KEY_ANCHOR_BOTTOM = "anchor_at_bottom";
 
     private WallPrefs() {}
 
@@ -49,11 +52,37 @@ public final class WallPrefs {
         sp(ctx).edit().putBoolean(KEY_ONLY_ARTICLES, on).apply();
     }
 
-    public static boolean newestFirst(Context ctx) {
-        return sp(ctx).getBoolean(KEY_NEWEST_FIRST, true);
+    // ---- reading position -------------------------------------------------
+    // The wall is chronological (oldest first, newest at the bottom), so the
+    // position is kept as the first visible post (peer/id) plus the pixel
+    // offset of its top edge. Ids survive new posts being appended and the
+    // occasional prune of old ones; the index is only a fallback.
+
+    public static String anchorId(Context ctx) {
+        String v = sp(ctx).getString(KEY_ANCHOR_ID, null);
+        return (v == null || v.isEmpty()) ? null : v;
     }
 
-    public static void setNewestFirst(Context ctx, boolean on) {
-        sp(ctx).edit().putBoolean(KEY_NEWEST_FIRST, on).apply();
+    public static int anchorIndex(Context ctx) {
+        return sp(ctx).getInt(KEY_ANCHOR_INDEX, -1);
+    }
+
+    public static int anchorOffset(Context ctx) {
+        return sp(ctx).getInt(KEY_ANCHOR_OFFSET, 0);
+    }
+
+    /** True when the user left the wall on the newest post. Such a visit
+     *  reopens at the tail, so posts that arrived meanwhile are visible. */
+    public static boolean anchorAtBottom(Context ctx) {
+        return sp(ctx).getBoolean(KEY_ANCHOR_BOTTOM, true);
+    }
+
+    public static void setAnchor(Context ctx, String id, int index, int offset, boolean atBottom) {
+        SharedPreferences.Editor e = sp(ctx).edit()
+                .putString(KEY_ANCHOR_ID, id == null ? "" : id)
+                .putInt(KEY_ANCHOR_INDEX, index)
+                .putInt(KEY_ANCHOR_OFFSET, offset)
+                .putBoolean(KEY_ANCHOR_BOTTOM, atBottom);
+        e.apply();
     }
 }
