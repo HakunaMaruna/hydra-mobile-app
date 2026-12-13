@@ -481,12 +481,46 @@ public final class ChatStore {
                 continue;
             }
             if (com.haligali.messenger.util.ChannelSettings.isDiscussionJid(peer)) continue;
+            // Favorites and archived chats are not main-list rows (the list
+            // filter skips them), so their unread must not stick on the
+            // island badge either. Entries stay in the map: unarchiving or
+            // opening Favorites brings the count back correctly.
+            if (isFavoritesPeer(peer)) continue;
+            try {
+                if (appCtx != null
+                        && com.haligali.messenger.util.ChatFolders.isArchived(appCtx, peer)) continue;
+            } catch (Throwable ignored) {}
             if (v != null) n += v;
         }
         if (pruned > 0) {
             try { persistAll(); } catch (Throwable ignored) {}
         }
         return n;
+    }
+
+    /**
+     * Diagnostic breakdown of the raw unread map ("peer=count" per line,
+     * with a marker for peers the island total excludes: favorites, archived,
+     * discussion rooms, thread-less phantoms). Shown by long-pressing the
+     * island badge so a stuck count can be identified from a screenshot.
+     */
+    public static synchronized String unreadBreakdown() {
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, Integer> e : unread.entrySet()) {
+            Integer v = e.getValue();
+            if (v == null || v <= 0) continue;
+            String peer = e.getKey();
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(peer).append('=').append(v.intValue());
+            try {
+                if (peer != null && isFavoritesPeer(peer)) sb.append(" [избранное]");
+                else if (peer != null && com.haligali.messenger.util.ChannelSettings.isDiscussionJid(peer)) sb.append(" [комментарии]");
+                else if (peer != null && appCtx != null
+                        && com.haligali.messenger.util.ChatFolders.isArchived(appCtx, peer)) sb.append(" [архив]");
+                else if (peer == null || !threads.containsKey(peer)) sb.append(" [нет треда]");
+            } catch (Throwable ignored) {}
+        }
+        return sb.toString();
     }
 
     public static synchronized void setStatus(String peer, String status) { if (peer != null && status != null) { statuses.put(peer, status); notifyChanged(); } }
