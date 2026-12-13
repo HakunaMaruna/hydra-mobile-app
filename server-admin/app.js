@@ -469,6 +469,24 @@
     const apply=()=>{ usersState.q=(document.getElementById('userQ')?.value||'').trim(); usersState.status=document.getElementById('userStatus')?.value||'all'; usersState.sort=document.getElementById('userSort')?.value||'jid'; usersState.dir=document.getElementById('userDir')?.value||'asc'; usersState.page=1; renderUsers(); };
     document.getElementById('usersApply')?.addEventListener('click', apply);
     document.getElementById('userQ')?.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); apply(); } });
+    // Live search (like bans/rooms filters): debounce 400ms, then re-render
+    // from the server. renderUsers() replaces the whole page body, so put
+    // the caret back into the search box afterwards or typing would stop.
+    let userQTimer=null;
+    document.getElementById('userQ')?.addEventListener('input', e=>{
+      const value=e.target.value;
+      if(userQTimer) clearTimeout(userQTimer);
+      userQTimer=setTimeout(()=>{
+        usersState.q=value.trim(); usersState.page=1;
+        window.__refocusUserQ=true;
+        renderUsers();
+      },400);
+    });
+    if(window.__refocusUserQ){
+      window.__refocusUserQ=false;
+      const qInput=document.getElementById('userQ');
+      if(qInput){ qInput.focus(); try{ qInput.setSelectionRange(qInput.value.length,qInput.value.length); }catch(_){} }
+    }
     document.getElementById('usersReset')?.addEventListener('click', ()=>{ usersState={q:'',status:'all',sort:'jid',dir:'asc',page:1,limit:usersState.limit,selected:usersState.selected}; renderUsers(); });
     document.getElementById('usersPrev')?.addEventListener('click', ()=>{ usersState.page=Math.max(1, usersState.page-1); renderUsers(); });
     document.getElementById('usersNext')?.addEventListener('click', ()=>{ usersState.page=usersState.page+1; renderUsers(); });
