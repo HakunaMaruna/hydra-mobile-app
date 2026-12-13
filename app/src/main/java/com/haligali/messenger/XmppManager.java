@@ -387,8 +387,101 @@ public class XmppManager {
         }
         try {
             org.jivesoftware.smackx.muc.MultiUserChat mucNow = mucRooms.get(roomJid);
-            return mucNow != null && mucNow.isJoined();
+            boolean joined = mucNow != null && mucNow.isJoined();
+            if (joined) publishBookmarkAsync(roomJid);
+            return joined;
         } catch (Throwable ignored) { return false; }
+    }
+
+    // ---- server bookmarks (XEP-0048 private XML; ejabberd mod_private) ----
+    // Rooms joined on one device reappear on the next login (and on other
+    // devices): every successful join/leave mirrors a bookmark to the
+    // server, and syncBookmarks() merges server bookmarks that this device
+    // does not know yet. Locally deleted chats always win.
+
+    private final Object bookmarkLock = new Object();
+
+    private void publishBookmarkAsync(String roomJid) {
+        if (roomJid == null) return;
+        final AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated()) return;
+        new Thread(() -> {
+            synchronized (bookmarkLock) {
+                try {
+                    org.jivesoftware.smackx.bookmarks.BookmarkManager bm =
+                            org.jivesoftware.smackx.bookmarks.BookmarkManager.getBookmarkManager(c);
+                    if (!bm.isSupported()) {
+                        com.haligali.messenger.util.DiagLog.i("BOOKMARK", "server without bookmark support");
+                        return;
+                    }
+                    String name = null;
+                    try { name = com.haligali.messenger.data.ChatStore.titleFor(roomJid); } catch (Throwable ignored) {}
+                    if (name == null || name.trim().isEmpty()) {
+                        int at = roomJid.indexOf('@');
+                        name = at > 0 ? roomJid.substring(0, at) : roomJid;
+                    }
+                    bm.addBookmarkedConference(name, JidCreate.entityBareFrom(roomJid), true, null, null);
+                    com.haligali.messenger.util.DiagLog.i("BOOKMARK", "published room=" + roomJid);
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("BOOKMARK", "publish failed " + roomJid + ": " + t);
+                }
+            }
+        }, "bookmark-publish").start();
+    }
+
+    private void removeBookmarkAsync(String roomJid) {
+        if (roomJid == null) return;
+        final AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated()) return;
+        new Thread(() -> {
+            synchronized (bookmarkLock) {
+                try {
+                    org.jivesoftware.smackx.bookmarks.BookmarkManager bm =
+                            org.jivesoftware.smackx.bookmarks.BookmarkManager.getBookmarkManager(c);
+                    bm.removeBookmarkedConference(JidCreate.entityBareFrom(roomJid));
+                    com.haligali.messenger.util.DiagLog.i("BOOKMARK", "removed room=" + roomJid);
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("BOOKMARK", "remove failed " + roomJid + ": " + t);
+                }
+            }
+        }, "bookmark-remove").start();
+    }
+
+    /** Merge server-side bookmarks unknown on this device (joined rooms). */
+    private void syncBookmarks() {
+        final AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated()) return;
+        new Thread(() -> {
+            try {
+                java.util.List<org.jivesoftware.smackx.bookmarks.BookmarkedConference> list;
+                synchronized (bookmarkLock) {
+                    org.jivesoftware.smackx.bookmarks.BookmarkManager bm =
+                            org.jivesoftware.smackx.bookmarks.BookmarkManager.getBookmarkManager(c);
+                    if (!bm.isSupported()) return;
+                    list = bm.getBookmarkedConferences();
+                }
+                if (list == null) return;
+                for (org.jivesoftware.smackx.bookmarks.BookmarkedConference bc : list) {
+                    try {
+                        if (bc == null || bc.getJid() == null) continue;
+                        String roomJid = bc.getJid().toString();
+                        if (!isConferenceJid(roomJid)) continue;
+                        if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, roomJid)) {
+                            removeBookmarkAsync(roomJid);
+                            continue;
+                        }
+                        boolean known = false;
+                        for (String p : ChatStore.channelPeers()) if (p.equalsIgnoreCase(roomJid)) { known = true; break; }
+                        if (known) continue;
+                        ChatStore.ensureThread(roomJid, bc.getName());
+                        joinChannel(roomJid);
+                        com.haligali.messenger.util.DiagLog.i("BOOKMARK", "synced room=" + roomJid);
+                    } catch (Throwable ignored) {}
+                }
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("BOOKMARK", "sync failed: " + t);
+            }
+        }, "bookmark-sync").start();
     }
 
     public void joinChannels() {
@@ -1427,6 +1520,7 @@ public class XmppManager {
                 }
             }
             mucRooms.remove(roomJid);
+            removeBookmarkAsync(roomJid);
             return true;
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("MUC", "leave failed " + roomJid + ": " + t);
@@ -1798,6 +1892,7 @@ public class XmppManager {
                 try { com.haligali.messenger.util.DiagLog.i("BOOKMARKS", "bookmarks loaded (local channels)"); } catch (Throwable ignored) {}
                 try { syncMam(c); } catch (Throwable ignored) {}
                 try { joinChannels(); com.haligali.messenger.util.DiagLog.i("MUC", "rooms joined"); } catch (Throwable ignored) {}
+                try { syncBookmarks(); } catch (Throwable ignored) {}
                 try { com.haligali.messenger.util.RoleStore.refreshAsync(ctx); } catch (Throwable ignored) {}
                 try { resendFailedTextMessages(); } catch (Throwable ignored) {}
             }
