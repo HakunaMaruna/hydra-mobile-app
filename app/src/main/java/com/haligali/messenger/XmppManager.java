@@ -512,10 +512,24 @@ public class XmppManager {
         // Rejoin discussion rooms for channels whose comments are enabled here.
         // Never create one at login: a subscriber must not become owner of a
         // discussion room the channel owner has not created yet.
+        // The enabled flag also lives in a server-side room: if this device
+        // has no local record (reinstall / data loss / relogin), the
+        // discussion room's existence on the server restores it. An explicit
+        // local OFF is respected and never overridden by the probe.
         if (ctx != null) {
             for (String peer : ChatStore.channelPeers()) {
                 try {
-                    if (!com.haligali.messenger.util.ChannelSettings.commentsEnabled(ctx, peer)) continue;
+                    if (com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, peer)) continue;
+                    if (com.haligali.messenger.util.ChannelSettings.hasCommentsSetting(ctx, peer)) {
+                        if (!com.haligali.messenger.util.ChannelSettings.commentsEnabled(ctx, peer)) continue;
+                    } else {
+                        String discussion = com.haligali.messenger.util.ChannelSettings.discussionJid(peer);
+                        if (!roomExists(discussion)) continue;
+                        com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ctx, peer, true);
+                        com.haligali.messenger.util.DiagLog.i("COMMENT",
+                                "comments restored from server discussion room=" + peer);
+                        try { ChatStore.setType(peer, ChatStore.typeOf(peer)); } catch (Throwable ignored) {}
+                    }
                     ensureDiscussionRoom(peer, false);
                 } catch (Throwable ignored) {}
             }

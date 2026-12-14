@@ -34,6 +34,8 @@ public final class ChannelSettings {
 
     /** Comments are opt-in per channel: the owner/admin enables them in channel settings. */
     public static boolean commentsEnabled(Context ctx, String peer) { return sp(ctx).getBoolean(k(peer, "comments"), false); }
+    /** True when the toggle was ever set on this device (distinguishes explicit OFF from no record). */
+    public static boolean hasCommentsSetting(Context ctx, String peer) { return sp(ctx).contains(k(peer, "comments")); }
     public static void setCommentsEnabled(Context ctx, String peer, boolean on) { sp(ctx).edit().putBoolean(k(peer, "comments"), on).apply(); }
 
     /**
