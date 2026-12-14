@@ -1230,7 +1230,7 @@ def status_snapshot():
         ej_ok = False
         components["ejabberd"] = {"ok": False, "error": str(e)}
     if not ej_ok:
-        problems.append({"code": "ejabberd", "title": "ejabberd недоступен", "severity": "critical"})
+        problems.append({"code": "ejabberd", "title": "Сервер Hydra недоступен", "severity": "critical"})
 
     # PostgreSQL
     try:
