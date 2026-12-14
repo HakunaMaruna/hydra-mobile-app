@@ -5,6 +5,7 @@ snapshots+diff+rollback, announce MOTD, rooms maintenance.
 import json
 import os
 import re
+import secrets
 import time
 import urllib.parse
 import urllib.request

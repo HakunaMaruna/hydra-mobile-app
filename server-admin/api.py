@@ -9,7 +9,10 @@ from hg_panel.core import BACKUP_DIR  # noqa: F401
 
 # stdlib для блоков, ещё оставшихся в этом файле (core их уже импортировал,
 # но import * модули не переносит)
+import hashlib
+import io
 import json
+import secrets
 import os
 import re
 import sqlite3

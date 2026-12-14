@@ -5,6 +5,7 @@ DNS watcher (external zones auto A-records).
 import html as _html
 import json
 import os
+import re
 import sqlite3
 import threading
 import time

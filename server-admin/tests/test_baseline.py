@@ -177,6 +177,25 @@ check("alerts_history_item_fields",
 check("alerts_history_pagination_clamp", api.alerts_history(limit=9999, offset=-5)["limit"] == 200)
 check("alert_delivery_summary_empty", api._alert_delivery_summary([]) == (False, [], ""))
 
+# --- Alerts text helpers (regression: alerts.py lacked `import re`) ---
+check("plain_alert_text_strips_html", api._plain_alert_text("<b>Hi</b> <a href=\"https://x.io\">link</a>") == "Hi link (https://x.io)")
+check("plain_alert_text_empty", api._plain_alert_text("") == "")
+check("format_alert_escapes", "&lt;script&gt;" in api._format_alert("S", "<script>", ok=False))
+
+# --- Missing-import regressions (P2 split): cookie/auth/health/public paths ---
+check("cookie_token_unquotes", api._cookie_token("hg_admin_session=abc%20def") == "abc def")
+check("cookie_token_missing", api._cookie_token("other=1") is None)
+try:
+    _tls = api.tls_health()
+    check("tls_health_returns_dict", isinstance(_tls, dict))
+except Exception as e:
+    check("tls_health_returns_dict", False, str(e))
+try:
+    _snap_id = api.dns_history_snapshot("test.example", "tester", "create")
+    check("dns_history_snapshot_no_crash", True)
+except Exception as e:
+    check("dns_history_snapshot_no_crash", False, str(e))
+
 # --- Warm status ---
 ws = api.warm_status()
 check("warm_status_keys", all(k in ws for k in ["lastRun", "lastOk", "lastError", "runs", "failures"]))

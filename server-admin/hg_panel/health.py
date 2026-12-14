@@ -4,6 +4,7 @@
 import json
 import os
 import ssl
+import shutil
 import subprocess
 import time
 from hg_panel.core import MUC_SERVICE, backup_metrics, ej_result, run  # noqa: F401

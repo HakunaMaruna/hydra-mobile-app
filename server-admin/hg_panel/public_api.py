@@ -2,7 +2,9 @@
 roles/bots/users/rooms/stickers directory, image captcha,
 registration, sticker publish/install.
 Вынесено из api.py дословно (P2)."""
+import base64
 import hashlib
+import io
 import json
 import os
 import re
