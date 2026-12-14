@@ -1,0 +1,743 @@
+openapi: 3.0.3
+info:
+  title: HydraChat admin panel API
+  version: "1.0"
+  description: >
+    ejabberd + PowerDNS admin panel backend (server-admin/api.py).
+    Session-cookie auth: POST /api/login sets hg_admin_session; CSRF via
+    X-CSRF-Token header on POST/DELETE. Roles: admin (full), operator
+    (no deletions/password resets), viewer (read-only GET only).
+    Public GET /api/public/* is unauthenticated and rate-limited (300/60s/IP).
+servers:
+  - url: https://panel.hydrachat.online
+tags:
+  - name: Auth
+  - name: Dashboard
+  - name: Users
+  - name: Rooms
+  - name: Sessions
+  - name: Messages
+  - name: Vhosts & Modules
+  - name: Certificates
+  - name: Logs & Settings
+  - name: ACL
+  - name: Bots
+  - name: PowerDNS
+  - name: Announce
+  - name: Backups
+  - name: Exports
+  - name: Reports
+  - name: Alerts
+  - name: Admin accounts
+  - name: Audit & Metrics
+  - name: Maintenance
+  - name: Public API
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: hg_admin_session
+  parameters:
+    limit:
+      name: limit
+      in: query
+      schema: {type: integer, default: 50}
+  responses:
+    Unauthorized:
+      description: No/invalid session
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    ForbiddenRole:
+      description: Role not allowed for this operation
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    RateLimited:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: {type: string}
+    Ok:
+      type: object
+      properties:
+        ok: {type: boolean, example: true}
+    Health:
+      type: object
+      properties:
+        ok: {type: boolean}
+        checkedAt: {type: integer, format: int64, description: epoch ms}
+        problems: {type: integer}
+    AlertHistoryItem:
+      type: object
+      properties:
+        ts: {type: integer, format: int64, description: epoch ms}
+        status: {type: string, example: "Проблема"}
+        title: {type: string}
+        label: {type: string}
+        ok: {type: boolean}
+        details: {type: object, additionalProperties: {type: string}}
+        delivered: {type: boolean}
+        channels: {type: array, items: {type: string}, example: ["haligali_bot"]}
+        error: {type: string}
+    AlertHistory:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/AlertHistoryItem'}}
+        total: {type: integer}
+        limit: {type: integer}
+        offset: {type: integer}
+    ZoneRrsetsFiltered:
+      type: object
+      properties:
+        zone: {type: string}
+        rrsets: {type: array, items: {type: object}}
+        totalRrsets: {type: integer}
+        typeCounts: {type: object, additionalProperties: {type: integer}}
+paths:
+  /api/health:
+    get:
+      tags: [Dashboard]
+      summary: Health check (public)
+      security: []
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Health'}}}}
+  /api/login:
+    post:
+      tags: [Auth]
+      summary: Login (rate-limited 8/5min/IP); sets session cookie
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                username: {type: string}
+                password: {type: string}
+      responses:
+        '200': {description: Logged in (or totp_required), content: {application/json: {schema: {type: object}}}}
+        '401': {description: Bad credentials, $ref: '#/components/responses/Unauthorized'}
+        '429': {description: Rate limited, $ref: '#/components/responses/RateLimited'}
+  /api/login/totp:
+    post:
+      tags: [Auth]
+      summary: Complete login with TOTP code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, description: 6-digit TOTP}
+      responses:
+        '200': {description: Logged in}
+        '401': {description: Bad code}
+  /api/logout:
+    post:
+      tags: [Auth]
+      summary: Logout (revokes session)
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Ok'}}}}
+  /api/session:
+    get:
+      tags: [Auth]
+      summary: Current session info (public, anonymous-safe)
+      security: []
+      responses:
+        '200': {description: Session info}
+  /api/dashboard:
+    get:
+      tags: [Dashboard]
+      summary: Main dashboard snapshot (cached 10s)
+      responses:
+        '200': {description: Snapshot}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/dashboard/history:
+    get:
+      tags: [Dashboard]
+      summary: Metrics history series (SQLite)
+      parameters:
+        - name: fromMs
+          in: query
+          schema: {type: integer}
+        - name: toMs
+          in: query
+          schema: {type: integer}
+      responses:
+        '200': {description: Series}
+  /api/status:
+    get:
+      tags: [Dashboard]
+      summary: Service status snapshot
+      responses: {'200': {description: Status}}
+  /api/warm:
+    get:
+      tags: [Dashboard]
+      summary: Cache-warmer status (lastRun/lastOk/lastError/runs/failures)
+      responses: {'200': {description: Warm status}}
+  /api/users:
+    get:
+      tags: [Users]
+      summary: Paginated user list snapshot
+      parameters:
+        - {name: q, in: query, schema: {type: string}}
+        - {name: status, in: query, schema: {type: string, enum: [all, online, offline]}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {name: direction, in: query, schema: {type: string, enum: [asc, desc]}}
+        - {name: page, in: query, schema: {type: integer, default: 1}}
+        - {name: limit, in: query, schema: {type: integer, default: 50}}
+      responses: {'200': {description: Page of users}}
+    post:
+      tags: [Users]
+      summary: Create user (also creates member.<zone> A record)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: {type: string}
+                password: {type: string}
+      responses:
+        '200': {description: Created}
+        '400': {description: Validation error}
+  /api/users/{user}/card:
+    get:
+      tags: [Users]
+      summary: User card — profile fields, vCard, roster, sessions
+      parameters: [{name: user, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: Card}, '404': {description: Not found}}
+  /api/users/bulk:
+    post:
+      tags: [Users]
+      summary: Bulk user operation
+      responses: {'200': {description: Result}}
+  /api/users/{user}:
+    delete:
+      tags: [Users]
+      summary: Delete user (admin/operator rules apply; no viewer)
+      parameters: [{name: user, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: Deleted}, '403': {$ref: '#/components/responses/ForbiddenRole'}}
+  /api/rooms:
+    get:
+      tags: [Rooms]
+      summary: Online MUC rooms snapshot
+      responses: {'200': {description: Rooms}}
+    post:
+      tags: [Rooms]
+      summary: Create room (also creates channel.<zone> A record)
+      responses: {'200': {description: Created}}
+  /api/rooms/{room}:
+    get:
+      tags: [Rooms]
+      summary: Room detail
+      parameters: [{name: room, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: Detail}, '404': {description: Not found}}
+    delete:
+      tags: [Rooms]
+      summary: Destroy room (sensitive; admin/operator rules apply)
+      parameters: [{name: room, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: Destroyed}}
+  /api/rooms/maintenance:
+    get:
+      tags: [Rooms]
+      summary: Empty/unused rooms analysis (days param)
+      parameters: [{name: days, in: query, schema: {type: integer, default: 90}}]
+      responses: {'200': {description: Candidates}}
+  /api/rooms/maintenance/destroy-empty:
+    post:
+      tags: [Rooms]
+      summary: Destroy all empty rooms (admin-only, PURGE confirm)
+      responses: {'200': {description: Result}, '403': {$ref: '#/components/responses/ForbiddenRole'}}
+  /api/rooms/maintenance/destroy-unused:
+    post:
+      tags: [Rooms]
+      summary: Destroy unused rooms (admin-only, PURGE confirm)
+      responses: {'200': {description: Result}, '403': {$ref: '#/components/responses/ForbiddenRole'}}
+  /api/bans:
+    get:
+      tags: [Bans]
+      summary: Banned users snapshot
+      responses: {'200': {description: Bans}}
+  /api/sessions:
+    get:
+      tags: [Sessions]
+      summary: Connected user sessions
+      responses: {'200': {description: Sessions}}
+  /api/sessions/kick_user:
+    post:
+      tags: [Sessions]
+      summary: Kick all sessions of a user
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                user: {type: string}
+                host: {type: string}
+                reason: {type: string}
+      responses: {'200': {description: Kicked}}
+  /api/sessions/kick_session:
+    post:
+      tags: [Sessions]
+      summary: Kick one session by resource
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                user: {type: string}
+                host: {type: string}
+                resource: {type: string}
+                reason: {type: string}
+      responses: {'200': {description: Kicked}}
+  /api/messages:
+    get:
+      tags: [Messages]
+      summary: Recent messages snapshot
+      responses: {'200': {description: Messages}}
+  /api/mam:
+    get:
+      tags: [Messages]
+      summary: MAM archive snapshot (alias of /api/messages)
+      responses: {'200': {description: Messages}}
+  /api/offline:
+    get:
+      tags: [Messages]
+      summary: Offline messages snapshot (alias of /api/messages)
+      responses: {'200': {description: Messages}}
+  /api/maintenance/mam/purge:
+    post:
+      tags: [Maintenance]
+      summary: Purge MAM archive (admin-only, PURGE confirm)
+      responses: {'200': {description: Result}}
+  /api/maintenance/offline/purge:
+    post:
+      tags: [Maintenance]
+      summary: Purge offline queue (admin-only, PURGE confirm)
+      responses: {'200': {description: Result}}
+  /api/vhosts:
+    get:
+      tags: [Vhosts & Modules]
+      summary: Virtual hosts snapshot
+      responses: {'200': {description: Vhosts}}
+  /api/modules:
+    get:
+      tags: [Vhosts & Modules]
+      summary: Installed ejabberd modules
+      responses: {'200': {description: Modules}}
+  /api/modules/builtin:
+    get:
+      tags: [Vhosts & Modules]
+      summary: Built-in module names (read-only)
+      responses: {'200': {description: Names}}
+  /api/ejabberd/update-list:
+    get:
+      tags: [Vhosts & Modules]
+      summary: Pending ejabberd updates (read-only)
+      responses: {'200': {description: Items}}
+  /api/ejabberd/reload-config:
+    post:
+      tags: [Vhosts & Modules]
+      summary: Reload ejabberd config (ejabberdctl reload_config)
+      responses: {'200': {description: Reloaded}}
+  /api/certificates:
+    get:
+      tags: [Certificates]
+      summary: TLS certificates from container PEM files (CN/SAN/expiry)
+      responses: {'200': {description: Certificates}}
+  /api/logs:
+    get:
+      tags: [Logs & Settings]
+      summary: Tail of ejabberd log
+      parameters:
+        - {name: lines, in: query, schema: {type: integer, default: 200}}
+      responses: {'200': {description: Log lines}}
+  /api/logs/rotate:
+    post:
+      tags: [Logs & Settings]
+      summary: Rotate log file
+      responses: {'200': {description: Rotated}}
+  /api/logs/reopen:
+    post:
+      tags: [Logs & Settings]
+      summary: Reopen log file
+      responses: {'200': {description: Reopened}}
+  /api/logs/level:
+    post:
+      tags: [Logs & Settings]
+      summary: Set log level
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {level: {type: string}}}
+      responses: {'200': {description: Set}}
+  /api/settings:
+    get:
+      tags: [Logs & Settings]
+      summary: Sanitized ejabberd settings snapshot (secrets stripped)
+      responses: {'200': {description: Settings}}
+  /api/acl:
+    get:
+      tags: [ACL]
+      summary: ACL rules snapshot (readable tables)
+      responses: {'200': {description: ACL}}
+  /api/bots:
+    get:
+      tags: [Bots]
+      summary: Panel bots snapshot (names, owner, webhook flags — no tokens)
+      responses: {'200': {description: Bots}}
+    post:
+      tags: [Bots]
+      summary: Create bot / rotate token / set webhook (by body action)
+      responses: {'200': {description: Result}}
+  /api/bots/{name}/token:
+    post:
+      tags: [Bots]
+      summary: Rotate bot token (returns plaintext once)
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: New token}}
+  /api/bots/{name}/webhook:
+    post:
+      tags: [Bots]
+      summary: Set bot webhook URL/secret
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: Updated}}
+  /api/powerdns/status:
+    get:
+      tags: [PowerDNS]
+      summary: PowerDNS API status/version
+      responses: {'200': {description: Status}}
+  /api/powerdns/health:
+    get:
+      tags: [PowerDNS]
+      summary: Per-zone delegation checklist + DNSSEC state + watcher status
+      responses: {'200': {description: Health checklist}}
+  /api/powerdns/watcher/status:
+    get:
+      tags: [PowerDNS]
+      summary: DNS watcher (external zones auto A-records) status
+      responses: {'200': {description: Watcher}}
+  /api/powerdns/watcher/resync:
+    post:
+      tags: [PowerDNS]
+      summary: Force watcher full resync (recomputes all A records)
+      responses: {'200': {description: Resynced}}
+  /api/powerdns/zones:
+    get:
+      tags: [PowerDNS]
+      summary: Zone list; supports ?q=&type=&offset=&limit= filtering
+      parameters:
+        - {name: q, in: query, schema: {type: string}}
+        - {name: offset, in: query, schema: {type: integer}}
+        - {name: limit, in: query, schema: {type: integer}}
+      responses: {'200': {description: Zones}}
+    post:
+      tags: [PowerDNS]
+      summary: Create zone (optional template=external-link adds SOA+wildcard A)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string, example: "member.hydrachat.online"}
+                nameservers: {type: array, items: {type: string}}
+                template: {type: string, enum: ["", external-link]}
+      responses:
+        '200': {description: Created}
+        '409': {description: Zone exists}
+  /api/powerdns/zones/{zone}:
+    get:
+      tags: [PowerDNS]
+      summary: Zone detail with RRsets
+      parameters: [{name: zone, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: Zone}}
+    patch:
+      tags: [PowerDNS]
+      summary: Replace/delete RRsets (changetype REPLACE/DELETE)
+      parameters: [{name: zone, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: Updated}}
+    delete:
+      tags: [PowerDNS]
+      summary: Delete zone (history snapshot first)
+      parameters: [{name: zone, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: Deleted}}
+  /api/powerdns/zones/{zone}/bind:
+    get:
+      tags: [PowerDNS]
+      summary: BIND zone file export (text/plain)
+      parameters: [{name: zone, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: Zone text}}
+  /api/powerdns/zones/{zone}/history:
+    get:
+      tags: [PowerDNS]
+      summary: Snapshot history list for zone
+      parameters: [{name: zone, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: Snapshots}}
+  /api/powerdns/zones/{zone}/history/{id}:
+    get:
+      tags: [PowerDNS]
+      summary: Single snapshot with diff vs current
+      parameters:
+        - {name: zone, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses: {'200': {description: Snapshot+diff}}
+  /api/powerdns/zones/{zone}/history/{id}/rollback:
+    post:
+      tags: [PowerDNS]
+      summary: Rollback zone to snapshot (admin-only, ROLLBACK confirm)
+      parameters:
+        - {name: zone, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses: {'200': {description: Rolled back}}
+  /api/powerdns/reload:
+    post:
+      tags: [PowerDNS]
+      summary: Notify/reload PowerDNS zones
+      responses: {'200': {description: Reloaded}}
+  /api/announce/motd:
+    get:
+      tags: [Announce]
+      summary: Current MOTD announcement
+      responses: {'200': {description: MOTD}}
+  /api/announce:
+    post:
+      tags: [Announce]
+      summary: Send announcement to users (admin-only)
+      responses: {'200': {description: Sent}}
+  /api/backups:
+    get:
+      tags: [Backups]
+      summary: Backup file list
+      responses: {'200': {description: Backups}}
+  /api/backup:
+    post:
+      tags: [Backups]
+      summary: Create ejabberd backup now
+      responses: {'200': {description: Created}}
+  /api/backup/restore:
+    post:
+      tags: [Backups]
+      summary: Restore backup (admin-only, RESTORE confirm)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string}
+                confirm: {type: string, example: RESTORE}
+      responses: {'200': {description: Restored}}
+  /api/backups/download:
+    get:
+      tags: [Backups]
+      summary: Download backup file (sensitive GET; admin only)
+      parameters: [{name: name, in: query, required: true, schema: {type: string}}]
+      responses: {'200': {description: File}, '403': {$ref: '#/components/responses/ForbiddenRole'}}
+  /api/export/users:
+    get:
+      tags: [Exports]
+      summary: Export users (sensitive GET; admin only)
+      responses: {'200': {description: Export}}
+  /api/export/rooms:
+    get:
+      tags: [Exports]
+      summary: Export rooms (sensitive GET; admin only)
+      responses: {'200': {description: Export}}
+  /api/export/acl:
+    get:
+      tags: [Exports]
+      summary: Export ACL (sensitive GET; admin only)
+      responses: {'200': {description: Export}}
+  /api/export/snapshot:
+    post:
+      tags: [Exports]
+      summary: Create full JSON snapshot export
+      responses: {'200': {description: Created}}
+  /api/reports:
+    get:
+      tags: [Reports]
+      summary: Complaints list (status/q/limit/offset)
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [new, resolved, dismissed, all]}}
+        - {name: q, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, default: 100}}
+        - {name: offset, in: query, schema: {type: integer, default: 0}}
+      responses: {'200': {description: Reports}}
+    post:
+      tags: [Reports]
+      summary: Set report status (resolved/dismissed/new)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id: {type: string}
+                status: {type: string, enum: [new, resolved, dismissed]}
+      responses: {'200': {description: Updated}, '404': {description: Not found}}
+  /api/alerts/status:
+    get:
+      tags: [Alerts]
+      summary: Alert counters + last delivery (in-memory)
+      responses: {'200': {description: Status}}
+  /api/alerts/history:
+    get:
+      tags: [Alerts]
+      summary: Persisted alert history (newest first, last 1000 kept)
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, default: 50, maximum: 200}}
+        - {name: offset, in: query, schema: {type: integer, default: 0}}
+      responses:
+        '200': {description: History, content: {application/json: {schema: {$ref: '#/components/schemas/AlertHistory'}}}}
+  /api/alerts/test:
+    post:
+      tags: [Alerts]
+      summary: Send test alert to all recipients (recorded in history)
+      responses: {'200': {description: Delivered to all}, '503': {description: No recipient delivered}}
+  /api/admin/accounts:
+    get:
+      tags: [Admin accounts]
+      summary: List admin accounts (admin role only)
+      responses: {'200': {description: Accounts}, '403': {$ref: '#/components/responses/ForbiddenRole'}}
+    post:
+      tags: [Admin accounts]
+      summary: Create/update admin account (admin role only)
+      responses: {'200': {description: Saved}}
+  /api/admin/accounts/{user}:
+    delete:
+      tags: [Admin accounts]
+      summary: Delete admin account (admin only; cannot delete self or builtin)
+      parameters: [{name: user, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: Deleted}}
+  /api/admin/sessions:
+    get:
+      tags: [Admin accounts]
+      summary: Active admin sessions (sensitive GET; admin only)
+      responses: {'200': {description: Sessions}}
+  /api/admin/sessions/revoke:
+    post:
+      tags: [Admin accounts]
+      summary: Revoke admin session(s)
+      responses: {'200': {description: Revoked}}
+  /api/audit:
+    get:
+      tags: [Audit & Metrics]
+      summary: Audit log (sensitive GET; admin only)
+      responses: {'200': {description: Entries}}
+  /api/metrics:
+    get:
+      tags: [Audit & Metrics]
+      summary: Metrics series
+      responses: {'200': {description: Metrics}}
+  /api/caddy/ask:
+    get:
+      tags: [Public API]
+      summary: Caddy on-demand TLS ask endpoint (public; checks zone membership)
+      security: []
+      parameters: [{name: domain, in: query, required: true, schema: {type: string}}]
+      responses: {'200': {description: Allowed'}, '404': {description: Domain not allowed'}}
+  /api/auth/captcha:
+    get:
+      tags: [Public API]
+      summary: Image captcha PNG for registration (public)
+      security: []
+      responses: {'200': {description: PNG image, content: {image/png: {}}}}
+  /api/auth/register:
+    post:
+      tags: [Public API]
+      summary: Register XMPP account with captcha proof (public)
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password, captchaId, captcha]
+              properties:
+                username: {type: string, pattern: '^[a-z][a-z0-9_]{2,29}$'}
+                password: {type: string}
+                captchaId: {type: string}
+                captcha: {type: string}
+      responses: {'200': {description: Registered'}, '400': {description: Validation'}, '429': {description: Rate limited'}}
+  /api/public/roles:
+    get:
+      tags: [Public API]
+      summary: Public roles directory (read-only)
+      security: []
+      responses: {'200': {description: Roles}}
+  /api/public/bots:
+    get:
+      tags: [Public API]
+      summary: Public bots directory (read-only, no secrets)
+      security: []
+      responses: {'200': {description: Bots}}
+  /api/public/bots/{name}:
+    get:
+      tags: [Public API]
+      summary: Public bot profile by name
+      security: []
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: Bot}, '404': {description: Not found}}
+  /api/public/bots/{name}/avatar:
+    get:
+      tags: [Public API]
+      summary: Bot avatar image
+      security: []
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: Image}, '404': {description: Not found}}
+  /api/public/users:
+    get:
+      tags: [Public API]
+      summary: Public users search (rate-limited 300/60s)
+      security: []
+      parameters: [{name: q, in: query, schema: {type: string}}]
+      responses: {'200': {description: Users}}
+  /api/public/rooms:
+    get:
+      tags: [Public API]
+      summary: Public rooms directory (read-only)
+      security: []
+      responses: {'200': {description: Rooms}}
+  /api/public/stickers:
+    get:
+      tags: [Public API]
+      summary: Sticker packs list (read-only)
+      security: []
+      responses: {'200': {description: Packs}}
+    post:
+      tags: [Public API]
+      summary: Publish sticker pack (multipart/JSON per handler)
+      security: []
+      responses: {'200': {description: Published'}}
+  /api/public/stickers/{id}:
+    get:
+      tags: [Public API]
+      summary: Sticker pack by id
+      security: []
+      parameters: [{name: id, in: path, required: true, schema: {type: string, pattern: '^[a-z0-9]{6,32}$'}}]
+      responses: {'200': {description: Pack}, '404': {description: Not found}}
+  /api/public/stickers/{id}/install:
+    post:
+      tags: [Public API]
+      summary: Install sticker pack (increments counter)
+      security: []
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: Installed'}}
