@@ -1419,6 +1419,115 @@ public class XmppManager {
         } catch (Throwable ignored) {}
     }
 
+    /**
+     * Per-peer archive heal: fetch this peer's MAM history only (the global
+     * tail sync pages through every chat, so an old bot thread like
+     * BotFather's can fall outside the newest-1000 window and stay empty).
+     */
+    public void syncArchiveForPeer(String peer) {
+        if (peer == null || peer.isEmpty()) return;
+        final String target = normalizeJid(peer);
+        final long now = System.currentTimeMillis();
+        if (now - lastPeerMamSync < 3000) return;
+        lastPeerMamSync = now;
+        new Thread(() -> {
+            try {
+                org.jivesoftware.smackx.mam.MamManager mam =
+                        org.jivesoftware.smackx.mam.MamManager.getInstanceFor(conn);
+                if (conn == null || !mam.isSupported()) return;
+                org.jxmpp.jid.Jid peerJid = org.jxmpp.jid.impl.JidCreate.bareFrom(target);
+                org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args =
+                        org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
+                                .limitResultsToJid(peerJid)
+                                .setResultPageSizeTo(100)
+                                .queryLastPage()
+                                .build();
+                long oldTimeout = conn.getReplyTimeout();
+                org.jivesoftware.smackx.mam.MamManager.MamQuery q;
+                try {
+                    try { conn.setReplyTimeout(Math.max(oldTimeout, 20000L)); } catch (Throwable ignored) {}
+                    q = mam.queryArchive(args);
+                } catch (org.jivesoftware.smack.SmackException.NoResponseException first) {
+                    try { Thread.sleep(700); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
+                    q = mam.queryArchive(args);
+                } finally {
+                    try { conn.setReplyTimeout(oldTimeout); } catch (Throwable ignored) {}
+                }
+                java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> ext =
+                        new java.util.ArrayList<>(q.getMamResultExtensions());
+                int pages = 0;
+                while (!q.isComplete() && pages < 12 && ext.size() < 1500) {
+                    try { q.pagePrevious(100); } catch (Throwable t) { break; }
+                    java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> page = q.getMamResultExtensions();
+                    if (page == null || page.isEmpty()) break;
+                    for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension r : page) {
+                        if (r == null) continue;
+                        boolean seen = false;
+                        String rid = null;
+                        try { rid = r.getId(); } catch (Throwable ignored) {}
+                        if (rid != null) {
+                            for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension e0 : ext) {
+                                if (rid.equals(e0.getId())) { seen = true; break; }
+                            }
+                        }
+                        if (!seen) ext.add(r);
+                    }
+                    pages++;
+                }
+                long nowMs = System.currentTimeMillis();
+                long since = Math.min(prefs.getLong("mam_since", 0L), nowMs);
+                long cutoff = since <= 0L ? nowMs - 5 * 60 * 1000L : since;
+                java.util.ArrayList<org.jivesoftware.smack.packet.Message> mm = new java.util.ArrayList<>();
+                java.util.ArrayList<String> ids = new java.util.ArrayList<>();
+                java.util.ArrayList<Long> tss = new java.util.ArrayList<>();
+                for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension r : ext) {
+                    if (r == null || r.getForwarded() == null) continue;
+                    org.jivesoftware.smack.packet.Message msg = null;
+                    try { msg = (org.jivesoftware.smack.packet.Message) r.getForwarded().getForwardedStanza(); } catch (Throwable ignored) {}
+                    if (msg == null) continue;
+                    long ts = tsOf(r);
+                    if (ts <= 0L) ts = tsOf(msg);
+                    if (ts > nowMs + 60_000L) ts = 0L;
+                    String sid = msg.getStanzaId();
+                    if (sid == null || sid.isEmpty()) {
+                        try { sid = r.getId(); } catch (Throwable ignored) {}
+                    }
+                    mm.add(msg); ids.add(sid); tss.add(ts);
+                }
+                boolean[] tsKnown = new boolean[tss.size()];
+                for (int i = 0; i < tsKnown.length; i++) {
+                    Long t = tss.get(i);
+                    tsKnown[i] = t != null && t > 0L;
+                }
+                long newestKnown = com.haligali.messenger.data.ArchiveTimestamps.fillUnknown(tss, cutoff);
+                Integer[] order = new Integer[mm.size()];
+                for (int i = 0; i < order.length; i++) order[i] = i;
+                java.util.Arrays.sort(order, (a, b) -> Long.compare(tss.get(a), tss.get(b)));
+                long prevTs = 0L;
+                for (int idx : order) {
+                    long t = tss.get(idx);
+                    if (t <= prevTs) t = prevTs + 1L;
+                    tss.set(idx, t);
+                    prevTs = t;
+                }
+                com.haligali.messenger.data.ChatStore.beginBatch();
+                try {
+                    for (int idx : order) {
+                        org.jivesoftware.smack.packet.Message msg = mm.get(idx);
+                        long ts = tss.get(idx);
+                        boolean archived = ts <= cutoff;
+                        try { handleIncoming(msg, ids.get(idx), ts, archived, tsKnown[idx], newestKnown > 0L); } catch (Throwable ignored) {}
+                    }
+                } finally {
+                    com.haligali.messenger.data.ChatStore.endBatch();
+                }
+                com.haligali.messenger.util.DiagLog.i("MAM", "peer sync peer=" + target + " fetched=" + ext.size());
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("MAM", "peer sync failed peer=" + target + ": " + t);
+            }
+        }, "mam-peer-sync").start();
+    }
+
     public void syncArchiveNow() {
         AbstractXMPPConnection c = conn;
         if (c != null) syncMam(c);
@@ -1966,6 +2075,7 @@ public class XmppManager {
 
     /** Initialize XEP-0384 OMEMO (Signal) if the server supports PEP. */
     private volatile long lastMamSync = 0;
+    private volatile long lastPeerMamSync = 0;
     private void syncMam(AbstractXMPPConnection connection) {
         final long now = System.currentTimeMillis();
         if (now - lastMamSync < 3000) return;

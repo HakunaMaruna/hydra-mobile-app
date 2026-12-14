@@ -2716,10 +2716,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (!archiveResyncTried && ChatStore.messagesFor(peer).isEmpty()) {
                 try {
                     for (com.haligali.messenger.model.Conversation cv : ChatStore.conversations()) {
-                        if (cv != null && peer != null && peer.equalsIgnoreCase(cv.peer)
-                                && cv.lastMessage != null && !cv.lastMessage.trim().isEmpty()) {
+                        if (cv != null && peer != null && peer.equalsIgnoreCase(cv.peer)) {
                             archiveResyncTried = true;
-                            xmpp.resyncArchiveFromScratch();
+                            xmpp.syncArchiveForPeer(peer);
                             break;
                         }
                     }
