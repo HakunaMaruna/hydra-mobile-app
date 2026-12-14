@@ -8,6 +8,7 @@ Speaks the app's custom ECDH protocol (see util/Crypto.java in the app):
 Plaintext messages are also accepted and displayed by the app.
 """
 import base64
+import fcntl
 import hashlib
 import json
 import os
@@ -33,6 +34,7 @@ OWN_JID = "botfather@localhost"
 CREDS_FILE = os.path.join(BASE_DIR, "creds.txt")
 KEYS_FILE = os.path.join(BASE_DIR, "keys.json")
 BOTS_FILE = os.path.join(BASE_DIR, "bots.json")
+BOTS_LOCK = BOTS_FILE + ".lock"
 RATINGS_FILE = os.path.join(BASE_DIR, "ratings.json")
 REPORTS_FILE = os.path.join(BASE_DIR, "reports.json")
 OWNERS = set(x.strip() for x in os.environ.get("BOTFATHER_OWNERS", "alice@localhost").split(",") if x.strip())
@@ -84,10 +86,12 @@ def load_json(path, default):
 
 
 def save_json(path, data):
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    tmp = "%s.tmp.%d.%s" % (path, os.getpid(), secrets.token_hex(4))
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
-    os.chmod(tmp, 0o600)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, path)
 
 
@@ -184,6 +188,39 @@ class BotFather(slixmpp.ClientXMPP):
         iv = os.urandom(12)
         ct = AESGCM(key).encrypt(iv, text.encode("utf-8"), None)
         self.send_plain(bare, "HGENC1:" + b64e(iv + ct))
+
+    def send_secret(self, bare, text):
+        """Send credentials ONLY encrypted; never fall back to plaintext."""
+        key = self.shared_key(bare)
+        if key is None:
+            self.send_plain(bare, "🔒 Не отправлю токен открытым текстом. Откройте защищённый чат со мной в приложении Hydra (напишите любое сообщение), затем повторите команду.")
+            return False
+        iv = os.urandom(12)
+        ct = AESGCM(key).encrypt(iv, text.encode("utf-8"), None)
+        self.send_plain(bare, "HGENC1:" + b64e(iv + ct))
+        return True
+
+    def _mutate_bots(self, fn):
+        """Reload bots.json under the shared flock, apply fn(bots), persist.
+
+        BotFather previously overwrote the whole file from its in-memory
+        copy, rolling back TokenBot/BotAPI changes (token rotations).
+        """
+        lockf = open(BOTS_LOCK, "a+")
+        try:
+            fcntl.flock(lockf, fcntl.LOCK_EX)
+            bots = load_json(BOTS_FILE, {}) or {}
+            if not isinstance(bots, dict):
+                bots = {}
+            result = fn(bots)
+            save_json(BOTS_FILE, bots)
+            self.bots = bots
+            return result
+        finally:
+            try:
+                fcntl.flock(lockf, fcntl.LOCK_UN)
+            finally:
+                lockf.close()
 
     def announce_key(self, bare):
         self.send_plain(bare, "HGKEY1:" + self.pub_b64)
@@ -343,7 +380,7 @@ class BotFather(slixmpp.ClientXMPP):
         if name not in registered_users():
             self.send_text(bare, "❌ Не удалось зарегистрировать бота: " + (out[:200] or "ejabberdctl error"))
             return
-        self.bots[name] = {
+        new_rec = {
             "owner": bare,
             "created": datetime.now(timezone.utc).isoformat(),
             "token": token,
@@ -351,7 +388,7 @@ class BotFather(slixmpp.ClientXMPP):
             "webhook_url": None,
             "webhook_secret": None,
         }
-        save_json(BOTS_FILE, self.bots)
+        self._mutate_bots(lambda bots: bots.__setitem__(name, new_rec))
         reply = (
             "✅ Бот создан!\n"
             f"Адрес бота: @{name} · профиль: https://hydrachat.online/b/{name} · в приложении: hydra://b/{name}\n"
@@ -364,7 +401,7 @@ class BotFather(slixmpp.ClientXMPP):
             "тело сообщения: HGENC1:<base64 iv12+шифротекст>. Открытый текст тоже работает."
             "\n\nВ приложении боты с именем, заканчивающимся на _bot (напр. echo_bot), помечаются тегом «Бот»."
         )
-        self.send_text(bare, reply)
+        self.send_secret(bare, reply)
 
     def cmd_mybots(self, bare):
         mine = sorted(n for n, rec in self.bots.items() if rec.get("owner") == bare)
@@ -397,6 +434,9 @@ class BotFather(slixmpp.ClientXMPP):
         name, rec = self._owned_bot(bare, parts, "Укажите бота: /token <имя>")
         if not name:
             return
+        if self.shared_key(bare) is None:
+            self.send_plain(bare, "🔒 Токен отправляю только в защищённом чате. Напишите мне любое сообщение из приложения Hydra (ключ подхватится автоматически), затем повторите /token.")
+            return
         token = secrets.token_urlsafe(32)
         _rc, out = ejabberdctl("change_password", name, DOMAIN, token)
         _rc2, out2 = ejabberdctl("check_password", name, DOMAIN, token)
@@ -405,11 +445,13 @@ class BotFather(slixmpp.ClientXMPP):
         if _rc2 != 0:
             self.send_text(bare, "❌ Не удалось сменить токен: " + ((out2 or out)[:200] or "ejabberdctl error"))
             return
-        rec["token"] = token
-        rec["token_sha256"] = hashlib.sha256(token.encode()).hexdigest()
-        self.bots[name] = rec
-        save_json(BOTS_FILE, self.bots)
-        self.send_text(bare, (
+        def _apply(bots):
+            fresh = bots.get(name) or rec
+            fresh["token"] = token
+            fresh["token_sha256"] = hashlib.sha256(token.encode()).hexdigest()
+            bots[name] = fresh
+        self._mutate_bots(_apply)
+        self.send_secret(bare, (
             f"🔑 Токен бота @{name} перевыпущен.\n"
             f"Новый токен: {token}\n"
             "Старый токен больше не работает. Bot API-шлюз подхватит новый автоматически при следующем запросе."
@@ -427,9 +469,12 @@ class BotFather(slixmpp.ClientXMPP):
         if len(text) > limit:
             self.send_text(bare, f"❌ {label} слишком длинное: {len(text)} символов, максимум {limit}.")
             return
-        rec[field] = text
-        self.bots[name] = rec
-        save_json(BOTS_FILE, self.bots)
+        def _apply_field(bots):
+            fresh = bots.get(name)
+            if fresh is not None:
+                fresh[field] = text
+                bots[name] = fresh
+        self._mutate_bots(_apply_field)
         self.send_text(bare, f"✅ {label} бота @{name} сохранено.")
 
     def cmd_setcommands(self, bare, text):
@@ -458,9 +503,12 @@ class BotFather(slixmpp.ClientXMPP):
             if len(commands) > 100:
                 self.send_text(bare, "❌ Максимум 100 команд.")
                 return
-        rec["commands"] = commands
-        self.bots[name] = rec
-        save_json(BOTS_FILE, self.bots)
+        def _apply_cmds(bots):
+            fresh = bots.get(name)
+            if fresh is not None:
+                fresh["commands"] = commands
+                bots[name] = fresh
+        self._mutate_bots(_apply_cmds)
         if commands:
             self.send_text(bare, f"✅ Команды бота @{name} сохранены: {len(commands)} шт. Посмотреть можно через Bot API getMyCommands.")
         else:
@@ -615,9 +663,12 @@ class BotFather(slixmpp.ClientXMPP):
         if len(title) > 64:
             self.send_text(bare, "❌ Название длиннее 64 символов.")
             return
-        rec["display_name"] = title
-        self.bots[name] = rec
-        save_json(BOTS_FILE, self.bots)
+        def _apply_name(bots):
+            fresh = bots.get(name)
+            if fresh is not None:
+                fresh["display_name"] = title
+                bots[name] = fresh
+        self._mutate_bots(_apply_name)
         try:
             ejabberdctl("set_vcard", name, DOMAIN, "FN", title)
         except Exception as e:
@@ -664,11 +715,10 @@ class BotFather(slixmpp.ClientXMPP):
             self.send_text(bare, "❌ Бот с таким именем не найден среди ваших.")
             return
         _rc, out = ejabberdctl("unregister", name, DOMAIN)
-        self.bots.pop(name, None)
-        save_json(BOTS_FILE, self.bots)
         if name in registered_users():
             self.send_text(bare, "❌ Не удалось удалить бота: " + (out[:200] or "ejabberdctl error"))
             return
+        self._mutate_bots(lambda bots: bots.pop(name, None))
         self.send_text(bare, f"🗑 Бот @{name} удалён, токен больше не работает.")
 
 

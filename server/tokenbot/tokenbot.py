@@ -27,6 +27,7 @@ import base64
 import fcntl
 import hashlib
 import json
+import secrets
 import os
 import ssl
 import subprocess
@@ -77,10 +78,12 @@ def load_json(path, default):
 
 
 def save_json_atomic(path, data):
-    tmp = "%s.tmp.%d" % (path, os.getpid())
-    with open(tmp, "w", encoding="utf-8") as f:
+    tmp = "%s.tmp.%d.%s" % (path, os.getpid(), secrets.token_hex(4))
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
-    os.chmod(tmp, 0o600)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, path)
 
 
@@ -213,6 +216,17 @@ class TokenBot(slixmpp.ClientXMPP):
         iv = os.urandom(12)
         ct = AESGCM(key).encrypt(iv, text.encode("utf-8"), None)
         self.send_plain(bare, "HGENC1:" + b64e(iv + ct))
+
+    def send_secret(self, bare, text):
+        """Credentials only encrypted; never plaintext fallback."""
+        key = self.shared_key(bare)
+        if key is None:
+            self.send_plain(bare, "🔒 Токен отправлю только в защищённом чате. Напишите мне любое сообщение из приложения Hydra (ключ подхватится автоматически), затем повторите команду.")
+            return False
+        iv = os.urandom(12)
+        ct = AESGCM(key).encrypt(iv, text.encode("utf-8"), None)
+        self.send_plain(bare, "HGENC1:" + b64e(iv + ct))
+        return True
 
     def announce_key(self, bare):
         self.send_plain(bare, "HGKEY1:" + self.pub_b64)
@@ -387,7 +401,7 @@ class TokenBot(slixmpp.ClientXMPP):
         if not token:
             self.send_text(bare, f"❌ У бота @{name} нет сохранённого токена (только хэш). Перевыпустите: /newtoken {name}")
             return
-        self.send_text(bare, (
+        self.send_secret(bare, (
             f"Бот @{name}\n"
             f"Владелец: {at_name(rec.get('owner', '?'))}\n"
             f"Создан: {rec.get('created', '?')}\n"
@@ -403,6 +417,9 @@ class TokenBot(slixmpp.ClientXMPP):
         name, err = self.with_bots_lock(pick)
         if err:
             self.send_text(bare, err)
+            return
+        if self.shared_key(bare) is None:
+            self.send_plain(bare, "🔒 Новый токен отправлю только в защищённом чате. Напишите мне любое сообщение из приложения Hydra (ключ подхватится автоматически), затем повторите /newtoken.")
             return
         token = secrets_token()
         _rc, out = ejabberdctl("change_password", name, DOMAIN, token)
@@ -425,7 +442,7 @@ class TokenBot(slixmpp.ClientXMPP):
             log("newtoken: bot vanished/changed owner during reissue:", name)
             self.send_text(bare, "❌ Бот больше не найден среди ваших — токен не сохранён. Проверьте /start.")
             return
-        self.send_text(bare, (
+        self.send_secret(bare, (
             f"🔑 Токен бота @{name} перевыпущен.\n"
             f"Новый токен: {token}\n"
             "Старый токен больше не работает. Bot API-шлюз подхватит новый автоматически при следующем запросе."

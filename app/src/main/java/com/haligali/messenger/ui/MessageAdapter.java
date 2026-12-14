@@ -441,7 +441,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     @Override public void onBindViewHolder(@NonNull H h, int pos) {
         bind(h, items.get(pos), pos);
-        if (pos < 2) {
+        if (pos < 2 || pos >= getItemCount() - 3) {
             try {
                 com.haligali.messenger.util.DiagLog.i("BIND", "pos=" + pos
                         + " peer=" + (items.get(pos) == null ? "?" : items.get(pos).peer)

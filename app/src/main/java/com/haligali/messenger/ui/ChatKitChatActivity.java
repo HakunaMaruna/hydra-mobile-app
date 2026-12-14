@@ -2878,6 +2878,15 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 // and anchoring to the message id (not its index) keeps the same content
                 // under the finger when old history is inserted above.
                 list.post(() -> {
+                    try {
+                        android.view.View firstChild = list.getChildCount() > 0 ? list.getChildAt(0) : null;
+                        com.haligali.messenger.util.DiagLog.i("CHATLAYOUT", "peer=" + peer
+                                + " children=" + list.getChildCount()
+                                + " firstVisible=" + layout.findFirstVisibleItemPosition()
+                                + " lastVisible=" + layout.findLastVisibleItemPosition()
+                                + " listH=" + list.getHeight()
+                                + " firstChildH=" + (firstChild == null ? -1 : firstChild.getHeight()));
+                    } catch (Throwable ignored) {}
                     if (isFinishing() || list == null || adapter == null) return;
                     // A finger may have landed between build time and layout time.
                     if (list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) return;

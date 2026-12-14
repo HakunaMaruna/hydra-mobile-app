@@ -12,12 +12,14 @@ connection per active bot and speaks the app crypto protocol
 """
 import asyncio
 import base64
+import fcntl
 import hashlib
 import hmac
 import ipaddress
 import json
 import os
 import re
+import secrets
 import socket
 import sqlite3
 import ssl
@@ -61,10 +63,12 @@ def load_json(path, default):
 
 
 def save_json(path, data):
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    tmp = "%s.tmp.%d.%s" % (path, os.getpid(), secrets.token_hex(4))
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
-    os.chmod(tmp, 0o600)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, path)
 
 
@@ -105,19 +109,28 @@ class Registry:
 
     def update_record(self, name, **fields):
         with self.lock:
-            bots = load_json(BOTS_FILE, {}) or {}
-            rec = bots.get(name)
-            if rec is None:
-                return False
-            rec.update(fields)
-            bots[name] = rec
-            save_json(BOTS_FILE, bots)
-            self.bots = bots
+            # Same advisory flock BotFather/TokenBot use, so writers serialize.
+            lockf = open(BOTS_FILE + ".lock", "a+")
             try:
-                self.mtime = os.path.getmtime(BOTS_FILE)
-            except OSError:
-                pass
-            return True
+                fcntl.flock(lockf, fcntl.LOCK_EX)
+                bots = load_json(BOTS_FILE, {}) or {}
+                rec = bots.get(name)
+                if rec is None:
+                    return False
+                rec.update(fields)
+                bots[name] = rec
+                save_json(BOTS_FILE, bots)
+                self.bots = bots
+                try:
+                    self.mtime = os.path.getmtime(BOTS_FILE)
+                except OSError:
+                    pass
+                return True
+            finally:
+                try:
+                    fcntl.flock(lockf, fcntl.LOCK_UN)
+                finally:
+                    lockf.close()
 
 
 REG = Registry()
