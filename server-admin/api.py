@@ -675,68 +675,7 @@ def create_ejabberd_backup():
         return None, (cp_err or cp_out or "copy_failed")
     try: os.chmod(host_path, 0o600)
     except OSError: pass
-    try:
-        pruned = prune_ejabberd_backups()
-        if pruned:
-            print(json.dumps({"time": int(time.time() * 1000), "backup_pruned": pruned}, ensure_ascii=False), flush=True)
-    except Exception:
-        pass
     return name, None
-
-def prune_ejabberd_backups():
-    """Retention for panel-made ejabberd-*.backup files only (JSON exports and
-    room backups are never touched): keep the newest ADMIN_BACKUP_KEEP files
-    and drop copies older than ADMIN_BACKUP_MAX_AGE_DAYS (always keep >=1)."""
-    try:
-        keep = max(1, int(os.environ.get("ADMIN_BACKUP_KEEP", "14")))
-    except Exception:
-        keep = 14
-    try:
-        max_age_days = max(1, int(os.environ.get("ADMIN_BACKUP_MAX_AGE_DAYS", "30")))
-    except Exception:
-        max_age_days = 30
-    ensure_backup_dir()
-    now = time.time()
-    files = []
-    for name in os.listdir(BACKUP_DIR):
-        if not (name.startswith("ejabberd-") and name.endswith(".backup")):
-            continue
-        p = os.path.join(BACKUP_DIR, name)
-        try:
-            files.append((os.stat(p).st_mtime, p))
-        except OSError:
-            continue
-    files.sort(reverse=True)
-    pruned = 0
-    for idx, (mtime, p) in enumerate(files):
-        too_many = idx >= keep
-        too_old = idx > 0 and (now - mtime) > max_age_days * 86400
-        if too_many or too_old:
-            try:
-                os.unlink(p); pruned += 1
-            except OSError:
-                pass
-    return pruned
-
-def restore_ejabberd_backup(name):
-    """Restore a panel-created ejabberd-*.backup (same mechanism as backup:
-    ejabberdctl restore inside the container). Returns error string or None."""
-    if not name or not name.endswith(".backup") or not name.startswith("ejabberd-"):
-        return "bad_backup_name"
-    host_path = os.path.join(BACKUP_DIR, name)
-    if not os.path.isfile(host_path):
-        return "backup_not_found"
-    container_tmp = "/tmp/" + name
-    cp_out, cp_err, cp_code = run(["docker", "cp", host_path, CONTAINER + ":" + container_tmp], timeout=60)
-    if cp_code != 0:
-        return (cp_err or cp_out or "copy_failed")[:300]
-    try:
-        out, err, code = ej_result(["restore", container_tmp], timeout=300)
-    finally:
-        run(["docker", "exec", CONTAINER, "rm", "-f", container_tmp], timeout=10)
-    if code != 0:
-        return (err or out or "restore_failed")[:300]
-    return None
 
 def connected_count():
     s = ej(["connected_users_number"]); 
@@ -1596,12 +1535,6 @@ _PANEL_ALERT_TITLES = {
     "powerdns.rrset_delete": "Удалены DNS-записи",
     "powerdns.notify": "Отправлено уведомление secondaries (notify)",
     "powerdns.reload": "Перечитаны DNS-зоны (notify all)",
-    "powerdns.watcher_resync": "Ручная синхронизация внешних DNS-ссылок",
-    "backup.restore": "Восстановлен backup сервера",
-    "announce.send": "Объявление пользователям",
-    "announce.motd_delete": "Удалён MOTD",
-    "room.destroy_empty": "Удалены пустые комнаты",
-    "room.destroy_unused": "Удалены неиспользуемые комнаты",
 }
 
 def alert_panel_action(action, target="", result="ok", details=""):
@@ -1652,64 +1585,6 @@ def _short_list(values, limit=20):
         return ", ".join(vals[:limit]) + " и ещё %d" % (len(vals) - limit)
     return ", ".join(vals)
 
-_dns_sync_state = {}
-_dns_sync_state_lock = threading.Lock()
-
-def _dns_sync_note(kind, action, count, status, error=None):
-    with _dns_sync_state_lock:
-        ent = _dns_sync_state.setdefault(kind, {"lastSyncAt": None, "lastAction": None,
-                                                "lastCount": 0, "lastStatus": None,
-                                                "lastError": None, "totalBatches": 0})
-        ent["lastSyncAt"] = int(time.time() * 1000)
-        ent["lastAction"] = action
-        ent["lastCount"] = int(count or 0)
-        ent["lastStatus"] = status
-        ent["lastError"] = (str(error)[:200] if error else None)
-        ent["totalBatches"] = int(ent.get("totalBatches") or 0) + 1
-
-def dns_watcher_status():
-    with _dns_sync_state_lock:
-        zones = {}
-        for kind, zone in DNS_EXTERNAL_ZONES.items():
-            ent = dict(_dns_sync_state.get(kind) or {})
-            ent.setdefault("lastSyncAt", None); ent.setdefault("lastAction", None)
-            ent.setdefault("lastCount", 0); ent.setdefault("lastStatus", None)
-            ent.setdefault("lastError", None); ent.setdefault("totalBatches", 0)
-            ent["zone"] = zone
-            ent["kind"] = kind
-            zones[kind] = ent
-    stamps = [z["lastSyncAt"] for z in zones.values() if z.get("lastSyncAt")]
-    return {"zones": zones, "externalIp": DNS_EXTERNAL_IP,
-            "updatedAt": max(stamps) if stamps else None}
-
-def dns_watcher_resync():
-    """Force a full backfill of external-link A-records from current
-    ejabberd state (same selection rules as the startup backfill)."""
-    users_now = []
-    for value in registered_users() or []:
-        bare = str(value or "").split("/")[0].strip().lower()
-        if bare:
-            users_now.append(bare)
-    try:
-        known_bots = set((bots_load() or {}).keys())
-    except Exception:
-        known_bots = set()
-    people = [u.split("@")[0] for u in users_now if not u.split("@")[0].endswith("_bot")]
-    bots = [u.split("@")[0] for u in users_now
-            if u.split("@")[0].endswith("_bot") or u.split("@")[0] == "botfather"
-            or u.split("@")[0] in known_bots]
-    room_names = []
-    for room in rooms() or []:
-        if isinstance(room, dict):
-            jid = str(room.get("jid") or "").split("/")[0].strip().lower()
-            label = jid.split("@")[0] if jid else str(room.get("name") or "").strip()
-            if label:
-                room_names.append(label)
-    _dns_sync_batch("member", people)
-    _dns_sync_batch("channel", room_names)
-    _dns_sync_batch("bot", bots)
-    return {"member": len(people), "channel": len(room_names), "bot": len(bots)}
-
 def _dns_sync_batch(kind, names, delete=False):
     """Best-effort A-record sync for external username/channel links.
 
@@ -1735,18 +1610,13 @@ def _dns_sync_batch(kind, names, delete=False):
             rrsets.append({"name": fqdn, "type": "A", "ttl": 3600, "changetype": "REPLACE",
                            "records": [{"content": DNS_EXTERNAL_IP, "disabled": False}]})
     if not rrsets:
-        _dns_sync_note(kind, "delete" if delete else "create", 0, "empty")
         return
     try:
         st, data = pdns_patch_rrsets(zone, rrsets)
-        _dns_sync_note(kind, "delete" if delete else "create", len(rrsets),
-                       "ok" if st in (200, 204) else "failed",
-                       None if st in (200, 204) else str((data or {}).get("error", ""))[:200])
         print(json.dumps({"time": int(time.time() * 1000), "dns_sync": kind,
                           "action": "delete" if delete else "create",
                           "count": len(rrsets), "status": st}, ensure_ascii=False), flush=True)
     except Exception as e:
-        _dns_sync_note(kind, "delete" if delete else "create", len(rrsets), "error", str(e)[:200])
         print(json.dumps({"time": int(time.time() * 1000), "dns_sync_error": str(e)[:200]}, ensure_ascii=False), flush=True)
 
 def watch_snapshot_events(registered, muc_rooms):
@@ -2350,91 +2220,6 @@ def _caddy_ask_ok(domain):
             return any(rr.get("name") == fqdn and rr.get("type") == "A" for rr in (data.get("rrsets") or []))
     return False
 
-def pdns_health():
-    """Per-zone delegation/DNSSEC health for the panel checklist.
-
-    Delegation is verified locally when the parent zone is also hosted here
-    (e.g. member.hydrachat.online inside hydrachat.online); for top zones the
-    parent is a registrar/external DNS, so we only list the expected NS
-    records to publish there."""
-    st, data = pdns_zones()
-    if st != 200:
-        return {"ok": False, "error": "powerdns_request_failed", "items": [], "watcher": dns_watcher_status()}
-    full = {}
-    for z in data.get("items") or []:
-        zid = z.get("id") or z.get("name") or ""
-        zst, zdata = pdns_zone(zid)
-        if zst == 200 and isinstance(zdata, dict):
-            full[zid] = zdata
-    zone_ids = set(full.keys())
-    def ns_rrset(zdata):
-        for rr in zdata.get("rrsets") or []:
-            if rr.get("type") == "NS" and (rr.get("name") or "").lower() == (zdata.get("name") or "").lower():
-                vals = [str(r.get("content") or "").strip().lower() for r in (rr.get("records") or []) if r.get("content")]
-                return vals, rr.get("ttl")
-        return [], None
-    def parent_of(zid):
-        labels = zid.rstrip(".").split(".")
-        for i in range(1, len(labels)):
-            cand = ".".join(labels[i:]) + "."
-            if cand in zone_ids:
-                return cand
-        return None
-    items = []
-    for z in sorted(data.get("items") or [], key=lambda x: x.get("name") or ""):
-        zid = z.get("id") or z.get("name") or ""
-        zdata = full.get(zid) or {}
-        ns_vals, ns_ttl = ns_rrset(zdata)
-        parent = parent_of(zid)
-        delegated = None
-        delegation = "external"
-        if parent:
-            delegation = "parent"
-            parent_ns = []
-            for rr in (full.get(parent) or {}).get("rrsets") or []:
-                if rr.get("type") == "NS" and (rr.get("name") or "").lower() == zid.lower():
-                    parent_ns = [str(r.get("content") or "").strip().lower() for r in (rr.get("records") or []) if r.get("content")]
-            delegated = bool(parent_ns) and (not ns_vals or set(parent_ns) == set(ns_vals))
-        expected = ["%s %s IN NS %s" % (zid, int(ns_ttl or 3600), v) for v in ns_vals]
-        items.append({
-            "name": zid, "kind": z.get("kind"), "serial": z.get("serial"),
-            "dnssec": bool(z.get("dnssec")), "rrsets": len(zdata.get("rrsets") or []),
-            "parent": parent, "delegation": delegation, "delegated": delegated,
-            "nameservers": ns_vals, "expectedRecords": expected,
-        })
-    return {
-        "ok": True,
-        "items": items,
-        "total": len(items),
-        "notDelegated": [i["name"] for i in items if i["delegated"] is False],
-        "delegatedCount": sum(1 for i in items if i["delegated"] is True),
-        "dnssecOn": [i["name"] for i in items if i["dnssec"]],
-        "watcher": dns_watcher_status(),
-    }
-
-def announce_motd():
-    out, err, code = ej_result(["announce_motd_get", DOMAIN], timeout=15)
-    if code != 0:
-        return {"ok": False, "host": DOMAIN, "raw": "", "error": (err or out or "motd_failed")[:300]}
-    return {"ok": True, "host": DOMAIN, "raw": (out or "").strip()[:4000]}
-
-def rooms_maintenance(days=90):
-    try:
-        days = int(days or 90)
-    except Exception:
-        days = 90
-    days = max(7, min(3650, days))
-    empty_raw = lines(ej(["rooms_empty_list", MUC_SERVICE], timeout=20))
-    unused_raw = lines(ej(["rooms_unused_list", MUC_SERVICE, str(days)], timeout=20))
-    def clean(rows):
-        return [str(r).strip() for r in (rows or []) if str(r).strip()]
-    empty, unused = clean(empty_raw), clean(unused_raw)
-    return {
-        "service": MUC_SERVICE, "unusedDays": days,
-        "empty": empty[:200], "emptyCount": len(empty),
-        "unused": unused[:200], "unusedCount": len(unused),
-    }
-
 # ---------------- Public API (unauthenticated, rate-limited, safe fields only) ----------------
 # Read-only directory/catalog endpoints used by the mobile app and landing
 # pages, plus captcha + registration (accounts are created only here; raw
@@ -2602,7 +2387,7 @@ def public_sticker_publish(body):
         if not isinstance(it, dict):
             return None, "bad_pack"
         entry = {}
-        for k in ("type", "value", "url", "key", "mime", "name"):
+        for k in ("type", "value", "url", "key", "mime", "name", "alt", "keywords"):
             v = it.get(k)
             if v is None:
                 continue
@@ -2616,6 +2401,11 @@ def public_sticker_publish(body):
         if not entry:
             return None, "bad_pack"
         clean.append(entry)
+    ptype = str(body.get("type") or "regular").strip().lower()
+    if ptype not in ("regular", "emoji"):
+        return None, "bad_pack"
+    author = str(body.get("author") or "").strip()
+    author = "".join(ch for ch in author if ch.isprintable() and ch not in "\r\n\t")[:64]
     alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
     with _sticker_lock:
         for _attempt in range(5):
@@ -2623,6 +2413,7 @@ def public_sticker_publish(body):
             if _sticker_load(sid) is None:
                 break
         pack = {"id": sid, "name": name, "description": desc, "items": clean,
+                "type": ptype, "author": author,
                 "installs": 0, "created": int(time.time())}
         if not _sticker_save(pack):
             return None, "pack_failed"
@@ -3091,12 +2882,6 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/admin/accounts") and _role != "admin":
             self.send_json({"error": "forbidden_role"}, 403)
             return False
-        _admin_only_post = ("/api/backup/restore", "/api/announce",
-                            "/api/rooms/maintenance/destroy-empty",
-                            "/api/rooms/maintenance/destroy-unused")
-        if method == "POST" and path in _admin_only_post and _role != "admin":
-            self.send_json({"error": "forbidden_role"}, 403)
-            return False
         if _role == "operator":
             _parts = [p for p in path.split("/") if p]
             _is_pw_change = (len(_parts) == 4 and _parts[0] == "api"
@@ -3211,9 +2996,6 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "bad_localpart"}, 400)
                 self.send_json(user_card(localpart))
             elif path == "/api/rooms": self.send_json(cached("rooms", 10, rooms))
-            elif path == "/api/rooms/maintenance":
-                _qs = urllib.parse.parse_qs(parsed.query)
-                self.send_json(rooms_maintenance((_qs.get("days") or ["90"])[0]))
             elif path.startswith("/api/rooms/") and len(path.split("/")) == 4:
                 room = urllib.parse.unquote(path.split("/")[3]).strip().lower()
                 if not safe_name(room):
@@ -3349,9 +3131,6 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     self.send_json({"error": "not_found"}, 404)
             elif path == "/api/powerdns/status": self.send_json(pdns_status())
-            elif path == "/api/powerdns/health": self.send_json(pdns_health())
-            elif path == "/api/powerdns/watcher/status": self.send_json(dns_watcher_status())
-            elif path == "/api/announce/motd": self.send_json(announce_motd())
             elif path == "/api/powerdns/zones":
                 st, data = pdns_zones()
                 if st != 200:
@@ -3368,40 +3147,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "zone_not_found"}, 404)
                 if st != 200:
                     return self.send_json({"error": "powerdns_request_failed", "details": str((data or {}).get("error", ""))[:300]}, 502)
-                _all_rrsets = data.get("rrsets") or []
-                _zqs = urllib.parse.parse_qs(parsed.query)
-                _q = str((_zqs.get("q") or [""])[0]).strip().lower()
-                _rtype = str((_zqs.get("type") or [""])[0]).strip().upper()
-                try:
-                    _offset = max(0, int((_zqs.get("offset") or ["0"])[0] or 0))
-                except Exception:
-                    _offset = 0
-                try:
-                    _limit_raw = str((_zqs.get("limit") or [""])[0]).strip()
-                    _limit = max(1, min(500, int(_limit_raw))) if _limit_raw else 0
-                except Exception:
-                    _limit = 0
-                def _rr_matches(rr):
-                    if _rtype and str(rr.get("type") or "").upper() != _rtype:
-                        return False
-                    if _q:
-                        hay = ((rr.get("name") or "") + " " + (rr.get("type") or "") + " " +
-                               " ".join(str(r.get("content") or "") for r in (rr.get("records") or []))).lower()
-                        if _q not in hay:
-                            return False
-                    return True
-                _filtered = [rr for rr in _all_rrsets if _rr_matches(rr)]
-                _type_counts = {}
-                for rr in _all_rrsets:
-                    _t = str(rr.get("type") or "?").upper()
-                    _type_counts[_t] = _type_counts.get(_t, 0) + 1
-                _page = _filtered[_offset:_offset + _limit] if _limit else _filtered[_offset:]
                 self.send_json({"id": data.get("id"), "name": data.get("name"), "kind": data.get("kind"),
                                 "serial": data.get("serial"), "dnssec": bool(data.get("dnssec")),
-                                "rrsets": _page, "totalRrsets": len(_filtered),
-                                "totalAllRrsets": len(_all_rrsets), "offset": _offset,
-                                "limit": _limit or None, "typeCounts": _type_counts,
-                                "q": _q, "type": _rtype})
+                                "rrsets": data.get("rrsets") or []})
             elif path == "/api/warm": self.send_json(warm_status())
             elif path == "/api/alerts/status": self.send_json(alerts_status())
             elif path == "/api/admin/accounts":
@@ -3748,11 +3496,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.audit("logs.set_level", level)
                 return self.send_json({"ok":True,"level":level})
             _pdns_parts = [x for x in path.split("/") if x]
-            if path == "/api/powerdns/watcher/resync":
-                _counts = dns_watcher_resync()
-                self.audit("powerdns.watcher_resync", "member,channel,bot",
-                           details="member=%d channel=%d bot=%d" % (_counts.get("member", 0), _counts.get("channel", 0), _counts.get("bot", 0)))
-                return self.send_json({"ok": True, "counts": _counts, "watcher": dns_watcher_status()})
             if path == "/api/powerdns/zones":
                 try:
                     zid = _pdns_zone_id(body.get("name") or "")
@@ -3824,44 +3567,6 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error":"backup_failed","details":str(err)[:300]},502)
                 self.audit("backup.create", name)
                 return self.send_json({"ok":True,"name":name})
-            if path == "/api/backup/restore":
-                if str(body.get("confirm") or "").strip() != "RESTORE":
-                    return self.send_json({"error":"bad_confirm","details":"Введите RESTORE в поле подтверждения"},400)
-                _rname = safe_backup_name(body.get("name") or "")
-                if not _rname or not _rname.startswith("ejabberd-") or not _rname.endswith(".backup"):
-                    return self.send_json({"error":"bad_backup_name"},400)
-                if not os.path.isfile(os.path.join(BACKUP_DIR, _rname)):
-                    return self.send_json({"error":"backup_not_found"},404)
-                _rerr = restore_ejabberd_backup(_rname)
-                if _rerr:
-                    self.audit("backup.restore", _rname, result="failed", details=str(_rerr)[:200])
-                    return self.send_json({"error":"restore_failed","details":str(_rerr)[:300]},502)
-                self.audit("backup.restore", _rname)
-                invalidate_caches()
-                return self.send_json({"ok":True,"name":_rname})
-            if path == "/api/announce":
-                _mode = str(body.get("mode") or "all").strip().lower()
-                if _mode not in ("all", "online", "motd", "motd_delete"):
-                    return self.send_json({"error":"bad_mode"},400)
-                if _mode == "motd_delete":
-                    _out, _err, _code = ej_result(["announce_motd_delete", DOMAIN], timeout=30)
-                    if _code != 0:
-                        return self.send_json({"error":"announce_failed","details":str(_err or _out or "")[:300]},502)
-                    self.audit("announce.motd_delete", DOMAIN)
-                    return self.send_json({"ok":True,"mode":_mode,"host":DOMAIN})
-                _subject = " ".join(str(body.get("subject") or "Объявление Hydra").split())[:200] or "Объявление Hydra"
-                _text = str(body.get("text") or body.get("body") or "").strip()
-                if not _text or len(_text) > 2000:
-                    return self.send_json({"error":"bad_text","details":"Текст объявления: 1–2000 символов"},400)
-                _ctl_text = _text.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\n")
-                _cmd = {"all": "announce_send_all", "online": "announce_send_online",
-                        "motd": "announce_motd_set_online"}[_mode]
-                _out, _err, _code = ej_result([_cmd, DOMAIN, _subject, _ctl_text], timeout=120)
-                if _code != 0:
-                    self.audit("announce.send", _mode, result="failed", details=str(_err or _out or "")[:200])
-                    return self.send_json({"error":"announce_failed","details":str(_err or _out or "")[:300]},502)
-                self.audit("announce.send", _mode, details="subject=%s chars=%d" % (_subject[:80], len(_text)))
-                return self.send_json({"ok":True,"mode":_mode,"host":DOMAIN,"subject":_subject})
             if path == "/api/admin/sessions/revoke":
                 token, _sess = self._auth_session()
                 sid = str(body.get("sid") or "").strip()
@@ -3948,35 +3653,6 @@ class Handler(BaseHTTPRequestHandler):
                 target = user + "@" + host + "/" + resource
                 self.audit("session.kick_session", target)
                 return self.send_json({"ok": True})
-            if path in ("/api/rooms/maintenance/destroy-empty", "/api/rooms/maintenance/destroy-unused"):
-                _unused = path.endswith("destroy-unused")
-                if str(body.get("confirm") or "").strip() != "PURGE":
-                    return self.send_json({"error":"bad_confirm","details":"Введите PURGE в поле подтверждения"},400)
-                try:
-                    _days = max(7, min(3650, int(body.get("days") or 90)))
-                except Exception:
-                    _days = 90
-                if _unused:
-                    _before = lines(ej(["rooms_unused_list", MUC_SERVICE, str(_days)], timeout=20))
-                    _cmd_args = ["rooms_unused_destroy", MUC_SERVICE, str(_days)]
-                    _audit_action = "room.destroy_unused"
-                else:
-                    _before = lines(ej(["rooms_empty_list", MUC_SERVICE], timeout=20))
-                    _cmd_args = ["rooms_empty_destroy", MUC_SERVICE]
-                    _audit_action = "room.destroy_empty"
-                _out, _err, _code = ej_result(_cmd_args, timeout=180)
-                if _code != 0:
-                    return self.send_json({"error":"rooms_destroy_failed","details":str(_err or _out or "")[:300]},502)
-                _gone_labels = []
-                for _row in _before or []:
-                    _label = str(_row).strip().split("@")[0].strip()
-                    if _label:
-                        _gone_labels.append(_label)
-                if _gone_labels:
-                    _dns_sync_batch("channel", _gone_labels, delete=True)
-                invalidate_caches()
-                self.audit(_audit_action, MUC_SERVICE, details="rooms=%d days=%d" % (len(_gone_labels), _days if _unused else 0))
-                return self.send_json({"ok":True,"destroyed":len(_gone_labels),"days":_days if _unused else None,"result":(_out or "").strip()[:500]})
             if path == "/api/rooms":
                 name=(body.get("name") or "").strip().lower(); title=(body.get("title") or name).strip(); desc=(body.get("description") or "").strip()
                 if not safe_name(name): return self.send_json({"error":"bad_room_name"},400)
