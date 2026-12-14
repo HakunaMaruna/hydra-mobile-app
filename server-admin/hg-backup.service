@@ -1,0 +1,8 @@
+[Unit]
+Description=Hydra daily ejabberd backup
+After=docker.service network.target
+Wants=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/hg-daily-backup.sh

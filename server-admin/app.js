@@ -822,14 +822,32 @@
     if(!$content) return; renderLoading('MUC-комнаты / Каналы'); let rooms=[];
     try { rooms=await apiFetch('/api/rooms'); } catch(e){ pageError('Комнаты / MUC', e); return; }
     if(!Array.isArray(rooms)) rooms = rooms.items || [];
+    let maint=null, maintError='';
+    try { maint=await apiFetch('/api/rooms/maintenance?days=90'); } catch(e){ maintError=e?.message||String(e); }
     $content.innerHTML=`
       <div class="pageHead"><div><h1>MUC-комнаты / Каналы</h1><p>Управление MUC: опции, аффилиации, участники, удаление с подтверждением.</p></div><div class="rowActions"><button class="btn" id="roomsRefresh">Обновить</button><button class="btn btnPrimary" id="newRoom">+ Канал</button></div></div>
       <div class="panel">
         <div class="toolbar"><input id="roomFilter" placeholder="Фильтр по имени / JID / title"/></div>
         <div class="tableWrap"><table><thead><tr><th>Название</th><th>JID</th><th>Тип</th><th class="right">Occupants</th><th>Флаги</th><th class="right">Действия</th></tr></thead><tbody id="roomRows">
       ${rooms.length?rooms.map(r=>`<tr data-room="${esc(r.name)}" data-search="${esc(((r.name||'')+' '+(r.jid||'')+' '+(r.title||'')+' '+(r.description||'')).toLowerCase())}"><td><strong><a href="#" data-open-room="${esc(r.name)}" style="color:inherit;text-decoration:none">${esc(r.title||r.name)}</a></strong><div class="sub">${esc(r.description||'')}</div></td><td class="mono muted">${esc(r.jid)}</td><td>${r.membersOnly?pill('private','pillAmber'):pill('public','pillGreen')}</td><td class="right">${esc(r.occupants??'—')}</td><td>${r.moderated?pill('moderated','pillBlue'):''} ${r.persistent?pill('persistent','pillPurple'):''} ${r.mam?pill('MAM','pillGreen'):''}</td><td class="actions"><button class="btn btnSm" data-act="open">Открыть</button><button class="btn btnSm btnDanger" data-act="destroy">Удалить</button></td></tr>`).join(''):'<tr><td colspan="6" class="empty">Нет онлайн-комнат</td></tr>'}
-      </tbody></table></div></div>`;
+      </tbody></table></div></div>
+      <div class="panel">
+        <div class="panelHead"><h2>Обслуживание комнат</h2>${maint?pill('пустых: '+(maint.emptyCount??0),'pillBlue'):''}</div>
+        ${maintError?`<div class="empty">Не удалось получить список обслуживания: ${esc(maintError)}</div>`:`<p class="muted" style="margin-top:0">Пустые комнаты — без сообщений в архиве. Неиспользуемые — без активности ${esc(maint?.unusedDays??90)}+ дней. Удаление необратимо; DNS-записи <span class="mono">*.channel.hydrachat.online</span> удалённых комнат watcher снесёт сам.</p>
+        <div class="grid2" style="margin-top:10px">
+          <div><div class="muted" style="margin-bottom:6px">Пустые (${esc(maint?.emptyCount??0)}):</div><pre style="white-space:pre-wrap;overflow:auto;max-height:160px;margin:0 0 8px" class="mono">${esc((maint?.empty||[]).slice(0,20).join('\n')||'— нет —')}${(maint?.emptyCount||0)>20?'\n…и ещё '+((maint.emptyCount)-20):''}</pre><button class="btn btnSm btnDanger" id="roomsDestroyEmpty" ${(maint?.emptyCount)?'':'disabled'}>Удалить пустые комнаты</button></div>
+          <div><div class="muted" style="margin-bottom:6px">Неиспользуемые ${esc(maint?.unusedDays??90)}+ дн. (${esc(maint?.unusedCount??0)}):</div><pre style="white-space:pre-wrap;overflow:auto;max-height:160px;margin:0 0 8px" class="mono">${esc((maint?.unused||[]).slice(0,20).join('\n')||'— нет —')}${(maint?.unusedCount||0)>20?'\n…и ещё '+((maint.unusedCount)-20):''}</pre><button class="btn btnSm btnDanger" id="roomsDestroyUnused" ${(maint?.unusedCount)?'':'disabled'}>Удалить неиспользуемые</button></div>
+        </div>`}
+      </div>`;
     document.getElementById('roomsRefresh')?.addEventListener('click', renderRooms);
+    const roomMaintDestroy=async(kind)=>{
+      const typed=prompt(kind==='unused'?'Удалить неиспользуемые комнаты (90+ дней без активности)? Введите PURGE для подтверждения:':'Удалить пустые комнаты (без сообщений в архиве)? Введите PURGE для подтверждения:','');
+      if(typed!=='PURGE') return;
+      try{ const r=await apiFetch('/api/rooms/maintenance/'+(kind==='unused'?'destroy-unused':'destroy-empty'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(kind==='unused'?{confirm:'PURGE',days:90}:{confirm:'PURGE'})}); alert('Готово. Удалено комнат: '+(r.destroyed??'—')+(r.result?' '+r.result:'')); renderRooms(); }
+      catch(e){ alert('Ошибка: '+(e?.message||e)); }
+    };
+    document.getElementById('roomsDestroyEmpty')?.addEventListener('click', ()=>roomMaintDestroy('empty'));
+    document.getElementById('roomsDestroyUnused')?.addEventListener('click', ()=>roomMaintDestroy('unused'));
     document.getElementById('roomFilter')?.addEventListener('input', ()=>{
       const q=(document.getElementById('roomFilter')?.value||'').toLowerCase().trim();
       document.querySelectorAll('#roomRows tr[data-search]').forEach(r=>{ r.style.display=!q || (r.dataset.search||'').includes(q)?'':'none'; });
@@ -1063,9 +1081,9 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
 
   async function renderSettings(){
     if(!$content) return;
-    renderLoading('Настройки'); let d={}, backups={items:[]}, adminSess={items:[]}, alerts={}, accounts={items:[]};
-    try { const [a,b,c,e,f]=await Promise.allSettled([apiFetch('/api/settings'), apiFetch('/api/backups'), apiFetch('/api/admin/sessions'), apiFetch('/api/alerts/status'), apiFetch('/api/admin/accounts')]);
-      if(a.status==='fulfilled') d=a.value; if(b.status==='fulfilled') backups=b.value; if(c.status==='fulfilled') adminSess=c.value; if(e.status==='fulfilled') alerts=e.value; if(f.status==='fulfilled') accounts=f.value;
+    renderLoading('Настройки'); let d={}, backups={items:[]}, adminSess={items:[]}, alerts={}, accounts={items:[]}, motd=null;
+    try { const [a,b,c,e,f,g]=await Promise.allSettled([apiFetch('/api/settings'), apiFetch('/api/backups'), apiFetch('/api/admin/sessions'), apiFetch('/api/alerts/status'), apiFetch('/api/admin/accounts'), apiFetch('/api/announce/motd')]);
+      if(a.status==='fulfilled') d=a.value; if(b.status==='fulfilled') backups=b.value; if(c.status==='fulfilled') adminSess=c.value; if(e.status==='fulfilled') alerts=e.value; if(f.status==='fulfilled') accounts=f.value; if(g.status==='fulfilled') motd=g.value;
     } catch(e){ pageError('Настройки',e); return; }
     const entries=Object.entries(d||{}).map(([k,v])=>`<tr><td class="mono">${esc(k)}</td><td class="mono">${esc(Array.isArray(v)?v.join(', '):(typeof v==='object'?JSON.stringify(v):String(v)))}</td></tr>`);
     const bitems = backups.items || [];
@@ -1077,7 +1095,7 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
       <div class="rowActions"><button class="btn" id="doBackup">Backup ejabberd</button><button class="btn" id="doExport">Экспорт snapshot</button></div></div>
       <div class="panel"><div class="panelHead"><h2>Runtime</h2></div><div class="tableWrap"><table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody>${entries.join('') || '<tr><td colspan="2" class="empty">Нет данных</td></tr>'}</tbody></table></div></div>
       <div class="grid2">
-        <div class="panel"><div class="panelHead"><h2>Бэкапы / экспорт</h2><span class="muted">${bitems.length}</span></div>
+        <div class="panel"><div class="panelHead"><h2>Бэкапы / экспорт</h2><span class="muted">${bitems.length}</span><span class="muted" style="margin-left:8px">ежедневный автобэкап в 04:00, хранятся последние 14</span></div>
           <div class="rowActions" style="padding:0 0 10px 0;flex-wrap:wrap">
             <a class="btn btnSm" href="/api/export/users?format=json">Экспорт users JSON</a>
             <a class="btn btnSm" href="/api/export/users?format=csv">Экспорт users CSV</a>
@@ -1085,7 +1103,7 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
             <a class="btn btnSm" href="/api/export/acl">Экспорт ACL</a>
           </div>
           <div class="tableWrap"><table><thead><tr><th>Файл</th><th>Размер</th><th>Дата</th><th></th></tr></thead><tbody>
-            ${bitems.length?bitems.slice(0,20).map(b=>`<tr><td class="mono" style="font-size:12px">${esc(b.name)}</td><td class="muted">${fmtBytes(b.size||0)}</td><td class="muted">${b.mtime?new Date(b.mtime).toLocaleString('ru-RU'):'—'}</td><td><a class="btn btnSm" href="/api/backups/download?name=${encodeURIComponent(b.name)}">Скачать</a></td></tr>`).join(''):'<tr><td colspan="4" class="empty">Бэкапов нет</td></tr>'}
+            ${bitems.length?bitems.slice(0,20).map(b=>`<tr><td class="mono" style="font-size:12px">${esc(b.name)}</td><td class="muted">${fmtBytes(b.size||0)}</td><td class="muted">${b.mtime?new Date(b.mtime).toLocaleString('ru-RU'):'—'}</td><td><a class="btn btnSm" href="/api/backups/download?name=${encodeURIComponent(b.name)}">Скачать</a>${b.name.startsWith('ejabberd-')&&b.name.endsWith('.backup')?` <button class="btn btnSm btnDanger" data-restore-backup="${esc(b.name)}">Восстановить</button>`:''}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">Бэкапов нет</td></tr>'}
           </tbody></table></div></div>
         <div class="panel"><div class="panelHead"><h2>Обслуживание</h2></div>
           <div style="display:flex;flex-direction:column;gap:10px">
@@ -1113,6 +1131,17 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
         <div class="rowActions" style="margin-top:10px"><button class="btn btnSm" id="sendAlertTest">Отправить тестовое сообщение</button></div>
         <pre id="alertTestOut" class="muted" style="white-space:pre-wrap;margin:10px 0 0"></pre>
       </div>
+      <div class="panel"><div class="panelHead"><h2>Объявление пользователям</h2>${pill('только admin','pillAmber')}</div>
+        <p class="muted" style="margin-top:0">Отправка от имени сервера: всем пользователям, только онлайн или как MOTD (сообщение дня при входе). Доступно только полному администратору.</p>
+        <div class="formGrid">
+          <label>Заголовок<input id="announceSubject" value="Объявление Hydra"/></label>
+          <label>Кому<select id="announceMode"><option value="all">Всем пользователям</option><option value="online">Только онлайн</option><option value="motd">MOTD + онлайн</option></select></label>
+          <label class="wide">Текст<textarea id="announceText" placeholder="Текст объявления (до 2000 символов, переносы строк поддерживаются)"></textarea></label>
+        </div>
+        <div class="rowActions" style="margin-top:10px"><button class="btn btnPrimary" id="announceSend">Отправить</button><button class="btn btnSm btnDanger" id="announceDeleteMotd">Удалить MOTD</button></div>
+        <pre id="announceOut" class="muted" style="white-space:pre-wrap;margin:10px 0 0"></pre>
+        <div class="muted" style="font-size:12px;margin-top:6px">Текущий MOTD: <span class="mono">${esc(motd?.ok?(motd.raw||'— пусто —').slice(0,300):'недоступен')}</span></div>
+      </div>
       <div class="panel"><div class="panelHead"><h2>Активные сессии админки</h2><span class="muted">${sitems.length}</span></div>
         <div class="rowActions" style="padding:0 0 10px 0"><button class="btn btnDanger" id="revokeOtherSessions">Завершить другие сессии</button></div>
         <div class="tableWrap"><table><thead><tr><th>Пользователь</th><th>IP</th><th>Создана</th><th>Истекает</th><th>User-Agent</th><th></th></tr></thead><tbody>
@@ -1130,6 +1159,31 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
       </div>`;
     const out = (v)=>{ const el=document.getElementById('maintOut'); if(el) el.textContent = typeof v==='string'?v:JSON.stringify(v,null,2); };
     document.getElementById('sendAlertTest')?.addEventListener('click', async()=>{ const el=document.getElementById('alertTestOut'); if(el) el.textContent='Отправляю...'; try{ const r=await apiFetch('/api/alerts/test',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); if(el) el.textContent=JSON.stringify(r,null,2); renderSettings(); }catch(e){ if(el) el.textContent='Ошибка: '+(e.message||e); } });
+    document.getElementById('announceSend')?.addEventListener('click', async()=>{
+      const outEl=document.getElementById('announceOut');
+      const text=(document.getElementById('announceText')?.value||'').trim();
+      const subject=(document.getElementById('announceSubject')?.value||'').trim()||'Объявление Hydra';
+      const mode=document.getElementById('announceMode')?.value||'all';
+      if(!text){ if(outEl) outEl.textContent='Введите текст объявления'; return; }
+      const destLabel = mode==='all'?'всем пользователям':(mode==='online'?'только онлайн':'MOTD + онлайн');
+      if(!confirm('Отправить объявление ('+destLabel+')?')) return;
+      if(outEl) outEl.textContent='Отправляю...';
+      try{ const r=await apiFetch('/api/announce',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,subject,text})}); if(outEl) outEl.textContent='Готово: '+JSON.stringify(r); renderSettings(); }
+      catch(e){ if(outEl) outEl.textContent='Ошибка: '+(e?.message||e); }
+    });
+    document.getElementById('announceDeleteMotd')?.addEventListener('click', async()=>{
+      if(!confirm('Удалить текущий MOTD?')) return;
+      const outEl=document.getElementById('announceOut');
+      try{ const r=await apiFetch('/api/announce',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'motd_delete'})}); if(outEl) outEl.textContent='Готово: '+JSON.stringify(r); renderSettings(); }
+      catch(e){ if(outEl) outEl.textContent='Ошибка: '+(e?.message||e); }
+    });
+    document.querySelectorAll('[data-restore-backup]').forEach(btn=>btn.addEventListener('click', async()=>{
+      const name=btn.dataset.restoreBackup;
+      const typed=prompt('Восстановить backup '+name+'? Это немедленно восстановит Mnesia-базу из файла (тем же механизмом, которым бэкап был создан). Введите RESTORE для подтверждения:','');
+      if(typed!=='RESTORE') return;
+      try{ const r=await apiFetch('/api/backup/restore',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,confirm:'RESTORE'})}); alert('Восстановление выполнено: '+JSON.stringify(r)); renderSettings(); }
+      catch(e){ alert('Ошибка восстановления: '+(e?.message||e)); }
+    }));
     document.getElementById('doBackup')?.addEventListener('click', async()=>{ out('Создаю бэкап...'); try{ out(await apiFetch('/api/backup',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})); renderSettings(); }catch(e){ out('Ошибка: '+(e.message||e)); } });
     document.getElementById('doExport')?.addEventListener('click', async()=>{ out('Экспорт...'); try{ out(await apiFetch('/api/export/snapshot',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})); renderSettings(); }catch(e){ out('Ошибка: '+(e.message||e)); } });
     document.getElementById('mamPreview')?.addEventListener('click', async()=>{ try{ out(await apiFetch('/api/maintenance/mam/purge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dryRun:true,type:'all',days:30})})); }catch(e){ out('Ошибка: '+(e.message||e)); } });
@@ -1250,24 +1304,42 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
     }));
   }
 
-  let pdnsState = { zone: '' };
+  let pdnsState = { zone: '', q: '', type: '', offset: 0, limit: 50 };
 
   async function renderPowerdns(){
     if(!$content) return;
     renderLoading('DNS / PowerDNS');
-    let status=null, zones=[], loadError='';
+    let status=null, zones=[], health=null, loadError='';
     try { status=await apiFetch('/api/powerdns/status'); } catch(e){ loadError=e?.message||String(e); }
     try { const d=await apiFetch('/api/powerdns/zones'); zones=d.items||[]; } catch(e){ if(!loadError) loadError=e?.message||String(e); }
+    try { health=await apiFetch('/api/powerdns/health'); } catch(e){ if(!loadError) loadError=e?.message||String(e); }
+    if(health && Array.isArray(health.items) && health.items.length && !zones.length) zones=health.items;
+    const healthByName={};
+    (health?.items||[]).forEach(h=>{ if(h && h.name) healthByName[h.name]=h; });
+    zones=zones.map(z=>Object.assign({}, z, healthByName[z.name] ? {rrsetsCount: healthByName[z.name].rrsets, delegated: healthByName[z.name].delegated, delegation: healthByName[z.name].delegation, expectedRecords: healthByName[z.name].expectedRecords, parent: healthByName[z.name].parent} : {}));
     if(!pdnsState.zone && zones.length) pdnsState.zone=zones[0].name;
     let zoneData=null;
     if(pdnsState.zone){
-      try { zoneData=await apiFetch('/api/powerdns/zones/'+encodeURIComponent(pdnsState.zone)); pdnsState.zone=zoneData.name||pdnsState.zone; }
+      const zq=new URLSearchParams();
+      if(pdnsState.q) zq.set('q', pdnsState.q);
+      if(pdnsState.type) zq.set('type', pdnsState.type);
+      zq.set('offset', String(pdnsState.offset||0));
+      zq.set('limit', String(pdnsState.limit||50));
+      try { zoneData=await apiFetch('/api/powerdns/zones/'+encodeURIComponent(pdnsState.zone)+(zq.toString()?('?'+zq.toString()):'')); pdnsState.zone=zoneData.name||pdnsState.zone; }
       catch(e){ if(!loadError) loadError=e?.message||String(e); }
     }
     const rrsets=zoneData?.rrsets||[];
     const zoneName=(zoneData?.name||pdnsState.zone||'').replace(/\.$/,'');
     const relName=(fqdn)=>{ const n=(fqdn||'').replace(/\.$/,''); if(!n||n===zoneName) return '@'; if(zoneName && n.endsWith('.'+zoneName)) return n.slice(0,-zoneName.length-1); return n; };
     const stPill = status && status.ok ? pill('online · PowerDNS '+(status.version||''),'pillGreen') : pill('offline','pillRed');
+    const totalRrsets = zoneData?.totalRrsets ?? rrsets.length;
+    const totalAllRrsets = zoneData?.totalAllRrsets ?? totalRrsets;
+    const typeCounts = zoneData?.typeCounts || {};
+    const watcher = health?.watcher || null;
+    const watcherZones = watcher?.zones || {};
+    const notDelegated = (health?.items||[]).filter(h=>h.delegated===false);
+    const delegationPill = (z)=> z.delegated===true ? pill('делегирована','pillGreen') : (z.delegated===false ? pill('нет NS в родителе','pillAmber') : pill('у регистратора','pillBlue'));
+    const watcherRow = (kind, label) => { const w=watcherZones[kind]||{}; const when=w.lastSyncAt?new Date(w.lastSyncAt).toLocaleString('ru-RU'):'ещё не было'; const st=w.lastStatus?pill(w.lastStatus, w.lastStatus==='ok'||w.lastStatus==='empty'?'pillGreen':'pillRed'):'—'; return `<tr><td><strong>${esc(label)}</strong><div class="sub mono muted">${esc(w.zone||'')}</div></td><td>${esc(when)}</td><td>${esc(w.lastAction||'—')} · ${esc(w.lastCount??0)} зап.</td><td>${st}${w.lastError?`<div class="sub mono" style="color:var(--red,#e05c5c)">${esc(w.lastError)}</div>`:''}</td></tr>`; };
     async function pdnsPost(action, payload){
       try {
         const r=await apiFetch(action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload||{})});
@@ -1280,14 +1352,26 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
       ${loadError?`<div class="empty">Ошибка загрузки: ${esc(loadError)}</div>`:''}
       <div class="panel"><div class="toolbar">${stPill}<span class="mono muted">API: ${esc(status?.apiUrl||'—')}</span><span class="muted">ключ: ${status?.configured?'настроен':'не настроен'}</span></div></div>
       <div class="panel">
+        <h2 style="margin:0 0 8px">Делегирование и DNSSEC</h2>
+        ${health?`<p class="muted" style="margin:0 0 10px">Зон: ${esc(health.total??'—')} · делегировано в родительской зоне: ${esc(health.delegatedCount??0)} · без делегирования: ${esc((health.notDelegated||[]).length)} · DNSSEC включён: ${esc((health.dnssecOn||[]).length?health.dnssecOn.join(', '):'нигде')}.</p>
+        ${notDelegated.length?notDelegated.map(h=>`<div style="margin-bottom:12px"><div><strong class="mono">${esc(h.name)}</strong> <span class="muted">— добавить NS-записи в родительскую зону <span class="mono">${esc(h.parent||'')}</span>:</span></div><pre style="white-space:pre-wrap;background:rgba(0,0,0,.18);padding:10px 12px;border-radius:10px;overflow:auto;font-size:12px">${esc((h.expectedRecords||[]).join('\n'))}</pre><button class="btn btnSm" data-copy-ns="${esc(h.name)}">Копировать NS-записи</button></div>`).join(''):'<p class="muted" style="margin:0">Все подзоны, чья родительская зона хостится здесь, делегированы ✓. Для корневых зон NS указываются у регистратора.</p>'}`:'<p class="muted" style="margin:0">Данные о делегировании недоступны.</p>'}
+      </div>
+      <div class="panel">
+        <div class="panelHead"><h2>Авто-синхронизация внешних ссылок (watcher)</h2><button class="btn btnSm" id="pdnsResync">Синхронизировать сейчас</button></div>
+        <p class="muted" style="margin:0 0 10px">Watchers создаёт A-записи <span class="mono">&lt;пользователь&gt;.member…</span>, <span class="mono">&lt;комната&gt;.channel…</span> и <span class="mono">&lt;бот&gt;.bot…</span> сам, при появлении сущностей в любом клиенте. Зона <span class="mono">app.…</span> статична.</p>
+        <div class="tableWrap"><table><thead><tr><th>Тип ссылок</th><th>Последняя синхронизация</th><th>Действие</th><th>Статус</th></tr></thead><tbody>
+        ${watcherRow('member','Пользователи')}${watcherRow('channel','Комнаты')}${watcherRow('bot','Боты')}
+        </tbody></table></div>
+      </div>
+      <div class="panel">
         <h2 style="margin:0 0 8px">Зоны</h2>
         <div class="tableWrap"><table>
-          <thead><tr><th>Зона</th><th>Тип</th><th class="right">Serial</th><th>DNSSEC</th><th class="right">Действия</th></tr></thead>
+          <thead><tr><th>Зона</th><th>Тип</th><th class="right">Serial</th><th class="right">Записей</th><th>Делегирование</th><th>DNSSEC</th><th class="right">Действия</th></tr></thead>
           <tbody>${zones.length?zones.map(z=>`<tr>
             <td class="mono"><strong>${esc(z.name||'—')}</strong></td><td>${esc(z.kind||'—')}</td>
-            <td class="right mono">${esc(z.serial ?? '—')}</td><td>${z.dnssec?pill('on','pillGreen'):pill('off')}</td>
+            <td class="right mono">${esc(z.serial ?? '—')}</td><td class="right mono">${esc(z.rrsetsCount ?? '—')}</td><td>${delegationPill(z)}</td><td>${z.dnssec?pill('on','pillGreen'):pill('off')}</td>
             <td class="actions"><button class="btn btnSm" data-zone-act="open" data-zone="${esc(z.name)}">Записи</button> <button class="btn btnSm" data-zone-act="notify" data-zone="${esc(z.name)}">Notify</button> <button class="btn btnSm btnDanger" data-zone-act="delete" data-zone="${esc(z.name)}">Удалить зону</button></td>
-          </tr>`).join(''):'<tr><td colspan="5" class="empty">Зон нет</td></tr>'}
+          </tr>`).join(''):'<tr><td colspan="7" class="empty">Зон нет</td></tr>'}
           </tbody></table></div>
         <div class="formGrid" style="margin-top:12px">
           <label>Новая зона<input id="pdnsNewZone" placeholder="example.space"/></label>
@@ -1297,7 +1381,16 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
       </div>
       <div class="panel">
         <h2 style="margin:0 0 8px">Записи ${zoneName?`— <span class="mono">${esc(zoneName)}</span>`:''}</h2>
-        <div class="toolbar"><select id="pdnsZoneSelect">${zones.map(z=>`<option value="${esc(z.name)}" ${z.name===pdnsState.zone?'selected':''}>${esc(z.name)}</option>`).join('')}</select>${zoneData?pill('serial '+(zoneData.serial??'—'),'pillBlue'):''}</div>
+        <div class="toolbar" style="flex-wrap:wrap">
+          <select id="pdnsZoneSelect">${zones.map(z=>`<option value="${esc(z.name)}" ${z.name===pdnsState.zone?'selected':''}>${esc(z.name)}</option>`).join('')}</select>
+          <input id="pdnsRecQ" placeholder="Поиск по имени, типу, значению" value="${esc(pdnsState.q||'')}" style="flex:1;min-width:180px"/>
+          <select id="pdnsRecTypeFilter"><option value="" ${!pdnsState.type?'selected':''}>Все типы</option>${[...new Set([...Object.keys(typeCounts), pdnsState.type].filter(Boolean))].sort().map(t=>`<option value="${esc(t)}" ${t===(pdnsState.type||'')?'selected':''}>${esc(t)} (${esc(typeCounts[t]??0)})</option>`).join('')}</select>
+          <select id="pdnsRecLimit">${[50,100,250].map(n=>`<option value="${n}" ${n===(pdnsState.limit||50)?'selected':''}>${n} / стр.</option>`).join('')}</select>
+          <button class="btn btnSm btnPrimary" id="pdnsRecApply">Применить</button>
+          ${(pdnsState.q||pdnsState.type)?'<button class="btn btnSm" id="pdnsRecReset">Сбросить фильтр</button>':''}
+          ${zoneData?pill('serial '+(zoneData.serial??'—'),'pillBlue'):''}
+        </div>
+        <p class="muted" style="margin:0 0 8px;font-size:12px">Показано ${rrsets.length?(pdnsState.offset+1):0}–${pdnsState.offset+rrsets.length} из ${totalRrsets} совпадений · всего RRset в зоне: ${totalAllRrsets}</p>
         <div class="tableWrap"><table>
           <thead><tr><th>Имя</th><th>Тип</th><th class="right">TTL</th><th>Значения</th><th class="right">Действия</th></tr></thead>
           <tbody>${rrsets.length?rrsets.map((rr,i)=>`<tr>
@@ -1309,8 +1402,13 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
               ? '<span class="muted">SOA защищена</span>'
               : `<button class="btn btnSm" data-rr-act="edit" data-rr-idx="${i}">Изменить</button> <button class="btn btnSm btnDanger" data-rr-act="delete" data-rr-idx="${i}">Удалить</button>`}
             </td>
-          </tr>`).join(''):'<tr><td colspan="5" class="empty">Нет записей (выберите зону)</td></tr>'}
+          </tr>`).join(''):`<tr><td colspan="5" class="empty">${(pdnsState.q||pdnsState.type)?'Нет записей по текущему фильтру':'Нет записей в зоне (выберите зону сверху)'}</td></tr>`}
           </tbody></table></div>
+        <div class="toolbar" style="padding-top:10px">
+          <button class="btn btnSm" id="pdnsRecPrev" ${pdnsState.offset<=0?'disabled':''}>‹ Назад</button>
+          <button class="btn btnSm" id="pdnsRecNext" ${(pdnsState.offset+rrsets.length)>=totalRrsets?'disabled':''}>Вперёд ›</button>
+          <span class="muted">Страница ${Math.floor((pdnsState.offset||0)/(pdnsState.limit||50))+1}</span>
+        </div>
         <div class="formGrid" style="margin-top:12px">
           <label>Имя (@ = корень зоны)<input id="pdnsRecName" placeholder="www"/></label>
           <label>Тип записи<select id="pdnsRecType">${['A','AAAA','CNAME','MX','TXT','NS','SRV','CAA','PTR','DS','TLSA','SSHFP','NAPTR','SVCB','HTTPS'].map(t=>`<option>${t}</option>`).join('')}</select></label>
@@ -1335,16 +1433,48 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
       if(!name) return;
       if(!confirm('Создать зону '+name+'?')) return;
       const r=await pdnsPost('/api/powerdns/zones',{name, nameservers: ns.length?ns:undefined});
-      if(r){ pdnsState.zone=name; renderPowerdns(); }
+      if(r){ pdnsState.zone=name; pdnsState.q=''; pdnsState.type=''; pdnsState.offset=0; renderPowerdns(); }
     });
-    document.getElementById('pdnsZoneSelect')?.addEventListener('change', e=>{ pdnsState.zone=e.target.value; renderPowerdns(); });
+    document.getElementById('pdnsZoneSelect')?.addEventListener('change', e=>{ pdnsState.zone=e.target.value; pdnsState.q=''; pdnsState.type=''; pdnsState.offset=0; renderPowerdns(); });
+    const pdnsApplyFilters=(refocus)=>{
+      pdnsState.q=(document.getElementById('pdnsRecQ')?.value||'').trim();
+      pdnsState.type=(document.getElementById('pdnsRecTypeFilter')?.value||'').trim();
+      pdnsState.limit=parseInt(document.getElementById('pdnsRecLimit')?.value||'50',10)||50;
+      pdnsState.offset=0;
+      if(refocus) window.__pdnsRefocusRecQ=true;
+      renderPowerdns();
+    };
+    document.getElementById('pdnsRecApply')?.addEventListener('click', ()=>pdnsApplyFilters(false));
+    document.getElementById('pdnsRecTypeFilter')?.addEventListener('change', ()=>pdnsApplyFilters(false));
+    document.getElementById('pdnsRecLimit')?.addEventListener('change', ()=>pdnsApplyFilters(false));
+    document.getElementById('pdnsRecReset')?.addEventListener('click', ()=>{ pdnsState.q=''; pdnsState.type=''; pdnsState.offset=0; renderPowerdns(); });
+    document.getElementById('pdnsRecPrev')?.addEventListener('click', ()=>{ pdnsState.offset=Math.max(0,(pdnsState.offset||0)-(pdnsState.limit||50)); renderPowerdns(); });
+    document.getElementById('pdnsRecNext')?.addEventListener('click', ()=>{ pdnsState.offset=(pdnsState.offset||0)+(pdnsState.limit||50); renderPowerdns(); });
+    const pdnsRecQEl=document.getElementById('pdnsRecQ');
+    pdnsRecQEl?.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); pdnsApplyFilters(false); } });
+    pdnsRecQEl?.addEventListener('input', ()=>{
+      if(window.__pdnsSearchTimer) clearTimeout(window.__pdnsSearchTimer);
+      window.__pdnsSearchTimer=setTimeout(()=>pdnsApplyFilters(true), 500);
+    });
+    document.getElementById('pdnsResync')?.addEventListener('click', async()=>{
+      if(!confirm('Запустить полную синхронизацию внешних DNS-ссылок сейчас?')) return;
+      const r=await pdnsPost('/api/powerdns/watcher/resync',{});
+      if(r){ const c=r.counts||{}; alert('Синхронизация завершена: member='+ (c.member??'—') +', channel='+(c.channel??'—')+', bot='+(c.bot??'—')); renderPowerdns(); }
+    });
+    document.querySelectorAll('[data-copy-ns]').forEach(b=>b.addEventListener('click', async()=>{
+      const h=(health?.items||[]).find(x=>x.name===b.dataset.copyNs);
+      const text=h?((h.expectedRecords||[]).join('\n')):'';
+      if(!text) return;
+      const okCopy=await copyText(text);
+      alert(okCopy?'NS-записи скопированы в буфер обмена':'Не удалось скопировать — выделите текст вручную');
+    }));
     document.querySelectorAll('[data-zone-act]').forEach(b=>b.addEventListener('click', async()=>{
       const zone=b.dataset.zone, act=b.dataset.zoneAct;
-      if(act==='open'){ pdnsState.zone=zone; renderPowerdns(); return; }
+      if(act==='open'){ pdnsState.zone=zone; pdnsState.q=''; pdnsState.type=''; pdnsState.offset=0; renderPowerdns(); return; }
       if(act==='notify'){ if(await pdnsPost('/api/powerdns/zones/'+encodeURIComponent(zone)+'/notify',{})) renderPowerdns(); return; }
       if(act==='delete'){
         if(!confirm('Удалить зону '+zone+' с этого сервера? Делегирование в родительской зоне нужно снять отдельно.')) return;
-        try { await apiFetch('/api/powerdns/zones/'+encodeURIComponent(zone),{method:'DELETE'}); if(pdnsState.zone===zone) pdnsState.zone=''; renderPowerdns(); }
+        try { await apiFetch('/api/powerdns/zones/'+encodeURIComponent(zone),{method:'DELETE'}); if(pdnsState.zone===zone){ pdnsState.zone=''; pdnsState.q=''; pdnsState.type=''; pdnsState.offset=0; } renderPowerdns(); }
         catch(e){ alert('Ошибка: '+(e?.message||e)); }
       }
     }));
@@ -1381,6 +1511,7 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
         if(await pdnsPost(rrsetUrl(),{action:'delete',name:rr.name,type:rr.type,ttl:rr.ttl||3600})) renderPowerdns();
       }
     }));
+    if(window.__pdnsRefocusRecQ){ window.__pdnsRefocusRecQ=false; const qi=document.getElementById('pdnsRecQ'); if(qi){ qi.focus(); try{ qi.setSelectionRange(qi.value.length, qi.value.length); }catch(e){} } }
   }
 
   const AUDIT_LABELS = {
@@ -1396,6 +1527,9 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
     'powerdns.zone_create': 'Создана DNS-зона', 'powerdns.zone_delete': 'Удалена DNS-зона',
     'powerdns.rrset_replace': 'Изменены DNS-записи', 'powerdns.rrset_delete': 'Удалены DNS-записи',
     'powerdns.notify': 'DNS notify', 'powerdns.reload': 'DNS reload (notify all)',
+    'powerdns.watcher_resync': 'DNS watcher resync',
+    'backup.restore': 'Восстановление бэкапа', 'announce.send': 'Объявление пользователям', 'announce.motd_delete': 'Удалён MOTD',
+    'room.destroy_empty': 'Удаление пустых комнат', 'room.destroy_unused': 'Удаление неиспользуемых комнат',
     'auth.csrf_failed': 'Отказ CSRF'
   };
   let auditState = { q: '', result: '', offset: 0, limit: 50 };
