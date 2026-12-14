@@ -1121,9 +1121,9 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
 
   async function renderSettings(){
     if(!$content) return;
-    renderLoading('Настройки'); let d={}, backups={items:[]}, adminSess={items:[]}, alerts={}, accounts={items:[]}, motd=null;
-    try { const [a,b,c,e,f,g]=await Promise.allSettled([apiFetch('/api/settings'), apiFetch('/api/backups'), apiFetch('/api/admin/sessions'), apiFetch('/api/alerts/status'), apiFetch('/api/admin/accounts'), apiFetch('/api/announce/motd')]);
-      if(a.status==='fulfilled') d=a.value; if(b.status==='fulfilled') backups=b.value; if(c.status==='fulfilled') adminSess=c.value; if(e.status==='fulfilled') alerts=e.value; if(f.status==='fulfilled') accounts=f.value; if(g.status==='fulfilled') motd=g.value;
+    renderLoading('Настройки'); let d={}, backups={items:[]}, adminSess={items:[]}, alerts={}, accounts={items:[]}, motd=null, alertHist={items:[]};
+    try { const [a,b,c,e,f,g,h]=await Promise.allSettled([apiFetch('/api/settings'), apiFetch('/api/backups'), apiFetch('/api/admin/sessions'), apiFetch('/api/alerts/status'), apiFetch('/api/admin/accounts'), apiFetch('/api/announce/motd'), apiFetch('/api/alerts/history?limit=50')]);
+      if(a.status==='fulfilled') d=a.value; if(b.status==='fulfilled') backups=b.value; if(c.status==='fulfilled') adminSess=c.value; if(e.status==='fulfilled') alerts=e.value; if(f.status==='fulfilled') accounts=f.value; if(g.status==='fulfilled') motd=g.value; if(h.status==='fulfilled') alertHist=h.value;
     } catch(e){ pageError('Настройки',e); return; }
     const entries=Object.entries(d||{}).map(([k,v])=>`<tr><td class="mono">${esc(k)}</td><td class="mono">${esc(Array.isArray(v)?v.join(', '):(typeof v==='object'?JSON.stringify(v):String(v)))}</td></tr>`);
     const bitems = backups.items || [];
@@ -1131,6 +1131,14 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
     const aitems = accounts.items || [];
     const alertRecipients = (alerts.recipients||[]).join(', ') || 'не настроены';
     const alertLast = alerts.lastDeliveryAt ? new Date(alerts.lastDeliveryAt*1000).toLocaleString('ru-RU') : 'ещё не было';
+    const ahItems = alertHist.items || [];
+    const chRu = {haligali_bot:'мессенджер', telegram:'Telegram', webhook:'вебхук'};
+    const ahRows = ahItems.map(h=>{
+      const det = Object.entries(h.details||{}).filter(([,v])=>v!==''&&v!=null).map(([k,v])=>esc(k)+': '+esc(v)).join(' · ');
+      const chans = (h.channels||[]).map(c=>chRu[c]||c).join(', ');
+      const delivery = h.delivered ? pill('доставлено'+(chans?' · '+chans:''),'pillGreen') : pill('не доставлено','pillAmber')+(h.error?` <span class="mono muted">${esc(h.error)}</span>`:'');
+      return `<tr><td class="muted">${h.ts?new Date(h.ts).toLocaleString('ru-RU'):'—'}</td><td>${pill(h.status||'—', h.ok?'pillGreen':'pillAmber')}</td><td><b>${esc(h.label||'')}</b> ${esc(h.title||'')}${det?`<div class="muted" style="font-size:12px">${det}</div>`:''}</td><td>${delivery}</td></tr>`;
+    }).join('');
     $content.innerHTML=`<div class="pageHead"><div><h1>Настройки / обслуживание</h1><p>Runtime summary, бэкапы, экспорт, обслуживание, активные сессии админки.</p></div>
       <div class="rowActions"><button class="btn" id="doBackup">Backup ejabberd</button><button class="btn" id="doExport">Экспорт snapshot</button></div></div>
       <div class="panel"><div class="panelHead"><h2>Runtime</h2></div><div class="tableWrap"><table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody>${entries.join('') || '<tr><td colspan="2" class="empty">Нет данных</td></tr>'}</tbody></table></div></div>
@@ -1174,6 +1182,11 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
         </tbody></table></div>
         <div class="rowActions" style="margin-top:10px"><button class="btn btnSm" id="sendAlertTest">Отправить тестовое сообщение</button></div>
         <pre id="alertTestOut" class="muted" style="white-space:pre-wrap;margin:10px 0 0"></pre>
+      </div>
+      <div class="panel"><div class="panelHead"><h2>История оповещений</h2><span class="muted">${esc(alertHist.total||0)} всего · хранятся последние 1000</span></div>
+        <div class="tableWrap"><table><thead><tr><th>Время</th><th>Тип</th><th>Событие</th><th>Доставка</th></tr></thead><tbody>
+          ${ahRows||'<tr><td colspan="4" class="empty">Оповещений пока не было</td></tr>'}
+        </tbody></table></div>
       </div>
       <div class="panel"><div class="panelHead"><h2>Объявление пользователям</h2>${pill('только admin','pillAmber')}</div>
         <p class="muted" style="margin-top:0">Отправка от имени сервера: всем пользователям, только онлайн или как MOTD (сообщение дня при входе). Доступно только полному администратору.</p>

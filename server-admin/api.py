@@ -1483,6 +1483,129 @@ _alert_state = {
 _event_watch_lock = threading.Lock()
 _event_watch_state = {"users": None, "rooms": None, "reports": None}
 
+# ---------------- Alert history (persisted in the metrics SQLite DB) ----------------
+ALERT_HISTORY_KEEP = 1000
+_alert_history_lock = threading.Lock()
+_alert_history_ready = False
+
+def _alert_history_init():
+    """Create the alert_events table on first use (same DB file/pattern as
+    metrics; history must survive restarts, unlike in-memory _alert_state)."""
+    global _alert_history_ready
+    if _alert_history_ready:
+        return True
+    try:
+        parent = os.path.dirname(METRICS_DB) or "."
+        os.makedirs(parent, mode=0o700, exist_ok=True)
+        conn = sqlite3.connect(METRICS_DB, timeout=5)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS alert_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts INTEGER NOT NULL,
+                    status TEXT, title TEXT, label TEXT,
+                    ok INTEGER, details TEXT,
+                    delivered INTEGER, channels TEXT, error TEXT
+                )""")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_alert_events_ts ON alert_events(ts)")
+            conn.commit()
+        finally:
+            conn.close()
+        try:
+            os.chmod(METRICS_DB, 0o600)
+        except OSError:
+            pass
+        _alert_history_ready = True
+    except Exception as e:
+        print(json.dumps({"time": int(time.time() * 1000), "alert_history_init_error": str(e)[:200]}, ensure_ascii=False), flush=True)
+    return _alert_history_ready
+
+def _alert_delivery_summary(deliveries):
+    delivered = any(d.get("ok") for d in deliveries)
+    channels = []
+    for d in deliveries:
+        ch = d.get("channel") or ""
+        if ch and ch not in channels:
+            channels.append(ch)
+    error = ""
+    if not delivered:
+        for d in deliveries:
+            if d.get("error"):
+                error = str(d["error"])[:300]
+                break
+    return delivered, channels, error
+
+def _alert_history_record(meta, deliveries):
+    """Persist one actually-sent alert (best-effort; never raises)."""
+    if not meta:
+        return
+    try:
+        if not _alert_history_init():
+            return
+        delivered, channels, error = _alert_delivery_summary(deliveries or [])
+        details = meta.get("details") or {}
+        details_json = json.dumps(
+            {str(k): str(v)[:300] for k, v in details.items() if v not in (None, "")},
+            ensure_ascii=False)
+        with _alert_history_lock:
+            conn = sqlite3.connect(METRICS_DB, timeout=5)
+            try:
+                conn.execute(
+                    "INSERT INTO alert_events (ts, status, title, label, ok, details, delivered, channels, error)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (int(time.time() * 1000),
+                     str(meta.get("status") or "")[:60],
+                     str(meta.get("title") or "")[:300],
+                     str(meta.get("label") or "")[:60],
+                     1 if meta.get("ok") else 0,
+                     details_json,
+                     1 if delivered else 0,
+                     ",".join(channels)[:200],
+                     error[:300]))
+                conn.execute(
+                    "DELETE FROM alert_events WHERE id NOT IN"
+                    " (SELECT id FROM alert_events ORDER BY id DESC LIMIT ?)",
+                    (ALERT_HISTORY_KEEP,))
+                conn.commit()
+            finally:
+                conn.close()
+    except Exception as e:
+        print(json.dumps({"time": int(time.time() * 1000), "alert_history_error": str(e)[:200]}, ensure_ascii=False), flush=True)
+
+def alerts_history(limit=50, offset=0):
+    limit = max(1, min(200, int(limit or 50)))
+    offset = max(0, int(offset or 0))
+    items = []
+    total = 0
+    if _alert_history_init():
+        try:
+            conn = sqlite3.connect(METRICS_DB, timeout=5)
+            conn.row_factory = sqlite3.Row
+            try:
+                total = conn.execute("SELECT COUNT(*) FROM alert_events").fetchone()[0]
+                rows = conn.execute(
+                    "SELECT ts, status, title, label, ok, details, delivered, channels, error"
+                    " FROM alert_events ORDER BY id DESC LIMIT ? OFFSET ?",
+                    (limit, offset)).fetchall()
+                for r in rows:
+                    try:
+                        details = json.loads(r["details"] or "{}")
+                    except Exception:
+                        details = {}
+                    items.append({
+                        "ts": r["ts"], "status": r["status"] or "", "title": r["title"] or "",
+                        "label": r["label"] or "", "ok": bool(r["ok"]), "details": details,
+                        "delivered": bool(r["delivered"]),
+                        "channels": [c for c in (r["channels"] or "").split(",") if c],
+                        "error": r["error"] or "",
+                    })
+            finally:
+                conn.close()
+        except Exception as e:
+            print(json.dumps({"time": int(time.time() * 1000), "alert_history_error": str(e)[:200]}, ensure_ascii=False), flush=True)
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
+
 def _alert_bot_token():
     if ALERT_BOT_TOKEN:
         return ALERT_BOT_TOKEN
@@ -1550,8 +1673,9 @@ def _plain_alert_text(text):
     text = re.sub(r"<[^>]+>", "", text)
     return _html.unescape(text)
 
-def _deliver_alert(text):
-    """Deliver one alert synchronously. Returns sanitized delivery results."""
+def _deliver_alert(text, meta=None):
+    """Deliver one alert synchronously. Returns sanitized delivery results.
+    When structured meta is given, the sent alert is recorded to history."""
     import urllib.error
     import urllib.request
     deliveries = []
@@ -1622,17 +1746,18 @@ def _deliver_alert(text):
                 "%s/bot%s/sendMessage" % (ALERT_BOT_API, bot_token),
                 {"chat_id": recipient, "text": text},
             )
+    _alert_history_record(meta, deliveries)
     return deliveries
 
-def _alert_send(text):
+def _alert_send(text, meta=None):
     # best-effort; never raise
     try:
-        _deliver_alert(text)
+        _deliver_alert(text, meta)
     except Exception as e:
         print(json.dumps({"time": int(time.time() * 1000), "alert_error": str(e)[:300]}, ensure_ascii=False), flush=True)
 
-def send_alert_now(text):
-    return _deliver_alert(text)
+def send_alert_now(text, meta=None):
+    return _deliver_alert(text, meta)
 
 def alerts_status():
     with _alert_lock:
@@ -1666,7 +1791,9 @@ def alert_event(status, title, details=None, ok=False, label="Событие", c
             return False
         _alert_state["last_sent"][guard_key] = now
     msg = _format_alert(status, title, details, ok=ok, label=label, links=links)
-    threading.Thread(target=_alert_send, args=(msg,), daemon=True).start()
+    meta = {"status": status, "title": title, "label": label, "ok": ok,
+            "details": details or {}, "key": guard_key}
+    threading.Thread(target=_alert_send, args=(msg, meta), daemon=True).start()
     return True
 
 _PANEL_ALERT_TITLES = {
@@ -1975,22 +2102,26 @@ def check_alerts(status):
                 # seconds just because the two transitions used separate keys.
                 last_any = _alert_state["last_sent"].get("any:" + code, 0)
                 if now - last_any >= ALERT_COOLDOWN:
-                    to_send.append(_format_alert("Проблема", p.get("title") or code,
-                                                 {"Код": code, "Severity": p.get("severity", "critical")}, ok=False,
-                                                 links=[("Дашборд", _panel_link("dashboard"))]))
+                    _det = {"Код": code, "Severity": p.get("severity", "critical")}
+                    to_send.append((_format_alert("Проблема", p.get("title") or code, _det, ok=False,
+                                                 links=[("Дашборд", _panel_link("dashboard"))]),
+                                    {"status": "Проблема", "title": p.get("title") or code,
+                                     "label": "Сервис", "ok": False, "details": _det, "key": "any:" + code}))
                     _alert_state["last_sent"]["any:" + code] = now
         # recovered
         for code in list(prev.keys()):
             if code not in problems:
                 last_any = _alert_state["last_sent"].get("any:" + code, 0)
                 if now - last_any >= ALERT_COOLDOWN:
-                    to_send.append(_format_alert("Восстановлено", code,
-                                                 {"Код": code}, ok=True,
-                                                 links=[("Дашборд", _panel_link("dashboard"))]))
+                    _det = {"Код": code}
+                    to_send.append((_format_alert("Восстановлено", code, _det, ok=True,
+                                                 links=[("Дашборд", _panel_link("dashboard"))]),
+                                    {"status": "Восстановлено", "title": code,
+                                     "label": "Сервис", "ok": True, "details": _det, "key": "any:" + code}))
                     _alert_state["last_sent"]["any:" + code] = now
         _alert_state["problems"] = problems
-    for msg in to_send:
-        threading.Thread(target=_alert_send, args=(msg,), daemon=True).start()
+    for msg, meta in to_send:
+        threading.Thread(target=_alert_send, args=(msg, meta), daemon=True).start()
 
 def alert_failed_login_burst(ip, username):
     if not alerts_enabled():
@@ -2001,9 +2132,11 @@ def alert_failed_login_burst(ip, username):
         if now - _alert_state.get("last_fail_login", 0) < ALERT_COOLDOWN:
             return
         _alert_state["last_fail_login"] = now
-    msg = _format_alert("Безопасность", "Всплеск неудачных логинов",
-                        {"IP": ip, "Пользователь": username, "Действие": "проверьте журнал"}, ok=False)
-    threading.Thread(target=_alert_send, args=(msg,), daemon=True).start()
+    _det = {"IP": ip, "Пользователь": username, "Действие": "проверьте журнал"}
+    msg = _format_alert("Безопасность", "Всплеск неудачных логинов", _det, ok=False)
+    meta = {"status": "Безопасность", "title": "Всплеск неудачных логинов",
+            "label": "Сервис", "ok": False, "details": _det, "key": "fail_login_burst"}
+    threading.Thread(target=_alert_send, args=(msg, meta), daemon=True).start()
 
 # ---------------- Reports (complaints) ----------------
 _REPORT_REASON_LABELS = {
@@ -3706,6 +3839,13 @@ class Handler(BaseHTTPRequestHandler):
                                 "q": _q, "type": _rtype})
             elif path == "/api/warm": self.send_json(warm_status())
             elif path == "/api/alerts/status": self.send_json(alerts_status())
+            elif path == "/api/alerts/history":
+                _qs = urllib.parse.parse_qs(parsed.query)
+                try: _lim = int((_qs.get("limit") or ["50"])[0])
+                except Exception: _lim = 50
+                try: _off = int((_qs.get("offset") or ["0"])[0])
+                except Exception: _off = 0
+                self.send_json(alerts_history(_lim, _off))
             elif path == "/api/admin/accounts":
                 users = _load_admin_accounts()
                 builtin_ent = users.get(ADMIN_USERNAME)
@@ -4020,12 +4160,15 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"ok": True, "disabled": True})
                 return self.send_json({"error": "not_found"}, 404)
             if path == "/api/alerts/test":
+                _test_det = {"Получателей": ", ".join(_alert_recipients()) or "не настроены"}
                 text = _format_alert(
                     "Оповещение", "Тест доставки уведомлений",
-                    {"Получателей": ", ".join(_alert_recipients()) or "не настроены"},
+                    _test_det,
                     ok=True,
                 )
-                deliveries = send_alert_now(text) if alerts_enabled() else []
+                deliveries = send_alert_now(text, {"status": "Оповещение", "title": "Тест доставки уведомлений",
+                                                   "label": "Сервис", "ok": True, "details": _test_det,
+                                                   "key": "test"}) if alerts_enabled() else []
                 self.audit("alerts.test", ",".join(_alert_recipients()), details="deliveries=%d" % len(deliveries))
                 ok = bool(deliveries) and all(d.get("ok") for d in deliveries)
                 # The panel displays the per-recipient result, so return the
