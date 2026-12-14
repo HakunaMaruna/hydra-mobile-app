@@ -103,6 +103,55 @@ def sanitize_notes(notes):
     return text
 
 
+def clean_release_notes(body):
+    import re
+    text = body or ""
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    lines = []
+    for line in text.splitlines():
+        t = line.strip().lstrip("#>*- ").strip().strip("`*_")
+        t = re.sub(r"\s+", " ", t).strip()
+        if t:
+            lines.append(t)
+    return "\n".join(lines)[:900]
+
+
+def fetch_github_release(repo_url):
+    """Latest public GitHub release (tag vX.Y.Z with a hydra-*.apk asset)."""
+    import re
+    m = re.match(r"https?://github\.com/([^/]+)/([^/]+?)(?:\.git)?/?$", (repo_url or "").rstrip("/"))
+    if not m:
+        return None
+    api = "https://api.github.com/repos/%s/%s/releases/latest" % (m.group(1), m.group(2))
+    try:
+        req = urllib.request.Request(api, headers={
+            "User-Agent": "hydra-release-bot/1.0", "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read(1024 * 1024).decode("utf-8"))
+    except Exception as e:
+        log("github release fetch failed", repr(e))
+        return None
+    tag = str(data.get("tag_name") or "")
+    if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+        log("github release tag not a version:", tag)
+        return None
+    apk = None
+    for a in data.get("assets") or []:
+        nm = str(a.get("name") or "")
+        if nm.startswith("hydra-") and nm.endswith(".apk"):
+            apk = a
+            break
+    if apk is None:
+        log("github release has no hydra-*.apk asset:", tag)
+        return None
+    return {
+        "tag": tag,
+        "versionName": tag[1:],
+        "apkUrl": apk.get("browser_download_url") or "",
+        "notes": clean_release_notes(data.get("body") or ""),
+    }
+
+
 def build_post(manifest, from_backup, cover_url, repo_url):
     code = int(manifest.get("versionCode") or 0)
     version_name = str(manifest.get("versionName") or ("1.0-%d" % code))
@@ -163,10 +212,17 @@ def build_post(manifest, from_backup, cover_url, repo_url):
         "<p>Приложение само найдёт обновление: <b>Настройки → Обновления → "
         "Проверить обновления</b>.</p>"
     )
-    body_parts.append(
-        '<p><a href="%s/releases/tag/build-%d">Страница релиза на GitHub</a></p>'
-        % (html.escape(repo_url.rstrip("/"), quote=True), code)
-    )
+    if manifest.get("releaseTag"):
+        body_parts.append(
+            '<p><a href="%s/releases/tag/%s">Страница релиза на GitHub</a></p>'
+            % (html.escape(repo_url.rstrip("/"), quote=True),
+               html.escape(str(manifest["releaseTag"]), quote=True))
+        )
+    else:
+        body_parts.append(
+            '<p><a href="%s/releases/tag/build-%d">Страница релиза на GitHub</a></p>'
+            % (html.escape(repo_url.rstrip("/"), quote=True), code)
+        )
     title = "Hydra %s уже доступна" % version_name
     article = "HGART1\n%s\n%s" % (title, "".join(body_parts))
     return title, article
@@ -284,11 +340,20 @@ def main():
     channel = cfg("HYDRA_NEWS_CHANNEL", args.channel)
     manifests = args.manifests or [cfg("MANIFEST_BACKUP", DEFAULT_MANIFESTS[0]), cfg("MANIFEST_GITHUB", DEFAULT_MANIFESTS[1])]
 
-    manifest, from_backup = fetch_release(manifests)
-    if manifest is None:
-        log("no usable manifest")
+    # Releases only: announce public GitHub releases (vX.Y.Z), never dev builds.
+    rel = fetch_github_release(args.repo)
+    if rel is None:
+        log("no usable github release")
         return 1
-    code = int(manifest.get("versionCode") or 0)
+    manifest = {
+        "versionCode": 0,
+        "versionName": rel["versionName"],
+        "notes": rel["notes"],
+        "releaseTag": rel["tag"],
+        "flavors": {"alice": {"apkUrl": rel["apkUrl"]}, "bob": {}},
+    }
+    from_backup = False
+    code = 0
     title, article = build_post(manifest, from_backup, args.cover, args.repo)
 
     state_path = Path(args.state)
@@ -297,23 +362,31 @@ def main():
         state = json.loads(state_path.read_text(encoding="utf-8"))
     except Exception:
         state = {}
-    last = int(state.get("lastVersionCode") or 0)
+    last_tag = str(state.get("lastReleaseTag") or "")
+
+    def _semver(t):
+        try:
+            return tuple(int(x) for x in t.lstrip("v").split("."))
+        except Exception:
+            return (0, 0, 0)
+
+    is_new = rel["tag"] != last_tag and (not last_tag or _semver(rel["tag"]) > _semver(last_tag))
 
     if args.seed_current:
-        state.update({"lastVersionCode": code, "seededAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+        state.update({"lastReleaseTag": rel["tag"], "seededAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
         state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        log("seeded state at version", code)
+        log("seeded state at release", rel["tag"])
         return 0
 
     if args.dry_run:
         print("TITLE:", title)
-        print("FROM_BACKUP:", from_backup)
+        print("RELEASE_TAG:", rel["tag"])
         print(article)
-        log("dry-run: last=%s current=%s would_post=%s" % (last, code, code > last))
+        log("dry-run: last=%s current=%s would_post=%s" % (last_tag or "-", rel["tag"], is_new))
         return 0
 
-    if not args.check_xmpp and code <= last:
-        log("up to date: last=%s current=%s" % (last, code))
+    if not args.check_xmpp and not is_new:
+        log("up to date: last=%s current=%s" % (last_tag or "-", rel["tag"]))
         return 0
     if not password:
         log("missing bot password (BOT_TOKEN in env file)")
@@ -343,13 +416,13 @@ def main():
         if args.check_xmpp:
             return 0
         state.update({
-            "lastVersionCode": code,
+            "lastReleaseTag": rel["tag"],
             "lastPostedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "lastTitle": title,
             "channel": channel,
         })
         state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        log("announced version", code, "to", channel)
+        log("announced release", rel["tag"], "to", channel)
         return 0
     finally:
         if tunnel is not None:
