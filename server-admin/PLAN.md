@@ -116,3 +116,23 @@ Smoke на проде (без побочных эффектов: валидац�
 - [x] **Встроенные модули + читаемые ACL.** `GET /api/modules/builtin` — активные/отключённые модули из секции `modules:` конфига (только имена, значения опций не отдаются; на проде активно 35). Общий `_ejabberd_config_dump()` для ACL и модулей. Страница «ACL / права» переписана с JSON-дампов на таблицы: ACL (имя/тип/значение), access_rules (правило/действие/ACL), api_permissions (группа/from/who/what).
 
 Smoke на проде: сертификаты парсятся (daysLeft считается), update-list пуст, BIND содержит $ORIGIN/SOA/NS, карточка alice отдаёт roster=8, reload_config ok; полный жизненный цикл на временной зоне `p1history.smoke.` (шаблон → wildcard+SOA600 → правка TXT → снапшот → diff → откат без подтверждения отклонён → откат снёс probe → pre-rollback снапшот → удаление зоны → откат пересоздал зону → очистка); builtin=35 модулей без утечки значений; ACL/access_rules формы как раньше. Деплой с бэкапами в обоих местах api.py, cache-bust `v=20261214-p1panel3`.
+
+## P2: DNSSEC подзон hydrachat.online — фаза DS-подсказки (2026-12-14)
+
+По `/tmp/opencode/panel-research/REPORT.md`, блок P2. Начат с DS-подсказки (без ротации ключей):
+
+- [x] **PowerDNS готов к DNSSEC.** В `/opt/powerdns/pdns.conf` добавлен `gpgsql-dnssec=yes` (схема `cryptokeys` уже существовала), контейнер `powerdns` перезапущен. Без этого флага `pdnsutil secure-zone` падает: «no backend was able to secure».
+- [x] **4 делегированные подзоны подписаны** одним CSK (ECDSAP256SHA256, алгоритм 13) на каждую: `member./channel./bot./app.hydrachat.online` — NSEC, RRSIG на всех записях, wildcard A валидируется.
+- [x] **Хранимые CDS (digest 2 и 4) + CDNSKEY на apex каждой подзоны.** Важно: синтез через метаданные `PUBLISH-CDS` в PowerDNS 4.9 отдаёт CDS с SHA-1 (тип 1) и перекрывает хранимые записи — не использовать. Метаданные удаляются только через SQL (`domainmetadata`), `unset-meta` в pdnsutil 4.9 нет; после SQL-удаления нужен рестарт контейнера (метаданные кэшируются в памяти). `SOA-EDIT=DAYS` недействителен (правильно `INCREMENT-DAYS`) — не использовать, оставлен исходный `SOA-EDIT-API=DEFAULT`.
+- [x] **Валидация:** `delv` с trust anchor (DS/DNSKEY подзоны) — `fully validated` для SOA apex и wildcard A во всех 4 зонах; `pdnsutil check-all-zones` — 8 зон, 0 ошибок (mirror `hydrachat.online` до-rectified).
+
+DS-записи для родительской зоны (SpaceWeb, владелец добавляет вручную; также опубликованы CDS/CDNSKEY — если SpaceWeb поддержит синхронизацию по RFC 8078, подхватятся сами):
+
+| Зона | DS (SHA-256) |
+|---|---|
+| member.hydrachat.online | `20667 13 2 872566754FA6C7374B62B701BF80530F8DC597F9590D41BCB0F4D086AC967FBA` |
+| channel.hydrachat.online | `54127 13 2 0784C9070F465BA85B1D7380895EFAB207EA13B5D7CC656F239F3F0A77137F2B` |
+| bot.hydrachat.online | `33616 13 2 EFDEC847ED87C70311B44DEE340A9DCE8B7A761DB2B4946AABAEB8F83BAD3803` |
+| app.hydrachat.online | `38176 13 2 2FD16385F82FC9A9C7CFFDC5B88467E5F436E088B06CF3728238B7CC777B1945` |
+
+- [ ] **Осталось владельцу:** внести DS в родительскую зону SpaceWeb (как делегирование), затем публичная проверка цепочки `delv` от корня. Apex `hydrachat.online` обслуживает SpaceWeb — DNSSEC для apex включается в их панели (наш PowerDNS хранит только mirror, подписывать его отдельно бессмысленно).
