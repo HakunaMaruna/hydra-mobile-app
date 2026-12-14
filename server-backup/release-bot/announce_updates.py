@@ -112,6 +112,20 @@ def build_post(manifest, from_backup, cover_url, repo_url):
         download_parts.append('<a href="%s">backup-сервер</a>' % html.escape(backup_apk_url(github), quote=True))
     download_line = " · ".join(download_parts) if download_parts else "—"
 
+    # Download buttons rendered by the client under the article card
+    # (hg-btn anchors). Primary button = the manifest's own APK URL (the
+    # working direct download); second button = canonical GitHub asset
+    # when it differs (backup manifests rewrite apkUrl to the mirror).
+    button_parts = []
+    if github:
+        button_parts.append(
+            '<a class="hg-btn" href="%s" data-color="#3A5BFF">⬇ Скачать APK</a>'
+            % html.escape(github, quote=True))
+    if github and github_url != github:
+        button_parts.append(
+            '<a class="hg-btn" href="%s" data-color="#2E9B5F">GitHub</a>'
+            % html.escape(github_url, quote=True))
+
     # Layout notes (Android Html.fromHtml LEGACY in the client):
     # - a </blockquote> span also covers the two newlines the parser appends
     #   after the quote, and the client's quote plate is drawn over those
@@ -132,6 +146,8 @@ def build_post(manifest, from_backup, cover_url, repo_url):
         "<blockquote><b>Что нового</b><br>%s</blockquote>" % notes_html
     )
     body_parts.append("<p><br></p>")
+    if button_parts:
+        body_parts.append("<p>%s</p>" % "  ".join(button_parts))
     body_parts.append("<p><b>Скачать приложение:</b> %s</p>" % download_line)
     body_parts.append(
         "<p>Приложение само найдёт обновление: <b>Настройки → Обновления → "
