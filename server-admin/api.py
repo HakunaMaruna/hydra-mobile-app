@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HaliGali ejabberd admin dashboard API. Run on server; admin-only."""
+"""Hydra ejabberd admin dashboard API. Run on server; admin-only."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import base64
@@ -40,23 +40,23 @@ _cache = {}          # endpoint key -> (expires_at, value)
 _ej_cache = {}       # tuple(args) -> (expires_at, (stdout, stderr, code))
 
 _EJ_READ_TTL = {
-    "connected_users": 5,
-    "connected_users_info": 5,
-    "connected_users_number": 5,
-    "connected_users_vhost": 5,
-    "user_sessions_info": 5,
-    "registered_users": 30,
-    "registered_vhosts": 60,
-    "list_banned": 15,
-    "get_mam_count": 30,
-    "get_offline_count": 30,
-    "muc_online_rooms": 10,
-    "get_room_occupants_number": 10,
-    "get_room_options": 60,
-    "get_loglevel": 60,
-    "modules_installed": 300,
-    "modules_available": 300,
-    "status": 10,
+    "connected_users": 30,
+    "connected_users_info": 60,
+    "connected_users_number": 30,
+    "connected_users_vhost": 60,
+    "user_sessions_info": 30,
+    "registered_users": 120,
+    "registered_vhosts": 300,
+    "list_banned": 120,
+    "get_mam_count": 120,
+    "get_offline_count": 120,
+    "muc_online_rooms": 60,
+    "get_room_occupants_number": 60,
+    "get_room_options": 300,
+    "get_loglevel": 300,
+    "modules_installed": 900,
+    "modules_available": 900,
+    "status": 60,
 }
 
 def _cache_get(store, key):
@@ -1279,7 +1279,7 @@ def status_snapshot():
         pass
     return result
 
-# ---------------- Alerts (HaliGali bot / webhook / Telegram) ----------------
+# ---------------- Alerts (Hydra bot / webhook / Telegram) ----------------
 ALERT_WEBHOOK_URL = os.environ.get("ADMIN_ALERT_WEBHOOK_URL", "").strip()
 ALERT_TELEGRAM_TOKEN = os.environ.get("ADMIN_ALERT_TELEGRAM_TOKEN", "").strip()
 ALERT_TELEGRAM_CHAT_ID = os.environ.get("ADMIN_ALERT_TELEGRAM_CHAT_ID", "").strip()
@@ -1347,7 +1347,7 @@ def _format_alert(status, title, details=None, ok=False, label="Сервис", l
     state = "OK" if ok else "DOWN"
     ts = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
     lines = [
-        f"<b>{icon} {esc(status)}</b> | HaliGali — панель",
+        f"<b>{icon} {esc(status)}</b> | Hydra — панель",
         "━━━━━━━━━━━━━━━━━━",
         f"<b>{esc(label)}:</b> {esc(title)}",
         f"<b>Статус:</b> {state}",
@@ -3409,8 +3409,8 @@ class Handler(BaseHTTPRequestHandler):
                     _users[_target] = _ent
                     _save_admin_accounts(_users)
                     self.audit("admin.account_totp_setup", _target)
-                    _otp_url = ("otpauth://totp/HaliGali%20Admin:" + urllib.parse.quote(_target)
-                                + "?secret=" + _secret + "&issuer=HaliGali%20Admin&digits=6&period=30")
+                    _otp_url = ("otpauth://totp/Hydra%20Admin:" + urllib.parse.quote(_target)
+                                + "?secret=" + _secret + "&issuer=Hydra%20Admin&digits=6&period=30")
                     return self.send_json({"ok": True, "secret": _secret, "otpauthUrl": _otp_url})
                 if _rest == "totp/verify":
                     if _ent is None or not _ent.get("totp_secret"):
