@@ -86,13 +86,21 @@
       <li>Bring it alive via the Bot API at <code>https://xmpp.h2onetwork.pro/bot&lt;TOKEN&gt;/&lt;method&gt;</code> (getMe, sendMessage, getUpdates or webhook), or connect directly to the Hydra server with the token as password.</li>
       <li>Users find it in the catalog, tap <b>Add bot</b>, and your bot receives <code>/start</code>. Shareable links: <code>https://hydrachat.online/b/name</code> and <code>hydra://b/name</code>.</li>
     </ol>
-    <div class="note">Currently only trusted owner accounts can create bots through BotFather; everyone else gets a refusal message.</div>
+    <div class="note">Any user can create bots: up to 5 of your own bots and at most 3 per day. You can only configure and delete your own bots; other bots are for chatting only.</div>
   </section>
 
   <section class="doc-card">
-    <h2 id="add-bot">The "Add bot" button and the "?" icon</h2>
-    <p>Every bot in the catalog has an <b>[Add bot]</b> button: one tap adds the bot to your contacts and opens the chat; the bot greets you with its command menu. In profiles of the official bots, the <b>“?”</b> icon in the top-right corner opens this documentation at the matching section.</p>
-  </section>
+    <h2 id="add-bot">Start chat and the My bots section</h2>
+    <p>In a bot profile the main button is <b>[Start chat]</b>: it adds the bot to your contacts, opens the chat and sends <code>/start</code> (the bot replies with a greeting and command menu). Once a chat exists the button becomes <b>"Open chat"</b>. Ownership does not change.</p>
+    <p>The Bots tab is organised as:</p>
+    <ul>
+      <li><b>"Created by me"</b> — bots created from your account. Configure, rotate the token or delete them right from the profile.</li>
+      <li><b>"My bots"</b> — your personal shelf: bots you starred with "★ Add to my bots" plus bots you already chat with. The shelf follows your account across devices and never changes a bot's owner.</li>
+      <li><b>"Service"</b> — the official BotFather, TokenBot and Support.</li>
+      <li><b>"Catalog"</b> — all other public bots. Cards carry "Mine", "In chats" and "Saved" badges; long-press a card to add or remove it from your shelf.</li>
+    </ul>
+    <p>Your own bot can be hidden from the catalog ("Hide from catalog" in the profile), transferred to another account ("Transfer bot"), and tagged for catalog search (<code>/settags</code> in the BotFather chat).</p>
+    </section>
 </main>
 </body>
 </html>
