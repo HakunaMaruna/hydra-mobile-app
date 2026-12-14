@@ -2526,7 +2526,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }
             if (channel) hideEncryptionBanner();
             if (headerAvatar != null) {
-                if (channel) {
+                boolean showPhoto = channel
+                        || com.haligali.messenger.util.Usernames.isBot(peer);
+                if (showPhoto) {
                     // Channel photo next to the name, always shown (initial fallback).
                     try {
                         headerAvatar.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);

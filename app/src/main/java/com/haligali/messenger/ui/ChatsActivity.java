@@ -916,6 +916,14 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             if (letter != null) letter.setVisibility(View.GONE);
             return;
         }
+        int sysAvatar = peerJid == null ? 0
+                : com.haligali.messenger.util.AvatarStore.systemBotAvatarRes(peerJid);
+        if (photo != null && sysAvatar != 0) {
+            photo.setImageResource(sysAvatar);
+            photo.setVisibility(View.VISIBLE);
+            if (letter != null) letter.setVisibility(View.GONE);
+            return;
+        }
         if (photo != null) photo.setVisibility(View.GONE);
         if (letter != null) {
             letter.setVisibility(View.VISIBLE);
@@ -1158,8 +1166,15 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 avatar.setText(letter);
                 android.graphics.Bitmap av = c.isShop ? null
                         : com.haligali.messenger.util.AvatarStore.load(getContext(), c.peer);
+                int sysAvatar = c.isShop ? 0
+                        : com.haligali.messenger.util.AvatarStore.systemBotAvatarRes(c.peer);
                 if (av != null) {
                     avatarPhoto.setImageBitmap(av);
+                    avatarPhoto.setVisibility(View.VISIBLE);
+                    avatar.setVisibility(View.GONE);
+                } else if (sysAvatar != 0) {
+                    // Official bots keep their bundled photo in the chat list too.
+                    avatarPhoto.setImageResource(sysAvatar);
                     avatarPhoto.setVisibility(View.VISIBLE);
                     avatar.setVisibility(View.GONE);
                 } else {
