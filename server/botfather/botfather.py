@@ -49,10 +49,41 @@ RESERVED = {
 }
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,25}_bot$")
 
+# --- creation quota (pure helpers, unit-tested) ---
+def _env_int(name, default):
+    try:
+        return int(os.environ.get(name, "") or default)
+    except Exception:
+        return default
+
+BOT_QUOTA_PER_OWNER = _env_int("BOT_QUOTA_PER_OWNER", 5)
+BOT_CREATE_WINDOW_SEC = _env_int("BOT_CREATE_WINDOW_SEC", 86400)
+BOT_CREATE_MAX_PER_WINDOW = _env_int("BOT_CREATE_MAX_PER_WINDOW", 3)
+
+def _created_ts(rec):
+    raw = (rec or {}).get("created") or ""
+    try:
+        return datetime.fromisoformat(str(raw).replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return 0.0
+
+def creation_denied(bots, owner, now_ts=None):
+    """Empty string = creation allowed. Quota per owner + creations per window."""
+    import time as _time
+    now = _time.time() if now_ts is None else float(now_ts)
+    mine = [(r or {}) for r in (bots or {}).values() if (r or {}).get("owner") == owner]
+    if BOT_QUOTA_PER_OWNER > 0 and len(mine) >= BOT_QUOTA_PER_OWNER:
+        return "⛔ Лимит ваших ботов исчерпан: у одного владельца может быть не более %d ботов. Удалите лишнего командой /revoke." % BOT_QUOTA_PER_OWNER
+    if BOT_CREATE_MAX_PER_WINDOW > 0 and BOT_CREATE_WINDOW_SEC > 0:
+        recent = sum(1 for r in mine if now - _created_ts(r) < BOT_CREATE_WINDOW_SEC)
+        if recent >= BOT_CREATE_MAX_PER_WINDOW:
+            return "⛔ Слишком частое создание: не более %d ботов за %d ч. Попробуйте позже." % (BOT_CREATE_MAX_PER_WINDOW, max(1, BOT_CREATE_WINDOW_SEC // 3600))
+    return ""
+
 HELP_TEXT = """Я BotFather — выдаю токены ботам Hydra.
 
 Команды:
- /newbot <имя> — создать бота и получить токен
+ /newbot <имя> — создать бота и получить токен (лимит: 5 ботов, не более 3 за сутки)
  /mybots — мои боты
  /token <имя> — перевыпустить токен (старый перестанет работать)
  /setdescription <имя> <текст> — описание бота (до 512 символов)
@@ -60,6 +91,9 @@ HELP_TEXT = """Я BotFather — выдаю токены ботам Hydra.
  /setcommands <имя> — команды бота: каждая с новой строки вида «/команда описание» (пустой список — без команд)
  /setname <имя> <название> — отображаемое имя бота в каталоге (@username не меняется)
  /setphoto <имя> <base64 JPEG/PNG> — фото бота (служебная команда из приложения)
+ /public <имя> on|off — показывать бота в публичном каталоге
+ /transfer <имя> @username — передать бота другому аккаунту
+ /settags <имя> <теги через запятую> — теги для поиска в каталоге
  /revoke <имя> — удалить бота (токен перестанет работать)
  /deletebot <имя> — то же, что /revoke
  /help — эта справка
@@ -333,11 +367,14 @@ class BotFather(slixmpp.ClientXMPP):
             self.send_text(bare, HELP_TEXT)
             return
 
-        if bare not in OWNERS:
-            self.send_text(bare, "⛔ Создавать и удалять ботов может только владелец (этот аккаунт не в списке доверенных).")
-            return
-
+        # Creation is open to every signed-in user (quota in creation_denied);
+        # management commands below enforce per-bot ownership via _owned_bot,
+        # so any owner can manage THEIR bots (TokenBot already worked this way).
         if cmd == "/newbot":
+            deny = creation_denied(self.bots, bare)
+            if deny:
+                self.send_text(bare, deny)
+                return
             self.cmd_newbot(bare, parts)
         elif cmd == "/mybots":
             self.cmd_mybots(bare)
@@ -353,6 +390,12 @@ class BotFather(slixmpp.ClientXMPP):
             self.cmd_setname(bare, parts)
         elif cmd == "/setphoto":
             self.cmd_setphoto(bare, parts)
+        elif cmd == "/public":
+            self.cmd_public(bare, parts)
+        elif cmd == "/transfer":
+            self.cmd_transfer(bare, parts)
+        elif cmd == "/settags":
+            self.cmd_settags(bare, parts)
         elif cmd in ("/revoke", "/deletebot"):
             self.cmd_revoke(bare, parts)
         else:
@@ -387,6 +430,8 @@ class BotFather(slixmpp.ClientXMPP):
             "token_sha256": hashlib.sha256(token.encode()).hexdigest(),
             "webhook_url": None,
             "webhook_secret": None,
+            "public": True,
+            "tags": [],
         }
         self._mutate_bots(lambda bots: bots.__setitem__(name, new_rec))
         reply = (
@@ -418,6 +463,71 @@ class BotFather(slixmpp.ClientXMPP):
                 extra += f" ({len(rec['commands'])} команд)"
             lines.append(f"• @{n} (создан {rec.get('created', '?')[:10]}){extra}")
         self.send_text(bare, "\n".join(lines))
+
+    def cmd_public(self, bare, parts):
+        name, rec = self._owned_bot(bare, parts, "Укажите бота: /public <имя> on|off")
+        if not name:
+            return
+        val = (parts[2].lower() if len(parts) > 2 else "")
+        if val not in ("on", "off", "1", "0", "true", "false"):
+            self.send_text(bare, "Укажите on или off: /public " + name + " on|off")
+            return
+        pub = val in ("on", "1", "true")
+        def _apply(bots):
+            fresh = bots.get(name)
+            if fresh:
+                fresh["public"] = pub
+                bots[name] = fresh
+        self._mutate_bots(_apply)
+        self.send_text(bare, ("🌐 Бот @" + name + " теперь в публичном каталоге.") if pub else ("🔒 Бот @" + name + " убран из публичного каталога. Он останется в вашем списке /mybots."))
+
+    def cmd_settags(self, bare, parts):
+        name, rec = self._owned_bot(bare, parts, "Укажите бота: /settags <имя> <теги через запятую>")
+        if not name:
+            return
+        raw = " ".join(parts[2:]) if len(parts) > 2 else ""
+        tags = []
+        for t in re.split(r"[,\s]+", raw.lower()):
+            t = t.strip().lstrip("#")
+            if re.fullmatch(r"[a-z0-9_-]{1,24}", t) and t not in tags:
+                tags.append(t)
+            if len(tags) >= 8:
+                break
+        def _apply(bots):
+            fresh = bots.get(name)
+            if fresh:
+                fresh["tags"] = tags
+                bots[name] = fresh
+        self._mutate_bots(_apply)
+        self.send_text(bare, ("🏷 Теги бота @" + name + ": " + ", ".join(tags)) if tags else ("🏷 Теги бота @" + name + " очищены."))
+
+    def cmd_transfer(self, bare, parts):
+        name, rec = self._owned_bot(bare, parts, "Укажите бота: /transfer <имя> @новый_владелец")
+        if not name:
+            return
+        target = (parts[2] if len(parts) > 2 else "").strip().lower().lstrip("@")
+        if not re.fullmatch(r"[a-z0-9_]{3,30}", target) or target.endswith("_bot"):
+            self.send_text(bare, "❌ Новый владелец должен быть обычным аккаунтом (не ботом): /transfer " + name + " @username")
+            return
+        target_bare = target + "@" + DOMAIN
+        if target_bare == bare:
+            self.send_text(bare, "ℹ️ Бот уже принадлежит вам.")
+            return
+        if target not in registered_users():
+            self.send_text(bare, "❌ Аккаунт @" + target + " не найден на сервере.")
+            return
+        def _apply(bots):
+            fresh = bots.get(name)
+            if fresh:
+                fresh["owner"] = target_bare
+                bots[name] = fresh
+        self._mutate_bots(_apply)
+        log("bot transfer", name, bare, "->", target_bare)
+        self.send_text(bare, "✅ Бот @" + name + " передан аккаунту @" + target + ". Токен при этом не меняется — передайте его новому владельцу лично или через TokenBot.")
+        try:
+            self.send_text(target_bare, "🤖 Вам передали бота @" + name + ". Он появится в вашем /mybots; токен спросите у прежнего владельца в защищённом чате.")
+        except Exception:
+            pass
 
     def _owned_bot(self, bare, parts, usage):
         if len(parts) < 2:
