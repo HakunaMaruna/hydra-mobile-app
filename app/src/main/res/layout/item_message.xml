@@ -28,10 +28,11 @@
             android:visibility="gone"
             android:importantForAccessibility="no"/>
 
-    <FrameLayout
+    <LinearLayout
         android:id="@+id/bubbleWrap"
         android:layout_width="0dp" android:layout_height="wrap_content"
-        android:layout_weight="1">
+        android:layout_weight="1"
+        android:orientation="vertical">
 
     <LinearLayout
         android:id="@+id/bubble"
@@ -526,6 +527,13 @@
                 android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
         </LinearLayout>
     </LinearLayout>
-    </FrameLayout>
+
+    <!-- Article link buttons: directly under the card, no bubble behind them. -->
+    <LinearLayout android:id="@+id/articleButtons"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:orientation="vertical"
+        android:visibility="gone"/>
+    </LinearLayout>
     </LinearLayout>
 </LinearLayout>

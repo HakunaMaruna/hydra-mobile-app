@@ -949,6 +949,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.buttonsContainer != null) { h.buttonsContainer.setVisibility(View.GONE); h.buttonsContainer.removeAllViews(); }
         h.bubble.setVisibility(View.VISIBLE);
         if (h.articleCard != null) h.articleCard.setVisibility(View.GONE);
+        if (h.articleButtons != null) h.articleButtons.setVisibility(View.GONE);
         h.body.setVisibility(View.GONE);
         h.meta.setVisibility(View.VISIBLE);
         if (h.metaRow != null) h.metaRow.setVisibility(View.VISIBLE);
@@ -1386,6 +1387,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final String photo = firstImageSrc(articleHtml);
         if (photo != null) articleHtml = articleHtml.replaceAll("(?i)<img[^>]*>", "");
         bindArticlePhoto(h, photo);
+        // Buttons live directly under the card, not inside the article bubble.
+        RichText.ExtractedButtons exBtns = RichText.extractButtons(articleHtml);
+        articleHtml = exBtns.html;
+        bindArticleButtons(h, exBtns.groups);
         CharSequence bodyText = RichText.fromHtml(articleHtml);
         if (bodyText instanceof Spannable) {
             SpannableStringBuilder ssb = new SpannableStringBuilder(bodyText);
@@ -1597,6 +1602,72 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     /** Cover photo of an article: the first {@code <img>} in the body. */
+    /** Render article buttons as native pills directly under the article card. */
+    private void bindArticleButtons(H h, java.util.List<java.util.List<RichText.ArticleButton>> groups) {
+        if (h.articleButtons == null) return;
+        h.articleButtons.removeAllViews();
+        if (groups == null || groups.isEmpty()) {
+            h.articleButtons.setVisibility(View.GONE);
+            return;
+        }
+        h.articleButtons.setVisibility(View.VISIBLE);
+        Context ctx = h.itemView.getContext();
+        boolean firstRow = true;
+        for (java.util.List<RichText.ArticleButton> group : groups) {
+            if (group == null || group.isEmpty()) continue;
+            LinearLayout row = new LinearLayout(ctx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rowLp.topMargin = firstRow ? 0 : dp(h, 6);
+            row.setLayoutParams(rowLp);
+            firstRow = false;
+            boolean single = group.size() == 1;
+            for (int i = 0; i < group.size(); i++) {
+                final RichText.ArticleButton btn = group.get(i);
+                TextView tv = new TextView(ctx);
+                tv.setText(btn.label);
+                tv.setGravity(Gravity.CENTER);
+                tv.setTextSize(15f);
+                tv.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                tv.setMaxLines(2);
+                tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                int bg;
+                try { bg = Color.parseColor(btn.color); } catch (Throwable t) { bg = 0xFF3A5BFF; }
+                int fg = (bg == Color.WHITE) ? 0xFF0E1116 : 0xFFFFFFFF;
+                tv.setTextColor(fg);
+                android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
+                gd.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+                gd.setColor(bg);
+                gd.setCornerRadius(dp(h, 12));
+                tv.setBackground(gd);
+                tv.setPadding(dp(h, 14), dp(h, 11), dp(h, 14), dp(h, 11));
+                tv.setClickable(true);
+                tv.setFocusable(true);
+                LinearLayout.LayoutParams lp;
+                if (single) {
+                    lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                } else {
+                    lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    if (i > 0) lp.setMarginStart(dp(h, 6));
+                }
+                tv.setLayoutParams(lp);
+                tv.setOnClickListener(v -> {
+                    if (btn.url == null || btn.url.isEmpty()) return;
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(btn.url));
+                        ctx.startActivity(intent);
+                    } catch (Throwable t) {
+                        android.widget.Toast.makeText(ctx, "Не удалось открыть ссылку", android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                });
+                row.addView(tv);
+            }
+            h.articleButtons.addView(row);
+        }
+        if (h.articleButtons.getChildCount() == 0) h.articleButtons.setVisibility(View.GONE);
+    }
+
     private void bindArticlePhoto(H h, String photo) {
         if (h.articleImage == null) return;
         if (photo == null || photo.isEmpty()) {
@@ -3583,6 +3654,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final View articleLikeHeart;
         final android.widget.LinearLayout linkPreview, albumContainer, pollContainer, buttonsContainer, btnRow;
         final android.widget.LinearLayout articleCard;
+        final android.widget.LinearLayout articleButtons;
         final android.widget.LinearLayout reactionsRow, articleReactionsRow;
         final TextView articleSource, articleTitle, articleBody, articleMore, articleMeta;
         final ImageButton metaForward, imageMetaForward, articleMetaForward;
@@ -3658,6 +3730,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             articleLock = v.findViewById(R.id.articleLock);
             articleImage = v.findViewById(R.id.articleImage);
             articleCard = v.findViewById(R.id.articleCard);
+            articleButtons = v.findViewById(R.id.articleButtons);
             articleSource = v.findViewById(R.id.articleSource);
             articleTitle = v.findViewById(R.id.articleTitle);
             articleBody = v.findViewById(R.id.articleBody);

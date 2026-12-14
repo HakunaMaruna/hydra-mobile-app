@@ -799,13 +799,77 @@ public final class RichText {
     }
 
     /** Button data gathered while normalizing HTML, applied after parsing. */
-    private static final class ArticleButton {
-        final String label;
-        final String url;
-        final String color;
-        ArticleButton(String label, String url, String color) {
+    public static final class ArticleButton {
+        public final String label;
+        public final String url;
+        public final String color;
+        public ArticleButton(String label, String url, String color) {
             this.label = label; this.url = url; this.color = color;
         }
+    }
+
+    /** Result of stripping button blocks out of article HTML. */
+    public static final class ExtractedButtons {
+        public final String html;
+        /** Buttons grouped per authored paragraph: 2 in a group render side by side. */
+        public final java.util.List<java.util.List<ArticleButton>> groups;
+        public ExtractedButtons(String html, java.util.List<java.util.List<ArticleButton>> groups) {
+            this.html = html; this.groups = groups;
+        }
+    }
+
+    /**
+     * Pull hg-btn anchors out of article HTML so the caller can render them as
+     * native buttons directly under the article card (no bubble around them).
+     * Paragraphs that held only buttons are dropped entirely.
+     */
+    public static ExtractedButtons extractButtons(String html) {
+        if (html == null || html.isEmpty() || !html.contains("hg-btn")) {
+            return new ExtractedButtons(html == null ? "" : html, new java.util.ArrayList<>());
+        }
+        java.util.List<java.util.List<ArticleButton>> groups = new java.util.ArrayList<>();
+        StringBuilder sb = new StringBuilder();
+        java.util.regex.Matcher pm = java.util.regex.Pattern.compile("(?is)<p[^>]*>(.*?)</p>").matcher(html);
+        int last = 0;
+        while (pm.find()) {
+            String inner = pm.group(1);
+            java.util.List<ArticleButton> group = new java.util.ArrayList<>();
+            StringBuilder cleaned = new StringBuilder();
+            int ilast = 0;
+            java.util.regex.Matcher am = java.util.regex.Pattern.compile("(?is)<a\\b([^>]*)>(.*?)</a>").matcher(inner);
+            while (am.find()) {
+                String attrs = am.group(1);
+                if (!attrs.contains("hg-btn")) continue;
+                java.util.regex.Matcher hm = java.util.regex.Pattern.compile("href\\s*=\\s*[\"']([^\"']*)[\"']").matcher(attrs);
+                if (!hm.find()) continue;
+                String href = hm.group(1);
+                String label = am.group(2).replaceAll("(?is)<[^>]+>", "").trim();
+                label = android.text.Html.fromHtml(label, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim();
+                if (label.isEmpty()) label = href;
+                java.util.regex.Matcher cm2 = java.util.regex.Pattern.compile("data-color\\s*=\\s*[\"']([^\"']*)[\"']").matcher(attrs);
+                String color = cm2.find() ? cm2.group(1) : "";
+                if (color.isEmpty()) {
+                    java.util.regex.Matcher sm2 = java.util.regex.Pattern.compile("background\\s*:\\s*(#[0-9a-fA-F]{3,8})").matcher(attrs);
+                    if (sm2.find()) color = sm2.group(1);
+                }
+                group.add(new ArticleButton(label, href, color.isEmpty() ? "#3A5BFF" : color));
+                cleaned.append(inner, ilast, am.start());
+                ilast = am.end();
+            }
+            if (group.isEmpty()) continue;
+            cleaned.append(inner, ilast, inner.length());
+            groups.add(group);
+            sb.append(html, last, pm.start());
+            String leftover = cleaned.toString().replaceAll("(?is)<[^>]+>", "")
+                    .replace("&nbsp;", " ").trim();
+            if (!leftover.isEmpty()) {
+                sb.append("<p>").append(cleaned).append("</p>");
+            }
+            last = pm.end();
+        }
+        if (groups.isEmpty()) return new ExtractedButtons(html, groups);
+        sb.append(html, last, html.length());
+        return new ExtractedButtons(sb.toString(), groups);
     }
 
     private static final ThreadLocal<java.util.List<ArticleButton>> PENDING_BUTTONS = new ThreadLocal<>();
