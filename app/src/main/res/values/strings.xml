@@ -17,6 +17,13 @@
     <string name="bots_stats_messages">%1$d сообщ.</string>
     <string name="bots_stats_index">Индекс %1$d</string>
     <string name="botfather_fallback_desc">Создаёт ботов Hydra и помогает ими управлять.</string>
+    <string name="bot_tokenbot_name">TokenBot</string>
+    <string name="bot_tokenbot_desc">Помогает владельцам ботов: показывает токены доступа (с подтверждением), перевыпускает и отзывает их.</string>
+    <string name="bot_tokenbot_about">Официальный помощник Hydra по токенам ваших ботов. Токены здесь видны только вам и только после подтверждения биометрией или PIN.</string>
+    <string name="bot_support_name">Поддержка</string>
+    <string name="bot_support_desc">Напишите сюда, если что-то не работает. Первое сообщение открывает тикет, ответ придёт от «Поддержки».</string>
+    <string name="bot_support_about">Официальная поддержка Hydra. Опишите проблему одним сообщением — обращения рассматриваются в порядке очереди, номер тикета придёт сразу.</string>
+    <string name="bot_docs_help">Документация по боту</string>
     <string name="bot_open_chat">Открыть чат</string>
     <string name="bot_address_copied">Адрес бота скопирован</string>
     <string name="bot_link_copied">Ссылка на бота скопирована</string>

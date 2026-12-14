@@ -97,6 +97,25 @@ public class BotProfileActivity extends AppCompatActivity {
         String at = Usernames.atName(botJid);
         if (title != null) title.setText(at.isEmpty() ? displayName : at);
         findViewById(R.id.back).setOnClickListener(v -> finish());
+        // "?" opens the matching docs section in the browser for system bots.
+        View helpBtn = findViewById(R.id.botHelpBtn);
+        if (helpBtn != null) {
+            String anchor = null;
+            if ("botfather".equals(botName)) anchor = "botfather";
+            else if ("tokenbot".equals(botName)) anchor = "tokenbot";
+            else if ("support".equals(botName)) anchor = "support";
+            if (anchor != null) {
+                helpBtn.setVisibility(View.VISIBLE);
+                final String url = "https://hydrachat.online/docs/ru/bots.html#" + anchor;
+                helpBtn.setOnClickListener(v -> {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                    } catch (Throwable t) {
+                        Toast.makeText(this, url, Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        }
 
         avatarPhoto = findViewById(R.id.avatarPhoto);
         avatarLetter = findViewById(R.id.avatar);
@@ -237,9 +256,15 @@ public class BotProfileActivity extends AppCompatActivity {
 
     private void bindAvatar() {
         Bitmap bmp = AvatarStore.load(this, botJid);
+        int sysAvatar = BotsActivity.systemBotAvatarRes(botName);
         if (bmp != null && avatarPhoto != null) {
             avatarPhoto.setImageBitmap(bmp);
             avatarPhoto.setVisibility(View.VISIBLE);
+            if (avatarLetter != null) avatarLetter.setVisibility(View.GONE);
+        } else if (sysAvatar != 0 && avatarPhoto != null) {
+            avatarPhoto.setImageResource(sysAvatar);
+            avatarPhoto.setVisibility(View.VISIBLE);
+            avatarPhoto.setClipToOutline(true);
             if (avatarLetter != null) avatarLetter.setVisibility(View.GONE);
         } else {
             if (avatarPhoto != null) avatarPhoto.setVisibility(View.GONE);

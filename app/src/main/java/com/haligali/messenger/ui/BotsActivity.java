@@ -167,6 +167,7 @@ public class BotsActivity extends AppCompatActivity {
             }
             final boolean failed = res == null || res.isEmpty();
             final List<BotEntry> result = failed ? fallbackBots() : res;
+            if (!failed) ensureSystemBots(result);
             ui.post(() -> {
                 progress.setVisibility(View.GONE);
                 loadFailed = failed;
@@ -185,21 +186,57 @@ public class BotsActivity extends AppCompatActivity {
         }, "bots-catalog-load").start();
     }
 
+    /** The three official system bots, always present even if catalogs fail. */
     private List<BotEntry> fallbackBots() {
+        List<BotEntry> out = new ArrayList<>();
+        out.add(systemBot("botfather", "BotFather",
+                getString(R.string.botfather_fallback_desc), getString(R.string.botfather_fallback_desc), 30));
+        out.add(systemBot("tokenbot", getString(R.string.bot_tokenbot_name),
+                getString(R.string.bot_tokenbot_desc), getString(R.string.bot_tokenbot_about), 29));
+        out.add(systemBot("support", getString(R.string.bot_support_name),
+                getString(R.string.bot_support_desc), getString(R.string.bot_support_about), 28));
+        return out;
+    }
+
+    private BotEntry systemBot(String name, String displayName, String desc, String about, int score) {
         BotEntry b = new BotEntry();
-        b.name = "botfather";
-        b.jid = "botfather@localhost";
-        b.displayName = "BotFather";
+        b.name = name;
+        b.jid = name + "@localhost";
+        b.displayName = displayName;
         b.owner = "system";
         b.system = true;
         b.featured = true;
-        b.description = getString(R.string.botfather_fallback_desc);
-        b.about = getString(R.string.botfather_fallback_desc);
+        b.description = desc;
+        b.about = about;
         b.commands.add(getString(R.string.bot_commands_hint));
-        b.score = 28;
-        List<BotEntry> out = new ArrayList<>();
-        out.add(b);
-        return out;
+        b.score = score;
+        return b;
+    }
+
+    /** Guarantee the three system bots exist in a loaded catalog. */
+    private void ensureSystemBots(List<BotEntry> list) {
+        for (BotEntry sys : fallbackBots()) {
+            boolean present = false;
+            for (BotEntry b : list) {
+                if (sys.name.equals(b.name)) { present = true; break; }
+            }
+            if (!present) list.add(sys);
+        }
+    }
+
+    /** Bundled avatar for system bots (used when no vCard photo is cached). */
+    static int systemBotAvatarRes(String name) {
+        if ("botfather".equals(name)) return R.drawable.bot_avatar_botfather;
+        if ("tokenbot".equals(name)) return R.drawable.bot_avatar_tokenbot;
+        if ("support".equals(name)) return R.drawable.bot_avatar_support;
+        return 0;
+    }
+
+    private static int systemBotRank(String name) {
+        if ("botfather".equals(name)) return 0;
+        if ("tokenbot".equals(name)) return 1;
+        if ("support".equals(name)) return 2;
+        return 100;
     }
 
     private static List<BotEntry> parseCatalog(String text) throws Exception {
@@ -269,9 +306,9 @@ public class BotsActivity extends AppCompatActivity {
         };
         Collections.sort(mine, byScore);
         global.sort((a, b) -> {
-            boolean aFather = "botfather".equals(a.name);
-            boolean bFather = "botfather".equals(b.name);
-            if (aFather != bFather) return aFather ? -1 : 1;
+            int ra = systemBotRank(a.name);
+            int rb = systemBotRank(b.name);
+            if (ra != rb) return Integer.compare(ra, rb);
             return byScore.compare(a, b);
         });
 
@@ -383,11 +420,17 @@ public class BotsActivity extends AppCompatActivity {
                     + getString(R.string.bots_stats_messages, b.messagesSent) + " · " + rating);
 
             Bitmap bmp = AvatarStore.load(BotsActivity.this, b.jid);
+            int sysAvatar = systemBotAvatarRes(b.name);
             if (bmp != null) {
                 avatarPhoto.setImageBitmap(bmp);
                 avatarPhoto.setVisibility(View.VISIBLE);
                 if (avatar != null) avatar.setVisibility(View.GONE);
                 avatarPhoto.setClipToOutline(true);
+            } else if (sysAvatar != 0 && avatarPhoto != null) {
+                avatarPhoto.setImageResource(sysAvatar);
+                avatarPhoto.setVisibility(View.VISIBLE);
+                avatarPhoto.setClipToOutline(true);
+                if (avatar != null) avatar.setVisibility(View.GONE);
             } else {
                 avatarPhoto.setVisibility(View.GONE);
                 if (avatar != null) {

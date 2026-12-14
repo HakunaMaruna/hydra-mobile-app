@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hydra bots — official bots and how they work</title>
+<meta name="theme-color" content="#0b1020">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<style>
+.doc{max-width:980px;margin:0 auto;padding:48px 24px 88px}
+.doc h1{font-size:clamp(30px,5vw,48px);margin:0 0 10px;letter-spacing:-.03em}
+.doc .lead{margin:0 0 24px;text-align:left;max-width:none}
+.doc-card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:28px;margin:0 0 18px}
+.doc-card h2{margin:0 0 14px;font-size:24px;letter-spacing:-.02em}
+.doc-card p,.doc-card li{color:var(--muted);line-height:1.8}
+.doc-card ul{margin:10px 0 0 20px;padding:0}
+.doc-card code{background:#0f1624;border:1px solid var(--line);padding:1px 6px;border-radius:6px;font-size:.92em;color:var(--text)}
+.bot-head{display:flex;gap:16px;align-items:center;margin-bottom:6px}
+.bot-head img{width:64px;height:64px;border-radius:50%}
+.bot-head h2{margin:0}
+.note{padding:14px 16px;border-radius:12px;background:#101826;border:1px solid #263248;color:#c8d5e6;margin:14px 0}
+.lang{display:inline-flex;gap:8px;margin:0 0 18px}
+.lang a{padding:8px 12px;border:1px solid var(--line);border-radius:10px;color:var(--muted);text-decoration:none;background:var(--surface)}
+.lang a.active{color:var(--text);border-color:#3a4a63}
+</style>
+</head>
+<body>
+<div class="bg-glow bg-glow-a"></div>
+<header class="nav">
+  <a class="brand" href="/" aria-label="Hydra"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" width="22" height="22" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L13.8 7.2L19 9L13.8 10.8L10.2 7.2L12 2Z" fill="currentColor"/></svg></span><span class="brand-name">Hydra</span></a>
+  <nav class="nav-links"><a href="/">Home</a><a href="/docs/en/">Docs</a><a href="/docs/ru/bots.html">Русский</a><a href="/privacy.html">Privacy</a><a href="/support.html">Support</a></nav>
+</header>
+<main class="doc">
+  <p class="eyebrow"><span class="dot"></span>Docs · Bots</p>
+  <h1>Official Hydra bots</h1>
+  <p class="lead">Hydra has three system bots, each with its own role: BotFather creates and manages bots, TokenBot helps users work with access tokens, and Support answers questions and accepts reports.</p>
+  <p class="lang"><a href="/docs/ru/bots.html">Русский</a><a class="active" href="/docs/en/bots.html">English</a></p>
+
+  <section class="doc-card">
+    <div class="bot-head"><img src="/bots/avatars/botfather.png" alt="BotFather"><h2 id="botfather">BotFather — create and manage bots</h2></div>
+    <p>BotFather is Hydra's main bot. All Hydra bots are created through it; it issues and revokes access tokens and changes names, descriptions and photos.</p>
+    <ul>
+      <li>Open the <b>Bots</b> tab — BotFather is pinned first.</li>
+      <li>Tap <b>Add bot</b> or open a chat and send <code>/start</code>.</li>
+      <li>Create: <code>/newbot</code> wizard (name, @username, description, photo).</li>
+      <li>Token: <code>/token @your_bot</code> — shown once, keep it secret.</li>
+      <li>Manage: <code>/setname</code>, <code>/setdescription</code>, <code>/mybots</code>.</li>
+    </ul>
+    <div class="note">Server administrators also receive service notifications through BotFather (monitoring alerts and bot events).</div>
+  </section>
+
+  <section class="doc-card">
+    <div class="bot-head"><img src="/bots/avatars/tokenbot.png" alt="TokenBot"><h2 id="tokenbot">TokenBot — your bots' tokens</h2></div>
+    <p>TokenBot is the assistant for bot owners. It shows your access tokens masked, and helps reissue and revoke them — no text commands needed.</p>
+    <ul>
+      <li>Open a chat with TokenBot and tap <b>Add bot</b>.</li>
+      <li><code>/start</code> lists your bots with masked tokens (<code>•••ab12</code>).</li>
+      <li>"Show token" requires biometric or app PIN confirmation.</li>
+      <li>Reissue kills the old token instantly; revoke cuts bot access immediately.</li>
+    </ul>
+    <div class="note">A token is your bot's password. Never publish it or send it to chats.</div>
+  </section>
+
+  <section class="doc-card">
+    <div class="bot-head"><img src="/bots/avatars/support.png" alt="Support"><h2 id="support">Support — help and reports</h2></div>
+    <p>Support is the official help bot. Write here when something does not work: your first message opens a ticket, and support replies in this chat.</p>
+    <ul>
+      <li>Open the Support chat (Bots tab) and describe the problem in one message.</li>
+      <li>Replies arrive as "Support — ticket #1234".</li>
+      <li>Keep writing in the same chat; messages go to the same ticket.</li>
+      <li>Close a ticket with <code>/close</code>.</li>
+    </ul>
+    <div class="note">Never send passwords or bot tokens to support. Support never asks for them.</div>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="add-bot">The "Add bot" button and the "?" icon</h2>
+    <p>Every bot in the catalog has an <b>[Add bot]</b> button: one tap adds the bot to your contacts and opens the chat; the bot greets you with its command menu. In profiles of the official bots, the <b>“?”</b> icon in the top-right corner opens this documentation at the matching section.</p>
+  </section>
+</main>
+</body>
+</html>

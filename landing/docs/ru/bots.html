@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Боты Hydra — официальные боты и работа с ними</title>
+<meta name="theme-color" content="#0b1020">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<style>
+.doc{max-width:980px;margin:0 auto;padding:48px 24px 88px}
+.doc h1{font-size:clamp(30px,5vw,48px);margin:0 0 10px;letter-spacing:-.03em}
+.doc .lead{margin:0 0 24px;text-align:left;max-width:none}
+.doc-card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:28px;margin:0 0 18px}
+.doc-card h2{margin:0 0 14px;font-size:24px;letter-spacing:-.02em}
+.doc-card h3{margin:22px 0 10px;font-size:17px}
+.doc-card p,.doc-card li,.doc-card td,.doc-card th{color:var(--muted);line-height:1.8}
+.doc-card ul,.doc-card ol{margin:10px 0 0 20px;padding:0}
+.doc-card code{background:#0f1624;border:1px solid var(--line);padding:1px 6px;border-radius:6px;font-size:.92em;color:var(--text)}
+.bot-head{display:flex;gap:16px;align-items:center;margin-bottom:6px}
+.bot-head img{width:64px;height:64px;border-radius:50%}
+.bot-head h2{margin:0}
+.note{padding:14px 16px;border-radius:12px;background:#101826;border:1px solid #263248;color:#c8d5e6;margin:14px 0}
+.lang{display:inline-flex;gap:8px;margin:0 0 18px}
+.lang a{padding:8px 12px;border:1px solid var(--line);border-radius:10px;color:var(--muted);text-decoration:none;background:var(--surface)}
+.lang a.active{color:var(--text);border-color:#3a4a63}
+</style>
+</head>
+<body>
+<div class="bg-glow bg-glow-a"></div>
+<header class="nav">
+  <a class="brand" href="/" aria-label="Hydra">
+    <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" width="22" height="22" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L13.8 7.2L19 9L13.8 10.8L10.2 7.2L12 2Z" fill="currentColor"/></svg></span>
+    <span class="brand-name">Hydra</span>
+  </a>
+  <nav class="nav-links"><a href="/">На главную</a><a href="/docs/ru/">Документация</a><a href="/docs/en/bots.html">Docs (EN)</a><a href="/privacy.html">Конфиденциальность</a><a href="/support.html">Поддержка</a></nav>
+</header>
+<main class="doc">
+  <p class="eyebrow"><span class="dot"></span>Документация · Боты</p>
+  <h1>Официальные боты Hydra</h1>
+  <p class="lead">В Hydra три системных бота, каждый со своей ролью: BotFather создаёт ботов и управляет ими, TokenBot помогает пользователям работать с токенами доступа, а Поддержка отвечает на вопросы и принимает обращения. Этот раздел объясняет, кто есть кто и как с ними работать.</p>
+  <p class="lang"><a class="active" href="/docs/ru/bots.html">Русский</a><a href="/docs/en/bots.html">English</a></p>
+
+  <section class="doc-card">
+    <div class="bot-head"><img src="/bots/avatars/botfather.png" alt="BotFather"><h2 id="botfather">BotFather — создание и управление ботами</h2></div>
+    <p>BotFather — главный бот мессенджера. Через него создаются все боты Hydra, выпускаются и отзываются токены доступа, меняются имя, описание и фото бота.</p>
+    <h3>Как работать</h3>
+    <ul>
+      <li>Откройте вкладку <b>«Боты»</b> в приложении — BotFather закреплён первым.</li>
+      <li>Нажмите «Добавить бота себе» или откройте чат с ним и отправьте <code>/start</code>.</li>
+      <li>Создание бота: <code>/newbot</code> — мастер спросит имя, адрес <code>@username</code>, описание и фото.</li>
+      <li>Токен доступа: <code>/token @ваш_бот</code> — новый токен показывается один раз, храните его в секрете.</li>
+      <li>Управление: <code>/setname</code>, <code>/setdescription</code>, <code>/setabouttext</code>, <code>/mybots</code> — список ваших ботов.</li>
+    </ul>
+    <div class="note">Администраторы сервера получают через BotFather также служебные уведомления: алерты мониторинга и события (создание ботов, выпуск и отзыв токенов). Обычным пользователям этот бот отвечает короткой подсказкой, где искать ботов и поддержку.</div>
+  </section>
+
+  <section class="doc-card">
+    <div class="bot-head"><img src="/bots/avatars/tokenbot.png" alt="TokenBot"><h2 id="tokenbot">TokenBot — токены ваших ботов</h2></div>
+    <p>TokenBot — помощник для владельцев ботов. Он показывает ваши токены доступа в замаскированном виде, помогает перевыпустить и отозвать их — без текстовых команд BotFather.</p>
+    <h3>Как работать</h3>
+    <ul>
+      <li>Откройте чат с TokenBot (вкладка «Боты» → TokenBot) и нажмите «Добавить бота себе».</li>
+      <li><code>/start</code> — список ваших ботов с токенами вида <code>•••ab12</code>.</li>
+      <li>«Показать токен» — только после подтверждения биометрией или PIN-кодом приложения.</li>
+      <li>«Перевыпустить» — старый токен перестаёт работать сразу после выдачи нового.</li>
+      <li>«Отозвать» — бот мгновенно теряет доступ; восстановить токен можно только выпуском нового.</li>
+    </ul>
+    <div class="note">Токен — это пароль вашего бота. Никогда не публикуйте его и не отправляйте в чаты. Если токен утёк — отзовите его здесь и выпустите новый.</div>
+  </section>
+
+  <section class="doc-card">
+    <div class="bot-head"><img src="/bots/avatars/support.png" alt="Поддержка"><h2 id="support">Поддержка — помощь и обращения</h2></div>
+    <p>Поддержка (support) — официальный бот помощи. Напишите сюда, если что-то не работает: первое сообщение открывает обращение (тикет) с номером, и поддержка отвечает в этом же чате.</p>
+    <h3>Как работать</h3>
+    <ul>
+      <li>Откройте чат с Поддержкой (профиль бота во вкладке «Боты» или кнопка «?» там же) и опишите проблему одним сообщением.</li>
+      <li>Ответ придёт от «Поддержки» с номером вашего обращения, например: «Тикет #1234».</li>
+      <li>Продолжайте переписку обычными сообщениями — они попадут в тот же тикет.</li>
+      <li>Завершить обращение: <code>/close</code>. Открыть новое можно повторным сообщением.</li>
+      <li>Прикрепляйте скриншоты — они помогут быстрее разобраться.</li>
+    </ul>
+    <div class="note">Не отправляйте в обращения пароли и токены ботов. Поддержка никогда не просит их.</div>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="add-bot">Кнопка «Добавить бота себе»</h2>
+    <p>В каталоге ботов у каждого бота есть кнопка <b>[Добавить бота себе]</b>. Одно нажатие добавляет бота в ваши контакты и открывает чат с ним; бот сам пришлёт приветствие и меню команд. Состояния кнопки:</p>
+    <ul>
+      <li><b>[Добавить бота себе]</b> — бот ещё не добавлен;</li>
+      <li><b>«Открыть чат»</b> — бот уже в ваших контактах;</li>
+      <li>для ботов, которыми вы владеете, — секция «Мои боты» с быстрыми действиями: токен, настройки, описание.</li>
+    </ul>
+    <h3>Знак вопроса «?» в профиле бота</h3>
+    <p>В профиле официальных ботов (BotFather, TokenBot, Поддержка) в правом верхнем углу есть иконка <b>«?»</b>. Она открывает браузер ровно с тем разделом этой страницы, который описывает данного бота.</p>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="tokens">Токены доступа: коротко о безопасности</h2>
+    <ul>
+      <li>Токен выпускается один раз и показывается только в момент выдачи.</li>
+      <li>На сервере хранится хэш токена, а не сам токен.</li>
+      <li>Отзыв токена мгновенен и действует на всех подключениях бота.</li>
+      <li>Каждое действие с токенами (выдача, показ, отзыв) записывается в аудит.</li>
+      <li>Токеном владеет только владелец бота: чужие токены TokenBot никогда не покажет.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
