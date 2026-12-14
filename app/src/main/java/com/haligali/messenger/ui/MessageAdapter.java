@@ -3015,18 +3015,24 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.fileRow.setVisibility(View.GONE);
             setChildMarginsDp(h, h.imageWrap, 0, 0, 0, 0);
             h.imageWrap.setBackgroundResource(R.drawable.bg_photo_rounded);
-            // Same corner treatment as photos (PHOTO_RADIUS_DP): the frame
-            // sits inside the bubble's silhouette instead of leaking square
-            // corners over the wallpaper, and the video surface itself is
-            // clipped to the same roundrect (poster rounding alone was not
-            // enough for the playing surface).
-            h.bubble.setPadding(dp(h, 8), dp(h, 4), dp(h, 8), 0);
-            roundFrame(h.imageWrap, PHOTO_RADIUS_DP);
-            if (h.image instanceof RoundImageView) {
-                ((RoundImageView) h.image).setCornerRadiusPx(dp(h, PHOTO_RADIUS_DP));
+            // No-caption video: no bubble plate at all — the frame itself
+            // carries the rounding (16dp) directly over the wallpaper.
+            // With a caption the bubble plate stays (frame inset inside it,
+            // photo-style 10dp corners so the surface clip matches).
+            int frameRadius = hasCaption ? PHOTO_RADIUS_DP : 16;
+            if (hasCaption) {
+                h.bubble.setPadding(dp(h, 8), dp(h, 4), dp(h, 8), 0);
+            } else {
+                h.bubble.setBackground(null);
+                h.bubble.setElevation(0f);
+                h.bubble.setPadding(0, 0, 0, 0);
             }
-            roundFrame(h.image, PHOTO_RADIUS_DP);
-            if (h.inlineVideo != null) roundFrame(h.inlineVideo, PHOTO_RADIUS_DP);
+            roundFrame(h.imageWrap, frameRadius);
+            if (h.image instanceof RoundImageView) {
+                ((RoundImageView) h.image).setCornerRadiusPx(dp(h, frameRadius));
+            }
+            roundFrame(h.image, frameRadius);
+            if (h.inlineVideo != null) roundFrame(h.inlineVideo, frameRadius);
             android.view.ViewGroup.LayoutParams rawWrap = h.imageWrap.getLayoutParams();
             if (rawWrap instanceof LinearLayout.LayoutParams) {
                 LinearLayout.LayoutParams wlp = (LinearLayout.LayoutParams) rawWrap;
@@ -3101,7 +3107,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 // Time/ticks on their own strip under the frame; the duration
                 // pill stays on the frame (bottom-right) without overlap.
                 h.meta.setVisibility(View.VISIBLE);
-                h.meta.setPadding(dp(h, 12), dp(h, 2), dp(h, 12), dp(h, 6));
+                h.meta.setPadding(dp(h, 4), dp(h, 2), dp(h, 4), dp(h, 2));
                 setMeta(h, h.meta, time, m);
                 if (h.imageMeta != null) h.imageMeta.setVisibility(View.GONE);
             } else {
