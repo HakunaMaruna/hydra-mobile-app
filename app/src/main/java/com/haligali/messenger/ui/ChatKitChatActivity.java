@@ -69,6 +69,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private ImageButton jumpBottom;
     /** Unread count captured on resume, before the chat is marked read. */
     private int pendingUnread = 0;
+    private boolean archiveResyncTried;
     /** OWNER / ADMIN / SUBSCRIBER of the current channel; empty when unknown. */
     private volatile String channelRole = "";
     private long lastComposingSent = 0;
@@ -2707,6 +2708,23 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             // onResume — that used to re-add old messages and bury new ones.
             ChatStore.setOwnLocal(xmpp.ownBareJid() != null ? xmpp.ownBareJid().split("@")[0] : null);
             ChatStore.setActivePeer(peer);
+            // Self-heal divergence: chat list preview exists but the opened
+            // thread is empty (load-time purges/cleared history vs persisted
+            // preview, seen with @botfather where the server archive is full).
+            // Rewind the MAM cursor once per open so history replays; cleared
+            // chats stay cleared via ClearedStore filtering during replay.
+            if (!archiveResyncTried && ChatStore.messagesFor(peer).isEmpty()) {
+                try {
+                    for (com.haligali.messenger.model.Conversation cv : ChatStore.conversations()) {
+                        if (cv != null && peer != null && peer.equalsIgnoreCase(cv.peer)
+                                && cv.lastMessage != null && !cv.lastMessage.trim().isEmpty()) {
+                            archiveResyncTried = true;
+                            xmpp.resyncArchiveFromScratch();
+                            break;
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
             // Capture the unread count before markRead() resets it: the header button
             // "к первому непрочитанному" needs to know how many messages were unread.
             pendingUnread = ChatStore.unreadCount(peer);

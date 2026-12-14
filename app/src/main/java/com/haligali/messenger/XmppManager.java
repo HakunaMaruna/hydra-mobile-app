@@ -1409,6 +1409,16 @@ public class XmppManager {
     }
 
     /** Kick a user-archive MAM sync (used after joining a discussion room). */
+    /** Rewind the MAM cursor and re-fetch the archive tail (self-heal for an
+     *  opened chat that renders empty while the server archive has history). */
+    public void resyncArchiveFromScratch() {
+        try {
+            prefs.edit().putLong("mam_since", 0L).apply();
+            AbstractXMPPConnection c = conn;
+            if (c != null) syncMam(c);
+        } catch (Throwable ignored) {}
+    }
+
     public void syncArchiveNow() {
         AbstractXMPPConnection c = conn;
         if (c != null) syncMam(c);

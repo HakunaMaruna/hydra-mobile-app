@@ -1490,6 +1490,22 @@ public final class ChatStore {
                     if (ownLocal.equals(pl)) self = true;
                 }
                 if (!self && !threads.containsKey(c.peer)) threads.put(c.peer, new ArrayList<Msg>());
+                // Preview/thread divergence guard: load-time purges (cleared or
+                // deleted history) can empty a thread while the persisted
+                // conversation preview still shows the old last message — the
+                // chat list then promises messages the opened chat cannot show
+                // (seen with @botfather). Recompute the preview from the
+                // surviving thread; empty thread means empty preview.
+                try {
+                    List<Msg> th = threads.get(c.peer);
+                    String alive = (th == null || th.isEmpty()) ? "" : th.get(th.size() - 1).text;
+                    if (alive == null) alive = "";
+                    if (!alive.equals(c.lastMessage == null ? "" : c.lastMessage)) {
+                        c.lastMessage = alive;
+                        c.lastTimestamp = (th == null || th.isEmpty()) ? 0 : th.get(th.size() - 1).timestamp;
+                        try { db.conversations().upsert(c); } catch (Throwable ignored) {}
+                    }
+                } catch (Throwable ignored) {}
                 if (c.title != null) titles.put(c.peer, c.title);
                 try { if (c.type != null) types.put(c.peer, ChatType.valueOf(c.type)); } catch (Throwable ignored) {}
                 if (c.unread > 0) unread.put(c.peer, c.unread);
