@@ -165,6 +165,12 @@
                 android:visibility="gone"
                 android:importantForAccessibility="no"/>
 
+            <!-- Media reactions overlay (Telegram model). -->
+            <LinearLayout android:id="@+id/mediaReactionsRow"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end" android:orientation="horizontal"
+                android:layout_marginEnd="8dp" android:layout_marginBottom="8dp"
+                android:visibility="gone"/>
             <FrameLayout
                 android:id="@+id/progressWrap"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -377,6 +383,13 @@
             android:textStyle="italic" android:visibility="gone"/>
 
         <!-- Time, ticks and the encryption lock: green locked, red open. -->
+        <!-- Reactions inside the bubble, bottom-right (Telegram model). -->
+        <LinearLayout android:id="@+id/reactionsRow"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="end" android:orientation="horizontal"
+            android:layout_marginTop="4dp" android:layout_marginBottom="2dp"
+            android:visibility="gone"/>
+
         <LinearLayout android:id="@+id/metaRow"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_gravity="end" android:orientation="horizontal"
@@ -555,10 +568,5 @@
         android:layout_gravity="end" android:orientation="horizontal"
         android:layout_marginTop="4dp" android:visibility="gone"/>
 
-    <LinearLayout android:id="@+id/reactionsRow"
-        android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_gravity="end" android:orientation="horizontal"
-        android:layout_marginTop="4dp" android:layout_marginBottom="2dp"
-        android:visibility="gone"/>
     </LinearLayout>
 </LinearLayout>

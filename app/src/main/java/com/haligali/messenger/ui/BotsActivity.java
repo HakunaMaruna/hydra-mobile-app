@@ -14,6 +14,7 @@ import android.widget.ImageView;
 import android.widget.ListView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -34,7 +35,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Base64;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 
 /** Bots island tab: my bots first, then the global catalog (BotFather pinned). */
 public class BotsActivity extends AppCompatActivity {
@@ -55,6 +59,9 @@ public class BotsActivity extends AppCompatActivity {
     private final List<Object> rows = new ArrayList<>();
     private BotAdapter adapter;
     private boolean loadFailed;
+    private Set<String> favCache = new HashSet<>();
+    private Set<String> chatCache = new HashSet<>();
+    private String ownCache = null;
 
     public static final class BotEntry {
         public String name = "";
@@ -63,6 +70,8 @@ public class BotsActivity extends AppCompatActivity {
         public String owner = "";
         public boolean system;
         public boolean featured;
+        public boolean pub = true;
+        public final List<String> tags = new ArrayList<>();
         public String description = "";
         public String about = "";
         public final List<String> commands = new ArrayList<>();
@@ -101,6 +110,8 @@ public class BotsActivity extends AppCompatActivity {
             i.putExtra(BotProfileActivity.EXTRA_RATING_AVG, ratingAvg);
             i.putExtra(BotProfileActivity.EXTRA_RATING_COUNT, ratingCount);
             i.putExtra(BotProfileActivity.EXTRA_SCORE, score);
+            i.putExtra(BotProfileActivity.EXTRA_TAGS, String.join(", ", tags));
+            i.putExtra(BotProfileActivity.EXTRA_PUBLIC, pub);
             return i;
         }
     }
@@ -135,6 +146,22 @@ public class BotsActivity extends AppCompatActivity {
             Object row = rows.get(position);
             if (row instanceof BotEntry) startActivity(((BotEntry) row).profileIntent(this));
         });
+        list.setOnItemLongClickListener((parent, view, position, id) -> {
+            if (position < 0 || position >= rows.size()) return false;
+            Object row = rows.get(position);
+            if (!(row instanceof BotEntry)) return false;
+            BotEntry b = (BotEntry) row;
+            if (b.isMine(ownCache)) return false;
+            boolean nowFav = com.haligali.messenger.util.BotFavorites.toggle(this, b.name);
+            Toast.makeText(this, nowFav ? R.string.bot_added_to_mine
+                    : R.string.bot_removed_from_mine, Toast.LENGTH_SHORT).show();
+            final boolean f = nowFav;
+            final String n = b.name;
+            new Thread(() -> com.haligali.messenger.util.BotFavorites.setOnServer(this, n, f),
+                    "bot-fav-sync").start();
+            applyFilter(search.getText() == null ? "" : search.getText().toString());
+            return true;
+        });
 
         BottomIsland.attach(this, BottomIsland.TAB_BOTS);
         loadCatalog();
@@ -143,7 +170,7 @@ public class BotsActivity extends AppCompatActivity {
     @Override protected void onResume() {
         super.onResume();
         try { BottomIsland.updateBadges(this); } catch (Throwable ignored) {}
-        if (adapter != null) adapter.notifyDataSetChanged();
+        applyFilter(search.getText() == null ? "" : search.getText().toString());
     }
 
     private void updateClear(CharSequence s) {
@@ -168,6 +195,9 @@ public class BotsActivity extends AppCompatActivity {
             final boolean failed = res == null || res.isEmpty();
             final List<BotEntry> result = failed ? fallbackBots() : res;
             if (!failed) ensureSystemBots(result);
+            mergeMyBots(result);
+            try { com.haligali.messenger.util.BotFavorites.fetchFromServer(BotsActivity.this); }
+            catch (Throwable ignored) {}
             ui.post(() -> {
                 progress.setVisibility(View.GONE);
                 loadFailed = failed;
@@ -184,6 +214,57 @@ public class BotsActivity extends AppCompatActivity {
                 } catch (Throwable ignored) {}
             });
         }, "bots-catalog-load").start();
+    }
+
+    /** Merge the caller's own bots (incl. unpublished) over the public catalog. */
+    private void mergeMyBots(List<BotEntry> result) {
+        try {
+            String text = fetchTextAuthed("https://panel.hydrachat.online/api/me/bots");
+            if (text == null) return;
+            List<BotEntry> mine = parseCatalog(text);
+            if (mine == null) return;
+            Set<String> have = new HashSet<>();
+            for (BotEntry b : result) have.add(normName(b.name));
+            for (BotEntry b : mine) {
+                if (b != null && !have.contains(normName(b.name))) result.add(b);
+            }
+        } catch (Throwable t) {
+            DiagLog.w("BOTS", "me bots merge failed: " + t);
+        }
+    }
+
+    private String fetchTextAuthed(String url) throws Exception {
+        String user = null;
+        String pw = null;
+        try {
+            XmppManager xm = XmppManager.get(this);
+            user = xm.ownLocalpart();
+            pw = xm.savedPassword();
+        } catch (Throwable ignored) {}
+        if (user == null || user.isEmpty() || pw == null || pw.isEmpty()) return null;
+        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+        conn.setConnectTimeout(15000);
+        conn.setReadTimeout(20000);
+        conn.setRequestProperty("Accept", "application/json");
+        String basic = Base64.getEncoder().encodeToString(
+                (user + ":" + pw).getBytes("UTF-8"));
+        conn.setRequestProperty("Authorization", "Basic " + basic);
+        int code = conn.getResponseCode();
+        if (code < 200 || code >= 300) {
+            conn.disconnect();
+            return null;
+        }
+        try (InputStream in = conn.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) >= 0) {
+                if (out.size() + n > 512 * 1024) throw new Exception("too large");
+                out.write(buf, 0, n);
+            }
+            return out.toString("UTF-8");
+        } finally {
+            conn.disconnect();
+        }
     }
 
     /** The three official system bots, always present even if catalogs fail. */
@@ -266,6 +347,14 @@ public class BotsActivity extends AppCompatActivity {
                     if (!name.isEmpty()) b.commands.add("/" + name + (desc.isEmpty() ? "" : " " + desc));
                 }
             }
+            b.pub = o.optBoolean("public", true);
+            JSONArray tagsArr = o.optJSONArray("tags");
+            if (tagsArr != null) {
+                for (int t = 0; t < tagsArr.length(); t++) {
+                    String tag = tagsArr.optString(t, "").trim();
+                    if (!tag.isEmpty()) b.tags.add(tag);
+                }
+            }
             JSONObject stats = o.optJSONObject("stats");
             if (stats != null) {
                 b.users = stats.optInt("users", 0);
@@ -284,39 +373,98 @@ public class BotsActivity extends AppCompatActivity {
         return out;
     }
 
+    /** Pure sectioning for the bots list (unit-tested): created > system > shelf > catalog. */
+    public static final class Sections {
+        public final List<BotEntry> created = new ArrayList<>();
+        public final List<BotEntry> shelf = new ArrayList<>();
+        public final List<BotEntry> system = new ArrayList<>();
+        public final List<BotEntry> catalog = new ArrayList<>();
+    }
+
+    static String normName(String n) {
+        if (n == null) return "";
+        String v = n.trim().toLowerCase(Locale.ROOT);
+        int at = v.indexOf('@');
+        return at >= 0 ? v.substring(0, at) : v;
+    }
+
+    static String normJid(String j) {
+        return j == null ? "" : j.trim().toLowerCase(Locale.ROOT);
+    }
+
+    public static Sections partition(List<BotEntry> all, String own,
+                                       Set<String> favorites, Set<String> chattingJids) {
+        Sections s = new Sections();
+        for (BotEntry b : all) {
+            if (b == null) continue;
+            if (b.isMine(own)) s.created.add(b);
+            else if (b.system) s.system.add(b);
+            else if ((favorites != null && favorites.contains(normName(b.name)))
+                    || (chattingJids != null && chattingJids.contains(normJid(b.jid)))) s.shelf.add(b);
+            else s.catalog.add(b);
+        }
+        return s;
+    }
+
     private void applyFilter(String q) {
         String own = null;
         try { own = XmppManager.get(this).ownBareJid(); } catch (Throwable ignored) {}
+        ownCache = own;
         String query = (q == null ? "" : q).trim().toLowerCase(Locale.getDefault());
         if (query.startsWith("@")) query = query.substring(1);
-        List<BotEntry> mine = new ArrayList<>();
-        List<BotEntry> global = new ArrayList<>();
+        List<BotEntry> filtered = new ArrayList<>();
         for (BotEntry b : all) {
-            if (b == null || !matches(b, query)) continue;
-            if (b.isMine(own)) mine.add(b);
-            else global.add(b);
+            if (b != null && matches(b, query)) filtered.add(b);
         }
+        Set<String> favs = com.haligali.messenger.util.BotFavorites.load(this);
+        Set<String> chatting = new HashSet<>();
+        try {
+            for (com.haligali.messenger.model.Conversation cv
+                    : com.haligali.messenger.data.ChatStore.conversations()) {
+                if (cv != null && cv.peer != null && Usernames.isBot(cv.peer)) {
+                    chatting.add(normJid(cv.peer));
+                }
+            }
+        } catch (Throwable ignored) {}
+        favCache = favs;
+        chatCache = chatting;
+        Sections sec = partition(filtered, own, favs, chatting);
         Comparator<BotEntry> byScore = (a, b) -> {
             if (a.score != b.score) return Integer.compare(b.score, a.score);
             if (a.users != b.users) return Integer.compare(b.users, a.users);
             return a.displayName.compareToIgnoreCase(b.displayName);
         };
-        Collections.sort(mine, byScore);
-        global.sort((a, b) -> {
+        sec.created.sort(byScore);
+        sec.shelf.sort((a, b) -> {
+            boolean fa = favs.contains(normName(a.name));
+            boolean fb = favs.contains(normName(b.name));
+            if (fa != fb) return fa ? -1 : 1;
+            return byScore.compare(a, b);
+        });
+        sec.system.sort((a, b) -> {
             int ra = systemBotRank(a.name);
             int rb = systemBotRank(b.name);
             if (ra != rb) return Integer.compare(ra, rb);
             return byScore.compare(a, b);
         });
+        sec.catalog.sort(byScore);
 
         rows.clear();
-        if (!mine.isEmpty()) {
-            rows.add(getString(R.string.bots_my_section));
-            rows.addAll(mine);
+        if (!sec.created.isEmpty()) {
+            rows.add(getString(R.string.bots_created_section));
+            rows.addAll(sec.created);
         }
-        if (!global.isEmpty()) {
+        if (!sec.shelf.isEmpty()) {
+            rows.add(getString(R.string.bots_my_section));
+            rows.addAll(sec.shelf);
+        }
+        if (!sec.system.isEmpty()) {
+            rows.add(getString(R.string.bots_system_section));
+            rows.addAll(sec.system);
+        }
+        if (!sec.catalog.isEmpty()) {
             rows.add(getString(R.string.bots_global_section));
-            rows.addAll(global);
+            rows.addAll(sec.catalog);
         }
         if (rows.isEmpty()) {
             showStatus(all.isEmpty() ? getString(R.string.bots_empty) : getString(R.string.bots_not_found));
@@ -331,7 +479,7 @@ public class BotsActivity extends AppCompatActivity {
     private static boolean matches(BotEntry b, String query) {
         if (query == null || query.isEmpty()) return true;
         String hay = (b.name + " " + b.displayName + " @" + b.name + " " + b.jid + " "
-                + b.description + " " + b.about + " " + b.owner + " " + b.commandsText())
+                + b.description + " " + b.about + " " + b.owner + " " + b.commandsText() + " " + b.tags)
                 .toLowerCase(Locale.getDefault());
         return hay.contains(query);
     }
@@ -415,6 +563,19 @@ public class BotsActivity extends AppCompatActivity {
                     : getString(R.string.bots_stats_index, b.score);
             stats.setText(getString(R.string.bots_stats_users, b.users) + " · "
                     + getString(R.string.bots_stats_messages, b.messagesSent) + " · " + rating);
+            TextView stateBadge = v.findViewById(R.id.botStateBadge);
+            if (stateBadge != null) {
+                String state = null;
+                if (b.isMine(ownCache)) state = getString(R.string.bot_badge_mine);
+                else if (favCache.contains(normName(b.name))) state = getString(R.string.bot_badge_fav);
+                else if (chatCache.contains(normJid(b.jid))) state = getString(R.string.bot_badge_chats);
+                if (state == null) {
+                    stateBadge.setVisibility(View.GONE);
+                } else {
+                    stateBadge.setText(state);
+                    stateBadge.setVisibility(View.VISIBLE);
+                }
+            }
 
             Bitmap bmp = AvatarStore.load(BotsActivity.this, b.jid);
             int sysAvatar = systemBotAvatarRes(b.name);

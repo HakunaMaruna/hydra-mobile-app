@@ -1289,7 +1289,16 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         bindAlbum(h, m);
         bindPoll(h, m);
         bindButtons(h, m);
-        bindReactions(h, m, h.reactionsRow);
+        boolean mediaKindRow = ("video".equals(kind) || "image".equals(kind)
+                || (m.imageUri != null && m.mediaKind == null))
+                && (m.albumMediaUrls == null || m.albumMediaUrls.isEmpty());
+        if (mediaKindRow && h.mediaReactionsRow != null) {
+            bindReactions(h, m, h.mediaReactionsRow);
+            if (h.reactionsRow != null) h.reactionsRow.setVisibility(View.GONE);
+        } else {
+            bindReactions(h, m, h.reactionsRow);
+            if (h.mediaReactionsRow != null) h.mediaReactionsRow.setVisibility(View.GONE);
+        }
         bindCommentAction(h, m, h.commentActionRow, h.commentActionText, h.commentDivider);
         // The playing voice bubble and every selected row breathe instead of
         // carrying a blue outline or a blue tint.
@@ -4248,7 +4257,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final android.widget.LinearLayout linkPreview, albumContainer, pollContainer, buttonsContainer, btnRow;
         final android.widget.LinearLayout articleCard;
         final android.widget.LinearLayout articleButtons;
-        final android.widget.LinearLayout reactionsRow, articleReactionsRow;
+        final android.widget.LinearLayout reactionsRow, articleReactionsRow, mediaReactionsRow;
         final TextView articleSource, articleTitle, articleBody, articleMore, articleMeta;
         final ImageView articleSourceAvatar;
         final ImageButton metaForward, imageMetaForward, articleMetaForward;
@@ -4334,6 +4343,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             articleMeta = v.findViewById(R.id.articleMeta);
             reactionsRow = v.findViewById(R.id.reactionsRow);
             articleReactionsRow = v.findViewById(R.id.articleReactionsRow);
+            mediaReactionsRow = v.findViewById(R.id.mediaReactionsRow);
             metaForward = v.findViewById(R.id.metaForward);
             metaRow = v.findViewById(R.id.metaRow);
             imageMetaBar = v.findViewById(R.id.imageMetaBar);
@@ -4489,17 +4499,51 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     "voice reactions id=" + m.id + " counts=" + counts.size()
                             + " my=" + (m.myReaction == null ? "" : m.myReaction));
         }
+        boolean mediaRow = row == h.mediaReactionsRow;
+        if (!mediaRow) {
+            // Restore media overlay corners for recycled holders.
+            try {
+                if (h.videoBadge != null && h.videoBadge.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
+                    android.widget.FrameLayout.LayoutParams blp = (android.widget.FrameLayout.LayoutParams) h.videoBadge.getLayoutParams();
+                    blp.gravity = Gravity.BOTTOM | Gravity.END;
+                    h.videoBadge.setLayoutParams(blp);
+                }
+                View metab = h.itemView.findViewById(R.id.imageMetaBar);
+                if (metab != null && metab.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
+                    android.widget.FrameLayout.LayoutParams mlp2 = (android.widget.FrameLayout.LayoutParams) metab.getLayoutParams();
+                    mlp2.gravity = Gravity.BOTTOM | Gravity.END;
+                    metab.setLayoutParams(mlp2);
+                }
+            } catch (Throwable ignored) {}
+        }
         if (counts.isEmpty()) { row.setVisibility(View.GONE); return; }
         row.setVisibility(View.VISIBLE);
         try {
             android.view.ViewGroup.LayoutParams rlp = row.getLayoutParams();
             if (rlp instanceof android.widget.LinearLayout.LayoutParams) {
-                boolean articleRow = row == h.articleReactionsRow;
-                ((android.widget.LinearLayout.LayoutParams) rlp).gravity =
-                        (articleRow || m.outgoing) ? Gravity.END : Gravity.START;
+                // Telegram model: reactions hug the bottom-right — inside the
+                // bubble, or overlaying the media — for every direction.
+                ((android.widget.LinearLayout.LayoutParams) rlp).gravity = Gravity.END;
                 row.setLayoutParams(rlp);
             }
         } catch (Throwable ignored) {}
+        if (mediaRow) {
+            // Duration pill and photo time share the bottom-right corner;
+            // move them bottom-left while reaction chips overlay the media.
+            try {
+                if (h.videoBadge != null && h.videoBadge.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
+                    android.widget.FrameLayout.LayoutParams blp = (android.widget.FrameLayout.LayoutParams) h.videoBadge.getLayoutParams();
+                    blp.gravity = Gravity.BOTTOM | Gravity.START;
+                    h.videoBadge.setLayoutParams(blp);
+                }
+                View metab = h.itemView.findViewById(R.id.imageMetaBar);
+                if (metab != null && metab.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
+                    android.widget.FrameLayout.LayoutParams mlp2 = (android.widget.FrameLayout.LayoutParams) metab.getLayoutParams();
+                    mlp2.gravity = Gravity.BOTTOM | Gravity.START;
+                    metab.setLayoutParams(mlp2);
+                }
+            } catch (Throwable ignored) {}
+        }
         Context ctx = h.itemView.getContext();
         String mine = m.myReaction == null ? "" : m.myReaction;
         for (java.util.Map.Entry<String, Integer> e : counts.entrySet()) {

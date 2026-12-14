@@ -62,6 +62,10 @@
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:clickable="true" android:focusable="true"
                     android:maxLines="1" android:ellipsize="middle"/>
+                <TextView android:id="@+id/botTagsText" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal" android:layout_marginTop="6dp"
+                    android:textColor="@color/text_secondary" android:textSize="12sp"
+                    android:visibility="gone"/>
             </LinearLayout>
 
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -128,6 +132,18 @@
                 android:layout_marginTop="16dp" android:text="@string/bot_open_chat" android:textAllCaps="false"
                 android:textColor="@color/hg_on_primary" android:textSize="15sp" android:textStyle="bold"
                 android:background="@drawable/bg_btn_secondary"/>
+            <Button android:id="@+id/botFavButton" android:layout_width="match_parent" android:layout_height="48dp"
+                android:layout_marginTop="10dp" android:text="@string/bot_fav_add" android:textAllCaps="false"
+                android:textColor="@color/text_primary" android:textSize="15sp"
+                android:background="@drawable/bg_btn_secondary" android:visibility="gone"/>
+            <Button android:id="@+id/botPublicButton" android:layout_width="match_parent" android:layout_height="48dp"
+                android:layout_marginTop="10dp" android:text="@string/bot_public_hide" android:textAllCaps="false"
+                android:textColor="@color/text_primary" android:textSize="15sp"
+                android:background="@drawable/bg_btn_secondary" android:visibility="gone"/>
+            <Button android:id="@+id/botTransferButton" android:layout_width="match_parent" android:layout_height="48dp"
+                android:layout_marginTop="10dp" android:text="@string/bot_transfer" android:textAllCaps="false"
+                android:textColor="@color/text_primary" android:textSize="15sp"
+                android:background="@drawable/bg_btn_secondary" android:visibility="gone"/>
             <Button android:id="@+id/botTokenButton" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="10dp" android:text="@string/bot_new_token" android:textAllCaps="false"
                 android:textColor="@color/text_primary" android:textSize="15sp"

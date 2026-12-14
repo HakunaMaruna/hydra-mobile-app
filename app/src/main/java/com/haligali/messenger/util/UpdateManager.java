@@ -295,6 +295,12 @@ public final class UpdateManager {
             }
             if (versionCode <= 0) versionCode = one.optLong("versionCode", 0L);
             if (versionName.isEmpty()) versionName = one.optString("versionName", "");
+            // Flavor entries may carry their own version (release/beta lines
+            // do not share the dev build counter).
+            long flavorCode = one.optLong("versionCode", 0L);
+            if (flavorCode > 0) versionCode = flavorCode;
+            String flavorName = one.optString("versionName", "");
+            if (!flavorName.isEmpty()) versionName = flavorName;
             String pkg = one.optString("packageName", expectedPackage);
             String url = one.optString("apkUrl", "");
             if (url.isEmpty()) url = one.optString("url", "");

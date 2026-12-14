@@ -235,4 +235,21 @@
     <string name="contacts_add">Add</string>
     <string name="contacts_requested">Request sent</string>
     <string name="contacts_find">Find</string>
+    <string name="bots_created_section">Created by me</string>
+    <string name="bots_system_section">Service</string>
+    <string name="bot_badge_mine">Mine</string>
+    <string name="bot_badge_chats">In chats</string>
+    <string name="bot_badge_fav">★ Saved</string>
+    <string name="bot_fav_add">★ Add to my bots</string>
+    <string name="bot_fav_remove">Remove from mine</string>
+    <string name="bot_added_to_mine">Added to My bots</string>
+    <string name="bot_removed_from_mine">Removed from My bots</string>
+    <string name="bot_public_hide">Hide from catalog</string>
+    <string name="bot_public_show">Show in catalog</string>
+    <string name="bot_now_public">Bot is back in the catalog</string>
+    <string name="bot_now_private">Bot hidden from catalog</string>
+    <string name="bot_transfer">Transfer bot</string>
+    <string name="bot_transfer_hint">New owner account: @username</string>
+    <string name="bot_transfer_done">Bot transferred to the new owner</string>
+    <string name="bot_tags_prefix">Tags: %1$s</string>
 </resources>

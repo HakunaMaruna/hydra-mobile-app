@@ -23,6 +23,7 @@ import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.data.ChatStore;
 import com.haligali.messenger.util.AvatarStore;
+import com.haligali.messenger.util.BotFavorites;
 import com.haligali.messenger.util.ChannelAddress;
 import com.haligali.messenger.util.DiagLog;
 import com.haligali.messenger.util.Usernames;
@@ -54,12 +55,15 @@ public class BotProfileActivity extends AppCompatActivity {
     public static final String EXTRA_RATING_AVG = "botRatingAvg";
     public static final String EXTRA_RATING_COUNT = "botRatingCount";
     public static final String EXTRA_SCORE = "botScore";
+    public static final String EXTRA_TAGS = "botTags";
+    public static final String EXTRA_PUBLIC = "botPublic";
 
     private String botName = "";
     private String botJid = "";
     private String displayName = "";
     private String owner = "";
     private boolean mine;
+    private boolean botPublic = true;
     private String initialDisplayName = "";
 
     private ImageView avatarPhoto;
@@ -150,6 +154,16 @@ public class BotProfileActivity extends AppCompatActivity {
                 }
             });
         }
+        botPublic = in.getBooleanExtra(EXTRA_PUBLIC, true);
+        TextView tagsText = findViewById(R.id.botTagsText);
+        if (tagsText != null) {
+            String tags = extra(in, EXTRA_TAGS).trim();
+            if (!tags.isEmpty()) {
+                tagsText.setText(getString(R.string.bot_tags_prefix, tags));
+                tagsText.setVisibility(View.VISIBLE);
+            }
+        }
+
         View changePhoto = findViewById(R.id.changePhoto);
         if (changePhoto != null) {
             changePhoto.setVisibility(mine ? View.VISIBLE : View.GONE);
@@ -214,9 +228,8 @@ public class BotProfileActivity extends AppCompatActivity {
 
         View openChat = findViewById(R.id.botOpenChatButton);
         if (openChat != null) {
-            // Primary CTA: add-to-self for unknown bots, plain open afterwards.
-            boolean added = mine || ChatStore.hasConversation(botJid);
-            if (!added && openChat instanceof TextView) ((TextView) openChat).setText(R.string.bot_add_self);
+            // Primary CTA: start a chat for unknown bots, plain open afterwards.
+            updateOpenChatLabel();
             openChat.setOnClickListener(v -> {
                 if (ChatStore.hasConversation(botJid)) {
                     openChat();
@@ -226,11 +239,90 @@ public class BotProfileActivity extends AppCompatActivity {
             });
         }
 
+        View favBtn = findViewById(R.id.botFavButton);
+        if (favBtn != null) {
+            favBtn.setVisibility(mine ? View.GONE : View.VISIBLE);
+            updateFavButton((TextView) favBtn);
+            favBtn.setOnClickListener(v -> {
+                boolean nowFav = BotFavorites.toggle(this, botName);
+                updateFavButton((TextView) favBtn);
+                Toast.makeText(this, nowFav ? R.string.bot_added_to_mine
+                        : R.string.bot_removed_from_mine, Toast.LENGTH_SHORT).show();
+                final boolean f = nowFav;
+                new Thread(() -> BotFavorites.setOnServer(this, botName, f), "bot-fav-sync").start();
+            });
+        }
+        View publicBtn = findViewById(R.id.botPublicButton);
+        if (publicBtn != null) {
+            publicBtn.setVisibility(mine ? View.VISIBLE : View.GONE);
+            updatePublicButton((TextView) publicBtn);
+            publicBtn.setOnClickListener(v -> {
+                botPublic = !botPublic;
+                updatePublicButton((TextView) publicBtn);
+                final String cmd = "/public " + botName + (botPublic ? " on" : " off");
+                new Thread(() -> XmppManager.get(this).sendBotFatherCommand(cmd), "bot-public").start();
+                Toast.makeText(this, botPublic ? R.string.bot_now_public
+                        : R.string.bot_now_private, Toast.LENGTH_SHORT).show();
+            });
+        }
+        View transferBtn = findViewById(R.id.botTransferButton);
+        if (transferBtn != null) {
+            transferBtn.setVisibility(mine ? View.VISIBLE : View.GONE);
+            transferBtn.setOnClickListener(v -> showTransferDialog());
+        }
+
         bindAvatar();
         try { XmppManager.get(this).fetchAvatar(botJid); } catch (Throwable ignored) {}
         ui.postDelayed(() -> { if (!isFinishing() && !isDestroyed()) bindAvatar(); }, 1500);
 
         BottomIsland.attach(this, BottomIsland.TAB_BOTS);
+    }
+
+    private void updateOpenChatLabel() {
+        View openChat = findViewById(R.id.botOpenChatButton);
+        if (openChat instanceof TextView) {
+            boolean added = mine || ChatStore.hasConversation(botJid);
+            ((TextView) openChat).setText(added ? R.string.bot_open_chat : R.string.bot_add_self);
+        }
+    }
+
+    private void updateFavButton(TextView btn) {
+        if (btn == null) return;
+        btn.setText(BotFavorites.isFavorite(this, botName)
+                ? R.string.bot_fav_remove : R.string.bot_fav_add);
+    }
+
+    private void updatePublicButton(TextView btn) {
+        if (btn == null) return;
+        btn.setText(botPublic ? R.string.bot_public_hide : R.string.bot_public_show);
+    }
+
+    private void showTransferDialog() {
+        final EditText input = new EditText(this);
+        input.setHint(getString(R.string.bot_transfer_hint));
+        input.setSingleLine(true);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        input.setPadding(pad, pad / 2, pad, pad / 2);
+        try {
+            com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.bot_transfer)
+                .setView(input)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.bot_transfer, (d, w) -> {
+                    String target = input.getText() == null ? "" : input.getText()
+                            .toString().trim().toLowerCase(java.util.Locale.ROOT).replace("@", "");
+                    if (target.isEmpty()) return;
+                    final String cmd = "/transfer " + botName + " " + target;
+                    new Thread(() -> {
+                        boolean ok = XmppManager.get(this).sendBotFatherCommand(cmd);
+                        ui.post(() -> Toast.makeText(this, ok ? R.string.bot_transfer_done
+                                : R.string.err_no_connection, Toast.LENGTH_LONG).show());
+                    }, "bot-transfer").start();
+                })
+                .show();
+        } catch (Throwable t) {
+            Toast.makeText(this, R.string.err_no_connection, Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void copyText(String text, String toast) {
@@ -424,6 +516,11 @@ public class BotProfileActivity extends AppCompatActivity {
     @Override protected void onResume() {
         super.onResume();
         bindAvatar();
+        updateOpenChatLabel();
+        try {
+            View fb = findViewById(R.id.botFavButton);
+            if (fb instanceof TextView) updateFavButton((TextView) fb);
+        } catch (Throwable ignored) {}
         try { BottomIsland.updateBadges(this); } catch (Throwable ignored) {}
     }
 }

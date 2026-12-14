@@ -75,6 +75,12 @@
                 android:text="@string/tag_bot"
                 android:textColor="@color/white"
                 android:textSize="12sp" />
+            <TextView android:id="@+id/botStateBadge"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="6dp" android:background="@drawable/tag_bot"
+                android:fontFamily="sans-serif-medium" android:includeFontPadding="false"
+                android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="2dp" android:paddingBottom="2dp"
+                android:singleLine="true" android:textSize="12sp" android:visibility="gone"/>
         </LinearLayout>
 
         <TextView
