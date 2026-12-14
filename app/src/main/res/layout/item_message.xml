@@ -197,6 +197,18 @@
             android:paddingBottom="10dp"
             android:visibility="gone">
 
+            <TextView
+                android:id="@+id/voiceTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                android:singleLine="true"
+                android:ellipsize="end"
+                android:textColor="#E2E5F0"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:visibility="gone"/>
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

@@ -2218,6 +2218,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Set<String> EMOJI_LOADING =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
+    // Audio-file metadata (title/artist/cover) by message id; voice notes never touch these.
+    private static final java.util.concurrent.ConcurrentHashMap<String, String> AUDIO_TITLE_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<String, android.graphics.Bitmap> AUDIO_COVER_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Set<String> AUDIO_META_LOADING =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final java.util.regex.Pattern EMOJI_TOKEN_RE =
             java.util.regex.Pattern.compile("HGEMO1:([^:\\\\s]+):(\\d+):([^:\\\\s]+)");
 
@@ -3324,10 +3331,107 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 || t.contains("ожидание ключа шифрования");
     }
 
+    private String audioFallbackTitle(Msg m) {
+        String fn = m.fileName == null ? "" : m.fileName.trim();
+        int dot = fn.lastIndexOf('.');
+        if (dot > 0) fn = fn.substring(0, dot);
+        return fn.isEmpty() ? "Аудио" : fn;
+    }
+
+    /** Cover art into the round play button (audio files only). */
+    private void applyAudioCover(H h, Msg m) {
+        if (h.voicePlay == null || m.id == null) return;
+        android.graphics.Bitmap cover = AUDIO_COVER_CACHE.get(m.id);
+        if (cover == null) {
+            h.voicePlay.setBackgroundResource(R.drawable.bg_voice_btn);
+            h.voicePlay.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+            h.voicePlay.setClipToOutline(false);
+            return;
+        }
+        android.graphics.drawable.BitmapDrawable dr =
+                new android.graphics.drawable.BitmapDrawable(h.itemView.getContext().getResources(), cover);
+        h.voicePlay.setBackground(dr);
+        h.voicePlay.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setOval(0, 0, view.getWidth(), view.getHeight());
+            }
+        });
+        h.voicePlay.setClipToOutline(true);
+    }
+
+    /** Read ID3/meta (title/artist/cover) from the local audio file once. */
+    private void scheduleAudioMeta(final H h, final Msg m) {
+        if (m.id == null || AUDIO_TITLE_CACHE.containsKey(m.id)) return;
+        if (!AUDIO_META_LOADING.add(m.id)) return;
+        final String path = resolvePath(m);
+        if (path == null) { AUDIO_META_LOADING.remove(m.id); return; }
+        new Thread(() -> {
+            String titleArtist = null;
+            android.graphics.Bitmap cover = null;
+            try {
+                android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
+                try {
+                    mmr.setDataSource(path);
+                    String title = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE);
+                    String artist = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST);
+                    if (artist != null && !artist.trim().isEmpty() && title != null && !title.trim().isEmpty()) {
+                        titleArtist = artist.trim() + " — " + title.trim();
+                    } else if (title != null && !title.trim().isEmpty()) {
+                        titleArtist = title.trim();
+                    } else if (artist != null && !artist.trim().isEmpty()) {
+                        titleArtist = artist.trim();
+                    }
+                    byte[] pic = mmr.getEmbeddedPicture();
+                    if (pic != null && pic.length > 0) {
+                        android.graphics.Bitmap raw = android.graphics.BitmapFactory.decodeByteArray(pic, 0, pic.length);
+                        if (raw != null) {
+                            cover = android.graphics.Bitmap.createScaledBitmap(raw, 96, 96, true);
+                            if (cover != raw) raw.recycle();
+                        }
+                    }
+                } finally {
+                    try { mmr.release(); } catch (Throwable ignored) {}
+                }
+            } catch (Throwable ignored) {}
+            final String fTitle = titleArtist;
+            final android.graphics.Bitmap fCover = cover;
+            if (fTitle != null) AUDIO_TITLE_CACHE.put(m.id, fTitle);
+            if (fCover != null) AUDIO_COVER_CACHE.put(m.id, fCover);
+            AUDIO_META_LOADING.remove(m.id);
+            if (fTitle != null || fCover != null) {
+                h.itemView.post(() -> {
+                    if (h.currentMsg != m) return;
+                    if (fTitle != null && h.voiceTitle != null) {
+                        h.voiceTitle.setText(fTitle);
+                        h.voiceTitle.setVisibility(View.VISIBLE);
+                    }
+                    if (fCover != null) applyAudioCover(h, m);
+                });
+            }
+        }, "audio-meta").start();
+    }
+
     private void bindVoice(H h, Msg m) {
         // Voice bodies never show their text label/placeholder inside the
         // player bubble.
         h.body.setVisibility(View.GONE);
+        boolean isAudioFile = "audio".equals(m.mediaKind);
+        if (h.voiceTitle != null) {
+            if (isAudioFile) {
+                String cachedTitle = m.id == null ? null : AUDIO_TITLE_CACHE.get(m.id);
+                h.voiceTitle.setText(cachedTitle != null ? cachedTitle : audioFallbackTitle(m));
+                h.voiceTitle.setVisibility(View.VISIBLE);
+                applyAudioCover(h, m);
+                scheduleAudioMeta(h, m);
+            } else {
+                // Voice notes keep their exact original look: no title row,
+                // standard round play button background.
+                h.voiceTitle.setVisibility(View.GONE);
+                h.voicePlay.setBackgroundResource(R.drawable.bg_voice_btn);
+                h.voicePlay.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+                h.voicePlay.setClipToOutline(false);
+            }
+        }
         // In comments every message renders exactly like in a normal chat:
         // a voice comment is a plain voice (its reply link to the post is
         // not a quote), so no bubble plate around the capsule.
@@ -3896,6 +4000,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final ImageButton voicePlay, voiceShare;
         final WaveformView voiceWave;
         final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, signature;
+        final TextView voiceTitle;
         final ImageView imageAction, fileAction;
         final TextView videoBadge;
         final android.widget.VideoView inlineVideo;
@@ -3948,6 +4053,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             voiceWave = v.findViewById(R.id.voiceWave);
         voiceShare = v.findViewById(R.id.voiceShare);
             voiceDuration = v.findViewById(R.id.voiceDuration);
+            voiceTitle = v.findViewById(R.id.voiceTitle);
             voiceSpeed = v.findViewById(R.id.voiceSpeed);
             fileRow = v.findViewById(R.id.fileRow);
             fileName = v.findViewById(R.id.fileName);
