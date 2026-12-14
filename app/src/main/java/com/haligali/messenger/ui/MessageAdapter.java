@@ -277,9 +277,29 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // the touch stream, so the heart never appeared. Raw coordinates make
         // taps on different children of the same bubble comparable.
         final long[] lastTapDownMs = {0L};
+        final long[] lastSeenDownMs = {-1L};
         final float[] lastTapRaw = {0f, 0f};
+        final String[] lastTapMsgId = {null};
         final java.util.function.Consumer<android.view.MotionEvent> tapTracker = event -> {
             if (event.getActionMasked() != android.view.MotionEvent.ACTION_DOWN) return;
+            // One physical tap is delivered to every listening ancestor
+            // (body -> card -> bubble). Without dedupe the SAME event was
+            // counted twice and a single tap registered as a double-tap
+            // like, mostly near the end of articles where several nested
+            // listeners sit. Identical downTime = same physical tap.
+            if (event.getDownTime() == lastSeenDownMs[0]) return;
+            lastSeenDownMs[0] = event.getDownTime();
+            // Never like across a recycle: taps must belong to one message.
+            if (h.currentMsg == null || lastTapMsgId[0] == null
+                    || !lastTapMsgId[0].equals(h.currentMsg.id)) {
+                lastTapDownMs[0] = 0L;
+                lastTapMsgId[0] = h.currentMsg == null ? null : h.currentMsg.id;
+            }
+            // Taps on actual links must not count toward a like.
+            if (isTapOnLink(h, event)) {
+                lastTapDownMs[0] = 0L;
+                return;
+            }
             // Tapping play/pause on a voice note must never count as a
             // double-tap like: quick play taps used to add a phantom heart.
             if (h.currentMsg != null && h.currentMsg.mediaKind != null
@@ -387,6 +407,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.articleBody != null) h.articleBody.setOnTouchListener(articleTouch);
         if (h.articleTitle != null) h.articleTitle.setOnTouchListener(articleTouch);
         if (h.articleSource != null) h.articleSource.setOnTouchListener(articleTouch);
+        if (h.articleSourceAvatar != null) h.articleSourceAvatar.setOnTouchListener(articleTouch);
+        if (h.signature != null) h.signature.setOnTouchListener(likeTouch);
         if (h.articleMeta != null) h.articleMeta.setOnTouchListener(articleTouch);
         if (h.articleImage != null) h.articleImage.setOnTouchListener(articlePhotoTouch);
         if (h.articleMore != null) h.articleMore.setOnTouchListener(articleTouch);
@@ -1595,6 +1617,34 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
      * Photo/file surfaces keep their own photo gesture (single tap opens),
      * as does the article cover photo (single tap opens it full-size).
      */
+    /** True when the raw tap lands on a link span inside body/article text. */
+    private boolean isTapOnLink(H h, android.view.MotionEvent event) {
+        try {
+            android.widget.TextView[] texts = {h.body, h.articleBody};
+            int[] loc = new int[2];
+            for (android.widget.TextView tv : texts) {
+                if (tv == null || tv.getVisibility() != View.VISIBLE || tv.getLayout() == null) continue;
+                tv.getLocationOnScreen(loc);
+                float x = event.getRawX() - loc[0];
+                float y = event.getRawY() - loc[1];
+                if (x < tv.getPaddingLeft() || y < tv.getPaddingTop()
+                        || x >= tv.getWidth() - tv.getPaddingRight()
+                        || y >= tv.getHeight() - tv.getPaddingBottom()) continue;
+                android.text.Layout layout = tv.getLayout();
+                int line = layout.getLineForVertical((int) (y - tv.getPaddingTop()));
+                int off = layout.getOffsetForHorizontal(line, x - tv.getPaddingLeft());
+                CharSequence text = tv.getText();
+                if (text == null || off < 0 || off > text.length()) continue;
+                if (!(text instanceof android.text.Spanned)) continue;
+                android.text.Spanned sp = (android.text.Spanned) text;
+                int probe = Math.min(off, Math.max(0, text.length() - 1));
+                if (sp.getSpans(probe, probe + 1, android.text.style.URLSpan.class).length > 0) return true;
+                if (sp.getSpans(probe, probe + 1, android.text.style.ClickableSpan.class).length > 0) return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
     private void attachMessageGestures(View parent, H h, boolean inArticle) {
         if (parent == null || !(parent instanceof ViewGroup)) return;
         // For an article message EVERY descendant tracks the manual press:
