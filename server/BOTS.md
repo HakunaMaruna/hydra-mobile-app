@@ -36,3 +36,28 @@ addresses (`_assert_public_url`), redirects re-validated.
 
 Not implemented yet: editMessageText/Media (needs a client edit protocol),
 sendVideo/Audio/Voice/Sticker/Location/Poll, getFile, group-chat bot actions.
+
+## Per-account management, catalog visibility, creation quota (2026-12-15)
+
+- Admin API (modular: main script + `hg_panel/` package; deploy BOTH
+  runtime copies `/usr/local/bin/hg_panel/` and
+  `/opt/haligali-server-admin/hg_panel/` together — the service imports
+  from its script dir first):
+  - `GET /api/public/bots` — sanitized catalog; honours per-bot `public`
+    (default true) and carries `tags`. No tokens/webhook secrets, ever.
+  - `GET /api/me/bots` — caller's own bots incl. unpublished.
+    Auth: HTTP Basic with the account's own credentials, verified via
+    ejabberdctl `check_password`, throttled per user+ip, never logged.
+  - `GET|POST /api/me/bots/favorites` — per-account personal shelf
+    (`/var/lib/hg-server-admin/bot_favorites.json`, flocked, 0600).
+- BotFather: `/newbot` is open to every signed-in user within quota
+  (`BOT_QUOTA_PER_OWNER`=5, `BOT_CREATE_MAX_PER_WINDOW`=3 per
+  `BOT_CREATE_WINDOW_SEC`=86400). Management commands enforce per-bot
+  ownership (`_owned_bot`) rather than an admin list. Owner commands:
+  `/public <name> on|off`, `/transfer <name> @user`, `/settags <name> <tags>`.
+  Tokens still leave only encrypted (`send_secret`, no plaintext fallback).
+- Mobile updates: alice/bob/hydra-beta ride the dev build manifest
+  (`hydra-beta` flavor entry, beta versionCode = -Pvc); the public hydra
+  flavor updates from GitHub releases (semver) — cut a `vX.Y.Z` release
+  with `hydra-<version>.apk` asset for every public update. Manifest
+  flavor entries may carry their own versionCode/versionName.
