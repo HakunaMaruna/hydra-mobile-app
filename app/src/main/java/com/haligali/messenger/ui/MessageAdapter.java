@@ -3015,11 +3015,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.fileRow.setVisibility(View.GONE);
             setChildMarginsDp(h, h.imageWrap, 0, 0, 0, 0);
             h.imageWrap.setBackgroundResource(R.drawable.bg_photo_rounded);
-            roundFrame(h.imageWrap, 12);
+            // Same corner treatment as photos (PHOTO_RADIUS_DP): the frame
+            // sits inside the bubble's silhouette instead of leaking square
+            // corners over the wallpaper, and the video surface itself is
+            // clipped to the same roundrect (poster rounding alone was not
+            // enough for the playing surface).
+            h.bubble.setPadding(dp(h, 8), dp(h, 4), dp(h, 8), 0);
+            roundFrame(h.imageWrap, PHOTO_RADIUS_DP);
             if (h.image instanceof RoundImageView) {
-                ((RoundImageView) h.image).setCornerRadiusPx(dp(h, 12));
+                ((RoundImageView) h.image).setCornerRadiusPx(dp(h, PHOTO_RADIUS_DP));
             }
-            roundFrame(h.image, 12);
+            roundFrame(h.image, PHOTO_RADIUS_DP);
+            if (h.inlineVideo != null) roundFrame(h.inlineVideo, PHOTO_RADIUS_DP);
             android.view.ViewGroup.LayoutParams rawWrap = h.imageWrap.getLayoutParams();
             if (rawWrap instanceof LinearLayout.LayoutParams) {
                 LinearLayout.LayoutParams wlp = (LinearLayout.LayoutParams) rawWrap;
@@ -3075,7 +3082,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.bubble.setClipToOutline(true);
             h.bubble.setElevation(dp(h, 2));
             h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-            h.bubble.setPadding(dp(h, 8), 0, dp(h, 8), 0);
+            h.bubble.setPadding(dp(h, 8), dp(h, 4), dp(h, 8), 0);
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(formatBody(m.text.trim()));
             h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
