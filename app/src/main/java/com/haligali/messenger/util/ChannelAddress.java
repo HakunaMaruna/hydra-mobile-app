@@ -23,6 +23,23 @@ public final class ChannelAddress {
         return at > 0 ? s.substring(0, at) : s;
     }
 
+    /** Username honouring a locally set deeplink alias override, if any. */
+    public static String username(android.content.Context ctx, String roomJid) {
+        if (ctx != null) {
+            try {
+                String alias = ChannelSettings.alias(ctx, roomJid);
+                if (alias != null && !alias.isEmpty()) return alias;
+            } catch (Throwable ignored) {}
+        }
+        return username(roomJid);
+    }
+
+    /** https://host/c/<username> with alias override, or empty if unusable. */
+    public static String publicLink(android.content.Context ctx, String roomJid) {
+        String u = username(ctx, roomJid);
+        return u.isEmpty() ? "" : BASE + "/c/" + u;
+    }
+
     /** https://host/c/<username>, or an empty string for an unusable JID. */
     public static String publicLink(String roomJid) {
         String u = username(roomJid);

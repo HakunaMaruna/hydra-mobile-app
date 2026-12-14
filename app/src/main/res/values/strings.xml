@@ -172,6 +172,14 @@
     <string name="channel_description">Описание канала</string>
     <string name="channel_description_hint">О чём этот канал</string>
     <string name="channel_save">Сохранить</string>
+    <string name="channel_edit_name">Изменить название</string>
+    <string name="channel_edit_address">Изменить адрес</string>
+    <string name="channel_address_label">Адрес канала</string>
+    <string name="channel_address_hint">Публичный адрес для ссылок и диплинков. Меняется не чаще раза в 30 дней.</string>
+    <string name="channel_address_invalid">Адрес: 5–32 символа, латиница, цифры, точки, _ и -</string>
+    <string name="channel_address_taken">Этот адрес уже занят</string>
+    <string name="channel_address_changed">Адрес обновлён</string>
+    <string name="channel_address_wait">Адрес можно будет сменить ещё через %1$d дн.</string>
     <string name="channel_saved">Сохранено</string>
     <string name="channel_encryption_omemo">Шифрование OMEMO</string>
     <string name="channel_encryption_hint">Канал становится закрытым: посты шифруются для всех участников. Выключено — обычный текст.</string>

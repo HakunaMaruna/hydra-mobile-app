@@ -53,6 +53,10 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     private ImageView avatarPhoto;
     private TextView avatarLetter;
     private EditText channelNameField;
+    private android.widget.ImageButton editNameBtn;
+    private android.widget.ImageButton editAddressBtn;
+    private android.view.View saveNameBtn;
+    private TextView channelAddressValue;
     private EditText descriptionField;
     private SwitchCompat omemoSwitch;
     private TextView memberCount;
@@ -132,7 +136,21 @@ public class ChannelSettingsActivity extends AppCompatActivity {
 
         channelNameField = findViewById(R.id.channelName);
         if (channelNameField != null) { channelNameField.setText(title); channelNameField.setEnabled(false); }
-        ((TextView) findViewById(R.id.channelJid)).setText(roomJid);
+        editNameBtn = findViewById(R.id.editNameBtn);
+        saveNameBtn = findViewById(R.id.saveName);
+        editAddressBtn = findViewById(R.id.editAddressBtn);
+        channelAddressValue = findViewById(R.id.channelAddressValue);
+        if (editNameBtn != null && channelNameField != null) {
+            editNameBtn.setOnClickListener(v -> {
+                channelNameField.setEnabled(true);
+                channelNameField.requestFocus();
+                channelNameField.setSelection(channelNameField.getText() == null ? 0 : channelNameField.getText().length());
+                editNameBtn.setVisibility(View.GONE);
+                if (saveNameBtn != null) saveNameBtn.setVisibility(View.VISIBLE);
+            });
+        }
+        if (saveNameBtn != null) saveNameBtn.setOnClickListener(v -> saveName());
+        if (editAddressBtn != null) editAddressBtn.setOnClickListener(v -> showAddressDialog());
 
         findViewById(R.id.changePhoto).setVisibility(View.GONE);
         findViewById(R.id.changePhoto).setOnClickListener(v -> pickPhoto.launch("image/*"));
@@ -302,7 +320,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         View channelQrRow = findViewById(R.id.channelQrRow);
         if (channelQrRow != null) {
             channelQrRow.setOnClickListener(v -> {
-                String slug = roomJid == null ? "" : roomJid.split("@")[0];
+                String slug = ChannelAddress.username(this, roomJid);
                 if (slug.isEmpty()) return;
                 String nm = XmppManager.displayName(roomJid);
                 com.haligali.messenger.util.QrUtil.show(this,
@@ -311,7 +329,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             });
         }
         findViewById(R.id.copyPublicLink).setOnClickListener(
-                v -> copyText(ChannelAddress.publicLink(roomJid)));
+                v -> copyText(ChannelAddress.publicLink(this, roomJid)));
         findViewById(R.id.createInviteLink).setOnClickListener(v -> showCreateLinkDialog());
         renderInviteLinks();
 
@@ -569,7 +587,9 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 managerRole = admin;
                 // Basic profile fields are editable by managers only; a plain
                 // subscriber sees the channel info read-only.
-                if (channelNameField != null) channelNameField.setEnabled(admin);
+                if (channelNameField != null && !channelNameField.isEnabled()) channelNameField.setEnabled(false);
+                if (editNameBtn != null) editNameBtn.setVisibility(admin ? View.VISIBLE : View.GONE);
+                if (editAddressBtn != null) editAddressBtn.setVisibility(admin ? View.VISIBLE : View.GONE);
                 if (descriptionField != null) descriptionField.setEnabled(admin);
                 android.view.View saveBtn = findViewById(R.id.saveDescription);
                 if (saveBtn != null) saveBtn.setEnabled(admin);
@@ -758,17 +778,106 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         }, "channel-privacy").start();
     }
 
-    /** @username is the MUC room localpart, so it only has to be displayed. */
+    /** @username is the room localpart unless an alias override is set. */
     private void bindAddress() {
-        String username = ChannelAddress.username(roomJid);
+        String username = ChannelAddress.username(this, roomJid);
         if (channelUsername != null) {
             final String at = username.isEmpty() ? roomJid : "@" + username;
             channelUsername.setText(at);
             channelUsername.setOnClickListener(v -> copyText(at));
         }
-        if (channelPublicLink != null) {
-            channelPublicLink.setText(ChannelAddress.publicLink(roomJid));
+        if (channelAddressValue != null) {
+            final String at = username.isEmpty() ? roomJid : "@" + username;
+            channelAddressValue.setText(at);
+            channelAddressValue.setOnClickListener(v -> copyText(at));
         }
+        if (channelPublicLink != null) {
+            channelPublicLink.setText(ChannelAddress.publicLink(this, roomJid));
+        }
+    }
+
+    /** Pencil-editable channel name: save goes through the MUC room config. */
+    private void saveName() {
+        String name = channelNameField == null ? "" : channelNameField.getText().toString().trim();
+        if (name.isEmpty()) {
+            channelNameField.setText(title);
+            name = title;
+        }
+        final String safeName = name;
+        title = safeName;
+        try { com.haligali.messenger.data.ChatStore.setTitle(roomJid, safeName); } catch (Throwable ignored) {}
+        if (channelNameField != null) channelNameField.setEnabled(false);
+        if (saveNameBtn != null) saveNameBtn.setVisibility(View.GONE);
+        if (editNameBtn != null) editNameBtn.setVisibility(View.VISIBLE);
+        Toast.makeText(this, R.string.channel_saved, Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                xmpp.updateChannelInfo(roomJid, safeName, ChannelSettings.description(this, roomJid));
+            } catch (Throwable ignored) {}
+        }, "channel-name").start();
+    }
+
+    /** Deeplink alias change: validated, availability-checked, once per 30 days (local policy). */
+    private void showAddressDialog() {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        String current = ChannelAddress.username(this, roomJid);
+        input.setText(current);
+        input.setSingleLine(true);
+        input.setHint("username");
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(input);
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.channel_address_label)
+                .setView(box)
+                .setPositiveButton(R.string.channel_save, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        dialog.setOnShowListener(d -> dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String cand = input.getText().toString().trim()
+                            .replaceFirst("^@+", "").toLowerCase(java.util.Locale.ROOT);
+                    if (cand.equals(current)) { dialog.dismiss(); return; }
+                    if (!ChannelAddress.isValidUsername(cand)) {
+                        Toast.makeText(this, R.string.channel_address_invalid, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    long last = ChannelSettings.aliasChangedAt(this, roomJid);
+                    long now = System.currentTimeMillis();
+                    long monthMs = 30L * 24 * 3600 * 1000;
+                    if (last > 0 && now - last < monthMs) {
+                        long days = (monthMs - (now - last) + 86399999L) / 86400000L;
+                        Toast.makeText(this, getString(R.string.channel_address_wait, days), Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if (isAddressTaken(cand)) {
+                        Toast.makeText(this, R.string.channel_address_taken, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    ChannelSettings.setAlias(this, roomJid, cand, now);
+                    bindAddress();
+                    Toast.makeText(this, R.string.channel_address_changed, Toast.LENGTH_SHORT).show();
+                    dialog.dismiss();
+                }));
+        dialog.show();
+    }
+
+    private boolean isAddressTaken(String candidate) {
+        if (ChannelSettings.aliasTakenByOther(this, candidate, roomJid)) return true;
+        // Another known room/contact already owns this localpart.
+        try {
+            for (com.haligali.messenger.model.Conversation chat : com.haligali.messenger.data.ChatStore.conversations()) {
+                if (chat == null || roomJid != null && roomJid.equals(chat.peer)) continue;
+                if (candidate.equals(ChannelAddress.username(chat.peer))) return true;
+            }
+        } catch (Throwable ignored) {}
+        // Our own login name is taken by definition.
+        try {
+            if (xmpp != null && candidate.equals(xmpp.ownLocalpart())) return true;
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     private void copyText(String text) {

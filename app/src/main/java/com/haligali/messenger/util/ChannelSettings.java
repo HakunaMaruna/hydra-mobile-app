@@ -11,6 +11,27 @@ public final class ChannelSettings {
     private static SharedPreferences sp(Context ctx) { return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
     private static String k(String peer, String key) { return (peer == null ? "" : peer) + "|" + key; }
 
+    /** Public deeplink alias (@name) overriding the room localpart. Empty = localpart. */
+    public static String alias(Context ctx, String peer) { return sp(ctx).getString(k(peer, "alias"), ""); }
+    public static long aliasChangedAt(Context ctx, String peer) { return sp(ctx).getLong(k(peer, "alias_ts"), 0L); }
+    public static void setAlias(Context ctx, String peer, String alias, long changedAtMs) {
+        sp(ctx).edit()
+                .putString(k(peer, "alias"), alias == null ? "" : alias)
+                .putLong(k(peer, "alias_ts"), changedAtMs)
+                .apply();
+    }
+    /** True if another room already claims this alias locally. */
+    public static boolean aliasTakenByOther(Context ctx, String candidate, String exceptPeer) {
+        if (candidate == null || candidate.isEmpty()) return false;
+        for (java.util.Map.Entry<String, ?> e : sp(ctx).getAll().entrySet()) {
+            if (!e.getKey().endsWith("|alias")) continue;
+            String owner = e.getKey().substring(0, e.getKey().length() - "|alias".length());
+            if (exceptPeer != null && exceptPeer.equals(owner)) continue;
+            if (candidate.equalsIgnoreCase(String.valueOf(e.getValue()))) return true;
+        }
+        return false;
+    }
+
     /** Comments are opt-in per channel: the owner/admin enables them in channel settings. */
     public static boolean commentsEnabled(Context ctx, String peer) { return sp(ctx).getBoolean(k(peer, "comments"), false); }
     public static void setCommentsEnabled(Context ctx, String peer, boolean on) { sp(ctx).edit().putBoolean(k(peer, "comments"), on).apply(); }
