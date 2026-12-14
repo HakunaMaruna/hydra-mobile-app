@@ -21,7 +21,7 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * End-to-end encryption for HaliGali messages.
+ * End-to-end encryption for Hydra messages.
  *
  * <p>Scheme (demo-grade, self-contained, no external crypto dependency):
  * <ul>

@@ -1548,7 +1548,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     android.content.ContentValues cv = new android.content.ContentValues();
                     cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
                     cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime);
-                    cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/HaliGali");
+                    cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/Hydra");
                     Uri dest = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
                     if (dest == null) throw new IllegalStateException("no dest");
                     try (java.io.OutputStream os = getContentResolver().openOutputStream(dest)) {

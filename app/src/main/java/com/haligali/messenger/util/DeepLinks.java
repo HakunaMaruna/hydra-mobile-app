@@ -1,7 +1,7 @@
 package com.haligali.messenger.util;
 
 /**
- * Registry of deep-link schemes used by HaliGali/Hydra.
+ * Registry of deep-link schemes used by Hydra. Legacy haligali:// links are still accepted.
  *
  * <p>When adding a new deep link, document it here AND in {@code DEEPLINKS.md}
  * at the project root, and add a constant below.

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make message context menu Telegram-like (existing actions only) and unify all modals/menus/bottom sheets to one HaliGali style.
+**Goal:** Make message context menu Telegram-like (existing actions only) and unify all modals/menus/bottom sheets to one Hydra style.
 
 **Architecture:** Add shared modal styling helpers/resources (`ModalUi`, drawable/style/dimens tokens) and a dedicated `MessageActionSheet` for the message long-press menu. Migrate existing PopupWindow/AlertDialog/BottomSheet call sites to these helpers/layout tokens without changing business logic.
 

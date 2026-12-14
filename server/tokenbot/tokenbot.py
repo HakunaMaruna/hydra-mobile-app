@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HaliGali tokenbot: per-owner bot token management over XMPP.
+"""Hydra tokenbot: per-owner bot token management over XMPP.
 
 Reuses BotFather's store/mechanism exactly (see /opt/botfather/botfather.py):
   * bots registry: /opt/botfather/bots.json  name -> {owner, created, token,
@@ -108,12 +108,19 @@ def normalize_botname(arg):
     return name.strip()
 
 
+def at_name(jid):
+    """Display form for a JID: @localpart (never the @localhost suffix)."""
+    if not jid:
+        return ""
+    return "@" + str(jid).split("@")[0]
+
+
 def masked(token):
     token = token or ""
     return "•••" + token[-4:] if len(token) >= 4 else "•••(нет токена)"
 
 
-HELP_TEXT = """Я tokenbot — управление токенами ваших ботов HaliGali.
+HELP_TEXT = """Я tokenbot — управление токенами ваших ботов Hydra.
 
 Команды:
  /start — мои боты (токены замаскированы)
@@ -124,8 +131,8 @@ HELP_TEXT = """Я tokenbot — управление токенами ваших 
 
 Доступ только к своим ботам: чужие боты не показываю и не меняю.
 Полный токен (/show, /newtoken) виден только владельцу бота.
-Токен = XMPP-пароль бота: сервер 127.0.0.1:5222 (внешне 201.8.90.241:5222),
-домен localhost, JID <имя>@localhost.
+Адрес бота: @<имя> · профиль: https://hydrachat.online/b/<имя> · в приложении: hydra://b/<имя>.
+Документация: https://hydrachat.online/docs/ru/bots.html#tokenbot
 Создать нового бота: BotFather (/newbot <имя_bot>)."""
 
 
@@ -312,7 +319,7 @@ class TokenBot(slixmpp.ClientXMPP):
         log("cmd from", bare, ":", text[:120])
         if not text.startswith("/"):
             if text:
-                self.send_text(bare, "Я tokenbot. Напишите /start — ваши боты, /help — все команды.")
+                self.send_text(bare, "Я tokenbot. Напишите /start — ваши боты, /help — все команды.\nДокументация: https://hydrachat.online/docs/ru/bots.html#tokenbot")
             return
         parts = text.split()
         cmd = parts[0].lower()
@@ -350,9 +357,10 @@ class TokenBot(slixmpp.ClientXMPP):
                 extra += " — " + str(rec["description"])[:60]
             if rec.get("commands"):
                 extra += f" ({len(rec['commands'])} команд)"
-            lines.append(f"• {n}@{DOMAIN} — токен {masked(rec.get('token'))} "
+            lines.append(f"• @{n} — токен {masked(rec.get('token'))} "
                          f"(создан {str(rec.get('created', '?'))[:10]}){extra}")
         lines.append("\nПоказать полный токен: /show <имя>. Перевыпуск: /newtoken <имя>.")
+        lines.append("Профили ботов: https://hydrachat.online/b/<имя> · документация: https://hydrachat.online/docs/ru/bots.html#tokenbot")
         self.send_text(bare, "\n".join(lines))
 
     def _owned(self, bots, bare, parts, usage):
@@ -377,11 +385,11 @@ class TokenBot(slixmpp.ClientXMPP):
             return
         token = rec.get("token") or ""
         if not token:
-            self.send_text(bare, f"❌ У бота {name}@{DOMAIN} нет сохранённого токена (только хэш). Перевыпустите: /newtoken {name}")
+            self.send_text(bare, f"❌ У бота @{name} нет сохранённого токена (только хэш). Перевыпустите: /newtoken {name}")
             return
         self.send_text(bare, (
-            f"Бот {name}@{DOMAIN}\n"
-            f"Владелец: {rec.get('owner', '?')}\n"
+            f"Бот @{name}\n"
+            f"Владелец: {at_name(rec.get('owner', '?'))}\n"
             f"Создан: {rec.get('created', '?')}\n"
             f"Токен: {token}\n"
             "Токен = XMPP-пароль бота. Никому не передавайте."
@@ -418,7 +426,7 @@ class TokenBot(slixmpp.ClientXMPP):
             self.send_text(bare, "❌ Бот больше не найден среди ваших — токен не сохранён. Проверьте /start.")
             return
         self.send_text(bare, (
-            f"🔑 Токен бота {name}@{DOMAIN} перевыпущен.\n"
+            f"🔑 Токен бота @{name} перевыпущен.\n"
             f"Новый токен: {token}\n"
             "Старый токен больше не работает. Bot API-шлюз подхватит новый автоматически при следующем запросе."
         ))
@@ -444,7 +452,7 @@ class TokenBot(slixmpp.ClientXMPP):
             bots.pop(name, None)
             return True, True
         self.with_bots_lock(apply)
-        self.send_text(bare, f"🗑 Бот {name}@{DOMAIN} удалён, токен больше не работает.")
+        self.send_text(bare, f"🗑 Бот @{name} удалён, токен больше не работает.")
 
 
 def secrets_token():

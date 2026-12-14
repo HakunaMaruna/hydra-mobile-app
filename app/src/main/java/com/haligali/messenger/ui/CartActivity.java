@@ -61,7 +61,7 @@ public class CartActivity extends AppCompatActivity {
 
         try {
             JSONObject order = new JSONObject();
-            order.put("type", "haligali.order");
+            order.put("type", "hydra.order");
             order.put("shop", shopJid);
             order.put("totalMinor", Cart.totalMinor());
             order.put("currency", Cart.currency());

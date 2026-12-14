@@ -229,7 +229,7 @@
     <string name="contacts_search_hint">Search by name or JID</string>
     <string name="contacts_empty">No contacts yet</string>
     <string name="contacts_invite">Invite friends</string>
-    <string name="contacts_invite_text">Add me on HaliGali: %1$s</string>
+    <string name="contacts_invite_text">Add me on Hydra: %1$s</string>
     <string name="contacts_write">Message</string>
     <string name="contacts_accept">Accept</string>
     <string name="contacts_add">Add</string>

@@ -100,7 +100,7 @@ public final class LinkPreviewFetcher {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setInstanceFollowRedirects(true);
         c.setConnectTimeout(8000); c.setReadTimeout(8000);
-        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) HaliGali/1.0");
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) Hydra/1.0");
         c.setRequestProperty("Accept", "text/html,application/xhtml+xml");
         String html = new String(read(c.getInputStream()), "UTF-8");
         p.title = clean(meta(html, "og:title"));
@@ -123,7 +123,7 @@ public final class LinkPreviewFetcher {
                 HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
                 c.setInstanceFollowRedirects(true);
                 c.setConnectTimeout(8000); c.setReadTimeout(8000);
-                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) HaliGali/1.0");
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) Hydra/1.0");
                 byte[] bytes = read(c.getInputStream());
                 BitmapFactory.Options o = new BitmapFactory.Options();
                 o.inJustDecodeBounds = true;

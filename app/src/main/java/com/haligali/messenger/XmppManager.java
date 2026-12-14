@@ -103,7 +103,7 @@ public class XmppManager {
     public int port = 5222;
     public String domain;
     public String username;
-    public String resource = "haligali-android";
+    public String resource = "hydra-android";
 
     private XmppManager(Context ctx) {
         this.ctx = ctx;
@@ -123,8 +123,9 @@ public class XmppManager {
         // connection"), which dropped live messages during reconnects.
         String savedResource = prefs.getString("resource", "");
         if (savedResource == null || savedResource.isEmpty()
+                || savedResource.equals("hydra") || savedResource.equals("hydra-android")
                 || savedResource.equals("haligali") || savedResource.equals("haligali-android")) {
-            savedResource = "haligali-" + java.util.UUID.randomUUID().toString().substring(0, 8);
+            savedResource = "hydra-" + java.util.UUID.randomUUID().toString().substring(0, 8);
             prefs.edit().putString("resource", savedResource).apply();
         }
         this.resource = savedResource;
@@ -1768,7 +1769,7 @@ public class XmppManager {
         this.port = port;
         this.domain = (domain == null || domain.isEmpty()) ? host : domain;
         this.username = localpart(username, this.domain);
-        this.resource = (resource == null || resource.isEmpty()) ? "haligali-android" : resource;
+        this.resource = (resource == null || resource.isEmpty()) ? "hydra-android" : resource;
         if (!beginConnect()) {
             // A login is already in flight: queue the callback instead of reporting a
             // spurious "connecting" error (it used to confuse the login screen).
@@ -1823,7 +1824,7 @@ public class XmppManager {
         this.port = port;
         this.domain = (domain == null || domain.isEmpty()) ? host : domain;
         this.username = localpart(username, this.domain);
-        this.resource = (resource == null || resource.isEmpty()) ? "haligali-android" : resource;
+        this.resource = (resource == null || resource.isEmpty()) ? "hydra-android" : resource;
 
         if (!beginConnect()) { if (result != null) result.onResult(false, "connecting"); return; }
 

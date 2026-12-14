@@ -1,4 +1,4 @@
-# HG / HaliGali — дизайн-ревью и предложение
+# HG / Hydra — дизайн-ревью и предложение
 
 Дата: декабрь 2026 · Ветка: `design/aurora-p0` · Статус: P0 реализован, P1/P2 — предложение
 
@@ -346,7 +346,7 @@ P0 — системный Roboto (полная кириллица, ноль ве
 
 ### 4.7. Home / Login / Register
 
-- Home: спокойный aurora-градиент (индиго→мята) как фон/орб, wordmark HaliGali,
+- Home: спокойный aurora-градиент (индиго→мята) как фон/орб, wordmark Hydra,
   tagline, 3 буллета (E2EE, XMPP, магазины), primary «Войти», secondary «Создать аккаунт»,
   мелко «Сервер уже настроен» + «Дополнительно». Переключатель темы — в Настройки.
 - Login/Register: `TextInputLayout` outlined, leading-иконки, eye-toggle пароля, IME

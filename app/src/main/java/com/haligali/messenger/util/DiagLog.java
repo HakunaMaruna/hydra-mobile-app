@@ -22,7 +22,7 @@ import java.util.Locale;
  */
 public final class DiagLog {
 
-    private static final String TAG = "HaliGali";
+    private static final String TAG = "Hydra";
     private static final long MAX_BYTES = 2L * 1024L * 1024L;
     private static final Object LOCK = new Object();
     private static final SimpleDateFormat TS =
@@ -42,12 +42,12 @@ public final class DiagLog {
                 File dir = ctx.getExternalFilesDir("logs");
                 if (dir == null) dir = new File(ctx.getFilesDir(), "logs");
                 if (!dir.exists()) dir.mkdirs();
-                logFile = new File(dir, "haligali.log");
+                logFile = new File(dir, "hydra.log");
             } catch (Throwable ignored) {
                 try {
                     File dir = new File(ctx.getFilesDir(), "logs");
                     if (!dir.exists()) dir.mkdirs();
-                    logFile = new File(dir, "haligali.log");
+                    logFile = new File(dir, "hydra.log");
                 } catch (Throwable ignored2) {
                     logFile = null;
                 }
@@ -116,10 +116,10 @@ public final class DiagLog {
 
     private static void rotateLocked() {
         try {
-            File old = new File(logFile.getParentFile(), "haligali.old.log");
+            File old = new File(logFile.getParentFile(), "hydra.old.log");
             if (old.exists()) old.delete();
             logFile.renameTo(old);
-            logFile = new File(logFile.getParentFile(), "haligali.log");
+            logFile = new File(logFile.getParentFile(), "hydra.log");
         } catch (Throwable ignored) {}
     }
 
@@ -131,7 +131,7 @@ public final class DiagLog {
     public static String readTail(int maxChars) {
         synchronized (LOCK) {
             if (logFile == null) return "(лог пуст)";
-            File old = new File(logFile.getParentFile(), "haligali.old.log");
+            File old = new File(logFile.getParentFile(), "hydra.old.log");
             if (!logFile.exists() && !old.exists()) return "(лог пуст)";
             StringBuilder sb = new StringBuilder();
             for (File f : new File[]{old, logFile}) {
@@ -172,7 +172,7 @@ public final class DiagLog {
                     FileWriter fw = new FileWriter(logFile, false);
                     fw.close();
                 }
-                File old = new File(logFile.getParentFile(), "haligali.old.log");
+                File old = new File(logFile.getParentFile(), "hydra.old.log");
                 if (old.exists()) old.delete();
             } catch (Throwable ignored) {}
         }

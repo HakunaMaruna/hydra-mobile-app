@@ -28,7 +28,7 @@ public final class Usernames {
     public static final Set<String> RESERVED = new HashSet<>(Arrays.asList(
             "admin", "administrator", "botfather", "support", "system", "root", "owner",
             "xmpp", "server", "official", "help", "test", "null", "webmaster", "postmaster",
-            "haligali", "hydra", "moderator", "mod", "api", "users", "user", "channels",
+            "hydra", "haligali", "moderator", "mod", "api", "users", "user", "channels",
             "channel", "groups", "group", "chat", "chats", "search", "catalog", "settings",
             "profile", "news", "info", "about", "login", "register", "home", "welcome",
             "security", "abuse", "service", "staff", "team", "mail", "press", "office"));

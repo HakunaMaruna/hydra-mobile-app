@@ -517,7 +517,7 @@ public class SettingsActivity extends AppCompatActivity {
                 .setTitle(R.string.settings_logs)
                 .setItems(items, (d, which) -> {
                     if (which == 0) shareLogs();
-                    else if (which == 1) saveLog.launch("haligali-log.txt");
+                    else if (which == 1) saveLog.launch("hydra-log.txt");
                     else confirmClearLogs();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
@@ -528,7 +528,7 @@ public class SettingsActivity extends AppCompatActivity {
         String body = DiagLog.readTail(150000);
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_SUBJECT, "HaliGali logs");
+        send.putExtra(Intent.EXTRA_SUBJECT, "Hydra logs");
         send.putExtra(Intent.EXTRA_TEXT, body);
         startActivity(Intent.createChooser(send, getString(R.string.logs_menu_send)));
     }

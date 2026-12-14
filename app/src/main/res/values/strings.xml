@@ -132,7 +132,7 @@
     <string name="attach_document">Документ</string>
     <string name="attach_video_file">Видео</string>
     <string name="photo_sent_demo">Фото добавлено (демо, локально)</string>
-    <string name="app_name">HaliGali</string>
+    <string name="app_name">Hydra</string>
     <string name="app_name_short">HG</string>
     <string name="app_tagline">Мессенджер + витрины магазинов поверх XMPP</string>
 
@@ -375,7 +375,7 @@
     <string name="in_stock">В наличии</string>
     <string name="total_label">Итого</string>
     <string name="remove">Удалить</string>
-    <string name="shop_name">HaliGali Маркет</string>
+    <string name="shop_name">Hydra Маркет</string>
 
     <string name="err_connect">Не удалось подключиться: %1$s</string>
     <string name="err_fields">Заполните все поля</string>
@@ -513,8 +513,8 @@
     <string name="pet_notify_sad">%1$s скучает</string>
     <string name="pet_notify_sleep">%1$s спит</string>
     <string name="notify_channel_messages">Сообщения</string>
-    <string name="notify_channel_desc">Входящие сообщения HaliGali со звуком и значком</string>
-    <string name="notify_summary_title">HaliGali</string>
+    <string name="notify_channel_desc">Входящие сообщения Hydra со звуком и значком</string>
+    <string name="notify_summary_title">Hydra</string>
     <string name="notify_unread">Непрочитанных: %1$d</string>
     <string name="notify_new_message">Новое сообщение</string>
     <string name="notify_action_reply">Ответить</string>
@@ -524,7 +524,7 @@
     <string name="notify_permission_off">Уведомления выключены. Включите их в настройках приложения.</string>
     <string name="notify_service_channel">Подключение</string>
     <string name="notify_service_desc">Держит соединение с сервером, чтобы сообщения приходили вовремя</string>
-    <string name="notify_service_title">HaliGali</string>
+    <string name="notify_service_title">Hydra</string>
     <string name="notify_service_text">Подключено · уведомления работают</string>
     <string name="pet_settings_info">%1$s · %2$d дней вместе · награда: %3$s · последняя забота: %4$s</string>
     <string name="pet_no_accessory">пока нет</string>
@@ -858,7 +858,7 @@
     <string name="contacts_search_hint">Поиск по имени или JID</string>
     <string name="contacts_empty">Контактов пока нет</string>
     <string name="contacts_invite">Пригласить друзей</string>
-    <string name="contacts_invite_text">Добавь меня в HaliGali: %1$s</string>
+    <string name="contacts_invite_text">Добавь меня в Hydra: %1$s</string>
     <string name="contacts_write">Написать</string>
     <string name="contacts_accept">Принять</string>
     <string name="contacts_add">Добавить</string>

@@ -107,8 +107,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return
             lines = ["<!doctype html><html><head><meta charset='utf-8'>",
                      "<meta name='viewport' content='width=device-width,initial-scale=1'>",
-                     "<title>HaliGali APK</title></head><body>",
-                     "<h3>HaliGali APK</h3><ul>"]
+                     "<title>Hydra APK</title></head><body>",
+                     "<h3>Hydra APK</h3><ul>"]
             for n in names:
                 lines.append("<li><a href='/apk/%s'>%s</a></li>" % (n, n))
             lines.append("</ul></body></html>")

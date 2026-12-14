@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HaliGali ejabberd admin dashboard API. Run on server; admin-only."""
+"""Hydra ejabberd admin dashboard API. Run on server; admin-only."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import html as _html
@@ -1652,7 +1652,7 @@ def status_snapshot():
         pass
     return result
 
-# ---------------- Alerts (HaliGali bot / webhook / Telegram) ----------------
+# ---------------- Alerts (Hydra bot / webhook / Telegram) ----------------
 ALERT_WEBHOOK_URL = os.environ.get("ADMIN_ALERT_WEBHOOK_URL", "").strip()
 ALERT_TELEGRAM_TOKEN = os.environ.get("ADMIN_ALERT_TELEGRAM_TOKEN", "").strip()
 ALERT_TELEGRAM_CHAT_ID = os.environ.get("ADMIN_ALERT_TELEGRAM_CHAT_ID", "").strip()
@@ -1682,7 +1682,7 @@ def alerts_enabled():
     return bool(ALERT_WEBHOOK_URL or (ALERT_TELEGRAM_TOKEN and ALERT_TELEGRAM_CHAT_ID) or (_alert_bot_token() and ALERT_CHAT_ID))
 
 def _format_alert(status, title, details=None, ok=False):
-    # Uptime-Kuma-inspired structure, plain text for HaliGali messenger.
+    # Uptime-Kuma-inspired structure, plain text for Hydra messenger.
     icon = "✅" if ok else "🔴"
     state = "UP" if ok else "DOWN"
     ts = time.strftime("%Y-%m-%d %H:%M:%S %Z", time.localtime())

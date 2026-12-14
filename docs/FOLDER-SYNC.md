@@ -1,4 +1,4 @@
-# Folder sync requirements (HaliGali chat folders)
+# Folder sync requirements (Hydra chat folders)
 
 Current state: chat folders are **local-only**. `ChatFolders` stores per-chat
 folder assignment (`K_ASSIGN`), archived chats (`K_ARCHIVED`), favorites

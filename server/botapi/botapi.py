@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HaliGali Bot API gateway (Telegram-style HTTP API over XMPP bot accounts).
+"""Hydra Bot API gateway (Telegram-style HTTP API over XMPP bot accounts).
 
 URL shape: https://xmpp.h2onetwork.pro/bot<TOKEN>/<method>
 TOKEN is the bot XMPP password issued by BotFather (or admin panel).
@@ -602,7 +602,7 @@ def _guarded_opener():
 
 def fetch_url(url):
     _assert_public_url(url)
-    req = urllib.request.Request(url, headers={"User-Agent": "haligali-botapi"})
+    req = urllib.request.Request(url, headers={"User-Agent": "hydra-botapi"})
     with _guarded_opener().open(req, timeout=60) as resp:
         data = resp.read(MAX_FILE_BYTES + 1)
     if len(data) > MAX_FILE_BYTES:

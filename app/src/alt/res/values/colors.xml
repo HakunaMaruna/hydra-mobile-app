@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- "HaliGali Noir" alternative design: dark + teal accent -->
+    <!-- "Hydra Noir" alternative design: dark + teal accent -->
     <color name="messenger_blue">#0ABF9C</color>
     <color name="messenger_blue_alt">#1CE0BB</color>
     <color name="messenger_blue_dark">#078C72</color>

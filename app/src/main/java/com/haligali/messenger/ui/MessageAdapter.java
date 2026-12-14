@@ -611,7 +611,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         return "https://" + out;
     }
 
-    /** Web links leave HaliGali and open in an external browser. */
+    /** Web links leave Hydra and open in an external browser. */
     private static final class ExternalUrlSpan extends URLSpan {
         ExternalUrlSpan(String url) { super(url); }
 
@@ -657,7 +657,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             java.util.regex.Pattern.CASE_INSENSITIVE);
 
     private static final java.util.regex.Pattern STICKERPACK_TEXT_RE = java.util.regex.Pattern.compile(
-            "(?:hydra|haligali)://stickerpack\\?[^\\s]*",
+            "(?:hydra|hydra)://stickerpack\\?[^\\s]*",
             java.util.regex.Pattern.CASE_INSENSITIVE);
 
     /** "@name" label for a sticker-pack deep link (inline packs name themselves). */
@@ -2360,7 +2360,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                             c.setInstanceFollowRedirects(true);
                             c.setConnectTimeout(15000);
                             c.setReadTimeout(20000);
-                            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) HaliGali/1.0");
+                            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) Hydra/1.0");
                             String ct = c.getContentType();
                             if (ct != null) {
                                 String ctl = ct.toLowerCase(Locale.ROOT);

@@ -1,6 +1,6 @@
-# Deploy HaliGali ejabberd admin panel at xmpp.h2onetwork.pro
+# Deploy Hydra ejabberd admin panel at xmpp.h2onetwork.pro
 
-Separate from chat. **Do not change** HaliGali `XmppDefaults`, XMPP domain,
+Separate from chat. **Do not change** Hydra `XmppDefaults`, XMPP domain,
 server, upload URL, ejabberd chat config. Panel domain only.
 
 DNS: `xmpp.h2onetwork.pro` `A` → ejabberd server IP; optional `AAAA`; `CAA`.

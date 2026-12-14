@@ -86,7 +86,7 @@ jobs:
           [ -f /tmp/gradle-build.log ] || exit 0
           tail -c 400000 /tmp/gradle-build.log > ci-build-log.txt
           git config user.name "CI"
-          git config user.email "ci@haligali.local"
+          git config user.email "ci@hydra.local"
           git checkout -B ci-log
           git add -f ci-build-log.txt
           git commit -m "CI build log for ${GITHUB_SHA}" || true
@@ -95,7 +95,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: haligali-apks-${{ github.run_number }}
+          name: hydra-apks-${{ github.run_number }}
           path: app/build/outputs/apk/**/*.apk
 
       - name: Publish direct APK download

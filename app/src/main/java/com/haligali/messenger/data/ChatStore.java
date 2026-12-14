@@ -776,7 +776,7 @@ public final class ChatStore {
 
     public static synchronized void ensureThread(String peer, String title) {
         init(appCtx);
-        // "HaliGali Market" chat is disabled: never recreate its thread.
+        // "Hydra Market" chat is disabled: never recreate its thread.
         if (isMarketPeer(peer)) return;
         // A chat the user explicitly deleted must not be recreated automatically.
         if (peer != null && appCtx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, peer)) return;
@@ -1066,7 +1066,7 @@ public final class ChatStore {
         }
     }
 
-    /** True for the disabled "HaliGali Market" chat peer (shop@domain). */
+    /** True for the disabled "Hydra Market" chat peer (shop@domain). */
     public static boolean isMarketPeer(String peer) {
         if (peer == null) return false;
         String p = peer.trim().toLowerCase(java.util.Locale.ROOT);
@@ -1080,7 +1080,7 @@ public final class ChatStore {
         return title != null && title.trim().equals(ShopSampleData.DEMO_SHOP_NAME);
     }
 
-    /** Remove every leftover "HaliGali Market" conversation (memory + Room). */
+    /** Remove every leftover "Hydra Market" conversation (memory + Room). */
     public static synchronized void purgeMarketThreads() {
         init(appCtx);
         java.util.List<String> toRemove = new java.util.ArrayList<>();

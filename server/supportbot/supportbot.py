@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HaliGali supportbot: user -> ticket -> admins -> user relay over XMPP.
+"""Hydra supportbot: user -> ticket -> admins -> user relay over XMPP.
 
 State: /opt/supportbot/state.json
   {"next_id": 1001,
@@ -62,6 +62,13 @@ BENIGN_LOCALS = {
     "fallback", "markable", "request", "want-receipt", "store",
     "no-store", "no-copy", "replace", "correct", "apply-to",
 }
+
+
+def at_name(jid):
+    """Display form for a JID: @localpart (never the @localhost suffix)."""
+    if not jid:
+        return ""
+    return "@" + jid.split("@")[0]
 
 
 def log(*args):
@@ -459,7 +466,7 @@ class SupportBot(slixmpp.ClientXMPP):
                 return
             self.store.append_admin_message(tid, bare, reply)
             self.send_text(ticket["owner"], f"Поддержка (тикет #{tid}): {reply}")
-            self.send_text(bare, f"Ответ по тикету #{tid} отправлен пользователю {ticket['owner']}.")
+            self.send_text(bare, f"Ответ по тикету #{tid} отправлен пользователю {at_name(ticket['owner'])}.")
             return
         if (text or "").lower() == "/close":
             self.send_text(bare, "Админ закрывает тикет так: <id> close (например: 1000 close).")
@@ -476,16 +483,16 @@ class SupportBot(slixmpp.ClientXMPP):
                 return
             tid = ticket["id"]
             self.send_text(bare, f"Тикет #{tid} закрыт. Спасибо за обращение! Если понадобится помощь ещё — напишите нам снова.")
-            self.notify_admins(f"Тикет #{tid} от @{bare} закрыт пользователем.", exclude=bare)
+            self.notify_admins(f"Тикет #{tid} от {at_name(bare)} закрыт пользователем.", exclude=bare)
             return
 
         forward_text = text if text else "[вложение]"
         ticket, is_new = self.store.get_or_create_open(bare, forward_text, attachment)
         tid = ticket["id"]
         # Forward to admins first, then ack the user.
-        self.notify_admins(f"Тикет #{tid} от @{bare}\n{forward_text}", exclude=bare)
+        self.notify_admins(f"Тикет #{tid} от {at_name(bare)}\n{forward_text}", exclude=bare)
         if is_new:
-            self.send_text(bare, f"Тикет #{tid} принят. Мы ответим вам здесь, как только рассмотрим обращение.")
+            self.send_text(bare, f"Тикет #{tid} принят. Мы ответим вам здесь, как только рассмотрим обращение.\nПодробнее о поддержке: https://hydrachat.online/docs/ru/bots.html#support")
         else:
             self.send_text(bare, f"Тикет #{tid} принят — сообщение добавлено к вашему открытому обращению.")
 

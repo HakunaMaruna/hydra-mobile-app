@@ -65,7 +65,7 @@ public class ArticleEditorActivity extends AppCompatActivity {
             + "<img src='https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=1200'>"
             + "<p><em>Фото: Unsplash.</em></p>"
             + "<h2>Ссылки</h2>"
-            + "<p>Код приложения: <a href='https://github.com/HakunaMaruna/haligali'>github.com/HakunaMaruna/haligali</a>. "
+            + "<p>Код приложения: <a href='https://github.com/HakunaMaruna/hydra'>github.com/HakunaMaruna/hydra</a>. "
             + "Редактор сделан по образцу <a href='https://quilljs.com'>quilljs.com</a>.</p>"
             + "<h2>Цитата</h2>"
             + "<blockquote>Хороший канал — это не громкие заголовки, а понятный текст.</blockquote>"

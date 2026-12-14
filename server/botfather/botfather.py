@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HaliGali BotFather: issues XMPP bot accounts/tokens over chat.
+"""Hydra BotFather: issues XMPP bot accounts/tokens over chat.
 
 Speaks the app's custom ECDH protocol (see util/Crypto.java in the app):
   key announcement:  HGKEY1:<base64 SPKI DER P-256 pubkey>
@@ -39,7 +39,7 @@ OWNERS = set(x.strip() for x in os.environ.get("BOTFATHER_OWNERS", "alice@localh
 RESERVED = {
     "admin", "alice", "bob", "botfather", "support", "system", "root", "xmpp",
     "server", "official", "help", "test", "null", "webmaster", "postmaster",
-    "haligali", "hali", "gali", "hydra", "moderator", "mod", "owner", "api",
+    "hydra", "haligali", "hali", "gali", "moderator", "mod", "owner", "api",
     "users", "user", "channels", "channel", "groups", "group", "chat", "chats",
     "search", "catalog", "settings", "profile", "news", "info", "about",
     "login", "register", "home", "welcome", "security", "abuse", "service",
@@ -47,7 +47,7 @@ RESERVED = {
 }
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,25}_bot$")
 
-HELP_TEXT = """Я BotFather — выдаю токены ботам HaliGali.
+HELP_TEXT = """Я BotFather — выдаю токены ботам Hydra.
 
 Команды:
  /newbot <имя> — создать бота и получить токен
@@ -62,7 +62,8 @@ HELP_TEXT = """Я BotFather — выдаю токены ботам HaliGali.
  /deletebot <имя> — то же, что /revoke
  /help — эта справка
 
-Токен бота = его XMPP-пароль: сервер 201.8.90.241, порт 5222, домен localhost, JID <имя>@localhost.
+Адрес бота: @<имя> · профиль: https://hydrachat.online/b/<имя> · в приложении: hydra://b/<имя>.
+Документация: https://hydrachat.online/docs/ru/bots.html#botfather
 Шифрование с приложением: после создания бот может объявлять ключ сообщением HGKEY1:<base64 P-256 публичный ключ в DER>, дальше приложение само пришлёт свой ключ, и сообщения пойдут шифрованными HGENC1:<base64 iv+AES-GCM>. Обычные открытые сообщения тоже работают — приложение их покажет как есть."""
 
 
@@ -344,12 +345,12 @@ class BotFather(slixmpp.ClientXMPP):
         save_json(BOTS_FILE, self.bots)
         reply = (
             "✅ Бот создан!\n"
-            f"JID: {name}@{DOMAIN}\n"
+            f"Адрес бота: @{name} · профиль: https://hydrachat.online/b/{name} · в приложении: hydra://b/{name}\n"
             f"Токен (пароль): {token}\n"
             f"Сервер: {HOST_PUBLIC}:{PORT}, домен XMPP: {DOMAIN}\n"
             "\n⚠️ Токен показан один раз. Он записан в закрытый файл сервера (нужен Bot API-шлюзу) — никому не передавайте и сохраните у себя.\n"
             "Подключение: любой XMPP-клиент/библиотека (slixmpp), логин = JID выше, пароль = токен.\n"
-            "Шифрование с приложением HaliGali: бот объявляет ключ сообщением HGKEY1:<base64 SPKI DER P-256>, "
+            "Шифрование с приложением Hydra: бот объявляет ключ сообщением HGKEY1:<base64 SPKI DER P-256>, "
             "получает ключ собеседника таким же сообщением, дальше AES-256-GCM (ключ = SHA-256 от ECDH), "
             "тело сообщения: HGENC1:<base64 iv12+шифротекст>. Открытый текст тоже работает."
             "\n\nВ приложении боты с именем, заканчивающимся на _bot (напр. echo_bot), помечаются тегом «Бот»."
@@ -369,7 +370,7 @@ class BotFather(slixmpp.ClientXMPP):
                 extra += " — " + str(rec["description"])[:60]
             if rec.get("commands"):
                 extra += f" ({len(rec['commands'])} команд)"
-            lines.append(f"• {n}@{DOMAIN} (создан {rec.get('created', '?')[:10]}){extra}")
+            lines.append(f"• @{n} (создан {rec.get('created', '?')[:10]}){extra}")
         self.send_text(bare, "\n".join(lines))
 
     def _owned_bot(self, bare, parts, usage):
@@ -400,7 +401,7 @@ class BotFather(slixmpp.ClientXMPP):
         self.bots[name] = rec
         save_json(BOTS_FILE, self.bots)
         self.send_text(bare, (
-            f"🔑 Токен бота {name}@{DOMAIN} перевыпущен.\n"
+            f"🔑 Токен бота @{name} перевыпущен.\n"
             f"Новый токен: {token}\n"
             "Старый токен больше не работает. Bot API-шлюз подхватит новый автоматически при следующем запросе."
         ))
@@ -420,7 +421,7 @@ class BotFather(slixmpp.ClientXMPP):
         rec[field] = text
         self.bots[name] = rec
         save_json(BOTS_FILE, self.bots)
-        self.send_text(bare, f"✅ {label} бота {name}@{DOMAIN} сохранено.")
+        self.send_text(bare, f"✅ {label} бота @{name} сохранено.")
 
     def cmd_setcommands(self, bare, text):
         lines = [ln.strip() for ln in text.strip().splitlines() if ln.strip()]
@@ -452,9 +453,9 @@ class BotFather(slixmpp.ClientXMPP):
         self.bots[name] = rec
         save_json(BOTS_FILE, self.bots)
         if commands:
-            self.send_text(bare, f"✅ Команды бота {name}@{DOMAIN} сохранены: {len(commands)} шт. Посмотреть можно через Bot API getMyCommands.")
+            self.send_text(bare, f"✅ Команды бота @{name} сохранены: {len(commands)} шт. Посмотреть можно через Bot API getMyCommands.")
         else:
-            self.send_text(bare, f"✅ Список команд бота {name}@{DOMAIN} очищен.")
+            self.send_text(bare, f"✅ Список команд бота @{name} очищен.")
 
     def cmd_report(self, bare, text):
         # HGREPORT1:{json} — in-app complaint. Stored for the admin panel queue.
@@ -612,7 +613,7 @@ class BotFather(slixmpp.ClientXMPP):
             ejabberdctl("set_vcard", name, DOMAIN, "FN", title)
         except Exception as e:
             log("set_vcard FN failed:", repr(e))
-        self.send_text(bare, f"✅ Название бота {name}@{DOMAIN} изменено на «{title}». @username не меняется.")
+        self.send_text(bare, f"✅ Название бота @{name} изменено на «{title}». @username не меняется.")
 
     def cmd_setphoto(self, bare, parts):
         name, rec = self._owned_bot(bare, parts, "Укажите бота: /setphoto <имя> <base64>")
@@ -642,7 +643,7 @@ class BotFather(slixmpp.ClientXMPP):
         if rc1 != 0 or rc2 != 0:
             self.send_text(bare, "❌ Не удалось сохранить фото: " + ((out2 or out1)[:200] or "ejabberdctl error"))
             return
-        self.send_text(bare, f"✅ Фото бота {name}@{DOMAIN} обновлено.")
+        self.send_text(bare, f"✅ Фото бота @{name} обновлено.")
 
     def cmd_revoke(self, bare, parts):
         if len(parts) < 2:
@@ -659,7 +660,7 @@ class BotFather(slixmpp.ClientXMPP):
         if name in registered_users():
             self.send_text(bare, "❌ Не удалось удалить бота: " + (out[:200] or "ejabberdctl error"))
             return
-        self.send_text(bare, f"🗑 Бот {name}@{DOMAIN} удалён, токен больше не работает.")
+        self.send_text(bare, f"🗑 Бот @{name} удалён, токен больше не работает.")
 
 
 def main():

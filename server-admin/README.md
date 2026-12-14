@@ -1,4 +1,4 @@
-# HaliGali ejabberd Admin — design prototype
+# Hydra ejabberd Admin — design prototype
 
 Separate prototype on `feature/ejabberd-admin`. **Design only**, ported from `XreyStudioServer`:
 `tokens.css`, dark minimalist palette, compact layout, sidebar, header, cards, panels, dense tables, pagination, tabs, modal/form patterns.

@@ -21,7 +21,7 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * Encrypted media upload/download for HaliGali.
+ * Encrypted media upload/download for Hydra.
  *
  * <p>Flow: generate a random AES-256 key per file -> encrypt bytes locally
  * (AES-GCM) -> upload ciphertext to the demo media store -> send the URL+key
@@ -34,7 +34,7 @@ public final class MediaStore {
     public static final String KIND_AUDIO = "audio";
     public static final String KIND_FILE = "file";
 
-    // Demo media endpoint (tiny Python store on the HaliGali VPS).
+    // Demo media endpoint (tiny Python store on the Hydra VPS).
     public static final String UPLOAD_URL = "http://201.8.90.241:8081/upload";
 
     private static final int GCM_IV = 12;

@@ -885,7 +885,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         try {
             android.content.ClipboardManager cm =
                     (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("HaliGali", text));
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Hydra", text));
             Toast.makeText(this, R.string.channel_address_copied, Toast.LENGTH_SHORT).show();
         } catch (Throwable t) {
             DiagLog.w("CHANNEL", "clipboard: " + t);

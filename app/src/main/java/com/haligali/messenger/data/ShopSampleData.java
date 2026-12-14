@@ -9,7 +9,7 @@ import java.util.List;
 public final class ShopSampleData {
 
     public static final String DEMO_SHOP_JID = "shop@" + com.haligali.messenger.XmppDefaults.XMPP_DOMAIN;
-    public static final String DEMO_SHOP_NAME = "HaliGali Маркет";
+    public static final String DEMO_SHOP_NAME = "Hydra Маркет";
 
     public static List<Shop> demoShops() {
         List<Shop> shops = new ArrayList<>();
