@@ -1382,6 +1382,21 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         boolean showSource = com.haligali.messenger.data.ChatStore.isChannel(m.peer);
         h.articleSource.setVisibility(showSource ? View.VISIBLE : View.GONE);
         h.articleSource.setText(showSource ? (name == null ? "" : name) : "");
+        if (h.articleSourceAvatar != null) {
+            View srcRow = (View) h.articleSource.getParent();
+            if (srcRow != null) srcRow.setVisibility(showSource ? View.VISIBLE : View.GONE);
+            if (showSource) {
+                try {
+                    h.articleSourceAvatar.setImageBitmap(
+                            com.haligali.messenger.util.AvatarStore.loadOrInitial(ctx, m.peer, name));
+                    h.articleSourceAvatar.setVisibility(View.VISIBLE);
+                } catch (Throwable ignored) {
+                    h.articleSourceAvatar.setVisibility(View.GONE);
+                }
+            } else {
+                h.articleSourceAvatar.setVisibility(View.GONE);
+            }
+        }
         h.articleTitle.setText(com.haligali.messenger.util.Article.title(m.text));
         String articleHtml = com.haligali.messenger.util.Article.body(m.text);
         final String photo = firstImageSrc(articleHtml);
@@ -3657,6 +3672,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final android.widget.LinearLayout articleButtons;
         final android.widget.LinearLayout reactionsRow, articleReactionsRow;
         final TextView articleSource, articleTitle, articleBody, articleMore, articleMeta;
+        final ImageView articleSourceAvatar;
         final ImageButton metaForward, imageMetaForward, articleMetaForward;
         final ImageView linkImage;
         final TextView linkTitle, linkDesc, linkDomain;
@@ -3732,6 +3748,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             articleCard = v.findViewById(R.id.articleCard);
             articleButtons = v.findViewById(R.id.articleButtons);
             articleSource = v.findViewById(R.id.articleSource);
+            articleSourceAvatar = v.findViewById(R.id.articleSourceAvatar);
             articleTitle = v.findViewById(R.id.articleTitle);
             articleBody = v.findViewById(R.id.articleBody);
             articleMore = v.findViewById(R.id.articleMore);

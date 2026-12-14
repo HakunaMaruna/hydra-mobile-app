@@ -440,10 +440,22 @@
         android:visibility="gone" android:background="@drawable/bg_card"
         android:paddingStart="14dp" android:paddingEnd="14dp"
         android:paddingTop="12dp" android:paddingBottom="8dp">
-        <TextView android:id="@+id/articleSource"
+        <LinearLayout android:id="@+id/articleSourceRow"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textColor="@color/hg_primary_text" android:textSize="13sp"
-            android:maxLines="1" android:ellipsize="end"/>
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <ImageView android:id="@+id/articleSourceAvatar"
+                android:layout_width="22dp" android:layout_height="22dp"
+                android:layout_marginEnd="6dp"
+                android:scaleType="centerCrop"
+                android:clipToOutline="true"
+                android:outlineProvider="background"
+                android:background="@drawable/avatar_bg"
+                android:importantForAccessibility="no"/>
+            <TextView android:id="@+id/articleSource"
+                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:textColor="@color/hg_primary_text" android:textSize="13sp"
+                android:maxLines="1" android:ellipsize="end"/>
+        </LinearLayout>
         <TextView android:id="@+id/articleTitle"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="6dp"

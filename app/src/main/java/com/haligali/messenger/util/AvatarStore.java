@@ -63,6 +63,50 @@ public final class AvatarStore {
         }
     }
 
+    private static final java.util.Map<String, android.graphics.Bitmap> INITIAL_CACHE =
+            new java.util.HashMap<>();
+
+    /** Cached photo if present, else a generated round initial avatar. Never null. */
+    public static android.graphics.Bitmap loadOrInitial(Context ctx, String jid, String name) {
+        android.graphics.Bitmap bmp = load(ctx, jid);
+        if (bmp != null) return bmp;
+        String key = bare(jid);
+        synchronized (INITIAL_CACHE) {
+            android.graphics.Bitmap cached = INITIAL_CACHE.get(key);
+            if (cached != null) return cached;
+        }
+        String letter = "?";
+        if (name != null) {
+            String t = name.trim();
+            if (!t.isEmpty()) letter = t.substring(0, 1).toUpperCase(java.util.Locale.ROOT);
+        }
+        int size = 144;
+        android.graphics.Bitmap out = android.graphics.Bitmap.createBitmap(
+                size, size, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(out);
+        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        int color;
+        try {
+            color = androidx.core.content.ContextCompat.getColor(ctx, com.haligali.messenger.R.color.hg_primary);
+        } catch (Throwable t) {
+            color = 0xFF3A5BFF;
+        }
+        paint.setColor(color);
+        canvas.drawOval(0, 0, size, size, paint);
+        paint.setColor(0xFFFFFFFF);
+        paint.setTypeface(android.graphics.Typeface.create(
+                android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD));
+        paint.setTextSize(size * 0.45f);
+        paint.setTextAlign(android.graphics.Paint.Align.CENTER);
+        float baseline = size * 0.5f - (paint.descent() + paint.ascent()) / 2f;
+        canvas.drawText(letter, size / 2f, baseline, paint);
+        synchronized (INITIAL_CACHE) {
+            if (INITIAL_CACHE.size() > 64) INITIAL_CACHE.clear();
+            INITIAL_CACHE.put(key, out);
+        }
+        return out;
+    }
+
     /** @return last modified time of the cached avatar, or 0. */
     public static long lastModified(Context ctx, String jid) {
         try {

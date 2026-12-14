@@ -61,6 +61,18 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         lm.setStackFromEnd(true);
         list.setLayoutManager(lm);
         list.setItemAnimator(null);
+        // Breathing room between wall posts (articles especially): a clear
+        // gap before every item except the first.
+        list.addItemDecoration(new androidx.recyclerview.widget.RecyclerView.ItemDecoration() {
+            @Override public void getItemOffsets(android.graphics.Rect outRect, View view,
+                                                 androidx.recyclerview.widget.RecyclerView parent,
+                                                 androidx.recyclerview.widget.RecyclerView.State state) {
+                int pos = parent.getChildAdapterPosition(view);
+                float d = getResources().getDisplayMetrics().density;
+                outRect.top = Math.round((pos <= 0 ? 8 : 16) * d);
+                outRect.bottom = Math.round(4 * d);
+            }
+        });
 
         adapter = new MessageAdapter();
         adapter.setWallMode(true);

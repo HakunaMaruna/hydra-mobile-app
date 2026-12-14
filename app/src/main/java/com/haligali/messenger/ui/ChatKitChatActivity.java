@@ -2525,11 +2525,18 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }
             if (channel) hideEncryptionBanner();
             if (headerAvatar != null) {
-                android.graphics.Bitmap bmp = channel
-                        ? com.haligali.messenger.util.AvatarStore.load(this, peer) : null;
-                if (bmp != null) {
-                    headerAvatar.setImageBitmap(bmp);
-                    headerAvatar.setVisibility(View.VISIBLE);
+                if (channel) {
+                    // Channel photo next to the name, always shown (initial fallback).
+                    try {
+                        headerAvatar.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+                        headerAvatar.setClipToOutline(true);
+                        headerAvatar.setImageBitmap(
+                                com.haligali.messenger.util.AvatarStore.loadOrInitial(
+                                        this, peer, com.haligali.messenger.XmppManager.displayName(peer)));
+                        headerAvatar.setVisibility(View.VISIBLE);
+                    } catch (Throwable ignored) {
+                        headerAvatar.setVisibility(View.GONE);
+                    }
                 } else {
                     headerAvatar.setVisibility(View.GONE);
                 }
