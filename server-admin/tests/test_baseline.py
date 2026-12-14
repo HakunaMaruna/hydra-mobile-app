@@ -204,6 +204,28 @@ try:
 except Exception as e:
     check("dns_watcher_status_shape", False, str(e))
 
+# --- Registration invite tokens (default off; opt-in env) ---
+check("invite_not_required_by_default", api.REGISTRATION_INVITE_REQUIRED is False)
+check("invite_ok_when_not_required", api._invite_ok({}) is True)
+check("invite_ok_when_not_required_with_junk", api._invite_ok({"invite": "whatever"}) is True)
+# env list parsing (tokens env unset in test -> empty set)
+check("invite_tokens_empty_by_default", api._registration_invite_tokens() == set())
+# required-mode logic against the helper directly (module flag flipped in-process)
+# флаг живёт в namespace hg_panel.public_api (функция _invite_ok там же)
+_g = api._invite_ok.__globals__
+_orig_flag = _g["REGISTRATION_INVITE_REQUIRED"]
+_orig_env = _g["_REGISTRATION_INVITE_TOKENS_ENV"]
+try:
+    _g["REGISTRATION_INVITE_REQUIRED"] = True
+    _g["_REGISTRATION_INVITE_TOKENS_ENV"] = "tok-alpha, tok-beta ;tok-gamma"
+    check("invite_required_rejects_missing", api._invite_ok({}) is False)
+    check("invite_required_rejects_wrong", api._invite_ok({"invite": "tok-delta"}) is False)
+    check("invite_required_accepts_valid", api._invite_ok({"invite": "tok-beta"}) is True)
+    check("invite_required_accepts_semicolon_token", api._invite_ok({"invite": "tok-gamma"}) is True)
+finally:
+    _g["REGISTRATION_INVITE_REQUIRED"] = _orig_flag
+    _g["_REGISTRATION_INVITE_TOKENS_ENV"] = _orig_env
+
 # --- Warm status ---
 ws = api.warm_status()
 check("warm_status_keys", all(k in ws for k in ["lastRun", "lastOk", "lastError", "runs", "failures"]))

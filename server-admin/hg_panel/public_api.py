@@ -267,6 +267,41 @@ def verify_captcha(cid, code):
         return False
     return secrets.compare_digest(str(code or "").strip().upper(), item[0])
 
+# Registration invite tokens (P2, optional): when
+# ADMIN_REGISTRATION_INVITE_REQUIRED=1, /api/auth/register additionally
+# requires a valid invite token in body["invite"]. Tokens come from
+# ADMIN_REGISTRATION_INVITE_TOKENS (comma-separated) and/or lines of
+# ADMIN_REGISTRATION_INVITE_FILE. Default off: behavior unchanged.
+REGISTRATION_INVITE_REQUIRED = os.environ.get("ADMIN_REGISTRATION_INVITE_REQUIRED", "0") == "1"
+_REGISTRATION_INVITE_TOKENS_ENV = os.environ.get("ADMIN_REGISTRATION_INVITE_TOKENS", "")
+_REGISTRATION_INVITE_FILE = os.environ.get("ADMIN_REGISTRATION_INVITE_FILE", "").strip()
+
+def _registration_invite_tokens():
+    tokens = set()
+    for t in _REGISTRATION_INVITE_TOKENS_ENV.replace(";", ",").split(","):
+        t = t.strip()
+        if t:
+            tokens.add(t)
+    if _REGISTRATION_INVITE_FILE:
+        try:
+            with open(_REGISTRATION_INVITE_FILE, encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if line and not line.startswith("#"):
+                        tokens.add(line.split()[0])
+        except Exception:
+            pass
+    return tokens
+
+def _invite_ok(body):
+    if not REGISTRATION_INVITE_REQUIRED:
+        return True
+    given = str((body or {}).get("invite") or "").strip()
+    if not given:
+        return False
+    import secrets as _secrets
+    return any(_secrets.compare_digest(given, t) for t in _registration_invite_tokens())
+
 def register_public(body):
     """Returns (error_key_or_None, username). Mirrors the app's error keys."""
     user = str(body.get("username") or "").strip().lower().split("@")[0]
@@ -277,6 +312,8 @@ def register_public(body):
         return "bad_password", user
     if not verify_captcha(body.get("captcha_id"), body.get("captcha")):
         return "bad_captcha", user
+    if not _invite_ok(body):
+        return "bad_invite", user
     def _known_locals():
         return [str(u).strip().lower().split("/")[0].split("@")[0] for u in registered_users()]
     if user in _known_locals():

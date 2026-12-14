@@ -93,6 +93,8 @@ from hg_panel.public_api import (  # noqa: F401
     _STICKER_ID_RE, _USERNAME_RE, _captcha_lock, _captcha_png,
     _captcha_store, _pub_rate, _pub_rate_lock, _public_bot_entry,
     _rate_hit, _sticker_load, _sticker_lock, _sticker_path,
+    REGISTRATION_INVITE_REQUIRED, _REGISTRATION_INVITE_FILE,
+    _REGISTRATION_INVITE_TOKENS_ENV, _invite_ok, _registration_invite_tokens,
     _sticker_save, make_captcha, public_bot_avatar, public_bots,
     public_roles, public_rooms, public_sticker_install, public_sticker_list,
     public_sticker_publish, public_users, register_public, verify_captcha,
