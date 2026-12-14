@@ -100,6 +100,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private ActionListener actionListener;
     private SelectionListener selectionListener;
     private final java.util.LinkedHashSet<String> selectedIds = new java.util.LinkedHashSet<>();
+    private final java.util.Set<String> expandedLongTextIds = new java.util.HashSet<>();
     // Decoded photos are cached: decoding the same file on every rebind made
     // scrolling stutter and the list look like it kept reloading.
     private static final android.util.LruCache<String, android.graphics.Bitmap> IMG_CACHE =
@@ -439,19 +440,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         body.invalidate();
     }
 
-    @Override public void onBindViewHolder(@NonNull H h, int pos) {
-        bind(h, items.get(pos), pos);
-        if (pos < 2 || pos >= getItemCount() - 3) {
-            try {
-                com.haligali.messenger.util.DiagLog.i("BIND", "pos=" + pos
-                        + " peer=" + (items.get(pos) == null ? "?" : items.get(pos).peer)
-                        + " textLen=" + (items.get(pos) == null || items.get(pos).text == null ? -1 : items.get(pos).text.length())
-                        + " itemH=" + h.itemView.getHeight()
-                        + " bubbleVis=" + (h.bubble == null ? -1 : h.bubble.getVisibility())
-                        + " bodyVis=" + (h.body == null ? -1 : h.body.getVisibility()));
-            } catch (Throwable ignored) {}
-        }
-    }
+    @Override public void onBindViewHolder(@NonNull H h, int pos) { bind(h, items.get(pos), pos); }
 
     @Override public int getItemCount() { return items.size(); }
 
@@ -990,6 +979,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.imageMetaBar != null) h.imageMetaBar.setVisibility(View.GONE);
         h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
         h.body.setMaxWidth(wallMode ? maxBubbleW : dp(h, 300));
+        h.body.setMaxLines(Integer.MAX_VALUE);
+        h.body.setEllipsize(null);
+        h.body.setOnClickListener(null);
         android.view.ViewGroup.LayoutParams bodyLp = h.body.getLayoutParams();
         if (bodyLp != null) {
             bodyLp.width = android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -1142,6 +1134,20 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             } else {
                 h.body.setVisibility(View.VISIBLE);
                 h.body.setText(formatBody(m.text));
+                // Very long bot/system texts (e.g. BotFather HELP, 1172 chars)
+                // made 3000px+ bubbles that filled the viewport and pushed
+                // following messages below the fold ("lost" /start). Collapse
+                // to ~15 lines; tap expands.
+                if (m.text != null && m.text.length() > 700 && m.id != null
+                        && !expandedLongTextIds.contains(m.id)) {
+                    h.body.setMaxLines(15);
+                    h.body.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    h.body.setOnClickListener(v -> {
+                        expandedLongTextIds.add(m.id);
+                        int p2 = h.getBindingAdapterPosition();
+                        if (p2 != RecyclerView.NO_POSITION) notifyItemChanged(p2);
+                    });
+                }
                 if (m.text != null && m.text.trim().startsWith("HGBTN1:")) {
                     try {
                         org.json.JSONObject __bj = new org.json.JSONObject(m.text.trim().substring(7));

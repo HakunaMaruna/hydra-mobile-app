@@ -2878,22 +2878,28 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 // and anchoring to the message id (not its index) keeps the same content
                 // under the finger when old history is inserted above.
                 list.post(() -> {
-                    try {
-                        android.view.View firstChild = list.getChildCount() > 0 ? list.getChildAt(0) : null;
-                        com.haligali.messenger.util.DiagLog.i("CHATLAYOUT", "peer=" + peer
-                                + " children=" + list.getChildCount()
-                                + " firstVisible=" + layout.findFirstVisibleItemPosition()
-                                + " lastVisible=" + layout.findLastVisibleItemPosition()
-                                + " listH=" + list.getHeight()
-                                + " firstChildH=" + (firstChild == null ? -1 : firstChild.getHeight()));
-                    } catch (Throwable ignored) {}
                     if (isFinishing() || list == null || adapter == null) return;
                     // A finger may have landed between build time and layout time.
                     if (list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) return;
                     if (toBottom) {
                         // Only follow when a message was actually added: re-scrolling on
                         // every edit/heartbeat is what made the screen jitter.
-                        if (firstLoad || appended) list.scrollToPosition(adapter.getItemCount() - 1);
+                        if (firstLoad || appended) {
+                            list.scrollToPosition(adapter.getItemCount() - 1);
+                            // A last bubble taller than the viewport (long bot
+                            // HELP texts) anchors at its TOP on scrollToPosition,
+                            // hiding everything after it below the fold. Nudge
+                            // so its bottom edge is visible.
+                            list.post(() -> {
+                                try {
+                                    View lastChild = layout.findViewByPosition(adapter.getItemCount() - 1);
+                                    int bottomLimit = list.getHeight() - list.getPaddingBottom();
+                                    if (lastChild != null && lastChild.getBottom() > bottomLimit) {
+                                        list.scrollBy(0, lastChild.getBottom() - bottomLimit);
+                                    }
+                                } catch (Throwable ignored) {}
+                            });
+                        }
                     } else if (anchor != null) {
                         int idx = adapter.indexOfId(anchor);
                         if (idx >= 0) layout.scrollToPositionWithOffset(idx, top);
