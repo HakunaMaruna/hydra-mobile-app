@@ -618,6 +618,158 @@ public final class StickerStore {
         return importZip(ctx, in, suggestedName, 0L, null).pack;
     }
 
+    /** Mutable counters/buffers shared by recursive zip extraction. */
+    private static final class ZipExtractState {
+        final java.io.File dir;
+        final Progress progress;
+        final int[] lastPct;
+        final long totalBytes;
+        final java.util.LinkedHashMap<String, java.io.File> files = new java.util.LinkedHashMap<>();
+        byte[] manifest;
+        int entries, accepted, skipNonMedia, skipLarge, tgs, count;
+        long total;
+        ZipExtractState(java.io.File dir, Progress progress, int[] lastPct, long totalBytes) {
+            this.dir = dir; this.progress = progress; this.lastPct = lastPct; this.totalBytes = totalBytes;
+        }
+    }
+
+    /**
+     * Extract stickers from a ZIP via its central directory (ZipFile), not a
+     * streaming ZipInputStream: stream-based reading loses entries on
+     * data-descriptor archives under some Android libcore builds (the
+     * "В архиве нет картинок или видео" failure on valid packs). Nested
+     * .zip entries are unwrapped recursively (depth &lt; 2).
+     */
+    private static void extractFromZip(java.io.File zipFile, int depth, ZipExtractState st)
+            throws java.io.IOException {
+        try (java.util.zip.ZipFile zf = new java.util.zip.ZipFile(zipFile)) {
+            java.util.Enumeration<? extends java.util.zip.ZipEntry> en = zf.entries();
+            byte[] buf = new byte[8192];
+            while (en.hasMoreElements()) {
+                java.util.zip.ZipEntry entry = en.nextElement();
+                try {
+                    st.entries++;
+                    String name = entry.getName();
+                    if (name == null) continue;
+                    name = name.replace('\\', '/'); // tolerate Windows-made zips
+                    if (entry.isDirectory() || name.endsWith("/") || name.contains("__MACOSX")) continue;
+                    String base = name.substring(name.lastIndexOf('/') + 1);
+                    if (base.isEmpty() || base.endsWith(".DS_Store")) continue;
+                    if (st.entries <= 60) {
+                        com.haligali.messenger.util.DiagLog.i("STICKER",
+                                "zip entry #" + st.entries + " name=" + base + " size=" + entry.getSize()
+                                        + " method=" + entry.getMethod());
+                    }
+                    java.io.InputStream ein = zf.getInputStream(entry);
+                    if (ein == null) continue;
+                    if (base.equalsIgnoreCase("manifest.json") || base.equalsIgnoreCase("pack.json")
+                            || base.equalsIgnoreCase("stickers.json") || base.equalsIgnoreCase("index.json")
+                            || base.equalsIgnoreCase("meta.json")) {
+                        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                        int n;
+                        try (java.io.InputStream in2 = ein) {
+                            while ((n = in2.read(buf)) > 0) {
+                                if (bos.size() + n > 512 * 1024) break;
+                                bos.write(buf, 0, n);
+                            }
+                        }
+                        st.manifest = bos.toByteArray();
+                        continue;
+                    }
+                    String lc = base.toLowerCase(java.util.Locale.ROOT);
+                    if (lc.endsWith(".tgs")) st.tgs++;
+                    boolean mediaExt = lc.endsWith(".png") || lc.endsWith(".jpg") || lc.endsWith(".jpeg")
+                            || lc.endsWith(".webp") || lc.endsWith(".gif") || lc.endsWith(".apng")
+                            || lc.endsWith(".avif") || lc.endsWith(".bmp") || lc.endsWith(".heic")
+                            || lc.endsWith(".heif")
+                            || lc.endsWith(".mp4") || lc.endsWith(".webm");
+                    boolean knownOther = lc.endsWith(".json") || lc.endsWith(".txt") || lc.endsWith(".md")
+                            || lc.endsWith(".xml") || lc.endsWith(".html") || lc.endsWith(".htm");
+                    try { ein.close(); } catch (Throwable ignored) {}
+                    if (knownOther) { st.skipNonMedia++; continue; }
+                    if (++st.count > 300 || st.total > 200L * 1024 * 1024) { st.skipLarge++; continue; }
+                    String safe = base.replaceAll("[^A-Za-z0-9_.-]", "_");
+                    java.io.File out = new java.io.File(st.dir, safe);
+                    int uniq = 1;
+                    while (out.exists()) {
+                        int dot = safe.lastIndexOf('.');
+                        String stem = dot > 0 ? safe.substring(0, dot) : safe;
+                        String ext = dot > 0 ? safe.substring(dot) : "";
+                        out = new java.io.File(st.dir, stem + "_" + (uniq++) + ext);
+                    }
+                    long written = 0;
+                    byte[] head = new byte[16];
+                    int headLen = 0;
+                    try (java.io.InputStream in2 = zf.getInputStream(entry);
+                         java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
+                        int n;
+                        while ((n = in2.read(buf)) > 0) {
+                            if (headLen < head.length) {
+                                int c = Math.min(n, head.length - headLen);
+                                System.arraycopy(buf, 0, head, headLen, c);
+                                headLen += c;
+                            }
+                            written += n;
+                            if (written > 25L * 1024 * 1024) break;
+                            fos.write(buf, 0, n);
+                        }
+                    }
+                    if (written <= 0 || written > 25L * 1024 * 1024) {
+                        st.skipLarge++;
+                        com.haligali.messenger.util.DiagLog.w("STICKER",
+                                "zip entry too large/empty: " + base + " bytes=" + written);
+                        //noinspection ResultOfMethodCallIgnored
+                        out.delete();
+                        continue;
+                    }
+                    String sniffed = sniffMediaExt(head, headLen);
+                    boolean isZip = headLen >= 4 && head[0] == 'P' && head[1] == 'K'
+                            && head[2] == 3 && head[3] == 4;
+                    if (!mediaExt && sniffed == null) {
+                        if (isZip && depth < 2) {
+                            try { extractFromZip(out, depth + 1, st); } catch (Throwable ignored) {}
+                        } else {
+                            st.skipNonMedia++;
+                            com.haligali.messenger.util.DiagLog.i("STICKER",
+                                    "zip entry not media: " + base + " head=" + hexHead(head, headLen));
+                        }
+                        //noinspection ResultOfMethodCallIgnored
+                        out.delete();
+                        continue;
+                    }
+                    java.io.File acceptedFile = out;
+                    if (!mediaExt && sniffed != null) {
+                        java.io.File renamed = new java.io.File(st.dir, safe + "." + sniffed);
+                        int suffix = 1;
+                        while (renamed.exists()) {
+                            renamed = new java.io.File(st.dir, safe + "_" + suffix + "." + sniffed);
+                            suffix++;
+                        }
+                        if (out.renameTo(renamed)) acceptedFile = renamed;
+                        com.haligali.messenger.util.DiagLog.i("STICKER",
+                                "zip entry sniffed as " + sniffed + ": " + base);
+                    }
+                    String key = base;
+                    int kUniq = 1;
+                    while (st.files.containsKey(key)) key = base + "#" + (kUniq++);
+                    st.files.put(key, acceptedFile);
+                    st.total += written;
+                    st.accepted++;
+                    if (st.totalBytes > 0) {
+                        int pct = 5 + (int) (30.0 * Math.min(1.0, (double) st.count / st.totalBytes));
+                        notifyProgress(st.progress, st.lastPct, pct, "Распаковка…");
+                    } else if (st.entries % 8 == 0) {
+                        notifyProgress(st.progress, st.lastPct, Math.min(34, 5 + st.entries / 2), "Распаковка…");
+                    }
+                } catch (Throwable t) {
+                    // One bad/encrypted entry must not sink the whole pack.
+                    st.skipLarge++;
+                    com.haligali.messenger.util.DiagLog.w("STICKER", "zip entry failed: " + t);
+                }
+            }
+        }
+    }
+
     /**
      * Build a pack from a ZIP archive: image/video entries (extracted and
      * uploaded to the encrypted media store so the pack stays shareable),
@@ -663,113 +815,34 @@ public final class StickerStore {
                 result.error = "Это не ZIP-архив";
                 return result;
             }
-            CountingInputStream counted = new CountingInputStream(bin);
-            java.util.zip.ZipInputStream zin =
-                    new java.util.zip.ZipInputStream(counted, java.nio.charset.StandardCharsets.UTF_8);
-            java.util.zip.ZipEntry entry;
-            int count = 0;
-            long total = 0;
-            byte[] buf = new byte[8192];
-            while ((entry = zin.getNextEntry()) != null) {
-                entries++;
-                String name = entry.getName();
-                if (name == null) continue;
-                name = name.replace('\\', '/'); // tolerate Windows-made zips
-                if (name.endsWith("/") || name.contains("__MACOSX")) continue;
-                String base = name.substring(name.lastIndexOf('/') + 1);
-                if (base.isEmpty() || base.endsWith(".DS_Store")) continue;
-                if (entries <= 60) {
-                    com.haligali.messenger.util.DiagLog.i("STICKER",
-                            "zip entry #" + entries + " name=" + base + " size=" + entry.getSize()
-                                    + " method=" + entry.getMethod());
-                }
-                if (base.equalsIgnoreCase("manifest.json") || base.equalsIgnoreCase("pack.json")
-                        || base.equalsIgnoreCase("stickers.json") || base.equalsIgnoreCase("index.json")
-                        || base.equalsIgnoreCase("meta.json")) {
-                    java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-                    int n;
-                    while ((n = zin.read(buf)) > 0) {
-                        if (bos.size() + n > 512 * 1024) break;
-                        bos.write(buf, 0, n);
-                    }
-                    manifestBytes = bos.toByteArray();
-                    continue;
-                }
-                String lc = base.toLowerCase(java.util.Locale.ROOT);
-                if (lc.endsWith(".tgs")) tgsCount++;
-                boolean media = lc.endsWith(".png") || lc.endsWith(".jpg") || lc.endsWith(".jpeg")
-                        || lc.endsWith(".webp") || lc.endsWith(".gif") || lc.endsWith(".apng")
-                        || lc.endsWith(".avif") || lc.endsWith(".bmp") || lc.endsWith(".heic")
-                        || lc.endsWith(".heif")
-                        || lc.endsWith(".mp4") || lc.endsWith(".webm");
-                // Plain-text side files never become stickers; skip without
-                // reading. Everything else with an unknown/missing extension
-                // is read and judged by content signature below: many packs
-                // ship numeric/hash file names with no extension at all.
-                boolean knownOther = lc.endsWith(".json") || lc.endsWith(".txt") || lc.endsWith(".md")
-                        || lc.endsWith(".xml") || lc.endsWith(".html") || lc.endsWith(".htm");
-                if (knownOther) { skipNonMedia++; continue; }
-                if (++count > 100 || total > 200L * 1024 * 1024) { skipLarge++; continue; }
-                String safe = base.replaceAll("[^A-Za-z0-9_.-]", "_");
-                java.io.File out = new java.io.File(dir, safe);
-                long written = 0;
-                byte[] head = new byte[16];
-                int headLen = 0;
-                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
-                    int n;
-                    while ((n = zin.read(buf)) > 0) {
-                        if (headLen < head.length) {
-                            int c = Math.min(n, head.length - headLen);
-                            System.arraycopy(buf, 0, head, headLen, c);
-                            headLen += c;
-                        }
-                        written += n;
-                        if (written > 25L * 1024 * 1024) break;
-                        fos.write(buf, 0, n);
-                    }
-                }
-                String sniffed = sniffMediaExt(head, headLen);
-                if (!media && sniffed == null) {
-                    skipNonMedia++;
-                    com.haligali.messenger.util.DiagLog.i("STICKER",
-                            "zip entry not media: " + base + " head=" + hexHead(head, headLen));
-                    //noinspection ResultOfMethodCallIgnored
-                    out.delete();
-                    continue;
-                }
-                if (written <= 0 || written > 25L * 1024 * 1024) {
-                    skipLarge++;
-                    com.haligali.messenger.util.DiagLog.w("STICKER",
-                            "zip entry too large/empty: " + base + " bytes=" + written);
-                    //noinspection ResultOfMethodCallIgnored
-                    out.delete();
-                    continue;
-                }
-                java.io.File acceptedFile = out;
-                if (!media && sniffed != null) {
-                    // Extension-less (or foreign) name: give the extracted file
-                    // the sniffed extension so mime detection downstream works.
-                    java.io.File renamed = new java.io.File(dir, safe + "." + sniffed);
-                    int suffix = 1;
-                    while (renamed.exists()) {
-                        renamed = new java.io.File(dir, safe + "_" + suffix + "." + sniffed);
-                        suffix++;
-                    }
-                    if (out.renameTo(renamed)) acceptedFile = renamed;
-                    com.haligali.messenger.util.DiagLog.i("STICKER",
-                            "zip entry sniffed as " + sniffed + ": " + base);
-                }
-                files.put(base, acceptedFile);
-                total += written;
-                accepted++;
-                if (totalBytes > 0) {
-                    int pct = 5 + (int) (30.0 * Math.min(1.0, (double) counted.count / totalBytes));
-                    notifyProgress(progress, lastPct, pct, "Распаковка…");
-                } else if (entries % 8 == 0) {
-                    notifyProgress(progress, lastPct, Math.min(34, 5 + entries / 2), "Распаковка…");
+            // Copy the stream to a temp file and read the central directory:
+            // streaming ZipInputStream loses data-descriptor entries on some
+            // Android libcore builds. bin was reset after the magic peek above.
+            java.io.File zipFile = new java.io.File(dir, "input.zip");
+            long copied = 0;
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(zipFile)) {
+                byte[] cbuf = new byte[8192];
+                int cn;
+                while ((cn = bin.read(cbuf)) > 0) {
+                    fos.write(cbuf, 0, cn);
+                    copied += cn;
+                    if (copied > 250L * 1024 * 1024) break;
                 }
             }
-            zin.close();
+            ZipExtractState st = new ZipExtractState(dir, progress, lastPct, totalBytes);
+            try {
+                extractFromZip(zipFile, 0, st);
+            } finally {
+                //noinspection ResultOfMethodCallIgnored
+                zipFile.delete();
+            }
+            entries = st.entries;
+            accepted = st.accepted;
+            skipNonMedia = st.skipNonMedia;
+            skipLarge = st.skipLarge;
+            tgsCount = st.tgs;
+            files.putAll(st.files);
+            manifestBytes = st.manifest;
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("STICKER", "zip extract failed: " + t);
             result.error = "Архив повреждён или защищён паролем";

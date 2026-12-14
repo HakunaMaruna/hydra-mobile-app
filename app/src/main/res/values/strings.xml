@@ -25,6 +25,8 @@
     <string name="bot_support_about">Официальная поддержка Hydra. Опишите проблему одним сообщением — обращения рассматриваются в порядке очереди, номер тикета придёт сразу.</string>
     <string name="bot_docs_help">Документация по боту</string>
     <string name="bot_open_chat">Открыть чат</string>
+    <string name="bot_add_self">Добавить бота себе</string>
+    <string name="bot_added">Бот добавлен</string>
     <string name="bot_address_copied">Адрес бота скопирован</string>
     <string name="bot_link_copied">Ссылка на бота скопирована</string>
     <string name="bot_change_photo">Сменить фото</string>

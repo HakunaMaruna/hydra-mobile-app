@@ -213,7 +213,18 @@ public class BotProfileActivity extends AppCompatActivity {
         bindRating(avg, ratingCount);
 
         View openChat = findViewById(R.id.botOpenChatButton);
-        if (openChat != null) openChat.setOnClickListener(v -> openChat());
+        if (openChat != null) {
+            // Primary CTA: add-to-self for unknown bots, plain open afterwards.
+            boolean added = mine || ChatStore.hasConversation(botJid);
+            if (!added && openChat instanceof TextView) ((TextView) openChat).setText(R.string.bot_add_self);
+            openChat.setOnClickListener(v -> {
+                if (ChatStore.hasConversation(botJid)) {
+                    openChat();
+                } else {
+                    addBotToSelf();
+                }
+            });
+        }
 
         bindAvatar();
         try { XmppManager.get(this).fetchAvatar(botJid); } catch (Throwable ignored) {}
@@ -386,6 +397,19 @@ public class BotProfileActivity extends AppCompatActivity {
             DiagLog.w("BOTS", "photo compress failed: " + t);
             return null;
         }
+    }
+
+    /** Add-to-self: roster subscription + local thread, then open and /start. */
+    private void addBotToSelf() {
+        if (botJid == null || botJid.isEmpty()) return;
+        try { XmppManager.get(this).requestFriend(botJid); } catch (Throwable ignored) {}
+        ChatStore.ensureThread(botJid, displayName);
+        Toast.makeText(this, R.string.bot_added, Toast.LENGTH_SHORT).show();
+        openChat();
+        new Thread(() -> {
+            try { Thread.sleep(800); } catch (Throwable ignored) {}
+            try { XmppManager.get(this).sendMessage(botJid, "/start"); } catch (Throwable ignored) {}
+        }, "bot-start").start();
     }
 
     private void openChat() {
