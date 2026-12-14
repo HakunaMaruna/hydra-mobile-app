@@ -125,7 +125,7 @@ def build_post(manifest, from_backup, cover_url, repo_url):
                 repo_url.rstrip("/"), code, code)
         download_parts.append('<a href="%s">GitHub</a>' % html.escape(github_url, quote=True))
     if from_backup and github:
-        download_parts.append('<a href="%s">backup-сервер</a>' % html.escape(backup_apk_url(github), quote=True))
+        download_parts.append('<a href="%s">скачать с сервера</a>' % html.escape(backup_apk_url(github), quote=True))
     download_line = " · ".join(download_parts) if download_parts else "—"
 
     # Download buttons rendered by the client under the article card
