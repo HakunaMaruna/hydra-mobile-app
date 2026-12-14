@@ -4265,6 +4265,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         if (counts.isEmpty()) { row.setVisibility(View.GONE); return; }
         row.setVisibility(View.VISIBLE);
+        try {
+            android.view.ViewGroup.LayoutParams rlp = row.getLayoutParams();
+            if (rlp instanceof android.widget.LinearLayout.LayoutParams) {
+                boolean articleRow = row == h.articleReactionsRow;
+                ((android.widget.LinearLayout.LayoutParams) rlp).gravity =
+                        (articleRow || m.outgoing) ? Gravity.END : Gravity.START;
+                row.setLayoutParams(rlp);
+            }
+        } catch (Throwable ignored) {}
         Context ctx = h.itemView.getContext();
         String mine = m.myReaction == null ? "" : m.myReaction;
         for (java.util.Map.Entry<String, Integer> e : counts.entrySet()) {
