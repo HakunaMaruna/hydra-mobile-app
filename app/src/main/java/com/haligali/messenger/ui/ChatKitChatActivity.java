@@ -2650,11 +2650,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     String uname = com.haligali.messenger.util.ChannelAddress.username(peer);
                     String at = uname.isEmpty() ? "" : "@" + uname;
                     String desc = com.haligali.messenger.util.ChannelSettings.description(this, peer);
+                    String firstLine = "";
                     if (desc != null && !desc.trim().isEmpty()) {
-                        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(at);
-                        if (!at.isEmpty()) sb.append(" · ");
-                        sb.append(RichText.fromHtml(desc));
-                        sub.setText(sb);
+                        String plain = RichText.toPlain(desc);
+                        for (String ln : plain.split("\n")) {
+                            String t = ln.trim();
+                            if (!t.isEmpty()) { firstLine = t; break; }
+                        }
+                    }
+                    if (!firstLine.isEmpty()) {
+                        sub.setText(firstLine);
                     } else if (!at.isEmpty()) {
                         sub.setText(at);
                     } else {

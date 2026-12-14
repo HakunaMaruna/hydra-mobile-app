@@ -114,13 +114,18 @@ public final class RichText {
         private static final int[] BAR_COLORS = {0xFF2EE0BE, 0xFF3A5BFF, 0xFFA78BFA};
 
         private final boolean fold;
+        /** Editor mode: draw only the accent bar, no filled plate (avoids
+         *  plate-edge clipping artifacts while typing/selecting). */
+        private final boolean barOnly;
         private final Paint barPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private Shader barShader;
         private int shaderTop = Integer.MIN_VALUE;
         private int shaderBottom = Integer.MIN_VALUE;
 
-        public Quote(boolean fold) { this.fold = fold; }
+        public Quote(boolean fold) { this(fold, false); }
+        public Quote(boolean fold, boolean barOnly) { this.fold = fold; this.barOnly = barOnly; }
         public boolean isFold() { return fold; }
+        public boolean isBarOnly() { return barOnly; }
 
         private static int dp(float value) {
             return Math.round(Resources.getSystem().getDisplayMetrics().density * value);
@@ -151,16 +156,18 @@ public final class RichText {
             int plateTop = top;
             int plateBottom = bottom;
 
-            Paint.Style oldStyle = p.getStyle();
-            int oldColor = p.getColor();
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(PLATE);
-            Path plate = new Path();
-            plate.addRoundRect(plateLeft, plateTop, plateRight, plateBottom,
-                    cornerRadii(firstLine, lastLine, radius), Path.Direction.CW);
-            c.drawPath(plate, p);
-            p.setStyle(oldStyle);
-            p.setColor(oldColor);
+            if (!barOnly) {
+                Paint.Style oldStyle = p.getStyle();
+                int oldColor = p.getColor();
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(PLATE);
+                Path plate = new Path();
+                plate.addRoundRect(plateLeft, plateTop, plateRight, plateBottom,
+                        cornerRadii(firstLine, lastLine, radius), Path.Direction.CW);
+                c.drawPath(plate, p);
+                p.setStyle(oldStyle);
+                p.setColor(oldColor);
+            }
 
             int barLeft = plateLeft + dp(4);
             Rect clip = c.getClipBounds();
@@ -337,8 +344,24 @@ public final class RichText {
                 text.removeSpan(q);
             }
         }
-        if (!covered) text.setSpan(new Quote(fold), lineStart, lineEnd, Spanned.SPAN_INCLUSIVE_INCLUSIVE);
+        if (!covered) text.setSpan(new Quote(fold, true), lineStart, lineEnd, Spanned.SPAN_INCLUSIVE_INCLUSIVE);
         try { input.setSelection(b); } catch (Throwable ignored) {}
+    }
+
+    /** Convert loaded quote spans to editor bar-only rendering (no plate). */
+    public static void makeEditorQuotesBarOnly(Editable text) {
+        if (text == null) return;
+        try {
+            for (Quote q : text.getSpans(0, text.length(), Quote.class)) {
+                if (q.isBarOnly()) continue;
+                int st = text.getSpanStart(q);
+                int en = text.getSpanEnd(q);
+                int fl = text.getSpanFlags(q);
+                boolean fd = q.isFold();
+                text.removeSpan(q);
+                if (en > st) text.setSpan(new Quote(fd, true), st, en, fl);
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static void toggleBlock(EditText input, Editable text, int a, int b) {

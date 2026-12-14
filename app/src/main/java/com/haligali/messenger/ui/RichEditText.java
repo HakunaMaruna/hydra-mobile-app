@@ -60,6 +60,13 @@ public class RichEditText extends AppCompatEditText {
         installSelectionMenu();
     }
 
+    @Override public void setText(CharSequence text, android.widget.TextView.BufferType type) {
+        super.setText(text, type);
+        try {
+            if (getText() instanceof Editable) RichText.makeEditorQuotesBarOnly(getText());
+        } catch (Throwable ignored) {}
+    }
+
     public RichEditText(Context context, AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr);
         installSelectionMenu();

@@ -188,37 +188,91 @@ public final class RichTextPanel {
 
     private void askLink() {
         final int[] range = input.actionRange();
-        Context context = input.getContext();
+        final Context context = input.getContext();
+        float density = context.getResources().getDisplayMetrics().density;
+        int pad = Math.round(20 * density);
+        android.app.Dialog dialog = new android.app.Dialog(context);
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        android.widget.LinearLayout root = new android.widget.LinearLayout(context);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        root.setPadding(pad, pad, pad, pad);
+        com.haligali.messenger.ui.modal.ModalUi.styleCard(root);
+        android.widget.LinearLayout header = new android.widget.LinearLayout(context);
+        header.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        android.widget.TextView titleView = new android.widget.TextView(context);
+        titleView.setText(com.haligali.messenger.R.string.format_link_title);
+        titleView.setTextColor(androidx.core.content.ContextCompat.getColor(context, com.haligali.messenger.R.color.text_primary));
+        titleView.setTextSize(20f);
+        titleView.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        header.addView(titleView, new android.widget.LinearLayout.LayoutParams(
+                0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        com.haligali.messenger.ui.modal.ModalUi.addCloseButton(header, dialog::dismiss);
+        root.addView(header);
         final EditText field = new EditText(context);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         field.setSingleLine(true);
-        field.setHint(R.string.format_link_hint);
-        int pad = Math.round(16 * context.getResources().getDisplayMetrics().density);
-        field.setPadding(pad, pad, pad, pad);
-        final AlertDialog dialog = new AlertDialog.Builder(context)
-                .setTitle(R.string.format_link_title)
-                .setView(field)
-                .setPositiveButton(android.R.string.ok, null)
-                .setNegativeButton(android.R.string.cancel, null)
-                .create();
-        dialog.setOnShowListener(d -> {
-            field.requestFocus();
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                String url = field.getText().toString().trim();
-                if (!url.isEmpty()) {
-                    String lower = url.toLowerCase(java.util.Locale.ROOT);
-                    if (!lower.startsWith("http://") && !lower.startsWith("https://")
-                            && !lower.startsWith("mailto:")) {
-                        url = "https://" + url;
-                    }
-                    RichText.applyLink(input, url, range[0], range[1]);
+        field.setHint(com.haligali.messenger.R.string.format_link_hint);
+        field.setBackgroundResource(com.haligali.messenger.R.drawable.bg_field);
+        int fpad = Math.round(12 * density);
+        field.setPadding(fpad, fpad, fpad, fpad);
+        android.widget.LinearLayout.LayoutParams fieldLp = new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        fieldLp.topMargin = Math.round(14 * density);
+        field.setLayoutParams(fieldLp);
+        root.addView(field);
+        android.widget.LinearLayout buttons = new android.widget.LinearLayout(context);
+        buttons.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        buttons.setGravity(android.view.Gravity.END);
+        android.widget.LinearLayout.LayoutParams buttonsLp = new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        buttonsLp.topMargin = Math.round(14 * density);
+        buttons.setLayoutParams(buttonsLp);
+        android.widget.Button cancel = new android.widget.Button(context);
+        cancel.setText(android.R.string.cancel);
+        cancel.setAllCaps(false);
+        cancel.setTextSize(15f);
+        cancel.setBackground(null);
+        cancel.setTextColor(androidx.core.content.ContextCompat.getColor(context, com.haligali.messenger.R.color.text_secondary));
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        android.widget.Button ok = new android.widget.Button(context);
+        ok.setText(android.R.string.ok);
+        ok.setAllCaps(false);
+        ok.setTextSize(15f);
+        ok.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        ok.setTextColor(androidx.core.content.ContextCompat.getColor(context, com.haligali.messenger.R.color.hg_on_primary));
+        ok.setBackgroundResource(com.haligali.messenger.R.drawable.bg_button);
+        android.widget.LinearLayout.LayoutParams okLp = new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(44 * density));
+        okLp.leftMargin = Math.round(10 * density);
+        ok.setLayoutParams(okLp);
+        ok.setOnClickListener(v -> {
+            String url = field.getText().toString().trim();
+            if (!url.isEmpty()) {
+                String lower = url.toLowerCase(java.util.Locale.ROOT);
+                if (!lower.startsWith("http://") && !lower.startsWith("https://")
+                        && !lower.startsWith("mailto:")) {
+                    url = "https://" + url;
                 }
-                dialog.dismiss();
-                input.clearSavedSelection();
-                input.requestFocus();
-                refresh();
-            });
+                RichText.applyLink(input, url, range[0], range[1]);
+            }
+            dialog.dismiss();
+            input.clearSavedSelection();
+            input.requestFocus();
+            refresh();
         });
+        buttons.addView(cancel);
+        buttons.addView(ok);
+        root.addView(buttons);
+        dialog.setContentView(root);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(
+                    new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            int w = Math.min(Math.round(360 * density),
+                    (int) (context.getResources().getDisplayMetrics().widthPixels * 0.88f));
+            dialog.getWindow().setLayout(w, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
         dialog.show();
+        field.requestFocus();
     }
 }

@@ -2988,6 +2988,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private void bindVideo(H h, Msg m) {
         Context ctx = h.itemView.getContext();
+        try {
+            com.haligali.messenger.util.DiagLog.i("VIDEO", "bind peer=" + m.peer
+                    + " out=" + m.outgoing + " local=" + m.mediaLocalPath
+                    + " url=" + (m.mediaUrl != null ? "y" : "n")
+                    + " dims=" + m.mediaWidth + "x" + m.mediaHeight
+                    + " dur=" + m.durationMs + " kind=" + m.mediaKind);
+        } catch (Throwable ignored) {}
         Uri videoUri = resolveVideoUri(m);
         boolean hasFrame = videoUri != null;
         boolean hasCaption = m.text != null && !m.text.trim().isEmpty()
@@ -3001,11 +3008,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.fileRow.setVisibility(View.GONE);
             setChildMarginsDp(h, h.imageWrap, 0, 0, 0, 0);
             h.imageWrap.setBackgroundResource(R.drawable.bg_photo_rounded);
-            roundFrame(h.imageWrap, 14);
+            roundFrame(h.imageWrap, 12);
             if (h.image instanceof RoundImageView) {
-                ((RoundImageView) h.image).setCornerRadiusPx(dp(h, 14));
+                ((RoundImageView) h.image).setCornerRadiusPx(dp(h, 12));
             }
-            roundFrame(h.image, 14);
+            roundFrame(h.image, 12);
             android.view.ViewGroup.LayoutParams rawWrap = h.imageWrap.getLayoutParams();
             if (rawWrap instanceof LinearLayout.LayoutParams) {
                 LinearLayout.LayoutParams wlp = (LinearLayout.LayoutParams) rawWrap;
@@ -3076,10 +3083,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.imageMeta != null) h.imageMeta.setVisibility(View.GONE);
         } else {
             h.body.setVisibility(View.GONE);
-            h.meta.setVisibility(View.GONE);
-            if (h.imageMeta != null && hasFrame) {
-                h.imageMeta.setVisibility(View.VISIBLE);
-                setMeta(h, h.imageMeta, time, m);
+            if (hasFrame) {
+                // Time/ticks on their own strip under the frame; the duration
+                // pill stays on the frame (bottom-right) without overlap.
+                h.meta.setVisibility(View.VISIBLE);
+                h.meta.setPadding(dp(h, 12), dp(h, 2), dp(h, 12), dp(h, 6));
+                setMeta(h, h.meta, time, m);
+                if (h.imageMeta != null) h.imageMeta.setVisibility(View.GONE);
+            } else {
+                h.meta.setVisibility(View.GONE);
             }
         }
         View.OnClickListener open = v -> open(h, m);

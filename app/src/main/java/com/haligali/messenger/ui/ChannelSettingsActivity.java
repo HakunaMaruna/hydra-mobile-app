@@ -442,7 +442,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         title = safeName;
         ChannelSettings.setDescription(this, roomJid, safeDesc);
         try { com.haligali.messenger.data.ChatStore.setTitle(roomJid, safeName); } catch (Throwable ignored) {}
-        Toast.makeText(this, R.string.channel_saved, Toast.LENGTH_SHORT).show();
+        com.haligali.messenger.ui.SuccessCheckView.show(this);
         new Thread(() -> {
             try { xmpp.updateChannelInfo(roomJid, safeName, safeDesc); } catch (Throwable ignored) {}
         }, "channel-info").start();
@@ -809,7 +809,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         if (channelNameField != null) channelNameField.setEnabled(false);
         if (saveNameBtn != null) saveNameBtn.setVisibility(View.GONE);
         if (editNameBtn != null) editNameBtn.setVisibility(View.VISIBLE);
-        Toast.makeText(this, R.string.channel_saved, Toast.LENGTH_SHORT).show();
+        com.haligali.messenger.ui.SuccessCheckView.show(this);
         new Thread(() -> {
             try {
                 xmpp.updateChannelInfo(roomJid, safeName, ChannelSettings.description(this, roomJid));
@@ -858,7 +858,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                     }
                     ChannelSettings.setAlias(this, roomJid, cand, now);
                     bindAddress();
-                    Toast.makeText(this, R.string.channel_address_changed, Toast.LENGTH_SHORT).show();
+                    com.haligali.messenger.ui.SuccessCheckView.show(this);
                     dialog.dismiss();
                 }));
         dialog.show();
