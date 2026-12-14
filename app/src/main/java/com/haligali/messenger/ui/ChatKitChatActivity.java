@@ -1730,6 +1730,15 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     });
                     packChips.addView(chip);
                 }
+                // Visible share action for the active pack (was long-press only).
+                TextView shareChip = new TextView(this);
+                shareChip.setText("↗ " + getString(R.string.sticker_pack_share));
+                shareChip.setTextSize(13f);
+                shareChip.setPadding(dp(10), dp(5), dp(10), dp(5));
+                shareChip.setTextColor(ContextCompat.getColor(this, R.color.hg_primary_text));
+                shareChip.setBackgroundResource(R.drawable.tab_ripple);
+                shareChip.setOnClickListener(v -> offerSharePack(activePack));
+                packChips.addView(shareChip);
             }
 
             grid.setColumnCount(4);
@@ -2116,23 +2125,89 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     if (!online) {
                         message = getString(R.string.sticker_pack_offline) + "\n\n" + message;
                     }
-                    new AlertDialog.Builder(this)
-                            .setTitle(R.string.sticker_pack_share)
-                            .setMessage(message)
-                            .setPositiveButton(R.string.sticker_pack_copy, (d, w) -> {
-                                android.content.ClipboardManager cm =
-                                        (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                                if (cm != null) {
-                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("stickerpack", finalLink));
-                                }
-                                Toast.makeText(this, "Скопировано", Toast.LENGTH_SHORT).show();
-                            })
-                            .setNeutralButton(R.string.sticker_pack_send_chat,
-                                    (d, w) -> xmpp.sendMessage(peer, finalLink))
-                            .setNegativeButton(android.R.string.cancel, null)
-                            .show();
+                    showThemedShareDialog(message, finalLink);
                 });
             }, "pack-publish").start();
+        }
+
+        /** Themed modal per AGENTS.md: app card style + close X top-right. */
+        private static final class ThemedDialog {
+            android.app.Dialog dialog;
+            android.widget.LinearLayout root;
+        }
+
+        private ThemedDialog themedDialog(String title) {
+            ThemedDialog out = new ThemedDialog();
+            out.dialog = new android.app.Dialog(this);
+            out.dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+            android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+            root.setOrientation(android.widget.LinearLayout.VERTICAL);
+            int pad = dp(20);
+            root.setPadding(pad, pad, pad, pad);
+            com.haligali.messenger.ui.modal.ModalUi.styleCard(root);
+            android.widget.LinearLayout header = new android.widget.LinearLayout(this);
+            header.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            TextView titleView = new TextView(this);
+            titleView.setText(title);
+            titleView.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+            titleView.setTextSize(20f);
+            titleView.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            android.widget.LinearLayout.LayoutParams titleLp = new android.widget.LinearLayout.LayoutParams(
+                    0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            titleView.setLayoutParams(titleLp);
+            header.addView(titleView);
+            com.haligali.messenger.ui.modal.ModalUi.addCloseButton(header, out.dialog::dismiss);
+            root.addView(header);
+            out.root = root;
+            out.dialog.setContentView(root);
+            if (out.dialog.getWindow() != null) {
+                out.dialog.getWindow().setBackgroundDrawable(
+                        new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+                int w = Math.min(dp(360), (int) (getResources().getDisplayMetrics().widthPixels * 0.88f));
+                out.dialog.getWindow().setLayout(w, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+            return out;
+        }
+
+        private android.widget.Button themedDialogButton(android.app.Dialog dialog, String text, boolean primary, View.OnClickListener click) {
+            android.widget.Button b = new android.widget.Button(this);
+            b.setText(text);
+            b.setAllCaps(false);
+            b.setTextSize(15f);
+            b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            b.setTextColor(ContextCompat.getColor(this, primary ? R.color.hg_on_primary : R.color.text_primary));
+            b.setBackgroundResource(R.drawable.bg_btn_secondary);
+            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+            lp.topMargin = dp(10);
+            b.setLayoutParams(lp);
+            b.setOnClickListener(v -> { dialog.dismiss(); if (click != null) click.onClick(v); });
+            return b;
+        }
+
+        private void showThemedShareDialog(final String message, final String finalLink) {
+            ThemedDialog themed = themedDialog(getString(R.string.sticker_pack_share));
+            TextView body = new TextView(this);
+            body.setText(message);
+            body.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+            body.setTextSize(15f);
+            body.setTextIsSelectable(true);
+            android.widget.LinearLayout.LayoutParams bodyLp = new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            bodyLp.topMargin = dp(12);
+            body.setLayoutParams(bodyLp);
+            themed.root.addView(body);
+            themed.root.addView(themedDialogButton(themed.dialog, getString(R.string.sticker_pack_copy), true, v -> {
+                android.content.ClipboardManager cm =
+                        (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("stickerpack", finalLink));
+                }
+                Toast.makeText(this, "Скопировано", Toast.LENGTH_SHORT).show();
+            }));
+            themed.root.addView(themedDialogButton(themed.dialog, getString(R.string.sticker_pack_send_chat), false, v -> xmpp.sendMessage(peer, finalLink)));
+            themed.dialog.show();
         }
 
         // ---------------- voice recording ----------------

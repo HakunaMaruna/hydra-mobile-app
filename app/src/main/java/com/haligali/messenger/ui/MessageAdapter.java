@@ -830,6 +830,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private void bind(H h, Msg m, int pos) {
         h.currentMsg = m;
+        h.itemView.setTag(m);
         // ItemTouchHelper swipe-to-reply must never leave a recycled row parked
         // off-screen on the right edge.
         h.itemView.setTranslationX(0f);
@@ -2152,7 +2153,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         new Thread(() -> {
             final com.haligali.messenger.util.StickerStore.Pack pack =
                     com.haligali.messenger.util.StickerStore.fromDeepLink(link);
-            if (pack == null) return;
+            if (pack == null) {
+                h.itemView.post(() -> {
+                    if (!(h.itemView.getTag() instanceof Msg)) return;
+                    Msg current = (Msg) h.itemView.getTag();
+                    if (current == null || !m.id.equals(current.id)) return;
+                    if (h.linkDesc != null) {
+                        h.linkDesc.setVisibility(View.VISIBLE);
+                        h.linkDesc.setText(R.string.pack_failed);
+                    }
+                });
+                return;
+            }
             packCache.put(link, pack);
             h.itemView.post(() -> {
                 if (!(h.itemView.getTag() instanceof Msg)) return;
