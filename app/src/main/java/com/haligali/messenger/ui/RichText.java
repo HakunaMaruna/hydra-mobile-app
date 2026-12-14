@@ -146,8 +146,10 @@ public final class RichText {
             boolean lastLine = end >= text.length() || text.charAt(end) == '\n';
             // Lines sit edge to edge: the plate is translucent, so any overlap
             // between neighbouring lines would show as a darker stripe.
-            int plateTop = firstLine ? top - dp(4) : top;
-            int plateBottom = lastLine ? bottom + dp(4) : bottom;
+            // No outward extension: it bleeds into the neighbouring line's
+            // glyph area and makes adjacent quote blocks look stacked.
+            int plateTop = top;
+            int plateBottom = bottom;
 
             Paint.Style oldStyle = p.getStyle();
             int oldColor = p.getColor();

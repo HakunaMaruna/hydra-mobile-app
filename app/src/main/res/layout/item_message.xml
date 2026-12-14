@@ -456,7 +456,8 @@
             android:maxHeight="280dp"
             android:scaleType="fitCenter"
             android:clipToOutline="true"
-            android:background="@color/hg_surface_2"
+            android:outlineProvider="background"
+            android:background="@drawable/bg_article_image"
             android:visibility="gone"
             android:importantForAccessibility="no"/>
         <TextView android:id="@+id/articleBody"
