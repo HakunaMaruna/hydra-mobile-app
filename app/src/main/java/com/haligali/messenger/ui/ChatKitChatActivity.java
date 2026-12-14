@@ -1549,7 +1549,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     android.content.ContentValues cv = new android.content.ContentValues();
                     cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
                     cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime);
-                    cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/Hydra");
+                    cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/hydrachat");
                     Uri dest = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
                     if (dest == null) throw new IllegalStateException("no dest");
                     try (java.io.OutputStream os = getContentResolver().openOutputStream(dest)) {
@@ -1557,7 +1557,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     }
                     in.close();
                 } else {
-                    java.io.File dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
+                    java.io.File dir = new java.io.File(
+                            android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                            "hydrachat");
+                    if (!dir.exists()) dir.mkdirs();
                     java.io.File out = new java.io.File(dir, name);
                     try (java.io.OutputStream os = new java.io.FileOutputStream(out)) {
                         byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) >= 0) os.write(buf, 0, n);

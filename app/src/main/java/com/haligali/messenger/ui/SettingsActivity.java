@@ -558,7 +558,7 @@ public class SettingsActivity extends AppCompatActivity {
         if (info != null) {
             info.setText("Всего " + fmtBytes(u.total) + " • Занято " + fmtBytes(u.used)
                     + " • Кэш " + fmtBytes(cached) + "/" + com.haligali.messenger.util.HgCache.getCacheSizeGb(this) + " ГБ"
-                    + " • hg_download " + fmtBytes(u.downloads));
+                    + " • hydrachat " + fmtBytes(u.downloads));
         }
     }
 

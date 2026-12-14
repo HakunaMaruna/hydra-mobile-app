@@ -30,11 +30,11 @@ public final class DownloadStore {
 
     public static File dir(Context ctx) {
         // On Android 10+ scoped storage makes public dirs unreliable; use app-specific external dir.
-        // On older Android, prefer public Downloads/hg_download.
+        // On older Android, prefer public Downloads/hydrachat.
         if (android.os.Build.VERSION.SDK_INT < 29) {
             try {
                 File pub = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
-                File d = new File(pub, "hg_download");
+                File d = new File(pub, "hydrachat");
                 if (!d.exists()) //noinspection ResultOfMethodCallIgnored
                     d.mkdirs();
                 if (d.exists() && d.canWrite()) return d;
@@ -43,7 +43,7 @@ public final class DownloadStore {
         File base = ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);
         if (base == null) base = ctx.getExternalFilesDir(null);
         if (base == null) base = ctx.getFilesDir();
-        File d = new File(base, "hg_download");
+        File d = new File(base, "hydrachat");
         if (!d.exists()) //noinspection ResultOfMethodCallIgnored
             d.mkdirs();
         return d;
