@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
-"""HaliGali ejabberd admin dashboard API. Run on server; admin-only."""
+"""Hydra ejabberd admin dashboard API. Run on server; admin-only."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import base64
 import html as _html
-import io
 import json
 import os
 import shutil
@@ -39,24 +37,28 @@ _cache_lock = threading.RLock()
 _cache = {}          # endpoint key -> (expires_at, value)
 _ej_cache = {}       # tuple(args) -> (expires_at, (stdout, stderr, code))
 
+# NOTE: every ejabberdctl call boots a full Erlang VM (~1-2s CPU).
+# TTLs stay generous on purpose; panel polling must never spawn ctl
+# calls more than ~once a minute per command (CPU spikes to 99% seen
+# 2026-12-14 with 5-10s TTLs under an open dashboard).
 _EJ_READ_TTL = {
-    "connected_users": 5,
-    "connected_users_info": 5,
-    "connected_users_number": 5,
-    "connected_users_vhost": 5,
-    "user_sessions_info": 5,
-    "registered_users": 30,
-    "registered_vhosts": 60,
-    "list_banned": 15,
-    "get_mam_count": 30,
-    "get_offline_count": 30,
-    "muc_online_rooms": 10,
-    "get_room_occupants_number": 10,
-    "get_room_options": 60,
-    "get_loglevel": 60,
-    "modules_installed": 300,
-    "modules_available": 300,
-    "status": 10,
+    "connected_users": 30,
+    "connected_users_info": 60,
+    "connected_users_number": 30,
+    "connected_users_vhost": 60,
+    "user_sessions_info": 30,
+    "registered_users": 120,
+    "registered_vhosts": 300,
+    "list_banned": 120,
+    "get_mam_count": 120,
+    "get_offline_count": 120,
+    "muc_online_rooms": 60,
+    "get_room_occupants_number": 60,
+    "get_room_options": 300,
+    "get_loglevel": 300,
+    "modules_installed": 900,
+    "modules_available": 900,
+    "status": 60,
 }
 
 def _cache_get(store, key):
@@ -1279,7 +1281,7 @@ def status_snapshot():
         pass
     return result
 
-# ---------------- Alerts (HaliGali bot / webhook / Telegram) ----------------
+# ---------------- Alerts (Hydra bot / webhook / Telegram) ----------------
 ALERT_WEBHOOK_URL = os.environ.get("ADMIN_ALERT_WEBHOOK_URL", "").strip()
 ALERT_TELEGRAM_TOKEN = os.environ.get("ADMIN_ALERT_TELEGRAM_TOKEN", "").strip()
 ALERT_TELEGRAM_CHAT_ID = os.environ.get("ADMIN_ALERT_TELEGRAM_CHAT_ID", "").strip()
@@ -1347,7 +1349,7 @@ def _format_alert(status, title, details=None, ok=False, label="Сервис", l
     state = "OK" if ok else "DOWN"
     ts = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
     lines = [
-        f"<b>{icon} {esc(status)}</b> | HaliGali — панель",
+        f"<b>{icon} {esc(status)}</b> | Hydra — панель",
         "━━━━━━━━━━━━━━━━━━",
         f"<b>{esc(label)}:</b> {esc(title)}",
         f"<b>Статус:</b> {state}",
@@ -2206,280 +2208,6 @@ def _caddy_ask_ok(domain):
             return any(rr.get("name") == fqdn and rr.get("type") == "A" for rr in (data.get("rrsets") or []))
     return False
 
-# ---------------- Public API (unauthenticated, rate-limited, safe fields only) ----------------
-# Read-only directory/catalog endpoints used by the mobile app and landing
-# pages, plus captcha + registration (accounts are created only here; raw
-# XMPP in-band registration stays disabled), and sticker-pack publishing.
-_pub_rate = {}
-_pub_rate_lock = threading.Lock()
-
-def _rate_hit(bucket, ip, limit, window):
-    now = time.time()
-    key = (bucket, ip or "unknown")
-    with _pub_rate_lock:
-        lst = [t for t in _pub_rate.get(key, []) if now - t < window]
-        lst.append(now)
-        _pub_rate[key] = lst
-        return len(lst) <= limit
-
-ROLES_FILE = os.environ.get("ADMIN_ROLES_FILE", "/var/lib/hg-server-admin/roles.json")
-STICKERS_DIR = os.environ.get("ADMIN_STICKERS_DIR", "/var/lib/hg-server-admin/stickers")
-_sticker_lock = threading.Lock()
-_STICKER_ID_RE = re.compile(r"^[a-z0-9]{6,32}$")
-_USERNAME_RE = re.compile(r"^[a-z][a-z0-9_]{2,29}$")
-_RESERVED_USERNAMES = {
-    "admin", "administrator", "botfather", "support", "system", "root", "owner",
-    "xmpp", "server", "official", "help", "test", "null", "webmaster", "postmaster",
-    "haligali", "hydra", "moderator", "mod", "api", "users", "user", "channels",
-    "channel", "groups", "group", "chat", "chats", "search", "catalog", "settings",
-    "profile", "news", "info", "about", "login", "register", "home", "welcome",
-    "security", "abuse", "service", "staff", "team", "mail", "press", "office",
-}
-
-def public_roles():
-    try:
-        with open(ROLES_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        roles = data.get("roles") if isinstance(data, dict) else data
-    except Exception:
-        roles = []
-    out = []
-    for r in roles or []:
-        if isinstance(r, dict) and r.get("jid") and r.get("role"):
-            out.append({"role": str(r["role"])[:32], "jid": str(r["jid"]).lower()[:120]})
-    return {"roles": out}
-
-def _public_bot_entry(name, r):
-    r = r or {}
-    return {
-        "name": name,
-        "jid": name + "@" + DOMAIN,
-        "username": name,
-        "displayName": r.get("displayName") or r.get("display_name") or name,
-        "owner": r.get("owner") or "",
-        "system": name == "botfather",
-        "featured": bool(r.get("featured")),
-        "description": r.get("description") or "",
-        "about": r.get("about_text") or r.get("about") or "",
-        "commands": r.get("commands") or [],
-        "created": r.get("created") or "",
-    }
-
-def public_bots():
-    bots = bots_load()
-    entries = [_public_bot_entry(name, bots[name]) for name in bots]
-    if "botfather" not in bots:
-        # System BotFather lives outside bots.json but is part of the catalog.
-        entries.append(_public_bot_entry("botfather", {
-            "owner": "system", "featured": True,
-            "description": "Создаёт ботов Hydra, выдаёт токены и помогает управлять ими.",
-        }))
-    entries.sort(key=lambda e: (e["name"] != "botfather", e["name"]))
-    return {"bots": entries}
-
-def public_bot_avatar(name):
-    if not BOT_NAME_RE.match(name or "") and name != "botfather":
-        return None
-    for ext, ctype in ((".png", "image/png"), (".jpg", "image/jpeg"),
-                       (".jpeg", "image/jpeg"), (".webp", "image/webp")):
-        path = "/opt/botfather/avatars/%s%s" % (name, ext)
-        try:
-            with open(path, "rb") as f:
-                return f.read(), ctype
-        except Exception:
-            continue
-    return None
-
-def public_users(q):
-    q = str(q or "").strip().lower().lstrip("@")
-    if len(q) < 2:
-        return {"users": []}
-    out = []
-    for raw in registered_users():
-        local = str(raw or "").strip().lower().split("/")[0].split("@")[0]
-        if local and q in local:
-            out.append({"jid": local + "@" + DOMAIN, "username": local})
-        if len(out) >= 50:
-            break
-    return {"users": out}
-
-def public_rooms():
-    rows = cached("rooms", 10, rooms)
-    out = []
-    for r in rows or []:
-        if not r.get("public"):
-            continue
-        out.append({
-            "name": r.get("name"), "title": r.get("title") or r.get("name"),
-            "description": r.get("description") or "",
-            "moderated": bool(r.get("moderated")),
-            "occupants": r.get("occupants"),
-            "membersOnly": bool(r.get("membersOnly")),
-        })
-    return {"rooms": out}
-
-def _sticker_path(sid):
-    if not _STICKER_ID_RE.match(sid or ""):
-        return None
-    return os.path.join(STICKERS_DIR, sid + ".json")
-
-def _sticker_load(sid):
-    path = _sticker_path(sid)
-    if not path:
-        return None
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return None
-
-def _sticker_save(pack):
-    os.makedirs(STICKERS_DIR, exist_ok=True)
-    path = _sticker_path(pack.get("id") or "")
-    if not path:
-        return False
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(pack, f, ensure_ascii=False)
-    os.replace(tmp, path)
-    return True
-
-def public_sticker_list():
-    out = []
-    try:
-        names = sorted(os.listdir(STICKERS_DIR))
-    except Exception:
-        names = []
-    for fn in names:
-        if not fn.endswith(".json"):
-            continue
-        pack = _sticker_load(fn[:-5])
-        if pack:
-            out.append({"id": pack.get("id"), "name": pack.get("name"),
-                        "description": pack.get("description") or "",
-                        "installs": int(pack.get("installs") or 0)})
-    return {"stickers": out}
-
-def public_sticker_publish(body):
-    name = str(body.get("name") or "").strip()
-    desc = str(body.get("description") or "").strip()
-    items = body.get("items")
-    if not name or len(name) > 120 or len(desc) > 500:
-        return None, "bad_pack"
-    if not isinstance(items, list) or not items or len(items) > 500:
-        return None, "bad_pack"
-    clean = []
-    for it in items:
-        if not isinstance(it, dict):
-            return None, "bad_pack"
-        entry = {}
-        for k in ("type", "value", "url", "key", "mime", "name"):
-            v = it.get(k)
-            if v is None:
-                continue
-            if not isinstance(v, str) or len(v) > 2048:
-                return None, "bad_pack"
-            entry[k] = v
-        if entry.get("type") and entry["type"] not in ("emoji", "image", "video"):
-            return None, "bad_pack"
-        if entry.get("url") and not entry["url"].startswith(("http://", "https://")):
-            return None, "bad_pack"
-        if not entry:
-            return None, "bad_pack"
-        clean.append(entry)
-    alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
-    with _sticker_lock:
-        for _attempt in range(5):
-            sid = "".join(secrets.choice(alphabet) for _i in range(12))
-            if _sticker_load(sid) is None:
-                break
-        pack = {"id": sid, "name": name, "description": desc, "items": clean,
-                "installs": 0, "created": int(time.time())}
-        if not _sticker_save(pack):
-            return None, "pack_failed"
-    return pack, None
-
-def public_sticker_install(sid):
-    with _sticker_lock:
-        pack = _sticker_load(sid)
-        if not pack:
-            return None
-        pack["installs"] = int(pack.get("installs") or 0) + 1
-        _sticker_save(pack)
-        return pack["installs"]
-
-# --- image captcha (PIL; deterministic slots so humans can read it easily) ---
-_captcha_store = {}
-_captcha_lock = threading.Lock()
-CAPTCHA_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-
-def _captcha_png(code):
-    from PIL import Image, ImageDraw, ImageFont
-    img = Image.new("RGB", (180, 64), (245, 245, 240))
-    d = ImageDraw.Draw(img)
-    _rand = secrets.SystemRandom()
-    for _i in range(40):
-        x, y = _rand.randrange(180), _rand.randrange(64)
-        d.ellipse([x, y, x + 2, y + 2], fill=(190, 190, 200))
-    for _i in range(3):
-        x1, y1 = _rand.randrange(180), _rand.randrange(64)
-        d.line([x1, y1, _rand.randrange(180), _rand.randrange(64)], fill=(200, 200, 210), width=1)
-    font = None
-    for path in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):
-        try:
-            font = ImageFont.truetype(path, 30)
-            break
-        except Exception:
-            continue
-    if font is None:
-        try:
-            font = ImageFont.load_default(size=30)
-        except TypeError:
-            font = ImageFont.load_default()
-    for i, ch in enumerate(code):
-        d.text((14 + i * 32, 15 + _rand.randrange(3)), ch, fill=(25, 25, 35), font=font)
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return buf.getvalue()
-
-def make_captcha(ip):
-    code = "".join(secrets.choice(CAPTCHA_ALPHABET) for _i in range(5))
-    cid = secrets.token_urlsafe(18)
-    now = time.time()
-    with _captcha_lock:
-        for k in [k for k, v in _captcha_store.items() if v[1] < now]:
-            _captcha_store.pop(k, None)
-        _captcha_store[cid] = (code, now + 300)
-    return cid, base64.b64encode(_captcha_png(code)).decode()
-
-def verify_captcha(cid, code):
-    with _captcha_lock:
-        item = _captcha_store.pop(str(cid or ""), None)  # one-time use
-    if not item or item[1] < time.time():
-        return False
-    return secrets.compare_digest(str(code or "").strip().upper(), item[0])
-
-def register_public(body):
-    """Returns (error_key_or_None, username). Mirrors the app's error keys."""
-    user = str(body.get("username") or "").strip().lower().split("@")[0]
-    password = body.get("password") or ""
-    if not _USERNAME_RE.match(user) or user.endswith("_bot") or user in _RESERVED_USERNAMES:
-        return "bad_username", user
-    if not password or len(password) < 6 or len(password) > 256:
-        return "bad_password", user
-    if not verify_captcha(body.get("captcha_id"), body.get("captcha")):
-        return "bad_captcha", user
-    def _known_locals():
-        return [str(u).strip().lower().split("/")[0].split("@")[0] for u in registered_users()]
-    if user in _known_locals():
-        return "login_taken", user
-    ej(["register", user, DOMAIN, password], timeout=15)
-    invalidate_caches()
-    if user not in _known_locals():
-        return "register_failed", user
-    return None, user
-
 # ---------------- Admin auth (single admin, no registration) ----------------
 import secrets
 import hashlib
@@ -2832,17 +2560,10 @@ class Handler(BaseHTTPRequestHandler):
         """Return True if request is allowed. Handles /api/login, /api/session, /api/health publicly."""
         if not path.startswith("/api/"):
             return True
-        public = {"/api/health", "/api/login", "/api/session", "/api/caddy/ask", "/api/auth/captcha"}
+        public = {"/api/health", "/api/login", "/api/session", "/api/caddy/ask"}
         if path in public and method == "GET":
             return True
-        if method == "GET" and path.startswith("/api/public/"):
-            return True
         if path in ("/api/login", "/api/login/totp") and method == "POST":
-            return True
-        if path == "/api/auth/register" and method == "POST":
-            return True
-        if method == "POST" and (path == "/api/public/stickers"
-                                 or re.fullmatch(r"/api/public/stickers/[a-z0-9]{6,32}/install", path)):
             return True
         _token, sess = self._auth_session()
         if not sess:
@@ -3062,54 +2783,6 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json({})
                 else:
                     self.send_json({"error": "ask_denied"}, 404)
-            elif path == "/api/auth/captcha":
-                if not _rate_hit("captcha", self.client_ip(), 60, 3600):
-                    return self.send_json({"error": "rate_limited"}, 429)
-                try:
-                    cid, image_b64 = make_captcha(self.client_ip())
-                except Exception as e:
-                    return self.send_json({"error": "captcha_failed", "details": str(e)[:200]}, 500)
-                self.send_json({"id": cid, "image": image_b64})
-            elif path.startswith("/api/public/"):
-                if not _rate_hit("public_read", self.client_ip(), 300, 60):
-                    return self.send_json({"error": "rate_limited"}, 429)
-                rest = path[len("/api/public/"):]
-                if rest == "roles":
-                    self.send_json(public_roles())
-                elif rest == "bots":
-                    self.send_json(public_bots())
-                elif rest.startswith("bots/") and rest.endswith("/avatar"):
-                    bot_name = urllib.parse.unquote(rest[len("bots/"):-len("/avatar")])
-                    got = public_bot_avatar(bot_name)
-                    if not got:
-                        return self.send_json({"error": "not_found"}, 404)
-                    data_bytes, ctype = got
-                    self.send_response(200)
-                    self.send_header("Content-Type", ctype)
-                    self.send_header("Cache-Control", "public, max-age=3600")
-                    self.send_header("Content-Length", str(len(data_bytes)))
-                    self.end_headers(); self.wfile.write(data_bytes)
-                elif rest.startswith("bots/"):
-                    bot_name = urllib.parse.unquote(rest[len("bots/"):])
-                    entry = next((b for b in public_bots()["bots"] if b["name"] == bot_name), None)
-                    if entry is None:
-                        return self.send_json({"error": "not_found"}, 404)
-                    self.send_json({"bot": entry})
-                elif rest == "users":
-                    qs = urllib.parse.parse_qs(parsed.query)
-                    self.send_json(public_users((qs.get("q") or [""])[0]))
-                elif rest == "rooms":
-                    self.send_json(public_rooms())
-                elif rest == "stickers":
-                    self.send_json(public_sticker_list())
-                elif rest.startswith("stickers/"):
-                    sid = urllib.parse.unquote(rest[len("stickers/"):])
-                    pack = _sticker_load(sid)
-                    if pack is None:
-                        return self.send_json({"error": "not_found"}, 404)
-                    self.send_json(pack)
-                else:
-                    self.send_json({"error": "not_found"}, 404)
             elif path == "/api/powerdns/status": self.send_json(pdns_status())
             elif path == "/api/powerdns/zones":
                 st, data = pdns_zones()
@@ -3319,30 +2992,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Set-Cookie", self._set_session_cookie("", 0)); self.end_headers(); self.wfile.write(body); return
             if not self._check_auth("POST", path):
                 return
-            if path == "/api/auth/register":
-                if not _rate_hit("register", self.client_ip(), 5, 3600):
-                    return self.send_json({"error": "rate_limited"}, 429)
-                err_key, reg_user = register_public(body)
-                if err_key:
-                    code = 409 if err_key == "login_taken" else (429 if err_key == "rate_limited" else 400)
-                    return self.send_json({"error": err_key}, code)
-                self.audit("user.register_public", reg_user)
-                return self.send_json({"ok": True, "username": reg_user})
-            if path == "/api/public/stickers":
-                if not _rate_hit("sticker_publish", self.client_ip(), 20, 3600):
-                    return self.send_json({"error": "rate_limited"}, 429)
-                pack, pack_err = public_sticker_publish(body)
-                if pack_err:
-                    return self.send_json({"error": pack_err}, 400)
-                return self.send_json({"id": pack["id"], "installs": 0, "description": pack.get("description") or ""})
-            _sticker_install_match = re.fullmatch(r"/api/public/stickers/([a-z0-9]{6,32})/install", path)
-            if _sticker_install_match:
-                if not _rate_hit("sticker_install", self.client_ip(), 120, 3600):
-                    return self.send_json({"error": "rate_limited"}, 429)
-                n_installs = public_sticker_install(_sticker_install_match.group(1))
-                if n_installs is None:
-                    return self.send_json({"error": "not_found"}, 404)
-                return self.send_json({"installs": n_installs})
             invalidate_caches()
             _report_parts = [x for x in path.split("/") if x]
             if len(_report_parts) == 4 and _report_parts[:2] == ["api", "reports"] and _report_parts[3] == "status":
@@ -3409,8 +3058,8 @@ class Handler(BaseHTTPRequestHandler):
                     _users[_target] = _ent
                     _save_admin_accounts(_users)
                     self.audit("admin.account_totp_setup", _target)
-                    _otp_url = ("otpauth://totp/HaliGali%20Admin:" + urllib.parse.quote(_target)
-                                + "?secret=" + _secret + "&issuer=HaliGali%20Admin&digits=6&period=30")
+                    _otp_url = ("otpauth://totp/Hydra%20Admin:" + urllib.parse.quote(_target)
+                                + "?secret=" + _secret + "&issuer=Hydra%20Admin&digits=6&period=30")
                     return self.send_json({"ok": True, "secret": _secret, "otpauthUrl": _otp_url})
                 if _rest == "totp/verify":
                     if _ent is None or not _ent.get("totp_secret"):
