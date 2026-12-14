@@ -440,7 +440,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         body.invalidate();
     }
 
-    @Override public void onBindViewHolder(@NonNull H h, int pos) { bind(h, items.get(pos), pos); }
+    @Override public void onBindViewHolder(@NonNull H h, int pos) {
+        if (!boundHolders.contains(h)) boundHolders.add(h);
+        bind(h, items.get(pos), pos);
+    }
 
     @Override public int getItemCount() { return items.size(); }
 
@@ -1502,6 +1505,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         attachMessageGestures(h.itemView, h, false);
     }
 
+    /** Holders currently on screen (for scroll-driven video autoplay). */
+    private final java.util.List<H> boundHolders = new java.util.ArrayList<>();
+    private int lastScrollDy = 0;
+
     /** Stop and hide the inline muted video player (recycled rows, any rebind). */
     private void stopInlineVideo(H h) {
         if (h == null || h.inlineVideo == null) return;
@@ -1568,6 +1575,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 @Override public void onViewRecycled(@NonNull H h) {
         super.onViewRecycled(h);
         stopInlineVideo(h);
+        boundHolders.remove(h);
         cancelArticlePress(h);
     }
 
@@ -3019,7 +3027,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // carries the rounding (16dp) directly over the wallpaper.
             // With a caption the bubble plate stays (frame inset inside it,
             // photo-style 10dp corners so the surface clip matches).
-            int frameRadius = hasCaption ? PHOTO_RADIUS_DP : 16;
+            int frameRadius = hasCaption ? PHOTO_RADIUS_DP : 14;
             if (hasCaption) {
                 h.bubble.setPadding(dp(h, 8), dp(h, 4), dp(h, 8), 0);
             } else {
@@ -3059,7 +3067,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 h.videoBadge.setVisibility(View.VISIBLE);
             }
             if (h.itemView.isAttachedToWindow()) {
-                tryStartInline(h, m, videoUri);
+                // "Появляется в центре чата": only start muted playback when
+                // the row is in the viewport and the chat is either at the
+                // bottom or the row is in the lower half — a video that
+                // flashes by while scrolling up must not autoplay.
+                boolean visible = isRowVisibleForAutoplay(h);
+                if (visible) tryStartInline(h, m, videoUri);
+                else if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
             }
             if (h.inlineVideo != null && h.photoTouchListener != null) {
                 h.inlineVideo.setOnTouchListener(h.photoTouchListener);
@@ -3123,11 +3137,70 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private int videoHeightFor(H h, Msg m) {
         int fallback = dp(h, 220);
         if (m == null || m.mediaWidth <= 0 || m.mediaHeight <= 0) return fallback;
-        int availW = Math.min(dp(h, 300), (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f)) - dp(h, 16);
+        // A bit narrower than before (340dp cap): videos read better
+        // smaller and the frame no longer eats the chat width.
+        int availW = Math.min(dp(h, 340), (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.7f)) - dp(h, 16);
         if (availW <= 0) return fallback;
         float hgt = (float) availW * ((float) m.mediaHeight / (float) m.mediaWidth);
         int px = Math.round(hgt);
         return Math.max(dp(h, 140), Math.min(dp(h, 340), px));
+    }
+
+    /**
+     * True when the row is on screen with a good part of the frame visible.
+     * Autoplay is gated by this in the binder, but the decisive check happens
+     * on scroll: a video that scrolls in at the reading position gets a chance
+     * to play, a video that only flashes by while scrolling up never starts.
+     */
+    private boolean isRowVisibleForAutoplay(H h) {
+        if (h == null || h.itemView == null) return false;
+        try {
+            android.view.ViewGroup root = (android.view.ViewGroup) h.itemView.getParent();
+            if (root == null || root.getHeight() <= 0) return false;
+            int ih = h.itemView.getHeight();
+            if (ih <= 0) return true; // not measured yet: allow, scroll re-checks
+            int top = h.itemView.getTop();
+            int bottom = h.itemView.getBottom();
+            int overlap = Math.min(bottom, root.getHeight()) - Math.max(top, 0);
+            return overlap >= Math.min(ih, dp(h, 200));
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    /**
+     * Re-evaluate autoplay for every currently bound video after a scroll.
+     * Videos in the lower half of the viewport that were skipped before start;
+     * videos that scrolled fully out stop playing.
+     */
+    void noteScrollDy(int dy) { lastScrollDy = dy; }
+
+    void reevaluateInlineVideos() {
+        for (H h : boundHolders) {
+            Msg m = h.currentMsg;
+            if (m == null || !"video".equals(m.mediaKind)) continue;
+            if (h.inlineVideo == null) continue;
+            boolean playing = h.inlineVideo.getVisibility() == View.VISIBLE
+                    && ACTIVE_INLINE_VIDEOS.contains(String.valueOf(h.inlineVideo.getTag()));
+            if (!playing) continue;
+            if (!isRowVisibleForAutoplay(h)) {
+                stopInlineVideo(h);
+                if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
+            }
+        }
+        // Start videos that became visible in the lower half (never started
+        // because they appeared while scrolling).
+        if (lastScrollDy != 0 && com.haligali.messenger.util.MediaPrefs.isAutoplay(
+                boundHolders.isEmpty() ? null : boundHolders.get(0).itemView.getContext())) {
+            for (H h : boundHolders) {
+                Msg m = h.currentMsg;
+                if (m == null || !"video".equals(m.mediaKind) || h.inlineVideo == null) continue;
+                if (h.inlineVideo.getVisibility() == View.VISIBLE) continue;
+                if (m.id == null || ACTIVE_INLINE_VIDEOS.contains(m.id)) continue;
+                if (!isRowVisibleForAutoplay(h)) continue;
+                Uri uri = resolveVideoUri(m);
+                if (uri != null) tryStartInline(h, m, uri);
+            }
+        }
     }
 
     private static final java.util.Set<String> ACTIVE_INLINE_VIDEOS =

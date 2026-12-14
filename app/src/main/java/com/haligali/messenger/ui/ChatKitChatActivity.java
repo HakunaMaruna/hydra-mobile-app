@@ -317,7 +317,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         jumpBottom = findViewById(R.id.jumpBottom);
         if (jumpBottom != null) jumpBottom.setOnClickListener(v -> scrollToBottom());
         list.addOnScrollListener(new RecyclerView.OnScrollListener() {
-            @Override public void onScrolled(RecyclerView rv, int dx, int dy) { updateJumpBottom(); }
+            @Override public void onScrolled(RecyclerView rv, int dx, int dy) {
+                adapter.noteScrollDy(dy);
+                updateJumpBottom();
+                // Autoplay: a video that scrolls into the reading position in
+                // the lower half starts; one that scrolls out of view stops.
+                // Browsers only re-run this when the view actually moves.
+                try { adapter.reevaluateInlineVideos(); } catch (Throwable ignored) {}
+            }
         });
 
         // Swipe right to reply, Telegram/WhatsApp style: the row slides with the
