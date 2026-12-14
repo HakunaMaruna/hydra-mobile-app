@@ -17,7 +17,10 @@ os.environ['POWERDNS_API_URL'] = 'http://127.0.0.1:18081'
 os.environ['POWERDNS_API_KEY'] = 'test-key'
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_API = os.path.join(os.path.dirname(_HERE), 'api.py')
+_SERVER_ADMIN = os.path.dirname(_HERE)
+if _SERVER_ADMIN not in sys.path:
+    sys.path.insert(0, _SERVER_ADMIN)
+_API = os.path.join(_SERVER_ADMIN, 'api.py')
 spec = importlib.util.spec_from_file_location('panelapi', _API)
 api = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(api)
