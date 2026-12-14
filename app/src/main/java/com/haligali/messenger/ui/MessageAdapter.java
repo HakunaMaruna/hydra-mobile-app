@@ -1517,6 +1517,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         releaseInlinePlayer(h);
         h.pendingVideoUri = null;
         h.inlineVideo.setTag(null);
+        h.inlineVideo.setAlpha(0f);
         h.inlineVideo.setVisibility(View.GONE);
     }
 
@@ -1534,8 +1535,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         Object tag = h.inlineVideo != null ? h.inlineVideo.getTag() : null;
         if (tag instanceof String) ACTIVE_INLINE_VIDEOS.remove((String) tag);
         try { if (h.inlinePlayer != null) h.inlinePlayer.pause(); } catch (Throwable ignored) {}
-        if (h.inlineVideo != null) h.inlineVideo.setVisibility(View.GONE);
+        // Stay VISIBLE at alpha 0: the SurfaceTexture must survive for a
+        // fast resume; switching to GONE would destroy it (the original
+        // autoplay deadlock).
+        if (h.inlineVideo != null) h.inlineVideo.setAlpha(0f);
         if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
+        try { com.haligali.messenger.util.DiagLog.i("VIDEO", "paused id=" + tag); } catch (Throwable ignored) {}
     }
 
     // Fullscreen video viewer long-press: the host chat shows the message
@@ -2600,6 +2605,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private void bindImage(H h, Msg m) {
         h.imageWrap.setVisibility(View.VISIBLE);
         h.image.setVisibility(View.VISIBLE);
+        if (h.inlineVideo != null) { h.inlineVideo.setAlpha(0f); h.inlineVideo.setVisibility(View.GONE); }
         // No coloured plate and no extra frame: the photo sits in the same 8dp
         // gutter as the message text and carries its own rounded corners at the
         // bubble radius, so the picture never looks shifted inside the bubble.
@@ -3160,6 +3166,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         View.OnClickListener open = v -> open(h, m);
         h.image.setOnClickListener(open);
+        if (h.inlineVideo != null) h.inlineVideo.setOnClickListener(open);
         h.fileRow.setOnClickListener(open);
     }
 
@@ -3230,6 +3237,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 continue;
             }
             if (frac < 0.4f) continue;
+            if (h.inlineVideo.getVisibility() == View.GONE) continue; // errored: retry on rebind only
             if (h.inlinePrepared && h.inlinePlayer != null) {
                 maybeStartInline(h);
                 continue;
@@ -3253,20 +3261,35 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
      */
     private void tryStartInline(final H h, final Msg m, final Uri uri) {
         if (h == null || h.inlineVideo == null || uri == null || m == null || m.id == null) return;
-        if (!com.haligali.messenger.util.MediaPrefs.isAutoplay(h.itemView.getContext())) {
+        boolean autoplay = com.haligali.messenger.util.MediaPrefs.isAutoplay(h.itemView.getContext());
+        try { com.haligali.messenger.util.DiagLog.i("VIDEO", "tryStart id=" + m.id + " autoplay=" + autoplay); } catch (Throwable ignored) {}
+        if (!autoplay) {
             if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
             return;
         }
-        ensureTextureListener(h);
+        // A TextureView only creates its SurfaceTexture while it is VISIBLE
+        // and laid out. Ours stayed GONE until playback started, so the
+        // surface never appeared, prepare never ran and autoplay deadlocked
+        // on the poster. Keep it visible but transparent while preparing
+        // (alpha 0 lets the poster show through); alpha 1 on start.
+        h.inlineVideo.setVisibility(View.VISIBLE);
+        try {
+            if (h.inlinePlayer == null || !h.inlinePlayer.isPlaying()) h.inlineVideo.setAlpha(0f);
+        } catch (Throwable ignored) { h.inlineVideo.setAlpha(0f); }
         Object tag = h.inlineVideo.getTag();
+        // Tag + pending URI must be stored BEFORE the listener is attached:
+        // setSurfaceTextureListener fires onSurfaceTextureAvailable
+        // synchronously for an already-attached view, and that callback
+        // reads both fields.
+        h.inlineVideo.setTag(m.id);
+        h.pendingVideoUri = uri;
         if (m.id.equals(tag) && h.inlinePlayer != null) {
             maybeStartInline(h);
             return;
         }
-        h.inlineVideo.setTag(m.id);
-        h.pendingVideoUri = uri;
         if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
-        if (h.inlineVideo.getSurfaceTexture() != null) {
+        ensureTextureListener(h);
+        if (h.inlinePlayer == null && h.inlineVideo.getSurfaceTexture() != null) {
             prepareInline(h, m, uri);
         }
         // else: onSurfaceTextureAvailable prepares from pendingVideoUri.
@@ -3281,6 +3304,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 try {
                     Msg cur = h.currentMsg;
                     Uri pending = h.pendingVideoUri;
+                    try { com.haligali.messenger.util.DiagLog.i("VIDEO", "surfaceAvailable pending=" + (pending != null) + " tag=" + h.inlineVideo.getTag()); } catch (Throwable ignored) {}
                     if (pending != null && cur != null && cur.id != null
                             && cur.id.equals(h.inlineVideo.getTag())) {
                         prepareInline(h, cur, pending);
@@ -3312,29 +3336,33 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             final android.media.MediaPlayer mp = new android.media.MediaPlayer();
             h.inlinePlayer = mp;
             h.inlinePrepared = false;
-            mp.setSurface(new android.view.Surface(st));
-            mp.setLooping(true);
-            try { mp.setVolume(0f, 0f); } catch (Throwable ignored) {}
             mp.setOnPreparedListener(p -> {
                 h.inlinePrepared = true;
-                // Tag-based check only: a chat refresh rebinds the row with
-                // a fresh Msg instance for the same message id, and the old
-                // object-identity check (h.currentMsg != m) silently dropped
-                // every prepared start — autoplay never fired.
+                // Tag-based check only (in maybeStartInline): a chat refresh
+                // rebinds the row with a fresh Msg instance for the same id.
+                try { com.haligali.messenger.util.DiagLog.i("VIDEO", "prepared id=" + m.id + " frac=" + videoVisibleFraction(h)); } catch (Throwable ignored) {}
                 maybeStartInline(h);
             });
             mp.setOnErrorListener((p, what, extra) -> {
+                try { com.haligali.messenger.util.DiagLog.i("VIDEO", "inline error id=" + m.id + " what=" + what + " extra=" + extra); } catch (Throwable ignored) {}
                 Object tag = h.inlineVideo.getTag();
                 if (tag instanceof String) ACTIVE_INLINE_VIDEOS.remove((String) tag);
                 releaseInlinePlayer(h);
+                h.inlineVideo.setAlpha(0f);
                 h.inlineVideo.setVisibility(View.GONE);
                 if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
                 return true;
             });
             mp.setDataSource(h.itemView.getContext(), uri);
+            mp.setSurface(new android.view.Surface(st));
+            mp.setLooping(true);
+            try { mp.setVolume(0f, 0f); } catch (Throwable ignored) {}
             mp.prepareAsync();
+            try { com.haligali.messenger.util.DiagLog.i("VIDEO", "prepareAsync id=" + m.id); } catch (Throwable ignored) {}
         } catch (Throwable t) {
+            try { com.haligali.messenger.util.DiagLog.i("VIDEO", "prepare failed id=" + m.id + " err=" + t); } catch (Throwable ignored) {}
             releaseInlinePlayer(h);
+            h.inlineVideo.setAlpha(0f);
             h.inlineVideo.setVisibility(View.GONE);
             if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
         }
@@ -3347,16 +3375,25 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.inlinePlayer.isPlaying()) return;
             Object tag = h.inlineVideo.getTag();
             Msg cur = h.currentMsg;
-            if (!(tag instanceof String) || cur == null || !tag.equals(cur.id)) return;
+            if (!(tag instanceof String) || cur == null || !tag.equals(cur.id)) {
+                try { com.haligali.messenger.util.DiagLog.i("VIDEO", "maybeStart skip tag=" + tag + " cur=" + (cur == null ? null : cur.id)); } catch (Throwable ignored) {}
+                return;
+            }
             if (!com.haligali.messenger.util.MediaPrefs.isAutoplay(h.itemView.getContext())) return;
-            if (videoVisibleFraction(h) < 0.4f) return; // stays prepared; scroll re-eval starts it
+            float frac = videoVisibleFraction(h);
+            if (frac < 0.4f) {
+                try { com.haligali.messenger.util.DiagLog.i("VIDEO", "maybeStart defer frac=" + frac + " id=" + tag); } catch (Throwable ignored) {}
+                return; // stays prepared; scroll re-eval starts it
+            }
             synchronized (ACTIVE_INLINE_VIDEOS) {
                 if (!ACTIVE_INLINE_VIDEOS.contains(tag) && ACTIVE_INLINE_VIDEOS.size() >= 2) return;
                 ACTIVE_INLINE_VIDEOS.add((String) tag);
             }
             h.inlineVideo.setVisibility(View.VISIBLE);
+            h.inlineVideo.setAlpha(1f);
             h.inlinePlayer.start();
             if (h.videoBadge != null) h.videoBadge.setVisibility(View.GONE);
+            try { com.haligali.messenger.util.DiagLog.i("VIDEO", "started id=" + tag + " frac=" + frac); } catch (Throwable ignored) {}
         } catch (Throwable ignored) {}
     }
 
@@ -3425,6 +3462,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     private void bindFile(H h, Msg m) {
+        if (h.inlineVideo != null) { h.inlineVideo.setAlpha(0f); h.inlineVideo.setVisibility(View.GONE); }
         boolean video = "video".equals(m.mediaKind);
         h.fileRow.setVisibility(View.VISIBLE);
         String name = m.fileName != null ? m.fileName
