@@ -1531,6 +1531,10 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     _load_admin_password()
+    # P2: _load_admin_password присваивает ADMIN_PASSWORD в namespace
+    # hg_panel.auth; Handler читает имя из этого модуля — синхронизируем.
+    import hg_panel.auth as _auth_mod
+    ADMIN_PASSWORD = _auth_mod.ADMIN_PASSWORD
     audit_init()
     metrics_init()
     if WARM_ENABLED:
