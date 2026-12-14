@@ -1505,6 +1505,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     /** Stop and hide the inline muted video player (recycled rows, any rebind). */
     private void stopInlineVideo(H h) {
         if (h == null || h.inlineVideo == null) return;
+        Object tag = h.inlineVideo.getTag();
+        if (tag instanceof String) ACTIVE_INLINE_VIDEOS.remove((String) tag);
         try { h.inlineVideo.stopPlayback(); } catch (Throwable ignored) {}
         h.inlineVideo.setTag(null);
         h.inlineVideo.setVisibility(View.GONE);
@@ -1546,7 +1548,24 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         return new String[]{peer, id};
     }
 
-    @Override public void onViewRecycled(@NonNull H h) {
+    
+    @Override public void onViewAttachedToWindow(@NonNull H h) {
+        super.onViewAttachedToWindow(h);
+        try {
+            Msg m = h.currentMsg;
+            if (m != null && "video".equals(m.mediaKind) && h.inlineVideo != null) {
+                Uri uri = resolveVideoUri(m);
+                if (uri != null) tryStartInline(h, m, uri);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    @Override public void onViewDetachedFromWindow(@NonNull H h) {
+        super.onViewDetachedFromWindow(h);
+        stopInlineVideo(h);
+    }
+
+@Override public void onViewRecycled(@NonNull H h) {
         super.onViewRecycled(h);
         stopInlineVideo(h);
         cancelArticlePress(h);
@@ -2998,7 +3017,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (rawImg instanceof FrameLayout.LayoutParams) {
                 FrameLayout.LayoutParams ilp = (FrameLayout.LayoutParams) rawImg;
                 ilp.width = ViewGroup.LayoutParams.MATCH_PARENT;
-                ilp.height = dp(h, 220);
+                ilp.height = videoHeightFor(h, m);
                 ilp.gravity = Gravity.NO_GRAVITY;
                 h.image.setLayoutParams(ilp);
             }
@@ -3007,7 +3026,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.image.setBackgroundResource(0);
             h.image.setPadding(0, 0, 0, 0);
             loadVideoFrame(h, m, videoUri);
-            startInlineVideo(h, m, videoUri);
+            stopInlineVideo(h);
+            if (h.videoBadge != null) {
+                h.videoBadge.setText(m.durationMs > 0 ? "▶ " + formatMs(m.durationMs) : "▶");
+                h.videoBadge.setVisibility(View.VISIBLE);
+            }
+            if (h.itemView.isAttachedToWindow()) {
+                tryStartInline(h, m, videoUri);
+            }
             if (h.inlineVideo != null && h.photoTouchListener != null) {
                 h.inlineVideo.setOnTouchListener(h.photoTouchListener);
             }
@@ -3061,22 +3087,43 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.fileRow.setOnClickListener(open);
     }
 
+    /** Height for a video frame: aspect-true when known, clamped, else 220dp. */
+    private int videoHeightFor(H h, Msg m) {
+        int fallback = dp(h, 220);
+        if (m == null || m.mediaWidth <= 0 || m.mediaHeight <= 0) return fallback;
+        int availW = Math.min(dp(h, 300), (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f)) - dp(h, 16);
+        if (availW <= 0) return fallback;
+        float hgt = (float) availW * ((float) m.mediaHeight / (float) m.mediaWidth);
+        int px = Math.round(hgt);
+        return Math.max(dp(h, 140), Math.min(dp(h, 340), px));
+    }
+
+    private static final java.util.Set<String> ACTIVE_INLINE_VIDEOS =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+
     /**
-     * Inline muted autoplay, Telegram-style: plays looped without sound
-     * over the poster frame until tapped (tap opens the fullscreen
-     * viewer). Stale prepared callbacks from recycled holders are ignored
-     * via the msg-id tag.
+     * Inline muted autoplay, Telegram-style: looped without sound over the
+     * poster frame, started only while the row is attached to the window
+     * and at most two inline videos play at once. Tap opens fullscreen.
      */
-    private void startInlineVideo(final H h, final Msg m, final Uri uri) {
-        if (h.inlineVideo == null || uri == null) return;
-        stopInlineVideo(h);
+    private void tryStartInline(final H h, final Msg m, final Uri uri) {
+        if (h == null || h.inlineVideo == null || uri == null || m == null || m.id == null) return;
         if (!com.haligali.messenger.util.MediaPrefs.isAutoplay(h.itemView.getContext())) {
             if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
             return;
         }
+        Object tag = h.inlineVideo.getTag();
+        if (m.id.equals(tag) && h.inlineVideo.getVisibility() == View.VISIBLE) return;
+        synchronized (ACTIVE_INLINE_VIDEOS) {
+            if (!ACTIVE_INLINE_VIDEOS.contains(m.id) && ACTIVE_INLINE_VIDEOS.size() >= 2) {
+                if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
+                return;
+            }
+            ACTIVE_INLINE_VIDEOS.add(m.id);
+        }
         h.inlineVideo.setTag(m.id);
         h.inlineVideo.setOnPreparedListener(mp -> {
-            if (m.id == null || !m.id.equals(h.inlineVideo.getTag()) || h.currentMsg != m) return;
+            if (!m.id.equals(h.inlineVideo.getTag()) || h.currentMsg != m) return;
             try {
                 mp.setVolume(0f, 0f);
                 mp.setLooping(true);
@@ -3086,8 +3133,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.videoBadge != null) h.videoBadge.setVisibility(View.GONE);
         });
         h.inlineVideo.setOnErrorListener((mp, what, extra) -> {
-            if (m.id != null && m.id.equals(h.inlineVideo.getTag())) {
+            if (m.id.equals(h.inlineVideo.getTag())) {
                 h.inlineVideo.setVisibility(View.GONE);
+                ACTIVE_INLINE_VIDEOS.remove(m.id);
                 if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
             }
             return true;
@@ -3097,6 +3145,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.inlineVideo.setVideoURI(uri);
         } catch (Throwable t) {
             h.inlineVideo.setVisibility(View.GONE);
+            ACTIVE_INLINE_VIDEOS.remove(m.id);
         }
     }
 
@@ -3146,6 +3195,19 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 if (bmp != null && !bmp.isRecycled()) {
                     IMG_CACHE.put(cacheKey, bmp);
                     h.image.setImageBitmap(bmp);
+                    // Derive aspect from the poster when the sender did not
+                    // carry dimensions (older clients): resize frame once.
+                    if (m.mediaWidth <= 0 || m.mediaHeight <= 0) {
+                        m.mediaWidth = bmp.getWidth();
+                        m.mediaHeight = bmp.getHeight();
+                        try {
+                            android.view.ViewGroup.LayoutParams ilp2 = h.image.getLayoutParams();
+                            if (ilp2 instanceof FrameLayout.LayoutParams) {
+                                ((FrameLayout.LayoutParams) ilp2).height = videoHeightFor(h, m);
+                                h.image.setLayoutParams(ilp2);
+                            }
+                        } catch (Throwable ignored) {}
+                    }
                 }
             });
         }, "video-thumb").start();
@@ -3422,16 +3484,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     private void open(H h, Msg m) {
-        Context ctx = h.itemView.getContext();
-        if ("video".equals(m.mediaKind) && !com.haligali.messenger.util.MediaPrefs.isAutoplay(ctx)) {
-            new androidx.appcompat.app.AlertDialog.Builder(ctx)
-                    .setTitle(R.string.media_play)
-                    .setMessage(R.string.media_autoplay_off)
-                    .setPositiveButton(R.string.media_play, (d, w) -> openNow(h, m))
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
-            return;
-        }
+        // Tap on a video always opens the fullscreen player directly
+        // (Telegram-style); the autoplay setting only gates inline play.
         openNow(h, m);
     }
 
@@ -3831,7 +3885,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final WaveformView voiceWave;
         final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, signature;
         final ImageView imageAction, fileAction;
-        final ImageView videoBadge;
+        final TextView videoBadge;
         final android.widget.VideoView inlineVideo;
         final View likeHeart;
         final View articleLikeHeart;

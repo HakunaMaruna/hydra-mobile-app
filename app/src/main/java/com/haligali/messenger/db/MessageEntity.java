@@ -33,6 +33,8 @@ public class MessageEntity {
     public String mime;
     public String fileName;
     public long durationMs;
+    public int mediaWidth;
+    public int mediaHeight;
     public String waveform;
     public String mediaLocalPath;
     public String mediaKind;

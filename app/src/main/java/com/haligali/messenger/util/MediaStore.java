@@ -304,6 +304,13 @@ public final class MediaStore {
     public static String buildMediaBody(String kind, UploadResult up, String mime, String name,
                                         long durationMs, String waveform, String caption,
                                         boolean original, String replyToId, String replyPreview) {
+        return buildMediaBody(kind, up, mime, name, durationMs, waveform, caption, original, replyToId, replyPreview, 0, 0);
+    }
+
+    public static String buildMediaBody(String kind, UploadResult up, String mime, String name,
+                                        long durationMs, String waveform, String caption,
+                                        boolean original, String replyToId, String replyPreview,
+                                        int width, int height) {
         try {
             JSONObject o = new JSONObject();
             o.put("v", 1);
@@ -313,6 +320,8 @@ public final class MediaStore {
             if (mime != null) o.put("mime", mime);
             if (name != null) o.put("name", name);
             if (durationMs > 0) o.put("dur", durationMs);
+            if (width > 0) o.put("w", width);
+            if (height > 0) o.put("h", height);
             if (waveform != null) o.put("wave", waveform);
             if (caption != null) o.put("caption", caption);
             // The sender chose "Не сжимать": the receiver keeps the original quality.
@@ -392,6 +401,8 @@ public final class MediaStore {
             m.mime = o.optString("mime", null);
             m.fileName = o.optString("name", null);
             m.durationMs = o.optLong("dur", 0);
+            m.mediaWidth = o.optInt("w", 0);
+            m.mediaHeight = o.optInt("h", 0);
             m.waveform = o.optString("wave", null);
             String caption = o.optString("caption", "");
             m.text = caption;

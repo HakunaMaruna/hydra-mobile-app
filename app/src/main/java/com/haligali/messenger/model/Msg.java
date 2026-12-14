@@ -17,6 +17,8 @@ public class Msg {
     public String mime;           // e.g. image/jpeg, audio/mp4
     public String fileName;       // original name
     public long durationMs;       // voice/video length
+    public int mediaWidth;        // video/photo pixel width (0 = unknown)
+    public int mediaHeight;       // video/photo pixel height (0 = unknown)
     public String waveform;       // comma-separated amplitudes 0..100
     public String mediaLocalPath; // decrypted local file (cache) once available
     public String mediaKind;      // "image" | "voice" | "video" | "audio" | "file"

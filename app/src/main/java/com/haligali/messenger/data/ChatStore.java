@@ -1277,6 +1277,8 @@ public final class ChatStore {
         e.mime = m.mime;
         e.fileName = m.fileName;
         e.durationMs = m.durationMs;
+        e.mediaWidth = m.mediaWidth;
+        e.mediaHeight = m.mediaHeight;
         e.waveform = m.waveform;
         e.mediaLocalPath = m.mediaLocalPath;
         e.mediaKind = m.mediaKind;
@@ -1334,6 +1336,8 @@ public final class ChatStore {
         m.mime = e.mime;
         m.fileName = e.fileName;
         m.durationMs = e.durationMs;
+        m.mediaWidth = e.mediaWidth;
+        m.mediaHeight = e.mediaHeight;
         m.waveform = e.waveform;
         m.mediaLocalPath = e.mediaLocalPath;
         m.mediaKind = e.mediaKind;

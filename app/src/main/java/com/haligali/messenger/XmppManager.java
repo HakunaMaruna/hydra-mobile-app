@@ -1347,6 +1347,10 @@ public class XmppManager {
         String srcName = source.getLastPathSegment();
         m.fileName = (srcName != null && srcName.startsWith("hgstk_")) ? srcName : guessedName;
         m.durationMs = durationMs;
+        if ("video".equals(kind)) {
+            int[] dims = probeVideoDims(source);
+            m.mediaWidth = dims[0]; m.mediaHeight = dims[1];
+        }
         m.waveform = waveform;
         m.mediaLocalPath = source.toString();
         if ("image".equals(kind)) m.imageUri = source.toString();
@@ -1369,7 +1373,7 @@ public class XmppManager {
             ChatStore.updateUploadProgress(m.id, 100, false);
             String body = com.haligali.messenger.util.MediaStore.buildMediaBody(
                     kind, up, m.mime, m.fileName, durationMs, waveform,
-                    caption == null ? "" : caption, false);
+                    caption == null ? "" : caption, false, null, null, m.mediaWidth, m.mediaHeight);
             org.jivesoftware.smack.packet.MessageBuilder mb =
                     org.jivesoftware.smack.packet.StanzaBuilder.buildMessage(stanzaId)
                             .ofType(org.jivesoftware.smack.packet.Message.Type.groupchat);
@@ -3218,6 +3222,26 @@ public class XmppManager {
         } catch (Throwable ignored) {}
     }
 
+    /** Video pixel dimensions (rotation-adjusted) for aspect-correct bubbles. */
+    private int[] probeVideoDims(android.net.Uri source) {
+        try {
+            android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
+            try {
+                mmr.setDataSource(ctx, source);
+                int w = parseIntOr0(mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+                int h = parseIntOr0(mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+                int rot = parseIntOr0(mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION));
+                if (rot == 90 || rot == 270) { int t = w; w = h; h = t; }
+                return new int[]{w, h};
+            } finally { try { mmr.release(); } catch (Throwable ignored) {} }
+        } catch (Throwable ignored) {}
+        return new int[]{0, 0};
+    }
+
+    private static int parseIntOr0(String v) {
+        try { return v == null ? 0 : Integer.parseInt(v.trim()); } catch (Throwable t) { return 0; }
+    }
+
     public Msg sendMedia(String toBareJid, android.net.Uri source, String kind,
                          String caption, long durationMs, String waveform) {
         return sendMedia(toBareJid, source, kind, caption, durationMs, waveform, false);
@@ -3247,6 +3271,10 @@ public class XmppManager {
         out.mime = com.haligali.messenger.util.MediaStore.guessMime(ctx, source, null);
         out.fileName = com.haligali.messenger.util.MediaStore.guessName(ctx, source, kind);
         out.durationMs = durationMs;
+        if ("video".equals(kind)) {
+            int[] dims = probeVideoDims(source);
+            out.mediaWidth = dims[0]; out.mediaHeight = dims[1];
+        }
         out.waveform = waveform;
         out.mediaLocalPath = source.toString(); // local until replaced by cached decrypted copy
         out.original = noCompress;
@@ -3298,7 +3326,8 @@ public class XmppManager {
             }
 
             String body = com.haligali.messenger.util.MediaStore.buildMediaBody(kind, up, out.mime,
-                    out.fileName, durationMs, waveform, caption, noCompress, replyToId, replyPreview);
+                    out.fileName, durationMs, waveform, caption, noCompress, replyToId, replyPreview,
+                    out.mediaWidth, out.mediaHeight);
             boolean wireEncryptOn = com.haligali.messenger.util.ChannelSettings
                     .chatEncryption(ctx, peer);
             PublicKey recipient = wireEncryptOn ? contactPublicKey(normalizeJid(peer)) : null;
@@ -3456,7 +3485,7 @@ public class XmppManager {
             String body = com.haligali.messenger.util.MediaStore.buildMediaBody(msg.mediaKind, up, msg.mime,
                     msg.fileName, msg.durationMs, msg.waveform,
                     (msg.text != null && !msg.text.startsWith("📎") && !msg.text.startsWith("🎬") && !msg.text.startsWith("📷") && !msg.text.startsWith("🎤")) ? msg.text : "",
-                    msg.original, msg.replyToId, msg.replyPreview);
+                    msg.original, msg.replyToId, msg.replyPreview, msg.mediaWidth, msg.mediaHeight);
             boolean wireEncryptOn = com.haligali.messenger.util.ChannelSettings
                     .chatEncryption(ctx, peer);
             PublicKey recipient = wireEncryptOn ? contactPublicKey(normalizeJid(peer)) : null;

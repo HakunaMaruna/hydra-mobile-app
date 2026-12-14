@@ -147,16 +147,21 @@
                     android:fontFeatureSettings="tnum"/>
             </LinearLayout>
 
-            <ImageView
+            <TextView
                 android:id="@+id/videoBadge"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:layout_gravity="center"
-                android:src="@drawable/ic_play"
-                android:tint="@color/hg_on_primary"
-                android:background="@drawable/bg_circle_blue"
-                android:padding="16dp"
-                android:scaleType="centerInside"
+                android:layout_width="wrap_content"
+                android:layout_height="24dp"
+                android:layout_gravity="bottom|end"
+                android:layout_marginEnd="8dp"
+                android:layout_marginBottom="8dp"
+                android:gravity="center"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:textColor="@android:color/white"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:fontFeatureSettings="tnum"
+                android:background="@drawable/bg_video_duration"
                 android:visibility="gone"
                 android:importantForAccessibility="no"/>
 
