@@ -1432,9 +1432,16 @@ public class XmppManager {
         lastPeerMamSync = now;
         new Thread(() -> {
             try {
+                // Chat may open while the connection is still coming up:
+                // wait briefly for auth instead of giving up silently.
+                for (int w = 0; w < 20; w++) {
+                    if (conn != null && conn.isConnected() && conn.isAuthenticated()) break;
+                    try { Thread.sleep(500); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+                }
+                if (conn == null || !conn.isAuthenticated()) return;
                 org.jivesoftware.smackx.mam.MamManager mam =
                         org.jivesoftware.smackx.mam.MamManager.getInstanceFor(conn);
-                if (conn == null || !mam.isSupported()) return;
+                if (!mam.isSupported()) return;
                 org.jxmpp.jid.Jid peerJid = org.jxmpp.jid.impl.JidCreate.bareFrom(target);
                 org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args =
                         org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()

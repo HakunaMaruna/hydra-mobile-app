@@ -2714,15 +2714,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             // Rewind the MAM cursor once per open so history replays; cleared
             // chats stay cleared via ClearedStore filtering during replay.
             if (!archiveResyncTried && ChatStore.messagesFor(peer).isEmpty()) {
-                try {
-                    for (com.haligali.messenger.model.Conversation cv : ChatStore.conversations()) {
-                        if (cv != null && peer != null && peer.equalsIgnoreCase(cv.peer)) {
-                            archiveResyncTried = true;
-                            xmpp.syncArchiveForPeer(peer);
-                            break;
-                        }
-                    }
-                } catch (Throwable ignored) {}
+                // Any empty thread (even without a conversation row): the
+                // peer-scoped MAM fetch is cheap and also covers brand-new
+                // bot chats whose history only exists in the archive.
+                archiveResyncTried = true;
+                try { xmpp.syncArchiveForPeer(peer); } catch (Throwable ignored) {}
             }
             // Capture the unread count before markRead() resets it: the header button
             // "к первому непрочитанному" needs to know how many messages were unread.
