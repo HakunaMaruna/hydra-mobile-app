@@ -399,16 +399,30 @@ def net_rate():
     _net_prev = (now, rx, tx)
     return {"rxBytes": rx, "txBytes": tx, "rxBps": round(rx_bps, 2), "txBps": round(tx_bps, 2)}
 
+_cpu_smooth = [None, 0.0]  # [wall time of baseline, smoothed percent]
 def cpu_percent():
+    # Short deltas lie: one ejabberdctl VM boot inside a 3s sampling window
+    # reads as ~99% CPU and fired false alerts (2026-12-14). Only blend a
+    # new instant sample when the window is >= 15s, with EMA smoothing;
+    # otherwise report the smoothed value and keep the baseline so the
+    # next window dilutes the burst with idle time.
     global _prev_cpu
     total, idle = read_cpu()
     if total <= 0: return 0.0
+    now = time.time()
     if _prev_cpu is None:
-        _prev_cpu = (total, idle); return 0.0
+        _prev_cpu = (total, idle)
+        _cpu_smooth[0] = now
+        return 0.0
+    if _cpu_smooth[0] is not None and now - _cpu_smooth[0] < 15:
+        return round(_cpu_smooth[1], 1)
     pt, pi = _prev_cpu; _prev_cpu = (total, idle)
+    _cpu_smooth[0] = now
     dt = total - pt; di = idle - pi
-    if dt <= 0: return 0.0
-    return round(max(0.0, min(100.0, (1.0 - di / dt) * 100.0)), 1)
+    if dt <= 0: return round(_cpu_smooth[1], 1)
+    instant = max(0.0, min(100.0, (1.0 - di / dt) * 100.0))
+    _cpu_smooth[1] = instant if _cpu_smooth[1] == 0.0 else 0.65 * _cpu_smooth[1] + 0.35 * instant
+    return round(_cpu_smooth[1], 1)
 
 def mem():
     info = {}
@@ -1919,7 +1933,7 @@ WARM_TARGETS = (
     ("snapshot", 10, snapshot, True),
     ("users", 10, user_rows, True),
     ("rooms", 10, rooms, True),
-    ("status", 10, status_snapshot, False),
+    ("status", 30, status_snapshot, False),
 )
 
 _warm_state = {"lastRun": 0, "lastOk": 0, "lastError": None, "runs": 0, "failures": 0}
@@ -2754,7 +2768,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_prometheus(self):
         snap = cached("snapshot", 10, snapshot)
-        st = cached("status", 10, status_snapshot, allow_stale=False)
+        st = cached("status", 30, status_snapshot, allow_stale=False)
         lines = []
         def add(name, value, help_text=None, typ="gauge", labels=None):
             if help_text:
@@ -3177,7 +3191,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"items": items, "total": len(items)})
             elif path == "/api/metrics":
                 return self.send_prometheus()
-            elif path == "/api/status": self.send_json(cached("status", 10, status_snapshot, allow_stale=False))
+            elif path == "/api/status": self.send_json(cached("status", 30, status_snapshot, allow_stale=False))
             elif path == "/api/audit":
                 qs = urllib.parse.parse_qs(parsed.query)
                 def _p(name, default=""):
@@ -3205,7 +3219,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_csv("audit-" + time.strftime("%Y%m%d-%H%M%S") + ".csv", data["items"])
                 self.send_json(data)
             elif path == "/api/health":
-                st = cached("status", 10, status_snapshot, allow_stale=False)
+                st = cached("status", 30, status_snapshot, allow_stale=False)
                 self.send_json({"ok": bool(st.get("ok")), "checkedAt": st.get("checkedAt"), "problems": len(st.get("problems") or [])})
             elif path.startswith("/api/"): self.send_json({"error":"not_found","path":path},404)
             elif SERVE_STATIC: self.serve_static(path)
