@@ -66,6 +66,21 @@ android {
             resValue "string", "app_name", "Hydra"
             resValue "string", "app_name_short", "Hydra"
         }
+        // Beta channel for the public release: same codebase as hydra but a
+        // distinct applicationId, so it co-installs next to the release and
+        // the alice/bob test builds. Numbering follows the release line
+        // (next number after the pinned hydra release): bump both whenever
+        // the public release is cut. No auto-update source of its own.
+        hydraBeta {
+            dimension "testUser"
+            // NOTE: no hyphen allowed in a package segment, hence "hydrabeta".
+            applicationIdSuffix ".hydrabeta"
+            versionCode 8
+            versionName "1.0.7"
+            buildConfigField "String", "TEST_USER", "\"hydra-beta\""
+            resValue "string", "app_name", "Hydra beta"
+            resValue "string", "app_name_short", "Hydraβ"
+        }
     }
     buildTypes {
         debug {
