@@ -87,6 +87,22 @@ def backup_apk_url(apk_url):
     return "https://backup.h2onetwork.pro/updates/" + urllib.parse.quote(name)
 
 
+def sanitize_notes(notes):
+    """Manifest notes usually carry a raw commit subject; make them readable."""
+    import re
+    text = (notes or "").strip()
+    lines = []
+    for line in text.splitlines():
+        low = line.strip().lower()
+        if low.startswith(("co-authored-by:", "signed-off-by:")):
+            continue
+        lines.append(line.rstrip())
+    text = "\n".join(lines).strip()
+    text = re.sub(r"^[A-Za-z][\w-]*(\([^)]*\))?!?:\s*", "", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
 def build_post(manifest, from_backup, cover_url, repo_url):
     code = int(manifest.get("versionCode") or 0)
     version_name = str(manifest.get("versionName") or ("1.0-%d" % code))
@@ -127,25 +143,19 @@ def build_post(manifest, from_backup, cover_url, repo_url):
             % html.escape(github_url, quote=True))
 
     # Layout notes (Android Html.fromHtml LEGACY in the client):
-    # - a </blockquote> span also covers the two newlines the parser appends
-    #   after the quote, and the client's quote plate is drawn over those
-    #   blank lines too. Two blockquotes in one article therefore visually
-    #   merged into / ran over each other.
-    # - So: exactly ONE blockquote per article (the "Что нового" card), and
-    #   the update hint below it is a plain paragraph. The download line is
-    #   a normal paragraph between them, with an explicit blank spacer
-    #   paragraph after the blockquote, so the plate has a whole empty line
-    #   to close on even in older clients.
-    notes_html = html.escape(notes[:600] if notes else "Свежая сборка мессенджера Hydra.")
+    # a </blockquote> span also covers the newlines the parser appends
+    # after the quote, and the client's quote plate is drawn per line —
+    # a heading + <br> inside one blockquote renders with the plate lines
+    # overlapping/stepping over each other. So "Что нового" is plain
+    # paragraphs (bold heading + notes), no blockquote at all.
+    notes_html = html.escape(sanitize_notes(notes)[:600] or "Свежая сборка мессенджера Hydra.")
     notes_html = notes_html.replace("\r\n", "\n").replace("\n", "<br>")
     body_parts = []
     if cover_url:
         body_parts.append('<p><img src="%s"></p>' % html.escape(cover_url, quote=True))
     body_parts.append("<p><b>Свежая сборка мессенджера Hydra.</b></p>")
-    body_parts.append(
-        "<blockquote><b>Что нового</b><br>%s</blockquote>" % notes_html
-    )
-    body_parts.append("<p><br></p>")
+    body_parts.append("<p><b>Что нового</b></p>")
+    body_parts.append("<p>%s</p>" % notes_html)
     if button_parts:
         body_parts.append("<p>%s</p>" % "  ".join(button_parts))
     body_parts.append("<p><b>Скачать приложение:</b> %s</p>" % download_line)
