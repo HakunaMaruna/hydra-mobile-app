@@ -343,6 +343,10 @@
     const u = d.user || {};
     const sessions = d.sessions || [];
     const rooms = d.rooms || [];
+    const vcard = d.vcard || {};
+    const roster = d.roster || [];
+    const VC_LABELS = {FN:'Имя',NICKNAME:'Ник',BDAY:'Дата рождения',TITLE:'Должность',ROLE:'Роль',URL:'Сайт',EMAIL:'Email',ORG:'Организация',DESC:'О себе'};
+    const vcardRows = Object.entries(vcard).filter(([k,v])=>v).map(([k,v])=>`<tr><th style="width:180px">${esc(VC_LABELS[k]||k)}</th><td>${esc(v)}</td></tr>`).join('');
     const last = d.lastActivity || {};
     const lastText = last.status === 'never' ? 'никогда' : (last.last || last.text || 'недоступно');
     const body = `
@@ -356,10 +360,15 @@
         <tr><th>Статус</th><td>${u.banned?pill('banned','pillAmber'):pill(u.role||'user','pillBlue')} ${u.online?pill('online','pillGreen'):pill('offline')}</td></tr>
         <tr><th>Последняя активность</th><td class="mono muted">${esc(String(lastText))}</td></tr>
         <tr><th>Комнаты (аффилиация)</th><td>${rooms.length ? rooms.map(r=>`<span class="pill pillPurple" style="margin:2px 4px 2px 0">${esc(r.name)}${r.affiliation?': '+esc(r.affiliation):''}</span>`).join('') : '<span class="muted">нет данных / не найдено</span>'}</td></tr>
+        ${vcardRows}
       </tbody></table></div>
       <div style="margin-top:12px"><div class="muted" style="margin-bottom:6px">Активные сессии</div>
         <div class="tableWrap"><table><thead><tr><th>Ресурс</th><th>IP</th><th>Приоритет</th></tr></thead><tbody>
           ${sessions.length ? sessions.map(s=>`<tr><td class="mono">${esc((s.fullJid||'').split('/').slice(1).join('/')||'—')}</td><td class="mono muted">${esc(s.ip||'—')}</td><td>${esc(s.priority ?? '—')}</td></tr>`).join('') : '<tr><td colspan="3" class="empty">Нет активных сессий</td></tr>'}
+        </tbody></table></div></div>
+      <div style="margin-top:12px"><div class="muted" style="margin-bottom:6px">Контакты (roster): ${roster.length}</div>
+        <div class="tableWrap"><table><thead><tr><th>JID</th><th>Ник</th><th>Подписка</th><th>Группы</th></tr></thead><tbody>
+          ${roster.length ? roster.slice(0,50).map(r=>`<tr><td class="mono">${esc(r.jid)}</td><td>${esc(r.nick||'—')}</td><td>${esc(r.subscription||'—')}</td><td>${esc(r.groups||'—')}</td></tr>`).join('') : '<tr><td colspan="4" class="empty">Нет контактов</td></tr>'}
         </tbody></table></div></div>`;
     const actions = `
       <button class="btn" id="ucPass">Сменить пароль</button>
@@ -933,7 +942,38 @@
     renderLoading('Модули ejabberd'); let d={};
     try { d=await fetchAdminJson('/api/modules'); } catch(e){ pageError('Модули',e); return; }
     const installed=d.installed||[]; const available=d.available||[];
-    $content.innerHTML=`<div class="pageHead"><div><h1>Модули</h1><p>` + '`modules_installed`' + ` + ` + '`modules_available`' + `. Read-only; не устанавливаем contributed modules.</p></div></div><div class="cards">${card('Installed',installed.length,'contributed installed')}${card('Available',available.length,'contributed available')}</div><div class="grid2"><div class="panel"><div class="panelHead"><h2>Installed</h2></div><div class="tableWrap"><table><tbody>${installed.map(m=>`<tr><td class="mono">${esc(m)}</td></tr>`).join('')||'<tr><td class="empty">Нет contributed modules</td></tr>'}</tbody></table></div></div><div class="panel"><div class="panelHead"><h2>Available</h2></div><div class="tableWrap"><table><tbody>${available.map(m=>`<tr><td class="mono">${esc(m)}</td></tr>`).join('')||'<tr><td class="empty">Нет available modules</td></tr>'}</tbody></table></div></div></div>`;
+    let updItems=null;
+    try { const u=await apiFetch('/api/ejabberd/update-list'); updItems=u.items||[]; } catch(e){ updItems=null; }
+    let builtin=null;
+    try { builtin=await apiFetch('/api/modules/builtin'); } catch(e){ builtin=null; }
+    const builtinPanel = !builtin
+      ? `<div class="panel"><div class="panelHead"><h2>Встроенные модули</h2></div><div class="empty">Не удалось получить список встроенных модулей</div></div>`
+      : `<div class="panel"><div class="panelHead"><h2>Встроенные модули</h2><span class="muted">активно: ${esc(builtin.enabledCount??(builtin.enabled||[]).length)}</span></div><p class="muted" style="margin-top:0">Модули ejabberd из секции <span class="mono">modules</span> конфига. Значение <span class="mono">false</span> — отключён.</p><div class="grid2"><div><div class="muted" style="margin-bottom:6px">Активные (${esc(builtin.enabledCount??0)}):</div><div>${(builtin.enabled||[]).slice(0,120).map(m=>`<span class="pill pillGreen" style="margin:2px 4px 2px 0">${esc(m)}</span>`).join('')||'<span class="muted">—</span>'}</div></div><div><div class="muted" style="margin-bottom:6px">Отключённые (${esc(builtin.disabledCount??0)}):</div><div>${(builtin.disabled||[]).slice(0,120).map(m=>`<span class="pill" style="margin:2px 4px 2px 0">${esc(m)}</span>`).join('')||'<span class="muted">—</span>'}</div></div></div></div>`;
+    const updPanel = updItems===null
+      ? `<div class="panel"><div class="panelHead"><h2>Можно обновить</h2></div><div class="empty">Не удалось получить список (update_list)</div></div>`
+      : `<div class="panel"><div class="panelHead"><h2>Можно обновить</h2><span class="muted">${updItems.length}</span></div><p class="muted" style="margin-top:0">Модифицированные contributed-модули, для которых доступны обновления (<span class="mono">update_list</span>).</p><div class="tableWrap"><table><tbody>${updItems.map(m=>`<tr><td class="mono">${esc(m)}</td></tr>`).join('')||'<tr><td class="empty">Нет модулей, требующих обновления</td></tr>'}</tbody></table></div></div>`;
+    $content.innerHTML=`<div class="pageHead"><div><h1>Модули</h1><p>` + '`modules_installed`' + ` + ` + '`modules_available`' + `. Read-only; не устанавливаем contributed modules.</p></div></div><div class="cards">${card('Installed',installed.length,'contributed installed')}${card('Available',available.length,'contributed available')}</div><div class="grid2"><div class="panel"><div class="panelHead"><h2>Installed</h2></div><div class="tableWrap"><table><tbody>${installed.map(m=>`<tr><td class="mono">${esc(m)}</td></tr>`).join('')||'<tr><td class="empty">Нет contributed modules</td></tr>'}</tbody></table></div></div><div class="panel"><div class="panelHead"><h2>Available</h2></div><div class="tableWrap"><table><tbody>${available.map(m=>`<tr><td class="mono">${esc(m)}</td></tr>`).join('')||'<tr><td class="empty">Нет available modules</td></tr>'}</tbody></table></div></div>${updPanel}${builtinPanel}</div>`;
+  }
+
+  async function renderCertificates(){
+    if(!$content) return;
+    renderLoading('Сертификаты'); let d={items:[]};
+    try { d=await apiFetch('/api/certificates'); } catch(e){ pageError('Сертификаты',e); return; }
+    const items=d.items||[];
+    const daysPill=(c)=>{
+      if(c.daysLeft===null || c.daysLeft===undefined) return pill('—');
+      if(c.daysLeft<0) return pill('истёк '+Math.abs(c.daysLeft)+' дн. назад','pillRed');
+      if(c.daysLeft<14) return pill('осталось '+c.daysLeft+' дн.','pillRed');
+      if(c.daysLeft<30) return pill('осталось '+c.daysLeft+' дн.','pillAmber');
+      return pill('осталось '+c.daysLeft+' дн.','pillGreen');
+    };
+    $content.innerHTML=`
+      <div class="pageHead"><div><h1>Сертификаты</h1><p>TLS-сертификаты ejabberd из конфига контейнера (${esc('server.pem / cacert.pem')}). Автовыпуск (ACME) на сервере не включён — сертификаты обновляются вручную.</p></div><div class="rowActions"><button class="btn" id="certsRefresh">Обновить</button></div></div>
+      <div class="cards">${card('Сертификаты', items.length, 'файлов в конфиге')}${card('Скоро истекают', items.filter(c=>c.daysLeft!==null&&c.daysLeft!==undefined&&c.daysLeft<30).length, 'меньше 30 дней')}</div>
+      <div class="panel"><div class="tableWrap"><table><thead><tr><th>Файл</th><th>Субъект</th><th>Издатель</th><th>Имена (SAN)</th><th>Действует до</th><th>Срок</th></tr></thead><tbody>
+      ${items.length?items.map(c=>`<tr><td class="mono">${esc(c.file||'—')}</td><td class="mono" style="font-size:12px">${esc(c.subject||'—')}</td><td class="mono" style="font-size:12px">${esc(c.issuer||'—')}</td><td>${(c.sans||[]).length?(c.sans.map(s=>`<span class="pill pillBlue" style="margin:2px 4px 2px 0">${esc(s)}</span>`).join('')):'<span class="muted">—</span>'}</td><td class="muted">${esc(c.notAfter||'—')}</td><td>${daysPill(c)}</td></tr>`).join(''):'<tr><td colspan="6" class="empty">Сертификаты не найдены</td></tr>'}
+      </tbody></table></div></div>`;
+    document.getElementById('certsRefresh')?.addEventListener('click', renderCertificates);
   }
 
   let logsState = { q:'', level:'', file:'ejabberd.log', lines:200, auto:false };
@@ -1116,6 +1156,10 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
               <button class="btn" id="offlinePreview">Offline preview</button>
               <button class="btn btnDanger" id="offlinePurge">Offline purge expired</button>
             </div>
+            <div class="rowActions" style="flex-wrap:wrap">
+              <button class="btn" id="reloadConfig">Перечитать конфиг ejabberd</button>
+              <span class="muted">Применяет правки конфига без перезапуска сервера</span>
+            </div>
             <pre id="maintOut" class="muted" style="white-space:pre-wrap;margin:0"></pre>
           </div>
         </div>
@@ -1184,6 +1228,7 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
       try{ const r=await apiFetch('/api/backup/restore',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,confirm:'RESTORE'})}); alert('Восстановление выполнено: '+JSON.stringify(r)); renderSettings(); }
       catch(e){ alert('Ошибка восстановления: '+(e?.message||e)); }
     }));
+    document.getElementById('reloadConfig')?.addEventListener('click', async()=>{ out('Перечитываю конфиг ejabberd...'); try{ const r=await apiFetch('/api/ejabberd/reload-config',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); out('Готово: '+JSON.stringify(r)); }catch(e){ out('Ошибка: '+(e.message||e)); } });
     document.getElementById('doBackup')?.addEventListener('click', async()=>{ out('Создаю бэкап...'); try{ out(await apiFetch('/api/backup',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})); renderSettings(); }catch(e){ out('Ошибка: '+(e.message||e)); } });
     document.getElementById('doExport')?.addEventListener('click', async()=>{ out('Экспорт...'); try{ out(await apiFetch('/api/export/snapshot',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})); renderSettings(); }catch(e){ out('Ошибка: '+(e.message||e)); } });
     document.getElementById('mamPreview')?.addEventListener('click', async()=>{ try{ out(await apiFetch('/api/maintenance/mam/purge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dryRun:true,type:'all',days:30})})); }catch(e){ out('Ошибка: '+(e.message||e)); } });
@@ -1234,7 +1279,31 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
     if(!$content) return;
     renderLoading('ACL / права'); let d={};
     try { d=await fetchAdminJson('/api/acl'); } catch(e){ pageError('ACL / права',e); return; }
-    $content.innerHTML=`<div class="pageHead"><div><h1>ACL / права</h1><p>Read-only ` + '`acl`' + `, ` + '`access_rules`' + `, ` + '`api_permissions`' + `. Секреты вычищаются; ` + '`api_permissions`' + `/` + '`acl`' + ` не изменяются.</p></div></div>${jsonPanel('acl',d.acl)}${jsonPanel('access_rules',d.access_rules)}${jsonPanel('api_permissions',d.api_permissions)}`;
+    const valText=(v)=> Array.isArray(v) ? v.join(', ') : (v && typeof v==='object' ? JSON.stringify(v) : String(v ?? ''));
+    const aclObj=(d.acl && typeof d.acl==='object' && !Array.isArray(d.acl)) ? d.acl : {};
+    const aclRows=Object.entries(aclObj).flatMap(([name,def])=>{
+      const entries=(def && typeof def==='object' && !Array.isArray(def)) ? Object.entries(def) : [['значение', def]];
+      return entries.map(([type,val])=>`<tr><td class="mono"><strong>${esc(name)}</strong></td><td class="mono">${esc(type)}</td><td class="mono" style="font-size:12px">${esc(valText(val)||'—')}</td></tr>`);
+    }).join('');
+    const arObj=(d.access_rules && typeof d.access_rules==='object' && !Array.isArray(d.access_rules)) ? d.access_rules : {};
+    const arRows=Object.entries(arObj).flatMap(([rule,def])=>{
+      const entries=(def && typeof def==='object' && !Array.isArray(def)) ? Object.entries(def) : [['', def]];
+      return entries.map(([act,acl])=>`<tr><td class="mono"><strong>${esc(rule)}</strong></td><td>${act==='deny'?pill('deny','pillRed'):act==='allow'?pill('allow','pillGreen'):esc(act)}</td><td class="mono">${esc(valText(acl))}</td></tr>`);
+    }).join('');
+    const apObj=(d.api_permissions && typeof d.api_permissions==='object' && !Array.isArray(d.api_permissions)) ? d.api_permissions : {};
+    const apRows=Object.entries(apObj).map(([group,def])=>{
+      const o=(def && typeof def==='object' && !Array.isArray(def)) ? def : {};
+      return `<tr><td class="mono">${esc(group)}</td><td class="mono">${esc(valText(o.from)||'—')}</td><td>${esc(valText(o.who)||'—')}</td><td class="mono" style="font-size:12px">${esc(valText(o.what)||'—')}</td></tr>`;
+    }).join('');
+    $content.innerHTML=`
+      <div class="pageHead"><div><h1>ACL / права</h1><p>Списки доступа (ACL), правила доступа и разрешения API из конфига ejabberd. Только чтение, секреты вычищаются.</p></div><div class="rowActions"><button class="btn" id="aclRefresh">Обновить</button></div></div>
+      <div class="panel"><div class="panelHead"><h2>ACL — списки доступа</h2><span class="muted">${Object.keys(aclObj).length}</span></div>
+        <div class="tableWrap"><table><thead><tr><th>Имя</th><th>Тип</th><th>Значение</th></tr></thead><tbody>${aclRows||'<tr><td colspan="3" class="empty">Нет записей ACL</td></tr>'}</tbody></table></div></div>
+      <div class="panel"><div class="panelHead"><h2>Правила доступа (access_rules)</h2><span class="muted">${Object.keys(arObj).length}</span></div>
+        <div class="tableWrap"><table><thead><tr><th>Правило</th><th>Действие</th><th>ACL</th></tr></thead><tbody>${arRows||'<tr><td colspan="3" class="empty">Нет правил доступа</td></tr>'}</tbody></table></div></div>
+      <div class="panel"><div class="panelHead"><h2>Разрешения API (api_permissions)</h2><span class="muted">${Object.keys(apObj).length}</span></div>
+        <div class="tableWrap"><table><thead><tr><th>Группа команд</th><th>Откуда</th><th>Кто</th><th>Что</th></tr></thead><tbody>${apRows||'<tr><td colspan="4" class="empty">Нет разрешений API</td></tr>'}</tbody></table></div></div>`;
+    document.getElementById('aclRefresh')?.addEventListener('click', renderAcl);
   }
 
   async function renderSessions(){
@@ -1376,6 +1445,7 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
         <div class="formGrid" style="margin-top:12px">
           <label>Новая зона<input id="pdnsNewZone" placeholder="example.space"/></label>
           <label>Nameservers (через запятую)<input id="pdnsNewNs" value="ns1.h2onetwork.pro., ns2.h2onetwork.pro."/></label>
+          <label>Шаблон<select id="pdnsNewTemplate"><option value="">Обычная зона</option><option value="external-link">Внешние ссылки (wildcard A, SOA min 600)</option></select></label>
         </div>
         <div style="margin-top:10px"><button class="btn btnPrimary" id="pdnsCreateZone">Создать зону</button></div>
       </div>
@@ -1388,7 +1458,7 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
           <select id="pdnsRecLimit">${[50,100,250].map(n=>`<option value="${n}" ${n===(pdnsState.limit||50)?'selected':''}>${n} / стр.</option>`).join('')}</select>
           <button class="btn btnSm btnPrimary" id="pdnsRecApply">Применить</button>
           ${(pdnsState.q||pdnsState.type)?'<button class="btn btnSm" id="pdnsRecReset">Сбросить фильтр</button>':''}
-          ${zoneData?pill('serial '+(zoneData.serial??'—'),'pillBlue'):''}
+          ${zoneData?pill('serial '+(zoneData.serial??'—'),'pillBlue'):''}${zoneData?`<a class="btn btnSm" href="/api/powerdns/zones/${encodeURIComponent(pdnsState.zone)}/bind">Скачать зону (BIND)</a>`:''}
         </div>
         <p class="muted" style="margin:0 0 8px;font-size:12px">Показано ${rrsets.length?(pdnsState.offset+1):0}–${pdnsState.offset+rrsets.length} из ${totalRrsets} совпадений · всего RRset в зоне: ${totalAllRrsets}</p>
         <div class="tableWrap"><table>
@@ -1420,7 +1490,44 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
           <button class="btn btnDanger" id="pdnsDeleteRec">Удалить этот RRset</button>
         </div>
         <p class="muted" style="margin-top:10px;font-size:12px">Сохранить = заменить весь набор значений для пары «имя + тип». SOA редактировать нельзя. После правок для secondaries используйте Notify/Reload.</p>
+        <div id="pdnsHistoryBox" style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px">
+          <div class="muted" style="margin-bottom:6px">История изменений зоны — снапшоты состояния перед правками записей и удалением зоны (последние 50)</div>
+          <div id="pdnsHistoryList"><span class="muted">Загрузка…</span></div>
+          <pre id="pdnsHistoryDiff" class="mono" style="white-space:pre-wrap;overflow:auto;max-height:260px;margin:8px 0 0;font-size:12px"></pre>
+        </div>
       </div>`;
+    (async()=>{
+      const box=document.getElementById('pdnsHistoryList'); if(!box || !pdnsState.zone) return;
+      const diffPre=document.getElementById('pdnsHistoryDiff');
+      let hd={items:[]};
+      try{ hd=await apiFetch('/api/powerdns/zones/'+encodeURIComponent(pdnsState.zone)+'/history'); }
+      catch(e){ box.innerHTML='<span class="muted">Не удалось загрузить историю: '+esc(e?.message||e)+'</span>'; return; }
+      const items=hd.items||[];
+      if(!items.length){ box.innerHTML='<span class="muted">Снапшотов пока нет — появятся после первого изменения записей этой зоны через панель.</span>'; return; }
+      box.innerHTML=`<div class="tableWrap"><table><thead><tr><th>Когда</th><th>Кто</th><th>Действие</th><th class="right">Записей</th><th class="right">Serial</th><th class="right">Действия</th></tr></thead><tbody>${items.map(h=>`<tr><td class="muted">${h.ts?new Date(h.ts).toLocaleString('ru-RU'):'—'}</td><td>${esc(h.actor||'—')}</td><td class="mono">${esc(h.action||'—')}</td><td class="right">${esc(h.rrsets??'—')}</td><td class="right mono">${esc(h.serial??'—')}</td><td class="right"><button class="btn btnSm" data-hist-diff="${esc(h.id)}">Diff</button> <button class="btn btnSm btnDanger" data-hist-roll="${esc(h.id)}">Откатить</button></td></tr>`).join('')}</tbody></table></div>`;
+      box.querySelectorAll('[data-hist-diff]').forEach(b=>b.addEventListener('click', async()=>{
+        if(!diffPre) return; diffPre.textContent='Загружаю diff…';
+        try{
+          const det=await apiFetch('/api/powerdns/zones/'+encodeURIComponent(pdnsState.zone)+'/history/'+encodeURIComponent(b.dataset.histDiff));
+          const df=det.diff||{}; const out=[];
+          if(!df.zoneExists) out.push('Зоны сейчас нет (откат пересоздаст её из снапшота).');
+          out.push('Добавлено сейчас (нет в снапшоте): '+(df.addedCount??0));
+          (df.added||[]).forEach(r=>out.push('  + '+r.name+' '+r.type+' → '+(r.contents||[]).join(', ')));
+          out.push('Удалено сейчас (есть в снапшоте): '+(df.removedCount??0));
+          (df.removed||[]).forEach(r=>out.push('  − '+r.name+' '+r.type+' → '+(r.contents||[]).join(', ')));
+          out.push('Изменено: '+(df.changedCount??0));
+          (df.changed||[]).forEach(r=>out.push('  ~ '+r.name+' '+r.type+': ['+(r.before||[]).join(', ')+'] → ['+(r.after||[]).join(', ')+']'));
+          if(!(df.addedCount||df.removedCount||df.changedCount)) out.push('Отличий от снапшота нет.');
+          diffPre.textContent=out.join('\n');
+        }catch(e){ diffPre.textContent='Ошибка diff: '+(e?.message||e); }
+      }));
+      box.querySelectorAll('[data-hist-roll]').forEach(b=>b.addEventListener('click', async()=>{
+        const typed=prompt('Откатить зону '+pdnsState.zone.replace(/\.$/,'')+' к выбранному снапшоту? Текущее состояние предварительно сохранится как pre-rollback. Введите ROLLBACK для подтверждения:','');
+        if(typed!=='ROLLBACK') return;
+        try{ const r=await apiFetch('/api/powerdns/zones/'+encodeURIComponent(pdnsState.zone)+'/history/'+encodeURIComponent(b.dataset.histRoll)+'/rollback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:'ROLLBACK'})}); alert('Откат выполнен: '+JSON.stringify(r)); renderPowerdns(); }
+        catch(e){ alert('Ошибка отката: '+(e?.message||e)); }
+      }));
+    })();
     document.getElementById('pdnsRefresh')?.addEventListener('click', renderPowerdns);
     document.getElementById('pdnsReload')?.addEventListener('click', async()=>{
       if(!confirm('Отправить notify по всем зонам?')) return;
@@ -1430,9 +1537,10 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
     document.getElementById('pdnsCreateZone')?.addEventListener('click', async()=>{
       const name=(document.getElementById('pdnsNewZone')?.value||'').trim();
       const ns=(document.getElementById('pdnsNewNs')?.value||'').split(',').map(s=>s.trim()).filter(Boolean);
+      const template=(document.getElementById('pdnsNewTemplate')?.value||'').trim();
       if(!name) return;
-      if(!confirm('Создать зону '+name+'?')) return;
-      const r=await pdnsPost('/api/powerdns/zones',{name, nameservers: ns.length?ns:undefined});
+      if(!confirm('Создать зону '+name+(template?' по шаблону «'+template+'»':'')+'?')) return;
+      const r=await pdnsPost('/api/powerdns/zones',{name, nameservers: ns.length?ns:undefined, template: template||undefined});
       if(r){ pdnsState.zone=name; pdnsState.q=''; pdnsState.type=''; pdnsState.offset=0; renderPowerdns(); }
     });
     document.getElementById('pdnsZoneSelect')?.addEventListener('change', e=>{ pdnsState.zone=e.target.value; pdnsState.q=''; pdnsState.type=''; pdnsState.offset=0; renderPowerdns(); });
@@ -1530,6 +1638,8 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
     'powerdns.watcher_resync': 'DNS watcher resync',
     'backup.restore': 'Восстановление бэкапа', 'announce.send': 'Объявление пользователям', 'announce.motd_delete': 'Удалён MOTD',
     'room.destroy_empty': 'Удаление пустых комнат', 'room.destroy_unused': 'Удаление неиспользуемых комнат',
+    'ejabberd.reload_config': 'Перечитан конфиг ejabberd',
+    'powerdns.history_rollback': 'Откат DNS-зоны к снапшоту',
     'auth.csrf_failed': 'Отказ CSRF'
   };
   let auditState = { q: '', result: '', offset: 0, limit: 50 };
@@ -1631,6 +1741,7 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
     else if(currentPage==='vhosts') renderVhosts();
     else if(currentPage==='acl') renderAcl();
     else if(currentPage==='modules') renderModules();
+    else if(currentPage==='certificates') renderCertificates();
     else if(currentPage==='logs') renderLogs();
     else if(currentPage==='audit') renderAudit();
     else if(currentPage==='docs') renderDocs();

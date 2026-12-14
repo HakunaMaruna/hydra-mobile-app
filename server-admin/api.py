@@ -581,6 +581,43 @@ def user_card(localpart):
                     break
     except Exception:
         rooms_in = []
+    # vCard fields (one batched docker exec; missing fields come back as
+    # error_no_value_found_in_vcard and are dropped)
+    vcard = {}
+    try:
+        import shlex as _shlex
+        fields = ["FN", "NICKNAME", "BDAY", "TITLE", "ROLE", "URL", "EMAIL", "ORG", "DESC"]
+        loop = "; ".join(
+            "v=$(ejabberdctl get_vcard %s %s %s 2>/dev/null | head -1); "
+            "printf '%%s\\t%%s\\n' %s \"$v\"" % (_shlex.quote(user), _shlex.quote(host), f, _shlex.quote(f))
+            for f in fields)
+        vout, _verr, _vcode = run(["docker", "exec", CONTAINER, "sh", "-c", loop], timeout=30)
+        for ln in (vout or "").splitlines():
+            if "\t" not in ln:
+                continue
+            k, v = ln.split("\t", 1)
+            k, v = k.strip(), v.strip()
+            if k and v and not v.startswith("error_"):
+                vcard[k] = v[:300]
+    except Exception:
+        vcard = {}
+    # roster (contacts of this user)
+    roster = []
+    try:
+        for ln in lines(ej(["get_roster", user, host], timeout=15)):
+            parts = ln.split("\t")
+            if not parts or not parts[0].strip():
+                continue
+            roster.append({
+                "jid": parts[0].strip(),
+                "nick": (parts[1].strip() if len(parts) > 1 else ""),
+                "subscription": (parts[2].strip() if len(parts) > 2 else ""),
+                "groups": (parts[4].strip() if len(parts) > 4 else ""),
+            })
+            if len(roster) >= 200:
+                break
+    except Exception:
+        roster = []
     return {
         "user": {**base, "jid": bare},
         "sessions": sessions,
@@ -588,6 +625,9 @@ def user_card(localpart):
         "offlineCount": offline,
         "lastActivity": last,
         "rooms": rooms_in,
+        "vcard": vcard,
+        "roster": roster,
+        "rosterCount": len(roster),
     }
 
 
@@ -898,6 +938,55 @@ def modules_snapshot():
     installed = lines(ej(["modules_installed"])); available = lines(ej(["modules_available"]))
     return {"installed": installed, "available": available, "installedCount": len(installed), "availableCount": len(available)}
 
+def ejabberd_certificates():
+    """TLS certificates used by ejabberd (mod_acme is not enabled on this
+    deployment, so inspect the PEM files from the container config dir)."""
+    import datetime as _dt
+    script = (
+        "for f in /opt/ejabberd/conf/server.pem /opt/ejabberd/conf/cacert.pem; do "
+        "[ -f \"$f\" ] || continue; echo \"==FILE== $f\"; "
+        "openssl x509 -in \"$f\" -noout -subject -issuer -dates 2>/dev/null; "
+        "openssl x509 -in \"$f\" -noout -ext subjectAltName 2>/dev/null; done"
+    )
+    out, err, code = run(["docker", "exec", CONTAINER, "sh", "-c", script], timeout=25)
+    items = []
+    cur = None
+    for raw in (out or "").splitlines():
+        line = raw.strip()
+        if line.startswith("==FILE=="):
+            if cur:
+                items.append(cur)
+            cur = {"file": line.split(" ", 1)[1].strip() if " " in line else line,
+                   "subject": "", "issuer": "", "notBefore": "", "notAfter": "",
+                   "sans": [], "daysLeft": None}
+            continue
+        if cur is None:
+            continue
+        if line.startswith("subject="):
+            cur["subject"] = line[len("subject="):].strip()
+        elif line.startswith("issuer="):
+            cur["issuer"] = line[len("issuer="):].strip()
+        elif line.startswith("notBefore="):
+            cur["notBefore"] = line[len("notBefore="):].strip()
+        elif line.startswith("notAfter="):
+            cur["notAfter"] = line[len("notAfter="):].strip()
+            try:
+                norm = " ".join(cur["notAfter"].split())
+                exp = _dt.datetime.strptime(norm, "%b %d %H:%M:%S %Y %Z").replace(tzinfo=_dt.timezone.utc)
+                cur["daysLeft"] = int((exp - _dt.datetime.now(_dt.timezone.utc)).total_seconds() // 86400)
+            except Exception:
+                cur["daysLeft"] = None
+        elif "DNS:" in line or "IP Address:" in line:
+            for part in line.split(","):
+                part = part.strip()
+                if part.startswith("DNS:"):
+                    cur["sans"].append(part[4:].strip())
+                elif part.startswith("IP Address:"):
+                    cur["sans"].append(part[len("IP Address:"):].strip())
+    if cur:
+        items.append(cur)
+    return {"items": items, "count": len(items), "error": (err or "")[:200] if code != 0 else None}
+
 ALLOWED_LOG_FILES = {"ejabberd.log", "error.log", "crash.log", "erlang.log"}
 
 def logs_snapshot(lines_count=200, q="", level_filter="", file_name="ejabberd.log"):
@@ -962,33 +1051,47 @@ def sanitize_config(value, key=""):
     if isinstance(value, list): return [sanitize_config(x,key) for x in value]
     return value
 
-def acl_snapshot():
-    import os
+def _ejabberd_config_dump():
     import tempfile
-    tmp_host_fd, tmp_host = tempfile.mkstemp(prefix="hg-admin-acl-", suffix=".yml"); os.close(tmp_host_fd)
+    tmp_host_fd, tmp_host = tempfile.mkstemp(prefix="hg-admin-cfg-", suffix=".yml"); os.close(tmp_host_fd)
     try: os.unlink(tmp_host)
     except FileNotFoundError: pass
-    tmp_container = "/tmp/hg-admin-acl-" + os.urandom(8).hex() + ".yml"
+    tmp_container = "/tmp/hg-admin-cfg-" + os.urandom(8).hex() + ".yml"
     try:
-        out, err, code = ej_result(["dump_config", tmp_container])
+        out, err, code = ej_result(["dump_config", tmp_container], timeout=30)
         if code != 0: raise RuntimeError("ejabberdctl_dump_config_failed")
-        out, err, code = run(["docker","cp",CONTAINER + ":" + tmp_container, tmp_host], timeout=8)
+        out, err, code = run(["docker","cp",CONTAINER + ":" + tmp_container, tmp_host], timeout=20)
         if code != 0: raise RuntimeError("docker_cp_dump_config_failed")
         try:
             import yaml
-            with open(tmp_host, encoding="utf-8") as f: config = yaml.safe_load(f.read()) or {}
         except ImportError:
             raise RuntimeError("yaml_not_available")
-        return {
-            "acl": sanitize_config(config.get("acl", []), "acl"),
-            "access_rules": sanitize_config(config.get("access_rules", {}), "access_rules"),
-            "api_permissions": sanitize_config(config.get("api_permissions", []), "api_permissions"),
-            "contentsExposed": False, "editable": False,
-        }
+        with open(tmp_host, encoding="utf-8") as f: return yaml.safe_load(f.read()) or {}
     finally:
         run(["docker","exec",CONTAINER,"rm","-f",tmp_container], timeout=5)
         try: os.unlink(tmp_host)
         except FileNotFoundError: pass
+
+def acl_snapshot():
+    config = _ejabberd_config_dump()
+    return {
+        "acl": sanitize_config(config.get("acl", []), "acl"),
+        "access_rules": sanitize_config(config.get("access_rules", {}), "access_rules"),
+        "api_permissions": sanitize_config(config.get("api_permissions", []), "api_permissions"),
+        "contentsExposed": False, "editable": False,
+    }
+
+def builtin_modules_snapshot():
+    """Built-in ejabberd modules from the config `modules:` section
+    (names only — option values may contain secrets and are not exposed)."""
+    config = _ejabberd_config_dump()
+    mods = config.get("modules") or {}
+    enabled, disabled = [], []
+    if isinstance(mods, dict):
+        for name in sorted(mods.keys()):
+            (disabled if mods.get(name) is False else enabled).append(str(name))
+    return {"enabled": enabled, "disabled": disabled,
+            "enabledCount": len(enabled), "disabledCount": len(disabled)}
 
 def backup_metrics():
     try:
@@ -1602,6 +1705,8 @@ _PANEL_ALERT_TITLES = {
     "announce.motd_delete": "Удалён MOTD",
     "room.destroy_empty": "Удалены пустые комнаты",
     "room.destroy_unused": "Удалены неиспользуемые комнаты",
+    "ejabberd.reload_config": "Перечитан конфиг ejabberd",
+    "powerdns.history_rollback": "Откат DNS-зоны к снапшоту",
 }
 
 def alert_panel_action(action, target="", result="ok", details=""):
@@ -2435,6 +2540,153 @@ def rooms_maintenance(days=90):
         "unused": unused[:200], "unusedCount": len(unused),
     }
 
+DNS_HISTORY_DIR = os.environ.get("ADMIN_DNS_HISTORY_DIR", "/var/lib/hg-server-admin/dns-history")
+_DNS_SNAP_RE = re.compile(r"^\d+-[a-z0-9]+$")
+
+def _dns_history_dir(zone_id):
+    safe = re.sub(r"[^a-z0-9.\-]", "_", (zone_id or "").lower())
+    return os.path.join(DNS_HISTORY_DIR, safe)
+
+def dns_history_snapshot(zone_id, actor, action):
+    """Save current zone state (called BEFORE a change) for diff/rollback."""
+    try:
+        st, data = pdns_zone(zone_id)
+        if st != 200 or not isinstance(data, dict):
+            return None
+        snap = {
+            "zone": data.get("name") or zone_id,
+            "ts": int(time.time() * 1000),
+            "actor": str(actor or "")[:64],
+            "action": str(action or "")[:64],
+            "kind": data.get("kind") or "Native",
+            "serial": data.get("serial"),
+            "rrsets": [{"name": r.get("name"), "type": r.get("type"), "ttl": r.get("ttl"),
+                        "records": [{"content": rec.get("content") or "", "disabled": bool(rec.get("disabled"))}
+                                    for rec in (r.get("records") or [])]}
+                       for r in (data.get("rrsets") or [])],
+        }
+        d = _dns_history_dir(zone_id)
+        os.makedirs(d, mode=0o700, exist_ok=True)
+        sid = "%d-%s" % (snap["ts"], secrets.token_hex(3))
+        path = os.path.join(d, sid + ".json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(snap, f, ensure_ascii=False)
+        try: os.chmod(path, 0o600)
+        except OSError: pass
+        try:
+            names = sorted(n for n in os.listdir(d) if n.endswith(".json"))
+            for old in names[:-50]:
+                try: os.unlink(os.path.join(d, old))
+                except OSError: pass
+        except Exception:
+            pass
+        return sid
+    except Exception:
+        return None
+
+def dns_history_list(zone_id):
+    d = _dns_history_dir(zone_id)
+    items = []
+    try:
+        names = sorted(os.listdir(d), reverse=True)
+    except OSError:
+        return {"items": [], "count": 0}
+    for n in names:
+        if not n.endswith(".json"):
+            continue
+        sid = n[:-5]
+        try:
+            with open(os.path.join(d, n), encoding="utf-8") as f:
+                s = json.load(f)
+            items.append({"id": sid, "ts": s.get("ts"), "actor": s.get("actor"),
+                          "action": s.get("action"), "serial": s.get("serial"),
+                          "rrsets": len(s.get("rrsets") or [])})
+        except Exception:
+            continue
+        if len(items) >= 100:
+            break
+    return {"items": items, "count": len(items)}
+
+def dns_history_load(zone_id, snap_id):
+    if not _DNS_SNAP_RE.match(str(snap_id or "")):
+        return None
+    p = os.path.join(_dns_history_dir(zone_id), snap_id + ".json")
+    if not os.path.isfile(p):
+        return None
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+def _rrset_key(r):
+    return ((r.get("name") or "").lower(), (r.get("type") or "").upper())
+
+def _rrset_contents(r):
+    return sorted(str(rec.get("content") or "") for rec in (r.get("records") or []))
+
+def dns_history_diff(zone_id, snap):
+    st, data = pdns_zone(zone_id)
+    cur = {}
+    if st == 200 and isinstance(data, dict):
+        for r in data.get("rrsets") or []:
+            cur[_rrset_key(r)] = r
+    old = {_rrset_key(r): r for r in (snap.get("rrsets") or [])}
+    added, removed, changed = [], [], []
+    for k in sorted(set(cur) - set(old)):
+        r = cur[k]
+        added.append({"name": r.get("name"), "type": r.get("type"), "ttl": r.get("ttl"), "contents": _rrset_contents(r)})
+    for k in sorted(set(old) - set(cur)):
+        r = old[k]
+        removed.append({"name": r.get("name"), "type": r.get("type"), "ttl": r.get("ttl"), "contents": _rrset_contents(r)})
+    for k in sorted(set(old) & set(cur)):
+        o, c = old[k], cur[k]
+        if _rrset_contents(o) != _rrset_contents(c) or (o.get("ttl") or 0) != (c.get("ttl") or 0):
+            changed.append({"name": c.get("name"), "type": c.get("type"),
+                            "beforeTtl": o.get("ttl"), "afterTtl": c.get("ttl"),
+                            "before": _rrset_contents(o), "after": _rrset_contents(c)})
+    return {"zoneExists": st == 200, "added": added[:200], "removed": removed[:200],
+            "changed": changed[:200], "addedCount": len(added), "removedCount": len(removed),
+            "changedCount": len(changed)}
+
+def dns_history_rollback(zone_id, snap_id, actor):
+    snap = dns_history_load(zone_id, snap_id)
+    if not snap:
+        return None, "snapshot_not_found"
+    st, cur = pdns_zone(zone_id)
+    if st == 200:
+        dns_history_snapshot(zone_id, actor, "pre-rollback")
+        cur_keys = {_rrset_key(r) for r in (cur.get("rrsets") or [])}
+    elif st == 404:
+        ns_vals = []
+        for r in snap.get("rrsets") or []:
+            if (r.get("type") or "").upper() == "NS" and (r.get("name") or "").lower() == zone_id.lower():
+                ns_vals = _rrset_contents(r)
+        cst, cdata = pdns_request("POST", "/api/v1/servers/localhost/zones",
+                                  {"name": zone_id, "kind": snap.get("kind") or "Native",
+                                   "nameservers": ns_vals or ["ns1.h2onetwork.pro.", "ns2.h2onetwork.pro."]})
+        if cst not in (200, 201, 204):
+            return None, "zone_recreate_failed: %s" % str((cdata or {}).get("error", ""))[:200]
+        cur_keys = set()
+    else:
+        return None, "powerdns_request_failed"
+    snap_keys = set()
+    changes = []
+    for r in snap.get("rrsets") or []:
+        snap_keys.add(_rrset_key(r))
+        changes.append({"name": r.get("name"), "type": r.get("type"), "ttl": r.get("ttl") or 3600,
+                        "changetype": "REPLACE",
+                        "records": [{"content": rec.get("content") or "", "disabled": bool(rec.get("disabled"))}
+                                    for rec in (r.get("records") or [])]})
+    for name, rtype in sorted(cur_keys - snap_keys):
+        if rtype == "SOA":
+            continue
+        changes.append({"name": name, "type": rtype, "changetype": "DELETE", "records": []})
+    pst, pdata = pdns_patch_rrsets(zone_id, changes)
+    if pst not in (200, 204):
+        return None, "rollback_patch_failed: %s" % str((pdata or {}).get("error", ""))[:200]
+    return {"applied": len(changes), "deleted": len(cur_keys - snap_keys)}, None
+
 # ---------------- Public API (unauthenticated, rate-limited, safe fields only) ----------------
 # Read-only directory/catalog endpoints used by the mobile app and landing
 # pages, plus captcha + registration (accounts are created only here; raw
@@ -2602,7 +2854,7 @@ def public_sticker_publish(body):
         if not isinstance(it, dict):
             return None, "bad_pack"
         entry = {}
-        for k in ("type", "value", "url", "key", "mime", "name", "alt", "keywords"):
+        for k in ("type", "value", "url", "key", "mime", "name"):
             v = it.get(k)
             if v is None:
                 continue
@@ -2616,11 +2868,6 @@ def public_sticker_publish(body):
         if not entry:
             return None, "bad_pack"
         clean.append(entry)
-    ptype = str(body.get("type") or "regular").strip().lower()
-    if ptype not in ("regular", "emoji"):
-        return None, "bad_pack"
-    author = str(body.get("author") or "").strip()
-    author = "".join(ch for ch in author if ch.isprintable() and ch not in "\r\n\t")[:64]
     alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
     with _sticker_lock:
         for _attempt in range(5):
@@ -2628,7 +2875,6 @@ def public_sticker_publish(body):
             if _sticker_load(sid) is None:
                 break
         pack = {"id": sid, "name": name, "description": desc, "items": clean,
-                "type": ptype, "author": author,
                 "installs": 0, "created": int(time.time())}
         if not _sticker_save(pack):
             return None, "pack_failed"
@@ -3103,6 +3349,9 @@ class Handler(BaseHTTPRequestHandler):
         if method == "POST" and path in _admin_only_post and _role != "admin":
             self.send_json({"error": "forbidden_role"}, 403)
             return False
+        if method == "POST" and path.endswith("/rollback") and "/history/" in path and _role != "admin":
+            self.send_json({"error": "forbidden_role"}, 403)
+            return False
         if _role == "operator":
             _parts = [p for p in path.split("/") if p]
             _is_pw_change = (len(_parts) == 4 and _parts[0] == "api"
@@ -3277,6 +3526,11 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/offline": self.send_json(cached("messages", 15, messages_snapshot))
             elif path == "/api/vhosts": self.send_json(cached("vhosts", 30, vhost_rows))
             elif path == "/api/modules": self.send_json(cached("modules", 300, modules_snapshot))
+            elif path == "/api/modules/builtin": self.send_json(cached("modules-builtin", 300, builtin_modules_snapshot))
+            elif path == "/api/ejabberd/update-list":
+                _mods = [m for m in lines(ej(["update_list"], timeout=20)) if m]
+                self.send_json({"items": _mods[:200], "count": len(_mods)})
+            elif path == "/api/certificates": self.send_json(cached("certificates", 60, ejabberd_certificates))
             elif path == "/api/logs":
                 qs = urllib.parse.parse_qs(parsed.query)
                 def _q(name, default=""):
@@ -3364,6 +3618,48 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json({"error": "powerdns_request_failed", "details": str((data or {}).get("error", ""))[:300]}, 502)
                 else:
                     self.send_json(data)
+            elif path.startswith("/api/powerdns/zones/") and path.endswith("/bind"):
+                _bzone = urllib.parse.unquote(path[len("/api/powerdns/zones/"):-len("/bind")])
+                try:
+                    _st, _data = pdns_zone(_bzone)
+                except ValueError as e:
+                    return self.send_json({"error": str(e)}, 400)
+                if _st == 404:
+                    return self.send_json({"error": "zone_not_found"}, 404)
+                if _st != 200:
+                    return self.send_json({"error": "powerdns_request_failed", "details": str((_data or {}).get("error", ""))[:300]}, 502)
+                _zname = _data.get("name") or _bzone
+                _lines = ["; Hydra panel zone export (BIND format)",
+                          "; zone: %s serial: %s" % (_zname, _data.get("serial")),
+                          "$ORIGIN %s" % _zname, ""]
+                _rrs = sorted(_data.get("rrsets") or [],
+                              key=lambda r: (0 if r.get("type") == "SOA" else 1 if r.get("type") == "NS" else 2,
+                                             r.get("name") or "", r.get("type") or ""))
+                for _rr in _rrs:
+                    for _rec in _rr.get("records") or []:
+                        _lines.append("%s\t%s\tIN\t%s\t%s" % (_rr.get("name") or "", _rr.get("ttl") or 3600,
+                                                              _rr.get("type") or "", _rec.get("content") or ""))
+                _body = ("\n".join(_lines) + "\n").encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Disposition", "attachment; filename=\"%s.zone\"" % _zname.rstrip(".").replace("/", "_"))
+                self.send_header("Content-Length", str(len(_body)))
+                self.end_headers(); self.wfile.write(_body)
+            elif path.startswith("/api/powerdns/zones/") and "/history" in path:
+                _rest = urllib.parse.unquote(path[len("/api/powerdns/zones/"):])
+                _segs = [s for s in _rest.split("/") if s]
+                if len(_segs) == 2 and _segs[1] == "history":
+                    self.send_json(dns_history_list(_segs[0]))
+                elif len(_segs) == 3 and _segs[1] == "history":
+                    _snap = dns_history_load(_segs[0], _segs[2])
+                    if not _snap:
+                        return self.send_json({"error": "snapshot_not_found"}, 404)
+                    self.send_json({"id": _segs[2], "zone": _snap.get("zone"), "ts": _snap.get("ts"),
+                                    "actor": _snap.get("actor"), "action": _snap.get("action"),
+                                    "serial": _snap.get("serial"), "rrsets": _snap.get("rrsets") or [],
+                                    "diff": dns_history_diff(_segs[0], _snap)})
+                else:
+                    self.send_json({"error": "not_found"}, 404)
             elif path.startswith("/api/powerdns/zones/"):
                 zone_name = urllib.parse.unquote(path[len("/api/powerdns/zones/"):])
                 try:
@@ -3779,8 +4075,20 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "zone_exists"}, 409)
                 if st >= 300:
                     return self.send_json({"error": "powerdns_zone_create_failed", "details": str((data or {}).get("error", ""))[:300]}, 502)
-                self.audit("powerdns.zone_create", zid, details="ns=" + ",".join(nameservers))
-                return self.send_json({"ok": True, "name": zid})
+                _template = str(body.get("template") or "").strip().lower()
+                if _template == "external-link":
+                    _serial = (data or {}).get("serial") or 1
+                    _tmpl_rrsets = [
+                        {"name": zid, "type": "SOA", "ttl": 3600, "changetype": "REPLACE",
+                         "records": [{"content": "ns1.h2onetwork.pro. hostmaster.hydrachat.online. %s 10800 3600 604800 600" % _serial, "disabled": False}]},
+                        {"name": "*." + zid, "type": "A", "ttl": 3600, "changetype": "REPLACE",
+                         "records": [{"content": DNS_EXTERNAL_IP, "disabled": False}]},
+                    ]
+                    _tst, _tdata = pdns_patch_rrsets(zid, _tmpl_rrsets)
+                    if _tst not in (200, 204):
+                        return self.send_json({"error": "zone_template_failed", "details": str((_tdata or {}).get("error", ""))[:300]}, 502)
+                self.audit("powerdns.zone_create", zid, details="ns=" + ",".join(nameservers) + ((" template=" + _template) if _template else ""))
+                return self.send_json({"ok": True, "name": zid, "template": _template or None})
             if path == "/api/powerdns/reload":
                 st, data = pdns_zones()
                 if st != 200:
@@ -3792,6 +4100,26 @@ class Handler(BaseHTTPRequestHandler):
                     (notified if nst in (200, 204) else failed).append(zid)
                 self.audit("powerdns.reload", ",".join(notified)[:300], details="failed=%d" % len(failed))
                 return self.send_json({"ok": len(failed) == 0, "notified": notified, "failed": failed})
+            if len(_pdns_parts) == 7 and _pdns_parts[:3] == ["api", "powerdns", "zones"] and _pdns_parts[4] == "history" and _pdns_parts[6] == "rollback":
+                if str(body.get("confirm") or "").strip() != "ROLLBACK":
+                    return self.send_json({"error": "bad_confirm", "details": "Введите ROLLBACK в поле подтверждения"}, 400)
+                try:
+                    _rzid = _pdns_zone_id(urllib.parse.unquote(_pdns_parts[3]))
+                except ValueError as e:
+                    return self.send_json({"error": str(e)}, 400)
+                _rsnap = urllib.parse.unquote(_pdns_parts[5])
+                try:
+                    _actor = (self._auth_session()[1] or {}).get("user") or ""
+                except Exception:
+                    _actor = ""
+                _res, _err = dns_history_rollback(_rzid, _rsnap, _actor)
+                if _err:
+                    self.audit("powerdns.history_rollback", _rzid, result="failed", details=str(_err)[:200])
+                    return self.send_json({"error": str(_err).split(":")[0], "details": str(_err)[:300]},
+                                          404 if _err == "snapshot_not_found" else 502)
+                self.audit("powerdns.history_rollback", _rzid,
+                           details="snapshot=%s applied=%d deleted=%d" % (_rsnap, _res.get("applied", 0), _res.get("deleted", 0)))
+                return self.send_json({"ok": True, "snapshot": _rsnap, "applied": _res.get("applied"), "deleted": _res.get("deleted")})
             if len(_pdns_parts) == 5 and _pdns_parts[:3] == ["api", "powerdns", "zones"] and _pdns_parts[4] in ("rrset", "notify"):
                 try:
                     zid = _pdns_zone_id(urllib.parse.unquote(_pdns_parts[3]))
@@ -3817,6 +4145,11 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     rrset = {"name": rec_name, "type": rec_type, "ttl": rec_ttl, "changetype": "REPLACE",
                              "records": [{"content": c, "disabled": False} for c in contents]}
+                try:
+                    _actor = (self._auth_session()[1] or {}).get("user") or ""
+                except Exception:
+                    _actor = ""
+                dns_history_snapshot(zid, _actor, "rrset_" + action)
                 st, data = pdns_patch_rrsets(zid, [rrset])
                 if st == 404:
                     return self.send_json({"error": "zone_not_found"}, 404)
@@ -3824,6 +4157,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "powerdns_rrset_failed", "details": str((data or {}).get("error", ""))[:300]}, 502)
                 self.audit("powerdns.rrset_" + action, zid, details="%s %s ttl=%s values=%d" % (rec_type, rec_name, rec_ttl, len(contents)))
                 return self.send_json({"ok": True, "name": rec_name, "type": rec_type})
+            if path == "/api/ejabberd/reload-config":
+                _out, _err, _code = ej_result(["reload_config"], timeout=30)
+                if _code != 0:
+                    self.audit("ejabberd.reload_config", DOMAIN, result="failed", details=str(_err or _out or "")[:200])
+                    return self.send_json({"error": "reload_config_failed", "details": str(_err or _out or "")[:300]}, 502)
+                self.audit("ejabberd.reload_config", DOMAIN)
+                return self.send_json({"ok": True})
             if path == "/api/backup":
                 name, err = create_ejabberd_backup()
                 if err:
@@ -4231,6 +4571,11 @@ class Handler(BaseHTTPRequestHandler):
                     zid = _pdns_zone_id(urllib.parse.unquote(parts[3]))
                 except ValueError as e:
                     return self.send_json({"error": str(e)}, 400)
+                try:
+                    _actor = (self._auth_session()[1] or {}).get("user") or ""
+                except Exception:
+                    _actor = ""
+                dns_history_snapshot(zid, _actor, "zone_delete")
                 st, data = pdns_request("DELETE", "/api/v1/servers/localhost/zones/" + urllib.parse.quote(zid, safe=""))
                 if st == 404:
                     return self.send_json({"error": "zone_not_found"}, 404)
