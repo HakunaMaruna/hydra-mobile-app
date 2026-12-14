@@ -44,6 +44,37 @@ public final class ModalUi {
         PopupKit.closeStyled(root, popup::dismiss);
     }
 
+    /**
+     * Standard close button for modals: theme-tinted ✕, 40dp touch target.
+     * Project rule: every modal ships with this button in the top-right
+     * corner of its header by default (see AGENTS.md). Callers may omit it
+     * only for transient anchored menus that close on outside touch.
+     */
+    public static android.widget.ImageButton makeCloseButton(Context context, Runnable onClose) {
+        android.widget.ImageButton btn = new android.widget.ImageButton(context);
+        btn.setImageResource(R.drawable.ic_close);
+        btn.setColorFilter(androidx.core.content.ContextCompat.getColor(context, R.color.text_secondary));
+        btn.setBackground(null);
+        int pad = dp(context, 8);
+        btn.setPadding(pad, pad, pad, pad);
+        int size = dp(context, 40);
+        btn.setLayoutParams(new android.widget.LinearLayout.LayoutParams(size, size));
+        btn.setContentDescription("Закрыть");
+        btn.setOnClickListener(v -> {
+            if (onClose != null) onClose.run();
+        });
+        return btn;
+    }
+
+    /**
+     * Append the standard close button to a horizontal header row, which
+     * places it in the top-right corner of the modal.
+     */
+    public static void addCloseButton(android.widget.LinearLayout headerRow, Runnable onClose) {
+        if (headerRow == null) return;
+        headerRow.addView(makeCloseButton(headerRow.getContext(), onClose));
+    }
+
     public static void haptic(View v) {
         try { com.haligali.messenger.util.UiHaptics.longPress(v); } catch (Throwable ignored) {}
     }
