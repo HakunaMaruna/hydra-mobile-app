@@ -77,6 +77,19 @@
   </section>
 
   <section class="doc-card">
+    <h2 id="create">How to add your own bot (step by step)</h2>
+    <ol>
+      <li>Open <b>BotFather</b> (Bots tab, pinned first) and tap <b>Add bot</b>.</li>
+      <li>Send <code>/newbot your_bot</code> — lowercase Latin, digits and <code>_</code>, must end with <code>_bot</code> and be free.</li>
+      <li>Save the token from the reply (shown once, in the encrypted chat).</li>
+      <li>Decorate the bot in its profile: name, description, about, commands, photo.</li>
+      <li>Bring it alive via the Bot API at <code>https://xmpp.h2onetwork.pro/bot&lt;TOKEN&gt;/&lt;method&gt;</code> (getMe, sendMessage, getUpdates or webhook), or connect directly over XMPP with the token as password.</li>
+      <li>Users find it in the catalog, tap <b>Add bot</b>, and your bot receives <code>/start</code>. Shareable links: <code>https://hydrachat.online/b/name</code> and <code>hydra://b/name</code>.</li>
+    </ol>
+    <div class="note">Currently only trusted owner accounts can create bots through BotFather; everyone else gets a refusal message.</div>
+  </section>
+
+  <section class="doc-card">
     <h2 id="add-bot">The "Add bot" button and the "?" icon</h2>
     <p>Every bot in the catalog has an <b>[Add bot]</b> button: one tap adds the bot to your contacts and opens the chat; the bot greets you with its command menu. In profiles of the official bots, the <b>“?”</b> icon in the top-right corner opens this documentation at the matching section.</p>
   </section>
