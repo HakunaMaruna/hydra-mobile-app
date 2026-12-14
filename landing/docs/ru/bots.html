@@ -106,8 +106,8 @@
       <li><b>Оформите бота:</b> во вкладке «Боты» откройте своего бота — там имя, описание, «о себе», команды и фото (или командами <code>/setname</code>, <code>/setdescription</code>, <code>/setcommands</code>, <code>/setphoto</code>).</li>
       <li><b>Оживите бота</b> одним из путей:
         <ul>
-          <li><b>Bot API (проще):</b> ваш код обращается к <code>https://xmpp.h2onetwork.pro/bot&lt;TOKEN&gt;/&lt;method&gt;</code> — методы <code>getMe</code>, <code>sendMessage</code>, <code>sendPhoto</code>, <code>getUpdates</code> или вебхук <code>setWebhook</code>, <code>answerCallbackQuery</code>. Шлюз сам держит XMPP-сессию бота.</li>
-          <li><b>Напрямую по XMPP:</b> логин <code>@имя</code>, пароль = токен, сервер <code>201.8.90.241:5222</code>, домен <code>localhost</code> (например, slixmpp). После логина бот может объявить ключ шифрования сообщением <code>HGKEY1:&lt;base64 P-256&gt;</code> — приложение начнёт шифровать переписку с ним.</li>
+          <li><b>Bot API (проще):</b> ваш код обращается к <code>https://xmpp.h2onetwork.pro/bot&lt;TOKEN&gt;/&lt;method&gt;</code> — методы <code>getMe</code>, <code>sendMessage</code>, <code>sendPhoto</code>, <code>getUpdates</code> или вебхук <code>setWebhook</code>, <code>answerCallbackQuery</code>. Шлюз сам держит сессию бота на сервере.</li>
+          <li><b>Своим кодом напрямую:</b> логин — адрес бота <code>@имя</code>, пароль = токен, сервер <code>201.8.90.241:5222</code>. После подключения бот может объявить ключ шифрования сообщением <code>HGKEY1:&lt;base64 P-256&gt;</code> — приложение начнёт шифровать переписку с ним.</li>
         </ul>
       </li>
       <li><b>Пользователи:</b> находят бота в каталоге (вкладка «Боты») и нажимают «Добавить бота себе» — открывается чат, бот получает <code>/start</code>. Ссылки на бота: <code>https://hydrachat.online/b/имя</code> и диплинк <code>hydra://b/имя</code>.</li>

@@ -406,7 +406,7 @@ class TokenBot(slixmpp.ClientXMPP):
             f"Владелец: {at_name(rec.get('owner', '?'))}\n"
             f"Создан: {rec.get('created', '?')}\n"
             f"Токен: {token}\n"
-            "Токен = XMPP-пароль бота. Никому не передавайте."
+            "Токен — это пароль бота. Никому не передавайте."
         ))
 
     def cmd_newtoken(self, bare, parts):
