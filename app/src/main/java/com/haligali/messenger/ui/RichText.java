@@ -664,30 +664,51 @@ public final class RichText {
             out.removeSpan(q);
             if (ne > ns) out.setSpan(q, ns, ne, flags);
         }
-        // Neighbouring quotes separated by less than one blank line: their
-        // plates (extended past the outer lines) would overlap. Insert a
-        // newline between them (all other spans after the insert shift).
-        for (int guard = 0; guard < 8; guard++) {
+        // A quote must not touch non-quote text on the same line: make sure
+        // there is at least one blank line before/after each quote span.
+        // (Old bot posts had a <p> glued right after </blockquote>.)
+        for (int guard = 0; guard < 16; guard++) {
             Quote[] qs = out.getSpans(0, out.length(), Quote.class);
-            if (qs == null || qs.length < 2) return;
+            if (qs == null || qs.length == 0) break;
             java.util.List<Quote> sorted = new java.util.ArrayList<>(java.util.Arrays.asList(qs));
             sorted.sort(java.util.Comparator.comparingInt(q -> out.getSpanStart(q)));
-            boolean inserted = false;
-            for (int i = 0; i + 1 < sorted.size(); i++) {
-                int prevEnd = out.getSpanEnd(sorted.get(i));
-                int nextStart = out.getSpanStart(sorted.get(i + 1));
-                if (nextStart - prevEnd >= 2) continue;
-                boolean onlyNewlines = true;
-                for (int k = prevEnd; k < nextStart; k++) {
-                    if (out.charAt(k) != '\n') { onlyNewlines = false; break; }
+            boolean changed = false;
+            for (Quote q : sorted) {
+                int s = out.getSpanStart(q);
+                int e = out.getSpanEnd(q);
+                if (s < 0 || e <= s) continue;
+                // Need "\n\n" before (or start of text).
+                int needBefore = 0;
+                if (s > 0) {
+                    boolean hasNl1 = out.charAt(s - 1) == '\n';
+                    boolean hasNl2 = s >= 2 && out.charAt(s - 2) == '\n';
+                    if (!hasNl1) needBefore = 2;
+                    else if (!hasNl2) needBefore = 1;
                 }
-                if (onlyNewlines) {
-                    out.insert(prevEnd, "\n");
-                    inserted = true;
+                if (needBefore > 0) {
+                    StringBuilder ins = new StringBuilder();
+                    for (int k = 0; k < needBefore; k++) ins.append('\n');
+                    out.insert(s, ins.toString());
+                    changed = true;
+                    break;
+                }
+                // Need "\n\n" after (or end of text).
+                int needAfter = 0;
+                if (e < out.length()) {
+                    boolean hasNl1 = out.charAt(e) == '\n';
+                    boolean hasNl2 = e + 1 < out.length() && out.charAt(e + 1) == '\n';
+                    if (!hasNl1) needAfter = 2;
+                    else if (!hasNl2) needAfter = 1;
+                }
+                if (needAfter > 0) {
+                    StringBuilder ins = new StringBuilder();
+                    for (int k = 0; k < needAfter; k++) ins.append('\n');
+                    out.insert(e, ins.toString());
+                    changed = true;
                     break;
                 }
             }
-            if (!inserted) return;
+            if (!changed) break;
         }
     }
 
@@ -698,9 +719,17 @@ public final class RichText {
      * becomes exactly one blank line.
      */
     private static String normalizeParagraphs(String html) {
-        if (html.indexOf("<p") < 0 && html.indexOf("<P") < 0) return html;
-        String out = html.replaceAll("(?i)<p\\b[^>]*>", "");
-        return out.replaceAll("(?i)</p\\s*>", "\n\n");
+        if (html == null) return "";
+        boolean hasP = html.indexOf("<p") >= 0 || html.indexOf("<P") >= 0;
+        String out = html;
+        if (hasP) {
+            out = out.replaceAll("(?i)<p\\b[^>]*>", "");
+            out = out.replaceAll("(?i)</p\\s*>", "\n\n");
+        }
+        // A blockquote followed immediately by inline text (old bot markup)
+        // must become its own block, otherwise the text glues to the quote.
+        out = out.replaceAll("(?i)</blockquote\\s*>(?=[^<\\s])", "</blockquote><br>");
+        return out;
     }
 
     // ---------------------------------------------------------------- typing
