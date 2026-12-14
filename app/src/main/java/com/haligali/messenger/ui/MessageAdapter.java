@@ -1514,9 +1514,28 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h == null || h.inlineVideo == null) return;
         Object tag = h.inlineVideo.getTag();
         if (tag instanceof String) ACTIVE_INLINE_VIDEOS.remove((String) tag);
-        try { h.inlineVideo.stopPlayback(); } catch (Throwable ignored) {}
+        releaseInlinePlayer(h);
+        h.pendingVideoUri = null;
         h.inlineVideo.setTag(null);
         h.inlineVideo.setVisibility(View.GONE);
+    }
+
+    private void releaseInlinePlayer(H h) {
+        h.inlinePrepared = false;
+        if (h.inlinePlayer != null) {
+            try { h.inlinePlayer.stop(); } catch (Throwable ignored) {}
+            try { h.inlinePlayer.release(); } catch (Throwable ignored) {}
+            h.inlinePlayer = null;
+        }
+    }
+
+    /** Pause a started inline video but keep it prepared (fast resume). */
+    private void pauseInline(H h) {
+        Object tag = h.inlineVideo != null ? h.inlineVideo.getTag() : null;
+        if (tag instanceof String) ACTIVE_INLINE_VIDEOS.remove((String) tag);
+        try { if (h.inlinePlayer != null) h.inlinePlayer.pause(); } catch (Throwable ignored) {}
+        if (h.inlineVideo != null) h.inlineVideo.setVisibility(View.GONE);
+        if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
     }
 
     // Fullscreen video viewer long-press: the host chat shows the message
@@ -1563,6 +1582,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (m != null && "video".equals(m.mediaKind) && h.inlineVideo != null) {
                 Uri uri = resolveVideoUri(m);
                 if (uri != null) tryStartInline(h, m, uri);
+                h.itemView.post(() -> reevaluateInlineVideos());
             }
         } catch (Throwable ignored) {}
     }
@@ -2727,6 +2747,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 setChildMarginsDp(h, h.imageWrap, 0, 0, 0, 0);
                 h.imageWrap.setBackgroundResource(0);
                 h.imageWrap.setClipToOutline(false);
+                if (h.imageWrap instanceof RoundedFrameLayout) {
+                    ((RoundedFrameLayout) h.imageWrap).setClipRadiusPx(0f);
+                }
                 h.image.setClipToOutline(false);
                 if (h.image instanceof RoundImageView) {
                     ((RoundImageView) h.image).setCornerRadiusPx(0f);
@@ -3044,8 +3067,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             android.view.ViewGroup.LayoutParams rawWrap = h.imageWrap.getLayoutParams();
             if (rawWrap instanceof LinearLayout.LayoutParams) {
                 LinearLayout.LayoutParams wlp = (LinearLayout.LayoutParams) rawWrap;
-                wlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                // Explicit width: MATCH_PARENT let the bubble stretch the
+                // frame to almost full screen width. The frame now keeps
+                // the true aspect at this width, Telegram-style.
+                wlp.width = videoWidthFor(h, m);
                 wlp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                wlp.gravity = m.outgoing ? Gravity.END : Gravity.START;
                 h.imageWrap.setLayoutParams(wlp);
             }
             android.view.ViewGroup.LayoutParams rawImg = h.image.getLayoutParams();
@@ -3067,13 +3094,16 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 h.videoBadge.setVisibility(View.VISIBLE);
             }
             if (h.itemView.isAttachedToWindow()) {
-                // "Появляется в центре чата": only start muted playback when
-                // the row is in the viewport and the chat is either at the
-                // bottom or the row is in the lower half — a video that
-                // flashes by while scrolling up must not autoplay.
-                boolean visible = isRowVisibleForAutoplay(h);
-                if (visible) tryStartInline(h, m, videoUri);
-                else if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
+                // Autoplay is decided by the visible fraction of the frame
+                // (Telegram model): tryStartInline stores the pending video,
+                // the TextureView surface prepares it, and maybeStartInline
+                // starts playback only when enough of the frame is on
+                // screen. The posted reevaluation runs after layout, when
+                // the fraction is measurable.
+                tryStartInline(h, m, videoUri);
+                h.itemView.post(() -> {
+                    if (h.currentMsg == m) reevaluateInlineVideos();
+                });
             }
             if (h.inlineVideo != null && h.photoTouchListener != null) {
                 h.inlineVideo.setOnTouchListener(h.photoTouchListener);
@@ -3133,38 +3163,50 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.fileRow.setOnClickListener(open);
     }
 
+    /** Frame width for a video: Telegram-like (<=65% of the screen, capped
+     *  at 320dp, minus the bubble gutters). The height follows the true
+     *  aspect ratio, clamped to 140-340dp. */
+    private int videoWidthFor(H h, Msg m) {
+        int availW = Math.min(dp(h, 320),
+                (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.65f)) - dp(h, 16);
+        return availW > 0 ? availW : dp(h, 240);
+    }
+
     /** Height for a video frame: aspect-true when known, clamped, else 220dp. */
     private int videoHeightFor(H h, Msg m) {
         int fallback = dp(h, 220);
         if (m == null || m.mediaWidth <= 0 || m.mediaHeight <= 0) return fallback;
-        // A bit narrower than before (340dp cap): videos read better
-        // smaller and the frame no longer eats the chat width.
-        int availW = Math.min(dp(h, 340), (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.7f)) - dp(h, 16);
-        if (availW <= 0) return fallback;
+        int availW = videoWidthFor(h, m);
         float hgt = (float) availW * ((float) m.mediaHeight / (float) m.mediaWidth);
         int px = Math.round(hgt);
         return Math.max(dp(h, 140), Math.min(dp(h, 340), px));
     }
 
     /**
-     * True when the row is on screen with a good part of the frame visible.
-     * Autoplay is gated by this in the binder, but the decisive check happens
-     * on scroll: a video that scrolls in at the reading position gets a chance
-     * to play, a video that only flashes by while scrolling up never starts.
+     * Fraction (0..1) of the video FRAME currently visible on screen.
+     * Telegram model: playback starts once a good part of the player view
+     * is on screen and stops when it (almost) leaves; the same fraction
+     * gates the start in the prepared callback, so a video that merely
+     * flashes by while scrolling never spins up.
      */
-    private boolean isRowVisibleForAutoplay(H h) {
-        if (h == null || h.itemView == null) return false;
+    private float videoVisibleFraction(H h) {
+        if (h == null || h.imageWrap == null) return 0f;
         try {
-            android.view.ViewGroup root = (android.view.ViewGroup) h.itemView.getParent();
-            if (root == null || root.getHeight() <= 0) return false;
-            int ih = h.itemView.getHeight();
-            if (ih <= 0) return true; // not measured yet: allow, scroll re-checks
-            int top = h.itemView.getTop();
-            int bottom = h.itemView.getBottom();
-            int overlap = Math.min(bottom, root.getHeight()) - Math.max(top, 0);
-            return overlap >= Math.min(ih, dp(h, 200));
-        } catch (Throwable ignored) {}
-        return false;
+            int w = h.imageWrap.getWidth();
+            int ht = h.imageWrap.getHeight();
+            if (w <= 0 || ht <= 0) return 0f;
+            android.graphics.Rect r = new android.graphics.Rect();
+            if (!h.imageWrap.getGlobalVisibleRect(r)) return 0f;
+            float frac = ((float) r.width() * (float) r.height()) / ((float) w * (float) ht);
+            if (frac < 0f) return 0f;
+            return Math.min(1f, frac);
+        } catch (Throwable ignored) {
+            return 0f;
+        }
+    }
+
+    private boolean isRowVisibleForAutoplay(H h) {
+        return videoVisibleFraction(h) >= 0.4f;
     }
 
     /**
@@ -3177,29 +3219,23 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     void reevaluateInlineVideos() {
         for (H h : boundHolders) {
             Msg m = h.currentMsg;
-            if (m == null || !"video".equals(m.mediaKind)) continue;
-            if (h.inlineVideo == null) continue;
-            boolean playing = h.inlineVideo.getVisibility() == View.VISIBLE
-                    && ACTIVE_INLINE_VIDEOS.contains(String.valueOf(h.inlineVideo.getTag()));
-            if (!playing) continue;
-            if (!isRowVisibleForAutoplay(h)) {
-                stopInlineVideo(h);
-                if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
+            if (m == null || !"video".equals(m.mediaKind) || h.inlineVideo == null) continue;
+            boolean playing = false;
+            try { playing = h.inlinePlayer != null && h.inlinePlayer.isPlaying(); }
+            catch (Throwable ignored) {}
+            float frac = videoVisibleFraction(h);
+            if (playing) {
+                // Scrolled (almost) out of view: pause, keep prepared.
+                if (frac < 0.15f) pauseInline(h);
+                continue;
             }
-        }
-        // Start videos that became visible in the lower half (never started
-        // because they appeared while scrolling).
-        if (lastScrollDy != 0 && com.haligali.messenger.util.MediaPrefs.isAutoplay(
-                boundHolders.isEmpty() ? null : boundHolders.get(0).itemView.getContext())) {
-            for (H h : boundHolders) {
-                Msg m = h.currentMsg;
-                if (m == null || !"video".equals(m.mediaKind) || h.inlineVideo == null) continue;
-                if (h.inlineVideo.getVisibility() == View.VISIBLE) continue;
-                if (m.id == null || ACTIVE_INLINE_VIDEOS.contains(m.id)) continue;
-                if (!isRowVisibleForAutoplay(h)) continue;
-                Uri uri = resolveVideoUri(m);
-                if (uri != null) tryStartInline(h, m, uri);
+            if (frac < 0.4f) continue;
+            if (h.inlinePrepared && h.inlinePlayer != null) {
+                maybeStartInline(h);
+                continue;
             }
+            Uri uri = resolveVideoUri(m);
+            if (uri != null) tryStartInline(h, m, uri);
         }
     }
 
@@ -3207,9 +3243,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
 
     /**
-     * Inline muted autoplay, Telegram-style: looped without sound over the
-     * poster frame, started only while the row is attached to the window
-     * and at most two inline videos play at once. Tap opens fullscreen.
+     * Inline muted autoplay, Telegram-style: the player renders into a
+     * TextureView (like Telegram's VideoPlayer.setVideoTextureView), so
+     * the surface is a normal hierarchy view and the wrapper's rounded
+     * path clip applies to the moving picture too — a SurfaceView's
+     * surface punches through all clipping. Playback is looped, muted,
+     * started only when a good part of the frame is on screen, and at
+     * most two inline videos play at once. Tap opens fullscreen.
      */
     private void tryStartInline(final H h, final Msg m, final Uri uri) {
         if (h == null || h.inlineVideo == null || uri == null || m == null || m.id == null) return;
@@ -3217,41 +3257,107 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
             return;
         }
+        ensureTextureListener(h);
         Object tag = h.inlineVideo.getTag();
-        if (m.id.equals(tag) && h.inlineVideo.getVisibility() == View.VISIBLE) return;
-        synchronized (ACTIVE_INLINE_VIDEOS) {
-            if (!ACTIVE_INLINE_VIDEOS.contains(m.id) && ACTIVE_INLINE_VIDEOS.size() >= 2) {
-                if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
-                return;
-            }
-            ACTIVE_INLINE_VIDEOS.add(m.id);
+        if (m.id.equals(tag) && h.inlinePlayer != null) {
+            maybeStartInline(h);
+            return;
         }
         h.inlineVideo.setTag(m.id);
-        h.inlineVideo.setOnPreparedListener(mp -> {
-            if (!m.id.equals(h.inlineVideo.getTag()) || h.currentMsg != m) return;
-            try {
-                mp.setVolume(0f, 0f);
-                mp.setLooping(true);
-            } catch (Throwable ignored) {}
-            h.inlineVideo.setVisibility(View.VISIBLE);
-            h.inlineVideo.start();
-            if (h.videoBadge != null) h.videoBadge.setVisibility(View.GONE);
-        });
-        h.inlineVideo.setOnErrorListener((mp, what, extra) -> {
-            if (m.id.equals(h.inlineVideo.getTag())) {
-                h.inlineVideo.setVisibility(View.GONE);
-                ACTIVE_INLINE_VIDEOS.remove(m.id);
-                if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
-            }
-            return true;
-        });
+        h.pendingVideoUri = uri;
         if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
-        try {
-            h.inlineVideo.setVideoURI(uri);
-        } catch (Throwable t) {
-            h.inlineVideo.setVisibility(View.GONE);
-            ACTIVE_INLINE_VIDEOS.remove(m.id);
+        if (h.inlineVideo.getSurfaceTexture() != null) {
+            prepareInline(h, m, uri);
         }
+        // else: onSurfaceTextureAvailable prepares from pendingVideoUri.
+    }
+
+    private void ensureTextureListener(final H h) {
+        if (h.textureListenerSet || h.inlineVideo == null) return;
+        h.textureListenerSet = true;
+        h.inlineVideo.setSurfaceTextureListener(new android.view.TextureView.SurfaceTextureListener() {
+            @Override public void onSurfaceTextureAvailable(
+                    android.graphics.SurfaceTexture surface, int width, int height) {
+                try {
+                    Msg cur = h.currentMsg;
+                    Uri pending = h.pendingVideoUri;
+                    if (pending != null && cur != null && cur.id != null
+                            && cur.id.equals(h.inlineVideo.getTag())) {
+                        prepareInline(h, cur, pending);
+                    }
+                } catch (Throwable ignored) {}
+            }
+
+            @Override public void onSurfaceTextureSizeChanged(
+                    android.graphics.SurfaceTexture surface, int width, int height) {}
+
+            @Override public boolean onSurfaceTextureDestroyed(
+                    android.graphics.SurfaceTexture surface) {
+                Object tag = h.inlineVideo.getTag();
+                if (tag instanceof String) ACTIVE_INLINE_VIDEOS.remove((String) tag);
+                releaseInlinePlayer(h);
+                return true;
+            }
+
+            @Override public void onSurfaceTextureUpdated(
+                    android.graphics.SurfaceTexture surface) {}
+        });
+    }
+
+    private void prepareInline(final H h, final Msg m, final Uri uri) {
+        try {
+            releaseInlinePlayer(h);
+            android.graphics.SurfaceTexture st = h.inlineVideo.getSurfaceTexture();
+            if (st == null) { h.pendingVideoUri = uri; return; }
+            final android.media.MediaPlayer mp = new android.media.MediaPlayer();
+            h.inlinePlayer = mp;
+            h.inlinePrepared = false;
+            mp.setSurface(new android.view.Surface(st));
+            mp.setLooping(true);
+            try { mp.setVolume(0f, 0f); } catch (Throwable ignored) {}
+            mp.setOnPreparedListener(p -> {
+                h.inlinePrepared = true;
+                // Tag-based check only: a chat refresh rebinds the row with
+                // a fresh Msg instance for the same message id, and the old
+                // object-identity check (h.currentMsg != m) silently dropped
+                // every prepared start — autoplay never fired.
+                maybeStartInline(h);
+            });
+            mp.setOnErrorListener((p, what, extra) -> {
+                Object tag = h.inlineVideo.getTag();
+                if (tag instanceof String) ACTIVE_INLINE_VIDEOS.remove((String) tag);
+                releaseInlinePlayer(h);
+                h.inlineVideo.setVisibility(View.GONE);
+                if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
+                return true;
+            });
+            mp.setDataSource(h.itemView.getContext(), uri);
+            mp.prepareAsync();
+        } catch (Throwable t) {
+            releaseInlinePlayer(h);
+            h.inlineVideo.setVisibility(View.GONE);
+            if (h.videoBadge != null) h.videoBadge.setVisibility(View.VISIBLE);
+        }
+    }
+
+    /** Start the prepared inline player if its frame is substantially on screen. */
+    private void maybeStartInline(final H h) {
+        try {
+            if (h.inlinePlayer == null || !h.inlinePrepared || h.inlineVideo == null) return;
+            if (h.inlinePlayer.isPlaying()) return;
+            Object tag = h.inlineVideo.getTag();
+            Msg cur = h.currentMsg;
+            if (!(tag instanceof String) || cur == null || !tag.equals(cur.id)) return;
+            if (!com.haligali.messenger.util.MediaPrefs.isAutoplay(h.itemView.getContext())) return;
+            if (videoVisibleFraction(h) < 0.4f) return; // stays prepared; scroll re-eval starts it
+            synchronized (ACTIVE_INLINE_VIDEOS) {
+                if (!ACTIVE_INLINE_VIDEOS.contains(tag) && ACTIVE_INLINE_VIDEOS.size() >= 2) return;
+                ACTIVE_INLINE_VIDEOS.add((String) tag);
+            }
+            h.inlineVideo.setVisibility(View.VISIBLE);
+            h.inlinePlayer.start();
+            if (h.videoBadge != null) h.videoBadge.setVisibility(View.GONE);
+        } catch (Throwable ignored) {}
     }
 
     /** Playable local video source: a real file, or the picked content/file URI. */
@@ -3402,6 +3508,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private static void roundFrame(View v, int radiusDp) {
         if (v == null) return;
         final int radius = (int) (radiusDp * v.getResources().getDisplayMetrics().density);
+        // Path clip on the wrapper: works through software layers and for
+        // the TextureView surface (outline clipping alone did neither).
+        if (v instanceof RoundedFrameLayout) {
+            ((RoundedFrameLayout) v).setClipRadiusPx(radius);
+        }
         v.setClipToOutline(true);
         v.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override public void getOutline(View view, android.graphics.Outline outline) {
@@ -4089,7 +4200,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final TextView voiceTitle;
         final ImageView imageAction, fileAction;
         final TextView videoBadge;
-        final android.widget.VideoView inlineVideo;
+        final android.view.TextureView inlineVideo;
+        android.media.MediaPlayer inlinePlayer;
+        android.net.Uri pendingVideoUri;
+        boolean inlinePrepared;
+        boolean textureListenerSet;
         final View likeHeart;
         final View articleLikeHeart;
         final android.widget.LinearLayout linkPreview, albumContainer, pollContainer, buttonsContainer, btnRow;
