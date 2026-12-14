@@ -21,10 +21,21 @@ public final class UpdateRelease {
     public final String notes;
     public final boolean mandatory;
     public final String sourceUrl;
+    /** GitHub-release sourced: versionCode is a derived sort key only;
+     *  freshness is decided by semver(versionName), integrity by APK
+     *  signing certificate + (when published) asset digest. */
+    public final boolean semverOnly;
 
     public UpdateRelease(long versionCode, String versionName, String packageName,
                          String apkUrl, String sha256, long sizeBytes,
                          String notes, boolean mandatory, String sourceUrl) {
+        this(versionCode, versionName, packageName, apkUrl, sha256, sizeBytes,
+                notes, mandatory, sourceUrl, false);
+    }
+
+    public UpdateRelease(long versionCode, String versionName, String packageName,
+                         String apkUrl, String sha256, long sizeBytes,
+                         String notes, boolean mandatory, String sourceUrl, boolean semverOnly) {
         this.versionCode = versionCode;
         this.versionName = versionName == null ? "" : versionName;
         this.packageName = packageName == null ? "" : packageName;
@@ -34,6 +45,43 @@ public final class UpdateRelease {
         this.notes = notes == null ? "" : notes;
         this.mandatory = mandatory;
         this.sourceUrl = sourceUrl == null ? "" : sourceUrl;
+        this.semverOnly = semverOnly;
+    }
+
+    /** Parse "1.2.3" (optional leading v) into [major, minor, patch], else null. */
+    public static int[] parseSemver(String v) {
+        if (v == null) return null;
+        String t = v.trim();
+        if (t.startsWith("v") || t.startsWith("V")) t = t.substring(1);
+        String[] parts = t.split("\\.");
+        if (parts.length != 3) return null;
+        int[] out = new int[3];
+        try {
+            for (int i = 0; i < 3; i++) {
+                out[i] = Integer.parseInt(parts[i]);
+                if (out[i] < 0) return null;
+            }
+        } catch (Throwable e) {
+            return null;
+        }
+        return out;
+    }
+
+    /** Sort-key versionCode derived from semver (ordering only). */
+    public static long semverCode(String v) {
+        int[] p = parseSemver(v);
+        if (p == null) return 0;
+        return p[0] * 1000000L + p[1] * 1000L + p[2];
+    }
+
+    public static boolean isSemverNewer(String candidate, String current) {
+        int[] a = parseSemver(candidate);
+        int[] b = parseSemver(current);
+        if (a == null || b == null) return false;
+        for (int i = 0; i < 3; i++) {
+            if (a[i] != b[i]) return a[i] > b[i];
+        }
+        return false;
     }
 
     public boolean isValidFor(String expectedPackage) {
@@ -41,6 +89,10 @@ public final class UpdateRelease {
         if (expectedPackage != null && !expectedPackage.equals(packageName)) return false;
         if (!apkUrl.startsWith("https://")) return false;
         if (sizeBytes <= 0 || sizeBytes > 150L * 1024L * 1024L) return false;
+        if (semverOnly) {
+            return parseSemver(versionName) != null
+                    && (sha256.isEmpty() || sha256.matches("[0-9a-f]{64}"));
+        }
         return sha256.matches("[0-9a-f]{64}");
     }
 
@@ -52,13 +104,21 @@ public final class UpdateRelease {
     public static List<UpdateRelease> newerCandidates(List<UpdateRelease> releases,
                                                       String packageName,
                                                       long currentVersionCode) {
+        return newerCandidates(releases, packageName, currentVersionCode, "");
+    }
+
+    public static List<UpdateRelease> newerCandidates(List<UpdateRelease> releases,
+                                                      String packageName,
+                                                      long currentVersionCode,
+                                                      String currentVersionName) {
         List<UpdateRelease> out = new ArrayList<>();
         if (releases != null) {
             for (UpdateRelease r : releases) {
-                if (r != null && r.versionCode > currentVersionCode
-                        && r.isValidFor(packageName)) {
-                    out.add(r);
-                }
+                if (r == null || !r.isValidFor(packageName)) continue;
+                boolean newer = r.semverOnly
+                        ? isSemverNewer(r.versionName, currentVersionName)
+                        : r.versionCode > currentVersionCode;
+                if (newer) out.add(r);
             }
         }
         Collections.sort(out, new Comparator<UpdateRelease>() {

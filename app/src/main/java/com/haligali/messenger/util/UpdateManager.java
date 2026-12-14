@@ -31,6 +31,7 @@ import com.haligali.messenger.BuildConfig;
 import com.haligali.messenger.R;
 import com.haligali.messenger.ui.SettingsActivity;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
@@ -208,7 +209,73 @@ public final class UpdateManager {
                 DiagLog.w(TAG, "source failed endpoint=" + endpoint + " error=" + t);
             }
         }
+        // Public release flavor has no build manifest: its source of truth is
+        // the latest GitHub release (same source the news bot announces).
+        if ("hydra".equals(flavor())) {
+            try {
+                UpdateRelease rel = fetchGithubRelease(ctx.getPackageName());
+                if (rel != null) {
+                    out.add(rel);
+                    DiagLog.i(TAG, "source=github-releases version=" + rel.versionName
+                            + " package=" + rel.packageName);
+                }
+            } catch (Throwable t) {
+                DiagLog.w(TAG, "github release source failed error=" + t);
+            }
+        }
         return out;
+    }
+
+    /** Latest public GitHub release as an update candidate (semver-compared). */
+    private static UpdateRelease fetchGithubRelease(String expectedPackage) {
+        try {
+            String api = "https://api.github.com/repos/HakunaMaruna/hydra-mobile-app/releases/latest";
+            String text = fetchText(api, 512 * 1024);
+            JSONObject root = new JSONObject(text);
+            String tag = root.optString("tag_name", "");
+            String versionName = tag.startsWith("v") ? tag.substring(1) : tag;
+            if (UpdateRelease.parseSemver(versionName) == null) return null;
+            JSONArray assets = root.optJSONArray("assets");
+            if (assets == null) return null;
+            String apkUrl = "";
+            String sha = "";
+            long size = 0;
+            for (int i = 0; i < assets.length(); i++) {
+                JSONObject a = assets.optJSONObject(i);
+                if (a == null) continue;
+                String nm = a.optString("name", "");
+                if (nm.startsWith("hydra-") && nm.endsWith(".apk")) {
+                    apkUrl = a.optString("browser_download_url", "");
+                    size = a.optLong("size", 0);
+                    String digest = a.optString("digest", "");
+                    if (digest.startsWith("sha256:")) sha = digest.substring("sha256:".length());
+                    break;
+                }
+            }
+            if (apkUrl.isEmpty()) return null;
+            String notes = cleanReleaseNotes(root.optString("body", ""));
+            return new UpdateRelease(UpdateRelease.semverCode(versionName), versionName,
+                    expectedPackage, apkUrl, sha, size, notes, false, api, true);
+        } catch (Throwable t) {
+            DiagLog.w(TAG, "github release fetch failed: " + t);
+            return null;
+        }
+    }
+
+    private static String cleanReleaseNotes(String body) {
+        if (body == null) return "";
+        StringBuilder sb = new StringBuilder();
+        for (String line : body.split("\\n")) {
+            String t = line.trim().replaceFirst("^#+\\s*", "").replaceFirst("^[-*>]\\s*", "");
+            t = t.replaceAll("\\[([^\\]]+)\\]\\([^)]*\\)", "$1");
+            t = t.replace("`", "").replace("**", "").trim();
+            if (!t.isEmpty()) {
+                if (sb.length() > 0) sb.append("\n");
+                sb.append(t);
+            }
+            if (sb.length() > 600) break;
+        }
+        return sb.length() > 600 ? sb.substring(0, 600) : sb.toString();
     }
 
     public static UpdateRelease parseRelease(String text, String expectedPackage, String sourceUrl) {
@@ -255,7 +322,7 @@ public final class UpdateManager {
             throw new IOException("No update source returned a usable manifest");
         }
         long current = currentVersionCode(app);
-        List<UpdateRelease> newer = UpdateRelease.newerCandidates(candidates, app.getPackageName(), current);
+        List<UpdateRelease> newer = UpdateRelease.newerCandidates(candidates, app.getPackageName(), current, currentVersionName(app));
         if (newer.isEmpty()) {
             UpdatePrefs.saveChecked(app, UpdatePrefs.STATE_UP_TO_DATE);
             clearNotification(app);
@@ -292,7 +359,7 @@ public final class UpdateManager {
             throw new IOException("No update source returned a usable manifest");
         }
         long current = currentVersionCode(app);
-        List<UpdateRelease> newer = UpdateRelease.newerCandidates(candidates, app.getPackageName(), current);
+        List<UpdateRelease> newer = UpdateRelease.newerCandidates(candidates, app.getPackageName(), current, currentVersionName(app));
         if (newer.isEmpty()) {
             UpdatePrefs.saveChecked(app, UpdatePrefs.STATE_UP_TO_DATE);
             clearNotification(app);
@@ -452,7 +519,12 @@ public final class UpdateManager {
         try {
             if (apk == null || !apk.exists() || apk.length() <= 0) return false;
             if (release == null || !release.isValidFor(ctx.getPackageName())) return false;
-            if (actualSha == null || !actualSha.equalsIgnoreCase(release.sha256)) return false;
+            if (!release.semverOnly) {
+                if (actualSha == null || !actualSha.equalsIgnoreCase(release.sha256)) return false;
+            } else if (release.sha256 != null && !release.sha256.isEmpty()
+                    && (actualSha == null || !actualSha.equalsIgnoreCase(release.sha256))) {
+                return false;
+            }
 
             PackageManager pm = ctx.getPackageManager();
             int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
@@ -463,7 +535,12 @@ public final class UpdateManager {
             long candidateCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
                     ? candidate.getLongVersionCode() : candidate.versionCode;
             if (!ctx.getPackageName().equals(candidate.packageName)) return false;
-            if (candidateCode != release.versionCode) return false;
+            if (release.semverOnly) {
+                if (candidate.versionName == null
+                        || !candidate.versionName.trim().equals(release.versionName.trim())) return false;
+            } else if (candidateCode != release.versionCode) {
+                return false;
+            }
 
             PackageInfo current = pm.getPackageInfo(ctx.getPackageName(), flags);
             Set<String> currentSigs = signatureDigests(current);
