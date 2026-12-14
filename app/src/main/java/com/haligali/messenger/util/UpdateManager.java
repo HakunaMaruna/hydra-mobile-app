@@ -70,6 +70,10 @@ public final class UpdateManager {
     public static final String EXTRA_UPDATE_INSTALL = "com.haligali.messenger.extra.UPDATE_INSTALL";
 
     private static final String[] ENDPOINTS = {
+            // Our own hosts first: the backup mirror carries the same manifest
+            // the release bot announces; landing is synced alongside it.
+            // GitHub stays as a fallback mirror.
+            "https://backup.h2onetwork.pro/updates/latest.json",
             "https://hydrachat.online/updates/latest.json",
             "https://github.com/HakunaMaruna/hydra-mobile-app/releases/download/apk-latest/latest.json"
     };
