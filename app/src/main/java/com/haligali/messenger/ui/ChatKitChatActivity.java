@@ -1772,7 +1772,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     loadImageInto(iv, st.url, st.key);
                 }
                 iv.setOnClickListener(v -> {
-                    sendSticker(st);
+                    if ("emoji".equals(activePack.type)) {
+                        int pidx = activePack.items.indexOf(st);
+                        String token = com.haligali.messenger.util.StickerStore.emojiToken(activePack, pidx, st);
+                        insertEmoji(token);
+                    } else {
+                        sendSticker(st);
+                    }
                     if (afterPick != null) afterPick.run();
                 });
                 grid.addView(iv);
@@ -1900,6 +1906,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             final EditText nameField = v.findViewById(R.id.packNameField);
             final EditText descField = v.findViewById(R.id.packDescriptionField);
             final EditText linksField = v.findViewById(R.id.packLinksField);
+            final android.widget.CheckBox emojiTypeBox = v.findViewById(R.id.packEmojiType);
+            if (emojiTypeBox != null) {
+                emojiTypeBox.setVisibility(createMode ? View.VISIBLE : View.GONE);
+            }
             if (descField != null) {
                 descField.setVisibility(createMode ? View.VISIBLE : View.GONE);
             }
@@ -1930,7 +1940,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     return;
                 }
                 dlg.dismiss();
-                installPackFromDialog(createMode, name, desc, raw, pendingZipUri);
+                boolean emojiType = emojiTypeBox != null && emojiTypeBox.isChecked();
+                installPackFromDialog(createMode, name, desc, raw, pendingZipUri, emojiType);
             });
             dlg.show();
             if (dlg.getWindow() != null) {
@@ -1996,6 +2007,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         private void installPackFromDialog(final boolean createMode, final String name,
                                            final String description, final String raw,
                                            final Uri zipUri) {
+            installPackFromDialog(createMode, name, description, raw, zipUri, false);
+        }
+
+        private void installPackFromDialog(final boolean createMode, final String name,
+                                           final String description, final String raw,
+                                           final Uri zipUri, final boolean emojiType) {
             final AlertDialog progress = showPackProgress(getString(R.string.sticker_pack_progress_title));
             new Thread(() -> {
                 com.haligali.messenger.util.StickerStore.Pack pack = null;
@@ -2026,7 +2043,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                                     com.haligali.messenger.util.StickerStore.importZip(
                                             getApplicationContext(), in,
                                             name.isEmpty() ? null : name, size,
-                                            (pct, stage) -> ui.post(() -> updatePackProgress(progress, pct, stage)));
+                                            (pct, stage) -> ui.post(() -> updatePackProgress(progress, pct, stage)), emojiType);
                             pack = imported.pack;
                             error = imported.error;
                             com.haligali.messenger.util.DiagLog.i("STICKER",
@@ -2069,6 +2086,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 }
                 final com.haligali.messenger.util.StickerStore.Pack finalPack = pack;
                 final String finalError = error;
+                if (pack != null) {
+                    if (emojiType) pack.type = "emoji";
+                    try {
+                        if ((pack.author == null || pack.author.isEmpty()) && xmpp != null) {
+                            pack.author = xmpp.ownBareJid();
+                        }
+                    } catch (Throwable ignored) {}
+                }
                 ui.post(() -> {
                     StickerPreview.dismiss(progress);
                     if (finalPack == null) {

@@ -70,6 +70,16 @@
         android:textSize="15sp"
         android:autofillHints=""/>
 
+    <CheckBox
+        android:id="@+id/packEmojiType"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="@string/pack_emoji_type"
+        android:textColor="@color/text_primary"
+        android:textSize="15sp"
+        android:visibility="gone"/>
+
     <Button
         android:id="@+id/packZipButton"
         android:layout_width="match_parent"

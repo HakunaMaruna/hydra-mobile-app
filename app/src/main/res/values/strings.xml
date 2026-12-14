@@ -621,6 +621,8 @@
     <string name="pack_link_hint">Ссылка на набор (JSON или текст)</string>
     <string name="pack_added">Набор добавлен</string>
     <string name="pack_failed">Не удалось загрузить набор</string>
+    <string name="sticker_pack_author">Автор: %1$s</string>
+    <string name="pack_emoji_type">Набор эмодзи (вставляются в текст)</string>
     <string name="pack_delete">Удалить набор</string>
     <string name="stickers_empty">Нет доступных стикеров</string>
     <string name="video_stickers">Видео</string>

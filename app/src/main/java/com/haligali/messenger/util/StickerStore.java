@@ -55,14 +55,25 @@ public final class StickerStore {
         public final String key;    // base64 media key
         public final String mime;
         public final String name;
+        /** Custom-emoji alt char this image replaces in text (emoji packs). */
+        public final String alt;
+        /** Search keywords, comma-separated. */
+        public final String keywords;
 
         public Sticker(String type, String value, String url, String key, String mime, String name) {
+            this(type, value, url, key, mime, name, null, null);
+        }
+
+        public Sticker(String type, String value, String url, String key, String mime, String name,
+                       String alt, String keywords) {
             this.type = type == null ? "emoji" : type;
             this.value = value;
             this.url = url;
             this.key = key;
             this.mime = mime;
             this.name = name;
+            this.alt = alt;
+            this.keywords = keywords;
         }
 
         public static Sticker emoji(String e) { return new Sticker("emoji", e, null, null, null, null); }
@@ -83,6 +94,8 @@ public final class StickerStore {
                 if (key != null) o.put("key", key);
                 if (mime != null) o.put("mime", mime);
                 if (name != null) o.put("name", name);
+                if (alt != null && !alt.trim().isEmpty()) o.put("alt", alt.trim());
+                if (keywords != null && !keywords.trim().isEmpty()) o.put("keywords", keywords.trim());
             } catch (Throwable ignored) {}
             return o;
         }
@@ -117,7 +130,11 @@ public final class StickerStore {
                 if (mime != null && mime.isEmpty()) mime = null;
                 String name = o.optString("name", null);
                 if (name != null && name.isEmpty()) name = null;
-                return new Sticker(type, value, url, key, mime, name);
+                String alt = o.optString("alt", null);
+                if (alt != null && alt.isEmpty()) alt = null;
+                String keywords = o.optString("keywords", null);
+                if (keywords != null && keywords.isEmpty()) keywords = null;
+                return new Sticker(type, value, url, key, mime, name, alt, keywords);
             }
             return null;
         }
@@ -133,6 +150,10 @@ public final class StickerStore {
         public String description;
         /** Install counter reported by the server. */
         public int installs;
+        /** Pack kind: "regular" stickers or "emoji" custom-emoji set. */
+        public String type = "regular";
+        /** Author JID (bare) for user/bot-created packs, "" when unknown. */
+        public String author = "";
 
         public Pack(String name, List<Sticker> items, boolean builtIn) {
             this(name, items, builtIn, null, null, 0);
@@ -171,10 +192,15 @@ public final class StickerStore {
                     if (s != null) list.add(s);
                 }
                 if (!list.isEmpty()) {
-                    out.add(new Pack(name, list, false,
+                    Pack pk = new Pack(name, list, false,
                             emptyToNull(o.optString("id", null)),
                             emptyToNull(o.optString("description", null)),
-                            o.optInt("installs", 0)));
+                            o.optInt("installs", 0));
+                    String t = o.optString("type", "");
+                    pk.type = "emoji".equals(t) ? "emoji" : "regular";
+                    String au = o.optString("author", "");
+                    pk.author = au == null ? "" : au.trim();
+                    out.add(pk);
                 }
             }
         } catch (Throwable ignored) {}
@@ -209,6 +235,10 @@ public final class StickerStore {
                 entry.put("description", pack.description.trim());
             }
             if (pack.installs > 0) entry.put("installs", pack.installs);
+            if ("emoji".equals(pack.type)) entry.put("type", "emoji");
+            if (pack.author != null && !pack.author.trim().isEmpty()) {
+                entry.put("author", pack.author.trim());
+            }
 
             int replaceAt = -1;
             for (int i = 0; i < arr.length(); i++) {
@@ -281,6 +311,10 @@ public final class StickerStore {
                 o.put("description", pack.description.trim());
             }
             if (pack.id != null && !pack.id.trim().isEmpty()) o.put("id", pack.id.trim());
+            if ("emoji".equals(pack.type)) o.put("type", "emoji");
+            if (pack.author != null && !pack.author.trim().isEmpty()) {
+                o.put("author", pack.author.trim());
+            }
             JSONArray items = new JSONArray();
             for (Sticker s : pack.items) items.put(s.toJson());
             o.put("items", items);
@@ -302,10 +336,14 @@ public final class StickerStore {
             if (s != null) list.add(s);
         }
         if (list.isEmpty()) return null;
-        return new Pack(name, list, false,
+        Pack pk = new Pack(name, list, false,
                 emptyToNull(o.optString("id", null)),
                 emptyToNull(o.optString("description", null)),
                 o.optInt("installs", 0));
+        pk.type = "emoji".equals(o.optString("type", "")) ? "emoji" : "regular";
+        String au = o.optString("author", "");
+        pk.author = au == null ? "" : au.trim();
+        return pk;
     }
 
     /** Build a deep link that installs this pack. Published packs use the
@@ -477,6 +515,8 @@ public final class StickerStore {
             JSONObject o = new JSONObject();
             o.put("name", pack.name == null ? "" : pack.name);
             o.put("description", pack.description == null ? "" : pack.description);
+            o.put("type", "emoji".equals(pack.type) ? "emoji" : "regular");
+            o.put("author", pack.author == null ? "" : pack.author);
             JSONArray items = new JSONArray();
             for (Sticker s : pack.items) items.put(s.toJson());
             o.put("items", items);
@@ -783,6 +823,11 @@ public final class StickerStore {
      */
     public static ZipImport importZip(Context ctx, java.io.InputStream in, String suggestedName,
                                       long totalBytes, Progress progress) {
+        return importZip(ctx, in, suggestedName, totalBytes, progress, false);
+    }
+
+    public static ZipImport importZip(Context ctx, java.io.InputStream in, String suggestedName,
+                                      long totalBytes, Progress progress, boolean emojiType) {
         ZipImport result = new ZipImport();
         if (ctx == null || in == null) {
             result.error = "Не удалось открыть архив";
@@ -887,7 +932,7 @@ public final class StickerStore {
                             notifyProgress(progress, lastPct,
                                     35 + (int) (60.0 * idx / Math.max(1, mp.items.size())),
                                     "Загрузка стикеров " + (idx + 1) + "/" + mp.items.size() + "…");
-                            Sticker uploaded = uploadLocalFile(ctx, f);
+                            Sticker uploaded = uploadLocalFile(ctx, f, emojiType);
                             if (uploaded != null) { items.add(uploaded); result.uploaded++; }
                             else result.failed++;
                             idx++;
@@ -899,6 +944,7 @@ public final class StickerStore {
                         String nm = suggestedName != null && !suggestedName.trim().isEmpty()
                                 ? suggestedName.trim() : mp.name;
                         Pack pack = new Pack(nm, items, false, mp.id, mp.description, mp.installs);
+                        if (emojiType) pack.type = "emoji";
                         notifyProgress(progress, lastPct, 100, "Готово");
                         result.pack = pack;
                         return result;
@@ -920,7 +966,7 @@ public final class StickerStore {
             notifyProgress(progress, lastPct,
                     35 + (int) (60.0 * i / Math.max(1, totalFiles)),
                     "Загрузка стикеров " + (i + 1) + "/" + totalFiles + "…");
-            Sticker uploaded = uploadLocalFile(ctx, f);
+            Sticker uploaded = uploadLocalFile(ctx, f, emojiType);
             if (uploaded != null) { items.add(uploaded); result.uploaded++; }
             else result.failed++;
         }
@@ -932,11 +978,106 @@ public final class StickerStore {
         String nm = suggestedName != null && !suggestedName.trim().isEmpty()
                 ? suggestedName.trim() : "Мой набор";
         result.pack = new Pack(nm, items, false);
+        if (emojiType) result.pack.type = "emoji";
         notifyProgress(progress, lastPct, 100, "Готово");
         return result;
     }
 
+    /** First emoji-ish codepoint in a file name, else a default sparkle alt. */
+    public static String emojiAltFor(String fileName) {
+        if (fileName != null) {
+            int i = 0;
+            while (i < fileName.length()) {
+                int cp = fileName.codePointAt(i);
+                if ((cp >= 0x1F000 && cp <= 0x1FAFF) || (cp >= 0x2600 && cp <= 0x27BF)
+                        || (cp >= 0x2194 && cp <= 0x21AA) || cp == 0x2764 || cp == 0x2B50) {
+                    return new String(Character.toChars(cp));
+                }
+                i += Character.charCount(cp);
+            }
+        }
+        return "✨";
+    }
+
+    /** Slug for inline emoji tokens: pack name reduced to [a-z0-9_-]. */
+    public static String packSlug(String name) {
+        if (name == null) return "pack";
+        String slug = name.toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("[^a-z0-9_-]+", "-").replaceAll("^-+|-+$", "");
+        return slug.isEmpty() ? "pack" : slug;
+    }
+
+    /** Inline custom-emoji token embedded in message text: HGEMO1:<ref>:<idx>:<alt>. */
+    public static String emojiToken(Pack pack, int idx, Sticker st) {
+        String ref = pack.id != null && !pack.id.trim().isEmpty()
+                ? pack.id.trim() : packSlug(pack.name);
+        String alt = st.alt != null && !st.alt.trim().isEmpty()
+                ? st.alt.trim() : emojiAltFor(st.name);
+        alt = alt.replace(":", "").replaceAll("\s+", "");
+        if (alt.isEmpty()) alt = "✨";
+        return "HGEMO1:" + ref + ":" + idx + ":" + alt;
+    }
+
+    /** Resolve a custom-emoji token ref+index against locally installed packs. */
+    public static Sticker resolveEmojiItem(Context ctx, String ref, int idx) {
+        if (ctx == null || ref == null || idx < 0) return null;
+        try {
+            for (Pack pk : packs(ctx)) {
+                if (pk == null) continue;
+                boolean match = ref.equals(pk.id) || packSlug(pk.name).equals(ref)
+                        || pk.name.equalsIgnoreCase(ref);
+                if (!match) continue;
+                if (idx < pk.items.size()) {
+                    Sticker st = pk.items.get(idx);
+                    if (st != null && st.url != null) return st;
+                }
+                return null;
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    /** Center-crop + scale an image file to a 100x100 PNG (custom emoji). */
+    private static java.io.File normalizeEmoji100(Context ctx, java.io.File src) {
+        try {
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeFile(src.getAbsolutePath(), bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+            android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+            int sample = 1;
+            while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) sample *= 2;
+            opts.inSampleSize = sample;
+            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeFile(src.getAbsolutePath(), opts);
+            if (bmp == null) return null;
+            int side = Math.min(bmp.getWidth(), bmp.getHeight());
+            int x0 = (bmp.getWidth() - side) / 2;
+            int y0 = (bmp.getHeight() - side) / 2;
+            android.graphics.Bitmap crop = android.graphics.Bitmap.createBitmap(bmp, x0, y0, side, side);
+            android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(crop, 100, 100, true);
+            if (crop != bmp) crop.recycle();
+            bmp.recycle();
+            java.io.File out = new java.io.File(ctx.getCacheDir(),
+                    "emoji100-" + System.currentTimeMillis() + ".png");
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
+                if (!scaled.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, fos)) {
+                    scaled.recycle();
+                    return null;
+                }
+            }
+            scaled.recycle();
+            return out;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STICKER", "emoji100 transcode failed: " + t);
+            return null;
+        }
+    }
+
     private static Sticker uploadLocalFile(Context ctx, java.io.File file) {
+        return uploadLocalFile(ctx, file, false);
+    }
+
+    private static Sticker uploadLocalFile(Context ctx, java.io.File file, boolean emojiNormalize) {
         try {
             String lc = file.getName().toLowerCase(java.util.Locale.ROOT);
             String mime;
@@ -958,6 +1099,17 @@ public final class StickerStore {
                 else if (lc.endsWith(".bmp")) mime = "image/bmp";
                 else mime = "image/heic";
             }
+            if (emojiNormalize) {
+                java.io.File normalized = normalizeEmoji100(ctx, file);
+                if (normalized != null) {
+                    effective = normalized;
+                    effectiveName = file.getName().replaceAll("(?i)\\.(heic|heif|avif|bmp|jpg|jpeg|gif|webp)$", ".png");
+                    if (!effectiveName.toLowerCase(java.util.Locale.ROOT).endsWith(".png")) {
+                        effectiveName = effectiveName + ".png";
+                    }
+                    mime = "image/png";
+                }
+            }
             // Same upload path as chat media: direct HTTP first, XEP-0363 slot
             // fallback when the direct endpoint is unreachable (e.g. carrier
             // blocking the non-standard port). The direct-only call used
@@ -967,9 +1119,15 @@ public final class StickerStore {
             if (up == null || up.url == null) return null;
             com.haligali.messenger.util.DiagLog.i("STICKER",
                     "zip upload ok " + effectiveName + " bytes=" + effective.length() + " mime=" + mime);
-            return mime.startsWith("video")
+            Sticker uploadedSticker = mime.startsWith("video")
                     ? Sticker.remoteVideo(up.url, up.keyB64, mime, effectiveName)
                     : Sticker.remoteImage(up.url, up.keyB64, mime, effectiveName);
+            if (emojiNormalize) {
+                uploadedSticker = new Sticker(uploadedSticker.type, uploadedSticker.value,
+                        uploadedSticker.url, uploadedSticker.key, uploadedSticker.mime,
+                        uploadedSticker.name, emojiAltFor(file.getName()), null);
+            }
+            return uploadedSticker;
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("STICKER",
                     "zip upload failed " + file.getName() + ": " + t);

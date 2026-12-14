@@ -1134,7 +1134,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 h.body.setVisibility(View.GONE);
             } else {
                 h.body.setVisibility(View.VISIBLE);
-                h.body.setText(formatBody(m.text));
+                h.body.setText(applyEmojiTokens(formatBody(m.text), m, pos));
                 // Very long bot/system texts (e.g. BotFather HELP, 1172 chars)
                 // made 3000px+ bubbles that filled the viewport and pushed
                 // following messages below the fold ("lost" /start). Collapse
@@ -2037,6 +2037,81 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         return false;
     }
 
+    /** Replace HGEMO1 custom-emoji tokens with alt chars or loaded images. */
+    private CharSequence applyEmojiTokens(CharSequence src, Msg m, int pos) {
+        if (src == null || src.toString().indexOf("HGEMO1:") < 0) return src;
+        SpannableStringBuilder sb = new SpannableStringBuilder(src);
+        // Collect first (offsets shift on replace), then apply back-to-front.
+        java.util.List<int[]> spans = new java.util.ArrayList<>();
+        java.util.List<String[]> groups = new java.util.ArrayList<>();
+        java.util.regex.Matcher m2 = EMOJI_TOKEN_RE.matcher(sb);
+        while (m2.find()) {
+            spans.add(new int[]{m2.start(), m2.end()});
+            groups.add(new String[]{m2.group(1), m2.group(2), m2.group(3)});
+        }
+        Context ctx = hostContext;
+        for (int i = spans.size() - 1; i >= 0; i--) {
+            String ref = groups.get(i)[0];
+            int idx;
+            try { idx = Integer.parseInt(groups.get(i)[1]); } catch (Throwable t) { continue; }
+            String alt = groups.get(i)[2];
+            int start = spans.get(i)[0];
+            int end = spans.get(i)[1];
+            String cacheKey = ref + "#" + idx;
+            android.graphics.Bitmap bmp = EMOJI_BMP_CACHE.get(cacheKey);
+            if (bmp != null) {
+                sb.replace(start, end, "\uFFFC");
+                int sizePx = dp2(ctx, 20);
+                android.graphics.drawable.BitmapDrawable dr =
+                        new android.graphics.drawable.BitmapDrawable(ctx.getResources(), bmp);
+                dr.setBounds(0, 0, sizePx, sizePx);
+                sb.setSpan(new android.text.style.ImageSpan(dr, android.text.style.ImageSpan.ALIGN_BOTTOM),
+                        start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            } else {
+                sb.replace(start, end, alt);
+                scheduleEmojiLoad(ctx, ref, idx, cacheKey, m);
+            }
+        }
+        return sb;
+    }
+
+    private void scheduleEmojiLoad(Context ctx, String ref, int idx, String cacheKey, Msg msg) {
+        if (ctx == null || !EMOJI_LOADING.add(cacheKey)) return;
+        new Thread(() -> {
+            try {
+                com.haligali.messenger.util.StickerStore.Sticker st =
+                        com.haligali.messenger.util.StickerStore.resolveEmojiItem(ctx, ref, idx);
+                if (st == null) {
+                    com.haligali.messenger.util.StickerStore.Pack fetched =
+                            com.haligali.messenger.util.StickerStore.fetchPack(ref);
+                    if (fetched != null && idx >= 0 && idx < fetched.items.size()) st = fetched.items.get(idx);
+                }
+                android.graphics.Bitmap bmp = null;
+                if (st != null && st.url != null && st.key != null && !st.key.isEmpty()) {
+                    java.io.File f = com.haligali.messenger.util.MediaStore.downloadDecrypted(ctx, st.url, st.key, "emoji");
+                    if (f != null) bmp = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath());
+                }
+                if (bmp != null) {
+                    if (bmp.getWidth() != 100 || bmp.getHeight() != 100) {
+                        bmp = android.graphics.Bitmap.createScaledBitmap(bmp, 100, 100, true);
+                    }
+                    EMOJI_BMP_CACHE.put(cacheKey, bmp);
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                        int p2 = indexOfId(msg.id);
+                        if (p2 >= 0) notifyItemChanged(p2);
+                    });
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                EMOJI_LOADING.remove(cacheKey);
+            }
+        }, "emoji-load").start();
+    }
+
+    private static int dp2(Context ctx, int v) {
+        return Math.round(v * ctx.getResources().getDisplayMetrics().density);
+    }
+
     private void bindLinkPreview(H h, Msg m) {
         if (h.linkPreview == null) return;
         h.linkPreview.setVisibility(View.GONE);
@@ -2118,6 +2193,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private static final java.util.concurrent.ConcurrentHashMap<String,
             com.haligali.messenger.util.StickerStore.Pack> packCache =
             new java.util.concurrent.ConcurrentHashMap<>();
+
+    // Custom-emoji bitmaps by token key (ref#index), loaded async like pack thumbs.
+    private static final java.util.concurrent.ConcurrentHashMap<String, android.graphics.Bitmap> EMOJI_BMP_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Set<String> EMOJI_LOADING =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final java.util.regex.Pattern EMOJI_TOKEN_RE =
+            java.util.regex.Pattern.compile("HGEMO1:([^:\\\\s]+):(\\d+):([^:\\\\s]+)");
 
     /** Published pack: show the finished card while the manifest loads. */
     private void showPackPlaceholder(final H h, final Msg m, final String link) {
@@ -2207,6 +2290,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
             if (pack.installs > 0) {
                 sb.append(" · ").append(ctx.getString(R.string.sticker_pack_installs, pack.installs));
+            }
+            if (pack.author != null && !pack.author.trim().isEmpty()) {
+                String at = com.haligali.messenger.util.Usernames.atName(pack.author);
+                sb.append(" · ").append(ctx.getString(R.string.sticker_pack_author,
+                        at.isEmpty() ? pack.author : at));
             }
             sb.append(" · ").append(ctx.getString(installed
                     ? R.string.sticker_pack_installed_short

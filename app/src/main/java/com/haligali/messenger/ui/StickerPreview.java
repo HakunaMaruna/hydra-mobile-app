@@ -138,6 +138,11 @@ public final class StickerPreview {
     /** "N стикеров · M установок" line. */
     public static String stats(Context ctx, StickerStore.Pack pack) {
         String count = ctx.getString(R.string.sticker_pack_subtitle, pack.items.size());
+        if (pack.author != null && !pack.author.trim().isEmpty()) {
+            String at = com.haligali.messenger.util.Usernames.atName(pack.author);
+            count += " · " + ctx.getString(R.string.sticker_pack_author,
+                    at.isEmpty() ? pack.author : at);
+        }
         if (pack.installs > 0) {
             count += " · " + ctx.getString(R.string.sticker_pack_installs, pack.installs);
         }
