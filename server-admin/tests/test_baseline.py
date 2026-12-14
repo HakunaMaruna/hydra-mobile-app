@@ -196,6 +196,14 @@ try:
 except Exception as e:
     check("dns_history_snapshot_no_crash", False, str(e))
 
+# --- DNS watcher status (regression: DNS_EXTERNAL_IP lazy import) ---
+try:
+    _ws = api.dns_watcher_status()
+    check("dns_watcher_status_shape", isinstance(_ws, dict) and "externalIp" in _ws and "zones" in _ws, str(_ws)[:150])
+    check("dns_watcher_status_external_ip", bool(_ws.get("externalIp")))
+except Exception as e:
+    check("dns_watcher_status_shape", False, str(e))
+
 # --- Warm status ---
 ws = api.warm_status()
 check("warm_status_keys", all(k in ws for k in ["lastRun", "lastOk", "lastError", "runs", "failures"]))

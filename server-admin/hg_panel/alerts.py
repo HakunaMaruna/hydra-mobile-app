@@ -469,7 +469,7 @@ def _dns_sync_note(kind, action, count, status, error=None):
         ent["totalBatches"] = int(ent.get("totalBatches") or 0) + 1
 
 def dns_watcher_status():
-    from hg_panel.powerdns import DNS_EXTERNAL_ZONES  # noqa: F401  (P2 lazy)
+    from hg_panel.powerdns import DNS_EXTERNAL_IP, DNS_EXTERNAL_ZONES  # noqa: F401  (P2 lazy)
     with _dns_sync_state_lock:
         zones = {}
         for kind, zone in DNS_EXTERNAL_ZONES.items():
