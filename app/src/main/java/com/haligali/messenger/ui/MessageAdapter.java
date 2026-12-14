@@ -818,14 +818,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.body.setMaxWidth(maxBubbleW);
         if (h.replyPreview != null) h.replyPreview.setMaxWidth(maxBubbleW);
         if (h.fileName != null) h.fileName.setMaxWidth(maxBubbleW);
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) h.bubble.getLayoutParams();
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) h.bubble.getLayoutParams();
         boolean out = m.outgoing;
         lp.gravity = out ? Gravity.END : Gravity.START;
         int bubbleMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels
                 * (wallMode ? 0.95f : 0.75f));
         lp.width = bubbleMax; // cap at 75%
         // A recycled row must not keep a height from an earlier message.
-        lp.height = FrameLayout.LayoutParams.WRAP_CONTENT;
+        lp.height = LinearLayout.LayoutParams.WRAP_CONTENT;
         h.bubble.setLayoutParams(lp);
         h.bubble.setBackground(new BubbleDrawable(ctx, out,
                 ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out : R.color.hg_bubble_in),
@@ -2438,7 +2438,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
             // The whole bubble must be exactly as wide as the rendered photo: wrap
             // the photo and let the caption plate stretch to that same width.
-            FrameLayout.LayoutParams bubbleLp = (FrameLayout.LayoutParams) h.bubble.getLayoutParams();
+            LinearLayout.LayoutParams bubbleLp = (LinearLayout.LayoutParams) h.bubble.getLayoutParams();
             bubbleLp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
             h.bubble.setLayoutParams(bubbleLp);
             android.view.ViewGroup.LayoutParams wrapLp = h.imageWrap.getLayoutParams();
@@ -2495,8 +2495,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 h.bubble.setPadding(0, 0, 0, 0);
             }
             android.view.ViewGroup.LayoutParams bareLp = h.bubble.getLayoutParams();
-            if (bareLp instanceof FrameLayout.LayoutParams) {
-                ((FrameLayout.LayoutParams) bareLp).width = ViewGroup.LayoutParams.WRAP_CONTENT;
+            if (bareLp instanceof ViewGroup.LayoutParams) {
+                bareLp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
                 h.bubble.setLayoutParams(bareLp);
             }
             h.body.setVisibility(View.GONE);
@@ -2576,8 +2576,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // leave a gap on one side of the picture.
         if (h.bubble != null) {
             android.view.ViewGroup.LayoutParams blp = h.bubble.getLayoutParams();
-            if (blp instanceof FrameLayout.LayoutParams) {
-                ((FrameLayout.LayoutParams) blp).width = w
+            if (blp instanceof ViewGroup.LayoutParams) {
+                blp.width = w
                         + h.bubble.getPaddingLeft() + h.bubble.getPaddingRight();
                 h.bubble.setLayoutParams(blp);
             }
@@ -2738,8 +2738,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
         int photoWidth = Math.max(1, Math.min(actualPhotoWidth, maxPhotoWidth));
         android.view.ViewGroup.LayoutParams rawLp = h.bubble.getLayoutParams();
-        if (rawLp instanceof FrameLayout.LayoutParams) {
-            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) rawLp;
+        if (rawLp instanceof ViewGroup.LayoutParams) {
+            ViewGroup.LayoutParams lp = rawLp;
             // Caption and photo-only bubbles are reset by bind(); don't alter
             // horizontal padding or sender/outgoing gravity here.
             int horizontalPadding = h.bubble.getPaddingLeft() + h.bubble.getPaddingRight();
