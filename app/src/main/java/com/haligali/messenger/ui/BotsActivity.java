@@ -226,10 +226,7 @@ public class BotsActivity extends AppCompatActivity {
 
     /** Bundled avatar for system bots (used when no vCard photo is cached). */
     static int systemBotAvatarRes(String name) {
-        if ("botfather".equals(name)) return R.drawable.bot_avatar_botfather;
-        if ("tokenbot".equals(name)) return R.drawable.bot_avatar_tokenbot;
-        if ("support".equals(name)) return R.drawable.bot_avatar_support;
-        return 0;
+        return AvatarStore.systemBotAvatarRes(name == null ? "" : name + "@localhost");
     }
 
     private static int systemBotRank(String name) {

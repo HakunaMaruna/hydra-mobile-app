@@ -439,7 +439,19 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         body.invalidate();
     }
 
-    @Override public void onBindViewHolder(@NonNull H h, int pos) { bind(h, items.get(pos), pos); }
+    @Override public void onBindViewHolder(@NonNull H h, int pos) {
+        bind(h, items.get(pos), pos);
+        if (pos < 2) {
+            try {
+                com.haligali.messenger.util.DiagLog.i("BIND", "pos=" + pos
+                        + " peer=" + (items.get(pos) == null ? "?" : items.get(pos).peer)
+                        + " textLen=" + (items.get(pos) == null || items.get(pos).text == null ? -1 : items.get(pos).text.length())
+                        + " itemH=" + h.itemView.getHeight()
+                        + " bubbleVis=" + (h.bubble == null ? -1 : h.bubble.getVisibility())
+                        + " bodyVis=" + (h.body == null ? -1 : h.body.getVisibility()));
+            } catch (Throwable ignored) {}
+        }
+    }
 
     @Override public int getItemCount() { return items.size(); }
 

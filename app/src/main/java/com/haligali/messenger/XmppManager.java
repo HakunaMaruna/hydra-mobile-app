@@ -3571,6 +3571,10 @@ public class XmppManager {
             for (com.haligali.messenger.model.Msg m : all) {
                 if (n++ > 20) break;
                 if (m == null || m.peer == null || m.text == null) continue;
+                // Never auto-resend bot commands (/help, /token, ...): bots reply
+                // per delivery, so a relogin resend loop spammed HELP replies
+                // and churned previews. The user can simply tap again.
+                if (com.haligali.messenger.util.Usernames.isBot(m.peer)) continue;
                 if (m.timestamp < System.currentTimeMillis() - 24L*60*60*1000) continue;
                 // Re-send the stored Msg as-is (same stanza id + original timestamp
                 // as a delay stamp). Deleting and re-sending via sendMessage used

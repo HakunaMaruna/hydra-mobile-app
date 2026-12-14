@@ -2854,6 +2854,17 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 }
             }
             adapter.setItems(msgs);
+            try {
+                com.haligali.messenger.util.DiagLog.i("CHAT", "refresh peer=" + peer
+                        + " msgs=" + msgs.size() + " adapter=" + adapter.getItemCount()
+                        + " lm=" + (lm != null)
+                        + " first=" + (msgs.isEmpty() ? "-" : String.valueOf(msgs.get(0).text == null ? 0 : msgs.get(0).text.length()))
+                        + " last=" + (msgs.isEmpty() ? "-" : String.valueOf(msgs.get(msgs.size() - 1).text == null ? 0 : msgs.get(msgs.size() - 1).text.length())));
+                if (adapter.getItemCount() == 0 && !msgs.isEmpty()) {
+                    // Safety net: diff dispatch lost the insert — force full rebind.
+                    adapter.notifyDataSetChanged();
+                }
+            } catch (Throwable ignored) {}
             final String newLastId = msgs.isEmpty() ? null : msgs.get(msgs.size() - 1).id;
             final boolean firstLoad = lastRenderedLastId == null && !msgs.isEmpty();
             final boolean appended = newLastId != null && !newLastId.equals(lastRenderedLastId);

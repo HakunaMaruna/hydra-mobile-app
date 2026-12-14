@@ -67,9 +67,31 @@ public final class AvatarStore {
             new java.util.HashMap<>();
 
     /** Cached photo if present, else a generated round initial avatar. Never null. */
+    /** Bundled avatar drawable for official system bots, or 0. */
+    public static int systemBotAvatarRes(String jid) {
+        String lp = "";
+        if (jid != null) {
+            int at = jid.indexOf('@');
+            lp = (at >= 0 ? jid.substring(0, at) : jid).trim().toLowerCase(java.util.Locale.ROOT);
+        }
+        if (lp.equals("botfather")) return com.haligali.messenger.R.drawable.bot_avatar_botfather;
+        if (lp.equals("tokenbot")) return com.haligali.messenger.R.drawable.bot_avatar_tokenbot;
+        if (lp.equals("support")) return com.haligali.messenger.R.drawable.bot_avatar_support;
+        if (lp.equals("hgmonitor_bot")) return com.haligali.messenger.R.drawable.bot_avatar_monitor;
+        return 0;
+    }
+
     public static android.graphics.Bitmap loadOrInitial(Context ctx, String jid, String name) {
         android.graphics.Bitmap bmp = load(ctx, jid);
         if (bmp != null) return bmp;
+        int sysRes = systemBotAvatarRes(jid);
+        if (sysRes != 0) {
+            try {
+                android.graphics.Bitmap sysBmp = android.graphics.BitmapFactory.decodeResource(
+                        ctx.getResources(), sysRes);
+                if (sysBmp != null) return sysBmp;
+            } catch (Throwable ignored) {}
+        }
         String key = bare(jid);
         synchronized (INITIAL_CACHE) {
             android.graphics.Bitmap cached = INITIAL_CACHE.get(key);

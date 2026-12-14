@@ -74,7 +74,8 @@ public final class Usernames {
     /** Bot accounts: mandatory _bot suffix (system botfather account exempt). */
     public static boolean isBot(String jid) {
         String lp = localpart(jid);
-        return lp.equals("botfather") || lp.endsWith("_bot");
+        return lp.equals("botfather") || lp.equals("tokenbot") || lp.equals("support")
+                || lp.endsWith("_bot");
     }
 
     /** Search query normalization: trim, lowercase, drop leading '@'. */

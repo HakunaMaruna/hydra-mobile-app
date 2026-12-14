@@ -284,6 +284,15 @@ class BotFather(slixmpp.ClientXMPP):
         cmd = parts[0].lower()
 
         if cmd in ("/start", "/help"):
+            # Clients resend unacked commands at every login; do not spam
+            # the same HELP reply each reconnect (seen 2026-12-14).
+            import time as _time
+            now = _time.time()
+            last = getattr(self, "_last_help", {}).get(bare, 0)
+            if now - last < 600:
+                return
+            self._last_help = getattr(self, "_last_help", {})
+            self._last_help[bare] = now
             self.send_text(bare, HELP_TEXT)
             return
 
