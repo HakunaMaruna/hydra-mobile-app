@@ -590,6 +590,8 @@ public final class RichText {
     /** Load HTML into editable spans (drafts, saved descriptions). */
     public static CharSequence fromHtml(String html) {
         if (html == null || html.isEmpty()) return "";
+        try { PENDING_BUTTONS.remove(); } catch (Throwable ignored) {}
+        html = normalizeArticleBlocks(html);
         html = normalizeParagraphs(html);
         try {
             if (html.indexOf('<') < 0) {
@@ -631,6 +633,7 @@ public final class RichText {
                     out.setSpan(replacement, s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 }
             }
+            try { applyButtonTokens(out); } catch (Throwable ignored) {}
             normalizeQuoteSpans(out);
             return out;
         } catch (Throwable t) {
@@ -730,6 +733,168 @@ public final class RichText {
         // must become its own block, otherwise the text glues to the quote.
         out = out.replaceAll("(?i)</blockquote\\s*>(?=[^<\\s])", "</blockquote><br>");
         return out;
+    }
+
+    /**
+     * Convert custom article blocks (tables, button rows) into HTML that
+     * Android Html.fromHtml can render. Keeps the content readable on clients
+     * that only support the legacy HTML subset.
+     */
+    private static String normalizeArticleBlocks(String html) {
+        if (html == null || html.isEmpty()) return html;
+        String out = html;
+        if (out.toLowerCase(java.util.Locale.ROOT).contains("<table")) {
+            out = normalizeTables(out);
+        }
+        if (out.contains("hg-btn")) {
+            out = normalizeButtonBlocks(out);
+        }
+        return out;
+    }
+
+    private static String normalizeTables(String html) {
+        // Very small table-to-text converter: preserves rows/cells as readable lines.
+        // Handles simple <table>...<tr>...<th|td>...</table> structures.
+        StringBuilder sb = new StringBuilder();
+        java.util.regex.Matcher tm = java.util.regex.Pattern.compile("(?is)<table[^>]*>(.*?)</table>").matcher(html);
+        int last = 0;
+        while (tm.find()) {
+            sb.append(html, last, tm.start());
+            String table = tm.group(1);
+            java.util.List<String> rows = new java.util.ArrayList<>();
+            java.util.regex.Matcher rm = java.util.regex.Pattern.compile("(?is)<tr[^>]*>(.*?)</tr>").matcher(table);
+            while (rm.find()) {
+                String rowHtml = rm.group(1);
+                java.util.List<String> cells = new java.util.ArrayList<>();
+                java.util.regex.Matcher cm = java.util.regex.Pattern.compile("(?is)<t[hd][^>]*>(.*?)</t[hd]>").matcher(rowHtml);
+                while (cm.find()) {
+                    String cell = cm.group(1).replaceAll("(?is)<br\\s*/?>", " ").replaceAll("(?is)<[^>]+>", "").trim();
+                    cell = android.text.Html.fromHtml(cell, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim();
+                    cells.add(cell);
+                }
+                if (!cells.isEmpty()) rows.add(joinCells(cells));
+            }
+            if (!rows.isEmpty()) {
+                sb.append("<p>");
+                for (int i = 0; i < rows.size(); i++) {
+                    if (i == 0) sb.append("<b>").append(escapeHtmlText(rows.get(i))).append("</b>");
+                    else sb.append(escapeHtmlText(rows.get(i)));
+                    if (i + 1 < rows.size()) sb.append("<br>");
+                }
+                sb.append("</p>");
+            }
+            last = tm.end();
+        }
+        sb.append(html, last, html.length());
+        return sb.toString();
+    }
+
+    private static String joinCells(java.util.List<String> cells) {
+        StringBuilder s = new StringBuilder();
+        for (int i = 0; i < cells.size(); i++) {
+            if (i > 0) s.append("  |  ");
+            s.append(cells.get(i) == null ? "" : cells.get(i));
+        }
+        return s.toString();
+    }
+
+    /** Button data gathered while normalizing HTML, applied after parsing. */
+    private static final class ArticleButton {
+        final String label;
+        final String url;
+        final String color;
+        ArticleButton(String label, String url, String color) {
+            this.label = label; this.url = url; this.color = color;
+        }
+    }
+
+    private static final ThreadLocal<java.util.List<ArticleButton>> PENDING_BUTTONS = new ThreadLocal<>();
+
+    private static String normalizeButtonBlocks(String html) {
+        java.util.List<ArticleButton> buttons = new java.util.ArrayList<>();
+        StringBuilder sb = new StringBuilder();
+        // Walk paragraph by paragraph: buttons sharing a <p> stay on one line
+        // (row layouts), buttons alone in a <p> become their own line.
+        java.util.regex.Matcher pm = java.util.regex.Pattern.compile("(?is)<p[^>]*>(.*?)</p>").matcher(html);
+        int last = 0;
+        boolean found = false;
+        while (pm.find()) {
+            String inner = pm.group(1);
+            java.util.List<String> tokens = new java.util.ArrayList<>();
+            java.util.regex.Matcher am = java.util.regex.Pattern.compile(
+                    "(?is)<a\\b([^>]*)>(.*?)</a>").matcher(inner);
+            boolean touched = false;
+            while (am.find()) {
+                String attrs = am.group(1);
+                String label = am.group(2).replaceAll("(?is)<[^>]+>", "").trim();
+                label = android.text.Html.fromHtml(label, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim();
+                java.util.regex.Matcher hm = java.util.regex.Pattern.compile("href\\s*=\\s*[\"']([^\"']*)[\"']").matcher(attrs);
+                if (!hm.find()) continue;
+                String href = hm.group(1);
+                boolean isBtn = attrs.contains("hg-btn");
+                java.util.regex.Matcher cm2 = java.util.regex.Pattern.compile("data-color\\s*=\\s*[\"']([^\"']*)[\"']").matcher(attrs);
+                String color = cm2.find() ? cm2.group(1) : "";
+                if (color.isEmpty()) {
+                    java.util.regex.Matcher sm2 = java.util.regex.Pattern.compile("background\\s*:\\s*(#[0-9a-fA-F]{3,8})").matcher(attrs);
+                    if (sm2.find()) color = sm2.group(1);
+                }
+                if (!isBtn && color.isEmpty()) continue;
+                if (label.isEmpty()) label = href;
+                int idx = buttons.size();
+                buttons.add(new ArticleButton(label, href, color.isEmpty() ? "#3A5BFF" : color));
+                tokens.add("\uFFFCBTN" + idx + "\uFFFC");
+                touched = true;
+            }
+            if (!touched) continue;
+            found = true;
+            sb.append(html, last, pm.start());
+            sb.append("<p>");
+            for (int i = 0; i < tokens.size(); i++) {
+                if (i > 0) sb.append("  ");
+                sb.append(tokens.get(i));
+            }
+            sb.append("</p>");
+            last = pm.end();
+        }
+        if (!found) return html;
+        sb.append(html, last, html.length());
+        PENDING_BUTTONS.set(buttons);
+        return sb.toString();
+    }
+
+    /** Replace button tokens with coloured, clickable labels (pill look). */
+    private static void applyButtonTokens(SpannableStringBuilder out) {
+        java.util.List<ArticleButton> buttons = PENDING_BUTTONS.get();
+        PENDING_BUTTONS.remove();
+        if (buttons == null || buttons.isEmpty() || out.length() == 0) return;
+        for (int i = buttons.size() - 1; i >= 0; i--) {
+            ArticleButton b = buttons.get(i);
+            String token = "\uFFFCBTN" + i + "\uFFFC";
+            int at = out.toString().indexOf(token);
+            if (at < 0) continue;
+            String label = "  " + b.label + "  ";
+            out.replace(at, at + token.length(), label);
+            int bg;
+            try { bg = android.graphics.Color.parseColor(b.color); }
+            catch (Throwable t) { bg = 0xFF3A5BFF; }
+            int fg = (bg == android.graphics.Color.WHITE) ? 0xFF0E1116 : 0xFFFFFFFF;
+            out.setSpan(new android.text.style.BackgroundColorSpan(bg), at, at + label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            out.setSpan(new ForegroundColorSpan(fg), at, at + label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            out.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), at, at + label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (b.url != null && !b.url.isEmpty()) {
+                out.setSpan(new URLSpan(b.url), at, at + label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        }
+    }
+
+    private static String escapeHtmlText(String s) {
+        if (s == null) return "";
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    private static String escapeHtmlAttr(String s) {
+        if (s == null) return "";
+        return s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     // ---------------------------------------------------------------- typing

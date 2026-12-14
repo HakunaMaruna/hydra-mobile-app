@@ -72,6 +72,9 @@ public class ArticleEditorActivity extends AppCompatActivity {
             + "<h2>Списки</h2>"
             + "<ul><li>Заголовки H1 и H2</li><li>Фотография и ссылки</li><li>Цитата и списки</li></ul>"
             + "<ol><li>Откройте статью</li><li>Нажмите кнопки внизу</li><li>Отправьте статью в канал</li></ol>"
+            + "<h2>Таблица и кнопки</h2>"
+            + "<table class=\"hg-table\"><tr><th>День</th><th>Время</th></tr><tr><td>Пн</td><td>12:00</td></tr><tr><td>Вт</td><td>13:00</td></tr></table>"
+            + "<p><a class=\"hg-btn\" href=\"https://hydrachat.online\" data-color=\"#3A5BFF\">Скачать</a>  <a class=\"hg-btn\" href=\"https://github.com/HakunaMaruna/hydra-mobile-app\" data-color=\"#2E9B5F\">GitHub</a></p>"
             + "<h2>Форма заявки</h2>"
             + "<p>☐ Имя<br>☐ Почта<br>☐ Комментарий</p>"
             + "<p><strong>Проверьте:</strong> статья должна читаться с телефона без прокрутки вбок.</p>";
@@ -389,6 +392,10 @@ public class ArticleEditorActivity extends AppCompatActivity {
         if (file != null) file.setOnClickListener(v -> {
             if (!uploading && filePicker != null) filePicker.launch(new String[]{"*/*"});
         });
+        View table = findViewById(R.id.tbTable);
+        if (table != null) table.setOnClickListener(v -> showInsertTableDialog());
+        View buttons = findViewById(R.id.tbButtons);
+        if (buttons != null) buttons.setOnClickListener(v -> showInsertButtonsDialog());
         formatPopup = findViewById(R.id.articleFormatPopup);
         formatToggle = findViewById(R.id.tbFormat);
         if (formatToggle != null && formatPopup != null) formatToggle.setOnClickListener(v -> {
@@ -488,6 +495,159 @@ public class ArticleEditorActivity extends AppCompatActivity {
     }
 
     // ------------------------------------------------------------ media insert
+
+    private void showInsertTableDialog() {
+        final EditText rows = new EditText(this);
+        rows.setHint(getString(R.string.article_table_rows));
+        rows.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        rows.setText("3");
+        final EditText cols = new EditText(this);
+        cols.setHint(getString(R.string.article_table_cols));
+        cols.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        cols.setText("2");
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(rows);
+        box.addView(cols);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.article_table_insert)
+                .setView(box)
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    int r = parseInt(rows.getText().toString(), 3);
+                    int c = parseInt(cols.getText().toString(), 2);
+                    r = Math.max(1, Math.min(12, r));
+                    c = Math.max(1, Math.min(6, c));
+                    jsCall("window.__insertTable(" + r + "," + c + ")");
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void showInsertButtonsDialog() {
+        final String[] layouts = {
+                getString(R.string.article_button_layout_1),
+                getString(R.string.article_button_layout_2),
+                getString(R.string.article_button_layout_1_1),
+                getString(R.string.article_button_layout_3),
+                getString(R.string.article_button_layout_2_1)
+        };
+        final String[] layoutKeys = {"1", "row2", "col2", "col3", "row2col1"};
+        final int[] layoutCount = {1, 2, 2, 3, 3};
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        root.setPadding(pad, pad / 2, pad, 0);
+        scroll.addView(root);
+
+        final android.widget.Spinner layoutSpinner = new android.widget.Spinner(this);
+        android.widget.ArrayAdapter<String> la = new android.widget.ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, layouts);
+        la.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        layoutSpinner.setAdapter(la);
+        root.addView(label(getString(R.string.article_button_layout)));
+        root.addView(layoutSpinner);
+
+        final String[] colorNames = {"Синий", "Зелёный", "Тёмный", "Красный", "Белый"};
+        final String[] colorValues = {"#3A5BFF", "#2E9B5F", "#1C2230", "#E35D5D", "#FFFFFF"};
+
+        final EditText[] texts = new EditText[3];
+        final EditText[] links = new EditText[3];
+        final android.widget.Spinner[] colors = new android.widget.Spinner[3];
+        final android.widget.LinearLayout[] blocks = new android.widget.LinearLayout[3];
+
+        for (int i = 0; i < 3; i++) {
+            android.widget.LinearLayout block = new android.widget.LinearLayout(this);
+            block.setOrientation(android.widget.LinearLayout.VERTICAL);
+            block.setPadding(0, pad / 2, 0, 0);
+            root.addView(block);
+            blocks[i] = block;
+            block.addView(label("Кнопка " + (i + 1)));
+
+            EditText t = new EditText(this);
+            t.setHint(getString(R.string.article_button_text));
+            t.setSingleLine(true);
+            block.addView(t);
+            texts[i] = t;
+
+            EditText l = new EditText(this);
+            l.setHint(getString(R.string.article_button_link));
+            l.setSingleLine(true);
+            l.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+            block.addView(l);
+            links[i] = l;
+
+            android.widget.Spinner cs = new android.widget.Spinner(this);
+            android.widget.ArrayAdapter<String> ca = new android.widget.ArrayAdapter<>(this,
+                    android.R.layout.simple_spinner_item, colorNames);
+            ca.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            cs.setAdapter(ca);
+            block.addView(label(getString(R.string.article_button_color)));
+            block.addView(cs);
+            colors[i] = cs;
+        }
+
+        final Runnable applyLayoutVisibility = () -> {
+            int idx = layoutSpinner.getSelectedItemPosition();
+            int count = (idx >= 0 && idx < layoutCount.length) ? layoutCount[idx] : 1;
+            for (int i = 0; i < 3; i++) blocks[i].setVisibility(i < count ? View.VISIBLE : View.GONE);
+        };
+        layoutSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) { applyLayoutVisibility.run(); }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { applyLayoutVisibility.run(); }
+        });
+        applyLayoutVisibility.run();
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.article_buttons_title)
+                .setView(scroll)
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    int idx = layoutSpinner.getSelectedItemPosition();
+                    if (idx < 0) idx = 0;
+                    String layout = layoutKeys[idx];
+                    int count = layoutCount[idx];
+                    try {
+                        org.json.JSONArray arr = new org.json.JSONArray();
+                        for (int i = 0; i < count; i++) {
+                            String text = texts[i].getText().toString().trim();
+                            String link = links[i].getText().toString().trim();
+                            if (text.isEmpty()) continue;
+                            if (link.isEmpty()) link = "https://";
+                            int cIdx = colors[i].getSelectedItemPosition();
+                            String color = (cIdx >= 0 && cIdx < colorValues.length) ? colorValues[cIdx] : colorValues[0];
+                            org.json.JSONObject o = new org.json.JSONObject();
+                            o.put("text", text);
+                            o.put("url", link);
+                            o.put("color", color);
+                            arr.put(o);
+                        }
+                        if (arr.length() == 0) {
+                            Toast.makeText(this, R.string.article_button_text, Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        jsCall("window.__insertButtons(" + JSONObject.quote(layout) + "," + JSONObject.quote(arr.toString()) + ")");
+                    } catch (Throwable t) {
+                        Toast.makeText(this, "Ошибка", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private TextView label(String text) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        tv.setTextSize(13f);
+        return tv;
+    }
+
+    private static int parseInt(String s, int def) {
+        try { return Integer.parseInt(s.trim()); } catch (Throwable t) { return def; }
+    }
 
     private void insertPhoto(Uri uri) {
         if (uploading) return;
