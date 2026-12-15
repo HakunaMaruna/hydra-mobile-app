@@ -49,6 +49,7 @@ public class RoomMembersActivity extends AppCompatActivity {
     }
 
     private String roomJid;
+    private boolean isChannelRoom;
     private boolean isMgr;
     private final List<String> admins = new ArrayList<>();
     private final Set<String> owners = new HashSet<>();
@@ -65,8 +66,13 @@ public class RoomMembersActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_room_members);
         roomJid = getIntent() != null ? getIntent().getStringExtra(EXTRA_ROOM) : null;
+        isChannelRoom = com.haligali.messenger.data.ChatStore.isChannel(roomJid);
         findViewById(R.id.back).setOnClickListener(v -> finish());
         emptyView = findViewById(R.id.membersEmpty);
+        TextView titleView = findViewById(R.id.membersTitle);
+        if (titleView != null && isChannelRoom) {
+            titleView.setText(R.string.room_members_title_subscribers);
+        }
 
         RecyclerView rv = findViewById(R.id.membersRv);
         rv.setLayoutManager(new LinearLayoutManager(this));
@@ -74,6 +80,7 @@ public class RoomMembersActivity extends AppCompatActivity {
         rv.setAdapter(adapter);
 
         android.widget.EditText search = findViewById(R.id.memberSearch);
+        if (isChannelRoom) search.setHint(R.string.room_members_search_subscribers);
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
@@ -182,8 +189,12 @@ public class RoomMembersActivity extends AppCompatActivity {
     private void applyFilter() {
         rows.clear();
         addSection(getString(R.string.room_section_admins), admins);
-        addSection(getString(R.string.room_section_participants), participants);
-        addSection(getString(R.string.room_section_banned), bannedList);
+        // Channel subscribers are private: only managers see the full list.
+        if (!(isChannelRoom && !isMgr)) {
+            addSection(getString(isChannelRoom ? R.string.room_section_subscribers
+                    : R.string.room_section_participants), participants);
+            addSection(getString(R.string.room_section_banned), bannedList);
+        }
         if (adapter != null) adapter.notifyDataSetChanged();
         if (emptyView != null) emptyView.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
     }

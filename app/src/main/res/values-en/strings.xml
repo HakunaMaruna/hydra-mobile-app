@@ -126,6 +126,11 @@
         <item quantity="one">%1$d member</item>
         <item quantity="other">%1$d members</item>
     </plurals>
+    <plurals name="channel_subscribers_count">
+        <item quantity="one">%1$d subscriber</item>
+        <item quantity="other">%1$d subscribers</item>
+    </plurals>
+    <string name="channel_catalog_not_found">Nothing found</string>
     <string name="invite_channel_title">Channel invitation</string>
     <string name="invite_channel_subtitle">You were invited to «%1$s»</string>
     <string name="invite_friend_title">Friend request</string>

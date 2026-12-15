@@ -1046,7 +1046,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 }
                 if (totalCount > 0) {
                     members.setText(getResources().getQuantityString(
-                            R.plurals.channel_members_count, totalCount, totalCount));
+                            R.plurals.channel_subscribers_count, totalCount, totalCount));
                 }
             });
         }, "invite-preview").start();
@@ -1235,12 +1235,25 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 String at = com.haligali.messenger.util.Usernames.atName(c.peer);
                 if (!at.isEmpty()) titleText = at;
             }
+            int audience = (c.type == com.haligali.messenger.model.ChatType.CHANNEL
+                    || c.type == com.haligali.messenger.model.ChatType.GROUP)
+                    ? memberCounts.getOrDefault(c.peer, 0) : 0;
             String previewText = c.lastMessage == null ? "" : RichText.toPlain(c.lastMessage).replace('\n', ' ');
-            boolean typing = com.haligali.messenger.data.ChatStore.isTyping(c.peer);
+            // A channel subscriber never types or keeps drafts: show the audience size instead.
+            boolean typing = c.type != com.haligali.messenger.model.ChatType.CHANNEL
+                    && com.haligali.messenger.data.ChatStore.isTyping(c.peer);
             if (typing) previewText = getString(R.string.chat_typing_subtitle);
-            String draft = com.haligali.messenger.util.DraftStore.get(getContext(), c.peer);
+            String draft = c.type != com.haligali.messenger.model.ChatType.CHANNEL
+                    ? com.haligali.messenger.util.DraftStore.get(getContext(), c.peer) : null;
             if (!typing && draft != null && !draft.trim().isEmpty()) {
                 previewText = getString(R.string.draft_prefix, RichText.toPlain(draft).replace('\n', ' ').trim());
+            }
+            if (audience > 0) {
+                String countText = getResources().getQuantityString(
+                        c.type == com.haligali.messenger.model.ChatType.CHANNEL
+                                ? R.plurals.channel_subscribers_count
+                                : R.plurals.channel_members_count, audience, audience);
+                previewText = previewText.isEmpty() ? countText : countText + " · " + previewText;
             }
             String timeText = formatListTime(c.lastTimestamp);
             title.setText(titleText);
@@ -1249,11 +1262,17 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             applyTag(tag, c.type, c.peer);
             com.haligali.messenger.util.ChatVisibility.bind(visibilityBadge, getContext(), c.peer, c.type);
             if (statusDot != null) {
-                String st = com.haligali.messenger.data.ChatStore.getStatus(c.peer);
-                int dot = com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(st) ? R.drawable.status_online
-                        : com.haligali.messenger.data.ChatStore.STATUS_AWAY.equals(st) ? R.drawable.status_away
-                        : R.drawable.status_offline;
-                statusDot.setBackgroundResource(dot);
+                // Presence dots are for people only: rooms are always "online".
+                boolean room = c.type == com.haligali.messenger.model.ChatType.CHANNEL
+                        || c.type == com.haligali.messenger.model.ChatType.GROUP;
+                statusDot.setVisibility(room ? View.GONE : View.VISIBLE);
+                if (!room) {
+                    String st = com.haligali.messenger.data.ChatStore.getStatus(c.peer);
+                    int dot = com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(st) ? R.drawable.status_online
+                            : com.haligali.messenger.data.ChatStore.STATUS_AWAY.equals(st) ? R.drawable.status_away
+                            : R.drawable.status_offline;
+                    statusDot.setBackgroundResource(dot);
+                }
             }
 
             int unread = com.haligali.messenger.data.ChatStore.unreadCount(c.peer);
@@ -1271,20 +1290,9 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 mentionBadge.setVisibility(View.GONE);
             }
 
-            // Audience size under the time, right-aligned: only for
-            // channels/groups and only once the count is actually known.
-            int audience = (c.type == com.haligali.messenger.model.ChatType.CHANNEL
-                    || c.type == com.haligali.messenger.model.ChatType.GROUP)
-                    ? memberCounts.getOrDefault(c.peer, 0) : 0;
-            if (memberCountView != null) {
-                if (audience > 0) {
-                    memberCountView.setText(getResources().getQuantityString(
-                            R.plurals.channel_members_count, audience, audience));
-                    memberCountView.setVisibility(View.VISIBLE);
-                } else {
-                    memberCountView.setVisibility(View.GONE);
-                }
-            }
+            // Audience size lives in the preview line now; the right column
+            // keeps only time, mute and unread.
+            if (memberCountView != null) memberCountView.setVisibility(View.GONE);
 
             StringBuilder cd = new StringBuilder(titleText);
             if (!previewText.isEmpty()) cd.append(", ").append(previewText);

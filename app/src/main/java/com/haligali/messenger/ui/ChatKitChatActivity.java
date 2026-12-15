@@ -64,6 +64,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private RichTextPanel richPanel;
     private ImageButton muteButton;
     private ImageButton encLockButton;
+    /** Cached audience size (subscribers for a channel, members for a group). */
+    private volatile int roomAudienceCount = -1;
+    private volatile String roomAudiencePeer = null;
+    private volatile boolean roomAudienceFetching = false;
     /** Shown when the other side turned encryption off. */
     private View encBanner;
     private ImageButton jumpBottom;
@@ -448,6 +452,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         View channelReadOnly = findViewById(R.id.channelReadOnly);
         if (channelReadOnly != null) {
             channelReadOnly.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListBottomPadding());
+        }
+        View channelMuteBar = findViewById(R.id.channelMuteBar);
+        if (channelMuteBar != null) {
+            channelMuteBar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListBottomPadding());
+            View channelMuteBtn = findViewById(R.id.channelMuteBtn);
+            if (channelMuteBtn != null) channelMuteBtn.setOnClickListener(v -> toggleMute());
         }
         refreshChatListBottomPadding();
         sendBtn = findViewById(R.id.send);
@@ -1492,9 +1502,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (list == null) return;
             View composer = findViewById(R.id.composerHost);
             View readOnly = findViewById(R.id.channelReadOnly);
+            View muteBar = findViewById(R.id.channelMuteBar);
             int overlayH = 0;
             if (composer != null && composer.getVisibility() != View.GONE) overlayH = Math.max(overlayH, composer.getHeight());
             if (readOnly != null && readOnly.getVisibility() != View.GONE) overlayH = Math.max(overlayH, readOnly.getHeight());
+            if (muteBar != null && muteBar.getVisibility() != View.GONE) overlayH = Math.max(overlayH, muteBar.getHeight());
             list.setPadding(list.getPaddingStart(), list.getPaddingTop(), list.getPaddingEnd(), overlayH + dp(12));
             list.setClipToPadding(false);
         }
@@ -3413,7 +3425,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (menuButton != null) menuButton.setVisibility(on ? View.GONE : View.VISIBLE);
             View muteBtn = findViewById(R.id.mute);
             if (muteBtn != null) muteBtn.setVisibility(on ? View.GONE : View.VISIBLE);
-            if (encLockButton != null && !ChatStore.isChannel(peer)) {
+            if (encLockButton != null && !ChatStore.isChannel(peer)
+                    && ChatStore.typeOf(peer) != com.haligali.messenger.model.ChatType.GROUP) {
                 encLockButton.setVisibility(on ? View.GONE : View.VISIBLE);
             }
             if (on) {
@@ -3640,6 +3653,43 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             dialog.show();
         }
 
+        /** Counts subscribers/members like the chat list and channel settings. */
+        private void ensureRoomAudience() {
+            if (peer == null || roomAudienceFetching) return;
+            boolean room = ChatStore.isChannel(peer)
+                    || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
+            if (!room) return;
+            if (peer.equals(roomAudiencePeer) && roomAudienceCount >= 0) return;
+            roomAudienceFetching = true;
+            final String p = peer;
+            final android.content.Context app = getApplicationContext();
+            new Thread(() -> {
+                java.util.Set<String> audience = new java.util.HashSet<>();
+                try {
+                    XmppManager xm = XmppManager.get(app);
+                    try { for (String j : xm.channelMembers(p)) audience.add(j.toLowerCase(java.util.Locale.ROOT)); } catch (Throwable ignored) {}
+                    try { for (String j : xm.channelAdmins(p)) audience.add(j.toLowerCase(java.util.Locale.ROOT)); } catch (Throwable ignored) {}
+                    try { for (String j : xm.channelOwners(p)) audience.add(j.toLowerCase(java.util.Locale.ROOT)); } catch (Throwable ignored) {}
+                    try {
+                        java.util.List<String> pending =
+                                com.haligali.messenger.util.ChannelInviteStore.sent(app, p);
+                        if (pending != null) {
+                            for (String q : pending) audience.remove(q.toLowerCase(java.util.Locale.ROOT));
+                        }
+                    } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {}
+                final int count = audience.size();
+                ui.post(() -> {
+                    roomAudienceFetching = false;
+                    if (p.equals(peer)) {
+                        roomAudiencePeer = p;
+                        roomAudienceCount = count;
+                        bindHeaderStatus();
+                    }
+                });
+            }, "room-audience").start();
+        }
+
         private void bindHeaderStatus() {
             TextView sub = findViewById(R.id.subtitle);
             TextView visibilityBadge = findViewById(R.id.headerVisibilityBadge);
@@ -3679,25 +3729,24 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }
             if (channel) {
                 if (statusDot != null) statusDot.setVisibility(View.GONE);
+                ensureRoomAudience();
                 if (sub != null) {
-                    String uname = com.haligali.messenger.util.ChannelAddress.username(peer);
-                    String at = uname.isEmpty() ? "" : "@" + uname;
-                    String desc = com.haligali.messenger.util.ChannelSettings.description(this, peer);
-                    String firstLine = "";
-                    if (desc != null && !desc.trim().isEmpty()) {
-                        String plain = RichText.toPlain(desc);
-                        for (String ln : plain.split("\n")) {
-                            String t = ln.trim();
-                            if (!t.isEmpty()) { firstLine = t; break; }
-                        }
-                    }
-                    if (!firstLine.isEmpty()) {
-                        sub.setText(firstLine);
-                    } else if (!at.isEmpty()) {
-                        sub.setText(at);
+                    boolean isCh = ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.CHANNEL;
+                    if (peer.equals(roomAudiencePeer) && roomAudienceCount >= 0) {
+                        sub.setText(getResources().getQuantityString(
+                                isCh ? R.plurals.channel_subscribers_count : R.plurals.channel_members_count,
+                                roomAudienceCount, roomAudienceCount));
+                    } else if (!isCh) {
+                        sub.setText(R.string.room_section_participants);
                     } else {
-                        sub.setText(getString(com.haligali.messenger.util.ChannelSettings.encrypted(this, peer)
-                                ? R.string.channel_status_encrypted : R.string.channel_status_plain));
+                        String uname = com.haligali.messenger.util.ChannelAddress.username(peer);
+                        String at = uname.isEmpty() ? "" : "@" + uname;
+                        if (!at.isEmpty()) {
+                            sub.setText(at);
+                        } else {
+                            sub.setText(getString(com.haligali.messenger.util.ChannelSettings.encrypted(this, peer)
+                                    ? R.string.channel_status_encrypted : R.string.channel_status_plain));
+                        }
                     }
                     // Long-press the subtitle to copy the clean external channel link.
                     sub.setOnLongClickListener(v -> {
@@ -3799,9 +3848,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }
             if (!openGroup) {
                 host.setVisibility(View.GONE);
+                View muteBar = findViewById(R.id.channelMuteBar);
+                if (muteBar != null) muteBar.setVisibility(View.GONE);
                 if (readOnly != null) {
                     if (readOnly instanceof TextView) {
-                        ((TextView) readOnly).setText(R.string.channel_read_only);
+                        boolean channelType = ChatStore.typeOf(peer)
+                                == com.haligali.messenger.model.ChatType.CHANNEL;
+                        ((TextView) readOnly).setText(channelType
+                                ? R.string.channel_read_only : R.string.group_admins_only_message);
                     }
                     readOnly.setVisibility(View.VISIBLE);
                 }
@@ -3826,16 +3880,25 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     // The three-dot menu is built from this role when it opens.
                     channelRole = resolvedRole;
                     host.setVisibility(post ? View.VISIBLE : View.GONE);
+                    boolean channelType = ChatStore.typeOf(peer)
+                            == com.haligali.messenger.model.ChatType.CHANNEL;
+                    // Channel subscribers get a real mute/unmute bar at the bottom.
+                    // Banned users still see the reason text; groups keep their hint.
+                    boolean subscriberBar = channelType && !post && !isBanned;
+                    View muteBar = findViewById(R.id.channelMuteBar);
+                    if (muteBar != null) muteBar.setVisibility(subscriberBar ? View.VISIBLE : View.GONE);
+                    if (subscriberBar) updateChannelMuteButton();
                     if (readOnly != null) {
-                        if (!post && readOnly instanceof TextView) {
-                            // Banned accounts get the "forbidden to post" hint,
-                            // plain subscribers the "admins only" one.
+                        boolean showHint = !post && !subscriberBar;
+                        if (showHint && readOnly instanceof TextView) {
                             ((TextView) readOnly).setText(isBanned
                                     ? R.string.channel_posting_banned
-                                    : R.string.channel_read_only);
+                                    : (channelType ? R.string.channel_read_only
+                                            : R.string.group_admins_only_message));
                         }
-                        readOnly.setVisibility(post ? View.GONE : View.VISIBLE);
+                        readOnly.setVisibility(showHint ? View.VISIBLE : View.GONE);
                     }
+                    refreshChatListBottomPadding();
                 });
             }, "channel-permissions").start();
         }
@@ -4204,11 +4267,23 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
 
         private void updateMuteIcon() {
-            if (muteButton == null) return;
+            if (muteButton != null) {
+                boolean muted = com.haligali.messenger.util.MuteStore.isMuted(this, peer);
+                muteButton.setImageResource(muted ? R.drawable.ic_volume_off : R.drawable.ic_volume_on);
+                muteButton.setContentDescription(getString(muted ? R.string.unmute_chat : R.string.mute_chat));
+                muteButton.setAlpha(muted ? 0.6f : 1f);
+            }
+            updateChannelMuteButton();
+        }
+
+        /** Bottom bar of a channel subscriber: the label names the action. */
+        private void updateChannelMuteButton() {
+            View btn = findViewById(R.id.channelMuteBtn);
+            if (!(btn instanceof TextView)) return;
             boolean muted = com.haligali.messenger.util.MuteStore.isMuted(this, peer);
-            muteButton.setImageResource(muted ? R.drawable.ic_volume_off : R.drawable.ic_volume_on);
-            muteButton.setContentDescription(getString(muted ? R.string.unmute_chat : R.string.mute_chat));
-            muteButton.setAlpha(muted ? 0.6f : 1f);
+            ((TextView) btn).setText(muted ? R.string.unmute_chat : R.string.mute_chat);
+            btn.setContentDescription(getString(muted ? R.string.unmute_chat : R.string.mute_chat));
+            btn.setSelected(muted);
         }
 
         private void onQuickLike(Msg msg, View anchor) {

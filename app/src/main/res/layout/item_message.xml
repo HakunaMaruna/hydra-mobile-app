@@ -394,7 +394,7 @@
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_gravity="end" android:orientation="horizontal"
             android:gravity="center_vertical">
-        <ImageButton android:id="@+id/metaForward" android:layout_width="24dp" android:layout_height="24dp" android:layout_marginStart="8dp" android:padding="5dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_forward" android:tint="@color/text_secondary" android:contentDescription="@string/msg_forward"/>
+        <ImageButton android:id="@+id/metaForward" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:background="@null" android:contentDescription="@string/msg_forward"/>
         <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
             <ImageView
                 android:id="@+id/lockIcon"
@@ -512,7 +512,7 @@
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_gravity="end" android:orientation="horizontal"
             android:gravity="center_vertical" android:layout_marginTop="2dp">
-            <ImageButton android:id="@+id/articleMetaForward" android:layout_width="28dp" android:layout_height="28dp" android:layout_marginStart="4dp" android:padding="6dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_forward" android:tint="@color/text_secondary" android:contentDescription="@string/msg_forward"/>
+            <ImageButton android:id="@+id/articleMetaForward" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:background="@null" android:contentDescription="@string/msg_forward"/>
             <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
             <com.haligali.messenger.ui.HeartView
                 android:id="@+id/articleLikeHeart"

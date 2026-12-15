@@ -211,6 +211,10 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         if (isGroupRoom) {
             if (settingsTitle != null) settingsTitle.setText(R.string.group_settings_title);
             if (membersTitle != null) membersTitle.setText(R.string.group_members_title);
+            TextView membersSubtitle = findViewById(R.id.membersSubtitle);
+            if (membersSubtitle != null) membersSubtitle.setText(R.string.channel_members_subtitle);
+            TextView membersLabel = findViewById(R.id.membersSectionLabel);
+            if (membersLabel != null) membersLabel.setText(R.string.room_group_members);
             TextView inviteBtn = findViewById(R.id.inviteButton);
             if (inviteBtn != null) inviteBtn.setText(R.string.group_invite_members);
             if (adminsOnlyCard != null) adminsOnlyCard.setVisibility(View.GONE);
@@ -699,6 +703,13 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 if (signatureCard != null) signatureCard.setVisibility(admin && !isGroupRoom ? View.VISIBLE : View.GONE);
                 if (protectedCard != null) protectedCard.setVisibility(admin && !isGroupRoom ? View.VISIBLE : View.GONE);
                 if (commentsCard != null) commentsCard.setVisibility(admin && !isGroupRoom ? View.VISIBLE : View.GONE);
+                // A subscriber does not browse the subscriber list of a channel.
+                if (!isGroupRoom) {
+                    android.view.View membersRow = findViewById(R.id.membersOpenRow);
+                    if (membersRow != null) membersRow.setVisibility(admin ? View.VISIBLE : View.GONE);
+                    android.view.View inviteBtn = findViewById(R.id.inviteButton);
+                    if (inviteBtn != null) inviteBtn.setVisibility(admin ? View.VISIBLE : View.GONE);
+                }
                 renderAdmins(a, owner);
             });
         }, "channel-role").start();
@@ -1315,7 +1326,8 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 }
                 if (memberCount != null) {
                     memberCount.setText(getResources().getQuantityString(
-                            R.plurals.channel_members_count, accepted, accepted));
+                            isGroupRoom ? R.plurals.channel_members_count
+                                    : R.plurals.channel_subscribers_count, accepted, accepted));
                 }
             });
         }, "channel-members").start();

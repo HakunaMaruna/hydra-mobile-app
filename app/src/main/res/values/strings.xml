@@ -190,7 +190,7 @@
     <string name="channel_name_hint">Название канала</string>
     <string name="channel_created">Канал создан</string>
     <string name="channel_catalog">Каталог каналов</string>
-    <string name="channel_catalog_search_hint">Поиск по названию канала</string>
+    <string name="channel_catalog_search_hint">Поиск по названию или @адресу</string>
     <string name="channel_catalog_empty">Каналы не найдены</string>
     <string name="channel_join">Подписаться</string>
     <string name="channel_settings_title">Настройки канала</string>
@@ -238,6 +238,7 @@
     <string name="channel_members_subtitle">Администраторы, участники и забаненные</string>
     <string name="room_section_admins">Администраторы</string>
     <string name="room_section_participants">Участники</string>
+    <string name="room_section_subscribers">Подписчики</string>
     <string name="room_section_banned">Забаненные</string>
     <string name="room_owner_label">владелец</string>
     <string name="room_admin_label">админ</string>
@@ -283,6 +284,15 @@
         <item quantity="many">%1$d участников</item>
         <item quantity="other">%1$d участников</item>
     </plurals>
+    <plurals name="channel_subscribers_count">
+        <item quantity="one">%1$d подписчик</item>
+        <item quantity="few">%1$d подписчика</item>
+        <item quantity="many">%1$d подписчиков</item>
+        <item quantity="other">%1$d подписчиков</item>
+    </plurals>
+    <string name="channel_subscribers_all">Все подписчики</string>
+    <string name="channel_subscribers_subtitle">Администраторы и подписчики</string>
+    <string name="channel_catalog_not_found">Ничего не найдено</string>
     <string name="chat_delete">Удалить чат</string>
     <string name="chat_archive">В архив</string>
     <string name="chat_unarchive">Из архива</string>
@@ -812,6 +822,7 @@
     <string name="channel_admin_revoke_confirm">Снять %1$s с роли администратора?</string>
     <string name="channel_admin_self">%1$s (вы)</string>
     <string name="channel_read_only">В этом канале писать сообщения могут только администратор или модератор</string>
+    <string name="group_admins_only_message">В этой группе писать сообщения могут только администраторы</string>
     <string name="channel_posting_banned">Администраторы запретили вам писать здесь</string>
     <string name="channel_address_section">Адрес канала</string>
     <string name="channel_address_username">Имя канала: @%1$s</string>
@@ -1025,6 +1036,8 @@
     <string name="room_member_admin_failed">Не удалось изменить права</string>
     <string name="msg_delete_no_rights">Удалять сообщения здесь могут только администраторы и владелец</string>
     <string name="room_members_title">Участники</string>
+    <string name="room_members_title_subscribers">Подписчики</string>
+    <string name="room_members_search_subscribers">Поиск подписчиков</string>
     <string name="room_members_search">Поиск участников</string>
     <string name="room_members_empty">Никого не найдено</string>
     <string name="room_members_all">Все участники</string>

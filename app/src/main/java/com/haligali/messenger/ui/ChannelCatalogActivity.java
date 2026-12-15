@@ -168,7 +168,7 @@ public class ChannelCatalogActivity extends AppCompatActivity {
         }
         if (shown.isEmpty()) {
             if (all.isEmpty()) showStatus(getString(R.string.channel_catalog_empty));
-            else showStatus("Ничего не найдено");
+            else showStatus(getString(R.string.channel_catalog_not_found));
         } else {
             hideStatus();
         }
@@ -264,11 +264,8 @@ public class ChannelCatalogActivity extends AppCompatActivity {
             }
             desc.setVisibility(View.VISIBLE);
             int cnt = ch.subscriberCount < 0 ? 0 : ch.subscriberCount;
-            if (cnt >= 5000) {
-                members.setText((cnt / 1000) + "k участников");
-            } else {
-                members.setText(getResources().getQuantityString(R.plurals.channel_members_count, cnt, cnt));
-            }
+            members.setText(getResources().getQuantityString(
+                    R.plurals.channel_subscribers_count, cnt, cnt));
             return v;
         }
     }
