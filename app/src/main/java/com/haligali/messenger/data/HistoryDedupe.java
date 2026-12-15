@@ -17,7 +17,7 @@ import java.util.Set;
  * small per-text/per-media buckets instead, matching the same rules:</p>
  * <ul>
  *     <li>same non-empty stanza id;</li>
- *     <li>same direction and same media URL;</li>
+ *     <li>same direction and same media URL, when the stanza id is missing;</li>
  *     <li>same direction, same text and timestamps within {@link #TEXT_WINDOW_MS}.</li>
  * </ul>
  */
@@ -40,7 +40,7 @@ public final class HistoryDedupe {
             boolean dup = false;
             boolean hasId = m.id != null && !m.id.isEmpty();
             if (hasId && !ids.add(m.id)) dup = true;
-            if (!dup && m.mediaUrl != null && !m.mediaUrl.isEmpty()) {
+            if (!dup && !hasId && m.mediaUrl != null && !m.mediaUrl.isEmpty()) {
                 if (!mediaKeys.add(directionKey(m) + m.mediaUrl)) dup = true;
             }
             // Text fallback is ONLY for messages without stable stanza IDs.

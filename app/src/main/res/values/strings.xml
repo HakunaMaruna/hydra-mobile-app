@@ -640,7 +640,8 @@
     <string name="wallpaper_removed">Обои удалены</string>
     <string name="wallpaper_error">Ошибка при выборе обоев</string>
     <string name="wallpaper_set">Обои установлены</string>
-    <string name="menu_clear_history">Очистить чат</string>
+    <string name="menu_clear_history">Очистить у обоих</string>
+    <string name="menu_clear_history_local">Очистить у себя</string>
     <string name="menu_delete_chat">Удалить чат</string>
     <string name="menu_notifications">Настройки уведомлений</string>
     <string name="menu_back">Назад</string>
@@ -654,7 +655,8 @@
     <string name="chat_unpinned">Чат откреплён</string>
     <string name="pinned_chat">Закреплён</string>
     <string name="draft_prefix">Черновик: %1$s</string>
-    <string name="clear_history_confirm">Удалить все сообщения в этом чате для обоих участников? Сам чат останется в списке.</string>
+    <string name="clear_history_local_confirm">Удалить все сообщения только на этом устройстве? У собеседника история останется.</string>
+    <string name="clear_history_confirm">Удалить все сообщения в этом чате для обоих участников? История удалится и у собеседника, восстановить её нельзя.</string>
     <string name="delete_chat_confirm">Удалить чат и все его сообщения с этого устройства?</string>
     <string name="search_in_chat_hint">Поиск по сообщениям</string>
     <string name="search_no_results">Ничего не найдено</string>

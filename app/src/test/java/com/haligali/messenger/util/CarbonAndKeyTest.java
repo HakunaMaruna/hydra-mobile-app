@@ -13,6 +13,16 @@ public class CarbonAndKeyTest {
         assertFalse(XmppManager.isOwnCarbonCopy(false, false));
     }
 
+    @Test public void clearControlRequiresNumericTimestamp() {
+        assertTrue(XmppManager.isClearControlBody("HGCLEAR1:1797178387126"));
+        assertFalse(XmppManager.isClearControlBody("HGCLEAR1:"));
+        assertFalse(XmppManager.isClearControlBody("HGCLEAR1:12a"));
+        assertFalse(XmppManager.isClearControlBody("HGCLEAR1:0"));
+        assertFalse(XmppManager.isClearControlBody("HGCLEAR1:1797178387126 hello"));
+        assertFalse(XmppManager.isClearControlBody("привет"));
+        assertFalse(XmppManager.isClearControlBody(null));
+    }
+
     @Test public void knownKeyDoesNotReply() {
         assertFalse(XmppManager.shouldReplyToKey("KEY123", "KEY123"));
     }

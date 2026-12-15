@@ -58,10 +58,19 @@ public class HistoryDedupeTest {
         assertTrue(HistoryDedupe.duplicates(list).isEmpty());
     }
 
-    @Test public void removesSameMediaUrlRegardlessOfTime() {
+    @Test public void keepsSameMediaUrlWithDistinctIds() {
+        // Forwarding/re-sending the same file produces a new stanza id: it is a
+        // new message, not a duplicate. Collapsing it ate real history on load.
         List<Msg> list = new ArrayList<>(Arrays.asList(
                 media("1", true, "https://x/y.jpg", T),
                 media("2", true, "https://x/y.jpg", T + 24 * 60 * MIN)));
+        assertTrue(HistoryDedupe.duplicates(list).isEmpty());
+    }
+
+    @Test public void removesSameMediaUrlWithoutId() {
+        List<Msg> list = new ArrayList<>(Arrays.asList(
+                media("", true, "https://x/y.jpg", T),
+                media("", true, "https://x/y.jpg", T + 24 * 60 * MIN)));
         assertEquals(1, HistoryDedupe.duplicates(list).size());
     }
 

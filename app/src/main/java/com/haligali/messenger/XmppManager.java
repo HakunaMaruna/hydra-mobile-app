@@ -326,7 +326,7 @@ public class XmppManager {
                         }
                         return;
                     }
-                    if (mucBody != null && mucBody.startsWith(CLEAR_PREFIX)) {
+                    if (isClearControlBody(mucBody)) {
                         long clearTs = 0L;
                         try { clearTs = Long.parseLong(mucBody.substring(CLEAR_PREFIX.length()).trim()); } catch (Throwable ignored) {}
                         if (clearTs > 0L) applyClearedChat(roomJid, clearTs);
@@ -1510,7 +1510,9 @@ public class XmppManager {
      *  opened chat that renders empty while the server archive has history). */
     public void resyncArchiveFromScratch() {
         try {
-            prefs.edit().putLong("mam_since", 0L).apply();
+            prefs.edit().putLong("mam_since", 0L)
+                    .remove("mam_gap_until").remove("mam_gap_since").apply();
+            mamGapChain = 0;
             AbstractXMPPConnection c = conn;
             if (c != null) syncMam(c);
         } catch (Throwable ignored) {}
@@ -1562,9 +1564,32 @@ public class XmppManager {
                 }
                 java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> ext =
                         new java.util.ArrayList<>(q.getMamResultExtensions());
+                java.util.HashSet<String> seenKeys = new java.util.HashSet<>();
+                for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension e0 : ext) {
+                    seenKeys.add(mamStanzaKey(e0));
+                }
                 int pages = 0;
-                while (!q.isComplete() && pages < 40 && ext.size() < 4000) {
-                    try { q.pagePrevious(100); } catch (Throwable t) { break; }
+                // Walk back until the oldest message this device already shows.
+                // A page of re-sends is NOT proof that the hole above it is closed:
+                // the resend storm filled MAM pages with copies of stored ids while
+                // older genuine messages stayed unreachable. Only a page entirely
+                // older than the local oldest message may stop the walk.
+                long localOldest = com.haligali.messenger.data.ChatStore.oldestTimestamp(target);
+                int knownRun = 0;
+                while (!q.isComplete() && pages < 60 && ext.size() < 6000) {
+                    boolean pageOk = false;
+                    for (int attempt = 0; attempt < 3 && !pageOk; attempt++) {
+                        try {
+                            q.pagePrevious(100);
+                            pageOk = true;
+                        } catch (Throwable t) {
+                            com.haligali.messenger.util.DiagLog.w("MAM", "peer page failed attempt="
+                                    + (attempt + 1) + " peer=" + target + ": " + t);
+                            try { Thread.sleep(400L * (attempt + 1)); }
+                            catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+                        }
+                    }
+                    if (!pageOk) break;
                     java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> page = q.getMamResultExtensions();
                     if (page == null || page.isEmpty()) break;
                     // Pages arrive newest-first and each page is internally
@@ -1575,20 +1600,14 @@ public class XmppManager {
                     // history shuffle between syncs.
                     java.util.ArrayList<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> fresh =
                             new java.util.ArrayList<>();
-                    boolean pageFullyKnown = true;
+                    long pageNewest = 0L;
+                    boolean pageKnown = true;
                     for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension r : page) {
                         if (r == null) continue;
-                        boolean seen = false;
-                        String rid = null;
-                        try { rid = r.getId(); } catch (Throwable ignored) {}
-                        if (rid != null) {
-                            for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension e0 : ext) {
-                                if (rid.equals(e0.getId())) { seen = true; break; }
-                            }
-                        }
-                        if (!seen) fresh.add(r);
-                        // Gap closed once a whole page is already stored:
-                        // walking further back only replays known history.
+                        String key = mamStanzaKey(r);
+                        if (seenKeys.add(key)) fresh.add(r);
+                        long pts = tsOf(r);
+                        if (pts > pageNewest) pageNewest = pts;
                         String storedId = null;
                         try {
                             if (r.getForwarded() != null) {
@@ -1597,13 +1616,20 @@ public class XmppManager {
                                 if (fwd != null) storedId = fwd.getStanzaId();
                             }
                         } catch (Throwable ignored) {}
-                        if (storedId == null || com.haligali.messenger.data.ChatStore.getMessage(target, storedId) == null) {
-                            pageFullyKnown = false;
+                        if (storedId == null
+                                || com.haligali.messenger.data.ChatStore.getMessage(target, storedId) == null) {
+                            pageKnown = false;
                         }
                     }
+                    knownRun = pageKnown ? knownRun + 1 : 0;
                     ext.addAll(0, fresh);
                     pages++;
-                    if (pageFullyKnown) break;
+                    // Two consecutive fully-stored pages mean the walk reached
+                    // continuous local history. One page is not enough: a page of
+                    // re-sent duplicates used to look "fully known" while a real
+                    // hole sat right above it.
+                    if (knownRun >= 2) break;
+                    if (localOldest > 0L && pageNewest > 0L && pageNewest < localOldest - 120_000L) break;
                 }
                 long nowMs = System.currentTimeMillis();
                 long since = Math.min(prefs.getLong("mam_since", 0L), nowMs);
@@ -1647,7 +1673,7 @@ public class XmppManager {
                         org.jivesoftware.smack.packet.Message msg = mm.get(idx);
                         long ts = tss.get(idx);
                         boolean archived = ts <= cutoff;
-                        try { handleIncoming(msg, ids.get(idx), ts, archived, tsKnown[idx], newestKnown > 0L); } catch (Throwable ignored) {}
+                        try { handleIncoming(msg, ids.get(idx), ts, archived, tsKnown[idx], newestKnown > 0L, true); } catch (Throwable ignored) {}
                     }
                 } finally {
                     com.haligali.messenger.data.ChatStore.endBatch();
@@ -2024,8 +2050,29 @@ public class XmppManager {
     }
 
     /** True for carbon copies of our own live stanzas. */
-    public static boolean isOwnCarbonCopy(boolean outgoing, boolean archived) {
-        return outgoing && !archived;
+    /**
+     * True for a live XEP-0280 carbon echo of our own stanza. An archive copy
+     * (MAM) is NOT a carbon copy even when it is recent: during a dead session
+     * the newest outgoing messages never reached the device live, so dropping
+     * them as "echoes" made the sender's own history disappear.
+     */
+    public static boolean isOwnCarbonCopy(boolean outgoing, boolean fromArchive) {
+        return outgoing && !fromArchive;
+    }
+
+    /**
+     * True only for the wire form of a clear control: the prefix followed by a
+     * positive millisecond timestamp. Without this check an ordinary message
+     * that happened to start with "HGCLEAR1:" wiped the chat for both sides.
+     */
+    public static boolean isClearControlBody(String body) {
+        if (body == null || !body.startsWith(CLEAR_PREFIX)) return false;
+        String arg = body.substring(CLEAR_PREFIX.length()).trim();
+        if (arg.isEmpty() || arg.length() > 19) return false;
+        for (int i = 0; i < arg.length(); i++) {
+            if (!Character.isDigit(arg.charAt(i))) return false;
+        }
+        try { return Long.parseLong(arg) > 0L; } catch (Throwable t) { return false; }
     }
 
     /** True when a key announcement deserves a reply. */
@@ -2184,7 +2231,13 @@ public class XmppManager {
         b.setSendPresence(ctx == null || !com.haligali.messenger.util.PrivacyPrefs.isOnlineHidden(ctx));
         b.setConnectTimeout(20000);
         XMPPTCPConnection c = new XMPPTCPConnection(b.build());
-        try { c.setUseStreamManagement(false); c.setUseStreamManagementResumption(false); } catch (Throwable ignored) {}
+        // XEP-0198. It used to be disabled here, and every watchdog reconnect
+        // built a brand-new connection. On a flapping mobile network that meant:
+        // the server kept the half-dead session registered (so mod_offline never
+        // queued anything), archived the stanza, wrote it to a dead socket and
+        // the client never saw it. Stream management acks what actually arrived
+        // and lets Smack resume instead of losing the in-flight window.
+        try { c.setUseStreamManagement(true); c.setUseStreamManagementResumption(true); } catch (Throwable ignored) {}
         // XEP-0237 roster versioning: ejabberd runs mod_roster with
         // versioning:true. Smack negotiates the ver token automatically when
         // a RosterStore is present, but the default in-memory store loses it
@@ -2258,6 +2311,12 @@ public class XmppManager {
 
     /** Initialize XEP-0384 OMEMO (Signal) if the server supports PEP. */
     private volatile long lastMamSync = 0;
+    /** Consecutive gap-window MAM rounds chained from one sync; bounded. */
+    private volatile int mamGapChain = 0;
+    /** Connection instance enableAutoReconnect() already wired listeners onto. */
+    private volatile AbstractXMPPConnection autoReconnectWiredFor;
+    /** Connection instance the MUC invitation listener is attached to. */
+    private volatile AbstractXMPPConnection invitationAttachedFor;
     private final java.util.Map<String, Long> lastPeerMamSyncByPeer =
             java.util.Collections.synchronizedMap(new java.util.HashMap<String, Long>());
     private void syncMam(AbstractXMPPConnection connection) {
@@ -2275,16 +2334,37 @@ public class XmppManager {
                     return;
                 }
 
-                long nowMs = System.currentTimeMillis();
+                final long nowMs = System.currentTimeMillis();
                 // A clock-skewed stamp must never push the sync cursor (and with it
                 // every fallback timestamp) into the future.
                 long since = Math.min(prefs.getLong("mam_since", 0L), nowMs);
+                // Gap window: a previous tail sync stopped at the page cap before
+                // covering the older part of its window. Query that exact window
+                // (bounded above by mam_gap_until) instead of re-fetching the
+                // newest page forever: the old cursor arithmetic rewound mam_since
+                // to just before the oldest fetched entry but kept asking for the
+                // last page, so anything below the cap stayed unreachable.
+                long gapUntil = prefs.getLong("mam_gap_until", 0L);
+                long gapSince = prefs.getLong("mam_gap_since", 0L);
+                if (gapUntil > 0L && gapUntil <= gapSince) {
+                    // Invalid persisted window (reachable when fillUnknown invented
+                    // the oldest stamp before the window start). Smack rejects
+                    // start >= end, so every later sync would fail identically and
+                    // global MAM would stall forever — drop the gap and retake tail.
+                    com.haligali.messenger.util.DiagLog.w("MAM", "invalid gap window since="
+                            + gapSince + " until=" + gapUntil + ", dropping");
+                    prefs.edit().remove("mam_gap_until").remove("mam_gap_since").apply();
+                    gapSince = 0L;
+                    gapUntil = 0L;
+                }
+                final boolean gapMode = gapUntil > 0L;
                 // Ask the server only for the part of the archive that is missing.
                 // Re-reading the whole tail on every connect downloaded old history
                 // again and again, which looked like a never-ending "loading".
                 // Two minutes of overlap cover second-precision stamps and small
                 // clock skew; ChatStore drops the repeats.
-                final long startFrom = since > 0L ? Math.max(0L, since - 2 * 60 * 1000L) : 0L;
+                final long startFrom = gapMode ? gapSince
+                        : (since > 0L ? Math.max(0L, since - 2 * 60 * 1000L) : 0L);
                 java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> ext =
                         new java.util.ArrayList<>();
                 boolean mamComplete = false;
@@ -2297,6 +2377,9 @@ public class XmppManager {
                                     .queryLastPage();
                     if (startFrom > 0L) {
                         argsBuilder.limitResultsSince(new java.util.Date(startFrom));
+                    }
+                    if (gapMode) {
+                        argsBuilder.limitResultsBefore(new java.util.Date(gapUntil));
                     }
                     org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args = argsBuilder.build();
                     com.haligali.messenger.util.DiagLog.i("MAM", "query start=" + startFrom);
@@ -2318,11 +2401,29 @@ public class XmppManager {
                     }
                     ext.addAll(q.getMamResultExtensions());
                     mamComplete = q.isComplete();
+                    // Page dedupe by stanza id: re-sent copies share it but carry
+                    // distinct archive ids, so archive-id keys let them eat the cap.
+                    java.util.HashSet<String> seenKeys = new java.util.HashSet<>();
+                    for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension e0 : ext) {
+                        seenKeys.add(mamStanzaKey(e0));
+                    }
                     int pages = 0;
                     // Key-exchange announcements can flood the archive; scan deeper so real
                     // chat messages are not buried behind them.
-                    while (!q.isComplete() && pages < 10 && ext.size() < 1000) {
-                        try { q.pagePrevious(100); } catch (Throwable t) { break; }
+                    while (!q.isComplete() && pages < 50 && ext.size() < 5000) {
+                        boolean pageOk = false;
+                        for (int attempt = 0; attempt < 3 && !pageOk; attempt++) {
+                            try {
+                                q.pagePrevious(100);
+                                pageOk = true;
+                            } catch (Throwable t) {
+                                com.haligali.messenger.util.DiagLog.w("MAM", "global page failed attempt="
+                                        + (attempt + 1) + ": " + t);
+                                try { Thread.sleep(400L * (attempt + 1)); }
+                                catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+                            }
+                        }
+                        if (!pageOk) break;
                         java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> page = q.getMamResultExtensions();
                         if (page == null || page.isEmpty()) break;
                         // pagePrevious() replaces the current page (it does
@@ -2336,15 +2437,7 @@ public class XmppManager {
                                 new java.util.ArrayList<>();
                         for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension r : page) {
                             if (r == null) continue;
-                            boolean seen = false;
-                            String rid = null;
-                            try { rid = r.getId(); } catch (Throwable ignored) {}
-                            if (rid != null) {
-                                for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension e0 : ext) {
-                                    if (rid.equals(e0.getId())) { seen = true; break; }
-                                }
-                            }
-                            if (!seen) fresh.add(r);
+                            if (seenKeys.add(mamStanzaKey(r))) fresh.add(r);
                         }
                         ext.addAll(0, fresh);
                         mamComplete = q.isComplete();
@@ -2364,6 +2457,8 @@ public class XmppManager {
                 long cutoff = since <= 0L
                         ? System.currentTimeMillis() - 5 * 60 * 1000L
                         : since;
+                // Gap rounds fetch only older history: everything is archived.
+                if (gapMode) cutoff = gapUntil;
                 long maxTs = since;
                 long oldestFetchedTs = 0L;
                 if (!ext.isEmpty()) {
@@ -2431,57 +2526,90 @@ public class XmppManager {
                             // archiveTimeline: the page has real server stamps, so the
                             // interpolated time of an un-stamped entry is trustworthy
                             // enough to repair a previously misplaced stored copy.
-                            try { handleIncoming(msg, sid, ts, archived, tsKnown[idx], newestKnown > 0L); } catch (Throwable ignored) {}
+                            try { handleIncoming(msg, sid, ts, archived, tsKnown[idx], newestKnown > 0L, true); } catch (Throwable ignored) {}
                         }
                     } finally {
                         com.haligali.messenger.data.ChatStore.endBatch();
                     }
                 }
                 if (maxTs > nowMs + 60_000L) maxTs = nowMs;
-                long cursorTarget = maxTs;
-                if (!mamComplete && oldestFetchedTs > 0L) {
-                    // The page cap stopped the walk before the requested
-                    // window was exhausted. Jumping the cursor to maxTs
-                    // here permanently skipped the unfetched middle of
-                    // the window ("messages don't arrive"); advance only
-                    // to just before the oldest entry actually fetched,
-                    // so the next sync resumes inside the gap.
-                    cursorTarget = Math.max(since, Math.min(maxTs, oldestFetchedTs - 1L));
+                if (gapMode) {
+                    if (mamComplete) {
+                        // Older window fully covered; normal tail syncs resume.
+                        prefs.edit().remove("mam_gap_until").remove("mam_gap_since").apply();
+                        mamGapChain = 0;
+                    } else if (oldestFetchedTs > 0L) {
+                        // Shrink the window from the top (+1s: delay stamps have
+                        // second precision, several entries can share the oldest
+                        // stamp). Force progress if the bound would not move.
+                        long newUntil = oldestFetchedTs + 1000L;
+                        if (newUntil >= gapUntil) newUntil = gapUntil - 1L;
+                        if (newUntil > gapSince) {
+                            prefs.edit().putLong("mam_gap_until", newUntil).apply();
+                            // Progress made: allow chaining again next round
+                            // (the counter otherwise sticks at the cap for the
+                            // whole process lifetime).
+                            mamGapChain = 0;
+                        } else {
+                            prefs.edit().remove("mam_gap_until").remove("mam_gap_since").apply();
+                            mamGapChain = 0;
+                        }
+                    }
+                } else {
+                    // Tail sync: everything from oldestFetchedTs..maxTs was stored,
+                    // so the cursor may advance to maxTs. If the cap stopped the
+                    // walk, remember the unfetched older window explicitly —
+                    // rewinding mam_since alone never resumed it (the next query
+                    // asked for the newest page again, forever).
+                    if (!mamComplete && oldestFetchedTs > 0L) {
+                        prefs.edit().putLong("mam_gap_since", startFrom)
+                                .putLong("mam_gap_until", oldestFetchedTs + 1000L).apply();
+                    }
+                    if (maxTs > prefs.getLong("mam_since", 0L)) {
+                        prefs.edit().putLong("mam_since", maxTs).apply();
+                    }
                 }
-                if (cursorTarget > prefs.getLong("mam_since", 0L)) {
-                    prefs.edit().putLong("mam_since", cursorTarget).apply();
+                // If a gap window remains, chain the next round right away
+                // (bounded) instead of waiting for the next reconnect.
+                if (prefs.getLong("mam_gap_until", 0L) > 0L && !ext.isEmpty() && mamGapChain < 5) {
+                    mamGapChain++;
+                    lastMamSync = 0L;
+                    syncMam(connection);
+                } else if (prefs.getLong("mam_gap_until", 0L) <= 0L) {
+                    mamGapChain = 0;
                 }
                 int n = com.haligali.messenger.data.ChatStore.totalCount() - before;
                 com.haligali.messenger.util.DiagLog.i("MAM", "sync done new=" + n
                         + " scanned=" + ext.size() + " cursor=" + maxTs);
-                // The global tail only fetches the newest window; heal the
-                // stalest threads peer-by-peer so recent messages outside
-                // that window still arrive without waiting for chat opens.
+                // The global tail only fetches the newest window; heal threads
+                // peer-by-peer so a hole outside that window still closes.
                 try {
-                    final long cur = maxTs;
                     java.util.List<com.haligali.messenger.model.Conversation> convs =
                             com.haligali.messenger.data.ChatStore.conversations();
-                    final java.util.ArrayList<String> stale = new java.util.ArrayList<>();
+                    // Heal the least recently healed threads, not the six oldest by
+                    // message time: a thread whose tail is fresh can still hide a
+                    // hole in the middle, and a fixed "oldest" set would never
+                    // revisit it. Rotation guarantees every chat is backfilled.
+                    java.util.ArrayList<String> heal = new java.util.ArrayList<>();
                     String selfBare = ownBareJid();
-                    // Heal the stalest threads regardless of how fresh their
-                    // newest message is: a thread advanced by ONE live
-                    // message can still hide a gap in its middle that the
-                    // 2-minute rule never revisited.
-                    java.util.ArrayList<com.haligali.messenger.model.Conversation> byStale =
-                            new java.util.ArrayList<>();
+                    java.util.LinkedHashSet<String> peers = new java.util.LinkedHashSet<>();
                     for (com.haligali.messenger.model.Conversation cv : convs) {
                         if (cv == null || cv.peer == null || cv.peer.isEmpty()) continue;
                         if (selfBare != null && cv.peer.equalsIgnoreCase(selfBare)) continue;
-                        if (cv.lastTimestamp < cur) byStale.add(cv);
+                        peers.add(cv.peer);
                     }
-                    java.util.Collections.sort(byStale,
-                            (x, y) -> Long.compare(x.lastTimestamp, y.lastTimestamp));
-                    for (com.haligali.messenger.model.Conversation cv : byStale) {
-                        stale.add(cv.peer);
-                        if (stale.size() >= 6) break;
+                    heal.addAll(peers);
+                    synchronized (lastPeerMamSyncByPeer) {
+                        java.util.Collections.sort(heal, (x, y) -> {
+                            Long lx = lastPeerMamSyncByPeer.get(x);
+                            Long ly = lastPeerMamSyncByPeer.get(y);
+                            return Long.compare(lx == null ? 0L : lx, ly == null ? 0L : ly);
+                        });
                     }
+                    if (heal.size() > 6) heal.subList(6, heal.size()).clear();
+                    final java.util.ArrayList<String> stale = heal;
                     if (!stale.isEmpty()) {
-                        com.haligali.messenger.util.DiagLog.i("MAM", "auto-heal stale peers=" + stale.size());
+                        com.haligali.messenger.util.DiagLog.i("MAM", "auto-heal peers=" + stale.size());
                         new Thread(() -> {
                             for (String p : stale) syncArchiveForPeer(p);
                         }, "mam-autoheal").start();
@@ -2515,7 +2643,31 @@ public class XmppManager {
         return 0L;
     }
 
+    /**
+     * Dedupe key for archive paging: the stanza id when present, else the
+     * archive result id. Re-sent copies share the stanza id but get a fresh
+     * archive id (and fresh ciphertext), so keying pages by archive id let
+     * up to 14 copies of one message consume the fetch cap.
+     */
+    private static String mamStanzaKey(org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension r) {
+        try {
+            if (r.getForwarded() != null) {
+                org.jivesoftware.smack.packet.Message fwd =
+                        (org.jivesoftware.smack.packet.Message) r.getForwarded().getForwardedStanza();
+                if (fwd != null && fwd.getStanzaId() != null && !fwd.getStanzaId().isEmpty()) {
+                    return fwd.getStanzaId();
+                }
+            }
+        } catch (Throwable ignored) {}
+        try { return r.getId(); } catch (Throwable ignored) { return null; }
+    }
+
     private void enableAutoReconnect(AbstractXMPPConnection connection) {
+        // On an XEP-0198 resume the SAME connection object comes back here:
+        // carbon/receipt listeners and the roster thread must be wired once,
+        // not accumulated on every flap.
+        if (autoReconnectWiredFor == connection) return;
+        autoReconnectWiredFor = connection;
         try {
             // We run our own single-flight watchdog instead: Smack's reconnect thread and
             // our manual reconnect used to race and produce duplicate sessions (conflict loop).
@@ -2658,7 +2810,7 @@ public class XmppManager {
             }
             return true;
         }
-        if (body.startsWith(CLEAR_PREFIX) || body.startsWith(COMMENTCFG_PREFIX)) {
+        if (isClearControlBody(body) || body.startsWith(COMMENTCFG_PREFIX)) {
             // These controls are sent plaintext by this client and handled in
             // handleIncoming; an OMEMO-wrapped copy must still never be
             // stored as a chat message.
@@ -2774,7 +2926,7 @@ public class XmppManager {
             if (sid != null && !sid.isEmpty() && ChatStore.hasMessage(room, sid)) return;
             if (body.startsWith(EDIT_PREFIX) || body.startsWith(DEL_PREFIX)
                     || body.startsWith(REACT_PREFIX) || body.startsWith(REPOST_PREFIX)
-                    || body.startsWith(CLEAR_PREFIX) || body.startsWith(COMMENTCFG_PREFIX)) {
+                    || isClearControlBody(body) || body.startsWith(COMMENTCFG_PREFIX)) {
                 // Room controls are not supported over OMEMO posts; never
                 // store the raw payload as a channel post.
                 com.haligali.messenger.util.DiagLog.i("OMEMO", "swallowed room control via omemo room=" + room);
@@ -3423,11 +3575,16 @@ public class XmppManager {
         try { connection.removeAsyncStanzaListener(presenceListener); } catch (Throwable ignored) {}
         connection.addAsyncStanzaListener(presenceListener, StanzaTypeFilter.PRESENCE);
         // Channel invitations arrive as messages carrying a MUC user extension.
-        try {
-            org.jivesoftware.smackx.muc.MultiUserChatManager.getInstanceFor(connection)
-                    .addInvitationListener(invitationListener);
-        } catch (Throwable t) {
-            com.haligali.messenger.util.DiagLog.w("MUC", "invitation listener: " + t);
+        // Guard by identity: on an XEP-0198 resume this runs on the same
+        // connection object and must not stack duplicate invitation listeners.
+        if (invitationAttachedFor != connection) {
+            invitationAttachedFor = connection;
+            try {
+                org.jivesoftware.smackx.muc.MultiUserChatManager.getInstanceFor(connection)
+                        .addInvitationListener(invitationListener);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("MUC", "invitation listener: " + t);
+            }
         }
     }
 
@@ -3440,6 +3597,31 @@ public class XmppManager {
             com.haligali.messenger.util.DiagLog.w("XMPP", "ensureConnectedBlocking: dropping half-open socket");
             disconnectForFreshConnect();
             c = null;
+        }
+        // XEP-0198: resume the same connection object when possible instead of
+        // destroying the resumable stream state (send paths also land here).
+        if (c instanceof org.jivesoftware.smack.tcp.XMPPTCPConnection) {
+            org.jivesoftware.smack.tcp.XMPPTCPConnection t =
+                    (org.jivesoftware.smack.tcp.XMPPTCPConnection) c;
+            boolean canResume = false;
+            try { canResume = t.isDisconnectedButSmResumptionPossible(); } catch (Throwable ignored) {}
+            if (canResume) {
+                try {
+                    t.connect();
+                    if (!t.isAuthenticated()) t.login();
+                    this.conn = t;
+                    attachMessageListener(t);
+                    enableAutoReconnect(t);
+                    emitConnected(ownBareJid());
+                    com.haligali.messenger.util.DiagLog.i("XMPP", "ensureConnectedBlocking: stream resumed");
+                    return;
+                } catch (Throwable t2) {
+                    com.haligali.messenger.util.DiagLog.w("XMPP", "ensureConnectedBlocking resume failed: " + describe(t2));
+                    try { t.disconnect(); } catch (Throwable ignored) {}
+                    synchronized (connectLock) { if (conn == t) conn = null; }
+                    c = null;
+                }
+            }
         }
         if (!beginConnect()) return;
         boolean ok = false;
@@ -3507,11 +3689,50 @@ public class XmppManager {
         if (c != null && c.isConnected() && c.isAuthenticated()) return;
         com.haligali.messenger.util.DiagLog.i("XMPP", "ensureConnected: conn=" + (c == null ? "null" : ("connected=" + c.isConnected() + " auth=" + c.isAuthenticated()))
                 + " connecting=" + connecting);
+        if (connecting) return;
+        // XEP-0198: the server may still hold our stream state. Reconnect the SAME
+        // connection object first so Smack can resume the stream and retransmit
+        // the stanzas it never acknowledged. Building a new connection here (the
+        // old behaviour) threw that state away, and messages written to a
+        // half-dead socket were lost even though the server had archived them.
+        if (c instanceof org.jivesoftware.smack.tcp.XMPPTCPConnection) {
+            final org.jivesoftware.smack.tcp.XMPPTCPConnection t =
+                    (org.jivesoftware.smack.tcp.XMPPTCPConnection) c;
+            boolean canResume = false;
+            try { canResume = t.isDisconnectedButSmResumptionPossible(); } catch (Throwable ignored) {}
+            if (canResume && beginConnect()) {
+                new Thread(() -> {
+                    boolean ok = false;
+                    String error = null;
+                    try {
+                        t.connect();
+                        if (!t.isAuthenticated()) t.login();
+                        conn = t;
+                        attachMessageListener(t);
+                        enableAutoReconnect(t);
+                        emitConnected(ownBareJid());
+                        ok = true;
+                        com.haligali.messenger.util.DiagLog.i("XMPP", "stream resumed");
+                    } catch (Throwable ex) {
+                        error = describe(ex);
+                        com.haligali.messenger.util.DiagLog.w("XMPP", "resume failed: " + error);
+                    } finally {
+                        endConnect();
+                        finishPendingConnect(ok, error);
+                        if (!ok) {
+                            try { t.disconnect(); } catch (Throwable ignored) {}
+                            synchronized (connectLock) { if (conn == t) conn = null; }
+                            ensureConnected();
+                        }
+                    }
+                }, "xmpp-resume").start();
+                return;
+            }
+        }
         if (c != null && c.isConnected()) {
             // Socket is up but auth did not complete. If our own login is in
             // flight, wait for it; otherwise the socket is stuck half-open and
             // would block reconnects forever.
-            if (connecting) return;
             com.haligali.messenger.util.DiagLog.w("XMPP", "ensureConnected: dropping half-open socket");
             disconnectForFreshConnect();
             c = null;
@@ -3549,7 +3770,10 @@ public class XmppManager {
             String bare = normalizeJid(toBareJid);
             if (ctx != null && bare != null && !bare.isEmpty()) {
                 com.haligali.messenger.util.DeletedChatsStore.forget(ctx, bare);
-                com.haligali.messenger.util.ClearedStore.forget(ctx, bare);
+                // NOTE: do not drop the ClearedStore marker here. New messages carry
+                // a timestamp after the clear and pass the filter on their own; a
+                // forgotten marker let the next MAM replay resurrect history the
+                // user explicitly cleared on this device.
                 if (!com.haligali.messenger.util.FriendsStore.isFriend(ctx, bare)) {
                     requestFriend(bare);
                 }
@@ -4173,6 +4397,17 @@ public class XmppManager {
             java.util.List<com.haligali.messenger.model.Msg> failed = com.haligali.messenger.data.ChatStore.failedOutgoingTextMessages();
             java.util.List<com.haligali.messenger.model.Msg> pending = com.haligali.messenger.data.ChatStore.pendingOutgoingTextMessages();
             java.util.List<com.haligali.messenger.model.Msg> pendingMedia = com.haligali.messenger.data.ChatStore.pendingOutgoingMediaMessages();
+            // A pending send older than the auto-resend window will never be
+            // retried automatically: mark it failed so the UI shows an honest
+            // "not delivered" state (with manual retry) instead of spinning
+            // as "sending" forever. Copies the server accepted are already
+            // status 1 by now (syncMam marks them on authenticated()).
+            long staleLimit = System.currentTimeMillis() - 30L*60*1000L;
+            for (com.haligali.messenger.model.Msg m : pending) {
+                if (m != null && m.id != null && !m.id.isEmpty() && m.timestamp < staleLimit) {
+                    com.haligali.messenger.data.ChatStore.updateMessageStatus(m.peer, m.id, -1);
+                }
+            }
             java.util.ArrayList<com.haligali.messenger.model.Msg> all = new java.util.ArrayList<>();
             all.addAll(failed);
             all.addAll(pending);
@@ -4184,7 +4419,12 @@ public class XmppManager {
                 // per delivery, so a relogin resend loop spammed HELP replies
                 // and churned previews. The user can simply tap again.
                 if (com.haligali.messenger.util.Usernames.isBot(m.peer)) continue;
-                if (m.timestamp < System.currentTimeMillis() - 24L*60*60*1000) continue;
+                // Only retry a recent send. A message that is still status==0 after
+                // half an hour almost certainly reached the server (it is in MAM);
+                // re-sending it for 24h turned a missed receipt into a resend storm:
+                // the server archive held up to 14 copies of the same stanza id,
+                // which then filled MAM pages and hid genuinely missing messages.
+                if (m.timestamp < System.currentTimeMillis() - 30L*60*1000) continue;
                 // Re-send the stored Msg as-is (same stanza id + original timestamp
                 // as a delay stamp). Deleting and re-sending via sendMessage used
                 // to mint a fresh UUID and a fresh timestamp, so a queue flush
@@ -4196,7 +4436,7 @@ public class XmppManager {
             for (com.haligali.messenger.model.Msg m : pendingMedia) {
                 if (mn++ > 10) break;
                 if (m == null || m.peer == null) continue;
-                if (m.timestamp < System.currentTimeMillis() - 24L*60*60*1000) continue;
+                if (m.timestamp < System.currentTimeMillis() - 2L*60*60*1000) continue;
                 resendMediaDescriptor(m);
             }
         } catch (Throwable ignored) {}
@@ -4517,6 +4757,11 @@ public class XmppManager {
     /** Apply a local or remotely received clear marker; returns false if already applied. */
     private boolean applyClearedChat(String peer, long clearTimestamp) {
         if (peer == null || peer.isEmpty() || clearTimestamp <= 0L) return false;
+        // A peer's clock can be ahead of ours. Honouring a future stamp would hide
+        // every message that arrives before that date — including messages the
+        // user has not received yet. Clamp to our own clock.
+        long nowTs = System.currentTimeMillis();
+        if (clearTimestamp > nowTs) clearTimestamp = nowTs;
         String p = peer.trim();
         long previous = com.haligali.messenger.util.ClearedStore.get(ctx, p);
         if (clearTimestamp <= previous) return false;
@@ -4752,11 +4997,17 @@ public class XmppManager {
 
     private void handleIncoming(Stanza stanza, String stableId, long timestampOverride,
                                 boolean archived, boolean timestampKnown) {
-        handleIncoming(stanza, stableId, timestampOverride, archived, timestampKnown, timestampKnown);
+        handleIncoming(stanza, stableId, timestampOverride, archived, timestampKnown, timestampKnown, false);
     }
 
     private void handleIncoming(Stanza stanza, String stableId, long timestampOverride,
                                 boolean archived, boolean timestampKnown, boolean archiveTimeline) {
+        handleIncoming(stanza, stableId, timestampOverride, archived, timestampKnown, archiveTimeline, false);
+    }
+
+    private void handleIncoming(Stanza stanza, String stableId, long timestampOverride,
+                                boolean archived, boolean timestampKnown, boolean archiveTimeline,
+                                boolean fromArchive) {
         if (!(stanza instanceof Message)) return;
         Message m = (Message) stanza;
         // Chat markers: <displayed xmlns='urn:xmpp:chat-markers:0' id='...'/>
@@ -4804,8 +5055,9 @@ public class XmppManager {
         boolean outgoing = fromBare.equalsIgnoreCase(self);
         String peer = normalizeJid(outgoing ? toBare : fromBare);
         // Carbon copies of our own stanzas (XEP-0280) must never be processed
-        // or answered: they are echoes, not new messages.
-        if (XmppManager.isOwnCarbonCopy(outgoing, archived)) {
+        // or answered: they are echoes, not new messages. MAM copies are a
+        // different thing and must be processed (see fromArchive).
+        if (XmppManager.isOwnCarbonCopy(outgoing, fromArchive)) {
             return;
         }
         // Skip messages to/from ourselves (self-messages, MAM echoes of our own
@@ -4863,7 +5115,7 @@ public class XmppManager {
 
         // Shared clear-history control from either participant. It is not a chat
         // message; apply a monotonically increasing per-chat clearing marker.
-        if (body.startsWith(CLEAR_PREFIX)) {
+        if (XmppManager.isClearControlBody(body)) {
             long clearTimestamp = 0L;
             try { clearTimestamp = Long.parseLong(body.substring(CLEAR_PREFIX.length()).trim()); }
             catch (Throwable ignored) {}
@@ -5191,6 +5443,12 @@ public class XmppManager {
                 // stamp get moved to the slot the archive timeline gives them.
                 com.haligali.messenger.data.ChatStore.reconcileTimestamp(peer, resolvedId, timestampOverride);
             }
+            // An archive copy of OUR OWN stanza is proof the server accepted it.
+            // Without this, a lost XEP-0184 receipt kept the message "pending" and
+            // ResendWorker re-sent the same stanza id for hours.
+            if (outgoing && fromArchive) {
+                com.haligali.messenger.data.ChatStore.markDelivered(resolvedId);
+            }
             com.haligali.messenger.util.DiagLog.i("RECV", "skip already-stored id=" + resolvedId + " peer=" + peer);
             return;
         }
@@ -5200,6 +5458,10 @@ public class XmppManager {
         Msg msgObj = new Msg(peer, outgoing, text, encrypted);
         msgObj.outgoing = outgoing;
         msgObj.archived = archived;
+        // Restored from the archive: the server already accepted this stanza, so
+        // it must not sit in the "pending" queue waiting for a receipt that will
+        // never arrive.
+        if (outgoing && fromArchive) msgObj.status = 1;
         msgObj.authoritativeTimestamp = timestampKnown && timestampOverride > 0L;
         if (stableId != null && !stableId.isEmpty()) msgObj.id = stableId;
         else if (m.getStanzaId() != null && !m.getStanzaId().isEmpty()) msgObj.id = m.getStanzaId();

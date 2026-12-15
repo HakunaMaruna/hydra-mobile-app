@@ -221,8 +221,11 @@ public final class ChatStore {
                 adoptServerTimestamp(list, e, m);
                 return false;
             }
-            // Media: same URL is the same file message regardless of timestamp drift.
-            if (sameMedia && !differentReply) {
+            // Media: the same uploaded URL is a duplicate only while at least one
+            // copy has no stanza id. Two different ids mean two separate sends
+            // (a forward/repost of the same file), and collapsing them ate real
+            // history: users saw an old photo disappear after re-sending it.
+            if (sameMedia && !differentReply && !idsDiffer) {
                 com.haligali.messenger.util.DiagLog.i("STORE", "skip duplicate media peer=" + m.peer
                         + " outgoing=" + m.outgoing);
                 if (e.archived && !m.archived) e.archived = false;
@@ -435,18 +438,27 @@ public final class ChatStore {
     }
     public static synchronized void markRead(String peer) { unread.put(peer, 0); mentions.put(peer, false); upsertConversationFor(peer); notifyChanged(); }
     public static synchronized void markDelivered(String id) {
-        if (id == null) return;
+        if (id == null || id.isEmpty()) return;
         boolean changed = false;
         for (List<Msg> list : threads.values()) {
             for (Msg m : list) {
-                if (id.equals(m.id) && m.outgoing && m.status < 1) { m.status = 1; changed = true; dbInsert(m); }
+                if (id.equals(m.id) && m.outgoing && m.status < 1) {
+                    m.status = 1;
+                    changed = true;
+                    // Room's INSERT ... IGNORE silently dropped this update: the row
+                    // already existed, so after a restart the message reverted to
+                    // "pending" and was re-sent again. Update the column instead.
+                    if (appCtx != null) {
+                        try { AppDatabase.get(appCtx).messages().updateStatus(m.id, 1); } catch (Throwable ignored) {}
+                    }
+                }
             }
         }
         if (changed) notifyChanged();
     }
 
     public static synchronized void markReadById(String id) {
-        if (id == null) return;
+        if (id == null || id.isEmpty()) return;
         boolean changed = false;
         for (List<Msg> list : threads.values()) {
             boolean found = false;
@@ -456,7 +468,11 @@ public final class ChatStore {
             if (!found) continue;
             for (Msg m : list) {
                 if (m.outgoing && m.status < 2) {
-                    m.status = 2; changed = true; dbInsert(m);
+                    m.status = 2;
+                    changed = true;
+                    if (appCtx != null) {
+                        try { AppDatabase.get(appCtx).messages().updateStatus(m.id, 2); } catch (Throwable ignored) {}
+                    }
                     if (id.equals(m.id)) break;
                 } else if (id.equals(m.id)) break;
             }
@@ -566,6 +582,18 @@ public final class ChatStore {
         // open (or a timestamp was corrected late) can otherwise expose raw order.
         MsgOrder.sort(out);
         return out;
+    }
+
+    /** Oldest still-shown timestamp of a thread, or 0 when it has no usable stamp. */
+    public static synchronized long oldestTimestamp(String peer) {
+        init(appCtx);
+        List<Msg> list = threads.get(peer);
+        if (list == null || list.isEmpty()) return 0L;
+        long oldest = Long.MAX_VALUE;
+        for (Msg m : list) {
+            if (m != null && m.timestamp > 0L && m.timestamp < oldest) oldest = m.timestamp;
+        }
+        return oldest == Long.MAX_VALUE ? 0L : oldest;
     }
 
     /** Messages in {@code peer} that reply to {@code replyToId} (channel comments). */
@@ -1131,6 +1159,11 @@ public final class ChatStore {
             try { AppDatabase.get(appCtx).messages().deleteByPeer(peer); } catch (Throwable ignored) {}
             try { AppDatabase.get(appCtx).conversations().deleteByPeer(peer); } catch (Throwable ignored) {}
             try { com.haligali.messenger.util.DeletedChatsStore.markDeleted(appCtx, peer); } catch (Throwable ignored) {}
+            // Also stop old history from being re-imported by the next MAM sync:
+            // a live message clears the "deleted" marker (a new chat may start),
+            // and without a clear timestamp the archive replay recreated the
+            // entire deleted thread right after that first new message.
+            try { com.haligali.messenger.util.ClearedStore.markCleared(appCtx, peer); } catch (Throwable ignored) {}
         }
         notifyChanged();
     }
@@ -1448,7 +1481,7 @@ public final class ChatStore {
                         || m.text.startsWith("HGREPOST1:")
                         || m.text.startsWith("HGDEL1:")
                         || m.text.startsWith("HGCHANCFG1:")
-                        || m.text.startsWith("HGCLEAR1:")
+                        || com.haligali.messenger.XmppManager.isClearControlBody(m.text)
                         || m.text.startsWith("HGEDIT1:"))) {
                     try {
                         if (m.text.startsWith("HGEDIT1:")) {
@@ -1567,7 +1600,10 @@ public final class ChatStore {
                         // Never leave the process thinking the cache is loaded after a
                         // failed read: that made messagesFor() return empty forever,
                         // which looked like the whole local history had vanished.
-                        if (loadAttempts < 3) loaded = false;
+                        // The old "< 3 attempts" cap made the third failure
+                        // permanent for the process lifetime: always allow the
+                        // next init() to retry the read.
+                        loaded = false;
                     }
         try { purgeMarketThreads(); } catch (Throwable ignored) {}
         try { migrateDeletedOnLoad(); } catch (Throwable ignored) {}

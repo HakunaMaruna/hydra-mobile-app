@@ -4186,6 +4186,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             items.add(ChatMenu.Item.of(R.drawable.ic_history,
                     getString(R.string.menu_history), this::showChatHistory));
             items.add(ChatMenu.Item.of(R.drawable.ic_history,
+                    getString(R.string.menu_clear_history_local), this::clearHistoryLocal));
+            items.add(ChatMenu.Item.of(R.drawable.ic_history,
                     getString(R.string.menu_clear_history), this::confirmClearHistory));
             items.add(ChatMenu.Item.of(R.drawable.ic_flag,
                     getString(R.string.msg_report), () -> showReportDialog(peer, "", "", "")));
@@ -4421,6 +4423,19 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             popup.showAtLocation(list != null ? list : root,
                     android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL, 0, dp(80));
             field.requestFocus();
+        }
+
+        private void clearHistoryLocal() {
+            showConfirm(R.string.menu_clear_history_local, R.string.clear_history_local_confirm, R.string.clear, () -> {
+                // Local-only clear: the server archive and the peer's copy stay
+                // untouched, so the other side never loses history by accident.
+                ChatStore.clearMessages(peer);
+                com.haligali.messenger.util.ClearedStore.markCleared(this, peer);
+                com.haligali.messenger.util.PinnedStore.clear(this, peer);
+                pinnedSignature = null;
+                pendingUnread = 0;
+                refresh();
+            });
         }
 
         private void confirmClearHistory() {

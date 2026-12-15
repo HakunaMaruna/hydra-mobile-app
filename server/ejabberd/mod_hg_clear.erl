@@ -93,11 +93,35 @@ on_offline_message_hook(Arg) ->
     Arg.
 
 is_clear_body(Body) when is_binary(Body) ->
+    %% A bare prefix match is not enough: an ordinary message that merely
+    %% starts with "HGCLEAR1:" used to trigger the destructive purge for both
+    %% sides. Require the wire form the client sends: prefix + a plausible
+    %% millisecond timestamp (digits only, not absurdly old/future).
     PrefixSize = byte_size(?CLEAR_PREFIX),
     byte_size(Body) > PrefixSize
-        andalso binary:part(Body, 0, PrefixSize) =:= ?CLEAR_PREFIX;
+        andalso binary:part(Body, 0, PrefixSize) =:= ?CLEAR_PREFIX
+        andalso clear_rest(binary:part(Body, PrefixSize, byte_size(Body) - PrefixSize));
 is_clear_body(_) ->
     false.
+
+clear_rest(Rest) when byte_size(Rest) > 0, byte_size(Rest) =< 19 ->
+    is_digits(Rest) andalso clear_ts_plausible(Rest);
+clear_rest(_) ->
+    false.
+
+is_digits(Bin) ->
+    lists:all(fun(C) -> C >= $0 andalso C =< $9 end, binary_to_list(Bin)).
+
+clear_ts_plausible(Bin) ->
+    try binary_to_integer(Bin) of
+        Ts when Ts > 946684800000 ->
+            %% 2000-01-01 in ms; upper bound: now + 24h tolerance for fast clocks.
+            Ts =< erlang:system_time(millisecond) + 86400000;
+        _ ->
+            false
+    catch
+        _:_ -> false
+    end.
 
 %% xmpp message record: body is field 8; body text uses {text, Lang, Binary}.
 packet_body(Packet) ->
