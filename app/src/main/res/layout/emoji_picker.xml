@@ -1,50 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Telegram-style emoji/sticker/video panel.
+     Included inline under the composer (not a dialog): it slides up from
+     the bottom edge, the tab switcher floats at the very bottom. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:orientation="vertical" android:background="@drawable/island_bg"
-    android:padding="10dp" android:elevation="12dp">
-
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="horizontal" android:gravity="center_vertical"
-        android:paddingStart="10dp" android:paddingEnd="2dp">
-        <TextView android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/emoji_and_stickers"
-            android:textColor="@color/text_primary" android:textSize="16sp" android:textStyle="bold"
-            android:paddingTop="8dp" android:paddingBottom="8dp"/>
-        <ImageButton android:id="@+id/menuClose" android:layout_width="36dp"
-            android:layout_height="36dp" android:src="@drawable/ic_close"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:padding="8dp" android:scaleType="centerInside"
-            android:contentDescription="@string/close"/>
-    </LinearLayout>
-
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="horizontal" android:paddingStart="8dp" android:paddingBottom="8dp">
-        <TextView android:id="@+id/tabEmoji" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:layout_marginEnd="6dp"
-            android:paddingStart="14dp" android:paddingEnd="14dp"
-            android:paddingTop="7dp" android:paddingBottom="7dp"
-            android:background="@drawable/bg_chip"
-            android:text="@string/emoji" android:textSize="14sp" android:textStyle="bold"
-            android:textColor="@color/hg_primary_text"/>
-        <TextView android:id="@+id/tabStickers" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:layout_marginEnd="6dp"
-            android:paddingStart="14dp" android:paddingEnd="14dp"
-            android:paddingTop="7dp" android:paddingBottom="7dp"
-            android:text="@string/stickers" android:textSize="14sp"
-            android:textColor="@color/text_secondary"/>
-        <TextView android:id="@+id/tabVideoStickers" android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:paddingStart="14dp" android:paddingEnd="14dp"
-            android:paddingTop="7dp" android:paddingBottom="7dp"
-            android:text="@string/video_stickers" android:textSize="14sp"
-            android:textColor="@color/text_secondary"/>
-    </LinearLayout>
+    android:id="@+id/pickerRoot"
+    android:layout_width="match_parent" android:layout_height="320dp"
+    android:orientation="vertical" android:background="@drawable/bg_picker_panel"
+    android:elevation="8dp" android:paddingTop="6dp">
 
     <EditText android:id="@+id/packSearch" android:layout_width="match_parent"
-        android:layout_height="42dp" android:layout_marginStart="8dp"
-        android:layout_marginEnd="8dp" android:layout_marginBottom="8dp"
+        android:layout_height="42dp" android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp" android:layout_marginBottom="6dp"
         android:background="@drawable/bg_field" android:gravity="center_vertical"
         android:hint="@string/picker_search_hint" android:singleLine="true"
         android:imeOptions="actionSearch"
@@ -57,7 +23,8 @@
         android:clipToPadding="false" android:paddingStart="8dp" android:paddingEnd="8dp"
         android:scrollbars="none" android:visibility="gone"/>
 
-    <FrameLayout android:layout_width="match_parent" android:layout_height="260dp">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1">
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/pickerGrid"
             android:layout_width="match_parent" android:layout_height="match_parent"
             android:clipToPadding="false" android:padding="4dp" android:scrollbars="none"/>
@@ -86,20 +53,44 @@
             android:visibility="gone"/>
     </FrameLayout>
 
-    <LinearLayout android:id="@+id/pickerFooter" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:orientation="horizontal"
-        android:paddingTop="6dp">
-        <TextView android:id="@+id/addPack" android:layout_width="0dp" android:layout_weight="1"
-            android:layout_height="wrap_content" android:gravity="center"
-            android:paddingTop="8dp" android:paddingBottom="8dp"
-            android:background="@drawable/tab_ripple"
-            android:text="@string/add_pack_by_link"
-            android:textColor="@color/hg_primary_text" android:textSize="13sp" android:textStyle="bold"/>
-        <TextView android:id="@+id/createPack" android:layout_width="0dp" android:layout_weight="1"
-            android:layout_height="wrap_content" android:gravity="center"
-            android:paddingTop="8dp" android:paddingBottom="8dp"
-            android:background="@drawable/tab_ripple"
-            android:text="@string/create_sticker_pack"
-            android:textColor="@color/hg_primary_text" android:textSize="13sp" android:textStyle="bold"/>
+    <!-- Bottom switcher, Telegram-style: [+] [Emoji | Video | Stickers] [side] -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="56dp"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingBottom="4dp">
+
+        <ImageButton android:id="@+id/pickerAddBtn" android:layout_width="40dp"
+            android:layout_height="40dp" android:src="@drawable/ic_plus"
+            android:background="@drawable/bg_circle_blue"
+            android:contentDescription="@string/create_sticker_pack"
+            android:padding="9dp" android:scaleType="centerInside"/>
+
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:gravity="center" android:orientation="horizontal">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:background="@drawable/bg_picker_tabs" android:orientation="horizontal"
+                android:padding="4dp">
+                <TextView android:id="@+id/tabEmoji" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="16dp" android:paddingEnd="16dp"
+                    android:paddingTop="8dp" android:paddingBottom="8dp"
+                    android:text="@string/emoji" android:textSize="14sp"/>
+                <TextView android:id="@+id/tabVideoStickers" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="16dp" android:paddingEnd="16dp"
+                    android:paddingTop="8dp" android:paddingBottom="8dp"
+                    android:text="@string/video_stickers" android:textSize="14sp"/>
+                <TextView android:id="@+id/tabStickers" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="16dp" android:paddingEnd="16dp"
+                    android:paddingTop="8dp" android:paddingBottom="8dp"
+                    android:text="@string/stickers" android:textSize="14sp"/>
+            </LinearLayout>
+        </LinearLayout>
+
+        <ImageButton android:id="@+id/pickerSideBtn" android:layout_width="40dp"
+            android:layout_height="40dp" android:src="@drawable/ic_backspace"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/picker_backspace"
+            android:padding="8dp" android:scaleType="centerInside"/>
     </LinearLayout>
 </LinearLayout>

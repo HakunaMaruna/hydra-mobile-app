@@ -256,4 +256,10 @@
     <string name="picker_nothing_found">Nothing found</string>
     <string name="picker_video_hint">Pick a video to send as a video sticker</string>
     <string name="picker_video_choose">Choose video</string>
+    <string name="picker_frequent">Frequently used</string>
+    <string name="picker_recent">Recent</string>
+    <string name="picker_all_emoji">All emoji</string>
+    <string name="picker_backspace">Delete character</string>
+    <string name="picker_clear_recent">Clear recent</string>
+    <string name="sticker_send_failed">Could not send the sticker</string>
 </resources>

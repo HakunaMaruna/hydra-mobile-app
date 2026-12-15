@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backspace/delete key outline (panel side button on the emoji tab). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#00000000" android:strokeColor="@color/text_secondary"
+        android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M9.5,5 L20,5 L21,5.6 L21,18.4 L20,19 L9.5,19 L3.2,12.6 L3.2,11.4 Z"/>
+    <path android:fillColor="#00000000" android:strokeColor="@color/text_secondary"
+        android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M12.5,9.5 L18,15 M18,9.5 L12.5,15"/>
+</vector>

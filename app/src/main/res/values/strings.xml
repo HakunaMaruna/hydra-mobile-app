@@ -634,6 +634,12 @@
     <string name="picker_nothing_found">Ничего не найдено</string>
     <string name="picker_video_hint">Выберите видео, чтобы отправить как видео-стикер</string>
     <string name="picker_video_choose">Выбрать видео</string>
+    <string name="picker_frequent">Часто используемые</string>
+    <string name="picker_recent">Недавние</string>
+    <string name="picker_all_emoji">Все эмодзи</string>
+    <string name="picker_backspace">Стереть символ</string>
+    <string name="picker_clear_recent">Очистить недавние</string>
+    <string name="sticker_send_failed">Не удалось отправить стикер</string>
     <string name="stickers">Стикеры</string>
     <string name="add_pack_by_link">＋ Добавить набор по ссылке</string>
     <string name="pack_link_hint">Ссылка на набор (JSON или текст)</string>

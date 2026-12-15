@@ -2705,6 +2705,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (imageMetaBar != null) imageMetaBar.setVisibility(View.VISIBLE);
         h.meta.setVisibility(View.GONE);
         String src = mediaSource(m);
+        if (src == null) maybeDownloadImage(h, m);
         h.image.setTag(src);
         int photoW = 0, photoH = 0;
         if (src != null) {
@@ -3092,6 +3093,37 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
      */
     private static final java.util.Set<String> VIDEO_DL =
             java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+
+    private static final java.util.Set<String> IMAGE_DL =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+
+    /** Self-heal media bubbles whose local copy was never fetched (e.g.
+     *  outgoing remote stickers sent before local copies were kept): download
+     *  once, then ChatStore.updateMediaLocal notifies and the rebind shows it. */
+    private void maybeDownloadImage(H h, Msg m) {
+        if (m == null || m.mediaUrl == null || m.mediaKey == null || m.id == null) return;
+        if (!IMAGE_DL.add(m.id)) return;
+        final Context ctx = h.itemView.getContext();
+        final String msgId = m.id;
+        final String url = m.mediaUrl;
+        final String key = m.mediaKey;
+        final String name = m.fileName != null && !m.fileName.isEmpty()
+                ? m.fileName : "media_" + msgId;
+        final boolean image = "image".equals(m.mediaKind);
+        new Thread(() -> {
+            try {
+                java.io.File f = com.haligali.messenger.util.MediaStore.downloadDecrypted(
+                        ctx, url, key, name);
+                String img = image ? android.net.Uri.fromFile(f).toString() : null;
+                com.haligali.messenger.data.ChatStore.updateMediaLocal(
+                        msgId, f.getAbsolutePath(), img);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("MEDIA", "image self-heal download failed: " + t);
+            } finally {
+                IMAGE_DL.remove(msgId);
+            }
+        }, "image-dl").start();
+    }
 
     private void maybeDownloadVideo(H h, Msg m) {
         if (m.mediaUrl == null || m.mediaKey == null || m.id == null) return;

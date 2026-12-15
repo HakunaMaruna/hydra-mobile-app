@@ -60,4 +60,9 @@
         </LinearLayout>
         <include layout="@layout/composer_bar"/>
     </LinearLayout>
+
+    <!-- Telegram-style emoji/sticker panel: slides up under the composer. -->
+    <include android:id="@+id/pickerPanel" layout="@layout/emoji_picker"
+        android:layout_width="match_parent" android:layout_height="320dp"
+        android:visibility="gone"/>
 </LinearLayout>

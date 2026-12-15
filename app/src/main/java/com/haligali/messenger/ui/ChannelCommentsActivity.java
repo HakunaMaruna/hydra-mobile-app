@@ -337,11 +337,56 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             "🙌", "👊", "💥", "✨", "❄️", "🌊", "🍓", "🍇", "🌺", "🦋"
     };
 
+    /** Seed for the "Frequently used" section before anything was tapped. */
+    private final String[] pickerDefaultFrequent = new String[]{
+            "😂", "😍", "🥰", "😎", "🤔", "👍", "🙏", "👏", "🔥", "❤️",
+            "🎉", "💯", "😀", "😘", "🥳", "😢", "💪", "👋", "✨", "⭐",
+            "🫶", "🤩", "😴", "🤗"
+    };
+
+    // Rail/grid section sentinels (Telegram-style picker), same as in chats.
+    private static final String FREQUENT_PICKER_PACK = "\u0001frequent";
+    private static final String BUILTIN_EMOJI_PACK = "\u0001builtin";
+    private static final String RECENT_STICKER_PACK = "\u0001recent";
+
     private static final class PickerState {
         int mode = 0; // 0 emoji, 1 stickers
-        String pack = null;
         String query = "";
+        final java.util.Map<String, Integer> sectionPos = new java.util.HashMap<>();
     }
+
+    private static final class PickerEntry {
+        final com.haligali.messenger.util.StickerStore.Pack pack;
+        final com.haligali.messenger.util.StickerStore.Sticker sticker;
+        PickerEntry(com.haligali.messenger.util.StickerStore.Pack p,
+                    com.haligali.messenger.util.StickerStore.Sticker s) {
+            pack = p;
+            sticker = s;
+        }
+    }
+
+    /** Full-width section header in the continuous picker grid. */
+    private static final class PickerHeader {
+        final String key;
+        final String title;
+        final boolean clearable;
+        PickerHeader(String k, String t, boolean c) {
+            key = k;
+            title = t;
+            clearable = c;
+        }
+    }
+
+    // Inline bottom panel (Telegram-style), same behaviour as in chats.
+    // Comments keep 2 tabs: no video-sticker creation, no pack management.
+    private View pickerPanel;
+    private boolean pickerOpen = false;
+    private PickerState pickerState;
+    private PickerGridAdapter pickerGridAdapter;
+    private PickerRailAdapter pickerRailAdapter;
+    private androidx.recyclerview.widget.RecyclerView pickerGridView;
+    private androidx.recyclerview.widget.RecyclerView pickerRailView;
+    private Runnable pickerRender;
 
     private boolean matchesPickerSticker(com.haligali.messenger.util.StickerStore.Sticker st, String q) {
         String[] fields = new String[]{st.keywords, st.name, st.value, st.alt};
@@ -373,6 +418,68 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         }
     }
 
+    private void addPickerHeader(PickerState state, PickerGridAdapter ga,
+                                 String key, String title, boolean clearable) {
+        state.sectionPos.put(key, ga.items.size());
+        ga.items.add(new PickerHeader(key, title, clearable));
+    }
+
+    private com.haligali.messenger.util.StickerStore.Pack findPackByName(
+            java.util.List<com.haligali.messenger.util.StickerStore.Pack> packs, String name) {
+        if (packs == null || name == null) return null;
+        for (com.haligali.messenger.util.StickerStore.Pack p : packs) {
+            if (p != null && name.equals(p.name)) return p;
+        }
+        return null;
+    }
+
+    private java.util.List<Object> buildFrequentEmojiItems(
+            java.util.List<com.haligali.messenger.util.StickerStore.Pack> emojiPacks) {
+        java.util.ArrayList<Object> out = new java.util.ArrayList<>();
+        for (String key : com.haligali.messenger.util.PickerRecent.emojiKeys(this)) {
+            if (out.size() >= 24) break;
+            if (key.startsWith("u\u0001")) {
+                String e = key.substring(2);
+                if (!e.isEmpty()) out.add(e);
+            } else if (key.startsWith("e\u0001")) {
+                String[] parts = key.split("\u0001", -1);
+                if (parts.length != 3) continue;
+                try {
+                    int idx = Integer.parseInt(parts[2]);
+                    com.haligali.messenger.util.StickerStore.Pack p =
+                            findPackByName(emojiPacks, parts[1]);
+                    if (p != null && idx >= 0 && idx < p.items.size() && p.items.get(idx) != null) {
+                        out.add(new PickerEntry(p, p.items.get(idx)));
+                    }
+                } catch (Throwable ignored) {}
+            }
+        }
+        if (out.isEmpty()) {
+            for (String e : pickerDefaultFrequent) out.add(e);
+        }
+        return out;
+    }
+
+    private java.util.List<Object> resolveRecentStickers(
+            java.util.List<com.haligali.messenger.util.StickerStore.Pack> allPacks) {
+        java.util.ArrayList<Object> out = new java.util.ArrayList<>();
+        for (String key : com.haligali.messenger.util.PickerRecent.stickerKeys(this)) {
+            if (out.size() >= 24) break;
+            String[] parts = key.split("\u0001", -1);
+            if (parts.length != 2) continue;
+            try {
+                int idx = Integer.parseInt(parts[1]);
+                com.haligali.messenger.util.StickerStore.Pack p =
+                        findPackByName(allPacks, parts[0]);
+                if (p != null && idx >= 0 && idx < p.items.size() && p.items.get(idx) != null
+                        && !"emoji".equals(p.type)) {
+                    out.add(new PickerEntry(p, p.items.get(idx)));
+                }
+            } catch (Throwable ignored) {}
+        }
+        return out;
+    }
+
     private void renderPickerInto(PickerState state, PickerGridAdapter gridAdapter,
                                   PickerRailAdapter railAdapter,
                                   androidx.recyclerview.widget.RecyclerView grid,
@@ -382,53 +489,73 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         setTabPills(tabEmoji, tabStickers, state.mode);
         boolean stickers = state.mode == 1;
         if (search != null) search.setVisibility(stickers ? View.VISIBLE : View.GONE);
-        if (rail != null) rail.setVisibility(stickers && state.query.isEmpty() ? View.VISIBLE : View.GONE);
+        if (rail != null) rail.setVisibility(stickers && state.query.isEmpty() || state.mode == 0 ? View.VISIBLE : View.GONE);
         if (emptyView != null) emptyView.setVisibility(View.GONE);
         if (gridAdapter == null) return;
-
+        gridAdapter.emojiGrid = state.mode == 0;
+        state.sectionPos.clear();
         gridAdapter.items.clear();
-        if (state.mode == 0) {
-            for (final String e : pickerEmojis) gridAdapter.items.add(e);
-            setPickerSpan(grid, 6);
-            gridAdapter.notifyDataSetChanged();
-            return;
-        }
 
         java.util.List<com.haligali.messenger.util.StickerStore.Pack> packs =
                 com.haligali.messenger.util.StickerStore.packs(this);
-        com.haligali.messenger.util.StickerStore.Pack active = null;
-        int activeIdx = -1;
-        for (int i = 0; i < packs.size(); i++) {
-            if (packs.get(i).name.equals(state.pack)) {
-                active = packs.get(i);
-                activeIdx = i;
-                break;
+
+        if (state.mode == 0) {
+            // Emoji tab, continuous sections: Frequent -> All -> emoji packs.
+            java.util.List<com.haligali.messenger.util.StickerStore.Pack> emojiPacks =
+                    new java.util.ArrayList<>();
+            for (com.haligali.messenger.util.StickerStore.Pack p : packs) {
+                if ("emoji".equals(p.type)) emojiPacks.add(p);
             }
-        }
-        if (active == null && !packs.isEmpty()) {
-            active = packs.get(0);
-            activeIdx = 0;
+            addPickerHeader(state, gridAdapter, FREQUENT_PICKER_PACK,
+                    getString(R.string.picker_frequent), false);
+            gridAdapter.items.addAll(buildFrequentEmojiItems(emojiPacks));
+            addPickerHeader(state, gridAdapter, BUILTIN_EMOJI_PACK,
+                    getString(R.string.picker_all_emoji), false);
+            for (final String e : pickerEmojis) gridAdapter.items.add(e);
+            for (com.haligali.messenger.util.StickerStore.Pack p : emojiPacks) {
+                addPickerHeader(state, gridAdapter, p.name, p.name, false);
+                for (com.haligali.messenger.util.StickerStore.Sticker st : p.items) {
+                    if (st != null) gridAdapter.items.add(new PickerEntry(p, st));
+                }
+            }
+            setPickerSpan(grid, 8);
+            if (railAdapter != null) {
+                railAdapter.packs.clear();
+                railAdapter.packs.add(new com.haligali.messenger.util.StickerStore.Pack(
+                        FREQUENT_PICKER_PACK, new java.util.ArrayList<>(), true));
+                railAdapter.packs.add(new com.haligali.messenger.util.StickerStore.Pack(
+                        BUILTIN_EMOJI_PACK, new java.util.ArrayList<>(), true));
+                railAdapter.packs.addAll(emojiPacks);
+                railAdapter.emojiMode = true;
+                railAdapter.activeName = FREQUENT_PICKER_PACK;
+                railAdapter.notifyDataSetChanged();
+            }
+            gridAdapter.notifyDataSetChanged();
+            if (grid != null) grid.scrollToPosition(0);
+            return;
         }
 
+        // Stickers tab: regular packs only, continuous with a Recent section.
+        java.util.List<com.haligali.messenger.util.StickerStore.Pack> regular =
+                new java.util.ArrayList<>();
+        for (com.haligali.messenger.util.StickerStore.Pack p : packs) {
+            if (!"emoji".equals(p.type)) regular.add(p);
+        }
         if (railAdapter != null) {
             railAdapter.packs.clear();
-            railAdapter.packs.addAll(packs);
-            railAdapter.activeName = active == null ? null : active.name;
-            railAdapter.notifyDataSetChanged();
-            if (rail != null && activeIdx >= 0) {
-                final int idx = activeIdx;
-                rail.post(() -> rail.scrollToPosition(idx));
-            }
+            railAdapter.packs.addAll(regular);
+            railAdapter.emojiMode = false;
+            railAdapter.activeName = null;
         }
 
         if (!state.query.isEmpty()) {
             String q = state.query.toLowerCase(java.util.Locale.ROOT);
             boolean full = false;
-            for (com.haligali.messenger.util.StickerStore.Pack p : packs) {
+            for (com.haligali.messenger.util.StickerStore.Pack p : regular) {
                 if (full) break;
                 for (com.haligali.messenger.util.StickerStore.Sticker st : p.items) {
                     if (st != null && matchesPickerSticker(st, q)) {
-                        gridAdapter.items.add(st);
+                        gridAdapter.items.add(new PickerEntry(p, st));
                         if (gridAdapter.items.size() >= 240) {
                             full = true;
                             break;
@@ -436,75 +563,157 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                     }
                 }
             }
-        } else if (active != null) {
-            for (com.haligali.messenger.util.StickerStore.Sticker st : active.items) {
-                if (st != null) gridAdapter.items.add(st);
+            setPickerSpan(grid, 4);
+            gridAdapter.notifyDataSetChanged();
+            if (gridAdapter.items.isEmpty() && emptyView != null && grid != null) {
+                emptyView.setVisibility(View.VISIBLE);
+                grid.setVisibility(View.GONE);
             }
+            return;
+        }
+
+        java.util.List<Object> recent = resolveRecentStickers(packs);
+        if (!recent.isEmpty()) {
+            addPickerHeader(state, gridAdapter, RECENT_STICKER_PACK,
+                    getString(R.string.picker_recent), true);
+            gridAdapter.items.addAll(recent);
+            if (railAdapter != null) {
+                railAdapter.packs.add(0, new com.haligali.messenger.util.StickerStore.Pack(
+                        RECENT_STICKER_PACK, new java.util.ArrayList<>(), true));
+                railAdapter.activeName = RECENT_STICKER_PACK;
+            }
+        }
+        for (com.haligali.messenger.util.StickerStore.Pack p : regular) {
+            addPickerHeader(state, gridAdapter, p.name, p.name, false);
+            for (com.haligali.messenger.util.StickerStore.Sticker st : p.items) {
+                if (st != null) gridAdapter.items.add(new PickerEntry(p, st));
+            }
+        }
+        if (railAdapter != null) {
+            if (railAdapter.activeName == null && !regular.isEmpty()) {
+                railAdapter.activeName = regular.get(0).name;
+            }
+            railAdapter.notifyDataSetChanged();
         }
         setPickerSpan(grid, 4);
         gridAdapter.notifyDataSetChanged();
+        if (grid != null) grid.scrollToPosition(0);
         if (gridAdapter.items.isEmpty() && emptyView != null && grid != null) {
             emptyView.setVisibility(View.VISIBLE);
             grid.setVisibility(View.GONE);
         }
     }
 
-    private void showEmojiPicker() {
-        if (input == null) return;
-        final View menu = getLayoutInflater().inflate(R.layout.emoji_picker, null, false);
-        final int panelWidth = Math.max(dp(280), Math.min(dp(360),
-                getResources().getDisplayMetrics().widthPixels - dp(16)));
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, panelWidth, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(12));
-        PopupKit.close(menu, popup::dismiss);
+    private void syncPickerRailToGrid() {
+        if (pickerState == null || pickerGridAdapter == null || pickerRailAdapter == null
+                || pickerGridView == null || pickerRailView == null) return;
+        if (!pickerState.query.isEmpty()) return;
+        androidx.recyclerview.widget.RecyclerView.LayoutManager lm =
+                pickerGridView.getLayoutManager();
+        if (!(lm instanceof androidx.recyclerview.widget.GridLayoutManager)) return;
+        int first = ((androidx.recyclerview.widget.GridLayoutManager) lm)
+                .findFirstVisibleItemPosition();
+        if (first < 0) return;
+        for (int i2 = first; i2 >= 0; i2--) {
+            if (i2 >= pickerGridAdapter.items.size()) continue;
+            Object o = pickerGridAdapter.items.get(i2);
+            if (o instanceof PickerHeader) {
+                String key = ((PickerHeader) o).key;
+                if (!key.equals(pickerRailAdapter.activeName)) {
+                    pickerRailAdapter.activeName = key;
+                    pickerRailAdapter.notifyDataSetChanged();
+                    for (int k = 0; k < pickerRailAdapter.packs.size(); k++) {
+                        if (pickerRailAdapter.packs.get(k).name.equals(key)) {
+                            pickerRailView.scrollToPosition(k);
+                            break;
+                        }
+                    }
+                }
+                break;
+            }
+        }
+    }
 
-        // Same picker as in chats: emoji + stickers with a pack rail.
-        // Video-sticker creation and pack management stay in chats.
-        View tabVideo = menu.findViewById(R.id.tabVideoStickers);
+    private void setupEmojiPicker() {
+        if (pickerPanel != null) return;
+        pickerPanel = findViewById(R.id.pickerPanel);
+        if (pickerPanel == null) return;
+
+        // Keep the bottom tab switcher clear of the gesture/nav bar.
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(pickerPanel, (v, insets) -> {
+            androidx.core.graphics.Insets nav = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars());
+            v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), nav.bottom);
+            return insets;
+        });
+        androidx.core.view.ViewCompat.requestApplyInsets(pickerPanel);
+
+        // Same picker as in chats, but 2 tabs: video creation and pack
+        // management stay in chats.
+        View tabVideo = pickerPanel.findViewById(R.id.tabVideoStickers);
         if (tabVideo != null) tabVideo.setVisibility(View.GONE);
-        View footer = menu.findViewById(R.id.pickerFooter);
-        if (footer != null) footer.setVisibility(View.GONE);
+        View addBtn = pickerPanel.findViewById(R.id.pickerAddBtn);
+        if (addBtn != null) addBtn.setVisibility(View.GONE);
+        View videoBox = pickerPanel.findViewById(R.id.videoBox);
+        if (videoBox != null) videoBox.setVisibility(View.GONE);
 
-        final androidx.recyclerview.widget.RecyclerView grid = menu.findViewById(R.id.pickerGrid);
-        final androidx.recyclerview.widget.RecyclerView rail = menu.findViewById(R.id.packRail);
-        final TextView tabEmoji = menu.findViewById(R.id.tabEmoji);
-        final TextView tabStickers = menu.findViewById(R.id.tabStickers);
-        final android.widget.EditText search = menu.findViewById(R.id.packSearch);
-        final TextView emptyView = menu.findViewById(R.id.pickerEmpty);
+        pickerState = new PickerState();
+        pickerGridView = pickerPanel.findViewById(R.id.pickerGrid);
+        pickerRailView = pickerPanel.findViewById(R.id.packRail);
+        final TextView tabEmoji = pickerPanel.findViewById(R.id.tabEmoji);
+        final TextView tabStickers = pickerPanel.findViewById(R.id.tabStickers);
+        final android.widget.EditText search = pickerPanel.findViewById(R.id.packSearch);
+        final TextView emptyView = pickerPanel.findViewById(R.id.pickerEmpty);
+        final ImageButton sideBtn = pickerPanel.findViewById(R.id.pickerSideBtn);
 
-        final PickerState state = new PickerState();
-        final PickerGridAdapter gridAdapter = new PickerGridAdapter();
-        gridAdapter.afterPick = popup::dismiss;
-        grid.setAdapter(gridAdapter);
-        grid.setLayoutManager(new androidx.recyclerview.widget.GridLayoutManager(this, 6));
-        grid.setItemAnimator(null);
-
-        final PickerRailAdapter railAdapter = new PickerRailAdapter();
-        rail.setAdapter(railAdapter);
-        rail.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(
-                this, androidx.recyclerview.widget.LinearLayoutManager.HORIZONTAL, false));
-        rail.setItemAnimator(null);
-
-        final Runnable render = () -> renderPickerInto(state, gridAdapter, railAdapter,
-                grid, rail, tabEmoji, tabStickers, search, emptyView);
-
-        railAdapter.onPick = p -> {
-            state.pack = p.name;
-            state.query = "";
-            if (search != null) search.setText("");
-            render.run();
+        pickerGridAdapter = new PickerGridAdapter();
+        pickerGridAdapter.afterPick = () -> hideEmojiPicker();
+        pickerGridAdapter.onClearRecent = () -> {
+            if (pickerState.mode == 0) {
+                com.haligali.messenger.util.PickerRecent.clearEmojis(this);
+            } else {
+                com.haligali.messenger.util.PickerRecent.clearStickers(this);
+            }
+            if (pickerRender != null) pickerRender.run();
         };
-        railAdapter.onLongPress = p -> {
+        pickerGridView.setAdapter(pickerGridAdapter);
+        final androidx.recyclerview.widget.GridLayoutManager glm =
+                new androidx.recyclerview.widget.GridLayoutManager(this, 8);
+        glm.setSpanSizeLookup(new androidx.recyclerview.widget.GridLayoutManager.SpanSizeLookup() {
+            @Override public int getSpanSize(int position) {
+                if (position < 0 || position >= pickerGridAdapter.items.size()) return 1;
+                return pickerGridAdapter.getItemViewType(position) == 4 ? glm.getSpanCount() : 1;
+            }
+        });
+        pickerGridView.setLayoutManager(glm);
+        pickerGridView.setItemAnimator(null);
+        pickerGridView.addOnScrollListener(new androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+            @Override public void onScrolled(androidx.recyclerview.widget.RecyclerView rv, int dx, int dy) {
+                syncPickerRailToGrid();
+            }
+        });
+
+        pickerRailAdapter = new PickerRailAdapter();
+        pickerRailView.setAdapter(pickerRailAdapter);
+        pickerRailView.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(
+                this, androidx.recyclerview.widget.LinearLayoutManager.HORIZONTAL, false));
+        pickerRailView.setItemAnimator(null);
+
+        pickerRender = () -> renderPickerInto(pickerState, pickerGridAdapter, pickerRailAdapter,
+                pickerGridView, pickerRailView, tabEmoji, tabStickers, search, emptyView);
+
+        pickerRailAdapter.onPick = p -> {
+            pickerRailAdapter.activeName = p.name;
+            pickerRailAdapter.notifyDataSetChanged();
+            Integer pos = pickerState.sectionPos.get(p.name);
+            if (pos != null) pickerGridView.smoothScrollToPosition(pos);
+        };
+        pickerRailAdapter.onLongPress = p -> {
             new androidx.appcompat.app.AlertDialog.Builder(this)
                     .setTitle(R.string.pack_delete)
                     .setMessage(p.name)
                     .setPositiveButton(R.string.clear, (d, w) -> {
                         com.haligali.messenger.util.StickerStore.removePack(this, p.name);
-                        state.pack = null;
-                        render.run();
+                        if (pickerRender != null) pickerRender.run();
                     })
                     .setNegativeButton(android.R.string.cancel, null)
                     .show();
@@ -514,45 +723,125 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             search.addTextChangedListener(new android.text.TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
                 @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
-                    state.query = s == null ? "" : s.toString().trim();
-                    render.run();
+                    pickerState.query = s == null ? "" : s.toString().trim();
+                    if (pickerRender != null) pickerRender.run();
                 }
                 @Override public void afterTextChanged(android.text.Editable s) {}
             });
         }
         if (tabEmoji != null) tabEmoji.setOnClickListener(v -> {
-            state.mode = 0;
-            state.pack = null;
-            state.query = "";
+            pickerState.mode = 0;
+            pickerState.query = "";
             if (search != null) search.setText("");
-            render.run();
+            if (pickerRender != null) pickerRender.run();
         });
         if (tabStickers != null) tabStickers.setOnClickListener(v -> {
-            state.mode = 1;
-            state.query = "";
+            pickerState.mode = 1;
+            pickerState.query = "";
             if (search != null) search.setText("");
-            render.run();
+            if (pickerRender != null) pickerRender.run();
+        });
+        if (sideBtn != null) sideBtn.setOnClickListener(v -> deleteCharBeforeCursor());
+        if (input != null) input.setOnTouchListener((v, e) -> {
+            if (pickerOpen) hideEmojiPicker();
+            return false;
         });
 
-        render.run();
-        popup.showAtLocation(list != null ? list : findViewById(android.R.id.content), Gravity.CENTER, 0, 0);
+        pickerRender.run();
     }
 
-    /** Grid cell: big emoji (emoji tab / emoji stickers) or sticker image. */
+    private void deleteCharBeforeCursor() {
+        try {
+            if (input == null || input.getText() == null) return;
+            int pos = input.getSelectionStart();
+            if (pos < 0) pos = input.getText().length();
+            int end = input.getSelectionEnd();
+            if (end < pos) { int t = pos; pos = end; end = t; }
+            if (end > pos) {
+                input.getText().delete(pos, end);
+                return;
+            }
+            if (pos <= 0) return;
+            int cp = Character.codePointBefore(input.getText(), pos);
+            input.getText().delete(pos - Character.charCount(cp), pos);
+            updateSendIcon();
+        } catch (Throwable ignored) {}
+    }
+
+    private int pickerPanelHeightPx() {
+        if (pickerPanel == null) return dp(320);
+        if (pickerPanel.getHeight() > 0) return pickerPanel.getHeight();
+        android.view.ViewGroup.LayoutParams lp = pickerPanel.getLayoutParams();
+        return lp != null && lp.height > 0 ? lp.height : dp(320);
+    }
+
+    private void showEmojiPicker() {
+        if (input == null) return;
+        setupEmojiPicker();
+        if (pickerPanel == null) return;
+        if (pickerOpen) {
+            hideEmojiPicker();
+            return;
+        }
+        pickerOpen = true;
+        pickerPanel.animate().cancel();
+        if (pickerRender != null) pickerRender.run();
+        pickerPanel.setVisibility(View.VISIBLE);
+        pickerPanel.setTranslationY(pickerPanelHeightPx());
+        pickerPanel.animate().translationY(0f).setDuration(220)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        try {
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
+        } catch (Throwable ignored) {}
+    }
+
+    private void hideEmojiPicker() {
+        if (pickerPanel == null) {
+            pickerOpen = false;
+            return;
+        }
+        if (!pickerOpen) return;
+        pickerOpen = false;
+        pickerPanel.animate().cancel();
+        pickerPanel.animate().translationY(pickerPanelHeightPx()).setDuration(180)
+                .withEndAction(() -> {
+                    if (!pickerOpen) {
+                        pickerPanel.setVisibility(View.GONE);
+                        pickerPanel.setTranslationY(0f);
+                    }
+                }).start();
+    }
+
+    @Override public void onBackPressed() {
+        if (pickerOpen) {
+            hideEmojiPicker();
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    /** Grid cell: section header (full width), unicode emoji, small custom
+     *  emoji or large sticker image. */
     private final class PickerGridAdapter
             extends androidx.recyclerview.widget.RecyclerView.Adapter<PickerGridAdapter.Holder> {
         final java.util.List<Object> items = new java.util.ArrayList<>();
+        boolean emojiGrid;
         Runnable afterPick;
+        Runnable onClearRecent;
 
         class Holder extends androidx.recyclerview.widget.RecyclerView.ViewHolder {
             final android.widget.FrameLayout root;
             final TextView text;
             final android.widget.ImageView image;
-            Holder(android.widget.FrameLayout r, TextView t, android.widget.ImageView i) {
+            final TextView clearBtn;
+            Holder(android.widget.FrameLayout r, TextView t, android.widget.ImageView i, TextView c) {
                 super(r);
                 root = r;
                 text = t;
                 image = i;
+                clearBtn = c;
             }
         }
 
@@ -561,16 +850,20 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         @Override public int getItemViewType(int position) {
             Object o = items.get(position);
             if (o instanceof String) return 0;
-            com.haligali.messenger.util.StickerStore.Sticker st =
-                    (com.haligali.messenger.util.StickerStore.Sticker) o;
-            return ("emoji".equals(st.type) && st.value != null && st.url == null) ? 1 : 2;
+            if (o instanceof PickerHeader) return 4;
+            PickerEntry e = (PickerEntry) o;
+            boolean textEmoji = "emoji".equals(e.sticker.type)
+                    && e.sticker.value != null && e.sticker.url == null;
+            if ("emoji".equals(e.pack.type)) return textEmoji ? 1 : 5;
+            return textEmoji ? 1 : 2;
         }
 
         @Override public Holder onCreateViewHolder(android.view.ViewGroup parent, int viewType) {
             android.content.Context ctx = parent.getContext();
             android.widget.FrameLayout root = new android.widget.FrameLayout(ctx);
+            int h = viewType == 4 ? 40 : viewType == 2 ? 84 : 48;
             root.setLayoutParams(new androidx.recyclerview.widget.RecyclerView.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, dp(viewType == 0 ? 48 : 76)));
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, dp(h)));
             TextView text = new TextView(ctx);
             text.setGravity(android.view.Gravity.CENTER);
             text.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
@@ -584,37 +877,82 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT));
             root.addView(image);
-            return new Holder(root, text, image);
+            TextView clearBtn = new TextView(ctx);
+            clearBtn.setText("✕");
+            clearBtn.setTextSize(15);
+            clearBtn.setGravity(android.view.Gravity.CENTER);
+            clearBtn.setPadding(dp(10), dp(4), dp(10), dp(4));
+            clearBtn.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary));
+            clearBtn.setBackgroundResource(R.drawable.tab_ripple);
+            android.widget.FrameLayout.LayoutParams clp = new android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT);
+            clp.gravity = android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL;
+            clearBtn.setLayoutParams(clp);
+            clearBtn.setVisibility(View.GONE);
+            root.addView(clearBtn);
+            return new Holder(root, text, image, clearBtn);
         }
 
         @Override public void onBindViewHolder(Holder holder, int position) {
             final Object item = items.get(position);
+            final android.content.Context ctx = holder.root.getContext();
             holder.text.setText(null);
+            holder.text.setTypeface(android.graphics.Typeface.DEFAULT);
+            holder.text.setGravity(android.view.Gravity.CENTER);
+            holder.text.setPadding(0, 0, 0, 0);
             holder.image.setImageDrawable(null);
             holder.image.setTag(null);
+            holder.clearBtn.setVisibility(View.GONE);
+            holder.clearBtn.setOnClickListener(null);
             holder.text.setVisibility(View.GONE);
             holder.image.setVisibility(View.GONE);
+            holder.root.setBackgroundResource(0);
             holder.root.setOnClickListener(null);
             if (item instanceof String) {
+                final String emoji = (String) item;
                 holder.text.setVisibility(View.VISIBLE);
-                holder.text.setText((String) item);
+                holder.text.setText(emoji);
                 holder.text.setTextSize(26);
                 holder.root.setBackgroundResource(R.drawable.tab_ripple);
                 // Emoji tab: insert and stay open so several can be picked.
-                holder.root.setOnClickListener(v -> insertEmoji((String) item));
+                holder.root.setOnClickListener(v -> {
+                    com.haligali.messenger.util.PickerRecent.recordEmoji(ctx, emoji);
+                    insertEmoji(emoji);
+                });
                 return;
             }
-            final com.haligali.messenger.util.StickerStore.Sticker st =
-                    (com.haligali.messenger.util.StickerStore.Sticker) item;
+            if (item instanceof PickerHeader) {
+                final PickerHeader header = (PickerHeader) item;
+                holder.text.setVisibility(View.VISIBLE);
+                holder.text.setText(header.title);
+                holder.text.setTextSize(15);
+                holder.text.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                holder.text.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary));
+                holder.text.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+                holder.text.setPadding(dp(14), 0, dp(20), 0);
+                holder.root.setContentDescription(header.title);
+                if (header.clearable) {
+                    holder.clearBtn.setVisibility(View.VISIBLE);
+                    holder.clearBtn.setContentDescription(getString(R.string.picker_clear_recent));
+                    holder.clearBtn.setOnClickListener(v -> {
+                        if (onClearRecent != null) onClearRecent.run();
+                    });
+                }
+                return;
+            }
+            final PickerEntry e = (PickerEntry) item;
+            final com.haligali.messenger.util.StickerStore.Sticker st = e.sticker;
+            final int vt = getItemViewType(position);
+            final boolean tokenPick = "emoji".equals(e.pack.type);
             holder.root.setBackgroundResource(R.drawable.tab_ripple);
-            if (getItemViewType(position) == 1) {
+            if (vt == 1) {
                 holder.text.setVisibility(View.VISIBLE);
                 holder.text.setText(st.value);
                 holder.text.setTextSize(30);
             } else {
                 holder.image.setVisibility(View.VISIBLE);
                 if (st.value != null && st.url == null) {
-                    android.content.Context ctx = holder.image.getContext();
                     int rid = ctx.getResources().getIdentifier(st.value, "drawable", ctx.getPackageName());
                     if (rid != 0) holder.image.setImageResource(rid);
                 } else if (st.url != null) {
@@ -622,31 +960,37 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                 }
             }
             holder.root.setOnClickListener(v -> {
-                if (afterPick != null) afterPick.run();
-                sendCommentSticker(st);
+                final int pidx = e.pack.items.indexOf(st);
+                if (tokenPick) {
+                    com.haligali.messenger.util.PickerRecent.recordCustomEmoji(ctx, e.pack.name, pidx);
+                    insertEmoji(com.haligali.messenger.util.StickerStore.emojiToken(e.pack, pidx, st));
+                } else {
+                    com.haligali.messenger.util.PickerRecent.recordSticker(ctx, e.pack.name, pidx);
+                    if (afterPick != null) afterPick.run();
+                    sendCommentSticker(st);
+                }
             });
         }
     }
 
-    /** Horizontal pack rail: avatar (first sticker) + name per pack. */
+    /** Telegram-style icon-only rail (52dp chips, first emoji / first sticker). */
     private final class PickerRailAdapter
             extends androidx.recyclerview.widget.RecyclerView.Adapter<PickerRailAdapter.Holder> {
         final java.util.List<com.haligali.messenger.util.StickerStore.Pack> packs = new java.util.ArrayList<>();
         String activeName;
+        boolean emojiMode;
         java.util.function.Consumer<com.haligali.messenger.util.StickerStore.Pack> onPick;
         java.util.function.Consumer<com.haligali.messenger.util.StickerStore.Pack> onLongPress;
 
         class Holder extends androidx.recyclerview.widget.RecyclerView.ViewHolder {
-            final android.widget.LinearLayout root;
+            final android.widget.FrameLayout root;
             final android.widget.ImageView avatar;
             final TextView avatarText;
-            final TextView name;
-            Holder(android.widget.LinearLayout r, android.widget.ImageView a, TextView at, TextView n) {
+            Holder(android.widget.FrameLayout r, android.widget.ImageView a, TextView at) {
                 super(r);
                 root = r;
                 avatar = a;
                 avatarText = at;
-                name = n;
             }
         }
 
@@ -654,39 +998,29 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
 
         @Override public Holder onCreateViewHolder(android.view.ViewGroup parent, int viewType) {
             android.content.Context ctx = parent.getContext();
-            android.widget.LinearLayout root = new android.widget.LinearLayout(ctx);
-            root.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-            root.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            root.setPadding(dp(10), dp(6), dp(13), dp(6));
+            android.widget.FrameLayout root = new android.widget.FrameLayout(ctx);
             androidx.recyclerview.widget.RecyclerView.LayoutParams lp =
-                    new androidx.recyclerview.widget.RecyclerView.LayoutParams(
-                            android.view.ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
-            lp.setMargins(0, 0, dp(6), 0);
+                    new androidx.recyclerview.widget.RecyclerView.LayoutParams(dp(52), dp(52));
+            lp.setMargins(0, 0, dp(4), 0);
             root.setLayoutParams(lp);
 
             TextView avatarText = new TextView(ctx);
             avatarText.setGravity(android.view.Gravity.CENTER);
-            avatarText.setTextSize(20);
-            avatarText.setLayoutParams(new android.widget.LinearLayout.LayoutParams(dp(32), dp(32)));
+            avatarText.setTextSize(24);
+            avatarText.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT));
             root.addView(avatarText);
 
             android.widget.ImageView avatar = new android.widget.ImageView(ctx);
             avatar.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-            avatar.setLayoutParams(new android.widget.LinearLayout.LayoutParams(dp(32), dp(32)));
+            avatar.setPadding(dp(5), dp(5), dp(5), dp(5));
+            android.widget.FrameLayout.LayoutParams alp = new android.widget.FrameLayout.LayoutParams(
+                    dp(42), dp(42));
+            alp.gravity = android.view.Gravity.CENTER;
+            avatar.setLayoutParams(alp);
             root.addView(avatar);
-
-            TextView name = new TextView(ctx);
-            name.setMaxLines(1);
-            name.setMaxWidth(dp(140));
-            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            name.setTextSize(14);
-            android.widget.LinearLayout.LayoutParams np = new android.widget.LinearLayout.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
-            np.setMargins(dp(6), 0, 0, 0);
-            name.setLayoutParams(np);
-            root.addView(name);
-            return new Holder(root, avatar, avatarText, name);
+            return new Holder(root, avatar, avatarText);
         }
 
         @Override public void onBindViewHolder(Holder holder, int position) {
@@ -697,42 +1031,56 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             holder.root.setOnClickListener(null);
             holder.root.setOnLongClickListener(null);
             final com.haligali.messenger.util.StickerStore.Pack p = packs.get(position);
+            final boolean builtin = BUILTIN_EMOJI_PACK.equals(p.name);
+            final boolean frequent = FREQUENT_PICKER_PACK.equals(p.name);
+            final boolean recent = RECENT_STICKER_PACK.equals(p.name);
             final boolean active = p.name.equals(activeName);
             holder.root.setBackgroundResource(active ? R.drawable.bg_chip : 0);
-            holder.root.setContentDescription(p.builtIn ? p.name
-                    : p.name + ", " + getString(R.string.sticker_pack_mine));
-            holder.name.setText(p.name);
-            holder.name.setTextColor(ContextCompat.getColor(holder.root.getContext(),
-                    active ? R.color.hg_primary_text : R.color.text_secondary));
-            holder.name.setTypeface(active ? android.graphics.Typeface.DEFAULT_BOLD
-                    : android.graphics.Typeface.DEFAULT);
-            com.haligali.messenger.util.StickerStore.Sticker first = null;
-            for (com.haligali.messenger.util.StickerStore.Sticker s : p.items) {
-                if (s != null) {
-                    first = s;
-                    break;
+            holder.root.setContentDescription(frequent ? getString(R.string.picker_frequent)
+                    : recent ? getString(R.string.picker_recent)
+                    : builtin ? getString(R.string.emoji) : p.name);
+            if (frequent || recent) {
+                holder.avatarText.setVisibility(View.VISIBLE);
+                holder.avatarText.setText("🕐");
+                holder.avatarText.setTextSize(24);
+            } else if (builtin) {
+                holder.avatarText.setVisibility(View.VISIBLE);
+                holder.avatarText.setText("😀");
+                holder.avatarText.setTextSize(26);
+            } else {
+                com.haligali.messenger.util.StickerStore.Sticker first = null;
+                for (com.haligali.messenger.util.StickerStore.Sticker s : p.items) {
+                    if (s != null) {
+                        first = s;
+                        break;
+                    }
                 }
-            }
-            if (first != null) {
-                if ("emoji".equals(first.type) && first.value != null && first.url == null) {
-                    holder.avatarText.setVisibility(View.VISIBLE);
-                    holder.avatarText.setText(first.value);
-                } else if (first.url != null) {
-                    holder.avatar.setVisibility(View.VISIBLE);
-                    loadStickerThumb(holder.avatar, first.url, first.key);
-                } else if (first.value != null) {
+                if (first != null) {
                     android.content.Context ctx = holder.avatar.getContext();
-                    int rid = ctx.getResources().getIdentifier(first.value, "drawable", ctx.getPackageName());
-                    if (rid != 0) {
+                    if (emojiMode && first.alt != null && !first.alt.trim().isEmpty()) {
+                        holder.avatarText.setVisibility(View.VISIBLE);
+                        holder.avatarText.setText(first.alt.trim());
+                        holder.avatarText.setTextSize(26);
+                    } else if ("emoji".equals(first.type) && first.value != null && first.url == null) {
+                        holder.avatarText.setVisibility(View.VISIBLE);
+                        holder.avatarText.setText(first.value);
+                        holder.avatarText.setTextSize(24);
+                    } else if (first.url != null) {
                         holder.avatar.setVisibility(View.VISIBLE);
-                        holder.avatar.setImageResource(rid);
+                        loadStickerThumb(holder.avatar, first.url, first.key);
+                    } else if (first.value != null) {
+                        int rid = ctx.getResources().getIdentifier(first.value, "drawable", ctx.getPackageName());
+                        if (rid != 0) {
+                            holder.avatar.setVisibility(View.VISIBLE);
+                            holder.avatar.setImageResource(rid);
+                        }
                     }
                 }
             }
             holder.root.setOnClickListener(v -> {
                 if (onPick != null) onPick.accept(p);
             });
-            if (!p.builtIn) {
+            if (!builtin && !frequent && !recent && !p.builtIn) {
                 holder.root.setOnLongClickListener(v -> {
                     if (onLongPress != null) onLongPress.accept(p);
                     return true;
