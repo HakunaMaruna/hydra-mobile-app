@@ -15,6 +15,14 @@
 %% The .beam must be placed in the same ebin directory as ejabberd modules
 %% (or another directory on the Erlang code path). Reload ejabberd after
 %% adding it. Do not expose admin APIs for this operation.
+%%
+%% Audit #12 hardening: accepted clears are rate-limited per chat pair
+%% (one purge per 15s; the three hooks of a single clear deduplicate into
+%% one), every accepted clear is warning-logged, and queued offline
+%% messages are removed only when their server timestamp is not later
+%% than the timestamp carried by the clear command — messages queued
+%% after the clear are never silently swallowed. The "clear for both"
+%% semantics themselves remain a product decision, not changed here.
 
 -module(mod_hg_clear).
 -behaviour(gen_mod).
@@ -25,8 +33,14 @@
 
 -define(CLEAR_PREFIX, <<"HGCLEAR1:">>).
 -define(HOOK_SEQ, 100).
+-define(COOLDOWN_TABLE, hg_clear_cooldowns).
+-define(COOLDOWN_MS, 15000).
 
 start(Host, _Opts) ->
+    %% Per-pair purge cooldown (audit #12): one named ETS table serves all
+    %% hosts; created once, intentionally not deleted in stop/1.
+    _ = (catch ets:new(?COOLDOWN_TABLE, [named_table, public, set,
+                                         {read_concurrency, true}])),
     ejabberd_hooks:add(user_send_packet, Host, ?MODULE, on_user_send_packet, ?HOOK_SEQ),
     ejabberd_hooks:add(user_receive_packet, Host, ?MODULE, on_user_receive_packet, ?HOOK_SEQ),
     ejabberd_hooks:add(offline_message_hook, Host, ?MODULE, on_offline_message_hook, ?HOOK_SEQ - 1),
@@ -46,9 +60,9 @@ depends(_Host, _Opts) -> [].
 on_user_send_packet({Packet, _State}=Arg)
         when is_tuple(Packet), element(1, Packet) =:= message ->
     try
-        case is_clear_body(packet_body(Packet)) of
-            true -> purge_between(element(5, Packet), element(6, Packet));
-            false -> ok
+        case clear_timestamp(packet_body(Packet)) of
+            {ok, Ts} -> purge_between(element(5, Packet), element(6, Packet), Ts);
+            error -> ok
         end
     catch
         Class:Reason ->
@@ -62,9 +76,9 @@ on_user_send_packet(Arg) ->
 on_user_receive_packet(Packet)
         when is_tuple(Packet), element(1, Packet) =:= message ->
     try
-        case is_clear_body(packet_body(Packet)) of
-            true -> purge_between(element(5, Packet), element(6, Packet));
-            false -> ok
+        case clear_timestamp(packet_body(Packet)) of
+            {ok, Ts} -> purge_between(element(5, Packet), element(6, Packet), Ts);
+            error -> ok
         end
     catch
         Class:Reason ->
@@ -79,10 +93,10 @@ on_user_receive_packet(Arg) ->
 on_offline_message_hook({Acc, Packet})
         when is_tuple(Packet), element(1, Packet) =:= message ->
     try
-        case is_clear_body(packet_body(Packet)) of
-            true ->
-                purge_between(element(5, Packet), element(6, Packet));
-            false -> ok
+        case clear_timestamp(packet_body(Packet)) of
+            {ok, Ts} ->
+                purge_between(element(5, Packet), element(6, Packet), Ts);
+            error -> ok
         end
     catch
         Class:Reason ->
@@ -92,36 +106,43 @@ on_offline_message_hook({Acc, Packet})
 on_offline_message_hook(Arg) ->
     Arg.
 
-is_clear_body(Body) when is_binary(Body) ->
-    %% A bare prefix match is not enough: an ordinary message that merely
-    %% starts with "HGCLEAR1:" used to trigger the destructive purge for both
-    %% sides. Require the wire form the client sends: prefix + a plausible
-    %% millisecond timestamp (digits only, not absurdly old/future).
-    PrefixSize = byte_size(?CLEAR_PREFIX),
-    byte_size(Body) > PrefixSize
-        andalso binary:part(Body, 0, PrefixSize) =:= ?CLEAR_PREFIX
-        andalso clear_rest(binary:part(Body, PrefixSize, byte_size(Body) - PrefixSize));
-is_clear_body(_) ->
-    false.
+is_clear_body(Body) ->
+    clear_timestamp(Body) =/= error.
 
-clear_rest(Rest) when byte_size(Rest) > 0, byte_size(Rest) =< 19 ->
-    is_digits(Rest) andalso clear_ts_plausible(Rest);
-clear_rest(_) ->
-    false.
+%% A bare prefix match is not enough: an ordinary message that merely
+%% starts with "HGCLEAR1:" used to trigger the destructive purge for both
+%% sides. Require the wire form the client sends: prefix + a plausible
+%% millisecond timestamp (digits only, not absurdly old/future). Returns
+%% {ok, TsMs} so callers can bound deletions by the command time (audit #12).
+clear_timestamp(Body) when is_binary(Body) ->
+    PrefixSize = byte_size(?CLEAR_PREFIX),
+    Size = byte_size(Body),
+    case Size > PrefixSize
+        andalso binary:part(Body, 0, PrefixSize) =:= ?CLEAR_PREFIX of
+        false -> error;
+        true ->
+            Rest = binary:part(Body, PrefixSize, Size - PrefixSize),
+            case byte_size(Rest) > 0 andalso byte_size(Rest) =< 19
+                andalso is_digits(Rest) of
+                false -> error;
+                true ->
+                    try binary_to_integer(Rest) of
+                        %% 2000-01-01 in ms; upper bound: now + 24h tolerance
+                        %% for fast clocks.
+                        Ts when Ts > 946684800000,
+                                  Ts =< erlang:system_time(millisecond) + 86400000 ->
+                            {ok, Ts};
+                        _ -> error
+                    catch
+                        _:_ -> error
+                    end
+            end
+    end;
+clear_timestamp(_) ->
+    error.
 
 is_digits(Bin) ->
     lists:all(fun(C) -> C >= $0 andalso C =< $9 end, binary_to_list(Bin)).
-
-clear_ts_plausible(Bin) ->
-    try binary_to_integer(Bin) of
-        Ts when Ts > 946684800000 ->
-            %% 2000-01-01 in ms; upper bound: now + 24h tolerance for fast clocks.
-            Ts =< erlang:system_time(millisecond) + 86400000;
-        _ ->
-            false
-    catch
-        _:_ -> false
-    end.
 
 %% xmpp message record: body is field 8; body text uses {text, Lang, Binary}.
 packet_body(Packet) ->
@@ -131,21 +152,49 @@ packet_body(Packet) ->
         _ -> <<>>
     end.
 
-purge_between(From, To) ->
+purge_between(From, To, TsMs) ->
     FromUser = element(2, From),
     FromHost = element(3, From),
     ToUser = element(2, To),
     ToHost = element(3, To),
     FromBare = bare(From),
     ToBare = bare(To),
-    purge_for_user(FromUser, FromHost, ToBare),
-    purge_for_user(ToUser, ToHost, FromBare),
-    %% ejabberd mod_mam purging does not touch queued mod_offline messages.
-    %% Remove only this chat pair, never unrelated offline mail. Verified
-    %% mod_offline_mnesia uses offline_msg records and offline_msg_counter_cache.
-    remove_offline_matching(ToUser, ToHost, FromBare, from_peer),
-    remove_offline_matching(FromUser, FromHost, ToBare, to_peer),
-    ok.
+    case clear_allowed(FromBare, ToBare) of
+        false ->
+            %% Same clear seen again via another hook (or a purge storm):
+            %% the first accepted purge already did the work.
+            logger:warning("mod_hg_clear suppressed duplicate/rate-limited "
+                           "clear from=~s to=~s ts=~p", [FromBare, ToBare, TsMs]),
+            ok;
+        true ->
+            logger:warning("mod_hg_clear accepted clear from=~s to=~s ts=~p",
+                           [FromBare, ToBare, TsMs]),
+            purge_for_user(FromUser, FromHost, ToBare),
+            purge_for_user(ToUser, ToHost, FromBare),
+            %% ejabberd mod_mam purging does not touch queued mod_offline
+            %% messages. Remove only this chat pair's messages queued at or
+            %% before the clear command — never unrelated offline mail and
+            %% never messages queued after the clear (audit #12). Verified
+            %% mod_offline_mnesia uses offline_msg records (field 3 is the
+            %% erlang:timestamp() queue time) on this Mnesia-backed server.
+            remove_offline_matching(ToUser, ToHost, FromBare, from_peer, TsMs),
+            remove_offline_matching(FromUser, FromHost, ToBare, to_peer, TsMs),
+            ok
+    end.
+
+pair_key(A, B) when A =< B -> {A, B};
+pair_key(A, B) -> {B, A}.
+
+clear_allowed(FromBare, ToBare) ->
+    Now = erlang:system_time(millisecond),
+    Key = pair_key(FromBare, ToBare),
+    case catch ets:lookup(?COOLDOWN_TABLE, Key) of
+        [{Key, Last}] when is_integer(Last), Now - Last < ?COOLDOWN_MS ->
+            false;
+        _ ->
+            _ = (catch ets:insert(?COOLDOWN_TABLE, {Key, Now})),
+            true
+    end.
 
 purge_for_user(User, Host, With)
         when is_binary(User), is_binary(Host), is_binary(With) ->
@@ -157,13 +206,13 @@ purge_for_user(User, Host, With)
 purge_for_user(_User, _Host, _With) ->
     ok.
 
-remove_offline_matching(User, Host, With, Direction)
+remove_offline_matching(User, Host, With, Direction, TsMs)
         when is_binary(User), is_binary(Host), is_binary(With) ->
     Match = {offline_msg, {User, Host}, '_', '_', '_', '_', '_'},
     _ = mnesia:transaction(fun() ->
         Records = mnesia:match_object(offline_msg, Match, read),
         lists:foreach(fun(Record) ->
-            case offline_matches(Record, With, Direction) of
+            case offline_matches(Record, With, Direction, TsMs) of
                 true -> mnesia:delete_object(Record);
                 false -> ok
             end
@@ -171,17 +220,32 @@ remove_offline_matching(User, Host, With, Direction)
     end),
     try ets_cache:clear(offline_msg_counter_cache) catch _:_ -> ok end,
     ok;
-remove_offline_matching(_User, _Host, _With, _Direction) ->
+remove_offline_matching(_User, _Host, _With, _Direction, _TsMs) ->
     ok.
 
-offline_matches(Record, With, from_peer) ->
+offline_matches(Record, With, from_peer, TsMs) ->
     bare(element(5, Record)) =:= With
-        andalso not is_clear_body(offline_packet_body(Record));
-offline_matches(Record, With, to_peer) ->
+        andalso not is_clear_body(offline_packet_body(Record))
+        andalso offline_not_after(Record, TsMs);
+offline_matches(Record, With, to_peer, TsMs) ->
     bare(element(6, Record)) =:= With
-        andalso not is_clear_body(offline_packet_body(Record));
-offline_matches(_Record, _With, _Direction) ->
+        andalso not is_clear_body(offline_packet_body(Record))
+        andalso offline_not_after(Record, TsMs);
+offline_matches(_Record, _With, _Direction, _TsMs) ->
     false.
+
+%% offline_msg field 3 is the queue-time erlang:timestamp(). Only messages
+%% queued at or before the clear command may be removed; when the age
+%% cannot be proven we keep the record (fail-safe against swallowing mail
+%% that arrived after the clear).
+offline_not_after(Record, TsMs) ->
+    case element(3, Record) of
+        {Mega, Sec, Micro} when is_integer(Mega), is_integer(Sec),
+                                is_integer(Micro) ->
+            (Mega * 1000000 + Sec) * 1000 + Micro div 1000 =< TsMs;
+        _ ->
+            false
+    end.
 
 offline_packet_body(Record) ->
     case element(7, Record) of
