@@ -6,6 +6,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Serialize runs per ref: parallel runs race when clobbering the shared
+# apk-latest release (latest.json ended up pointing at an older build).
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
