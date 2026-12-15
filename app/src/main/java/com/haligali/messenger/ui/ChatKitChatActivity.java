@@ -2824,6 +2824,20 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }, "channel-permissions").start();
         }
 
+        @Override protected void onNewIntent(Intent intent) {
+            super.onNewIntent(intent);
+            try {
+                setIntent(intent);
+                String np = intent == null ? null : intent.getStringExtra(EXTRA_PEER);
+                if (np != null) np = XmppManager.get(this).normalizeJid(np);
+                if (np == null || np.isEmpty() || (peer != null && np.equalsIgnoreCase(peer))) {
+                    scrollToBottom();
+                    return;
+                }
+                recreate();
+            } catch (Throwable ignored) {}
+        }
+
         @Override protected void onResume() {
             super.onResume();
             // Entering a chat must never pop the message menu by itself. For

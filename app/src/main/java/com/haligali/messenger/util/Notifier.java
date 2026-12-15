@@ -16,6 +16,7 @@ import android.media.RingtoneManager;
 import android.os.Build;
 
 import androidx.core.app.NotificationCompat;
+import androidx.core.graphics.drawable.IconCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.app.RemoteInput;
 import androidx.core.content.ContextCompat;
@@ -157,14 +158,32 @@ public final class Notifier {
                     | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             PendingIntent pi = PendingIntent.getActivity(ctx, id, intent, pendingFlags());
 
+            Bitmap senderIcon = senderLargeIcon(ctx, peer);
+            long nowTs = System.currentTimeMillis();
+            androidx.core.app.Person mePerson = new androidx.core.app.Person.Builder()
+                    .setName(ctx.getString(R.string.app_name))
+                    .build();
+            androidx.core.app.Person senderPerson = new androidx.core.app.Person.Builder()
+                    .setName(title)
+                    .setIcon(senderIcon != null ? IconCompat.createWithBitmap(senderIcon) : null)
+                    .build();
+            NotificationCompat.MessagingStyle style = new NotificationCompat.MessagingStyle(mePerson);
+            boolean groupConv = false;
+            try {
+                groupConv = ChatStore.isChannel(peer)
+                        || com.haligali.messenger.model.ChatType.GROUP.equals(ChatStore.typeOf(peer));
+            } catch (Throwable ignored) {}
+            if (groupConv) {
+                style.setConversationTitle(title);
+                style.setGroupConversation(true);
+            }
+            style.addMessage(body, nowTs, senderPerson);
             NotificationCompat.Builder builder =
                     new NotificationCompat.Builder(ctx, muted ? CHANNEL_SILENT : CHANNEL)
                     .setSmallIcon(R.drawable.ic_stat_hy)
                     .setColor(ContextCompat.getColor(ctx, R.color.hg_primary))
-                    .setLargeIcon(senderLargeIcon(ctx, peer))
-                    .setContentTitle(unread > 1 ? title + " · " + unread : title)
-                    .setContentText(body)
-                    .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                    .setLargeIcon(senderIcon)
+                    .setStyle(style)
                     .setNumber(unread)
                     .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
                     .setGroup(GROUP)
@@ -177,7 +196,7 @@ public final class Notifier {
                     .setPriority(muted ? NotificationCompat.PRIORITY_LOW : NotificationCompat.PRIORITY_HIGH)
                     .setDefaults(muted ? 0 : NotificationCompat.DEFAULT_ALL)
                     .setSilent(muted)
-                    .setWhen(System.currentTimeMillis())
+                    .setWhen(nowTs)
                     .setShowWhen(true)
                     .setOnlyAlertOnce(false)
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
