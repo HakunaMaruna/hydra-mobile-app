@@ -126,12 +126,11 @@ clear_timestamp(Body) when is_binary(Body) ->
                 andalso is_digits(Rest) of
                 false -> error;
                 true ->
+                    %% 2000-01-01 in ms; upper bound: now + 24h tolerance
+                    %% for fast clocks. (No function calls in guards.)
+                    MaxTs = erlang:system_time(millisecond) + 86400000,
                     try binary_to_integer(Rest) of
-                        %% 2000-01-01 in ms; upper bound: now + 24h tolerance
-                        %% for fast clocks.
-                        Ts when Ts > 946684800000,
-                                  Ts =< erlang:system_time(millisecond) + 86400000 ->
-                            {ok, Ts};
+                        Ts when Ts > 946684800000, Ts =< MaxTs -> {ok, Ts};
                         _ -> error
                     catch
                         _:_ -> error
