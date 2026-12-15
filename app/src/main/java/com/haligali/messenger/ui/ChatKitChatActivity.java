@@ -2979,6 +2979,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             fp.append(channelComments ? 1 : 0).append('\n');
             for (Msg m : msgs) {
                 fp.append(m.id).append(':').append(m.status).append(':')
+                        // A pure timestamp correction reorders the thread:
+                        // without the stamp in the signature the UI kept the
+                        // stale order until some unrelated change redrew it
+                        // (history "appearing later" / jumping on scroll).
+                        .append(m.timestamp).append(':')
                         .append(m.liked ? 1 : 0).append(':').append(m.uploadProgress).append(':')
                         .append(m.mediaLocalPath).append(':').append(m.imageUri).append(':')
                         // Reactions are part of the visible row: without them the

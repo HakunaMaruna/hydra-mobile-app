@@ -178,9 +178,15 @@ public final class ChatStore {
                 }
             }
         }
-        // Fingerprint dedupe across live/MAM/carbon/own-echo with different ids.
+        // Fingerprint dedupe across live/MAM/carbon copies that lost their
+        // stanza id. Two messages carrying DIFFERENT stable ids are always
+        // distinct sends, even with identical text in the same 2s bucket:
+        // collapsing those silently ate real repeated messages ("ok", "da")
+        // and showed up as "message never arrived".
         String fp = MessageKey.fingerprint(m);
         for (Msg e : list) {
+            if (m.id != null && !m.id.isEmpty() && e.id != null && !e.id.isEmpty()
+                    && !m.id.equals(e.id)) continue;
             if (fp.equals(MessageKey.fingerprint(e))) {
                 com.haligali.messenger.util.DiagLog.i("STORE", "skip duplicate fp peer=" + m.peer + " id=" + m.id);
                 return false;
@@ -202,7 +208,11 @@ public final class ChatStore {
             boolean mediaMessage = m.hasMedia() || e.hasMedia();
             // MAM archive stamp and live receive stamp can differ (clock skew / delayed sync).
             // Keep the window tight so real repeated messages ("ok", "да", etc.) are not dropped.
-            if (!mediaMessage && sameText && !differentReply && dt < 5 * 60 * 1000L) {
+            // The text fallback NEVER applies when both copies carry different
+            // stable stanza ids: those are two separate sends by definition.
+            boolean idsDiffer = m.id != null && !m.id.isEmpty()
+                    && e.id != null && !e.id.isEmpty() && !m.id.equals(e.id);
+            if (!mediaMessage && !idsDiffer && sameText && !differentReply && dt < 5 * 60 * 1000L) {
                 com.haligali.messenger.util.DiagLog.i("STORE", "skip duplicate text peer=" + m.peer
                         + " outgoing=" + m.outgoing + " dt=" + dt);
                 // Keep the richer/non-archived copy's metadata.

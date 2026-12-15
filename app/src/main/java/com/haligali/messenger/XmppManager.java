@@ -1470,10 +1470,19 @@ public class XmppManager {
                 java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> ext =
                         new java.util.ArrayList<>(q.getMamResultExtensions());
                 int pages = 0;
-                while (!q.isComplete() && pages < 12 && ext.size() < 1500) {
+                while (!q.isComplete() && pages < 40 && ext.size() < 4000) {
                     try { q.pagePrevious(100); } catch (Throwable t) { break; }
                     java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> page = q.getMamResultExtensions();
                     if (page == null || page.isEmpty()) break;
+                    // Pages arrive newest-first and each page is internally
+                    // chronological: PREPEND older pages so the merged list
+                    // stays chronological. Appending them (previous bug)
+                    // put older segments after newer ones, which broke the
+                    // neighbour interpolation of unstamped entries and made
+                    // history shuffle between syncs.
+                    java.util.ArrayList<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> fresh =
+                            new java.util.ArrayList<>();
+                    boolean pageFullyKnown = true;
                     for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension r : page) {
                         if (r == null) continue;
                         boolean seen = false;
@@ -1484,9 +1493,24 @@ public class XmppManager {
                                 if (rid.equals(e0.getId())) { seen = true; break; }
                             }
                         }
-                        if (!seen) ext.add(r);
+                        if (!seen) fresh.add(r);
+                        // Gap closed once a whole page is already stored:
+                        // walking further back only replays known history.
+                        String storedId = null;
+                        try {
+                            if (r.getForwarded() != null) {
+                                org.jivesoftware.smack.packet.Message fwd =
+                                        (org.jivesoftware.smack.packet.Message) r.getForwarded().getForwardedStanza();
+                                if (fwd != null) storedId = fwd.getStanzaId();
+                            }
+                        } catch (Throwable ignored) {}
+                        if (storedId == null || com.haligali.messenger.data.ChatStore.getMessage(target, storedId) == null) {
+                            pageFullyKnown = false;
+                        }
                     }
+                    ext.addAll(0, fresh);
                     pages++;
+                    if (pageFullyKnown) break;
                 }
                 long nowMs = System.currentTimeMillis();
                 long since = Math.min(prefs.getLong("mam_since", 0L), nowMs);
@@ -2123,6 +2147,7 @@ public class XmppManager {
                 final long startFrom = since > 0L ? Math.max(0L, since - 2 * 60 * 1000L) : 0L;
                 java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> ext =
                         new java.util.ArrayList<>();
+                boolean mamComplete = false;
                 try {
                     org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.Builder argsBuilder =
                             org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
@@ -2152,6 +2177,7 @@ public class XmppManager {
                         try { connection.setReplyTimeout(oldTimeout); } catch (Throwable ignored) {}
                     }
                     ext.addAll(q.getMamResultExtensions());
+                    mamComplete = q.isComplete();
                     int pages = 0;
                     // Key-exchange announcements can flood the archive; scan deeper so real
                     // chat messages are not buried behind them.
@@ -2159,8 +2185,15 @@ public class XmppManager {
                         try { q.pagePrevious(100); } catch (Throwable t) { break; }
                         java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> page = q.getMamResultExtensions();
                         if (page == null || page.isEmpty()) break;
-                        // pagePrevious() may return the full accumulated list or just the page;
-                        // keep only new items by result id.
+                        // pagePrevious() replaces the current page (it does
+                        // NOT accumulate), and pages are walked newest ->
+                        // oldest while each page is internally chronological.
+                        // PREPEND each older page so ext stays chronological;
+                        // appending older segments after newer ones broke the
+                        // unstamped-entry interpolation in fillUnknown and
+                        // shuffled history order from sync to sync.
+                        java.util.ArrayList<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> fresh =
+                                new java.util.ArrayList<>();
                         for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension r : page) {
                             if (r == null) continue;
                             boolean seen = false;
@@ -2171,8 +2204,10 @@ public class XmppManager {
                                     if (rid.equals(e0.getId())) { seen = true; break; }
                                 }
                             }
-                            if (!seen) ext.add(r);
+                            if (!seen) fresh.add(r);
                         }
+                        ext.addAll(0, fresh);
+                        mamComplete = q.isComplete();
                         pages++;
                     }
                     com.haligali.messenger.util.DiagLog.i("MAM", "tail fetched=" + ext.size()
@@ -2190,6 +2225,7 @@ public class XmppManager {
                         ? System.currentTimeMillis() - 5 * 60 * 1000L
                         : since;
                 long maxTs = since;
+                long oldestFetchedTs = 0L;
                 if (!ext.isEmpty()) {
                     // Build (message, archiveId, timestamp) tuples from the same extension
                     // so timestamps never get desynced from messages.
@@ -2242,6 +2278,7 @@ public class XmppManager {
                         prevTs = t;
                     }
                     if (prevTs > maxTs) maxTs = prevTs;
+                    if (order.length > 0) oldestFetchedTs = tss.get(order[0]);
                     // One batch for the whole tail: ChatStore sorts each thread once
                     // and writes the new rows in a single Room transaction.
                     com.haligali.messenger.data.ChatStore.beginBatch();
@@ -2261,8 +2298,18 @@ public class XmppManager {
                     }
                 }
                 if (maxTs > nowMs + 60_000L) maxTs = nowMs;
-                if (maxTs > prefs.getLong("mam_since", 0L)) {
-                    prefs.edit().putLong("mam_since", maxTs).apply();
+                long cursorTarget = maxTs;
+                if (!mamComplete && oldestFetchedTs > 0L) {
+                    // The page cap stopped the walk before the requested
+                    // window was exhausted. Jumping the cursor to maxTs
+                    // here permanently skipped the unfetched middle of
+                    // the window ("messages don't arrive"); advance only
+                    // to just before the oldest entry actually fetched,
+                    // so the next sync resumes inside the gap.
+                    cursorTarget = Math.max(since, Math.min(maxTs, oldestFetchedTs - 1L));
+                }
+                if (cursorTarget > prefs.getLong("mam_since", 0L)) {
+                    prefs.edit().putLong("mam_since", cursorTarget).apply();
                 }
                 int n = com.haligali.messenger.data.ChatStore.totalCount() - before;
                 com.haligali.messenger.util.DiagLog.i("MAM", "sync done new=" + n
@@ -2276,10 +2323,21 @@ public class XmppManager {
                             com.haligali.messenger.data.ChatStore.conversations();
                     final java.util.ArrayList<String> stale = new java.util.ArrayList<>();
                     String selfBare = ownBareJid();
+                    // Heal the stalest threads regardless of how fresh their
+                    // newest message is: a thread advanced by ONE live
+                    // message can still hide a gap in its middle that the
+                    // 2-minute rule never revisited.
+                    java.util.ArrayList<com.haligali.messenger.model.Conversation> byStale =
+                            new java.util.ArrayList<>();
                     for (com.haligali.messenger.model.Conversation cv : convs) {
                         if (cv == null || cv.peer == null || cv.peer.isEmpty()) continue;
                         if (selfBare != null && cv.peer.equalsIgnoreCase(selfBare)) continue;
-                        if (cv.lastTimestamp <= 0L || cv.lastTimestamp < cur - 120000L) stale.add(cv.peer);
+                        if (cv.lastTimestamp < cur) byStale.add(cv);
+                    }
+                    java.util.Collections.sort(byStale,
+                            (x, y) -> Long.compare(x.lastTimestamp, y.lastTimestamp));
+                    for (com.haligali.messenger.model.Conversation cv : byStale) {
+                        stale.add(cv.peer);
                         if (stale.size() >= 6) break;
                     }
                     if (!stale.isEmpty()) {
