@@ -1,0 +1,118 @@
+Copyright (C) 2026 HakunaMaruna (проект Hydra)
+Все права защищены / All Rights Reserved
+
+ЛИЦЕНЗИЯ ПРОЕКТА HYDRA — ИСПОЛЬЗОВАНИЕ КОДА ЗАПРЕЩЕНО
+-----------------------------------------------------
+
+Настоящий исходный код и связанные с ним материалы проекта Hydra
+являются частной собственностью Правообладателя — HakunaMaruna.
+
+1. ОТСУТСТВИЕ ЛИЦЕНЗИИ
+
+Настоящий документ НЕ является свободной или открытой лицензией и НЕ
+предоставляет никаких прав на использование этого кода. Никакое
+положение настоящего документа не следует толковать как разрешение на
+использование, копирование, изменение или распространение кода.
+
+2. ЗАПРЕЩЕНО БЕЗ ПИСЬМЕННОГО РАЗРЕШЕНИЯ
+
+Без предварительного письменного разрешения Правообладателя запрещается
+в отношении всего кода или любой его части, в коммерческих и
+некоммерческих целях:
+
+- использовать код в любых программах, сервисах, продуктах или приложениях;
+- копировать, воспроизводить, распространять, публиковать, продавать
+  или сублицензировать код;
+- изменять, адаптировать, перерабатывать код или создавать на его основе
+  производные произведения;
+- встраивать код или его части в другие проекты;
+- использовать код для обучения или дообучения моделей искусственного
+  интеллекта и машинного обучения;
+- удалять или изменять уведомления об авторских правах и настоящей лицензии.
+
+3. ПРОСМОТР НЕ ЯВЛЯЕТСЯ РАЗРЕШЕНИЕМ
+
+Код может быть доступен для просмотра через GitHub исключительно в
+ознакомительных целях в рамках правил GitHub. Просмотр, ссылка на
+репозиторий или упоминание проекта не предоставляют каких-либо прав на
+использование кода.
+
+4. НАЗВАНИЕ И ТОВАРНЫЙ ЗНАК
+
+Название Hydra, логотипы и иные обозначения проекта не являются
+предметом настоящей лицензии, и никакие права на их использование
+настоящим документом не предоставляются.
+
+5. СТОРОННИЕ КОМПОНЕНТЫ
+
+Отдельные сторонние компоненты и зависимости, включённые в проект
+(например, дизайн-кит в assets/design и программные библиотеки),
+принадлежат их соответствующим авторам и распространяются на условиях
+их собственных лицензий (MIT и др.), указанных в соответствующих
+файлах. Настоящая лицензия не изменяет условия лицензий третьих лиц и
+не распространяется на принадлежащий им код.
+
+6. БЕЗ ГАРАНТИЙ
+
+Код предоставляется «КАК ЕСТЬ» (AS IS), без каких-либо гарантий любого
+рода. Правообладатель не несёт ответственности за любые претензии,
+убытки или иные последствия, возникшие в результате использования кода.
+
+7. РАЗРЕШЕНИЯ
+
+Любое использование кода возможно только с предварительного письменного
+разрешения Правообладателя. Обращаться: https://github.com/HakunaMaruna
+
+---
+
+ENGLISH TRANSLATION (in case of conflict, the Russian text above prevails)
+
+HYDRA PROJECT LICENSE — USE OF THIS CODE IS PROHIBITED
+
+Copyright (C) 2026 HakunaMaruna (the Hydra project)
+All rights reserved.
+
+1. NO LICENSE GRANTED
+
+This document is NOT a free or open-source license and grants NO rights
+to use this code. Nothing herein shall be construed as permission to
+use, copy, modify or distribute the code.
+
+2. PROHIBITED WITHOUT WRITTEN PERMISSION
+
+Without the prior written permission of the copyright holder, it is
+prohibited, for commercial and non-commercial purposes alike, to use
+the code in any program, service, product or application; to copy,
+reproduce, distribute, publish, sell or sublicense it; to modify or
+create derivative works based on it; to embed it in other projects; to
+use it for training or fine-tuning artificial intelligence or machine
+learning models; or to remove or alter copyright or license notices.
+
+3. VIEWING IS NOT PERMISSION
+
+Public access via GitHub is for viewing purposes only, subject to
+GitHub's terms. Viewing the code, linking to this repository or
+mentioning the project grants no rights to use the code.
+
+4. TRADEMARKS
+
+The Hydra name, logos and other project designations are not licensed
+hereby, and no rights to use them are granted.
+
+5. THIRD-PARTY COMPONENTS
+
+Third-party components and dependencies included in this project belong
+to their respective authors and are governed by their own licenses
+(e.g. MIT), as set out in the respective files. This license does not
+alter third-party license terms.
+
+6. NO WARRANTY
+
+The code is provided "AS IS", without warranty of any kind. The
+copyright holder shall not be liable for any claims, damages or other
+consequences arising from use of the code.
+
+7. PERMISSIONS
+
+Any use of the code requires the prior written permission of the
+copyright holder. Contact: https://github.com/HakunaMaruna
