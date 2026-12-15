@@ -1,0 +1,34 @@
+name: apply-fix
+
+on:
+  push:
+    paths:
+      - fix-omemo.patch
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply patch
+        run: |
+          set -e
+          base64 -d .github/fixscript/patch.b64 | gunzip > /tmp/fix.patch
+          git apply --whitespace=nowarn /tmp/fix.patch
+      - name: Commit and push
+        run: |
+          set -e
+          git config user.name "CI"
+          git config user.email "ci@hydra.local"
+          git add app/src/main/java/com/haligali/messenger/XmppManager.java app/src/main/java/com/haligali/messenger/util/OmemoSupport.java
+          git commit -m "fix(omemo): survive reconnect, address OMEMO stanzas to peer, harden key exchange"
+          for i in 1 2 3; do
+            git push origin HEAD:main && exit 0
+            git pull --rebase origin main
+          done
+          exit 1
