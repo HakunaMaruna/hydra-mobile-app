@@ -390,6 +390,10 @@ class Handler(BaseHTTPRequestHandler):
         user = user.strip().lower().split("@")[0]
         if not user or not pw:
             return ""
+        # The name goes to ejabberdctl as an argument: reject anything that
+        # is not a plausible localpart, and never a leading '-' (option-like).
+        if not valid_localpart(user) or user.startswith("-"):
+            return ""
         key = user + "|" + self.client_ip()
         now = time.time()
         fails = [t for t in (_ME_AUTH_FAILS.get(key) or []) if now - t < 300]
