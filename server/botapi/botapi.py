@@ -46,6 +46,12 @@ MEDIA_UPLOAD = "http://201.8.90.241:8081/upload"
 MAX_FILE_BYTES = 100 * 1024 * 1024
 
 
+# Retention (audit #17): sent rows store full bot message texts in
+# plaintext (needed by forwardMessage/deleteMessage). Drop them after
+# this many days; older forwards simply stop resolving.
+SENT_RETENTION_DAYS = 30
+
+
 # Per-token request rate limit (audit #18): a leaked token must not be
 # able to flood messages/uploads unbounded. Keyed by token hash so raw
 # tokens are never kept in this table.
@@ -180,6 +186,8 @@ class DB:
                     bot TEXT, message_id TEXT, chat TEXT, text TEXT, ts REAL);
                 CREATE INDEX IF NOT EXISTS idx_updates_bot_id
                     ON updates(bot, update_id);
+                CREATE INDEX IF NOT EXISTS idx_sent_ts
+                    ON sent(ts);
                 """)
             self.conn.commit()
 
@@ -217,6 +225,13 @@ class DB:
                 "INSERT INTO sent(bot,message_id,chat,text,ts) VALUES(?,?,?,?,?)",
                 (bot, message_id, chat, text, time.time()))
             self.conn.commit()
+
+    def prune_sent(self):
+        cutoff = time.time() - SENT_RETENTION_DAYS * 86400
+        with self.lock:
+            cur = self.conn.execute("DELETE FROM sent WHERE ts < ?", (cutoff,))
+            self.conn.commit()
+            return cur.rowcount
 
     def find_text(self, bot, message_id):
         with self.lock:
@@ -941,6 +956,10 @@ def main():
     async def _prune_task():
         while True:
             prune_runtimes()
+            try:
+                DBI.prune_sent()
+            except Exception:
+                pass
             await asyncio.sleep(30)
 
     async def _kick(a):

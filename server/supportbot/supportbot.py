@@ -35,7 +35,7 @@ import re
 import ssl
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import slixmpp
 from cryptography.hazmat.primitives import serialization
@@ -46,6 +46,16 @@ BASE_DIR = "/opt/supportbot"
 ENV_FILE = os.path.join(BASE_DIR, "bot.env")
 KEYS_FILE = os.path.join(BASE_DIR, "keys.json")
 STATE_FILE = os.path.join(BASE_DIR, "state.json")
+
+
+def _ticket_retention_days():
+    # Retention (audit #17): tickets hold full message texts in plaintext
+    # on the server. Closed tickets untouched for this long are dropped;
+    # open tickets are never auto-deleted. 0 disables pruning.
+    try:
+        return max(0, int(os.environ.get("SUPPORT_TICKET_RETENTION_DAYS", "90")))
+    except Exception:
+        return 90
 DOMAIN = "localhost"
 HOST_CONNECT = "127.0.0.1"
 PORT = 5222
@@ -162,6 +172,33 @@ class TicketStore:
         self.path = path
         self.lock = threading.Lock()
         self.state = self._load()
+        try:
+            if self._prune_closed_locked():
+                self.save_locked()
+        except Exception:
+            pass
+
+    def _prune_closed_locked(self):
+        days = _ticket_retention_days()
+        if days <= 0:
+            return 0
+        cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+        tickets = self.state.get("tickets") or {}
+        stale = []
+        for tid, t in tickets.items():
+            if t.get("status") != "closed":
+                continue
+            try:
+                upd = datetime.fromisoformat(str(t.get("updated") or ""))
+            except Exception:
+                continue
+            if upd.tzinfo is None:
+                upd = upd.replace(tzinfo=timezone.utc)
+            if upd < cutoff:
+                stale.append(tid)
+        for tid in stale:
+            del tickets[tid]
+        return len(stale)
 
     def _load(self):
         data = load_json(self.path, {}) or {}
@@ -181,6 +218,7 @@ class TicketStore:
         self.state = self._load()
 
     def save_locked(self):
+        self._prune_closed_locked()
         save_json_atomic(self.path, self.state)
 
     def get_or_create_open(self, owner, text, attachment):
