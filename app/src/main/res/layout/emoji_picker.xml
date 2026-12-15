@@ -7,7 +7,7 @@
      switcher | side button (gear/backspace) | close. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/pickerRoot"
-    android:layout_width="match_parent" android:layout_height="380dp"
+    android:layout_width="match_parent" android:layout_height="416dp"
     android:orientation="vertical" android:background="@drawable/bg_picker_panel"
     android:elevation="8dp" android:paddingTop="8dp">
 
@@ -90,8 +90,31 @@
             android:visibility="gone"/>
     </FrameLayout>
 
-    <!-- Bottom bar: Create | Emoji|Video|Stickers | gear-or-backspace | close -->
-    <LinearLayout android:layout_width="match_parent" android:layout_height="60dp"
+    <!-- Tab switcher on its own row above the control row: moved up so
+         every label fits on narrow screens (Emoji|Video|Stickers). -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="52dp"
+        android:gravity="center_vertical" android:orientation="horizontal"
+        android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingBottom="4dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="44dp"
+            android:background="@drawable/bg_picker_tabs" android:orientation="horizontal"
+            android:padding="4dp">
+            <TextView android:id="@+id/tabEmoji" android:layout_width="0dp"
+                android:layout_height="match_parent" android:layout_weight="1"
+                android:ellipsize="end" android:gravity="center" android:maxLines="1"
+                android:text="@string/emoji" android:textSize="14sp"/>
+            <TextView android:id="@+id/tabVideoStickers" android:layout_width="0dp"
+                android:layout_height="match_parent" android:layout_weight="1"
+                android:ellipsize="end" android:gravity="center" android:maxLines="1"
+                android:text="@string/video_stickers" android:textSize="14sp"/>
+            <TextView android:id="@+id/tabStickers" android:layout_width="0dp"
+                android:layout_height="match_parent" android:layout_weight="1"
+                android:ellipsize="end" android:gravity="center" android:maxLines="1"
+                android:text="@string/stickers" android:textSize="14sp"/>
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Control row: Create (left) | side button gear/backspace | close (right) -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="56dp"
         android:gravity="center_vertical" android:orientation="horizontal"
         android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingBottom="6dp">
 
@@ -108,23 +131,7 @@
                 android:textSize="13sp" android:textStyle="bold"/>
         </LinearLayout>
 
-        <LinearLayout android:layout_width="0dp" android:layout_height="44dp"
-            android:layout_marginStart="8dp" android:layout_marginEnd="8dp"
-            android:layout_weight="1" android:background="@drawable/bg_picker_tabs"
-            android:orientation="horizontal" android:padding="4dp">
-            <TextView android:id="@+id/tabEmoji" android:layout_width="0dp"
-                android:layout_height="match_parent" android:layout_weight="1"
-                android:ellipsize="end" android:gravity="center" android:maxLines="1"
-                android:text="@string/emoji" android:textSize="14sp"/>
-            <TextView android:id="@+id/tabVideoStickers" android:layout_width="0dp"
-                android:layout_height="match_parent" android:layout_weight="1"
-                android:ellipsize="end" android:gravity="center" android:maxLines="1"
-                android:text="@string/video_stickers" android:textSize="14sp"/>
-            <TextView android:id="@+id/tabStickers" android:layout_width="0dp"
-                android:layout_height="match_parent" android:layout_weight="1"
-                android:ellipsize="end" android:gravity="center" android:maxLines="1"
-                android:text="@string/stickers" android:textSize="14sp"/>
-        </LinearLayout>
+        <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
 
         <ImageButton android:id="@+id/pickerSideBtn" android:layout_width="44dp"
             android:layout_height="44dp" android:src="@drawable/ic_backspace"
