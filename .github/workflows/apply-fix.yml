@@ -1,0 +1,28 @@
+name: apply-chat-fix
+on:
+  push:
+    branches: [main]
+    paths:
+      - fix-omemo.patch
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply patch
+        run: |
+          if [ ! -f fix-omemo.patch ]; then
+            echo "patch already applied"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git apply --index fix-omemo.patch
+          git commit -m "fix(chat): enable OMEMO, stable history order, voice playback"
+          git pull --rebase origin main
+          git push origin HEAD:main
