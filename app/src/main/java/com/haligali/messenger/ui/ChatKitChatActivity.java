@@ -4673,6 +4673,22 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (jumpBottom == null || adapter == null) return;
             boolean show = adapter.getItemCount() > 0 && !isNearBottom();
             jumpBottom.setVisibility(show ? View.VISIBLE : View.GONE);
+            // Keep the arrow clear of the composer: the layout's fixed 96dp
+            // bottom margin ended up under the (taller) DM composer bars,
+            // so the button was effectively missing in direct chats.
+            try {
+                View host = findViewById(R.id.composerHost);
+                if (host != null && host.getHeight() > 0
+                        && jumpBottom.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
+                    android.widget.FrameLayout.LayoutParams lp =
+                            (android.widget.FrameLayout.LayoutParams) jumpBottom.getLayoutParams();
+                    int want = host.getHeight() + dp(12);
+                    if (lp.bottomMargin != want) {
+                        lp.bottomMargin = want;
+                        jumpBottom.setLayoutParams(lp);
+                    }
+                }
+            } catch (Throwable ignored) {}
         }
 
         private void scrollToBottom() {
