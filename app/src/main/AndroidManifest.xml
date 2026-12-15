@@ -161,6 +161,14 @@
             android:name=".ui.ProfileActivity"
             android:exported="false"/>
         <activity
+            android:name=".ui.ProfileSettingsActivity"
+            android:exported="false"
+            android:label="@string/profile_settings_title"/>
+        <activity
+            android:name=".ui.BlockedUsersActivity"
+            android:exported="false"
+            android:label="@string/privacy_blocked_title"/>
+        <activity
             android:name=".ui.ContactsActivity"
             android:exported="false"/>
         <activity

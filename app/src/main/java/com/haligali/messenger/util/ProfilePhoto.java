@@ -18,9 +18,20 @@ import java.io.InputStream;
 public final class ProfilePhoto {
     private static final String PREFS = "profile";
     private static final String KEY_PATH = "photo_path";
+    private static final String KEY_REMOVED = "removed";
     private static final String FILE = "avatar.jpg";
 
     private ProfilePhoto() {}
+
+    /**
+     * True after the user explicitly removed their photo. Unlike a missing
+     * file on a fresh install (which self-heals from the server), an explicit
+     * removal must also clear the server copy and stay removed.
+     */
+    public static boolean isRemoved(Context ctx) {
+        try { return prefs(ctx).getBoolean(KEY_REMOVED, false); }
+        catch (Throwable t) { return false; }
+    }
 
     private static File file(Context ctx) {
         File dir = new File(ctx.getFilesDir(), "profile");
@@ -54,7 +65,7 @@ public final class ProfilePhoto {
             bmp.recycle();
             // commit(), not apply(): a process kill (e.g. during an APK update
             // install moments later) must not lose the path while the file stays.
-            prefs(ctx).edit().putString(KEY_PATH, out.getAbsolutePath()).commit();
+            prefs(ctx).edit().putString(KEY_PATH, out.getAbsolutePath()).putBoolean(KEY_REMOVED, false).commit();
             return true;
         } catch (Throwable t) {
             DiagLog.w("PROFILE", "save failed: " + t);
@@ -92,7 +103,7 @@ public final class ProfilePhoto {
                 os.write(bytes);
                 os.flush();
             }
-            prefs(ctx).edit().putString(KEY_PATH, out.getAbsolutePath()).commit();
+            prefs(ctx).edit().putString(KEY_PATH, out.getAbsolutePath()).putBoolean(KEY_REMOVED, false).commit();
             return true;
         } catch (Throwable t) {
             DiagLog.w("PROFILE", "saveBytes failed: " + t);
@@ -129,7 +140,7 @@ public final class ProfilePhoto {
         try {
             File f = file(ctx);
             if (f.exists()) f.delete();
-            prefs(ctx).edit().remove(KEY_PATH).apply();
+            prefs(ctx).edit().remove(KEY_PATH).putBoolean(KEY_REMOVED, true).apply();
         } catch (Throwable ignored) {}
     }
 

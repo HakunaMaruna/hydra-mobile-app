@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/screen_bg">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/hg_header_height"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:paddingStart="4dp" android:paddingEnd="12dp">
+        <ImageButton android:id="@+id/back" android:layout_width="@dimen/hg_touch_target"
+            android:layout_height="@dimen/hg_touch_target"
+            android:src="@drawable/ic_back" android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/back"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/privacy_blocked_title" android:textAppearance="@style/TextAppearance.HG.H2"
+            android:textColor="@color/text_primary"/>
+    </LinearLayout>
+
+    <TextView android:id="@+id/blockedHint" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="4dp" android:paddingBottom="8dp"
+        android:text="@string/privacy_blocked_hint" android:textColor="@color/text_secondary" android:textSize="13sp"/>
+
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <ListView android:id="@+id/blockedList" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:divider="@null" android:paddingStart="8dp" android:paddingEnd="8dp"/>
+        <TextView android:id="@+id/blockedEmpty" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="center" android:gravity="center" android:padding="24dp"
+            android:text="@string/privacy_blocked_empty" android:textColor="@color/text_secondary" android:textSize="15sp"
+            android:visibility="gone"/>
+    </FrameLayout>
+</LinearLayout>

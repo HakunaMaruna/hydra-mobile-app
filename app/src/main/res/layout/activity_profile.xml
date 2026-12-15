@@ -10,16 +10,21 @@
             android:layout_height="@dimen/hg_touch_target"
             android:src="@drawable/ic_back" android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/back"/>
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:text="@string/profile_title" android:textAppearance="@style/TextAppearance.HG.H2"
             android:textColor="@color/text_primary"/>
+        <ImageButton android:id="@+id/profileSettingsButton" android:layout_width="@dimen/hg_touch_target"
+            android:layout_height="@dimen/hg_touch_target"
+            android:src="@drawable/ic_settings" android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/profile_settings_title"
+            android:visibility="gone"/>
     </LinearLayout>
 
     <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical" android:gravity="center_horizontal" android:padding="24dp">
 
-            <FrameLayout android:layout_width="104dp" android:layout_height="104dp" android:layout_marginTop="16dp"
+            <FrameLayout android:id="@+id/avatarFrame" android:layout_width="104dp" android:layout_height="104dp" android:layout_marginTop="16dp"
                 android:background="@drawable/bg_avatar_ring_accent">
                 <TextView android:id="@+id/avatar" android:layout_width="94dp" android:layout_height="94dp"
                     android:layout_gravity="center"
@@ -30,6 +35,12 @@
                     android:background="@drawable/avatar_bg" android:outlineProvider="background" android:clipToOutline="true"
                     android:scaleType="centerCrop" android:visibility="gone"
                     android:importantForAccessibility="no"/>
+                <ImageView android:id="@+id/avatarEditBadge" android:layout_width="30dp" android:layout_height="30dp"
+                    android:layout_gravity="bottom|end" android:layout_margin="2dp"
+                    android:src="@drawable/ic_camera" android:background="@drawable/avatar_bg"
+                    android:scaleType="centerInside" android:padding="6dp" android:tint="@color/text_primary"
+                    android:contentDescription="@string/settings_change_photo"
+                    android:visibility="gone"/>
             </FrameLayout>
 
             <TextView android:id="@+id/name" android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -84,6 +95,13 @@
                 android:textColor="@color/hg_on_primary" android:textSize="16sp" android:textStyle="bold"
                 android:paddingStart="16dp" android:paddingEnd="16dp"/>
 
+            <TextView android:id="@+id/blockButton" android:layout_width="match_parent" android:layout_height="48dp"
+                android:layout_marginTop="12dp" android:gravity="center"
+                android:background="@drawable/bg_input" android:text="@string/block_user"
+                android:textColor="@color/hg_danger" android:textSize="15sp"
+                android:paddingStart="16dp" android:paddingEnd="16dp"
+                android:visibility="gone"/>
+
             <TextView android:id="@+id/reportButton" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="12dp" android:gravity="center"
                 android:background="@drawable/bg_input" android:text="@string/msg_report"
@@ -101,13 +119,6 @@
                 android:layout_marginTop="16dp" android:gravity="center"
                 android:background="@drawable/bg_input" android:text="@string/profile_qr"
                 android:textColor="@color/hg_primary_text" android:textSize="15sp" android:textStyle="bold"
-                android:paddingStart="16dp" android:paddingEnd="16dp"/>
-
-            <TextView android:id="@+id/logout" android:layout_width="match_parent" android:layout_height="48dp"
-                android:layout_marginTop="16dp" android:gravity="center"
-                android:background="@drawable/bg_input" android:text="@string/profile_logout"
-                android:textColor="@color/hg_primary_text" android:textSize="15sp" android:textStyle="bold"
-                android:visibility="gone"
                 android:paddingStart="16dp" android:paddingEnd="16dp"/>
         </LinearLayout>
     </ScrollView>

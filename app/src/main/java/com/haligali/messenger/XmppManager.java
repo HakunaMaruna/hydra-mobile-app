@@ -2043,7 +2043,11 @@ public class XmppManager {
         // servers without it (ejabberd 26.9 no longer offers compression;
         // BOSH/WebSocket on 5280 are the live alternatives there).
         b.setCompressionEnabled(true);
-        b.setSendPresence(true);
+        // Online-privacy pref (own profile gear): when the user chose
+        // "Никто", Smack must not send the initial available presence at
+        // login; applyOnlinePrivacy() then keeps us unavailable on every
+        // authenticated() (also covers reconnects built before a toggle).
+        b.setSendPresence(ctx == null || !com.haligali.messenger.util.PrivacyPrefs.isOnlineHidden(ctx));
         b.setConnectTimeout(20000);
         XMPPTCPConnection c = new XMPPTCPConnection(b.build());
         try { c.setUseStreamManagement(false); c.setUseStreamManagementResumption(false); } catch (Throwable ignored) {}
@@ -2087,6 +2091,8 @@ public class XmppManager {
                 new Thread(() -> { try { setupOmemo(c); } catch (Throwable ignored) {} }, "omemo-init").start();
                 emitConnected(ownBareJid());
                 publishAvatar();
+                applyOnlinePrivacy();
+                refreshBlockList();
                 refreshContactAvatars();
                 try { com.haligali.messenger.util.DiagLog.i("ROSTER", "roster loaded (local friends)"); } catch (Throwable ignored) {}
                 try { com.haligali.messenger.util.DiagLog.i("BOOKMARKS", "bookmarks loaded (local channels)"); } catch (Throwable ignored) {}
@@ -2538,6 +2544,13 @@ public class XmppManager {
             boolean outgoing = fromBare.equalsIgnoreCase(self);
             String peer = normalizeJid(outgoing ? toBare : fromBare);
             if (peer.isEmpty() || peer.equalsIgnoreCase(self)) return;
+            // Blocked peers (XEP-0191): ejabberd already drops their stanzas
+            // server-side; anything that still arrives (archive replay,
+            // carbon edge cases) must not render, notify, or resurrect.
+            if (!outgoing && !isConferenceJid(peer) && isBlockedPeer(peer)) {
+                com.haligali.messenger.util.DiagLog.i("BLOCK", "dropped omemo from blocked peer=" + peer);
+                return;
+            }
             if (dispatchOmemoControl(peer, outgoing, body)) return;
             Msg msgObj = new Msg(peer, outgoing, body, true);
             boolean timestampKnown = false;
@@ -2710,13 +2723,21 @@ public class XmppManager {
                         org.jivesoftware.smackx.vcardtemp.VCardManager.getInstanceFor(c);
                 org.jxmpp.jid.EntityBareJid selfJid = JidCreate.entityBareFrom(ownBareJid());
                 org.jivesoftware.smackx.vcardtemp.packet.VCard vc = vm.loadVCard(selfJid);
+                // Photo privacy / explicit removal: the server copy must go
+                // and stay gone. Hiding keeps the local file (re-enabling
+                // republishes it); explicit removal sets the ProfilePhoto
+                // tombstone, which lands here too.
+                if (com.haligali.messenger.util.PrivacyPrefs.isPhotoHidden(ctx)
+                        || com.haligali.messenger.util.ProfilePhoto.isRemoved(ctx)) {
+                    removeServerAvatar(vm, selfJid, vc);
+                    return;
+                }
                 if (img == null || img.length == 0) {
                     // No local photo on this install (fresh install, lost pref,
                     // cleared data). NEVER delete the server copy: missing local
-                    // bytes are not intent to remove (the app has no remove-photo
-                    // action at all), and the old "clear stale" branch is exactly
-                    // what made avatars vanish for contacts at the next login.
-                    // Self-heal instead: pull the server avatar down locally.
+                    // bytes are not intent to remove — explicit removal is the
+                    // tombstone branch above. Self-heal instead: pull the server
+                    // avatar down locally.
                     if (vc != null && vc.getAvatar() != null && vc.getAvatar().length > 0) {
                         com.haligali.messenger.util.ProfilePhoto.saveBytes(ctx, vc.getAvatar());
                         com.haligali.messenger.util.DiagLog.i("AVATAR",
@@ -2741,6 +2762,123 @@ public class XmppManager {
                 com.haligali.messenger.util.DiagLog.w("AVATAR", "publish failed: " + t);
             }
         }, "avatar-publish").start();
+    }
+
+    /** Remove the PHOTO element from our server vCard (explicit removal / hidden audience). */
+    private static void removeServerAvatar(org.jivesoftware.smackx.vcardtemp.VCardManager vm,
+                                           org.jxmpp.jid.EntityBareJid selfJid,
+                                           org.jivesoftware.smackx.vcardtemp.packet.VCard vc) {
+        try {
+            if (vc == null) vc = vm.loadVCard(selfJid);
+            if (vc != null && vc.getAvatar() != null && vc.getAvatar().length > 0) {
+                vc.removeAvatar();
+                vm.saveVCard(vc);
+                com.haligali.messenger.util.DiagLog.i("AVATAR", "removed server avatar");
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("AVATAR", "remove server avatar failed: " + t);
+        }
+    }
+
+    /** Immediately clear the published avatar (photo removal / audience=Nobody). */
+    public void clearPublishedAvatar() {
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated()) return;
+        new Thread(() -> {
+            try {
+                org.jivesoftware.smackx.vcardtemp.VCardManager vm =
+                        org.jivesoftware.smackx.vcardtemp.VCardManager.getInstanceFor(c);
+                org.jxmpp.jid.EntityBareJid selfJid = JidCreate.entityBareFrom(ownBareJid());
+                removeServerAvatar(vm, selfJid, null);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("AVATAR", "clear published failed: " + t);
+            }
+        }, "avatar-clear").start();
+    }
+
+    /**
+     * Apply the online-visibility pref now: "Никто" sends an unavailable
+     * presence broadcast (we stay connected and keep receiving messages,
+     * contacts simply see us offline), "Все" re-announces availability.
+     * Called from the profile-settings toggle and on every authenticated().
+     */
+    public void applyOnlinePrivacy() {
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated()) return;
+        try {
+            boolean hidden = ctx != null && com.haligali.messenger.util.PrivacyPrefs.isOnlineHidden(ctx);
+            c.sendStanza(org.jivesoftware.smack.packet.PresenceBuilder.buildPresence()
+                    .ofType(hidden
+                            ? org.jivesoftware.smack.packet.Presence.Type.unavailable
+                            : org.jivesoftware.smack.packet.Presence.Type.available)
+                    .build());
+            com.haligali.messenger.util.DiagLog.i("PRESENCE", "online visibility applied hidden=" + hidden);
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("PRESENCE", "online visibility failed: " + t);
+        }
+    }
+
+    // ---------------- blocking (XEP-0191, ejabberd mod_blocking) ----------------
+
+    public boolean isBlockedPeer(String jid) {
+        return ctx != null && com.haligali.messenger.util.BlockedStore.isBlocked(ctx, jid);
+    }
+
+    /** Refresh the local block cache from the server list (source of truth). */
+    public void refreshBlockList() {
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated()) return;
+        new Thread(() -> {
+            try {
+                org.jivesoftware.smackx.blocking.BlockingCommandManager mgr =
+                        org.jivesoftware.smackx.blocking.BlockingCommandManager.getInstanceFor(c);
+                java.util.List<org.jxmpp.jid.Jid> list = mgr.getBlockList();
+                java.util.Set<String> clean = new java.util.HashSet<>();
+                if (list != null) for (org.jxmpp.jid.Jid j : list) clean.add(bare(j.toString()));
+                com.haligali.messenger.util.BlockedStore.replaceAll(ctx, clean);
+                com.haligali.messenger.util.DiagLog.i("BLOCK", "block list synced size=" + clean.size());
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("BLOCK", "block list sync failed: " + t);
+            }
+        }, "blocklist-sync").start();
+    }
+
+    public void blockContact(String jid) {
+        final String b = bare(jid == null ? "" : jid);
+        if (b.isEmpty()) return;
+        // Optimistic local add: incoming filtering works instantly; the
+        // server IQ below is what makes the block account-wide.
+        com.haligali.messenger.util.BlockedStore.add(ctx, b);
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated()) return;
+        new Thread(() -> {
+            try {
+                java.util.List<org.jxmpp.jid.Jid> targets = new java.util.ArrayList<>();
+                targets.add(JidCreate.entityBareFrom(b));
+                org.jivesoftware.smackx.blocking.BlockingCommandManager.getInstanceFor(c).blockContacts(targets);
+                com.haligali.messenger.util.DiagLog.i("BLOCK", "blocked " + b);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("BLOCK", "block failed " + b + ": " + t);
+            }
+        }, "block-contact").start();
+    }
+
+    public void unblockContact(String jid) {
+        final String b = bare(jid == null ? "" : jid);
+        if (b.isEmpty()) return;
+        com.haligali.messenger.util.BlockedStore.remove(ctx, b);
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated()) return;
+        new Thread(() -> {
+            try {
+                java.util.List<org.jxmpp.jid.Jid> targets = new java.util.ArrayList<>();
+                targets.add(JidCreate.entityBareFrom(b));
+                org.jivesoftware.smackx.blocking.BlockingCommandManager.getInstanceFor(c).unblockContacts(targets);
+                com.haligali.messenger.util.DiagLog.i("BLOCK", "unblocked " + b);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("BLOCK", "unblock failed " + b + ": " + t);
+            }
+        }, "unblock-contact").start();
     }
 
     /** Refresh avatars of all known contacts from vCard-temp (background). */
@@ -3710,6 +3848,9 @@ public class XmppManager {
     public void sendChatState(String toBareJid, String state) {
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return;
+        // Typing privacy (device-local): "composing" is simply never sent.
+        if ("composing".equals(state) && ctx != null
+                && !com.haligali.messenger.util.PrivacyPrefs.isTypingOn(ctx)) return;
         try {
             Message msg = c.getStanzaFactory().buildMessageStanza()
                     .to(JidCreate.entityBareFrom(bare(toBareJid)))
@@ -3824,6 +3965,8 @@ public class XmppManager {
     /** Send XEP-0333 chat marker: displayed. */
     public void sendDisplayed(String toBareJid, String stanzaId) {
         if (stanzaId == null || stanzaId.isEmpty()) return;
+        // Read-receipt privacy (device-local): suppress the marker entirely.
+        if (ctx != null && !com.haligali.messenger.util.PrivacyPrefs.isReadReceiptsOn(ctx)) return;
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return;
         try {
@@ -4431,6 +4574,12 @@ public class XmppManager {
             if (archived || outgoing) return;
             com.haligali.messenger.util.DeletedChatsStore.forget(ctx, peer);
             com.haligali.messenger.util.DiagLog.i("RECV", "resurrected deleted peer on live message peer=" + peer);
+        }
+        // Blocked peers (XEP-0191): drop before retraction/control handling —
+        // a blocked user must not edit, delete, react, or message into view.
+        if (!outgoing && !isConferenceJid(peer) && isBlockedPeer(peer)) {
+            com.haligali.messenger.util.DiagLog.i("BLOCK", "dropped incoming from blocked peer=" + peer);
+            return;
         }
         // Standard retraction (XEP-0424/0425): carries no body, so it must be
         // handled before the empty-body return below. Same gating as the

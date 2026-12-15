@@ -1,0 +1,77 @@
+package com.haligali.messenger.util;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+/**
+ * Profile privacy preferences (own-profile gear screen).
+ *
+ * <p>Two kinds of settings live here, and the UI must never blur them:
+ * <ul>
+ *   <li><b>Server-enforced</b> — photo audience and online visibility. The
+ *       client applies them through XMPP (vCard publish/unpublish, presence);
+ *       ejabberd/mod_blocking enforce the block list server-side.</li>
+ *   <li><b>Device-local</b> — read receipts and typing indicators. These are
+ *       simply stanzas this client chooses not to send; other Hydra clients
+ *       of the same account are unaffected.</li>
+ * </ul>
+ * Contacts-only audiences are deliberately not offered yet: a vCard photo
+ * has no per-contact ACL on ejabberd without a mod_privacy default-list
+ * rollout, and offering a label we cannot enforce would be a lie.
+ */
+public final class PrivacyPrefs {
+    private static final String PREFS = "hg_privacy";
+
+    public static final int AUDIENCE_EVERYBODY = 0;
+    public static final int AUDIENCE_NOBODY = 1;
+
+    private PrivacyPrefs() {}
+
+    private static SharedPreferences sp(Context c) {
+        return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    /** Who may fetch the published profile photo from the server vCard. */
+    public static int photoAudience(Context c) {
+        return sp(c).getInt("photo_audience", AUDIENCE_EVERYBODY);
+    }
+
+    public static void setPhotoAudience(Context c, int audience) {
+        sp(c).edit().putInt("photo_audience", audience).apply();
+    }
+
+    public static boolean isPhotoHidden(Context c) {
+        return photoAudience(c) == AUDIENCE_NOBODY;
+    }
+
+    /** Online visibility: EVERYBODY sends/remains presence, NOBODY is invisible. */
+    public static int onlineAudience(Context c) {
+        return sp(c).getInt("online_audience", AUDIENCE_EVERYBODY);
+    }
+
+    public static void setOnlineAudience(Context c, int audience) {
+        sp(c).edit().putInt("online_audience", audience).apply();
+    }
+
+    public static boolean isOnlineHidden(Context c) {
+        return onlineAudience(c) == AUDIENCE_NOBODY;
+    }
+
+    /** Send XEP-0333 "displayed" chat markers (device-local). Default on. */
+    public static boolean isReadReceiptsOn(Context c) {
+        return sp(c).getBoolean("send_displayed", true);
+    }
+
+    public static void setReadReceiptsOn(Context c, boolean v) {
+        sp(c).edit().putBoolean("send_displayed", v).apply();
+    }
+
+    /** Send chat-state "composing" typing indicators (device-local). Default on. */
+    public static boolean isTypingOn(Context c) {
+        return sp(c).getBoolean("send_typing", true);
+    }
+
+    public static void setTypingOn(Context c, boolean v) {
+        sp(c).edit().putBoolean("send_typing", v).apply();
+    }
+}

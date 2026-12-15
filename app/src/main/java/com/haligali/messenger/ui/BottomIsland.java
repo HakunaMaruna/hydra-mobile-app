@@ -156,7 +156,7 @@ public final class BottomIsland {
     /**
      * The profile tab shows the user's own photo when one is set, and a person
      * icon otherwise. Called on attach and on every badge refresh (onResume), so
-     * a new photo picked in Settings appears as soon as the user comes back.
+     * a new photo picked in profile settings appears as soon as the user returns.
      */
     private static void applyProfileIcon(View root) {
         View v = root.findViewById(R.id.icProfileTab);

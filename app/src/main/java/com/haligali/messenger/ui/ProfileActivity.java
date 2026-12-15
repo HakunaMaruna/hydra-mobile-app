@@ -18,6 +18,27 @@ public class ProfileActivity extends AppCompatActivity {
     public static final String EXTRA_JID = "jid";
     public static final String EXTRA_TITLE = "title";
 
+    private boolean profileSelf;
+    private String profileJid = "";
+
+    /** Own photo may change in ProfileSettings while this screen is paused. */
+    @Override protected void onResume() {
+        super.onResume();
+        if (!profileSelf) return;
+        ImageView photo = findViewById(R.id.avatarPhoto);
+        TextView avatar = findViewById(R.id.avatar);
+        if (photo == null || avatar == null) return;
+        android.graphics.Bitmap bmp = com.haligali.messenger.util.ProfilePhoto.load(this);
+        if (bmp != null) {
+            photo.setImageBitmap(bmp);
+            photo.setVisibility(View.VISIBLE);
+            avatar.setVisibility(View.GONE);
+        } else {
+            photo.setVisibility(View.GONE);
+            avatar.setVisibility(View.VISIBLE);
+        }
+    }
+
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_profile);
@@ -32,7 +53,6 @@ public class ProfileActivity extends AppCompatActivity {
         TextView jidView = findViewById(R.id.jid);
         String atName = com.haligali.messenger.util.Usernames.atName(jid);
         jidView.setText(atName.isEmpty() ? XmppManager.displayName(jid) : atName);
-        final String profileJid = jid;
         jidView.setOnClickListener(v -> {
             android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("jid", profileJid));
@@ -41,6 +61,28 @@ public class ProfileActivity extends AppCompatActivity {
 
         String own = XmppManager.get(this).ownBareJid();
         boolean self = bare(own).equalsIgnoreCase(bare(jid));
+        profileSelf = self;
+        profileJid = jid;
+
+        // Own profile: gear opens profile settings (photo, privacy, blocked,
+        // logout). App settings stay behind the island Settings tab.
+        View gear = findViewById(R.id.profileSettingsButton);
+        if (gear != null) {
+            gear.setVisibility(self ? View.VISIBLE : View.GONE);
+            if (self) gear.setOnClickListener(v ->
+                    startActivity(new Intent(this, ProfileSettingsActivity.class)));
+        }
+        if (self) {
+            View badge = findViewById(R.id.avatarEditBadge);
+            if (badge != null) badge.setVisibility(View.VISIBLE);
+            View frame = findViewById(R.id.avatarFrame);
+            if (frame != null) {
+                frame.setClickable(true);
+                frame.setFocusable(true);
+                frame.setOnClickListener(v ->
+                        startActivity(new Intent(this, ProfileSettingsActivity.class)));
+            }
+        }
 
         try { com.haligali.messenger.util.RoleStore.refreshAsync(this); } catch (Throwable ignored) {}
         TextView roleBadge = findViewById(R.id.roleBadge);
@@ -53,6 +95,24 @@ public class ProfileActivity extends AppCompatActivity {
             reportButton.setVisibility(self ? View.GONE : View.VISIBLE);
             final String reportJid = jid;
             reportButton.setOnClickListener(v -> showReportDialog(reportJid));
+        }
+
+        // Block/unblock for human peers (bots are managed via reports).
+        TextView blockButton = findViewById(R.id.blockButton);
+        if (blockButton != null && !self && !com.haligali.messenger.util.Usernames.isBot(jid)) {
+            final String blockJid = jid;
+            blockButton.setVisibility(View.VISIBLE);
+            updateBlockButton(blockButton, blockJid);
+            blockButton.setOnClickListener(v -> {
+                if (XmppManager.get(this).isBlockedPeer(blockJid)) {
+                    XmppManager.get(this).unblockContact(blockJid);
+                    Toast.makeText(this, R.string.user_unblocked_toast, Toast.LENGTH_SHORT).show();
+                } else {
+                    XmppManager.get(this).blockContact(blockJid);
+                    Toast.makeText(this, R.string.user_blocked_toast, Toast.LENGTH_SHORT).show();
+                }
+                updateBlockButton(blockButton, blockJid);
+            });
         }
 
         View phoneBook = findViewById(R.id.phoneBook);
@@ -152,19 +212,8 @@ public class ProfileActivity extends AppCompatActivity {
         }
         View openChat = findViewById(R.id.openChat);
         if (self) {
-            // A chat with yourself makes no sense; the profile tab is a read-only card for now.
+            // No self-chat; logout lives in profile settings behind the gear.
             openChat.setVisibility(View.GONE);
-            View logout = findViewById(R.id.logout);
-            if (logout != null) {
-                logout.setVisibility(View.VISIBLE);
-                logout.setOnClickListener(v -> {
-                    XmppManager.get(this).logout();
-                    android.content.Intent i = new android.content.Intent(this, LoginActivity.class);
-                    i.setFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                    startActivity(i);
-                    finish();
-                });
-            }
         } else {
             openChat.setOnClickListener(v -> {
                 new Thread(() -> {
@@ -183,6 +232,11 @@ public class ProfileActivity extends AppCompatActivity {
                 }, "profile-open-chat").start();
             });
         }
+    }
+
+    private void updateBlockButton(TextView button, String jid) {
+        boolean blocked = XmppManager.get(this).isBlockedPeer(jid);
+        button.setText(blocked ? R.string.unblock_user : R.string.block_user);
     }
 
     private void showReportDialog(String targetJid) {

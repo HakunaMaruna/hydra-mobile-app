@@ -1,10 +1,8 @@
 package com.haligali.messenger.ui;
 
 import android.content.Intent;
-import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
-import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -28,7 +26,6 @@ import com.haligali.messenger.util.UpdateRelease;
 
 public class SettingsActivity extends AppCompatActivity {
 
-    private ImageView myPhoto;
     private TextView logsInfo;
     private TextView updateInfo;
     private View checkUpdatesRow;
@@ -37,8 +34,6 @@ public class SettingsActivity extends AppCompatActivity {
     private SwitchCompat updateWifiOnlySwitch;
     private boolean updateChecking;
     private boolean installAfterPermission;
-    private final ActivityResultLauncher<String> pickImage =
-            registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> { if (uri != null) onPhotoPicked(uri); });
 
     private final ActivityResultLauncher<String> saveLog =
             registerForActivityResult(new ActivityResultContracts.CreateDocument(), uri -> {
@@ -71,8 +66,15 @@ public class SettingsActivity extends AppCompatActivity {
 
         XmppManager.get(this);
 
-        myPhoto = findViewById(R.id.myPhoto);
-        loadMyPhoto();
+        // Profile photo/privacy moved to the own-profile gear screen.
+        View myProfileRow = findViewById(R.id.myProfileRow);
+        if (myProfileRow != null) myProfileRow.setOnClickListener(v -> {
+            String ownJid = XmppManager.get(this).ownBareJid();
+            Intent i = new Intent(this, ProfileActivity.class);
+            i.putExtra(ProfileActivity.EXTRA_JID, ownJid);
+            i.putExtra(ProfileActivity.EXTRA_TITLE, XmppManager.displayName(ownJid));
+            startActivity(i);
+        });
 
         SwitchCompat noir = findViewById(R.id.noirSwitch);
         styleSwitch(noir);
@@ -149,7 +151,6 @@ public class SettingsActivity extends AppCompatActivity {
             Toast.makeText(this, "Локальный кэш очищен", Toast.LENGTH_SHORT).show();
         });
 
-        findViewById(R.id.pickPhoto).setOnClickListener(v -> pickImage.launch("image/*"));
         View wallpaperRow = findViewById(R.id.wallpaperRow);
         if (wallpaperRow != null) wallpaperRow.setOnClickListener(v ->
                 startActivity(new Intent(this, WallpaperSettingsActivity.class)));
@@ -576,26 +577,6 @@ public class SettingsActivity extends AppCompatActivity {
         logsInfo.setText(getString(R.string.logs_info, String.valueOf(kb),
                 getString(online ? R.string.logs_connected : R.string.logs_disconnected))
 );
-    }
-
-    private void onPhotoPicked(Uri uri) {
-        boolean ok = com.haligali.messenger.util.ProfilePhoto.save(this, uri);
-        loadMyPhoto();
-        if (ok) {
-            try { XmppManager.get(this).publishAvatar(); } catch (Throwable ignored) {}
-        }
-        Toast.makeText(this, ok ? R.string.photo_saved : R.string.photo_failed, Toast.LENGTH_SHORT).show();
-    }
-
-    private void loadMyPhoto() {
-        if (myPhoto == null) return;
-        android.graphics.Bitmap bmp = com.haligali.messenger.util.ProfilePhoto.load(this);
-        if (bmp != null) {
-            myPhoto.setImageBitmap(bmp);
-            myPhoto.setClipToOutline(true);
-        } else {
-            myPhoto.setImageResource(R.drawable.avatar_bg);
-        }
     }
 
     @Override protected void onResume() {

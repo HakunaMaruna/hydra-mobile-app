@@ -16,29 +16,18 @@
     <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
 
-            <!-- Group: Account -->
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/settings_group_account" android:textColor="@color/hg_primary_text"
-                android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical" android:background="@drawable/bg_card"
-                android:layout_marginTop="8dp" android:padding="16dp">
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:orientation="vertical" android:gravity="center_horizontal">
-                    <FrameLayout android:layout_width="88dp" android:layout_height="88dp"
-                        android:background="@drawable/bg_avatar_ring_accent">
-                        <ImageView android:id="@+id/myPhoto"
-                            android:layout_width="80dp" android:layout_height="80dp"
-                            android:layout_gravity="center"
-                            android:src="@drawable/avatar_bg" android:scaleType="centerCrop"
-                            android:background="@drawable/avatar_bg" android:clipToOutline="true"/>
-                    </FrameLayout>
-                    <TextView android:id="@+id/pickPhoto" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp" android:padding="8dp"
-                        android:text="@string/settings_change_photo" android:textColor="@color/hg_primary_text"
-                        android:textStyle="bold" android:textSize="15sp"
-                        android:background="?attr/selectableItemBackgroundBorderless"/>
-                </LinearLayout>
+            <!-- My profile shortcut: photo/privacy live in the profile gear,
+                 not in app settings. The island Settings tab stays app-only. -->
+            <LinearLayout android:id="@+id/myProfileRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
+                android:orientation="horizontal" android:gravity="center_vertical"
+                android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp"
+                android:background="@drawable/bg_card"
+                android:clickable="true" android:focusable="true">
+                <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
+                    android:src="@drawable/ic_users" android:tint="@color/text_secondary" android:contentDescription="@null"/>
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:text="@string/settings_my_profile" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
             </LinearLayout>
 
             <!-- Group: Appearance -->
