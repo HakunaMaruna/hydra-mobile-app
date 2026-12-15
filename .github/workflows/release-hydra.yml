@@ -47,6 +47,30 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      # Audit #5: real release signing when the owner configures the
+      # HG_* Actions secrets; otherwise Gradle falls back to the repo
+      # debug key and the build still succeeds (with a warning).
+      - name: Decode release keystore (if configured)
+        env:
+          HG_KEYSTORE_B64: ${{ secrets.HG_KEYSTORE_B64 }}
+          HG_STORE_PASSWORD: ${{ secrets.HG_STORE_PASSWORD }}
+          HG_KEY_ALIAS: ${{ secrets.HG_KEY_ALIAS }}
+          HG_KEY_PASSWORD: ${{ secrets.HG_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          if [ -n "$HG_KEYSTORE_B64" ]; then
+            echo "$HG_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/hg-release.jks"
+            {
+              echo "HG_KEYSTORE=$RUNNER_TEMP/hg-release.jks"
+              echo "HG_STORE_PASSWORD=$HG_STORE_PASSWORD"
+              echo "HG_KEY_ALIAS=$HG_KEY_ALIAS"
+              echo "HG_KEY_PASSWORD=$HG_KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "Release signing: dedicated keystore"
+          else
+            echo "::warning::No HG_KEYSTORE_B64 secret configured — release falls back to the repo debug key (audit #5)"
+          fi
+
       - name: Build Hydra release
         shell: bash
         run: |

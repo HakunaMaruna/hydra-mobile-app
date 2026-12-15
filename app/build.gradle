@@ -30,6 +30,19 @@ android {
             keyAlias 'haligali'
             keyPassword 'haligali'
         }
+        // Real release key (audit #5): configured only when CI provides
+        // HG_KEYSTORE (path) plus HG_STORE_PASSWORD / HG_KEY_ALIAS /
+        // HG_KEY_PASSWORD env vars (decoded from Actions secrets). When
+        // absent, release builds fall back to debugStable so nothing breaks
+        // before the owner adds the secrets.
+        if (System.getenv("HG_KEYSTORE")) {
+            releaseKey {
+                storeFile file(System.getenv("HG_KEYSTORE"))
+                storePassword System.getenv("HG_STORE_PASSWORD")
+                keyAlias System.getenv("HG_KEY_ALIAS")
+                keyPassword System.getenv("HG_KEY_PASSWORD")
+            }
+        }
     }
 
     buildFeatures { buildConfig = true }
@@ -90,7 +103,7 @@ android {
         }
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debugStable
+            signingConfig System.getenv("HG_KEYSTORE") ? signingConfigs.releaseKey : signingConfigs.debugStable
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
