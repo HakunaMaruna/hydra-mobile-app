@@ -10,6 +10,7 @@ Plaintext messages are also accepted and displayed by the app.
 import base64
 import fcntl
 import hashlib
+import html as _html
 import json
 import os
 import re
@@ -132,6 +133,28 @@ def masked(token):
     return "•••" + token[-4:] if len(token) >= 4 else "•••(нет токена)"
 
 
+# --- message formatting (pure helpers, unit-tested) ---
+# The app renders chat text as HTML (bold, links, <code>) and copies the text of
+# <code> on tap, so tokens are sent in <code>. Everything user-controlled
+# (bot names, titles, descriptions, server error output) must go through esc().
+def esc(value):
+    return _html.escape(str(value if value is not None else ""), quote=False)
+
+
+def code(value):
+    return "<code>%s</code>" % esc(value)
+
+
+def html_markup(markup):
+    """Formatted text -> wire form: newlines become <br> (HTML ignores them)."""
+    return str(markup).replace("\r\n", "\n").replace("\n", "<br>")
+
+
+def text_markup(text):
+    """Plain text -> wire form: shown literally, line breaks kept."""
+    return html_markup(esc(text))
+
+
 def _created_ts(rec):
     raw = (rec or {}).get("created") or ""
     try:
@@ -152,32 +175,38 @@ def creation_denied(bots, owner, now_ts=None):
             return "⛔ Слишком частое создание: не более %d ботов за %d ч. Попробуйте позже." % (BOT_CREATE_MAX_PER_WINDOW, max(1, BOT_CREATE_WINDOW_SEC // 3600))
     return ""
 
-HELP_TEXT = """Я BotFather — создаю ботов Hydra и выдаю их токены.
+HELP_HTML = """🤖 <b>BotFather</b>
+Создаю ботов Hydra и выдаю их токены.
 
-Достаточно написать команду — недостающее я спрошу следующим сообщением. Например, /newbot спросит имя бота.
+<b>Как это работает</b>
+Напишите команду — недостающее я спрошу следующим сообщением. Нажмите на команду, чтобы скопировать её.
 
-Команды:
- /newbot — создать бота и получить токен (лимит: 5 ботов, не более 3 за сутки)
- /mybots — мои боты (токены замаскированы)
- /show — показать полный токен бота
- /token — перевыпустить токен (старый перестанет работать)
- /setdescription — описание бота (до 512 символов)
- /setabouttext — короткое «о себе» (до 120 символов)
- /setcommands — команды бота: каждая с новой строки вида «команда описание»
- /setname — отображаемое имя бота в каталоге (@username не меняется)
- /public — показывать бота в публичном каталоге или скрыть (on/off)
- /transfer — передать бота другому аккаунту
- /settags — теги для поиска в каталоге
- /revoke — удалить бота (токен перестанет работать)
- /cancel — отменить текущий вопрос
- /help — эта справка
+<b>Создание</b>
+<code>/newbot</code> — новый бот (до 5 ботов, не более 3 за сутки)
 
-Можно и одной строкой, как раньше: /newbot echo_bot, /show echo_bot, /setname echo_bot Эхо. Служебная команда приложения: /setphoto <имя> <base64 JPEG/PNG>.
-Имя бота всегда заканчивается на _bot (например, echo_bot).
+<b>Токены</b>
+<code>/mybots</code> — ваши боты, токены скрыты
+<code>/show</code> — показать токен
+<code>/token</code> — выпустить новый токен
 
-Адрес бота: @<имя> · профиль: https://hydrachat.online/b/<имя> · в приложении: hydra://b/<имя>.
+<b>Оформление</b>
+<code>/setname</code> — название бота
+<code>/setdescription</code> — описание (до 512 символов)
+<code>/setabouttext</code> — «о себе» (до 120 символов)
+<code>/setcommands</code> — меню команд бота
+<code>/settags</code> — теги для поиска
+<code>/public</code> — показать бота в каталоге или скрыть
+
+<b>Управление</b>
+<code>/transfer</code> — передать бота другому аккаунту
+<code>/revoke</code> — удалить бота
+<code>/cancel</code> — отменить текущий вопрос
+
+Можно и одной строкой: <code>/newbot echo_bot</code>, <code>/show echo_bot</code>. Имя бота всегда заканчивается на <code>_bot</code>.
+
+Профиль бота: https://hydrachat.online/b/ИМЯ
 Документация: https://hydrachat.online/docs/ru/bots.html#botfather
-Шифрование с приложением: после создания бот может объявлять ключ сообщением HGKEY1:<base64 P-256 публичный ключ в DER>, дальше приложение само пришлёт свой ключ, и сообщения пойдут шифрованными HGENC1:<base64 iv+AES-GCM>. Обычные открытые сообщения тоже работают — приложение их покажет как есть."""
+Шифрование с приложением: бот объявляет ключ сообщением HGKEY1:&lt;base64 P-256 публичный ключ в DER&gt;, приложение присылает свой, дальше сообщения идут как HGENC1:&lt;base64 iv+AES-GCM&gt;. Открытый текст тоже работает."""
 
 
 def log(*args):
@@ -286,28 +315,44 @@ class BotFather(slixmpp.ClientXMPP):
         return AESGCM(key).decrypt(raw[:12], raw[12:], None).decode("utf-8")
 
     def send_plain(self, bare, text):
+        """Raw wire message (key announcements, ciphertext). Not formatted."""
         self.make_message(mto=bare, mbody=text, mtype="chat").send()
 
-    def send_text(self, bare, text):
+    def _deliver(self, bare, markup):
+        """Send already-formatted markup, encrypted when a secure chat exists."""
         if getattr(self, "_force_plain", False):
-            self.send_plain(bare, text)
+            self.send_plain(bare, markup)
             return
         key = self.shared_key(bare)
         if key is None:
-            self.send_plain(bare, text)
+            self.send_plain(bare, markup)
             return
         iv = os.urandom(12)
-        ct = AESGCM(key).encrypt(iv, text.encode("utf-8"), None)
+        ct = AESGCM(key).encrypt(iv, markup.encode("utf-8"), None)
         self.send_plain(bare, "HGENC1:" + b64e(iv + ct))
 
-    def send_secret(self, bare, text):
-        """Send credentials ONLY encrypted; never fall back to plaintext."""
+    def send_text(self, bare, text):
+        """Plain text: shown literally (escaped), line breaks kept."""
+        self._deliver(bare, text_markup(text))
+
+    def send_html(self, bare, markup):
+        """Formatted message. Interpolated user data must go through esc()."""
+        self._deliver(bare, html_markup(markup))
+
+    def notice_plain(self, bare, text):
+        """Unencrypted notice that must never carry credentials."""
+        self.send_plain(bare, text_markup(text))
+
+    def send_secret(self, bare, markup):
+        """Send credentials ONLY encrypted; never fall back to plaintext.
+
+        `markup` is formatted text (see html_markup); escape user data."""
         key = self.shared_key(bare)
         if key is None:
-            self.send_plain(bare, "🔒 Не отправлю токен открытым текстом. Откройте защищённый чат со мной в приложении Hydra (напишите любое сообщение), затем повторите команду.")
+            self.notice_plain(bare, "🔒 Не отправлю токен открытым текстом. Откройте защищённый чат со мной в приложении Hydra (напишите любое сообщение), затем повторите команду.")
             return False
         iv = os.urandom(12)
-        ct = AESGCM(key).encrypt(iv, text.encode("utf-8"), None)
+        ct = AESGCM(key).encrypt(iv, html_markup(markup).encode("utf-8"), None)
         self.send_plain(bare, "HGENC1:" + b64e(iv + ct))
         return True
 
@@ -454,7 +499,7 @@ class BotFather(slixmpp.ClientXMPP):
                 return
             self._last_help = getattr(self, "_last_help", {})
             self._last_help[bare] = now
-            self.send_text(bare, HELP_TEXT)
+            self.send_html(bare, HELP_HTML)
             return
 
         # Creation is open to every signed-in user (quota in creation_denied);
@@ -508,19 +553,21 @@ class BotFather(slixmpp.ClientXMPP):
 
     def start_newbot(self, bare):
         pending_set(bare, flow="newbot")
-        self.send_text(bare, (
-            "🤖 Создаём нового бота.\n\n"
-            "Отправьте адрес бота следующим сообщением. "
-            "Обязательно укажите _bot в конце, например: echo_bot\n\n"
-            "Латиница в нижнем регистре, цифры и _, начинается с буквы, от 6 до 30 символов вместе с _bot.\n"
-            "Отмена — /cancel."))
+        self.send_html(bare, (
+            "🤖 <b>Создаём нового бота</b>\n\n"
+            "Отправьте адрес бота <b>следующим сообщением</b>.\n"
+            "В конце обязательно <code>_bot</code>, например: <code>echo_bot</code>\n\n"
+            "• латиница в нижнем регистре, цифры и _\n"
+            "• начинается с буквы\n"
+            "• от 6 до 30 символов вместе с _bot\n\n"
+            "Отмена — /cancel"))
 
     def finish_newbot(self, bare, text):
         name = text.strip().lower().lstrip("@")
         problem = name_problem(name)
         if problem:
             pending_set(bare, flow="newbot")
-            self.send_text(bare, "❌ " + problem + "\n\nОтправьте адрес бота ещё раз (в конце обязательно _bot) или /cancel.")
+            self.send_html(bare, "❌ <b>Имя не подходит</b>\n" + esc(problem) + "\n\nОтправьте адрес бота ещё раз — в конце обязательно <code>_bot</code>.\nОтмена — /cancel")
             return
         deny = creation_denied(self.bots, bare)
         if deny:
@@ -566,22 +613,22 @@ class BotFather(slixmpp.ClientXMPP):
     def _ask_pick_bot(self, bare, cmd, mine):
         pending_set(bare, flow="pick", cmd=cmd)
         action = WIZARD_CMDS[cmd][0]
-        lines = ["Какого бота %s? Отправьте номер или адрес следующим сообщением:" % action]
-        lines += ["%d. @%s" % (i, n) for i, n in enumerate(mine, 1)]
-        lines.append("\nОтмена — /cancel.")
-        self.send_text(bare, "\n".join(lines))
+        lines = ["🤖 <b>Какого бота %s?</b>" % esc(action), "Отправьте номер или адрес следующим сообщением:\n"]
+        lines += ["%d. @%s" % (i, esc(n)) for i, n in enumerate(mine, 1)]
+        lines.append("\nОтмена — /cancel")
+        self.send_html(bare, "\n".join(lines))
 
     def _after_bot_chosen(self, bare, cmd, name):
         value_prompt = WIZARD_CMDS[cmd][1]
         if cmd == "/revoke":
             pending_set(bare, flow="confirm", cmd=cmd, bot=name)
-            self.send_text(bare, "🗑 Удалить @%s? Токен перестанет работать, отменить это нельзя.\nОтправьте «да» для подтверждения или /cancel." % name)
+            self.send_html(bare, "🗑 <b>Удалить @%s?</b>\nТокен перестанет работать, отменить это нельзя.\n\nОтправьте <b>да</b> для подтверждения или /cancel" % esc(name))
         elif value_prompt is None:
             if not self.run_with_value(bare, cmd, name, ""):
                 self.send_text(bare, "Когда будет готово, повторите: " + cmd)
         else:
             pending_set(bare, flow="value", cmd=cmd, bot=name)
-            self.send_text(bare, "Бот @%s.\n%s\n\nОтмена — /cancel." % (name, value_prompt))
+            self.send_html(bare, "✏️ <b>Бот @%s</b>\n%s\n\nОтмена — /cancel" % (esc(name), esc(value_prompt)))
 
     def continue_pending(self, bare, text, st):
         flow = st.get("flow")
@@ -650,7 +697,7 @@ class BotFather(slixmpp.ClientXMPP):
         name = parts[1].strip().lower().lstrip("@")
         problem = name_problem(name)
         if problem:
-            self.send_text(bare, "❌ " + problem + "\nПример: /newbot echo_bot — или просто /newbot, и я спрошу имя.")
+            self.send_html(bare, "❌ <b>Имя не подходит</b>\n" + esc(problem) + "\n\nПример: <code>/newbot echo_bot</code> — или просто <code>/newbot</code>, и я спрошу имя.")
             return
         if not self._create_bot(bare, name):
             pending_set(bare, flow="newbot")
@@ -670,7 +717,7 @@ class BotFather(slixmpp.ClientXMPP):
         if self.shared_key(bare) is None:
             # The token must only leave encrypted; do not create a bot whose
             # token could not be delivered.
-            self.send_plain(bare, "🔒 Токен отправляю только в защищённом чате. Откройте защищённый чат со мной в приложении Hydra (напишите любое сообщение, ключ подхватится автоматически), затем отправьте имя бота ещё раз.")
+            self.notice_plain(bare, "🔒 Токен отправляю только в защищённом чате. Откройте защищённый чат со мной в приложении Hydra (напишите любое сообщение, ключ подхватится автоматически), затем отправьте имя бота ещё раз.")
             return False
         token = secrets.token_urlsafe(32)
         _rc, out = ejabberdctl("register", name, DOMAIN, token)
@@ -689,16 +736,18 @@ class BotFather(slixmpp.ClientXMPP):
         }
         self._mutate_bots(lambda bots: bots.__setitem__(name, new_rec))
         reply = (
-            "✅ Бот создан!\n"
-            f"Адрес бота: @{name} · профиль: https://hydrachat.online/b/{name} · в приложении: hydra://b/{name}\n"
-            f"Токен (пароль): {token}\n"
-            f"Сервер: {HOST_PUBLIC}:{PORT}\n"
-            "\n⚠️ Токен — это пароль бота, никому его не передавайте. Если потеряете, его можно показать снова: /show " + name + " (или выпустить новый: /token " + name + ").\n"
-            "Подключение: сервер выше, логин — адрес бота (@имя), пароль = токен.\n"
-            "Шифрование с приложением Hydra: бот объявляет ключ сообщением HGKEY1:<base64 SPKI DER P-256>, "
-            "получает ключ собеседника таким же сообщением, дальше AES-256-GCM (ключ = SHA-256 от ECDH), "
-            "тело сообщения: HGENC1:<base64 iv12+шифротекст>. Открытый текст тоже работает."
-            "\n\nВ приложении боты с именем, заканчивающимся на _bot (напр. echo_bot), помечаются тегом «Бот»."
+            "🎉 <b>Бот создан!</b>\n\n"
+            f"<b>Адрес:</b> @{esc(name)}\n"
+            f"<b>Профиль:</b> https://hydrachat.online/b/{esc(name)}\n\n"
+            "🔑 <b>Токен</b> — нажмите, чтобы скопировать:\n"
+            f"{code(token)}\n\n"
+            "<b>Подключение</b>\n"
+            f"Сервер: {code('%s:%s' % (HOST_PUBLIC, PORT))}\n"
+            f"Логин: адрес бота @{esc(name)}, пароль — токен\n\n"
+            "⚠️ Токен — пароль бота, никому его не передавайте. "
+            f"Потеряли? <code>/show {esc(name)}</code> покажет его снова, "
+            f"<code>/token {esc(name)}</code> выпустит новый.\n"
+            "Как оживить бота: https://hydrachat.online/docs/ru/bots.html#create"
         )
         self.send_secret(bare, reply)
         return True
@@ -708,17 +757,19 @@ class BotFather(slixmpp.ClientXMPP):
         if not mine:
             self.send_text(bare, "У вас пока нет ботов. Создать: /newbot")
             return
-        lines = ["Ваши боты:"]
+        lines = ["🤖 <b>Ваши боты</b> (%d)" % len(mine)]
         for n in mine:
             rec = self.bots[n]
-            extra = ""
-            if rec.get("description"):
-                extra += " — " + str(rec["description"])[:60]
+            facts = ["токен " + masked(rec.get("token")), "создан " + str(rec.get("created", "?"))[:10]]
             if rec.get("commands"):
-                extra += f" ({len(rec['commands'])} команд)"
-            lines.append(f"• @{n} — токен {masked(rec.get('token'))} (создан {str(rec.get('created', '?'))[:10]}){extra}")
-        lines.append("\nПоказать полный токен: /show. Перевыпустить: /token. Настройки и удаление — в /help.")
-        self.send_text(bare, "\n".join(lines))
+                facts.append("команд: %d" % len(rec["commands"]))
+            block = "\n<b>@%s</b>" % esc(n)
+            if rec.get("description"):
+                block += " — " + esc(str(rec["description"])[:60])
+            block += "\n" + esc(" · ".join(facts))
+            lines.append(block)
+        lines.append("\n<code>/show</code> — показать токен · <code>/token</code> — выпустить новый · <code>/help</code> — все команды")
+        self.send_html(bare, "\n".join(lines))
 
     def cmd_show(self, bare, parts):
         name, rec = self._owned_bot(bare, parts, "Укажите бота: /show <имя>")
@@ -729,10 +780,11 @@ class BotFather(slixmpp.ClientXMPP):
             self.send_text(bare, f"❌ У бота @{name} нет сохранённого токена (только хэш). Перевыпустите: /token {name}")
             return False
         return bool(self.send_secret(bare, (
-            f"🔑 Бот @{name}\n"
-            f"Токен: {token}\n"
-            f"Сервер: {HOST_PUBLIC}:{PORT}\n"
-            "Токен — это пароль бота. Никому не передавайте."
+            f"🔑 <b>Токен бота @{esc(name)}</b>\n"
+            "Нажмите на токен, чтобы скопировать:\n"
+            f"{code(token)}\n\n"
+            f"Сервер: {code('%s:%s' % (HOST_PUBLIC, PORT))}\n"
+            "⚠️ Токен — пароль бота. Никому его не передавайте."
         )))
 
     def cmd_public(self, bare, parts):
@@ -819,7 +871,7 @@ class BotFather(slixmpp.ClientXMPP):
         if not name:
             return
         if self.shared_key(bare) is None:
-            self.send_plain(bare, "🔒 Токен отправляю только в защищённом чате. Напишите мне любое сообщение из приложения Hydra (ключ подхватится автоматически), затем повторите /token.")
+            self.notice_plain(bare, "🔒 Токен отправляю только в защищённом чате. Напишите мне любое сообщение из приложения Hydra (ключ подхватится автоматически), затем повторите /token.")
             return
         token = secrets.token_urlsafe(32)
         _rc, out = ejabberdctl("change_password", name, DOMAIN, token)
@@ -836,9 +888,10 @@ class BotFather(slixmpp.ClientXMPP):
             bots[name] = fresh
         self._mutate_bots(_apply)
         self.send_secret(bare, (
-            f"🔑 Токен бота @{name} перевыпущен.\n"
-            f"Новый токен: {token}\n"
-            "Старый токен больше не работает. Bot API-шлюз подхватит новый автоматически при следующем запросе."
+            f"🔄 <b>Новый токен для @{esc(name)}</b>\n"
+            "Нажмите на токен, чтобы скопировать:\n"
+            f"{code(token)}\n\n"
+            "Старый токен больше не работает. Шлюз Bot API подхватит новый автоматически."
         ))
         return True
 

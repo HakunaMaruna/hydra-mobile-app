@@ -26,6 +26,12 @@ Speaks the app ECDH protocol (HGKEY1:/HGENC1:). Owner-gated
   `BOTFATHER_PENDING_TTL_SEC` (600 s) and is kept per account in memory
   (module-level, survives XMPP reconnects, lost on service restart).
   One-line forms (what the app sends) are unchanged.
+- Message format: bot texts are HTML for the app (`<b>`, `<code>`, links;
+  newlines go out as `<br>`). Tokens and the server address are sent inside
+  `<code>`: the app makes monospace text tap-to-copy (clip flagged sensitive
+  on Android 13+). Plain strings go through `send_text` (escaped), formatted
+  ones through `send_html`/`send_secret`; any user-controlled value in markup
+  must use `esc()`.
 - Tokens moved here from TokenBot; the TokenBot service was decommissioned
   (2026-12-15): `hg-tokenbot` disabled, source kept in git for reference.
   All former TokenBot commands live in BotFather (`/mybots`, `/show`, `/token`).
