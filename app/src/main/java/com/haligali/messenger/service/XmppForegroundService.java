@@ -29,14 +29,14 @@ public class XmppForegroundService extends Service {
     public void onCreate() {
         super.onCreate();
         createChannel();
-        try { startForeground(ID, buildNotification()); } catch (Throwable ignored) {}
+        try { startForeground(ID, buildNotification()); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("FGS", "startForeground failed: " + t); }
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        try { startForeground(ID, buildNotification()); } catch (Throwable ignored) {}
+        try { startForeground(ID, buildNotification()); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("FGS", "startForeground failed: " + t); }
         new Thread(() -> {
-            try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
+            try { XmppManager.get(this).ensureConnected(); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("FGS", "ensureConnected failed: " + t); }
         }, "fgs-connect").start();
         return START_STICKY;
     }

@@ -404,7 +404,9 @@ public class XmppManager {
                     }
                     emitMessage(m);
                     scheduleAutoDelete(roomJid, m.id, m.expiresAt);
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("MUC", "muc message handling failed room=" + roomJid + ": " + t);
+                }
             });
         } catch (Throwable t) {
             lastMucJoinError = String.valueOf(t);
@@ -2557,7 +2559,7 @@ public class XmppManager {
         // queued anything), archived the stanza, wrote it to a dead socket and
         // the client never saw it. Stream management acks what actually arrived
         // and lets Smack resume instead of losing the in-flight window.
-        try { c.setUseStreamManagement(true); c.setUseStreamManagementResumption(true); } catch (Throwable ignored) {}
+        try { c.setUseStreamManagement(true); c.setUseStreamManagementResumption(true); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("XMPP", "stream management enable failed: " + t); }
         // XEP-0237 roster versioning: ejabberd runs mod_roster with
         // versioning:true. Smack negotiates the ver token automatically when
         // a RosterStore is present, but the default in-memory store loses it
@@ -2570,12 +2572,15 @@ public class XmppManager {
                 org.jivesoftware.smack.roster.rosterstore.DirectoryRosterStore store;
                 try {
                     store = org.jivesoftware.smack.roster.rosterstore.DirectoryRosterStore.open(rosterDir);
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("ROSTER", "roster store open failed, reinitializing: " + t);
                     store = org.jivesoftware.smack.roster.rosterstore.DirectoryRosterStore.init(rosterDir);
                 }
                 org.jivesoftware.smack.roster.Roster.getInstanceFor(c).setRosterStore(store);
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("ROSTER", "roster store init failed: " + t);
+        }
         return c;
     }
 
@@ -2584,7 +2589,7 @@ public class XmppManager {
             com.haligali.messenger.util.DiagLog.i("XMPP", "socket connected");
             // re-attach on reconnect before login completes
             if (connection instanceof AbstractXMPPConnection) {
-                try { attachMessageListener((AbstractXMPPConnection) connection); } catch (Throwable ignored) {}
+                try { attachMessageListener((AbstractXMPPConnection) connection); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("XMPP", "attachMessageListener (connected) failed: " + t); }
             }
         }
         @Override public void authenticated(org.jivesoftware.smack.XMPPConnection connection, boolean resumed) {
@@ -2593,7 +2598,7 @@ public class XmppManager {
             if (connection instanceof AbstractXMPPConnection) {
                 AbstractXMPPConnection c = (AbstractXMPPConnection) connection;
                 conn = c;
-                try { attachMessageListener(c); } catch (Throwable ignored) {}
+                try { attachMessageListener(c); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("XMPP", "attachMessageListener failed: " + t); }
                 // Never block the login/socket thread on PEP key publishing.
                 new Thread(() -> { try { setupOmemo(c); } catch (Throwable ignored) {} }, "omemo-init").start();
                 emitConnected(ownBareJid());
@@ -2625,7 +2630,9 @@ public class XmppManager {
         @Override public void processStanza(Stanza stanza) {
             try {
                 handleIncoming(stanza);
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("XMPP", "incoming stanza handling failed: " + t);
+            }
         }
     };
 
@@ -2852,7 +2859,7 @@ public class XmppManager {
                             // archiveTimeline: the page has real server stamps, so the
                             // interpolated time of an un-stamped entry is trustworthy
                             // enough to repair a previously misplaced stored copy.
-                            try { handleIncoming(msg, sid, ts, archived, tsKnown[idx], newestKnown > 0L, true); } catch (Throwable ignored) {}
+                            try { handleIncoming(msg, sid, ts, archived, tsKnown[idx], newestKnown > 0L, true); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("MAM", "archived message handling failed id=" + sid + ": " + t); }
                         }
                     } finally {
                         com.haligali.messenger.data.ChatStore.endBatch();
@@ -3027,7 +3034,9 @@ public class XmppManager {
                     }
                     flushPendingControls();
                     return;
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("ROSTER", "roster sync failed: " + t);
+                }
             }
         }, "roster-sync").start();
         try {
@@ -3038,7 +3047,7 @@ public class XmppManager {
             org.jivesoftware.smackx.carbons.CarbonManager cm = org.jivesoftware.smackx.carbons.CarbonManager.getInstanceFor(connection);
             cm.setCarbonsEnabled(true);
             cm.addCarbonCopyReceivedListener((direction, carbonCopy, wrappingMessage) -> {
-                try { handleIncoming(carbonCopy); } catch (Throwable ignored) {}
+                try { handleIncoming(carbonCopy); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("CARBON", "carbon copy handling failed: " + t); }
             });
         } catch (Throwable ignored) {}
         try {
@@ -3240,7 +3249,9 @@ public class XmppManager {
                     }
                 }, "media-dl-omemo-repair").start();
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("OMEMO", "omemo receive failed: " + t);
+        }
     }
 
     /** Decrypted OMEMO post arriving through a channel (MUC) room. */
@@ -3936,7 +3947,7 @@ public class XmppManager {
             org.jivesoftware.smack.tcp.XMPPTCPConnection t =
                     (org.jivesoftware.smack.tcp.XMPPTCPConnection) c;
             boolean canResume = false;
-            try { canResume = t.isDisconnectedButSmResumptionPossible(); } catch (Throwable ignored) {}
+            try { canResume = t.isDisconnectedButSmResumptionPossible(); } catch (Throwable t2) { com.haligali.messenger.util.DiagLog.w("XMPP", "sm resumption probe failed: " + t2); }
             if (canResume) {
                 try {
                     t.connect();
@@ -4031,7 +4042,7 @@ public class XmppManager {
             final org.jivesoftware.smack.tcp.XMPPTCPConnection t =
                     (org.jivesoftware.smack.tcp.XMPPTCPConnection) c;
             boolean canResume = false;
-            try { canResume = t.isDisconnectedButSmResumptionPossible(); } catch (Throwable ignored) {}
+            try { canResume = t.isDisconnectedButSmResumptionPossible(); } catch (Throwable t2) { com.haligali.messenger.util.DiagLog.w("XMPP", "sm resumption probe failed: " + t2); }
             if (canResume && beginConnect()) {
                 new Thread(() -> {
                     boolean ok = false;
@@ -4836,7 +4847,7 @@ public class XmppManager {
             ensureConnectedBlocking();
             AbstractXMPPConnection c = conn;
             if (c == null || !c.isConnected() || !c.isAuthenticated()) return;
-        } catch (Throwable ignored) { return; }
+        } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("SEND", "resendPendingNow connect failed: " + t); return; }
         try {
             java.util.List<com.haligali.messenger.model.Msg> failed = com.haligali.messenger.data.ChatStore.failedOutgoingTextMessages();
             java.util.List<com.haligali.messenger.model.Msg> pending = com.haligali.messenger.data.ChatStore.pendingOutgoingTextMessages();
@@ -4883,7 +4894,9 @@ public class XmppManager {
                 if (m.timestamp < System.currentTimeMillis() - 2L*60*60*1000) continue;
                 resendMediaDescriptor(m);
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("SEND", "resendPendingNow failed: " + t);
+        }
     }
 
     private void resendFailedTextMessages() {
@@ -4927,7 +4940,10 @@ public class XmppManager {
                     .build();
             c.sendStanza(msg);
             return true;
-        } catch (Throwable t) { return false; }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("SEND", "sendRawBody failed to=" + toBareJid + ": " + t);
+            return false;
+        }
     }
 
     private void announceKey(String peerBare) { announceKey(peerBare, false); }
@@ -4966,6 +4982,7 @@ public class XmppManager {
             c.sendStanza(msg);
             return true;
         } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("SEND", "control stanza send failed peer=" + peer + ": " + t);
             return false;
         }
     }
@@ -5126,7 +5143,9 @@ public class XmppManager {
             for (int i = 0; i < a.length(); i++) if (entry.equals(a.optString(i))) return;
             a.put(entry);
             sp.edit().putString("list", a.toString()).apply();
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("SEND", "queuePendingControl failed peer=" + peer + ": " + t);
+        }
     }
 
     /** Resend controls queued while offline; called after login. */
@@ -5147,7 +5166,9 @@ public class XmppManager {
             }
             sp.edit().putString("list", remaining.toString()).apply();
             com.haligali.messenger.util.DiagLog.i("CLEAR", "pending controls flushed, remaining=" + remaining.length());
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("CLEAR", "flushPendingControls failed: " + t);
+        }
     }
 
     /**
@@ -5240,7 +5261,9 @@ public class XmppManager {
                     .setBody(crypto.keyAnnouncement())
                     .build();
             c.sendStanza(key);
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("KEY", "key announcement send failed peer=" + peerBare + ": " + t);
+        }
     }
 
     /**

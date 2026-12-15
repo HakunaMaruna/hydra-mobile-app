@@ -334,6 +334,7 @@ public final class MediaStore {
             }
             return "HGMEDIA1:" + o.toString();
         } catch (Throwable t) {
+            DiagLog.w("MEDIA", "buildMediaBody failed, url-only descriptor: " + t);
             return "HGMEDIA1:{\"url\":\"" + up.url + "\"}";
         }
     }
@@ -381,6 +382,7 @@ public final class MediaStore {
             }
             return "HGMEDIA1:" + o.toString();
         } catch (Throwable t) {
+            DiagLog.w("MEDIA", "buildAlbumBody failed, fallback descriptor: " + t);
             // Fallback: send first image only.
             if (ups != null && !ups.isEmpty() && ups.get(0) != null) {
                 return buildMediaBody(KIND_IMAGE, ups.get(0), null, null, 0, null, caption, original);

@@ -517,7 +517,8 @@ public final class UpdateManager {
         if (apk == null || release == null || !apk.exists() || apk.length() <= 0) return false;
         try {
             return isValidDownloadedApk(ctx, apk, release, sha256File(apk));
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            DiagLog.w(TAG, "APK hash computation failed: " + t);
             return false;
         }
     }

@@ -148,7 +148,10 @@ public final class OmemoSupport {
         try {
             BareJid to = JidCreate.bareFrom(peerBare);
             return m.contactSupportsOmemo(to);
-        } catch (Throwable t) { return false; }
+        } catch (Throwable t) {
+            DiagLog.w("Omemo", "contactSupportsOmemo probe failed peer=" + peerBare + ": " + t);
+            return false;
+        }
     }
 
     public boolean sendOmemo(AbstractXMPPConnection conn, String peerBare, String text) {
@@ -210,6 +213,7 @@ public final class OmemoSupport {
             conn.sendStanza(msg);
             return true;
         } catch (Throwable t) {
+            DiagLog.w("Omemo", "sendOmemo failed peer=" + peerBare + ": " + t);
             return false;
         }
     }
@@ -219,7 +223,10 @@ public final class OmemoSupport {
         OmemoManager m = omemoManager;
         if (!available || m == null || muc == null) return false;
         try { return m.multiUserChatSupportsOmemo(muc); }
-        catch (Throwable t) { return false; }
+        catch (Throwable t) {
+            DiagLog.w("Omemo", "mucSupportsOmemo probe failed room=" + muc.getRoom() + ": " + t);
+            return false;
+        }
     }
 
     /**
@@ -240,6 +247,7 @@ public final class OmemoSupport {
             conn.sendStanza(msg);
             return true;
         } catch (Throwable t) {
+            DiagLog.w("Omemo", "sendOmemoToMuc failed room=" + muc.getRoom() + ": " + t);
             return false;
         }
     }

@@ -92,6 +92,7 @@ public final class ChatStore {
                 try {
                     AppDatabase.get(appCtx).messages().insertAll(batch);
                 } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("STORE", "batch insertAll failed, falling back to singles: " + t);
                     // Fall back to single inserts rather than losing the batch.
                     for (MessageEntity e : batch) {
                         try { AppDatabase.get(appCtx).messages().insert(e); } catch (Throwable ignored) {}
@@ -449,7 +450,7 @@ public final class ChatStore {
                     // already existed, so after a restart the message reverted to
                     // "pending" and was re-sent again. Update the column instead.
                     if (appCtx != null) {
-                        try { AppDatabase.get(appCtx).messages().updateStatus(m.id, 1); } catch (Throwable ignored) {}
+                        try { AppDatabase.get(appCtx).messages().updateStatus(m.id, 1); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "markDelivered persist failed id=" + m.id + ": " + t); }
                     }
                 }
             }
@@ -471,7 +472,7 @@ public final class ChatStore {
                     m.status = 2;
                     changed = true;
                     if (appCtx != null) {
-                        try { AppDatabase.get(appCtx).messages().updateStatus(m.id, 2); } catch (Throwable ignored) {}
+                        try { AppDatabase.get(appCtx).messages().updateStatus(m.id, 2); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "markRead persist failed id=" + m.id + ": " + t); }
                     }
                     if (id.equals(m.id)) break;
                 } else if (id.equals(m.id)) break;
@@ -892,7 +893,7 @@ public final class ChatStore {
         for (Msg m : list) {
             if (msgId != null && msgId.equals(m.id)) {
                 m.status = status;
-                if (appCtx != null) try { AppDatabase.get(appCtx).messages().updateStatus(m.id, status); } catch (Throwable ignored) {}
+                if (appCtx != null) try { AppDatabase.get(appCtx).messages().updateStatus(m.id, status); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "updateMessageStatus persist failed id=" + m.id + ": " + t); }
                 notifyChanged();
                 return;
             }
@@ -1157,14 +1158,14 @@ public final class ChatStore {
         statuses.remove(peer);
         typingUntil.remove(peer);
         if (appCtx != null) {
-            try { AppDatabase.get(appCtx).messages().deleteByPeer(peer); } catch (Throwable ignored) {}
-            try { AppDatabase.get(appCtx).conversations().deleteByPeer(peer); } catch (Throwable ignored) {}
-            try { com.haligali.messenger.util.DeletedChatsStore.markDeleted(appCtx, peer); } catch (Throwable ignored) {}
+            try { AppDatabase.get(appCtx).messages().deleteByPeer(peer); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "deleteConversation messages failed peer=" + peer + ": " + t); }
+            try { AppDatabase.get(appCtx).conversations().deleteByPeer(peer); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "deleteConversation row failed peer=" + peer + ": " + t); }
+            try { com.haligali.messenger.util.DeletedChatsStore.markDeleted(appCtx, peer); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "markDeleted failed peer=" + peer + ": " + t); }
             // Also stop old history from being re-imported by the next MAM sync:
             // a live message clears the "deleted" marker (a new chat may start),
             // and without a clear timestamp the archive replay recreated the
             // entire deleted thread right after that first new message.
-            try { com.haligali.messenger.util.ClearedStore.markCleared(appCtx, peer); } catch (Throwable ignored) {}
+            try { com.haligali.messenger.util.ClearedStore.markCleared(appCtx, peer); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "markCleared failed peer=" + peer + ": " + t); }
         }
         notifyChanged();
     }
@@ -1297,12 +1298,14 @@ public final class ChatStore {
             c.mention = hasMention(peer);
             c.mentionCount = mentionCount(peer);
             AppDatabase.get(appCtx).conversations().upsert(c);
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STORE", "upsertConversation failed peer=" + peer + ": " + t);
+        }
     }
 
     private static void dbInsert(Msg m) {
         if (appCtx == null || m == null) return;
-        try { AppDatabase.get(appCtx).messages().insert(toEntity(m)); } catch (Throwable ignored) {}
+        try { AppDatabase.get(appCtx).messages().insert(toEntity(m)); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "dbInsert failed id=" + m.id + ": " + t); }
     }
 
     private static MessageEntity toEntity(Msg m) {

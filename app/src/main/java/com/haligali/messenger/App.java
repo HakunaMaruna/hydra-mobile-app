@@ -16,7 +16,7 @@ public class App extends Application {
         // AndroidSmackInitializer tries to use Apache HttpClient's StrictHostnameVerifier,
         // which is not on the classpath at minSdk 26, so it throws before setting the
         // encoder and breaks SASL login. Set them up here with android.util.Base64.
-        try { org.jivesoftware.smack.android.AndroidSmackInitializer.initialize(this); } catch (Throwable ignored) {}
+        try { org.jivesoftware.smack.android.AndroidSmackInitializer.initialize(this); } catch (Throwable t) { DiagLog.w("APP", "AndroidSmackInitializer failed: " + t); }
         try {
             org.jivesoftware.smack.SmackConfiguration.setDefaultHostnameVerifier((hostname, session) -> true);
         } catch (Throwable ignored) {}
@@ -39,7 +39,7 @@ public class App extends Application {
                     return android.util.Base64.encode(b, android.util.Base64.NO_WRAP);
                 }
             });
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) { DiagLog.w("APP", "Base64 encoder setup failed: " + t); }
         try {
             org.jivesoftware.smack.util.stringencoder.Base64UrlSafeEncoder.setEncoder(new org.jivesoftware.smack.util.stringencoder.StringEncoder<String>() {
                 public String encode(String s) {
@@ -53,9 +53,9 @@ public class App extends Application {
                     return b == null ? null : new String(b, java.nio.charset.StandardCharsets.UTF_8);
                 }
             });
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) { DiagLog.w("APP", "Base64UrlSafe encoder setup failed: " + t); }
         // Smack on Android registers its providers via smack-android's initializer.
-        try { com.haligali.messenger.util.ResendWorker.enqueue(this); } catch (Throwable ignored) {}
-        try { com.haligali.messenger.util.UpdateManager.schedule(this); } catch (Throwable ignored) {}
+        try { com.haligali.messenger.util.ResendWorker.enqueue(this); } catch (Throwable t) { DiagLog.w("APP", "ResendWorker enqueue failed: " + t); }
+        try { com.haligali.messenger.util.UpdateManager.schedule(this); } catch (Throwable t) { DiagLog.w("APP", "UpdateManager schedule failed: " + t); }
     }
 }

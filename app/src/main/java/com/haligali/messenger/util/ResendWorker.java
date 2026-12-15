@@ -26,6 +26,7 @@ public class ResendWorker extends Worker {
             XmppManager.get(getApplicationContext()).resendPendingNow();
             return Result.success();
         } catch (Throwable t) {
+            DiagLog.w("RESEND", "resend work failed: " + t);
             return Result.retry();
         }
     }
@@ -41,6 +42,8 @@ public class ResendWorker extends Worker {
                     .build();
             WorkManager.getInstance(ctx.getApplicationContext())
                     .enqueueUniqueWork(UNIQUE, ExistingWorkPolicy.REPLACE, req);
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            DiagLog.w("RESEND", "enqueue failed: " + t);
+        }
     }
 }
