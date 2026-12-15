@@ -41,6 +41,18 @@ public class BotsPartitionTest {
         assertEquals(Arrays.asList("plain_bot"), names(s.catalog));
     }
 
+    @Test public void favoriteSystemBotGoesToShelf() {
+        // Regression: long-press pinning BotFather toasted "added" but the
+        // system check ran before favorites, so it never left "Сервисные".
+        List<BotsActivity.BotEntry> all = Arrays.asList(
+                e("botfather", "system", true),
+                e("support", "system", true));
+        BotsActivity.Sections s = BotsActivity.partition(all, "alice@localhost",
+                new HashSet<>(Arrays.asList("botfather")), null);
+        assertEquals(Arrays.asList("botfather"), names(s.shelf));
+        assertEquals(Arrays.asList("support"), names(s.system));
+    }
+
     @Test public void nullSetsAreSafe() {
         List<BotsActivity.BotEntry> all = Arrays.asList(e("a_bot", "bob@localhost", false));
         BotsActivity.Sections s = BotsActivity.partition(all, "alice@localhost", null, null);

@@ -292,7 +292,7 @@ public class BotsActivity extends AppCompatActivity {
         return b;
     }
 
-    /** Guarantee the three system bots exist in a loaded catalog. */
+    /** Guarantee the two system bots exist in a loaded catalog. */
     private void ensureSystemBots(List<BotEntry> list) {
         for (BotEntry sys : fallbackBots()) {
             boolean present = false;
@@ -310,7 +310,7 @@ public class BotsActivity extends AppCompatActivity {
 
     private static int systemBotRank(String name) {
         if ("botfather".equals(name)) return 0;
-        if ("support".equals(name)) return 2;
+        if ("support".equals(name)) return 1;
         return 100;
     }
 
@@ -325,6 +325,9 @@ public class BotsActivity extends AppCompatActivity {
             BotEntry b = new BotEntry();
             b.name = o.optString("name", "").trim().toLowerCase(Locale.ROOT);
             if (b.name.isEmpty()) continue;
+            // Decommissioned: TokenBot's commands live in BotFather now; never
+            // surface it even if an older/static catalog still lists it.
+            if ("tokenbot".equals(b.name)) continue;
             b.jid = o.optString("jid", b.name + "@localhost");
             b.displayName = o.optString("displayName", b.name);
             if (b.displayName.isEmpty()) b.displayName = b.name;
@@ -370,7 +373,7 @@ public class BotsActivity extends AppCompatActivity {
         return out;
     }
 
-    /** Pure sectioning for the bots list (unit-tested): created > system > shelf > catalog. */
+    /** Pure sectioning for the bots list (unit-tested): created > favorite > system > chatting(shelf) > catalog. */
     public static final class Sections {
         public final List<BotEntry> created = new ArrayList<>();
         public final List<BotEntry> shelf = new ArrayList<>();
@@ -395,9 +398,9 @@ public class BotsActivity extends AppCompatActivity {
         for (BotEntry b : all) {
             if (b == null) continue;
             if (b.isMine(own)) s.created.add(b);
+            else if (favorites != null && favorites.contains(normName(b.name))) s.shelf.add(b);
             else if (b.system) s.system.add(b);
-            else if ((favorites != null && favorites.contains(normName(b.name)))
-                    || (chattingJids != null && chattingJids.contains(normJid(b.jid)))) s.shelf.add(b);
+            else if (chattingJids != null && chattingJids.contains(normJid(b.jid))) s.shelf.add(b);
             else s.catalog.add(b);
         }
         return s;
