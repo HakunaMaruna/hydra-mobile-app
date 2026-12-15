@@ -247,7 +247,7 @@ create_invite_cmd(Room, Creator, Days, MaxUses, RequestNeeded) ->
 
 revoke_invite_cmd(Token) ->
     case revoke_invite(Token) of
-        ok -> {ok, done};
+        ok -> ok;
         {error, Reason} -> {error, Reason}
     end.
 
@@ -263,13 +263,13 @@ redeem_invite_cmd(Token, User, Room) ->
 
 approve_invite_cmd(Room, User) ->
     case approve_invite(Room, User) of
-        ok -> {ok, done};
+        ok -> ok;
         {error, Reason} -> {error, Reason}
     end.
 
 reject_invite_cmd(Room, User) ->
     case reject_invite(Room, User) of
-        ok -> {ok, done};
+        ok -> ok;
         {error, Reason} -> {error, Reason}
     end.
 
