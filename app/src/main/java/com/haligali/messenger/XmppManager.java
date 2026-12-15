@@ -2449,6 +2449,85 @@ public class XmppManager {
         } catch (Throwable ignored) {}
     }
 
+    /**
+     * Dispatches a decrypted OMEMO payload that is actually a control
+     * (edit/delete/reaction/repost). Senders encrypt HGEDIT1 like a normal
+     * message, so OMEMO edits arrive here rather than in handleIncoming;
+     * storing them verbatim leaked "HGEDIT1:{...}" bubbles into the chat.
+     * Returns true when the payload was a control and must not be stored.
+     */
+    private boolean dispatchOmemoControl(String peer, boolean outgoing, String body) {
+        if (body == null) return false;
+        String senderBare = outgoing ? ownBareJid() : peer;
+        if (body.startsWith(EDIT_PREFIX)) {
+            try {
+                org.json.JSONObject payload = new org.json.JSONObject(body.substring(EDIT_PREFIX.length()).trim());
+                String targetId = payload.optString("id", "");
+                String newText = payload.optString("text", "");
+                if (!targetId.isEmpty() && !newText.trim().isEmpty()) {
+                    com.haligali.messenger.model.Msg existing =
+                            com.haligali.messenger.data.ChatStore.getMessage(peer, targetId);
+                    if (existing != null && !existing.deletedForAll && existing.outgoing == outgoing) {
+                        com.haligali.messenger.data.ChatStore.editMessage(peer, targetId, newText);
+                        com.haligali.messenger.util.DiagLog.i("EDIT", "edited (omemo) peer=" + peer + " id=" + targetId);
+                    } else {
+                        com.haligali.messenger.util.DiagLog.w("EDIT", "edit rejected (omemo) peer=" + peer
+                                + " id=" + targetId + " exists=" + (existing != null));
+                    }
+                }
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("EDIT", "bad OMEMO HGEDIT1 payload: " + t);
+            }
+            return true;
+        }
+        if (body.startsWith(DEL_PREFIX)) {
+            String targetId = body.substring(DEL_PREFIX.length()).trim();
+            if (!targetId.isEmpty()) {
+                com.haligali.messenger.data.ChatStore.deleteMessageForAll(peer, targetId);
+                com.haligali.messenger.util.DiagLog.i("DELETE", "retraction received (omemo) peer=" + peer + " id=" + targetId);
+            }
+            return true;
+        }
+        if (body.startsWith(REACT_PREFIX)) {
+            String rest = body.substring(REACT_PREFIX.length());
+            int sep = rest.indexOf(':');
+            if (sep > 0 && senderBare != null && !senderBare.isEmpty()) {
+                String targetId = rest.substring(0, sep).trim();
+                String emoji = rest.substring(sep + 1).trim();
+                if (!targetId.isEmpty()) {
+                    boolean changed = com.haligali.messenger.data.ChatStore.applyReaction(
+                            peer, targetId, senderBare, emoji, ownBareJid());
+                    com.haligali.messenger.util.DiagLog.i("REACT", "reaction (omemo) peer=" + peer + " id=" + targetId
+                            + " from=" + senderBare + " emoji=" + emoji + " changed=" + changed);
+                }
+            }
+            return true;
+        }
+        if (body.startsWith(REPOST_PREFIX)) {
+            String rest = body.substring(REPOST_PREFIX.length());
+            int sep = rest.indexOf(':');
+            if (sep > 0 && senderBare != null && !senderBare.isEmpty()) {
+                String targetId = rest.substring(0, sep).trim();
+                String target = rest.substring(sep + 1).trim();
+                if (!targetId.isEmpty()) {
+                    boolean changed = com.haligali.messenger.data.ChatStore.applyRepost(
+                            peer, targetId, senderBare + "@" + target);
+                    com.haligali.messenger.util.DiagLog.i("REPOST", "repost (omemo) peer=" + peer + " id=" + targetId
+                            + " from=" + senderBare + " target=" + target + " changed=" + changed);
+                }
+            }
+            return true;
+        }
+        if (body.startsWith(CLEAR_PREFIX) || body.startsWith(COMMENTCFG_PREFIX)) {
+            // These controls are sent plaintext by this client and handled in
+            // handleIncoming; an OMEMO-wrapped copy must still never be
+            // stored as a chat message.
+            com.haligali.messenger.util.DiagLog.i("OMEMO", "swallowed plain control via omemo peer=" + peer);
+            return true;
+        }
+        return false;
+    }
+
     private void handleOmemoReceived(org.jivesoftware.smack.packet.Stanza stanza, String body) {
         try {
             org.jxmpp.jid.Jid from = stanza.getFrom();
@@ -2459,6 +2538,7 @@ public class XmppManager {
             boolean outgoing = fromBare.equalsIgnoreCase(self);
             String peer = normalizeJid(outgoing ? toBare : fromBare);
             if (peer.isEmpty() || peer.equalsIgnoreCase(self)) return;
+            if (dispatchOmemoControl(peer, outgoing, body)) return;
             Msg msgObj = new Msg(peer, outgoing, body, true);
             boolean timestampKnown = false;
             try {
@@ -2545,6 +2625,14 @@ public class XmppManager {
             if (stanza instanceof Message) sid = ((Message) stanza).getStanzaId();
             if (sid != null && !sid.isEmpty() && ChatStore.isDeletedId(sid)) return;
             if (sid != null && !sid.isEmpty() && ChatStore.hasMessage(room, sid)) return;
+            if (body.startsWith(EDIT_PREFIX) || body.startsWith(DEL_PREFIX)
+                    || body.startsWith(REACT_PREFIX) || body.startsWith(REPOST_PREFIX)
+                    || body.startsWith(CLEAR_PREFIX) || body.startsWith(COMMENTCFG_PREFIX)) {
+                // Room controls are not supported over OMEMO posts; never
+                // store the raw payload as a channel post.
+                com.haligali.messenger.util.DiagLog.i("OMEMO", "swallowed room control via omemo room=" + room);
+                return;
+            }
             Msg m = new Msg(room, false, body, true);
             m.id = sid;
             m.timestamp = System.currentTimeMillis();
@@ -4632,6 +4720,51 @@ public class XmppManager {
                 }
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.w("EDIT", "bad encrypted HGEDIT1 payload: " + t);
+            }
+            return;
+        }
+
+        // Same encrypted re-dispatch for the other DM controls: this client
+        // sends them plaintext, but an encrypting peer must not leak them
+        // into the thread as plain messages either.
+        if (encrypted && text != null && text.startsWith(DEL_PREFIX)) {
+            if (isConferenceJid(peer)) return;
+            String targetId = text.substring(DEL_PREFIX.length()).trim();
+            if (!targetId.isEmpty()) {
+                com.haligali.messenger.data.ChatStore.deleteMessageForAll(peer, targetId);
+                com.haligali.messenger.util.DiagLog.i("DELETE", "retraction received (encrypted) peer=" + peer + " id=" + targetId);
+            }
+            return;
+        }
+        if (encrypted && text != null && text.startsWith(REACT_PREFIX)) {
+            if (isConferenceJid(peer)) return;
+            String rest = text.substring(REACT_PREFIX.length());
+            int sep = rest.indexOf(':');
+            if (sep > 0) {
+                String targetId = rest.substring(0, sep).trim();
+                String emoji = rest.substring(sep + 1).trim();
+                if (!targetId.isEmpty() && !fromBare.isEmpty()) {
+                    boolean changed = com.haligali.messenger.data.ChatStore.applyReaction(
+                            peer, targetId, fromBare, emoji, ownBareJid());
+                    com.haligali.messenger.util.DiagLog.i("REACT", "reaction (encrypted) peer=" + peer + " id=" + targetId
+                            + " from=" + fromBare + " emoji=" + emoji + " changed=" + changed);
+                }
+            }
+            return;
+        }
+        if (encrypted && text != null && text.startsWith(REPOST_PREFIX)) {
+            if (isConferenceJid(peer)) return;
+            String rest = text.substring(REPOST_PREFIX.length());
+            int sep = rest.indexOf(':');
+            if (sep > 0) {
+                String targetId = rest.substring(0, sep).trim();
+                String target = rest.substring(sep + 1).trim();
+                if (!targetId.isEmpty() && !fromBare.isEmpty()) {
+                    boolean changed = com.haligali.messenger.data.ChatStore.applyRepost(
+                            peer, targetId, fromBare + "@" + target);
+                    com.haligali.messenger.util.DiagLog.i("REPOST", "repost (encrypted) peer=" + peer + " id=" + targetId
+                            + " from=" + fromBare + " target=" + target + " changed=" + changed);
+                }
             }
             return;
         }

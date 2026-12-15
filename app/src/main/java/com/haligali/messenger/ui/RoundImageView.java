@@ -36,7 +36,7 @@ public class RoundImageView extends AppCompatImageView {
     }
 
     public void setCornerRadiusPx(float radiusPx) {
-        if (cornerRadiusPx == this.cornerRadiusPx) return;
+        if (radiusPx == this.cornerRadiusPx) return;
         this.cornerRadiusPx = radiusPx;
         invalidate();
     }

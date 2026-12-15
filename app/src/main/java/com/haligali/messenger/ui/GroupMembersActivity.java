@@ -20,6 +20,7 @@ import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.data.ChatStore;
 import com.haligali.messenger.util.AvatarStore;
 import com.haligali.messenger.util.FriendsStore;
+import com.haligali.messenger.util.Usernames;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -133,6 +134,9 @@ public class GroupMembersActivity extends AppCompatActivity {
                 String full = xm.normalizeJid(jid);
                 if (full == null || full.isEmpty()) continue;
                 if (own != null && full.equalsIgnoreCase(own)) continue;
+                // Bots are not group members candidates here (add them from
+                // room settings if ever needed) — keep the picker human-only.
+                if (Usernames.isBot(full)) continue;
                 if (!allFriends.contains(full)) allFriends.add(full);
             }
             Collections.sort(allFriends, Comparator.comparing(

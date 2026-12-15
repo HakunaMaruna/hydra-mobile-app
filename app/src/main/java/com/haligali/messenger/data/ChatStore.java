@@ -1429,6 +1429,11 @@ public final class ChatStore {
         try {
             AppDatabase db = AppDatabase.get(appCtx);
             List<MessageEntity> all = db.messages().all();
+            // Edit/delete payloads leaked as plain messages by older builds
+            // (OMEMO path stored decrypted HGEDIT1 verbatim). Collected in
+            // the loop below, healed after every thread is loaded.
+            java.util.List<String[]> pendingEdits = new java.util.ArrayList<>();
+            java.util.List<String[]> pendingDels = new java.util.ArrayList<>();
             for (int i = all.size()-1; i >= 0; i--) { // all() is DESC, we want ASC per thread
                 Msg m = fromEntity(all.get(i));
                 // Never restore messages for a chat the user deleted.
@@ -1437,12 +1442,27 @@ public final class ChatStore {
                     continue;
                 }
                 // Never restore raw control stanzas accidentally stored as messages
-                // by older builds (reaction/repost leak of 2026-12-11, build 685).
+                // by older builds (reaction/repost leak of 2026-12-11, build 685;
+                // HGEDIT1 leak via the OMEMO receive path, healed below).
                 if (m.text != null && (m.text.startsWith("HGREACT1:")
                         || m.text.startsWith("HGREPOST1:")
                         || m.text.startsWith("HGDEL1:")
                         || m.text.startsWith("HGCHANCFG1:")
-                        || m.text.startsWith("HGCLEAR1:"))) {
+                        || m.text.startsWith("HGCLEAR1:")
+                        || m.text.startsWith("HGEDIT1:"))) {
+                    try {
+                        if (m.text.startsWith("HGEDIT1:")) {
+                            org.json.JSONObject p = new org.json.JSONObject(m.text.substring("HGEDIT1:".length()).trim());
+                            String tid = p.optString("id", "");
+                            String nt = p.optString("text", "");
+                            if (!tid.isEmpty() && !nt.trim().isEmpty() && m.peer != null) {
+                                pendingEdits.add(new String[]{m.peer, tid, nt});
+                            }
+                        } else if (m.text.startsWith("HGDEL1:")) {
+                            String tid = m.text.substring("HGDEL1:".length()).trim();
+                            if (!tid.isEmpty() && m.peer != null) pendingDels.add(new String[]{m.peer, tid});
+                        }
+                    } catch (Throwable ignored) {}
                     if (m.id != null) { try { db.messages().deleteLocal(m.id); } catch (Throwable ignored) {} }
                     continue;
                 }
@@ -1477,6 +1497,18 @@ public final class ChatStore {
                     threads.put(e.getKey(), clean);
                 }
             }
+            // Apply healed edit/delete payloads collected above. Runs before
+            // the conversation preview recompute below so previews match.
+            try {
+                for (String[] ed : pendingEdits) {
+                    Msg tgt = getMessage(ed[0], ed[1]);
+                    if (tgt != null && !tgt.deletedForAll) editMessage(ed[0], ed[1], ed[2]);
+                }
+                for (String[] del : pendingDels) deleteMessageForAll(del[0], del[1]);
+                if (!pendingEdits.isEmpty() || !pendingDels.isEmpty()) {
+                    com.haligali.messenger.util.DiagLog.i("STORE", "healed leaked controls edits=" + pendingEdits.size() + " dels=" + pendingDels.size());
+                }
+            } catch (Throwable ignored) {}
             // purge accidental self-chat threads
             if (ownLocal != null && !ownLocal.isEmpty()) {
                 java.util.ArrayList<String> rm = new java.util.ArrayList<>();
