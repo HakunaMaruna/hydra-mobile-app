@@ -18,7 +18,9 @@ ADMIN_PASSWORD_FILE = os.environ.get("ADMIN_PASSWORD_FILE", "").strip()
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 SESSION_TTL = int(os.environ.get("ADMIN_SESSION_TTL", str(60 * 60 * 12)))
 COOKIE_NAME = "hg_admin_session"
-REQUIRE_SECURE_COOKIE = os.environ.get("ADMIN_COOKIE_SECURE", "0") == "1"
+# Secure by default; opt out explicitly only for local debugging (ADMIN_COOKIE_SECURE=0).
+_require_secure = os.environ.get("ADMIN_COOKIE_SECURE", "1").strip()
+REQUIRE_SECURE_COOKIE = _require_secure != "0"
 SERVE_STATIC = os.environ.get("SERVE_STATIC", "0") == "1"
 STATIC_ROOT = os.path.dirname(os.path.abspath(__file__))
 LOGIN_RATE_LIMIT = int(os.environ.get("ADMIN_LOGIN_RATE_LIMIT", "8"))
