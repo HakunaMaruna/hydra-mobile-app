@@ -202,6 +202,11 @@
     <string name="channel_link_approve">Accept</string>
     <string name="channel_link_reject">Decline</string>
     <string name="channel_link_pending_failed">Could not process the request</string>
+    <string name="deeplink_copied">Copied text from the link</string>
+    <string name="deeplink_join_failed">Could not join the channel</string>
+    <string name="deeplink_join_confirm_title">Join channel</string>
+    <string name="deeplink_join_confirm">Join channel “%1$s”?</string>
+    <string name="deeplink_join_button">Join</string>
 
     <!-- Channel article -->
     <string name="attach_article">Article</string>
