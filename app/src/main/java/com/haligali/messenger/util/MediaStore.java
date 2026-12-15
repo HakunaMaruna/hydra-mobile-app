@@ -121,7 +121,9 @@ public final class MediaStore {
                 try { if (c.moveToFirst() && !c.isNull(0)) return c.getLong(0); }
                 finally { c.close(); }
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MediaStore", "size query failed: " + t);
+        }
         return -1;
     }
 
@@ -437,7 +439,9 @@ public final class MediaStore {
             }
             // legacy field for image rendering in existing UI
             if (KIND_IMAGE.equals(m.mediaKind) && m.mediaLocalPath != null) m.imageUri = Uri.fromFile(new File(m.mediaLocalPath)).toString();
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MediaStore", "media load failed: " + t);
+        }
     }
 
     public static boolean isSticker(com.haligali.messenger.model.Msg m) {
@@ -462,7 +466,9 @@ public final class MediaStore {
         try {
             String t = ctx.getContentResolver().getType(uri);
             if (t != null) return t;
-        } catch (Throwable ignored) {}
+        } catch (Throwable ex) {
+            com.haligali.messenger.util.DiagLog.w("MediaStore", "mime lookup failed: " + ex);
+        }
         String s = uri == null ? null : uri.toString();
         if (s != null) {
             String l = s.toLowerCase();
@@ -485,7 +491,9 @@ public final class MediaStore {
                 try { if (c.moveToFirst()) { String n = c.getString(0); if (n != null && !n.isEmpty()) return n; } }
                 finally { c.close(); }
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MediaStore", "name query failed: " + t);
+        }
         String ext = ".bin";
         if (KIND_IMAGE.equals(kind)) ext = ".jpg";
         else if (KIND_VOICE.equals(kind)) ext = ".m4a";
