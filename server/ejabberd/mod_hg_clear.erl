@@ -243,8 +243,26 @@ backend_sweep(User, Host, With, Direction, TsMs) ->
                                      [Mod, Other]),
                       []
               end,
-    Matched = [Seq || {Seq, From, To, TS, El} <- Headers,
-                      header_matches(From, To, TS, El, With, Direction, TsMs)],
+    Matched = lists:filtermap(
+                fun({Seq, From, To, TS, El}) ->
+                    {MatchedFlag, PeerOk, ClearBody, StampMs} =
+                        header_evaluation(From, To, TS, El,
+                                          With, Direction, TsMs),
+                    case PeerOk of
+                        true ->
+                            logger:info("mod_hg_clear offline candidate "
+                                        "seq=~p clear_body=~p stamp_ms=~p "
+                                        "raw_stamp=~p ts=~p matched=~p",
+                                        [Seq, ClearBody, StampMs,
+                                         delay_attr_stamp(El), TsMs,
+                                         MatchedFlag]);
+                        false -> ok
+                    end,
+                    case MatchedFlag of
+                        true -> {true, Seq};
+                        false -> false
+                    end
+                end, Headers),
     lists:foreach(fun(Seq) -> Mod:remove_message(User, Host, Seq) end,
                   Matched),
     logger:info("mod_hg_clear offline sweep backend=~p dir=~p with=~s "
@@ -252,44 +270,48 @@ backend_sweep(User, Host, With, Direction, TsMs) ->
                 [Mod, Direction, With, length(Headers), length(Matched), TsMs]),
     {length(Headers), length(Matched)}.
 
-header_matches(From, To, TS, El, With, Direction, TsMs) ->
+header_evaluation(From, To, TS, El, With, Direction, TsMs) ->
     PeerOk = case Direction of
                  from_peer -> bare(From) =:= With;
                  to_peer -> bare(To) =:= With
              end,
-    PeerOk
-        andalso not is_clear_body(offline_el_body(El))
-        andalso header_not_after(TS, El, TsMs).
+    ClearBody = is_clear_body(offline_el_body(El)),
+    StampMs = header_stamp_ms(TS, El),
+    Matched = PeerOk andalso (not ClearBody)
+        andalso StampMs =/= undefined andalso StampMs =< TsMs,
+    {Matched, PeerOk, ClearBody, StampMs}.
 
 %% Queue time bound: the Mnesia backend reports an erlang:timestamp(),
 %% the SQL backend leaves Timestamp undefined but stamps the stored
 %% packet with a <delay stamp='...Z'> element (Offline Storage), so parse
 %% that. When neither proves the age, keep the message (fail-safe).
-header_not_after({Mega, Sec, Micro}, _El, TsMs)
+header_stamp_ms({Mega, Sec, Micro}, _El)
         when is_integer(Mega), is_integer(Sec), is_integer(Micro) ->
-    (Mega * 1000000 + Sec) * 1000 + Micro div 1000 =< TsMs;
-header_not_after(_TS, El, TsMs) ->
-    case delay_stamp_ms(El) of
-        undefined -> false;
-        StampMs -> StampMs =< TsMs
-    end.
+    (Mega * 1000000 + Sec) * 1000 + Micro div 1000;
+header_stamp_ms(_TS, El) ->
+    delay_stamp_ms(El).
 
 offline_el_body({xmlel, _Name, _Attrs, Children}) ->
     offline_xml_body(Children);
 offline_el_body(_) ->
     <<>>.
 
-delay_stamp_ms({xmlel, _Name, _Attrs, Children}) when is_list(Children) ->
+delay_stamp_ms(El) ->
+    case delay_attr_stamp(El) of
+        undefined -> undefined;
+        Stamp -> iso_stamp_ms(Stamp)
+    end.
+
+delay_attr_stamp({xmlel, _Name, _Attrs, Children}) when is_list(Children) ->
     case lists:keyfind(<<"delay">>, 2, Children) of
         {xmlel, <<"delay">>, Attrs, _} when is_list(Attrs) ->
             case lists:keyfind(<<"stamp">>, 1, Attrs) of
-                {<<"stamp">>, Stamp} when is_binary(Stamp) ->
-                    iso_stamp_ms(Stamp);
+                {<<"stamp">>, Stamp} when is_binary(Stamp) -> Stamp;
                 _ -> undefined
             end;
         _ -> undefined
     end;
-delay_stamp_ms(_) ->
+delay_attr_stamp(_) ->
     undefined.
 
 %% 62167219200 = gregorian seconds of 1970-01-01T00:00:00.
@@ -303,15 +325,10 @@ iso_stamp_ms(<<Yb:4/binary, $-, Mob:2/binary, $-, Db:2/binary, $T,
         H = binary_to_integer(Hb),
         Mi = binary_to_integer(Mib),
         S = binary_to_integer(Sb),
-        case calendar:valid_date(Y, Mo, D)
-            andalso calendar:valid_time(H, Mi, S) of
-            false -> undefined;
-            true ->
-                {MsPart, OffsetMs} = frac_and_offset(Rest),
-                Greg = calendar:datetime_to_gregorian_seconds(
-                         {{Y, Mo, D}, {H, Mi, S}}),
-                (Greg - 62167219200) * 1000 + MsPart - OffsetMs
-        end
+        {MsPart, OffsetMs} = frac_and_offset(Rest),
+        Greg = calendar:datetime_to_gregorian_seconds(
+                 {{Y, Mo, D}, {H, Mi, S}}),
+        (Greg - 62167219200) * 1000 + MsPart - OffsetMs
     catch
         _:_ -> undefined
     end;
