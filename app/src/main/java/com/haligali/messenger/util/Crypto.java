@@ -17,6 +17,7 @@ import java.security.spec.X509EncodedKeySpec;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyAgreement;
+import javax.crypto.Mac;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -27,8 +28,9 @@ import javax.crypto.spec.SecretKeySpec;
  * <ul>
  *   <li>Each device has a long-term EC P-256 (secp256r1) key pair.</li>
  *   <li>The public key (X.509, base64) is shared with contacts over XMPP.</li>
- *   <li>Per message a shared secret is derived with ECDH, then hashed with SHA-256
- *       to a 256-bit AES key.</li>
+ *   <li>Per message a shared secret is derived with ECDH, then run through
+ *       HKDF-SHA256 (with a fixed salt and a domain info string) to a 256-bit
+ *       AES key.</li>
  *   <li>The body is encrypted with AES-256-GCM (96-bit random IV, 128-bit tag);
  *       output = base64( IV || ciphertext ).</li>
  * </ul>
@@ -99,13 +101,13 @@ public class Crypto {
         return kf.generatePublic(new X509EncodedKeySpec(unb64(b64)));
     }
 
-    /** Derive the shared AES-256 key with a contact via ECDH + SHA-256. */
+    /** Derive the shared AES-256 key with a contact via ECDH + HKDF-SHA256. */
     public byte[] sharedKey(PublicKey other) throws GeneralSecurityException {
         KeyAgreement ka = KeyAgreement.getInstance(AGREEMENT);
         ka.init(privateKey);
         ka.doPhase(other, true);
         byte[] secret = ka.generateSecret();
-        return sha256(secret);
+        return hkdfSha256(secret, HKDF_SALT, HKDF_INFO);
     }
 
     /** Encrypt UTF-8 plaintext for a contact; returns {@code HGENC1:base64}. */
@@ -139,6 +141,35 @@ public class Crypto {
     }
 
     // ---------- helpers ----------
+
+    private static final byte[] HKDF_SALT = "Hydra/ECDH-HKDF/v1".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] HKDF_INFO = "Hydra/ECDH/fallback".getBytes(StandardCharsets.UTF_8);
+    private static final int HKDF_HASH_LEN = 32;
+
+    /**
+     * HKDF (RFC 5869) with SHA-256: PRK = HMAC(salt, ikm), OKM = Expand(PRK, info || 0x01).
+     * Both sides compute the same key because salt/info are constants shared by all
+     * pairs; per-pair salt/epoch and key rotation are not part of the wire protocol yet.
+     */
+    private static byte[] hkdfSha256(byte[] ikm, byte[] salt, byte[] info) throws GeneralSecurityException {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(salt, "HmacSHA256"));
+        byte[] prk = mac.doFinal(ikm);
+        mac.init(new SecretKeySpec(prk, "HmacSHA256"));
+        byte[] okm = new byte[HKDF_HASH_LEN];
+        byte[] block = new byte[info.length + 1];
+        System.arraycopy(info, 0, block, 0, info.length);
+        block[block.length - 1] = 0x01;
+        int filled = 0;
+        while (filled < HKDF_HASH_LEN) {
+            byte[] t = mac.doFinal(block);
+            for (int i = 0; i < t.length && filled < HKDF_HASH_LEN; i++) {
+                okm[filled++] = t[i];
+            }
+            block = t;
+        }
+        return okm;
+    }
 
     public static byte[] sha256(byte[] in) throws GeneralSecurityException {
         byte[] d = MessageDigest.getInstance("SHA-256").digest(in);
