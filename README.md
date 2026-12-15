@@ -1,44 +1,78 @@
+<div align="center">
+
 # Hydra
 
-**Свободное общение без цензуры. Приватность по умолчанию.**
+### Свободное общение без цензуры · Приватность по умолчанию
 
-[Сайт](https://hydrachat.online) · [Скачать APK](https://github.com/HakunaMaruna/hydra-mobile-app/releases/tag/apk-latest)
+Приватный мессенджер со сквозным шифрованием.<br>
+Создан в России — для своих и для всех, кому близка свобода слова и живого разговора без чужих фильтров.
+
+<p>
+  <a href="https://hydrachat.online"><img alt="Website" src="https://img.shields.io/badge/Website-hydrachat.online-111827?style=for-the-badge"></a>
+  <a href="https://github.com/HakunaMaruna/hydra-mobile-app/releases/tag/apk-latest"><img alt="Android APK" src="https://img.shields.io/badge/Android-APK-3DDC84?style=for-the-badge&logo=android&logoColor=111827"></a>
+  <img alt="E2EE OMEMO" src="https://img.shields.io/badge/E2EE-OMEMO_XEP--0384-2563eb?style=for-the-badge">
+  <img alt="AES-256-GCM" src="https://img.shields.io/badge/Encryption-AES--256--GCM-111827?style=for-the-badge">
+</p>
+
+[Сайт](https://hydrachat.online) · [Скачать APK](https://github.com/HakunaMaruna/hydra-mobile-app/releases/tag/apk-latest) · [Релизы](https://github.com/HakunaMaruna/hydra-mobile-app/releases)
+
+</div>
 
 ---
 
 ## О проекте
 
-Hydra — приватный мессенджер для тех, кто хочет говорить прямо и спокойно.
+Hydra — мессенджер для тех, кто хочет говорить прямо и спокойно.
 
-Он создан в России — людьми, которым важно живое, свободное общение между своими. Но Hydra открыт всем, кто разделяет простую идею: разговор принадлежит тем, кто его ведёт, а не тем, кто за ним наблюдает.
+Он появился в России из простой потребности: общаться открыто, не подстраиваясь под чужие правила и «удобные» фильтры. При этом Hydra открыт каждому, кто разделяет ту же идею — разговор принадлежит тем, кто его ведёт, а не тем, кто стоит сбоку и слушает.
 
-Здесь нет цензуры и «удобных» фильтров под чужой вкус. Ваши сообщения — это ваши сообщения.
-
-## Что внутри
-
-- **Сквозное шифрование (E2EE)** — содержимое переписки доступно только участникам диалога.
-- **Приватность в основе** — акцент на минимуме лишних следов и максимальном контроле пользователя над своими данными.
-- **Понятный мобильный интерфейс** — лёгкий, быстрый, без лишнего шума.
-- **Открытая разработка** — код и релизы публикуются здесь.
+Здесь нечего редактировать задним числом и некому разрешать вам говорить. Ваши сообщения — это ваши сообщения.
 
 ## Скриншоты
 
-| Интерфейс | Сайт |
+<div align="center">
+<table>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/ui-mockup.png" width="300" alt="Интерфейс приложения Hydra"><br>
+      <sub>Интерфейс приложения</sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/landing.png" width="540" alt="Сайт Hydra — hydrachat.online"><br>
+      <sub>Сайт — <a href="https://hydrachat.online">hydrachat.online</a></sub>
+    </td>
+  </tr>
+</table>
+</div>
+
+## Возможности
+
+- **Сквозное шифрование (E2EE)** — содержимое переписки доступно только её участникам.
+- **Приватность в основе** — минимум лишних следов, ключи находятся на устройствах пользователей.
+- **Никакой цензуры** — Hydra не навязывает повестку, не режет темы и не ставит разговор на паузу по чужой указке.
+- **Лёгкий мобильный интерфейс** — знакомый, быстрый и без лишнего шума на экране.
+- **Открытая разработка** — код и релизы публикуются здесь, на GitHub.
+
+## Шифрование
+
+Hydra защищает сообщения сквозным шифрованием:
+
+| Режим | Технология |
 |---|---|
-| ![Интерфейс Hydra](docs/screenshots/ui-mockup.png) | ![Сайт Hydra](docs/screenshots/landing.png) |
+| Основной | **OMEMO (XEP-0384, протокол Signal)** — ключи формируются на устройствах участников, современная модель E2EE, включая прямую секретность (forward secrecy) |
+| Резервный | **ECDH (P-256) → AES-256-GCM** — обмен ключами на эллиптических кривых и аутентифицированное шифрование для совместимости |
 
-## Технология шифрования
+Ключи шифрования остаются у пользователей, а посторонние видят только зашифрованный текст.
 
-Hydra использует сквозное шифрование сообщений:
+## Скачать
 
-- **OMEMO (XEP-0384, протокол Signal)** — основной режим защиты личных сообщений: ключи формируются на устройствах участников, обеспечивается современная модель E2EE (включая свойства прямой секретности / forward secrecy).
-- **Резервный режим E2EE** — для совместимости используется обмен ключами на эллиптических кривых **ECDH (P-256)** с шифрованием **AES-256-GCM** (аутентифицированное шифрование).
+Актуальная Android-сборка: [GitHub Releases — apk-latest](https://github.com/HakunaMaruna/hydra-mobile-app/releases/tag/apk-latest)
 
-Ключи шифрования находятся на стороне пользователей; содержимое сообщений недоступно посторонним.
+Сайт проекта: [https://hydrachat.online](https://hydrachat.online)
 
 ## Философия
 
-Hydra — не про громкие лозунги. Это просто инструмент для нормального человеческого разговора: без страха, без навязанной цензуры и без чужих рук в вашей переписке.
+Hydra — не про громкие лозунги. Это обычный, человеческий инструмент для нормального разговора: без страха, без навязанной цензуры и без чужих рук в вашей переписке.
 
 Сделано русскими для русских — и для каждого, кто выбирает свободу общения.
 
@@ -46,21 +80,19 @@ Hydra — не про громкие лозунги. Это просто инс�
 
 ## English
 
-**Free conversation. No censorship. Privacy by default.**
+<div align="center">
+
+### Free conversation. No censorship. Privacy by default
+
+A private messenger with end-to-end encryption, built in Russia for people who value honest, open communication — and welcome to anyone who shares that belief.
+
+</div>
+
+A conversation belongs to the people in it, not to outside watchers. Hydra does not impose filters, agendas or “convenient” points of view. Your messages are yours.
+
+| Mode | Technology |
+|---|---|
+| Primary | **OMEMO (XEP-0384, Signal protocol)** — device-side keys, modern E2EE properties including forward secrecy |
+| Fallback | **ECDH (P-256) → AES-256-GCM** — elliptic-curve key exchange with authenticated encryption for compatibility |
 
 [Website](https://hydrachat.online) · [Download APK](https://github.com/HakunaMaruna/hydra-mobile-app/releases/tag/apk-latest)
-
-Hydra is a private messenger for people who want to speak openly and calmly.
-
-Built in Russia by people who care about honest, free communication among their own — and open to anyone who believes a conversation belongs to the people in it, not to outside watchers.
-
-There is no censorship here and no “convenient” filters shaped by someone else’s taste. Your messages are yours.
-
-### Encryption
-
-Hydra uses end-to-end encryption:
-
-- **OMEMO (XEP-0384, Signal protocol)** as the primary protection layer for private messages, with device-side keys and modern E2EE properties (including forward secrecy).
-- A **fallback E2EE mode** using **ECDH (P-256)** key exchange and **AES-256-GCM** authenticated encryption for compatibility.
-
-Encryption keys stay with users; message contents are not accessible to outsiders.
