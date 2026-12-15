@@ -14,15 +14,18 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+      - name: Rebuild patch from parts
+        run: |
+          if [ ! -d .github/fixpatch ]; then
+            echo "no patch parts"
+            exit 1
+          fi
+          cat .github/fixpatch/part* | base64 -d > /tmp/fix.patch
       - name: Apply patch
         run: |
-          if [ ! -f fix-omemo.patch ]; then
-            echo "patch already applied"
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git apply --index fix-omemo.patch
+          git apply --index /tmp/fix.patch
           git commit -m "fix(chat): enable OMEMO, stable history order, voice playback"
           git pull --rebase origin main
           git push origin HEAD:main
