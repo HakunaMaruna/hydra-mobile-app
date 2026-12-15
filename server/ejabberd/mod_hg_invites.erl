@@ -312,7 +312,7 @@ iq_payload(_) -> {xmlel, <<>>, [], []}.
 dispatch_op(IQ, From, Caller, <<"create">>, Attrs) ->
     Room = norm_jid(get_attr(<<"room">>, Attrs)),
     case require_privileged(IQ, Room, From) of
-        {error, _} = Err -> Err;
+        #iq{} = Err -> Err;
         ok ->
             Days = clamp_int(get_attr(<<"days">>, Attrs), 0, 3650),
             MaxUses = clamp_int(get_attr(<<"maxuses">>, Attrs), 0, 1000000),
@@ -359,7 +359,7 @@ dispatch_op(IQ, From, Caller, <<"revoke">>, Attrs) ->
 dispatch_op(IQ, From, _Caller, <<"list">>, Attrs) ->
     Room = norm_jid(get_attr(<<"room">>, Attrs)),
     case require_privileged(IQ, Room, From) of
-        {error, _} = Err -> Err;
+        #iq{} = Err -> Err;
         _ ->
             Kids = [el(<<"invite">>,
                        [{<<"hash">>, hex(Rec#hg_invite.token_hash)},
@@ -377,7 +377,7 @@ dispatch_op(IQ, From, _Caller, <<"list">>, Attrs) ->
 dispatch_op(IQ, From, _Caller, <<"pending">>, Attrs) ->
     Room = norm_jid(get_attr(<<"room">>, Attrs)),
     case require_privileged(IQ, Room, From) of
-        {error, _} = Err -> Err;
+        #iq{} = Err -> Err;
         _ ->
             Kids = [el(<<"request">>,
                        [{<<"user">>, U},
@@ -391,7 +391,7 @@ dispatch_op(IQ, From, _Caller, <<"approve">>, Attrs) ->
     Room = norm_jid(get_attr(<<"room">>, Attrs)),
     User = norm_jid(get_attr(<<"user">>, Attrs)),
     case require_privileged(IQ, Room, From) of
-        {error, _} = Err -> Err;
+        #iq{} = Err -> Err;
         _ ->
             case approve_invite(Room, User) of
                 ok ->
@@ -405,7 +405,7 @@ dispatch_op(IQ, From, _Caller, <<"reject">>, Attrs) ->
     Room = norm_jid(get_attr(<<"room">>, Attrs)),
     User = norm_jid(get_attr(<<"user">>, Attrs)),
     case require_privileged(IQ, Room, From) of
-        {error, _} = Err -> Err;
+        #iq{} = Err -> Err;
         _ ->
             case reject_invite(Room, User) of
                 ok -> iq_result(IQ, el(<<"rejected">>, [{<<"user">>, User}]));
@@ -492,16 +492,15 @@ privileged(Room, From) ->
 
 require_privileged(IQ, Room, From) ->
     case Room of
-        <<>> -> {error, iq_error(IQ, <<"bad-request">>, <<"bad_room">>)};
+        <<>> -> iq_error(IQ, <<"bad-request">>, <<"bad_room">>);
         _ ->
             case caller_affiliation(Room, From) of
                 {ok, owner} -> ok;
                 {ok, admin} -> ok;
                 {error, room_offline} ->
-                    {error, iq_error(IQ, <<"service-unavailable">>,
-                                     <<"room_offline">>)};
+                    iq_error(IQ, <<"service-unavailable">>, <<"room_offline">>);
                 _ ->
-                    {error, iq_error(IQ, <<"forbidden">>, <<"forbidden">>)}
+                    iq_error(IQ, <<"forbidden">>, <<"forbidden">>)
             end
     end.
 
