@@ -76,6 +76,9 @@ public final class UpdateManager {
             // GitHub stays as a fallback mirror.
             "https://backup.h2onetwork.pro/updates/latest.json",
             "https://hydrachat.online/updates/latest.json",
+            // Public-release manifest on a rolling tag (hydra flavor only;
+            // other flavors parse it as unusable and move on).
+            "https://github.com/HakunaMaruna/hydra-mobile-app/releases/download/release-latest/latest.json",
             "https://github.com/HakunaMaruna/hydra-mobile-app/releases/download/apk-latest/latest.json"
     };
 
@@ -216,6 +219,7 @@ public final class UpdateManager {
         if ("hydra".equals(flavor())) {
             try {
                 UpdateRelease rel = fetchGithubRelease(ctx.getPackageName());
+                if (rel == null) rel = fetchGithubReleaseByRedirect(ctx.getPackageName());
                 if (rel != null) {
                     out.add(rel);
                     DiagLog.i(TAG, "source=github-releases version=" + rel.versionName
@@ -261,6 +265,54 @@ public final class UpdateManager {
         } catch (Throwable t) {
             DiagLog.w(TAG, "github release fetch failed: " + t);
             return null;
+        }
+    }
+
+    /**
+     * Fallback when api.github.com is unreachable or rate-limited (403):
+     * the web /releases/latest URL 302s to the newest tag; the asset name
+     * is deterministic (hydra-&lt;version&gt;.apk), and its size comes from a
+     * HEAD that follows the redirect. Integrity then rests on the signing
+     * certificate check (semverOnly allows an empty digest).
+     */
+    private static UpdateRelease fetchGithubReleaseByRedirect(String expectedPackage) {
+        HttpURLConnection conn = null;
+        try {
+            String latest = "https://github.com/HakunaMaruna/hydra-mobile-app/releases/latest";
+            conn = (HttpURLConnection) new URL(latest).openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(20000);
+            conn.setRequestProperty("User-Agent", "Hydra-Updates");
+            int code = conn.getResponseCode();
+            String loc = conn.getHeaderField("Location");
+            conn.disconnect();
+            conn = null;
+            if (code < 300 || code >= 400 || loc == null || !loc.contains("/releases/tag/")) return null;
+            String tag = loc.substring(loc.lastIndexOf('/') + 1);
+            String versionName = tag.startsWith("v") ? tag.substring(1) : tag;
+            if (UpdateRelease.parseSemver(versionName) == null) return null;
+            String apkUrl = "https://github.com/HakunaMaruna/hydra-mobile-app/releases/download/"
+                    + tag + "/hydra-" + versionName + ".apk";
+            long size = 0;
+            conn = (HttpURLConnection) new URL(apkUrl).openConnection();
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestMethod("HEAD");
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(20000);
+            conn.setRequestProperty("User-Agent", "Hydra-Updates");
+            int acode = conn.getResponseCode();
+            if (acode >= 200 && acode < 300) size = conn.getContentLengthLong();
+            conn.disconnect();
+            conn = null;
+            if (size <= 0) return null;
+            return new UpdateRelease(UpdateRelease.semverCode(versionName), versionName,
+                    expectedPackage, apkUrl, "", size, "", false, latest, true);
+        } catch (Throwable t) {
+            DiagLog.w(TAG, "github redirect-release fetch failed: " + t);
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
         }
     }
 

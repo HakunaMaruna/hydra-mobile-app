@@ -100,3 +100,56 @@ jobs:
             gh release create "$TAG" "$OUT" --title "Hydra ${TAG#v}" \
               --notes "Публичный релиз Hydra. Приложение ставится отдельно от тестовых HG Alice и HG Bob (свой пакет com.haligali.messenger.hydra) и называется просто Hydra. Регистрация аккаунта — на экране входа, вкладка «Регистрация», с кодом с картинки."
           fi
+          # Public-flavor update manifest. Installed Hydra builds look for
+          # flavor "hydra" in latest.json manifests: the backup mirror
+          # copies this asset (and hosts the APK), and clients also fetch
+          # the rolling release-latest copy. Without it the release flavor
+          # had no usable update source at all.
+          export RELEASE_VERSION="${TAG#v}"
+          export RELEASE_TAG="$TAG"
+          export REPO_SLUG="${{ github.repository }}"
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import re
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          tag = os.environ["RELEASE_VERSION"]
+          full_tag = os.environ["RELEASE_TAG"]
+          repo = os.environ["REPO_SLUG"]
+          gradle = Path("app/build.gradle").read_text(encoding="utf-8")
+          block = gradle[gradle.index("hydra {"):]
+          vc = int(re.search(r"versionCode\s+(\d+)", block).group(1))
+          apk = Path(f"hydra-{tag}.apk")
+          manifest = {
+              "schema": 1,
+              "channel": "release",
+              "versionCode": vc,
+              "versionName": tag,
+              "mandatory": False,
+              "notes": f"Hydra {tag}",
+              "generatedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+              "flavors": {
+                  "hydra": {
+                      "packageName": "com.haligali.messenger.hydra",
+                      "apkUrl": f"https://github.com/{repo}/releases/download/{full_tag}/hydra-{tag}.apk",
+                      "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+                      "sizeBytes": apk.stat().st_size,
+                      "versionCode": vc,
+                      "versionName": tag,
+                  }
+              },
+          }
+          Path("latest.json").write_text(
+              json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+          )
+          print(Path("latest.json").read_text(encoding="utf-8"))
+          PY
+          gh release upload "$TAG" latest.json --clobber
+          gh release view release-latest >/dev/null 2>&1 || \
+            gh release create release-latest --prerelease \
+              --title "Latest public release manifest" \
+              --notes "Rolling latest.json for the Hydra public flavor update checker"
+          gh release upload release-latest latest.json --clobber

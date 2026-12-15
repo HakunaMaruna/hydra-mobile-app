@@ -31,8 +31,13 @@ DEFAULT_PUBLIC_BASE = "https://backup.h2onetwork.pro/updates"
 EXPECTED_PACKAGES = {
     "alice": "com.haligali.messenger.alice",
     "bob": "com.haligali.messenger.bob",
+    "hydra-beta": "com.haligali.messenger.hydrabeta",
 }
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+PUBLIC_RELEASE_API = (
+    "https://api.github.com/repos/HakunaMaruna/hydra-mobile-app/releases/latest"
+)
+SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
 
 
 def log(message):
@@ -122,6 +127,8 @@ def validate_manifest(manifest, version_code):
     for flavor, package_name in EXPECTED_PACKAGES.items():
         entry = flavors.get(flavor)
         if not isinstance(entry, dict):
+            if flavor == "hydra-beta":
+                continue  # optional until the workflow publishes beta
             raise ValueError(f"manifest missing flavor: {flavor}")
         if entry.get("packageName") != package_name:
             raise ValueError(f"{flavor}: unexpected packageName")
@@ -155,6 +162,52 @@ def atomic_write_json(path, value):
                 temporary.unlink()
         except OSError:
             pass
+
+
+def sync_public_release(destination_dir, public_base, rewritten, keep_names):
+    """Mirror the public Hydra release (flavor "hydra") into latest.json.
+
+    The test-channel manifest has no hydra entry, so installed release
+    builds found no usable source on the mirror. The version release
+    carries its own latest.json asset; fetch it, download the APK here,
+    and inject a rewritten hydra flavor. Any failure is only a warning —
+    the test mirror must keep publishing regardless.
+    """
+    try:
+        api = json.loads(fetch_bytes(PUBLIC_RELEASE_API, 1024 * 1024, "release api").decode("utf-8"))
+        tag = str(api.get("tag_name", "")).lstrip("v")
+        if not SEMVER_RE.match(tag):
+            log(f"public release: unexpected tag {tag!r}; skipped")
+            return
+        assets = {a.get("name"): a for a in api.get("assets", []) if isinstance(a, dict)}
+        manifest_asset = assets.get("latest.json")
+        if not manifest_asset:
+            log("public release: no latest.json asset; skipped")
+            return
+        manifest = json.loads(
+            fetch_bytes(manifest_asset["browser_download_url"], 1024 * 1024, "release manifest").decode("utf-8")
+        )
+        entry = (manifest.get("flavors") or {}).get("hydra") or {}
+        if entry.get("packageName") != "com.haligali.messenger.hydra":
+            log("public release: latest.json has no hydra flavor; skipped")
+            return
+        if not SHA256_RE.match(str(entry.get("sha256", ""))):
+            log("public release: invalid sha256; skipped")
+            return
+        size = entry.get("sizeBytes")
+        vc = entry.get("versionCode")
+        if not isinstance(size, int) or size <= 0 or not isinstance(vc, int) or vc <= 0:
+            log("public release: invalid size/versionCode; skipped")
+            return
+        filename = f"app-hydra-{vc}.apk"
+        download_verified(entry["apkUrl"], destination_dir / filename, entry["sha256"], size)
+        mirrored = dict(entry)
+        mirrored["apkUrl"] = public_base.rstrip("/") + "/" + urllib.parse.quote(filename)
+        rewritten.setdefault("flavors", {})["hydra"] = mirrored
+        keep_names.add(filename)
+        log(f"public release mirrored: hydra {entry.get('versionName')} (vc {vc})")
+    except Exception as exc:
+        log(f"WARNING public release sync skipped: {exc}")
 
 
 def prune_old_apks(destination_dir, keep_names):
@@ -195,10 +248,20 @@ def main():
             raise ValueError("manifest has no positive integer versionCode")
         validate_manifest(manifest, version_code)
 
+        try:
+            current_vc = json.loads((destination_dir / "latest.json").read_text(encoding="utf-8")).get("versionCode") or 0
+        except Exception:
+            current_vc = 0
+        if isinstance(current_vc, int) and version_code < current_vc:
+            log(f"skip downgrade: remote {version_code} < local {current_vc}")
+            return 0
+
         rewritten = copy.deepcopy(manifest)
         keep_names = set()
         state_files = {}
         for flavor in EXPECTED_PACKAGES:
+            if flavor not in manifest["flavors"]:
+                continue
             entry = manifest["flavors"][flavor]
             filename = f"app-{flavor}-{version_code}.apk"
             keep_names.add(filename)
@@ -217,6 +280,8 @@ def main():
                 "sha256": entry["sha256"],
                 "sizeBytes": entry["sizeBytes"],
             }
+
+        sync_public_release(destination_dir, args.public_base, rewritten, keep_names)
 
         atomic_write_json(destination_dir / "latest.json", rewritten)
         prune_old_apks(destination_dir, keep_names)
