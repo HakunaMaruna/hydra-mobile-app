@@ -165,7 +165,7 @@ redeem_fresh(Token, Key) ->
                   case mnesia:read(hg_invite, Hash) of
                       [] -> {error, not_found};
                       [#hg_invite{revoked = true}] -> {error, revoked};
-                      [#hg_invite{expires_at = Exp} = Rec]
+                      [#hg_invite{expires_at = Exp}]
                         when Exp > 0, Now >= Exp -> {error, expired};
                       [#hg_invite{max_uses = Max} = Rec]
                         when Max > 0, Rec#hg_invite.uses >= Max -> {error, exhausted};
