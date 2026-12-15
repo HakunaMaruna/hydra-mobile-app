@@ -5113,10 +5113,10 @@ public class XmppManager {
      */
     private void announceKeyReply(String peerBare) {
         if (peerBare == null || peerBare.isEmpty()) return;
-        long now = System.currentTimeMillis();
-        Long last = keyReplyAt.get(peerBare);
-        if (last != null && now - last < KEY_REPLY_INTERVAL_MS) return;
-        keyReplyAt.put(peerBare, now);
+        // The throttle itself lives in announceKey(force): every forced
+        // announce (decrypt-failure recovery, missing-key sends, key-change
+        // replies) goes through the same 10s floor, so no caller can spin
+        // an unthrottled announce ping-pong with the peer.
         announceKey(peerBare, true);
     }
 
@@ -5424,8 +5424,17 @@ public class XmppManager {
         if (!force) {
             Long last = keyAnnounceAt.get(peerBare);
             if (last != null && now - last < 60000L) return;
+        } else {
+            // Forced announces are rate-limited too (10s floor per peer).
+            // Without this floor, one decrypt failure on each side deleted
+            // both stored keys and the two clients announced at network
+            // speed forever (hundreds of HGKEY1/min in the archive, live
+            // messages failing in between).
+            Long lastReply = keyReplyAt.get(peerBare);
+            if (lastReply != null && now - lastReply < KEY_REPLY_INTERVAL_MS) return;
         }
         keyAnnounceAt.put(peerBare, now);
+        keyReplyAt.put(peerBare, now);
         try {
             Message key = c.getStanzaFactory().buildMessageStanza()
                     .to(JidCreate.entityBareFrom(peerBare))
@@ -5993,12 +6002,23 @@ public class XmppManager {
                     encrypted = true;
                     com.haligali.messenger.util.DiagLog.i("CRYPTO", "decrypted ok peer=" + peer);
                 } catch (GeneralSecurityException e) {
-                    com.haligali.messenger.util.DiagLog.w("CRYPTO", "decrypt failed peer=" + peer + ": " + e);
-                    // Stale/foreign key: drop it and force key re-exchange so the next
-                    // message can be decrypted with a fresh shared secret.
-                    keyPrefs.edit().remove("key:" + peer).apply();
-                    announceKey(peer, true);
-                    text = "⚠️ [не удалось расшифровать — нажмите, чтобы обновить ключ]";
+                    com.haligali.messenger.util.DiagLog.w("CRYPTO", "decrypt failed peer=" + peer
+                            + " archived=" + (archived || fromArchive) + ": " + e);
+                    if (archived || fromArchive) {
+                        // Replay of ciphertext sent under a previous keypair:
+                        // it can never decrypt with the current key. Keep the
+                        // CURRENT stored key — deleting it here sabotaged live
+                        // traffic and fed the announce ping-pong (each failed
+                        // replay re-triggered a forced key exchange).
+                        text = "⚠️ [не удалось расшифровать — нажмите, чтобы обновить ключ]";
+                    } else {
+                        // Live failure: stale/foreign key. Drop it and force
+                        // key re-exchange so the next message can be decrypted
+                        // with a fresh shared secret (throttled in announceKey).
+                        keyPrefs.edit().remove("key:" + peer).apply();
+                        announceKey(peer, true);
+                        text = "⚠️ [не удалось расшифровать — нажмите, чтобы обновить ключ]";
+                    }
                     encrypted = true;
                 }
             } else {
