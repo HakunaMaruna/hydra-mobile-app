@@ -114,6 +114,21 @@ class UploadHttpTest(unittest.TestCase):
         with open(path, "rb") as f:
             self.assertEqual(f.read(), b"hello-media")
 
+    def test_file_download_has_nosniff(self):
+        status, body = self._post(b"<html>not-a-page")
+        self.assertEqual(status, 200)
+        name = body.rsplit("/", 1)[-1].strip()
+        conn = self._conn()
+        try:
+            conn.request("GET", "/files/" + name)
+            resp = conn.getresponse()
+            self.assertEqual(resp.status, 200)
+            self.assertEqual(resp.getheader("X-Content-Type-Options"), "nosniff")
+            self.assertEqual(resp.getheader("Content-Type"), "application/octet-stream")
+            self.assertEqual(resp.read(), b"<html>not-a-page")
+        finally:
+            conn.close()
+
     def test_oversize_rejected_without_file(self):
         conn = self._conn()
         try:
