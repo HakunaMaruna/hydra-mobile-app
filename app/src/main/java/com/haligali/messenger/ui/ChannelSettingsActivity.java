@@ -222,6 +222,12 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             if (adminSection != null) adminSection.setText(R.string.group_admin_section);
             TextView addressSection = findViewById(R.id.addressSectionTitle);
             if (addressSection != null) addressSection.setText(R.string.group_address_section);
+            if (channelNameField != null) channelNameField.setHint(R.string.group_name_hint);
+            if (descriptionField != null) descriptionField.setHint(R.string.group_description_hint);
+            TextView omemoHint = findViewById(R.id.omemoHint);
+            if (omemoHint != null) omemoHint.setText(R.string.group_encryption_hint);
+            TextView privateTitle = findViewById(R.id.privateTitle);
+            if (privateTitle != null) privateTitle.setText(R.string.group_private);
         }
         styleSwitch(privateSwitch);
         styleSwitch(omemoSwitch);
@@ -586,7 +592,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 omemoSwitch.setEnabled(true);
                 if (ready) {
                     ChannelSettings.setEncrypted(this, roomJid, true);
-                    Toast.makeText(this, R.string.channel_encryption_enabled, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, named(R.string.channel_encryption_enabled, R.string.group_encryption_enabled), Toast.LENGTH_SHORT).show();
                 } else {
                     omemoSwitch.setChecked(false);
                     Toast.makeText(this, R.string.channel_encryption_unavailable, Toast.LENGTH_LONG).show();
@@ -649,10 +655,10 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 boolean owner = "OWNER".equals(r);
                 boolean admin = owner || "ADMIN".equals(r);
                 if (roleLabel != null) {
-                    roleLabel.setText(owner ? R.string.channel_role_owner
-                            : admin ? R.string.channel_role_admin
-                            : "SUBSCRIBER".equals(r) ? R.string.channel_role_subscriber
-                            : R.string.channel_role_unknown);
+                    roleLabel.setText(owner ? named(R.string.channel_role_owner, R.string.group_role_owner)
+                            : admin ? named(R.string.channel_role_admin, R.string.group_role_admin)
+                            : "SUBSCRIBER".equals(r) ? named(R.string.channel_role_subscriber, R.string.group_role_member)
+                            : named(R.string.channel_role_unknown, R.string.group_role_unknown));
                     roleLabel.setVisibility(View.VISIBLE);
                 }
                 if (privacyCard != null) {
@@ -834,7 +840,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                     // goes back to public drops OMEMO and returns to plain text.
                     if (!isPrivate && omemoSwitch.isChecked()) {
                         omemoSwitch.setChecked(false);
-                        Toast.makeText(this, R.string.channel_encryption_off_public,
+                        Toast.makeText(this, named(R.string.channel_encryption_off_public, R.string.group_encryption_off_public),
                                 Toast.LENGTH_LONG).show();
                     }
                     if (isPrivate && publishedSwitch != null && publishedSwitch.isChecked()) {
@@ -844,14 +850,15 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                         }, "room-unpublish").start();
                     }
                     Toast.makeText(this,
-                            isPrivate ? R.string.channel_private_on : R.string.channel_private_off,
+                            isPrivate ? named(R.string.channel_private_on, R.string.group_private_on)
+                                    : named(R.string.channel_private_off, R.string.group_private_off),
                             Toast.LENGTH_SHORT).show();
                     loadMembers();
                 } else {
                     bindingPrivate = true;
                     privateSwitch.setChecked(!isPrivate);
                     bindingPrivate = false;
-                    Toast.makeText(this, R.string.channel_private_failed, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, named(R.string.channel_private_failed, R.string.group_private_failed), Toast.LENGTH_SHORT).show();
                 }
             });
         }, "channel-privacy").start();
@@ -909,7 +916,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         box.setPadding(pad, pad / 2, pad, 0);
         box.addView(input);
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
-                .setTitle(R.string.channel_address_label)
+                .setTitle(named(R.string.channel_address_label, R.string.group_address_label))
                 .setView(box)
                 .setPositiveButton(R.string.channel_save, null)
                 .setNegativeButton(android.R.string.cancel, null)
@@ -1110,13 +1117,18 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 getString(R.string.channel_autodelete_week)
         };
         com.haligali.messenger.ui.modal.AppDialogs.builder(this)
-                .setTitle(R.string.channel_autodelete)
+                .setTitle(named(R.string.channel_autodelete, R.string.group_autodelete_label))
                 .setItems(labels, (d, which) -> {
                     ChannelSettings.setAutoDeleteSeconds(this, roomJid, vals[which]);
                     bindAutoDelete();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    /** Channel-worded string with its group variant when this room is a group. */
+    private int named(int channelRes, int groupRes) {
+        return isGroupRoom ? groupRes : channelRes;
     }
 
     private void loadMembers() {
