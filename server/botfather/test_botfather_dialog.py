@@ -268,6 +268,28 @@ class DialogTest(unittest.TestCase):
         self.b.say("off")
         self.assertFalse(bf.load_json(bf.BOTS_FILE, {})["a_bot"]["public"])
 
+    def test_newbot_created_private_by_default(self):
+        # Creation must not equal publication (Discord-style opt-in):
+        # a fresh bot is hidden from the catalog until /public on.
+        self.b.say("/newbot")
+        self.b.say("fresh_bot")
+        rec = bf.load_json(bf.BOTS_FILE, {})["fresh_bot"]
+        self.assertFalse(rec["public"])
+        self.assertIn("не опубликован", self.b.last_secret())
+
+    def test_owner_cannot_rate_own_bot_but_other_user_can(self):
+        self._make("a_bot")  # owned by USER (alice)
+        old_ratings_file = bf.RATINGS_FILE
+        bf.RATINGS_FILE = os.path.join(self.tmp.name, "ratings.json")
+        try:
+            out = self.b.say("HGRATE1:a_bot:5", who=USER)
+            self.assertIn("Владелец не может оценивать", out)
+            self.assertEqual(self.b.ratings.get("a_bot", {}), {})
+            self.b.say("HGRATE1:a_bot:4", who=OTHER)
+            self.assertEqual(self.b.ratings["a_bot"][OTHER], 4)
+        finally:
+            bf.RATINGS_FILE = old_ratings_file
+
     def test_setcommands_dialog_and_clear(self):
         self._make("a_bot")
         self.b.say("/setcommands")

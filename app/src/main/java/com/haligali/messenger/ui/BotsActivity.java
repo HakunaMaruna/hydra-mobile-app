@@ -77,10 +77,12 @@ public class BotsActivity extends AppCompatActivity {
         public final List<String> commands = new ArrayList<>();
         public String created = "";
         public int users;
+        public int installs;
         public int messagesSent;
         public int updates;
         public String lastActiveAt = "";
         public double ratingAvg = -1;
+        public double ratingRawAvg = -1;
         public int ratingCount;
         public int score;
 
@@ -103,11 +105,12 @@ public class BotsActivity extends AppCompatActivity {
             i.putExtra(BotProfileActivity.EXTRA_ABOUT, about == null ? "" : about);
             i.putExtra(BotProfileActivity.EXTRA_COMMANDS, commandsText());
             i.putExtra(BotProfileActivity.EXTRA_CREATED, created == null ? "" : created);
-            i.putExtra(BotProfileActivity.EXTRA_USERS, users);
+            i.putExtra(BotProfileActivity.EXTRA_USERS, installs > 0 ? installs : users);
             i.putExtra(BotProfileActivity.EXTRA_MESSAGES, messagesSent);
             i.putExtra(BotProfileActivity.EXTRA_UPDATES, updates);
             i.putExtra(BotProfileActivity.EXTRA_LAST_ACTIVE, lastActiveAt == null ? "" : lastActiveAt);
             i.putExtra(BotProfileActivity.EXTRA_RATING_AVG, ratingAvg);
+            i.putExtra(BotProfileActivity.EXTRA_RATING_RAW_AVG, ratingRawAvg);
             i.putExtra(BotProfileActivity.EXTRA_RATING_COUNT, ratingCount);
             i.putExtra(BotProfileActivity.EXTRA_SCORE, score);
             i.putExtra(BotProfileActivity.EXTRA_TAGS, String.join(", ", tags));
@@ -358,6 +361,9 @@ public class BotsActivity extends AppCompatActivity {
             JSONObject stats = o.optJSONObject("stats");
             if (stats != null) {
                 b.users = stats.optInt("users", 0);
+                // installs = distinct non-owner users (generated catalog);
+                // falls back to the legacy users counter on old snapshots.
+                b.installs = stats.has("installs") ? stats.optInt("installs", 0) : b.users;
                 b.messagesSent = stats.optInt("messagesSent", 0);
                 b.updates = stats.optInt("updates", 0);
                 b.lastActiveAt = stats.optString("lastActiveAt", "");
@@ -365,6 +371,7 @@ public class BotsActivity extends AppCompatActivity {
             JSONObject rating = o.optJSONObject("rating");
             if (rating != null) {
                 b.ratingAvg = rating.isNull("avg") ? -1 : rating.optDouble("avg", -1);
+                b.ratingRawAvg = rating.isNull("raw_avg") ? -1 : rating.optDouble("raw_avg", -1);
                 b.ratingCount = rating.optInt("count", 0);
                 b.score = rating.optInt("score", 0);
             }
@@ -397,6 +404,10 @@ public class BotsActivity extends AppCompatActivity {
         Sections s = new Sections();
         for (BotEntry b : all) {
             if (b == null) continue;
+            // Private bots are visible only to their owner — never leak them
+            // into shelf/system/catalog for other accounts, whatever source
+            // (generated catalog, stale snapshot, merged lists) delivered them.
+            if (!b.pub && !b.isMine(own)) continue;
             if (b.isMine(own)) s.created.add(b);
             else if (favorites != null && favorites.contains(normName(b.name))) s.shelf.add(b);
             else if (b.system) s.system.add(b);
@@ -429,9 +440,16 @@ public class BotsActivity extends AppCompatActivity {
         favCache = favs;
         chatCache = chatting;
         Sections sec = partition(filtered, own, favs, chatting);
+        // Internal rank only (never displayed): log-installs + Bayesian
+        // rating (server avg already shrunk toward the 3.5 prior; bots
+        // without votes sit at the prior). Featured bots pin to the top
+        // of their section, visibly badged elsewhere — not a silent boost.
         Comparator<BotEntry> byScore = (a, b) -> {
-            if (a.score != b.score) return Integer.compare(b.score, a.score);
-            if (a.users != b.users) return Integer.compare(b.users, a.users);
+            if (a.featured != b.featured) return a.featured ? -1 : 1;
+            double ra = rankOf(a), rb = rankOf(b);
+            if (ra != rb) return Double.compare(rb, ra);
+            if (a.installs != b.installs) return Integer.compare(b.installs, a.installs);
+            if (a.ratingCount != b.ratingCount) return Integer.compare(b.ratingCount, a.ratingCount);
             return a.displayName.compareToIgnoreCase(b.displayName);
         };
         sec.created.sort(byScore);
@@ -558,11 +576,19 @@ public class BotsActivity extends AppCompatActivity {
                     : (b.about != null ? b.about.trim() : "");
             desc.setText(d.isEmpty() ? at : d);
 
-            String rating = b.ratingCount > 0 && b.ratingAvg >= 0
-                    ? "★ " + formatRating(b.ratingAvg) + " (" + b.ratingCount + ")"
-                    : getString(R.string.bots_stats_index, b.score);
-            stats.setText(getString(R.string.bots_stats_users, b.users) + " · "
-                    + getString(R.string.bots_stats_messages, b.messagesSent) + " · " + rating);
+            // Evidence only: installs when someone uses the bot, stars when
+            // someone rated it (Bayesian avg from the server). Zero stats
+            // render as nothing — never "0 польз. · 0 сообщ." or an index.
+            java.util.List<String> statsParts = new java.util.ArrayList<>();
+            int installsShown = b.installs > 0 ? b.installs : b.users;
+            if (installsShown > 0) {
+                statsParts.add(getString(R.string.bots_stats_users, installsShown));
+            }
+            if (b.ratingCount > 0 && b.ratingAvg >= 0) {
+                statsParts.add("★ " + formatRating(b.ratingAvg) + " (" + b.ratingCount + ")");
+            }
+            stats.setText(android.text.TextUtils.join(" · ", statsParts));
+            stats.setVisibility(statsParts.isEmpty() ? View.GONE : View.VISIBLE);
             TextView stateBadge = v.findViewById(R.id.botStateBadge);
             if (stateBadge != null) {
                 String state = null;
@@ -603,5 +629,12 @@ public class BotsActivity extends AppCompatActivity {
 
     private static String formatRating(double avg) {
         return String.format(Locale.ROOT, "%.1f", avg);
+    }
+
+    /** Internal catalog rank (never displayed): log-installs + rating. */
+    static double rankOf(BotEntry b) {
+        int installs = b.installs > 0 ? b.installs : b.users;
+        double bayes = (b.ratingCount > 0 && b.ratingAvg >= 0) ? b.ratingAvg : 3.5;
+        return 8.0 * Math.log10(Math.max(installs, 1)) + 5.0 * bayes;
     }
 }

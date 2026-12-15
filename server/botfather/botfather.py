@@ -733,7 +733,10 @@ class BotFather(slixmpp.ClientXMPP):
             "token_sha256": hashlib.sha256(token.encode()).hexdigest(),
             "webhook_url": None,
             "webhook_secret": None,
-            "public": True,
+            # Private by default: a new bot enters the public catalog only
+            # after the owner explicitly publishes it (/public on or the
+            # app profile toggle). Creation must not equal publication.
+            "public": False,
             "tags": [],
         }
         self._mutate_bots(lambda bots: bots.__setitem__(name, new_rec))
@@ -749,6 +752,8 @@ class BotFather(slixmpp.ClientXMPP):
             "⚠️ Токен — пароль бота, никому его не передавайте. "
             f"Потеряли? <code>/show {esc(name)}</code> покажет его снова, "
             f"<code>/token {esc(name)}</code> выпустит новый.\n"
+            "🔒 Бот <b>не опубликован</b> в каталоге: его видно только вам в /mybots. "
+            f"Чтобы показать всем, отправьте <code>/public {esc(name)} on</code> или включите публикацию на странице бота в приложении.\n"
             "Как оживить бота: https://hydrachat.online/docs/ru/bots.html#create"
         )
         self.send_secret(bare, reply)
@@ -763,6 +768,8 @@ class BotFather(slixmpp.ClientXMPP):
         for n in mine:
             rec = self.bots[n]
             facts = ["токен " + masked(rec.get("token")), "создан " + str(rec.get("created", "?"))[:10]]
+            # Publish state must be visible here: private is the default.
+            facts.append("🌐 в каталоге" if rec.get("public") else "🔒 скрыт из каталога")
             if rec.get("commands"):
                 facts.append("команд: %d" % len(rec["commands"]))
             block = "\n<b>@%s</b>" % esc(n)
@@ -770,7 +777,7 @@ class BotFather(slixmpp.ClientXMPP):
                 block += " — " + esc(str(rec["description"])[:60])
             block += "\n" + esc(" · ".join(facts))
             lines.append(block)
-        lines.append("\n<code>/show</code> — показать токен · <code>/token</code> — выпустить новый · <code>/help</code> — все команды")
+        lines.append("\n<code>/show</code> — показать токен · <code>/token</code> — выпустить новый · <code>/public &lt;имя&gt; on|off</code> — публикация в каталоге · <code>/help</code> — все команды")
         self.send_html(bare, "\n".join(lines))
 
     def cmd_show(self, bare, parts):
@@ -1081,6 +1088,12 @@ class BotFather(slixmpp.ClientXMPP):
             return
         known = set(self.bots.keys()) | {"botfather", "hydra_updates_bot"}
         if name not in known or not (1 <= score <= 5) or bare == f"{name}@{DOMAIN}":
+            return
+        # Owners must not rate their own bots (inflated stars); the catalog
+        # generator also excludes owner votes defensively.
+        rec = self.bots.get(name) or {}
+        if (rec.get("owner") or "") == bare:
+            self.send_text(bare, "❌ Владелец не может оценивать своего бота.")
             return
         per_user = self.ratings.get(name)
         if not isinstance(per_user, dict):

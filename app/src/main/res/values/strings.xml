@@ -31,8 +31,15 @@
     <string name="bots_not_found">Ничего не найдено</string>
     <string name="bots_load_failed">Не удалось загрузить каталог. Показаны системные боты.</string>
     <string name="bots_stats_users">%1$d польз.</string>
-    <string name="bots_stats_messages">%1$d сообщ.</string>
-    <string name="bots_stats_index">Индекс %1$d</string>
+    <string name="bot_installs_label">Установок: %1$d</string>
+    <string name="bot_no_ratings">Пока нет оценок</string>
+    <string name="bot_stats_empty">Пока нет статистики</string>
+    <plurals name="bot_ratings_count">
+        <item quantity="one">%1$d оценка</item>
+        <item quantity="few">%1$d оценки</item>
+        <item quantity="many">%1$d оценок</item>
+        <item quantity="other">%1$d оценок</item>
+    </plurals>
     <string name="botfather_fallback_desc">Создаёт ботов Hydra, выдаёт их токены и помогает ими управлять.</string>
     <string name="bot_support_name">Поддержка</string>
     <string name="bot_support_desc">Напишите сюда, если что-то не работает: /start покажет приветствие, а первое настоящее сообщение открывает тикет.</string>
@@ -64,7 +71,6 @@
     <string name="bot_photo_sent">Фото отправлено BotFather</string>
     <string name="bot_stats_label">Статистика</string>
     <string name="bot_users_label">Пользователей: %1$d</string>
-    <string name="bot_messages_label">Сообщений отправлено: %1$d</string>
     <string name="bot_last_active_label">Последняя активность: %1$s</string>
     <string name="tag_chat">чат</string>
     <string name="tag_shop">магазин</string>
@@ -676,6 +682,12 @@
     <string name="auth_captcha_hint">Код с картинки</string>
     <string name="auth_captcha_bad">Неверный код с картинки</string>
     <string name="auth_captcha_load_failed">Не удалось загрузить код. Проверьте интернет.</string>
+    <string name="auth_terms_caption">Согласие с условиями</string>
+    <string name="auth_terms_agree_prefix">Я соглашаюсь с </string>
+    <string name="auth_terms_link">Пользовательским соглашением</string>
+    <string name="auth_terms_required">Поставьте галочку: регистрация возможна только после согласия с пользовательским соглашением</string>
+    <string name="auth_terms_title">Пользовательское соглашение</string>
+    <string name="auth_terms_text">Пользовательское соглашение мессенджера Hydra\n\n1. Общие положения\nСоздавая аккаунт, вы подтверждаете, что прочитали настоящее соглашение и согласны с ним. Сервис Hydra — некоммерческий проект, предоставляемый «как есть», без каких-либо гарантий.\n\n2. Аккаунт\nВы несёте ответственность за сохранность пароля и все действия, совершённые из вашего аккаунта. Один человек может зарегистрировать несколько аккаунтов, но запрещается выдавать себя за других пользователей и сервисы.\n\n3. Поведение и контент\nВы сами отвечаете за отправляемые сообщения и публикуемый контент. Запрещены спам, мошенничество, распространение вредоносного ПО, а также контент, нарушающий права других лиц и применимое законодательство.\n\n4. Боты\nС помощью BotFather вы можете создавать ботов. Новый бот по умолчанию не публикуется в каталоге: публикация происходит только после явного включения в настройках бота. Вы отвечаете за работу своих ботов и их содержание.\n\n5. Модерация\nАдминистрация вправе ограничить доступ к сервису, скрыть бота из каталога или заблокировать аккаунт при нарушении настоящего соглашения, а также по жалобам пользователей.\n\n6. Конфиденциальность\nСообщения между пользователями передаются в зашифрованном виде (end-to-end). Администрация не читает переписку пользователей, однако технические метаданные (факт и время регистрации, IP-адреса подключений) могут использоваться для защиты сервиса от злоупотреблений.\n\n7. Изменения\nСоглашение может обновляться. Продолжение использования сервиса после публикации новой редакции означает согласие с ней.</string>
     <string name="auth_rate_limited">Слишком много попыток. Попробуйте позже.</string>
     <string name="sticker_pack_share">Поделиться набором</string>
     <string name="sticker_pack_installed">Набор установлен</string>

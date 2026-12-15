@@ -246,6 +246,14 @@
     <string name="bot_removed_from_mine">Removed from My bots</string>
     <string name="bot_public_hide">Hide from catalog</string>
     <string name="bot_public_show">Show in catalog</string>
+    <string name="bots_stats_users">%1$d users</string>
+    <string name="bot_installs_label">Installs: %1$d</string>
+    <string name="bot_no_ratings">No ratings yet</string>
+    <string name="bot_stats_empty">No statistics yet</string>
+    <plurals name="bot_ratings_count">
+        <item quantity="one">%1$d rating</item>
+        <item quantity="other">%1$d ratings</item>
+    </plurals>
     <string name="bot_now_public">Bot is back in the catalog</string>
     <string name="bot_now_private">Bot hidden from catalog</string>
     <string name="bot_transfer">Transfer bot</string>
@@ -298,4 +306,10 @@
         <item quantity="one">%1$d selected</item>
         <item quantity="other">%1$d selected</item>
     </plurals>
+    <string name="auth_terms_caption">Agreement to the terms</string>
+    <string name="auth_terms_agree_prefix">I agree to the </string>
+    <string name="auth_terms_link">Terms of Service</string>
+    <string name="auth_terms_required">Please tick the box: registration is only possible after agreeing to the Terms of Service</string>
+    <string name="auth_terms_title">Terms of Service</string>
+    <string name="auth_terms_text">Hydra Messenger Terms of Service\n\n1. General\nBy creating an account you confirm that you have read this agreement and agree to it. Hydra is a non-commercial project provided "as is", without any warranties.\n\n2. Account\nYou are responsible for keeping your password safe and for everything done from your account. You may not impersonate other users or services.\n\n3. Behaviour and content\nYou alone are responsible for the messages you send and the content you publish. Spam, fraud, malware and content violating the rights of others or applicable law are prohibited.\n\n4. Bots\nVia BotFather you can create bots. A new bot is not published in the catalog by default: it appears there only after you explicitly enable it in the bot settings. You are responsible for your bots and their content.\n\n5. Moderation\nThe administration may restrict access, hide a bot from the catalog or block an account for violating this agreement or acting on user reports.\n\n6. Privacy\nMessages between users are end-to-end encrypted. The administration does not read user correspondence, but technical metadata (registration fact and time, connection IP addresses) may be used to protect the service from abuse.\n\n7. Changes\nThis agreement may be updated. Continued use of the service after a new edition is published means you accept it.</string>
 </resources>

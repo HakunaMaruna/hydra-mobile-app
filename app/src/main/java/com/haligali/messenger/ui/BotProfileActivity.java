@@ -53,6 +53,7 @@ public class BotProfileActivity extends AppCompatActivity {
     public static final String EXTRA_UPDATES = "botUpdates";
     public static final String EXTRA_LAST_ACTIVE = "botLastActive";
     public static final String EXTRA_RATING_AVG = "botRatingAvg";
+    public static final String EXTRA_RATING_RAW_AVG = "botRatingRawAvg";
     public static final String EXTRA_RATING_COUNT = "botRatingCount";
     public static final String EXTRA_SCORE = "botScore";
     public static final String EXTRA_TAGS = "botTags";
@@ -206,24 +207,31 @@ public class BotProfileActivity extends AppCompatActivity {
 
         TextView stats = findViewById(R.id.botStatsText);
         if (stats != null) {
+            // Installs (distinct users) only; the old "messages sent" vanity
+            // metric and zero lines are gone — absence renders as absence.
             StringBuilder sb = new StringBuilder();
-            sb.append(getString(R.string.bot_users_label, in.getIntExtra(EXTRA_USERS, 0)));
-            sb.append("\n").append(getString(R.string.bot_messages_label, in.getIntExtra(EXTRA_MESSAGES, 0)));
+            int installsCount = in.getIntExtra(EXTRA_USERS, 0);
+            if (installsCount > 0) {
+                sb.append(getString(R.string.bot_installs_label, installsCount));
+            }
             String last = extra(in, EXTRA_LAST_ACTIVE);
-            if (!last.isEmpty()) sb.append("\n").append(getString(R.string.bot_last_active_label, last));
-            stats.setText(sb.toString());
+            if (!last.isEmpty()) {
+                if (sb.length() > 0) sb.append("\n");
+                sb.append(getString(R.string.bot_last_active_label, last));
+            }
+            stats.setText(sb.length() == 0 ? getString(R.string.bot_stats_empty) : sb.toString());
         }
         double avg = in.getDoubleExtra(EXTRA_RATING_AVG, -1);
+        double rawAvg = in.getDoubleExtra(EXTRA_RATING_RAW_AVG, -1);
         int ratingCount = in.getIntExtra(EXTRA_RATING_COUNT, 0);
-        int score = in.getIntExtra(EXTRA_SCORE, 0);
         TextView ratingText = findViewById(R.id.botRatingText);
         if (ratingText != null) {
             ratingText.setText(ratingCount > 0 && avg >= 0
-                    ? "★ " + String.format(Locale.ROOT, "%.1f", avg) + " · " + ratingCount
-                    + " · " + getString(R.string.bots_stats_index, score)
-                    : getString(R.string.bots_stats_index, score));
+                    ? "★ " + String.format(Locale.ROOT, "%.1f", avg) + " · "
+                            + getResources().getQuantityString(R.plurals.bot_ratings_count, ratingCount, ratingCount)
+                    : getString(R.string.bot_no_ratings));
         }
-        bindRating(avg, ratingCount);
+        bindRating(rawAvg >= 0 ? rawAvg : avg, ratingCount);
 
         View openChat = findViewById(R.id.botOpenChatButton);
         if (openChat != null) {

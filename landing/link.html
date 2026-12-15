@@ -131,10 +131,9 @@
     setPill('@' + bot.name);
     var st = bot.stats || {}, rating = bot.rating || {};
     var parts = [];
-    if (st.users) parts.push(st.users + ' польз.');
-    if (st.messagesSent) parts.push(st.messagesSent + ' сообщ.');
+    var installs = st.installs || st.users;
+    if (installs) parts.push(installs + ' польз.');
     if (rating.count) parts.push('★ ' + Number(rating.avg).toFixed(1) + ' (' + rating.count + ')');
-    else if (rating.score) parts.push('Индекс ' + rating.score);
     statsEl.textContent = parts.join(' · ');
     openApp.href = deeplink('b/' + encodeURIComponent(bot.name));
   }

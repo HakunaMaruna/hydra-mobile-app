@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Round checkbox button for the registration agreement consent:
+     empty circle when unchecked, filled accent circle with a tick when checked. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_checked="true" android:drawable="@drawable/ic_check_circle_on" />
+    <item android:drawable="@drawable/ic_check_circle_off" />
+</selector>

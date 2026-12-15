@@ -10,13 +10,21 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ClickableSpan;
+import android.text.style.UnderlineSpan;
+import android.text.method.LinkMovementMethod;
 import android.util.Base64;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -52,7 +60,8 @@ public class LoginActivity extends AppCompatActivity {
     private static final String AUTH_BASE = "https://hydrachat.online";
 
     private EditText username, password, password2, captchaCode;
-    private View password2Wrap, passwordWrap, segmentControl, captchaWrap;
+    private View password2Wrap, passwordWrap, segmentControl, captchaWrap, termsWrap;
+    private CheckBox termsCheck;
     private ImageView captchaImage;
     private String captchaId;
     private Button actionBtn;
@@ -91,6 +100,22 @@ public class LoginActivity extends AppCompatActivity {
         captchaCode = findViewById(R.id.captchaCode);
         View captchaRefresh = findViewById(R.id.captchaRefresh);
         if (captchaRefresh != null) captchaRefresh.setOnClickListener(v -> fetchCaptcha());
+        termsWrap = findViewById(R.id.termsWrap);
+        termsCheck = findViewById(R.id.termsCheck);
+        TextView termsLabel = findViewById(R.id.termsLabel);
+        if (termsLabel != null) {
+            termsLabel.setText(buildTermsLabel());
+            termsLabel.setMovementMethod(LinkMovementMethod.getInstance());
+        }
+        if (termsCheck != null) {
+            termsCheck.setOnCheckedChangeListener((b, checked) -> {
+                if (checked) {
+                    b.animate().cancel();
+                    b.setScaleX(1f);
+                    b.setScaleY(1f);
+                }
+            });
+        }
         actionBtn = findViewById(R.id.login);
         progress = findViewById(R.id.loginProgress);
         status = findViewById(R.id.status);
@@ -160,6 +185,7 @@ public class LoginActivity extends AppCompatActivity {
             captchaWrap.setVisibility(register ? View.VISIBLE : View.GONE);
             if (register && captchaId == null) fetchCaptcha();
         }
+        if (termsWrap != null) termsWrap.setVisibility(register ? View.VISIBLE : View.GONE);
         if (captchaCode != null) captchaCode.setError(null);
         actionBtn.setText(register ? R.string.btn_create_account : R.string.btn_login);
         int on = ContextCompat.getColor(this, R.color.white);
@@ -227,6 +253,7 @@ public class LoginActivity extends AppCompatActivity {
         if (passwordWrap != null) passwordWrap.setVisibility(View.GONE);
         password2Wrap.setVisibility(View.GONE);
         if (captchaWrap != null) captchaWrap.setVisibility(View.GONE);
+        if (termsWrap != null) termsWrap.setVisibility(View.GONE);
         doLogin(true);
     }
 
@@ -237,6 +264,9 @@ public class LoginActivity extends AppCompatActivity {
         password2Wrap.setVisibility(mode == MODE_REGISTER ? View.VISIBLE : View.GONE);
         if (captchaWrap != null) {
             captchaWrap.setVisibility(mode == MODE_REGISTER ? View.VISIBLE : View.GONE);
+        }
+        if (termsWrap != null) {
+            termsWrap.setVisibility(mode == MODE_REGISTER ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -282,6 +312,68 @@ public class LoginActivity extends AppCompatActivity {
         autoLoginActive = false;
         ui.removeCallbacks(autoRetry);
         super.onDestroy();
+    }
+
+    /** "Я соглашаюсь с [Пользовательским соглашением]" — link opens the modal. */
+    private CharSequence buildTermsLabel() {
+        String prefix = getString(R.string.auth_terms_agree_prefix);
+        String link = getString(R.string.auth_terms_link);
+        String full = prefix + link;
+        SpannableString span = new SpannableString(full);
+        int start = prefix.length();
+        span.setSpan(new UnderlineSpan(), start, full.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        span.setSpan(new ClickableSpan() {
+            @Override public void onClick(View widget) { showTermsDialog(); }
+            @Override public void updateDrawState(android.text.TextPaint ds) {
+                super.updateDrawState(ds);
+                ds.setColor(ContextCompat.getColor(LoginActivity.this, R.color.hg_primary_text));
+                ds.setUnderlineText(true);
+            }
+        }, start, full.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return span;
+    }
+
+    /** Agreement modal: header with the standard close button + scrollable text. */
+    private void showTermsDialog() {
+        if (isFinishing() || isDestroyed()) return;
+        float density = getResources().getDisplayMetrics().density;
+        int pad = (int) (20 * density);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(pad, pad, pad, 0);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView title = new TextView(this);
+        title.setText(R.string.auth_terms_title);
+        title.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        title.setTextSize(18f);
+        title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        header.addView(title);
+        root.addView(header);
+
+        TextView body = new TextView(this);
+        body.setText(getString(R.string.auth_terms_text));
+        body.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        body.setTextSize(14f);
+        body.setLineSpacing(0f, 1.3f);
+        body.setPadding(0, (int) (12 * density), 0, pad);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, (int) (340 * density)));
+        scroll.addView(body);
+        root.addView(scroll);
+
+        androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setView(root)
+                .setPositiveButton(android.R.string.ok, null)
+                .create();
+        com.haligali.messenger.ui.modal.ModalUi.addCloseButton(header, dlg::dismiss);
+        com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
     }
 
     private void fetchCaptcha() {
@@ -335,6 +427,16 @@ public class LoginActivity extends AppCompatActivity {
             String m = getString(R.string.err_password_match);
             password2.setError(m);
             showStatus(m);
+            return;
+        }
+        // Mandatory consent: registration only after ticking the agreement.
+        if (termsCheck != null && !termsCheck.isChecked()) {
+            String m = getString(R.string.auth_terms_required);
+            showStatus(m);
+            termsCheck.requestFocus();
+            termsCheck.animate().scaleX(1.35f).scaleY(1.35f).setDuration(120)
+                    .withEndAction(() -> termsCheck.animate().scaleX(1f).scaleY(1f)
+                            .setDuration(180).start()).start();
             return;
         }
 

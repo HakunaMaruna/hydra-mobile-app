@@ -58,13 +58,17 @@ def public_roles():
 
 def _public_bot_entry(name, r):
     r = r or {}
+    # True system bots only: BotFather/Support (owner="system"). A bot run
+    # under a user account (e.g. hydra_updates_bot owned by alice) is NOT
+    # system even if its record carries a stale system flag.
+    is_system = name in ("botfather", "support") or (r.get("owner") or "") == "system"
     return {
         "name": name,
         "jid": name + "@" + DOMAIN,
         "username": name,
         "displayName": r.get("displayName") or r.get("display_name") or name,
         "owner": r.get("owner") or "",
-        "system": name == "botfather",
+        "system": is_system,
         "featured": bool(r.get("featured")),
         "description": r.get("description") or "",
         "about": r.get("about_text") or r.get("about") or "",

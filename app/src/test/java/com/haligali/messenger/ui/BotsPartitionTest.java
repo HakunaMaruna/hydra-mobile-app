@@ -58,4 +58,29 @@ public class BotsPartitionTest {
         BotsActivity.Sections s = BotsActivity.partition(all, "alice@localhost", null, null);
         assertEquals(Arrays.asList("a_bot"), names(s.catalog));
     }
+
+    @Test public void privateForeignBotHiddenEverywhere() {
+        // A bot published=false owned by someone else must not leak into
+        // shelf/system/catalog for other accounts (alice's test bots were
+        // visible to everyone because snapshots/missing flags defaulted
+        // to public and partition never checked the flag).
+        BotsActivity.BotEntry secret = e("secret_bot", "bob@localhost", false);
+        secret.pub = false;
+        BotsActivity.BotEntry secretSys = e("secret_sys_bot", "bob@localhost", true);
+        secretSys.pub = false;
+        List<BotsActivity.BotEntry> all = Arrays.asList(secret, secretSys);
+        BotsActivity.Sections s = BotsActivity.partition(all, "alice@localhost",
+                new HashSet<>(Arrays.asList("secret_bot")),
+                new HashSet<>(Arrays.asList("secret_bot@localhost", "secret_sys_bot@localhost")));
+        assertEquals(0, s.created.size() + s.shelf.size() + s.system.size() + s.catalog.size());
+    }
+
+    @Test public void privateOwnBotStillVisibleInCreated() {
+        BotsActivity.BotEntry mine = e("mine_secret_bot", "alice@localhost", false);
+        mine.pub = false;
+        List<BotsActivity.BotEntry> all = Arrays.asList(mine);
+        BotsActivity.Sections s = BotsActivity.partition(all, "alice@localhost", null, null);
+        assertEquals(Arrays.asList("mine_secret_bot"), names(s.created));
+        assertEquals(0, s.catalog.size());
+    }
 }
