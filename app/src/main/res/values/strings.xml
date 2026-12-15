@@ -972,6 +972,11 @@
     </plurals>
     <string name="group_settings_title">Настройки группы</string>
     <string name="group_members_title">Участники</string>
+    <string name="group_address_label">Адрес группы</string>
+    <string name="group_description_label">Описание группы</string>
+    <string name="group_autodelete_label">Автоудаление сообщений</string>
+    <string name="group_admin_section">Администраторы группы</string>
+    <string name="group_address_section">Публичная ссылка</string>
     <string name="group_invite_members">Пригласить участников</string>
     <string name="group_admins_only_title">Только администраторы пишут</string>
     <string name="group_admins_only_hint">Обычные участники смогут только читать. Выключено — пишут все участники.</string>

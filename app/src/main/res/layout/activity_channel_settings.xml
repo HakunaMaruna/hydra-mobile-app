@@ -72,7 +72,7 @@
                 <!-- Public address lives in the same card as the name. -->
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="12dp" android:orientation="horizontal" android:gravity="center_vertical">
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    <TextView android:id="@+id/addressLabel" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:text="@string/channel_address_label" android:textColor="@color/text_secondary" android:textSize="13sp"/>
                     <TextView android:id="@+id/channelAddressValue" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                         android:layout_marginStart="8dp" android:textColor="@color/hg_primary_text" android:textSize="15sp"
@@ -93,7 +93,7 @@
             </LinearLayout>
 
             <!-- Group: Description -->
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            <TextView android:id="@+id/descriptionLabel" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:text="@string/channel_description" android:textColor="@color/hg_primary_text"
                 android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
@@ -276,7 +276,7 @@
                     android:src="@drawable/ic_clock" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                     android:layout_marginStart="14dp" android:orientation="vertical">
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    <TextView android:id="@+id/autodeleteStaticLabel" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:text="@string/channel_autodelete" android:textColor="@color/text_primary"
                         android:textSize="15sp" android:textStyle="bold"/>
                     <TextView android:id="@+id/autoDeleteLabel" android:layout_width="match_parent"
@@ -286,7 +286,7 @@
             </LinearLayout>
 
             <!-- Group: Admins -->
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            <TextView android:id="@+id/adminSectionTitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:text="@string/channel_admin_section" android:textColor="@color/hg_primary_text"
                 android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
@@ -304,7 +304,7 @@
             </LinearLayout>
 
             <!-- Group: Address. Public @username is the room localpart from the MUC JID. -->
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            <TextView android:id="@+id/addressSectionTitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:text="@string/channel_address_section" android:textColor="@color/hg_primary_text"
                 android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>

@@ -1910,7 +1910,15 @@ public class XmppManager {
                 }
             }
         }
-        if (me == null) return com.haligali.messenger.model.ChatType.CHANNEL;
+        if (me == null) {
+            Boolean moderated = roomModeratedFlag(roomJid);
+            if (moderated != null) {
+                return moderated.booleanValue()
+                        ? com.haligali.messenger.model.ChatType.CHANNEL
+                        : com.haligali.messenger.model.ChatType.GROUP;
+            }
+            return com.haligali.messenger.model.ChatType.CHANNEL;
+        }
         try {
             if (me.getRole() == org.jivesoftware.smackx.muc.MUCRole.participant) {
                 return com.haligali.messenger.model.ChatType.GROUP;
@@ -1918,13 +1926,48 @@ public class XmppManager {
             if (me.getRole() == org.jivesoftware.smackx.muc.MUCRole.visitor) {
                 return com.haligali.messenger.model.ChatType.CHANNEL;
             }
-            // Moderator: owner/admin presence role. A group creator who
-            // re-joins (catalog/bookmark) must not be relabeled a channel.
+            // Moderator: owner/admin presence role says nothing about type.
+            // Trust the creation-time invariant instead: Hydra creates groups
+            // unmoderated and channels moderated (muc#roomconfig_moderatedroom).
+            // Falling back to CHANNEL here flipped group owners/admins on
+            // fresh installs, and the wrong type then stuck in the store.
+            Boolean moderated = roomModeratedFlag(roomJid);
+            if (moderated != null) {
+                return moderated.booleanValue()
+                        ? com.haligali.messenger.model.ChatType.CHANNEL
+                        : com.haligali.messenger.model.ChatType.GROUP;
+            }
             if (ChatStore.typeOf(roomJid) == com.haligali.messenger.model.ChatType.GROUP) {
                 return com.haligali.messenger.model.ChatType.GROUP;
             }
         } catch (Throwable ignored) {}
         return com.haligali.messenger.model.ChatType.CHANNEL;
+    }
+
+    /**
+     * Server-side speaking mode from disco#info (muc#roomconfig_moderatedroom).
+     * TRUE = moderated (channel-like), FALSE = open (group-like), null when
+     * disco is refused or the field is absent. Blocking — background only.
+     */
+    private Boolean roomModeratedFlag(String roomJid) {
+        try {
+            AbstractXMPPConnection c = conn;
+            if (c == null || !c.isAuthenticated() || roomJid == null || roomJid.trim().isEmpty()) return null;
+            org.jivesoftware.smackx.disco.ServiceDiscoveryManager sdm =
+                    org.jivesoftware.smackx.disco.ServiceDiscoveryManager.getInstanceFor(c);
+            org.jivesoftware.smackx.disco.packet.DiscoverInfo info =
+                    sdm.discoverInfo(org.jxmpp.jid.impl.JidCreate.entityBareFrom(roomJid.trim()));
+            if (info == null) return null;
+            java.util.List<org.jivesoftware.smackx.xdata.packet.DataForm> forms =
+                    info.getExtensions(org.jivesoftware.smackx.xdata.packet.DataForm.class);
+            if (forms.isEmpty()) return null;
+            String v = formFieldValue(forms.get(0), "muc#roomconfig_moderatedroom");
+            if (v == null) return null;
+            v = v.trim().toLowerCase(java.util.Locale.ROOT);
+            if (v.equals("1") || v.equals("true")) return Boolean.TRUE;
+            if (v.equals("0") || v.equals("false")) return Boolean.FALSE;
+        } catch (Throwable ignored) {}
+        return null;
     }
 
     /** Leave a MUC room and forget its cached chat object. */

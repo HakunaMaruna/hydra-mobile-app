@@ -212,6 +212,16 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             TextView inviteBtn = findViewById(R.id.inviteButton);
             if (inviteBtn != null) inviteBtn.setText(R.string.group_invite_members);
             if (adminsOnlyCard != null) adminsOnlyCard.setVisibility(View.GONE);
+            TextView addressLabel = findViewById(R.id.addressLabel);
+            if (addressLabel != null) addressLabel.setText(R.string.group_address_label);
+            TextView descriptionLabel = findViewById(R.id.descriptionLabel);
+            if (descriptionLabel != null) descriptionLabel.setText(R.string.group_description_label);
+            TextView autodeleteLabel = findViewById(R.id.autodeleteStaticLabel);
+            if (autodeleteLabel != null) autodeleteLabel.setText(R.string.group_autodelete_label);
+            TextView adminSection = findViewById(R.id.adminSectionTitle);
+            if (adminSection != null) adminSection.setText(R.string.group_admin_section);
+            TextView addressSection = findViewById(R.id.addressSectionTitle);
+            if (addressSection != null) addressSection.setText(R.string.group_address_section);
         }
         styleSwitch(privateSwitch);
         styleSwitch(omemoSwitch);
@@ -678,9 +688,9 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 if (inviteLinksCard != null) {
                     inviteLinksCard.setVisibility(admin ? View.VISIBLE : View.GONE);
                 }
-                if (signatureCard != null) signatureCard.setVisibility(admin ? View.VISIBLE : View.GONE);
-                if (protectedCard != null) protectedCard.setVisibility(admin ? View.VISIBLE : View.GONE);
-                if (commentsCard != null) commentsCard.setVisibility(admin ? View.VISIBLE : View.GONE);
+                if (signatureCard != null) signatureCard.setVisibility(admin && !isGroupRoom ? View.VISIBLE : View.GONE);
+                if (protectedCard != null) protectedCard.setVisibility(admin && !isGroupRoom ? View.VISIBLE : View.GONE);
+                if (commentsCard != null) commentsCard.setVisibility(admin && !isGroupRoom ? View.VISIBLE : View.GONE);
                 renderAdmins(a, owner);
             });
         }, "channel-role").start();
