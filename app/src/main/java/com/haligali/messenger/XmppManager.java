@@ -2623,27 +2623,18 @@ public class XmppManager {
                 org.jxmpp.jid.EntityBareJid selfJid = JidCreate.entityBareFrom(ownBareJid());
                 org.jivesoftware.smackx.vcardtemp.packet.VCard vc = vm.loadVCard(selfJid);
                 if (img == null || img.length == 0) {
-                    // No local photo: remove a stale PHOTO left on the server by an
-                    // old install, otherwise contacts keep fetching/showing a
-                    // photo the user no longer has.
+                    // No local photo on this install (fresh install, lost pref,
+                    // cleared data). NEVER delete the server copy: missing local
+                    // bytes are not intent to remove (the app has no remove-photo
+                    // action at all), and the old "clear stale" branch is exactly
+                    // what made avatars vanish for contacts at the next login.
+                    // Self-heal instead: pull the server avatar down locally.
                     if (vc != null && vc.getAvatar() != null && vc.getAvatar().length > 0) {
-                        org.jivesoftware.smackx.vcardtemp.packet.VCard clean =
-                                new org.jivesoftware.smackx.vcardtemp.packet.VCard();
-                        try {
-                            java.lang.reflect.Method m = vc.getClass().getMethod("getFieldNames");
-                            Object names = m.invoke(vc);
-                            if (names instanceof java.util.Collection) {
-                                for (Object n : (java.util.Collection<?>) names) {
-                                    if (n == null) continue;
-                                    String name = n.toString();
-                                    if (name.equalsIgnoreCase("PHOTO")) continue;
-                                    String val = vc.getField(name);
-                                    if (val != null) clean.setField(name, val);
-                                }
-                            }
-                        } catch (Throwable ignored) {}
-                        vm.saveVCard(clean);
-                        com.haligali.messenger.util.DiagLog.i("AVATAR", "cleared stale server avatar (no local photo)");
+                        com.haligali.messenger.util.ProfilePhoto.saveBytes(ctx, vc.getAvatar());
+                        com.haligali.messenger.util.DiagLog.i("AVATAR",
+                                "restored own avatar from server bytes=" + vc.getAvatar().length);
+                    } else {
+                        com.haligali.messenger.util.DiagLog.i("AVATAR", "no local or server avatar");
                     }
                     return;
                 }
@@ -2651,6 +2642,13 @@ public class XmppManager {
                 vc.setAvatar(img);
                 vm.saveVCard(vc);
                 com.haligali.messenger.util.DiagLog.i("AVATAR", "published own avatar bytes=" + img.length);
+                // Verify the server actually kept it (diagnostics for "photo lost").
+                try {
+                    org.jivesoftware.smackx.vcardtemp.packet.VCard check = vm.loadVCard(selfJid);
+                    byte[] back = check == null ? null : check.getAvatar();
+                    com.haligali.messenger.util.DiagLog.i("AVATAR",
+                            "publish verify serverBytes=" + (back == null ? -1 : back.length));
+                } catch (Throwable ignored) {}
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.w("AVATAR", "publish failed: " + t);
             }

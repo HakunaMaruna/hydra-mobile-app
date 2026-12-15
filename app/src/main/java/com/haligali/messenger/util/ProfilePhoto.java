@@ -52,7 +52,9 @@ public final class ProfilePhoto {
                 os.flush();
             }
             bmp.recycle();
-            prefs(ctx).edit().putString(KEY_PATH, out.getAbsolutePath()).apply();
+            // commit(), not apply(): a process kill (e.g. during an APK update
+            // install moments later) must not lose the path while the file stays.
+            prefs(ctx).edit().putString(KEY_PATH, out.getAbsolutePath()).commit();
             return true;
         } catch (Throwable t) {
             DiagLog.w("PROFILE", "save failed: " + t);
@@ -69,7 +71,7 @@ public final class ProfilePhoto {
                 // Fallback: default file location (survives pref loss / relogin).
                 File def = file(ctx);
                 if (def.exists()) {
-                    prefs(ctx).edit().putString(KEY_PATH, def.getAbsolutePath()).apply();
+                    prefs(ctx).edit().putString(KEY_PATH, def.getAbsolutePath()).commit();
                     f = def;
                 } else {
                     return null;
@@ -81,13 +83,36 @@ public final class ProfilePhoto {
         }
     }
 
-    /** @return raw bytes of the stored avatar file, or null. */
+    /** Store already-encoded avatar bytes (e.g. restored from the server vCard). */
+    public static boolean saveBytes(Context ctx, byte[] bytes) {
+        try {
+            if (bytes == null || bytes.length == 0) return false;
+            File out = file(ctx);
+            try (FileOutputStream os = new FileOutputStream(out)) {
+                os.write(bytes);
+                os.flush();
+            }
+            prefs(ctx).edit().putString(KEY_PATH, out.getAbsolutePath()).commit();
+            return true;
+        } catch (Throwable t) {
+            DiagLog.w("PROFILE", "saveBytes failed: " + t);
+            return false;
+        }
+    }
+
+    /** @return raw bytes of the stored avatar file, or null. Uses the same
+     *  default-file fallback as load(): without it, a lost pref made the
+     *  login-time publish believe there was no photo and wipe the server's. */
     public static byte[] readBytes(Context ctx) {
         try {
             String path = prefs(ctx).getString(KEY_PATH, null);
-            if (path == null || path.isEmpty()) return null;
-            File f = new File(path);
-            if (!f.exists()) return null;
+            File f = (path != null && !path.isEmpty()) ? new File(path) : null;
+            if (f == null || !f.exists()) {
+                File def = file(ctx);
+                if (!def.exists()) return null;
+                prefs(ctx).edit().putString(KEY_PATH, def.getAbsolutePath()).commit();
+                f = def;
+            }
             java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
             try (java.io.InputStream in = new java.io.FileInputStream(f)) {
                 byte[] buf = new byte[8192];
