@@ -29,3 +29,11 @@ description: Hydra Android builds are produced ONLY by the GitHub Actions workfl
   the app follows GitHub releases by semver.
 - Server code deploys (admin API, BotFather) are not builds: keep the
   ssh backup + compile + restart + health-check procedure.
+
+## Verifying notifications after a push
+
+- Install the new CI build, grant POST_NOTIFICATIONS when prompted.
+- From a second account send a message: expect a heads-up
+  notification with the sender's photo and text.
+- Tap it: the exact chat must open (also when another chat was
+  already open). See `docs/NOTIFICATIONS.md` for troubleshooting.
