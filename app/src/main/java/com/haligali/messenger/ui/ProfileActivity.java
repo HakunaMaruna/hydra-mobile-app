@@ -167,8 +167,9 @@ public class ProfileActivity extends AppCompatActivity {
         // first, then their whole seen history). Own photo stays the edit
         // entry point into profile settings (wired above).
         if (!self && bmp != null) {
+            final String photoJid = jid;
             View frame = findViewById(R.id.avatarFrame);
-            View.OnClickListener openPhoto = v -> ProfilePhotoViewerActivity.start(this, jid);
+            View.OnClickListener openPhoto = v -> ProfilePhotoViewerActivity.start(this, photoJid);
             if (frame != null) {
                 frame.setClickable(true);
                 frame.setFocusable(true);
