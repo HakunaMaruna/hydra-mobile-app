@@ -35,7 +35,7 @@ public final class MediaStore {
     public static final String KIND_FILE = "file";
 
     // Demo media endpoint (tiny Python store on the Hydra VPS).
-    public static final String UPLOAD_URL = "http://201.8.90.241:8081/upload";
+    public static final String UPLOAD_URL = "http://hydra.h2onetwork.pro:8081/upload";
 
     private static final int GCM_IV = 12;
     private static final int GCM_TAG = 128;

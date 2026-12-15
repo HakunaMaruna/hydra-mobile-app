@@ -4094,7 +4094,7 @@ public class XmppManager {
 
     public boolean sendMessage(String toBareJid, String text, String replyToId, String replyPreview, boolean silent) {
         ChatStore.init(ctx);
-        if (ChatStore.isChannel(toBareJid) || XmppManager.isConferenceJid(toBareJid)) {
+        if (ChatStore.isChannel(toBareJid)) {
             return sendChannelMessage(toBareJid, text, silent);
         }
         // Make sure the peer is a friend so messages can be delivered.
