@@ -56,6 +56,10 @@
     <string name="channel_photo_change">Change\nphoto</string>
     <string name="channel_photo_saved">Channel photo updated</string>
     <string name="channel_photo_failed">Could not change photo</string>
+    <string name="room_photo_saved">Photo updated</string>
+    <string name="room_photo_failed">Could not update photo</string>
+    <string name="room_photo_remove">Remove photo</string>
+    <string name="room_photo_removed">Photo removed</string>
     <string name="channel_description">Channel description</string>
     <string name="channel_description_hint">What this channel is about</string>
     <string name="channel_save">Save</string>
@@ -323,7 +327,6 @@
     <string name="group_members_summary">Members: %1$d</string>
     <string name="group_empty_friends">Your friends list is empty. Add friends first.</string>
     <string name="group_empty_search">No one found</string>
-    <string name="group_photo_soon">Group photo will be available later</string>
     <string name="group_avatar_placeholder">Group photo</string>
     <string name="group_member_selected">selected</string>
     <string name="status_online">online</string>

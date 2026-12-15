@@ -1,23 +1,35 @@
 package com.haligali.messenger.ui;
 
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.data.ChatStore;
 import com.haligali.messenger.model.ChatType;
+import com.haligali.messenger.util.AvatarStore;
+import com.haligali.messenger.util.ChannelSettings;
 import com.haligali.messenger.util.DeletedChatsStore;
+import com.haligali.messenger.util.MediaStore;
 import com.haligali.messenger.util.Usernames;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -41,6 +53,13 @@ public class NewGroupActivity extends AppCompatActivity {
     private boolean creating;
     private boolean unameTouched;
     private boolean applyingSuggestion;
+    private Uri pickedPhotoUri;
+    private ImageView photoPreview;
+
+    private final ActivityResultLauncher<String> pickPhoto =
+            registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
+                if (uri != null) onPhotoPicked(uri);
+            });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -61,10 +80,10 @@ public class NewGroupActivity extends AppCompatActivity {
 
         findViewById(R.id.back).setOnClickListener(v -> finish());
 
+        photoPreview = findViewById(R.id.groupPhotoPreview);
         View avatarBox = findViewById(R.id.groupAvatar);
         if (avatarBox != null) {
-            avatarBox.setOnClickListener(v -> Toast.makeText(
-                    this, R.string.group_photo_soon, Toast.LENGTH_SHORT).show());
+            avatarBox.setOnClickListener(v -> pickPhoto.launch("image/*"));
         }
 
         nameInput.addTextChangedListener(new TextWatcher() {
@@ -91,6 +110,48 @@ public class NewGroupActivity extends AppCompatActivity {
         createBtn.setOnClickListener(v -> createGroup());
         updateCreateState();
         nameInput.requestFocus();
+    }
+
+    /** Creation-flow photo (etalon: avatar + camera, optional, applied at create). */
+    private void onPhotoPicked(Uri uri) {
+        pickedPhotoUri = uri;
+        if (photoPreview == null) return;
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                BitmapFactory.decodeStream(in, null, bounds);
+            }
+            int sample = 1;
+            while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) sample *= 2;
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = Math.max(1, sample);
+            Bitmap bmp;
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                bmp = BitmapFactory.decodeStream(in, null, opts);
+            }
+            if (bmp != null) {
+                photoPreview.setImageBitmap(bmp);
+                photoPreview.setVisibility(View.VISIBLE);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    /** Downscaled JPEG bytes for the picked photo, or null. Call off the UI thread. */
+    private byte[] readImageBytes(Uri uri) {
+        try {
+            Uri compressed = MediaStore.compressImage(this, uri, 512, 88);
+            try (InputStream in = getContentResolver().openInputStream(compressed)) {
+                if (in == null) return null;
+                ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                byte[] chunk = new byte[16 * 1024];
+                int n;
+                while ((n = in.read(chunk)) > 0) buf.write(chunk, 0, n);
+                return buf.toByteArray();
+            }
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private void updateCreateState() {
@@ -125,6 +186,17 @@ public class NewGroupActivity extends AppCompatActivity {
             String roomJid = xm.createGroup(name, uname.isEmpty() ? null : uname);
             final String createdRoom = roomJid;
             if (createdRoom != null && !createdRoom.isEmpty()) {
+                // Creator is the room owner, so the server accepts the photo
+                // right away; members fetch it on join.
+                if (pickedPhotoUri != null) {
+                    try {
+                        byte[] jpeg = readImageBytes(pickedPhotoUri);
+                        if (jpeg != null && xm.publishRoomAvatar(createdRoom, jpeg)) {
+                            AvatarStore.save(this, createdRoom, jpeg);
+                            ChannelSettings.setAvatar(this, createdRoom, "vcard");
+                        }
+                    } catch (Throwable ignored) {}
+                }
                 // Open the chat first; invites go out right after on this
                 // background thread. inviteToChannel waits for a server
                 // reply, so with ~150 members sequential invites before

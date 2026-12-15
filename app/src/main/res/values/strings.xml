@@ -200,6 +200,10 @@
     <string name="channel_photo_change">Сменить\nфото</string>
     <string name="channel_photo_saved">Фото канала обновлено</string>
     <string name="channel_photo_failed">Не удалось изменить фото</string>
+    <string name="room_photo_saved">Фото обновлено</string>
+    <string name="room_photo_failed">Не удалось обновить фото</string>
+    <string name="room_photo_remove">Удалить фото</string>
+    <string name="room_photo_removed">Фото удалено</string>
     <string name="channel_description">Описание канала</string>
     <string name="channel_description_hint">О чём этот канал</string>
     <string name="channel_save">Сохранить</string>
@@ -951,7 +955,6 @@
     <string name="group_members_summary">Участников: %1$d</string>
     <string name="group_empty_friends">Список друзей пуст. Сначала добавьте друзей.</string>
     <string name="group_empty_search">Никого не найдено</string>
-    <string name="group_photo_soon">Фото группы будет доступно позже</string>
     <string name="group_avatar_placeholder">Фото группы</string>
     <string name="group_member_selected">выбран</string>
     <string name="status_online">в сети</string>

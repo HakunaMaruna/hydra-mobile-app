@@ -43,6 +43,12 @@
                         android:textColor="@color/hg_on_primary" android:textSize="13sp"
                         android:background="#66000000"/>
                 </FrameLayout>
+                <TextView android:id="@+id/removePhoto" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="10dp" android:padding="8dp"
+                    android:text="@string/room_photo_remove" android:textColor="@color/hg_primary_text"
+                    android:textSize="14sp" android:clickable="true" android:focusable="true"
+                    android:background="?attr/selectableItemBackgroundBorderless" android:visibility="gone"/>
                 <!-- Name field: pencil enables editing, then Save appears. -->
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="14dp" android:orientation="horizontal" android:gravity="center_vertical"

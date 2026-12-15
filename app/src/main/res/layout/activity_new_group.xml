@@ -55,6 +55,16 @@
             android:src="@drawable/ic_camera"
             android:tint="@color/text_secondary"
             android:contentDescription="@null" />
+
+        <ImageView
+            android:id="@+id/groupPhotoPreview"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            android:outlineProvider="background"
+            android:clipToOutline="true"
+            android:visibility="gone"
+            android:importantForAccessibility="no" />
     </FrameLayout>
 
     <EditText

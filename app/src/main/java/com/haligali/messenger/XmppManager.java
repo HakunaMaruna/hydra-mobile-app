@@ -407,7 +407,10 @@ public class XmppManager {
         try {
             org.jivesoftware.smackx.muc.MultiUserChat mucNow = mucRooms.get(roomJid);
             boolean joined = mucNow != null && mucNow.isJoined();
-            if (joined) publishBookmarkAsync(roomJid);
+            if (joined) {
+                publishBookmarkAsync(roomJid);
+                onRoomJoined(roomJid);
+            }
             return joined;
         } catch (Throwable ignored) { return false; }
     }
@@ -419,6 +422,71 @@ public class XmppManager {
     // does not know yet. Locally deleted chats always win.
 
     private final Object bookmarkLock = new Object();
+
+    // Self-repair + room-photo dedupe (see onRoomJoined / fetchRoomAvatar).
+    private static final java.util.Set<String> ROOM_REPAIR_INFLIGHT =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    private static final java.util.Set<String> ROOM_AVATAR_INFLIGHT =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    private static final java.util.Map<String, Long> ROOM_AVATAR_MISS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<String, Long> LAST_ADMINS_ONLY_CHANGE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * After a successful join: fetch the room photo into the local cache and
+     * repair rooms created with the old broken config submit. Such groups
+     * stayed server-moderated, so an invited member joined as a visitor and
+     * could not write. The owner/admin device silently unmoderates its own
+     * open group; a plain member whose stored type says CHANNEL but who
+     * actually joined as a participant gets retyped to GROUP.
+     */
+    private void onRoomJoined(String roomJid) {
+        if (roomJid == null) return;
+        try {
+            if (ctx != null && com.haligali.messenger.util.AvatarStore.load(ctx, roomJid) == null) {
+                fetchRoomAvatar(roomJid);
+            }
+        } catch (Throwable ignored) {}
+        boolean added;
+        synchronized (ROOM_REPAIR_INFLIGHT) { added = ROOM_REPAIR_INFLIGHT.add(roomJid); }
+        if (!added) return;
+        final String room = roomJid;
+        new Thread(() -> {
+            try {
+                com.haligali.messenger.model.ChatType type = ChatStore.typeOf(room);
+                if (type == com.haligali.messenger.model.ChatType.GROUP) {
+                    boolean adminsOnly = ctx != null
+                            && com.haligali.messenger.util.ChannelSettings.adminsOnly(ctx, room);
+                    // Leave a just-applied admins-only toggle alone.
+                    Long toggled = LAST_ADMINS_ONLY_CHANGE.get(room);
+                    boolean recentlyToggled = toggled != null
+                            && System.currentTimeMillis() - toggled < 5000L;
+                    if (!adminsOnly && !recentlyToggled) {
+                        org.jivesoftware.smackx.muc.Occupant me = ownOccupant(room);
+                        if (me != null && me.getRole()
+                                == org.jivesoftware.smackx.muc.MUCRole.visitor) {
+                            String role = channelRole(room);
+                            if ("OWNER".equals(role) || "ADMIN".equals(role)) {
+                                boolean ok = setAdminsOnly(room, false);
+                                com.haligali.messenger.util.DiagLog.i("MUC",
+                                        "repaired moderated group room=" + room + " ok=" + ok);
+                            }
+                        }
+                    }
+                } else if (type == com.haligali.messenger.model.ChatType.CHANNEL
+                        && isOwnParticipant(room)) {
+                    ChatStore.setType(room, com.haligali.messenger.model.ChatType.GROUP);
+                    com.haligali.messenger.util.DiagLog.i("MUC",
+                            "retyped open room as group room=" + room);
+                }
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("MUC", "room repair failed " + room + ": " + t);
+            } finally {
+                ROOM_REPAIR_INFLIGHT.remove(room);
+            }
+        }, "room-repair").start();
+    }
 
     private void publishBookmarkAsync(String roomJid) {
         if (roomJid == null) return;
@@ -583,12 +651,20 @@ public class XmppManager {
             // open (every participant posts). Both start published in the
             // catalog; an admin can unpublish or make the room private later.
             try {
-                org.jivesoftware.smackx.muc.MucConfigFormManager form = muc.getConfigFormManager();
-                form.setModerated(!group);
-                form.setPublic(true);
-                form.setMembersOnly(false);
-                form.setRoomName(name.trim());
-                form.submitConfigurationForm();
+                // Take the server's own form and change only these answers.
+                // MucConfigFormManager builds a fresh partial form, which
+                // ejabberd rejects wholesale — the room then kept the server
+                // default (moderated), so "groups" silently became channels
+                // and invited members could not write.
+                org.jivesoftware.smackx.xdata.form.FillableForm form =
+                        muc.getConfigurationForm().getFillableForm();
+                form.setAnswer("muc#roomconfig_moderatedroom", Boolean.valueOf(!group));
+                form.setAnswer("muc#roomconfig_publicroom", Boolean.TRUE);
+                form.setAnswer("muc#roomconfig_membersonly", Boolean.FALSE);
+                form.setAnswer("muc#roomconfig_roomname", name.trim());
+                muc.sendConfigurationForm(form);
+                com.haligali.messenger.util.DiagLog.i("MUC",
+                        "room configured group=" + group + " room=" + roomJid);
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.w("MUC", "configure room failed: " + t);
             }
@@ -1012,6 +1088,9 @@ public class XmppManager {
                 return true;
             }
         } catch (Throwable ignored) {}
+        // Open-room participant (e.g. type misdetected as CHANNEL for an
+        // invitee): the server lets participants speak, so show the composer.
+        if (isOwnParticipant(roomJid)) return true;
         String role = channelRole(roomJid);
         boolean ok = "OWNER".equals(role) || "ADMIN".equals(role);
         com.haligali.messenger.util.DiagLog.i("CHANNEL",
@@ -1045,7 +1124,13 @@ public class XmppManager {
             // then rejects the change, so the switch fell back to private.
             org.jivesoftware.smackx.xdata.form.FillableForm form =
                     muc.getConfigurationForm().getFillableForm();
-            form.setAnswer("muc#roomconfig_moderatedroom", Boolean.TRUE);
+            // Moderation is the channel / admins-only signal: keep it for
+            // channels (and restricted groups), never force it onto an open
+            // group — that silently turned groups into read-only channels.
+            boolean moderated = ChatStore.typeOf(roomJid)
+                    == com.haligali.messenger.model.ChatType.CHANNEL
+                    || com.haligali.messenger.util.ChannelSettings.adminsOnly(ctx, roomJid);
+            form.setAnswer("muc#roomconfig_moderatedroom", Boolean.valueOf(moderated));
             form.setAnswer("muc#roomconfig_membersonly", Boolean.valueOf(isPrivate));
             form.setAnswer("muc#roomconfig_publicroom", Boolean.valueOf(!isPrivate));
             if (!isPrivate) {
@@ -1141,6 +1226,7 @@ public class XmppManager {
     /** "Admins only post" mode for group chats: toggles room moderation. */
     public boolean setAdminsOnly(String roomJid, boolean onlyAdmins) {
         if (roomJid == null) return false;
+        LAST_ADMINS_ONLY_CHANGE.put(roomJid, System.currentTimeMillis());
         ChatStore.init(ctx);
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
@@ -1193,12 +1279,13 @@ public class XmppManager {
                 String resource = (username == null || username.trim().isEmpty()) ? "user" : username;
                 muc.create(org.jxmpp.jid.parts.Resourcepart.from(resource));
                 try {
-                    org.jivesoftware.smackx.muc.MucConfigFormManager form = muc.getConfigFormManager();
-                    form.setModerated(false);
-                    form.setPublic(false);
-                    form.setMembersOnly(false);
-                    form.setRoomName(title);
-                    form.submitConfigurationForm();
+                    org.jivesoftware.smackx.xdata.form.FillableForm form =
+                            muc.getConfigurationForm().getFillableForm();
+                    form.setAnswer("muc#roomconfig_moderatedroom", Boolean.FALSE);
+                    form.setAnswer("muc#roomconfig_publicroom", Boolean.FALSE);
+                    form.setAnswer("muc#roomconfig_membersonly", Boolean.FALSE);
+                    form.setAnswer("muc#roomconfig_roomname", title);
+                    muc.sendConfigurationForm(form);
                 } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.w("COMMENT", "discussion configure failed " + discussionJid + ": " + t);
                 }
@@ -1679,25 +1766,66 @@ public class XmppManager {
         return false;
     }
 
+    /** Own occupant entry in the room, or null when not (yet) listed. */
+    private org.jivesoftware.smackx.muc.Occupant ownOccupant(String roomJid) {
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return null;
+            String own = ownBareJid();
+            if (own == null || own.isEmpty()) return null;
+            for (org.jxmpp.jid.EntityFullJid full : muc.getOccupants()) {
+                if (!own.equalsIgnoreCase(full.asBareJid().toString())) continue;
+                org.jivesoftware.smackx.muc.Occupant me = muc.getOccupant(full);
+                if (me != null) return me;
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    /** True when this account currently speaks in the room as a participant. */
+    private boolean isOwnParticipant(String roomJid) {
+        try {
+            org.jivesoftware.smackx.muc.Occupant me = ownOccupant(roomJid);
+            return me != null
+                    && me.getRole() == org.jivesoftware.smackx.muc.MUCRole.participant;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     /**
      * Best-effort room kind for a room this account just joined: an open room
      * (own occupant role participant) is a group chat; a moderated one
      * (visitor/moderator) is a channel. Defaults to CHANNEL when unknown,
      * which matches every room created before group chats existed.
+     * ejabberd's disco#info advertises muc_moderated even for open rooms, so
+     * the occupant role — the server's own speaking decision — is the only
+     * reliable signal. The occupant list is polled briefly because it can
+     * lag the join handshake that just returned.
      */
     public com.haligali.messenger.model.ChatType detectRoomType(String roomJid) {
-        try {
-            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
-            if (muc == null) return com.haligali.messenger.model.ChatType.CHANNEL;
-            String own = ownBareJid();
-            for (org.jxmpp.jid.EntityFullJid full : muc.getOccupants()) {
-                if (!own.equalsIgnoreCase(full.asBareJid().toString())) continue;
-                org.jivesoftware.smackx.muc.Occupant me = muc.getOccupant(full);
-                if (me == null) continue;
-                if (me.getRole() == org.jivesoftware.smackx.muc.MUCRole.participant) {
-                    return com.haligali.messenger.model.ChatType.GROUP;
+        org.jivesoftware.smackx.muc.Occupant me = null;
+        for (int attempt = 0; attempt < 12 && me == null; attempt++) {
+            me = ownOccupant(roomJid);
+            if (me == null) {
+                try { Thread.sleep(200L); } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
                 }
+            }
+        }
+        if (me == null) return com.haligali.messenger.model.ChatType.CHANNEL;
+        try {
+            if (me.getRole() == org.jivesoftware.smackx.muc.MUCRole.participant) {
+                return com.haligali.messenger.model.ChatType.GROUP;
+            }
+            if (me.getRole() == org.jivesoftware.smackx.muc.MUCRole.visitor) {
                 return com.haligali.messenger.model.ChatType.CHANNEL;
+            }
+            // Moderator: owner/admin presence role. A group creator who
+            // re-joins (catalog/bookmark) must not be relabeled a channel.
+            if (ChatStore.typeOf(roomJid) == com.haligali.messenger.model.ChatType.GROUP) {
+                return com.haligali.messenger.model.ChatType.GROUP;
             }
         } catch (Throwable ignored) {}
         return com.haligali.messenger.model.ChatType.CHANNEL;
@@ -2934,6 +3062,103 @@ public class XmppManager {
                 com.haligali.messenger.util.DiagLog.w("AVATAR", "fetch failed for " + peerBare + ": " + t);
             }
         }, "avatar-fetch").start();
+    }
+
+    // ---------------- room photos (MUC room vCard, XEP-0486 profile) ----------------
+
+    /**
+     * Fetch a room's server photo (vCard-temp addressed to the room JID) into
+     * the local avatar cache. ejabberd stores it and lets anyone read it;
+     * only the room owner may set it (see publishRoomAvatar).
+     */
+    public void fetchRoomAvatar(String roomJid) {
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated() || roomJid == null) return;
+        try {
+            if (ctx != null && com.haligali.messenger.util.AvatarStore.load(ctx, roomJid) != null) return;
+        } catch (Throwable ignored) {}
+        Long miss = ROOM_AVATAR_MISS.get(roomJid);
+        if (miss != null && System.currentTimeMillis() - miss < 10L * 60L * 1000L) return;
+        boolean added;
+        synchronized (ROOM_AVATAR_INFLIGHT) { added = ROOM_AVATAR_INFLIGHT.add(roomJid); }
+        if (!added) return;
+        final String room = roomJid;
+        new Thread(() -> {
+            try {
+                if (ctx == null) return;
+                org.jivesoftware.smackx.vcardtemp.VCardManager vm =
+                        org.jivesoftware.smackx.vcardtemp.VCardManager.getInstanceFor(c);
+                org.jxmpp.jid.EntityBareJid jid = JidCreate.entityBareFrom(bare(room));
+                org.jivesoftware.smackx.vcardtemp.packet.VCard vc = null;
+                try { vc = vm.loadVCard(jid); } catch (Throwable ignored) {}
+                byte[] img = vc == null ? null : vc.getAvatar();
+                if (img != null && img.length > 0) {
+                    com.haligali.messenger.util.AvatarStore.save(ctx, room, img);
+                    com.haligali.messenger.util.ChannelSettings.setAvatar(ctx, room, "vcard");
+                    ROOM_AVATAR_MISS.remove(room);
+                    com.haligali.messenger.util.DiagLog.i("AVATAR",
+                            "room photo cached room=" + room + " bytes=" + img.length);
+                    try {
+                        com.haligali.messenger.data.ChatStore.setStatus(
+                                room, com.haligali.messenger.data.ChatStore.getStatus(room));
+                    } catch (Throwable ignored) {}
+                } else {
+                    ROOM_AVATAR_MISS.put(room, System.currentTimeMillis());
+                    // Server copy removed by the owner: drop our synced cache.
+                    if ("vcard".equals(com.haligali.messenger.util.ChannelSettings.avatar(ctx, room))) {
+                        com.haligali.messenger.util.AvatarStore.delete(ctx, room);
+                        com.haligali.messenger.util.ChannelSettings.setAvatar(ctx, room, "");
+                        try {
+                            com.haligali.messenger.data.ChatStore.setStatus(
+                                    room, com.haligali.messenger.data.ChatStore.getStatus(room));
+                        } catch (Throwable ignored) {}
+                    }
+                }
+            } catch (Throwable t) {
+                ROOM_AVATAR_MISS.put(room, System.currentTimeMillis());
+                com.haligali.messenger.util.DiagLog.w("AVATAR", "room photo fetch failed " + room + ": " + t);
+            } finally {
+                ROOM_AVATAR_INFLIGHT.remove(room);
+            }
+        }, "room-avatar-fetch").start();
+    }
+
+    /** Publish (or, with an empty VCard, clear) the room photo. Owner-only server-side. */
+    private boolean sendRoomVCard(String roomJid, byte[] jpeg) {
+        if (roomJid == null || conn == null) return false;
+        try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated()) return false;
+        try {
+            org.jivesoftware.smackx.vcardtemp.packet.VCard vc =
+                    new org.jivesoftware.smackx.vcardtemp.packet.VCard();
+            if (jpeg != null && jpeg.length > 0) vc.setAvatar(jpeg);
+            // VCard is itself an IQ stanza; address it to the room bare JID.
+            vc.setType(org.jivesoftware.smack.packet.IQ.Type.set);
+            vc.setTo(JidCreate.entityBareFrom(bare(roomJid)));
+            org.jivesoftware.smack.StanzaCollector collector = c.createStanzaCollectorAndSend(vc);
+            org.jivesoftware.smack.packet.IQ resp = collector.nextResultOrThrow(15000L);
+            boolean ok = resp != null && resp.getType() == org.jivesoftware.smack.packet.IQ.Type.result;
+            com.haligali.messenger.util.DiagLog.i("AVATAR",
+                    "room photo publish room=" + roomJid + " ok=" + ok
+                            + " bytes=" + (jpeg == null ? -1 : jpeg.length));
+            return ok;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("AVATAR",
+                    "room photo publish failed room=" + roomJid + ": " + t);
+            return false;
+        }
+    }
+
+    /** Set the room photo on the server (room owner only). Blocking; call off the UI thread. */
+    public boolean publishRoomAvatar(String roomJid, byte[] jpeg) {
+        if (jpeg == null || jpeg.length == 0) return false;
+        return sendRoomVCard(roomJid, jpeg);
+    }
+
+    /** Remove the room photo on the server (room owner only). Blocking; call off the UI thread. */
+    public boolean removeRoomAvatar(String roomJid) {
+        return sendRoomVCard(roomJid, null);
     }
 
     private void registerSelfKey() {

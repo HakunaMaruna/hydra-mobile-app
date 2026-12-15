@@ -148,4 +148,21 @@ public final class AvatarStore {
             return null;
         }
     }
+
+    /** Raw cached JPEG bytes for the peer, or null. */
+    public static byte[] loadBytes(Context ctx, String jid) {
+        try {
+            File f = new File(dir(ctx), key(jid) + ".jpg");
+            if (!f.exists()) return null;
+            try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+                byte[] chunk = new byte[16 * 1024];
+                int n;
+                while ((n = in.read(chunk)) > 0) buf.write(chunk, 0, n);
+                return buf.toByteArray();
+            }
+        } catch (Throwable t) {
+            return null;
+        }
+    }
 }

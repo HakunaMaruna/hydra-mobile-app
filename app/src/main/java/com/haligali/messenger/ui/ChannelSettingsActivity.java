@@ -75,6 +75,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     private TextView membersTitle;
     private boolean isGroupRoom;
     private boolean managerRole;
+    private boolean roomOwner;
     private boolean bindingPublished;
     private boolean bindingAdminsOnly;
     private boolean bindingPrivate;
@@ -154,6 +155,8 @@ public class ChannelSettingsActivity extends AppCompatActivity {
 
         findViewById(R.id.changePhoto).setVisibility(View.GONE);
         findViewById(R.id.changePhoto).setOnClickListener(v -> pickPhoto.launch("image/*"));
+        android.view.View removePhotoView = findViewById(R.id.removePhoto);
+        if (removePhotoView != null) removePhotoView.setOnClickListener(v -> removePhoto());
 
         descriptionField.setText(RichText.fromHtml(ChannelSettings.description(this, roomJid)));
         descriptionField.setEnabled(false);
@@ -355,6 +358,33 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             String letter = XmppManager.displayName(title);
             avatarLetter.setText(letter.isEmpty() ? "?" : letter.substring(0, 1).toUpperCase(Locale.getDefault()));
         }
+        android.view.View removePhotoView = findViewById(R.id.removePhoto);
+        if (removePhotoView != null) {
+            removePhotoView.setVisibility(roomOwner && bmp != null ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    /** Remove the room photo everywhere: server copy first (owner only), then local cache. */
+    private void removePhoto() {
+        new Thread(() -> {
+            boolean ok = false;
+            try { ok = xmpp.removeRoomAvatar(roomJid); } catch (Throwable t) {
+                DiagLog.w("CHANNEL", "photo remove failed: " + t);
+            }
+            final boolean done = ok;
+            runOnUiThread(() -> {
+                if (done) {
+                    AvatarStore.delete(this, roomJid);
+                    ChannelSettings.setAvatar(this, roomJid, "");
+                    try { com.haligali.messenger.data.ChatStore.setType(roomJid,
+                            com.haligali.messenger.data.ChatStore.typeOf(roomJid)); } catch (Throwable ignored) {}
+                    bindAvatar();
+                    Toast.makeText(this, R.string.room_photo_removed, Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(this, R.string.room_photo_failed, Toast.LENGTH_SHORT).show();
+                }
+            });
+        }, "room-photo-remove").start();
     }
 
     private void savePhoto(Uri uri) {
@@ -369,9 +399,9 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             runOnUiThread(() -> {
                 if (saved) {
                     bindAvatar();
-                    Toast.makeText(this, R.string.channel_photo_saved, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, R.string.room_photo_saved, Toast.LENGTH_SHORT).show();
                 } else {
-                    Toast.makeText(this, R.string.channel_photo_failed, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, R.string.room_photo_failed, Toast.LENGTH_SHORT).show();
                 }
             });
         }, "channel-photo").start();
@@ -419,10 +449,18 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             if (!bmp.compress(Bitmap.CompressFormat.JPEG, 90, out)) return false;
             bmp.recycle();
-            AvatarStore.save(this, roomJid, out.toByteArray());
-            ChannelSettings.setAvatar(this, roomJid, roomJid);
+            byte[] jpeg = out.toByteArray();
+            AvatarStore.save(this, roomJid, jpeg);
+            ChannelSettings.setAvatar(this, roomJid, "local");
+            // Publish to the server room vCard so the photo shows on every
+            // device/install, not only this cache. Owner-only server-side.
+            boolean published = false;
+            try { published = xmpp.publishRoomAvatar(roomJid, jpeg); } catch (Throwable t) {
+                DiagLog.w("CHANNEL", "photo publish failed: " + t);
+            }
+            if (published) ChannelSettings.setAvatar(this, roomJid, "vcard");
             try { com.haligali.messenger.data.ChatStore.setTitle(roomJid, title); } catch (Throwable ignored) {}
-            return true;
+            return published;
         } catch (Throwable t) {
             DiagLog.w("CHANNEL", "photo encode failed: " + t);
             return false;
@@ -564,6 +602,23 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             List<String> admins = new ArrayList<>();
             try { role = xmpp.channelRole(roomJid); } catch (Throwable ignored) {}
             try { admins = xmpp.channelAdmins(roomJid); } catch (Throwable ignored) {}
+            // One-time migration: a photo set before server-backed room
+            // photos existed lives only in this device's cache. As owner,
+            // publish it once so other installs see it too.
+            if ("OWNER".equals(role)) {
+                try {
+                    byte[] local = AvatarStore.loadBytes(this, roomJid);
+                    if (local != null && local.length > 0
+                            && !"vcard".equals(ChannelSettings.avatar(this, roomJid))) {
+                        if (xmpp.publishRoomAvatar(roomJid, local)) {
+                            ChannelSettings.setAvatar(this, roomJid, "vcard");
+                            DiagLog.i("CHANNEL", "migrated local room photo to server room=" + roomJid);
+                        }
+                    }
+                } catch (Throwable t) {
+                    DiagLog.w("CHANNEL", "room photo migration failed: " + t);
+                }
+            }
             final String r = role;
             final List<String> a = admins;
             runOnUiThread(() -> {
@@ -593,8 +648,13 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 if (descriptionField != null) descriptionField.setEnabled(admin);
                 android.view.View saveBtn = findViewById(R.id.saveDescription);
                 if (saveBtn != null) saveBtn.setEnabled(admin);
+                roomOwner = owner;
+                // The server accepts room-photo changes from the owner only;
+                // admins keep every other manager control. No badge for
+                // non-owners (etalon: permission shown by absence).
                 android.view.View changePhotoView = findViewById(R.id.changePhoto);
-                if (changePhotoView != null) changePhotoView.setVisibility(admin ? View.VISIBLE : View.GONE);
+                if (changePhotoView != null) changePhotoView.setVisibility(owner ? View.VISIBLE : View.GONE);
+                bindAvatar();
                 if (omemoSwitch != null) omemoSwitch.setEnabled(admin);
                 if (autoDeleteLabel != null) autoDeleteLabel.setEnabled(admin);
                 if (publishedCard != null) {

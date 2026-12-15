@@ -3577,6 +3577,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                                 com.haligali.messenger.util.AvatarStore.loadOrInitial(
                                         this, peer, com.haligali.messenger.XmppManager.displayName(peer)));
                         headerAvatar.setVisibility(View.VISIBLE);
+                        if (channel && com.haligali.messenger.util.AvatarStore.load(this, peer) == null) {
+                            try { XmppManager.get(this).fetchRoomAvatar(peer); }
+                            catch (Throwable ignored) {}
+                        }
                     } catch (Throwable ignored) {
                         headerAvatar.setVisibility(View.GONE);
                     }

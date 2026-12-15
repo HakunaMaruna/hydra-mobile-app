@@ -1180,6 +1180,13 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 } else {
                     avatarPhoto.setVisibility(View.GONE);
                     avatar.setVisibility(View.VISIBLE);
+                    // Room photos live on the server now; pull them into the
+                    // cache so other installs stop showing bare letters.
+                    if (c.type == com.haligali.messenger.model.ChatType.CHANNEL
+                            || c.type == com.haligali.messenger.model.ChatType.GROUP) {
+                        try { XmppManager.get(getContext()).fetchRoomAvatar(c.peer); }
+                        catch (Throwable ignored) {}
+                    }
                 }
             }
             String titleText = XmppManager.displayName(c.title.isEmpty()?c.peer:c.title);
