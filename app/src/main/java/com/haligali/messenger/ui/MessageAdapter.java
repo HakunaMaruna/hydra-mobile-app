@@ -2448,8 +2448,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 h.entityPhoto.setVisibility(View.GONE);
                 h.entityPhoto.setImageDrawable(null);
                 try {
-                    if (ent.isRoom()) XmppManager.get(ctx).fetchRoomAvatar(ent.jid);
-                    else XmppManager.get(ctx).fetchAvatar(ent.jid);
+                    if (ent.isRoom()) com.haligali.messenger.XmppManager.get(ctx).fetchRoomAvatar(ent.jid);
+                    else com.haligali.messenger.XmppManager.get(ctx).fetchAvatar(ent.jid);
                 } catch (Throwable ignored) {}
             }
         }
