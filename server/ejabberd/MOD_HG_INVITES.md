@@ -54,8 +54,10 @@ hg-invite-pending   room                                      -> {pending, strin
 - **XMPP IQ-интерфейс** `urn:haligali:invites:0` (регистрируется в `start/2`
   через `gen_iq_handler` на `ejabberd_sm` + `ejabberd_local`):
   - `create` / `list` / `pending` / `approve` / `reject` — только owner/admin
-    комнаты (аффилиация проверяется через `mod_muc_room:get_room_affiliation/2`;
-    комната без живого процесса → отказ, fail closed);
+    комнаты (аффилиация проверяется через `mod_muc_room:get_state/1` +
+    `mod_muc_room:get_affiliation/2` — в ejabberd 26.09 прямого
+    `get_room_affiliation/2` нет; комната без живого процесса → отказ,
+    fail closed);
   - `redeem` — сам себе: прямая ссылка сразу выдаёт аффилиацию `member`
     (`mod_muc_room:change_item/5`), request-needed остаётся `pending`;
   - `revoke` — создатель токена или админ комнаты;

@@ -473,13 +473,33 @@ room_pid(Room) ->
             end
     end.
 
+%% ejabberd 26.09 has no mod_muc_room:get_room_affiliation/2 (it raises
+%% undef, verified against the 26.09 sources); the supported route is the
+%% one ejabberd's own mod_muc_admin uses: fetch the room state with
+%% get_state/1 and resolve the affiliation purely with get_affiliation/2,
+%% which returns a bare affiliation atom. Older builds keep the direct
+%% {ok, Aff} form, so fall back to it when the state route is unavailable.
+room_affiliation(Pid, Jid) ->
+    case catch mod_muc_room:get_state(Pid) of
+        {ok, State} ->
+            case catch mod_muc_room:get_affiliation(Jid, State) of
+                Aff when is_atom(Aff) -> {ok, Aff};
+                {Aff, _Reason} when is_atom(Aff) -> {ok, Aff};
+                _ -> room_affiliation_legacy(Pid, Jid)
+            end;
+        _ -> room_affiliation_legacy(Pid, Jid)
+    end.
+
+room_affiliation_legacy(Pid, Jid) ->
+    case catch mod_muc_room:get_room_affiliation(Pid, Jid) of
+        {ok, Aff} when is_atom(Aff) -> {ok, Aff};
+        Aff when is_atom(Aff) -> {ok, Aff};
+        _ -> {ok, none}
+    end.
+
 caller_affiliation(Room, From) ->
     case room_pid(Room) of
-        {ok, Pid} ->
-            case catch mod_muc_room:get_room_affiliation(Pid, From) of
-                {ok, Aff} -> {ok, Aff};
-                _ -> {ok, none}
-            end;
+        {ok, Pid} -> room_affiliation(Pid, From);
         {error, _} = Err -> Err
     end.
 
@@ -509,8 +529,7 @@ require_privileged(IQ, Room, From) ->
 grant_member(Room, UserBare, UserJid) ->
     case room_pid(Room) of
         {ok, Pid} ->
-            Current = case catch mod_muc_room:get_room_affiliation(Pid,
-                                                                   UserJid) of
+            Current = case room_affiliation(Pid, UserJid) of
                           {ok, Aff} -> Aff;
                           _ -> none
                       end,
