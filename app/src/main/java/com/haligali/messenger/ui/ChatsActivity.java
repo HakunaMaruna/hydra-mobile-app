@@ -1186,8 +1186,24 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 avatarPhoto.setVisibility(View.VISIBLE);
                 avatar.setVisibility(View.GONE);
             } else {
-                String letter = c.isShop ? "🛍" : (c.title.isEmpty() ? "?" : XmppManager.displayName(c.title).substring(0, 1).toUpperCase(Locale.getDefault()));
+                // Two-letter monogram fills the circle when there is no photo.
+                String letter;
+                if (c.isShop) {
+                    letter = "🛍";
+                } else if (c.title.isEmpty()) {
+                    letter = "?";
+                } else {
+                    String t = XmppManager.displayName(c.title).trim();
+                    while (t.startsWith("@")) t = t.substring(1).trim();
+                    if (t.codePointCount(0, t.length()) >= 2) {
+                        letter = t.substring(0, t.offsetByCodePoints(0, 2)).toUpperCase(Locale.getDefault());
+                    } else {
+                        letter = t.toUpperCase(Locale.getDefault());
+                    }
+                    if (letter.isEmpty()) letter = "?";
+                }
                 avatar.setText(letter);
+                avatar.setTextSize(letter.codePointCount(0, letter.length()) >= 2 && !c.isShop ? 13f : 18f);
                 android.graphics.Bitmap av = c.isShop ? null
                         : com.haligali.messenger.util.AvatarStore.load(getContext(), c.peer);
                 int sysAvatar = c.isShop ? 0
