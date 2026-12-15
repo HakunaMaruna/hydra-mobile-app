@@ -55,7 +55,7 @@
 
 -define(TABLES, [hg_invite, hg_invite_redemption]).
 
-start(_Host, _Opts) ->
+start(Host, _Opts) ->
     lists:foreach(fun create_table/1, ?TABLES),
     ok = case mnesia:wait_for_tables(?TABLES, 5000) of
              ok -> ok;
@@ -63,9 +63,13 @@ start(_Host, _Opts) ->
                  logger:warning("mod_hg_invites tables not ready: ~p", [Missing]),
                  ok
          end,
+    %% ejabberd 26.9 gen_mod does not auto-register commands/0; modules
+    %% register explicitly (verified live: register_commands(Host, Cmds)).
+    catch ejabberd_commands:register_commands(Host, commands()),
     ok.
 
-stop(_Host) ->
+stop(Host) ->
+    catch ejabberd_commands:unregister_commands(Host, ?MODULE),
     ok.
 
 mod_options(_Host) -> [].
