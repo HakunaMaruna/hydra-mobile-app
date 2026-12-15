@@ -463,15 +463,16 @@ public class XmppManager {
                     boolean recentlyToggled = toggled != null
                             && System.currentTimeMillis() - toggled < 5000L;
                     if (!adminsOnly && !recentlyToggled) {
-                        org.jivesoftware.smackx.muc.Occupant me = ownOccupant(room);
-                        if (me != null && me.getRole()
-                                == org.jivesoftware.smackx.muc.MUCRole.visitor) {
-                            String role = channelRole(room);
-                            if ("OWNER".equals(role) || "ADMIN".equals(role)) {
-                                boolean ok = setAdminsOnly(room, false);
-                                com.haligali.messenger.util.DiagLog.i("MUC",
-                                        "repaired moderated group room=" + room + " ok=" + ok);
-                            }
+                        // Only someone who can reconfigure the room (OWNER/ADMIN
+                        // affiliation) may unmoderate it. An owner joining their
+                        // own moderated group arrives as role moderator (not
+                        // visitor), so drive the check off affiliation via
+                        // channelRole, not occupant role.
+                        String role = channelRole(room);
+                        if ("OWNER".equals(role) || "ADMIN".equals(role)) {
+                            boolean ok = setAdminsOnly(room, false);
+                            com.haligali.messenger.util.DiagLog.i("MUC",
+                                    "repaired moderated group room=" + room + " ok=" + ok);
                         }
                     }
                 } else if (type == com.haligali.messenger.model.ChatType.CHANNEL
@@ -1082,20 +1083,25 @@ public class XmppManager {
      * stay open to every member.
      */
     public boolean canPublishInChannel(String roomJid) {
+        // 1. If this account is a participant in the room (occupant role = participant),
+        //    the server lets them speak regardless of moderation — show composer.
+        if (isOwnParticipant(roomJid)) return true;
+
+        // 2. Determine role from server data (affiliations + occupant roles via ChannelRoles).
+        String role = channelRole(roomJid);
+        if ("OWNER".equals(role) || "ADMIN".equals(role)) return true;
+        // role == SUBSCRIBER or "": subscriber or unknown → cannot publish yet.
+
+        // 3. If we couldn't determine a server role (room not joined / occupants not loaded yet),
+        //    trust the stored type — open groups (not adminsOnly) let any member speak, admins-only groups don't.
         try {
             if (ChatStore.typeOf(roomJid) == com.haligali.messenger.model.ChatType.GROUP
                     && !com.haligali.messenger.util.ChannelSettings.adminsOnly(ctx, roomJid)) {
                 return true;
             }
         } catch (Throwable ignored) {}
-        // Open-room participant (e.g. type misdetected as CHANNEL for an
-        // invitee): the server lets participants speak, so show the composer.
-        if (isOwnParticipant(roomJid)) return true;
-        String role = channelRole(roomJid);
-        boolean ok = "OWNER".equals(role) || "ADMIN".equals(role);
-        com.haligali.messenger.util.DiagLog.i("CHANNEL",
-                "canPublish room=" + roomJid + " role=" + role + " ok=" + ok);
-        return ok;
+
+        return false;
     }
 
     /** True when this account is banned (outcast) in the room. */
@@ -3067,6 +3073,21 @@ public class XmppManager {
     // ---------------- room photos (MUC room vCard, XEP-0486 profile) ----------------
 
     /**
+     * True when the local cache lacks the server room photo, or the cached
+     * copy was never synced from the server (marker "vcard").
+     */
+    public boolean roomPhotoNeedsSync(String roomJid) {
+        if (roomJid == null || ctx == null) return true;
+        try {
+            String marker = com.haligali.messenger.util.ChannelSettings.avatar(ctx, roomJid);
+            if (!"vcard".equals(marker)) return true;
+            return com.haligali.messenger.util.AvatarStore.load(ctx, roomJid) == null;
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    /**
      * Fetch a room's server photo (vCard-temp addressed to the room JID) into
      * the local avatar cache. ejabberd stores it and lets anyone read it;
      * only the room owner may set it (see publishRoomAvatar).
@@ -3075,7 +3096,8 @@ public class XmppManager {
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated() || roomJid == null) return;
         try {
-            if (ctx != null && com.haligali.messenger.util.AvatarStore.load(ctx, roomJid) != null) return;
+            if ("vcard".equals(com.haligali.messenger.util.ChannelSettings.avatar(ctx, roomJid))
+                    && com.haligali.messenger.util.AvatarStore.load(ctx, roomJid) != null) return;
         } catch (Throwable ignored) {}
         Long miss = ROOM_AVATAR_MISS.get(roomJid);
         if (miss != null && System.currentTimeMillis() - miss < 10L * 60L * 1000L) return;
