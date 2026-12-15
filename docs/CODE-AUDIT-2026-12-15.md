@@ -387,6 +387,19 @@ public synchronized void setup(AbstractXMPPConnection conn, Context ctx, final R
 
 ---
 
+## Вне сводной таблицы (исправлено отдельно)
+
+Правки из рабочей задачи безопасности, не привязанные к пунктам отчёта:
+
+- Тестовый пароль `123456` удалён из `LoginActivity` (коммит `811f378`).
+- Добавлен `app/src/main/res/xml/network_security_config.xml`; в `AndroidManifest.xml` выключен `usesCleartextTraffic` и подключён `android:networkSecurityConfig` (коммит `f533ebf`).
+- `UpdateManager.fetchText` требует URL с префиксом `https://` (коммит `86ef0f3`).
+- В `server-admin/api.py` (`send_json`, `send_csv_rows`, `serve_static`) добавлены security headers: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, CSP и `Referrer-Policy: strict-origin-when-cross-origin` (коммит `2584ff1`).
+- Шаг «Apply safe source fixes» удалён из `.github/workflows/build-apk.yml`; скрипты `scripts/fix_fmtlink.py`, `scripts/apply_caption_gallery.py` удалены; имя ветки передаётся через env (коммит `9754cc0`).
+- `Secure` по умолчанию включён для cookie сессии админ-панели (коммит `865a877`).
+
+---
+
 ## Анализ отчёта
 
 ### 1. Пропущенные уязвимости и пробелы
