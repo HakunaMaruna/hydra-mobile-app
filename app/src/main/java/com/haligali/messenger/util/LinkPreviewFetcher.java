@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -29,6 +30,11 @@ public final class LinkPreviewFetcher {
             Pattern.CASE_INSENSITIVE);
     private static final ConcurrentHashMap<String, Preview> PREVIEWS = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Bitmap> IMAGES = new ConcurrentHashMap<>();
+
+    // Read limits: HTML is truncated to 512 KB, images to 5 MB.
+    private static final int MAX_HTML_BYTES = 512 * 1024;
+    private static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+    private static final int MAX_CACHED_PREVIEWS = 40;
 
     public static String firstLink(String text) {
         if (text == null) return null;
@@ -84,7 +90,10 @@ public final class LinkPreviewFetcher {
         new Thread(() -> {
             try {
                 Preview p = fetchSync(url);
-                if (p != null) PREVIEWS.put(url, p);
+                if (p != null) {
+                    if (PREVIEWS.size() >= MAX_CACHED_PREVIEWS) PREVIEWS.clear();
+                    PREVIEWS.put(url, p);
+                }
                 if (cb != null) cb.onPreview(p);
             } catch (Throwable ignored) {}
         }, "link-preview").start();
@@ -96,13 +105,14 @@ public final class LinkPreviewFetcher {
         if (normalized == null) return null;
         url = normalized;
         Preview p = new Preview(); p.url = url;
+        if (isLocalAddress(url)) return null;
         try { p.domain = cleanDomain(new URL(url).getHost()); } catch (Throwable ignored) {}
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setInstanceFollowRedirects(true);
         c.setConnectTimeout(8000); c.setReadTimeout(8000);
         c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) Hydra/1.0");
         c.setRequestProperty("Accept", "text/html,application/xhtml+xml");
-        String html = new String(read(c.getInputStream()), "UTF-8");
+        String html = new String(read(c.getInputStream(), MAX_HTML_BYTES), "UTF-8");
         p.title = clean(meta(html, "og:title"));
         if (p.title == null) p.title = clean(between(html, "<title", "</title>"));
         p.description = clean(meta(html, "og:description"));
@@ -115,16 +125,18 @@ public final class LinkPreviewFetcher {
     /** Load an og:image without blocking the caller. Results (even failures) are cached. */
     public static void loadImage(String url, int maxPx, ImageCallback cb) {
         if (url == null || url.isEmpty()) return;
+        if (isLocalAddress(url)) { if (cb != null) cb.onImage(null); return; }
         Bitmap cached = IMAGES.get(url);
         if (cached != null) { if (cb != null) cb.onImage(cached); return; }
         new Thread(() -> {
             Bitmap bmp = null;
             try {
+                if (isLocalAddress(url)) { if (cb != null) cb.onImage(null); return; }
                 HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
                 c.setInstanceFollowRedirects(true);
                 c.setConnectTimeout(8000); c.setReadTimeout(8000);
                 c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) Hydra/1.0");
-                byte[] bytes = read(c.getInputStream());
+                byte[] bytes = read(c.getInputStream(), MAX_IMAGE_BYTES);
                 BitmapFactory.Options o = new BitmapFactory.Options();
                 o.inJustDecodeBounds = true;
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
@@ -150,6 +162,42 @@ public final class LinkPreviewFetcher {
                 .replace("&#x27;", "'").replace("&#x2F;", "/");
         out = out.replaceAll("\\s{2,}", " ").trim();
         return out.isEmpty() ? null : out;
+    }
+
+    /**
+     * True for localhost and RFC1918 / link-local / loopback addresses, so a
+     * fetched link cannot target the device itself or the local network.
+     */
+    private static boolean isLocalAddress(String url) {
+        if (url == null || url.isEmpty()) return false;
+        String host;
+        try {
+            host = new URL(url).getHost();
+        } catch (Throwable t) {
+            return false;
+        }
+        if (host == null || host.isEmpty()) return false;
+        if (host.equals("localhost") || host.equals("[::1]") || host.equals("::1")) return true;
+        if (host.startsWith("[")) {
+            // IPv6 literal: block loopback and link-local.
+            return host.contains("::1") || host.contains("fe80:");
+        }
+        if (!host.matches("[0-9.]+")) return false;
+        String[] parts = host.split("\\.");
+        if (parts.length != 4) return false;
+        int[] v = new int[4];
+        try {
+            for (int i = 0; i < 4; i++) {
+                v[i] = Integer.parseInt(parts[i]);
+                if (v[i] < 0 || v[i] > 255) return false;
+            }
+        } catch (NumberFormatException nfe) {
+            return false;
+        }
+        return v[0] == 10 || v[0] == 127 || v[0] == 169
+                || (v[0] == 172 && v[1] >= 16 && v[1] <= 31)
+                || (v[0] == 192 && v[1] == 168)
+                || v[0] == 0;
     }
 
     private static String cleanDomain(String host) {
@@ -195,8 +243,12 @@ public final class LinkPreviewFetcher {
     }
 
     private static byte[] read(InputStream in) throws Exception {
+        return read(in, MAX_HTML_BYTES);
+    }
+
+    private static byte[] read(InputStream in, int max) throws Exception {
         if (in == null) return new byte[0]; ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192]; int n; int max = 512 * 1024;
+        byte[] buf = new byte[8192]; int n;
         while ((n = in.read(buf)) >= 0 && bos.size() < max) bos.write(buf, 0, n); return bos.toByteArray();
     }
 }
