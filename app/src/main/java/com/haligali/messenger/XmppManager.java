@@ -1544,6 +1544,11 @@ public class XmppManager {
         if (c != null) syncMam(c);
     }
 
+    /** Global MAM cursor (newest archived timestamp seen by the tail sync). */
+    public long archiveCursor() {
+        try { return prefs.getLong("mam_since", 0L); } catch (Throwable t) { return 0L; }
+    }
+
     /** Remove a member and BAN them (outcast affiliation): unlike a plain
      *  affiliation revoke, a banned user cannot rejoin even a public room. */
     public boolean removeRoomMember(String roomJid, String jid) {
@@ -4231,8 +4236,15 @@ public class XmppManager {
         // "chat with alice" inside alice's app.
         if (peer.isEmpty() || peer.equalsIgnoreCase(self) || fromBare.equalsIgnoreCase(toBare)) return;
         // A chat the user explicitly deleted must never be recreated by an
-        // incoming message or an archive replay.
-        if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, peer)) return;
+        // archive replay. A LIVE message from that peer, however, is a new
+        // conversation start: resurrect the chat instead of silently eating
+        // every future message from them (users reported messages from old
+        // contacts vanishing after the chat had been deleted long before).
+        if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, peer)) {
+            if (archived || outgoing) return;
+            com.haligali.messenger.util.DeletedChatsStore.forget(ctx, peer);
+            com.haligali.messenger.util.DiagLog.i("RECV", "resurrected deleted peer on live message peer=" + peer);
+        }
         // Standard retraction (XEP-0424/0425): carries no body, so it must be
         // handled before the empty-body return below. Same gating as the
         // HGDEL1 control: in rooms only the author or a manager may retract;

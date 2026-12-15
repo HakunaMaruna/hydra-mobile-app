@@ -111,6 +111,7 @@ jobs:
           mkdir -p numbered
           cp app/build/outputs/apk/alice/debug/app-alice-debug.apk numbered/app-alice-${{ github.run_number }}.apk
           cp app/build/outputs/apk/bob/debug/app-bob-debug.apk numbered/app-bob-${{ github.run_number }}.apk
+          cp app/build/outputs/apk/hydraBeta/debug/app-hydraBeta-debug.apk numbered/app-hydra-beta-${{ github.run_number }}.apk
           COMMIT_SUBJECT="$(git log -1 --pretty=%s)"
           export COMMIT_SUBJECT
           python3 - <<'PY'
@@ -125,6 +126,7 @@ jobs:
           packages = {
               "alice": "com.haligali.messenger.alice",
               "bob": "com.haligali.messenger.bob",
+              "hydra-beta": "com.haligali.messenger.hydrabeta",
           }
 
           def flavor_entry(flavor):
@@ -146,7 +148,7 @@ jobs:
               "mandatory": False,
               "notes": notes[:500],
               "generatedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-              "flavors": {name: flavor_entry(name) for name in ("alice", "bob")},
+              "flavors": {name: flavor_entry(name) for name in ("alice", "bob", "hydra-beta")},
           }
           Path("numbered/latest.json").write_text(
               json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
@@ -163,10 +165,12 @@ jobs:
           gh release upload build-${{ github.run_number }} \
             numbered/app-alice-${{ github.run_number }}.apk \
             numbered/app-bob-${{ github.run_number }}.apk \
+            numbered/app-hydra-beta-${{ github.run_number }}.apk \
             numbered/latest.json \
             --clobber
           gh release upload apk-latest \
             numbered/latest.json \
             app/build/outputs/apk/alice/debug/app-alice-debug.apk \
             app/build/outputs/apk/bob/debug/app-bob-debug.apk \
+            app/build/outputs/apk/hydraBeta/debug/app-hydraBeta-debug.apk \
             --clobber

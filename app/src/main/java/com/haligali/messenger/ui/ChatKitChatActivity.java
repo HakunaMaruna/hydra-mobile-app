@@ -2830,12 +2830,26 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             // preview, seen with @botfather where the server archive is full).
             // Rewind the MAM cursor once per open so history replays; cleared
             // chats stay cleared via ClearedStore filtering during replay.
-            if (!archiveResyncTried && ChatStore.messagesFor(peer).isEmpty()) {
-                // Any empty thread (even without a conversation row): the
-                // peer-scoped MAM fetch is cheap and also covers brand-new
-                // bot chats whose history only exists in the archive.
-                archiveResyncTried = true;
-                try { xmpp.syncArchiveForPeer(peer); } catch (Throwable ignored) {}
+            if (!archiveResyncTried) {
+                // Heal once per open when the thread is empty (load-time
+                // purges/cleared history vs persisted preview) OR its tail is
+                // older than the global archive cursor: the global tail sync
+                // only fetches the newest window, so recent messages from
+                // this peer can be missing while older history is present.
+                // The peer-scoped fetch is cheap, deduped on insert, and
+                // cleared/deleted chats stay filtered during replay.
+                try {
+                    java.util.List<Msg> existing = ChatStore.messagesFor(peer);
+                    long newest = existing.isEmpty() ? 0L
+                            : existing.get(existing.size() - 1).timestamp;
+                    long cursor = 0L;
+                    try { cursor = xmpp.archiveCursor(); } catch (Throwable ignored) {}
+                    if (existing.isEmpty()
+                            || (cursor > 0L && newest > 0L && newest < cursor - 120000L)) {
+                        archiveResyncTried = true;
+                        xmpp.syncArchiveForPeer(peer);
+                    }
+                } catch (Throwable ignored) {}
             }
             // Capture the unread count before markRead() resets it: the header button
             // "к первому непрочитанному" needs to know how many messages were unread.

@@ -28,3 +28,10 @@
 - Внутренний код, комментарии и логи это правило не затрагивают
   (идентификаторы, константы и протокол `urn:haligali:*` не переименовываем).
 
+
+## Builds: GitHub workflow only
+
+All APK builds come from the GitHub Actions workflow `build-apk.yml`
+(push to `main` → `build-<run>` release with alice/bob/hydra-beta).
+Never assemble or deploy APKs locally, and never invent manual
+version numbers. See `.opencode/skills/github-workflow-builds/SKILL.md`.

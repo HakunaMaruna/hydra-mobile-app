@@ -139,6 +139,11 @@ public final class ChatStore {
         if (m == null) return false;
         if (m.peer != null && appCtx != null
                 && com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, m.peer)) {
+            // Live incoming messages resurrect the chat in handleIncoming
+            // before reaching here; anything still filtered here is an
+            // archive replay for a deleted chat. Log it (ids only) so a
+            // silent drop is diagnosable from the exported log.
+            try { com.haligali.messenger.util.DiagLog.i("STORE", "skip deleted-peer msg peer=" + m.peer + " id=" + m.id); } catch (Throwable ignored) {}
             return false;
         }
         if (m.peer != null && appCtx != null
