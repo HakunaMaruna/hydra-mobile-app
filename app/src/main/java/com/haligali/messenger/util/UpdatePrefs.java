@@ -66,6 +66,7 @@ public final class UpdatePrefs {
                 .putLong("latest_size_bytes", r.sizeBytes)
                 .putString("latest_notes", r.notes)
                 .putBoolean("latest_mandatory", r.mandatory)
+                .putBoolean("latest_semver_only", r.semverOnly)
                 .putString("latest_source_url", r.sourceUrl)
                 .putString("downloaded_path", apk == null ? "" : apk.getAbsolutePath())
                 .apply();
@@ -75,16 +76,30 @@ public final class UpdatePrefs {
         SharedPreferences p = sp(c);
         long code = p.getLong("latest_version_code", 0L);
         if (code <= 0) return null;
+        String versionName = p.getString("latest_version_name", "");
+        boolean semverOnly;
+        if (p.contains("latest_semver_only")) {
+            semverOnly = p.getBoolean("latest_semver_only", false);
+        } else {
+            // Prefs written before the flag existed: reconstructing with
+            // semverOnly=false made the downloaded-APK validator compare
+            // the real APK versionCode (e.g. 8) against the semver sort
+            // code (1007000), so a downloaded public update was forever
+            // "invalid" and Install looped back to re-downloading.
+            semverOnly = UpdateRelease.parseSemver(versionName) != null
+                    && code == UpdateRelease.semverCode(versionName);
+        }
         return new UpdateRelease(
                 code,
-                p.getString("latest_version_name", ""),
+                versionName,
                 p.getString("latest_package_name", ""),
                 p.getString("latest_apk_url", ""),
                 p.getString("latest_sha256", ""),
                 p.getLong("latest_size_bytes", 0L),
                 p.getString("latest_notes", ""),
                 p.getBoolean("latest_mandatory", false),
-                p.getString("latest_source_url", ""));
+                p.getString("latest_source_url", ""),
+                semverOnly);
     }
 
     public static File downloadedApk(Context c) {

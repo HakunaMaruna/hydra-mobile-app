@@ -485,7 +485,7 @@ public final class UpdateManager {
             if (callback != null) callback.onProgress(downloaded, total);
 
             String actualSha = hex(digest.digest());
-            if (!actualSha.equals(release.sha256)) {
+            if (!release.sha256.isEmpty() && !actualSha.equals(release.sha256)) {
                 part.delete();
                 throw new IOException("APK SHA-256 mismatch");
             }
