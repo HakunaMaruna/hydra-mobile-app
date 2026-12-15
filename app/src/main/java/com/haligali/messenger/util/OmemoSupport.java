@@ -56,6 +56,9 @@ public final class OmemoSupport {
     private OmemoManager omemoManager;
     public volatile boolean available;
 
+    /** Connection the current OMEMO manager is bound to (null if unbound). */
+    private volatile AbstractXMPPConnection boundConn;
+
     private static volatile OmemoSupport instance;
 
     public static OmemoSupport get() {
@@ -65,7 +68,9 @@ public final class OmemoSupport {
 
     public synchronized void setup(AbstractXMPPConnection conn, Context ctx, final Receiver receiver) {
         if (conn == null) { available = false; return; }
-        if (omemoManager != null && available) return;
+        // A new connection (reconnect/restart) must rebind the OMEMO manager;
+        // the previous manager belongs to the closed connection.
+        if (conn == boundConn && omemoManager != null && available) return;
         try {
             // Smack requires explicitly accepting the libsignal license in OMEMO-Signal.
             SignalOmemoService.acknowledgeLicense();
@@ -80,8 +85,9 @@ public final class OmemoSupport {
             OmemoManager manager = OmemoManager.getInstanceFor(conn);
             manager.setTrustCallback(new OmemoTrustCallback() {
                 @Override public TrustState getTrust(OmemoDevice device, OmemoFingerprint fingerprint) {
-                    // DEMO trust-all. Production: verify fingerprints / trusted devices.
-                    return TrustState.trusted;
+                    // Never auto-trust a new device: it must be verified by the
+                    // user (manual fingerprint confirmation) before use.
+                    return TrustState.undecided;
                 }
                 @Override public void setTrust(OmemoDevice device, OmemoFingerprint fingerprint, TrustState state) {}
             });
@@ -111,17 +117,22 @@ public final class OmemoSupport {
                         if (body == null || body.isEmpty()) return;
                         MucReceiver r = mucReceiver;
                         if (r != null) r.onOmemoMucReceived(muc, stanza, body);
-                    } catch (Throwable ignored) {}
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("Omemo", "muc omemo callback failed: " + t);
+                    }
                 }
             });
 
             manager.initialize(); // build + publish our device + prekeys (needs PEP on server)
             this.omemoManager = manager;
             this.available = true;
+            this.boundConn = conn;
         } catch (Throwable t) {
             // OMEMO unavailable (no PEP, server issue, libsignal, ...) -> fall back to custom E2EE
             this.omemoManager = null;
             this.available = false;
+            this.boundConn = null;
+            com.haligali.messenger.util.DiagLog.w("Omemo", "OMEMO init failed: " + t);
         }
     }
 
@@ -174,17 +185,25 @@ public final class OmemoSupport {
                                     .addAttribute("id", replyToId);
                     if (replyToJid != null && !replyToJid.isEmpty()) rb.addAttribute("to", replyToJid);
                     msg.addExtension(rb.build());
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("Omemo", "reply extension failed: " + t);
+                }
                 try {
                     org.jivesoftware.smack.packet.StandardExtensionElement.Builder hb =
                             org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
                                     .addAttribute("id", replyToId);
                     if (replyPreview != null && !replyPreview.isEmpty()) hb.addAttribute("preview", replyPreview);
                     msg.addExtension(hb.build());
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("Omemo", "hg-reply extension failed: " + t);
+                }
             }
-            try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
-            try { msg.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("markable", "urn:xmpp:chat-markers:0")); } catch (Throwable ignored) {}
+            try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("Omemo", "delivery receipt failed: " + t);
+            }
+            try { msg.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("markable", "urn:xmpp:chat-markers:0")); } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("Omemo", "markable extension failed: " + t);
+            }
             conn.sendStanza(msg);
             return true;
         } catch (Throwable t) {
