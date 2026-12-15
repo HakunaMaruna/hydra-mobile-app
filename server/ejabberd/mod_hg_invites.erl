@@ -33,7 +33,9 @@
          redeem_invite/3, approve_invite/2, reject_invite/2, pending_invites/1,
          create_invite_cmd/5, revoke_invite_cmd/1, list_invites_cmd/1,
          redeem_invite_cmd/3, approve_invite_cmd/2, reject_invite_cmd/2,
-         pending_invites_cmd/1]).
+         pending_invites_cmd/1, handle_iq/1]).
+
+-define(NS_INVITES, <<"urn:haligali:invites:0">>).
 
 %% Copied verbatim (field order is the tuple layout) from
 %% ejabberd-26.9.0/include/ejabberd_commands.hrl so this module compiles
@@ -44,6 +46,15 @@
          access = [], definer = unknown, result = {res, rescode},
          args_rename = [], args_desc = none, result_desc = none,
          args_example = none, result_example = none}).
+
+%% Local copies of the xmpp library records (field order is the tuple
+%% layout), so the module keeps compiling with plain OTP in CI. iq() layout
+%% from xmpp/include/xmpp_codec.hrl, jid() from xmpp/include/jid.hrl.
+-record(iq, {id = <<>>, type, lang = <<>>, from, to, sub_els = [],
+             meta = #{}}).
+
+-record(jid, {user = <<>>, server = <<>>, resource = <<>>,
+              luser = <<>>, lserver = <<>>, lresource = <<>>}).
 
 -record(hg_invite,
         {token_hash, room, creator, created, expires_at, max_uses, uses = 0,
@@ -66,9 +77,17 @@ start(Host, _Opts) ->
     %% ejabberd 26.9 gen_mod does not auto-register commands/0; modules
     %% register explicitly (verified live: register_commands(Host, Cmds)).
     catch ejabberd_commands:register_commands(Host, commands()),
+    %% User-facing invite operations over XMPP (phase 2): authenticated
+    %% clients create/redeem/revoke links and room admins manage requests.
+    catch gen_iq_handler:add_iq_handler(ejabberd_sm, Host, ?NS_INVITES,
+                                        ?MODULE, handle_iq),
+    catch gen_iq_handler:add_iq_handler(ejabberd_local, Host, ?NS_INVITES,
+                                        ?MODULE, handle_iq),
     ok.
 
 stop(Host) ->
+    catch gen_iq_handler:remove_iq_handler(ejabberd_local, Host, ?NS_INVITES),
+    catch gen_iq_handler:remove_iq_handler(ejabberd_sm, Host, ?NS_INVITES),
     catch ejabberd_commands:unregister_commands(Host, ?MODULE),
     ok.
 
@@ -233,6 +252,303 @@ pending_invites(Room0) ->
     Room = norm_jid(Room0),
     mnesia:dirty_match_object(
       #hg_invite_redemption{key = {Room, '_'}, status = pending, _ = '_'}).
+
+%% ---------------------------------------------------------------------------
+%% XMPP IQ interface (urn:haligali:invites:0), phase 2
+%%
+%% Authenticated clients only (the handler runs under ejabberd_sm).
+%%   <create room days maxuses requestneeded/>   room owner/admin
+%%       -> <created token room/>
+%%   <redeem room token/>                        self-service
+%%       -> <redeemed status="approved|pending"/>
+%%       A direct (non request-needed) redemption also grants the caller
+%%       member affiliation, which is what admits them to a members-only
+%%       room. Request-needed links stay pending until an admin approves.
+%%   <revoke token/>                             token creator or room admin
+%%       -> <revoked/>
+%%   <list room/>                                room owner/admin
+%%       -> <invites><invite hash creator created expires maxuses uses
+%%                        revoked requestneeded/></invites>  (hashes only)
+%%   <pending room/>                             room owner/admin
+%%       -> <pending><request user at hash/></pending>
+%%   <approve room user/> / <reject room user/>  room owner/admin
+%%       -> <approved user="..."/> / <rejected user="..."/>
+%%       Approve also grants member affiliation.
+%% Privileged operations fail closed: when the room has no live process the
+%% caller's affiliation cannot be proven, so the operation is denied.
+%% ---------------------------------------------------------------------------
+
+handle_iq(#iq{type = get, from = From} = IQ) ->
+    try dispatch_iq(IQ, From)
+    catch
+        Class:Reason ->
+            logger:warning("mod_hg_invites iq failed class=~p reason=~p",
+                           [Class, Reason]),
+            iq_error(IQ, <<"internal-server-error">>, <<"invite_error">>)
+    end;
+handle_iq(IQ) ->
+    iq_error(IQ, <<"bad-request">>, <<"bad_request">>).
+
+dispatch_iq(IQ, From) ->
+    Caller = bare_of(From),
+    case Caller of
+        <<>> -> iq_error(IQ, <<"not-authorized">>, <<"not_authorized">>);
+        _ ->
+            Sub = iq_payload(IQ),
+            Op = element(2, Sub),
+            Attrs = element(3, Sub),
+            dispatch_op(IQ, From, Caller, Op, Attrs)
+    end.
+
+iq_payload(#iq{sub_els = [{xmlel, _, _, _} = El | _]}) -> El;
+iq_payload(#iq{sub_els = [El | _]}) -> El;
+iq_payload(_) -> {xmlel, <<>>, [], []}.
+
+dispatch_op(IQ, From, Caller, <<"create">>, Attrs) ->
+    Room = norm_jid(get_attr(<<"room">>, Attrs)),
+    case require_privileged(IQ, Room, From) of
+        {error, _} = Err -> Err;
+        ok ->
+            Days = clamp_int(get_attr(<<"days">>, Attrs), 0, 3650),
+            MaxUses = clamp_int(get_attr(<<"maxuses">>, Attrs), 0, 1000000),
+            Req = truthy(get_attr(<<"requestneeded">>, Attrs)),
+            case create_invite(Room, Caller, Days, MaxUses, Req) of
+                {ok, Token} ->
+                    iq_result(IQ, el(<<"created">>,
+                                     [{<<"token">>, Token},
+                                      {<<"room">>, Room}]));
+                {error, _} ->
+                    iq_error(IQ, <<"internal-server-error">>, <<"create_failed">>)
+            end
+    end;
+dispatch_op(IQ, From, Caller, <<"redeem">>, Attrs) ->
+    Room = norm_jid(get_attr(<<"room">>, Attrs)),
+    Token = to_bin(get_attr(<<"token">>, Attrs)),
+    case redeem_invite(Token, Caller, Room) of
+        {ok, approved} ->
+            %% Direct link: the token itself admits the caller.
+            _ = grant_member(Room, Caller, From),
+            iq_result(IQ, el(<<"redeemed">>, [{<<"status">>, <<"approved">>}]));
+        {ok, pending} ->
+            iq_result(IQ, el(<<"redeemed">>, [{<<"status">>, <<"pending">>}]));
+        {error, Reason} ->
+            iq_error(IQ, <<"not-allowed">>, err_text(Reason))
+    end;
+dispatch_op(IQ, From, Caller, <<"revoke">>, Attrs) ->
+    Token = to_bin(get_attr(<<"token">>, Attrs)),
+    case lookup_invite(Token) of
+        none -> iq_error(IQ, <<"item-not-found">>, <<"not_found">>);
+        {ok, #hg_invite{creator = Creator, room = Room}} ->
+            Priv = privileged(Room, From),
+            case Priv orelse Creator =:= Caller of
+                true ->
+                    case revoke_invite(Token) of
+                        ok -> iq_result(IQ, el(<<"revoked">>, []));
+                        {error, _} ->
+                            iq_error(IQ, <<"internal-server-error">>, <<"revoke_failed">>)
+                    end;
+                false ->
+                    iq_error(IQ, <<"forbidden">>, <<"forbidden">>)
+            end
+    end;
+dispatch_op(IQ, From, _Caller, <<"list">>, Attrs) ->
+    Room = norm_jid(get_attr(<<"room">>, Attrs)),
+    case require_privileged(IQ, Room, From) of
+        {error, _} = Err -> Err;
+        _ ->
+            Kids = [el(<<"invite">>,
+                       [{<<"hash">>, hex(Rec#hg_invite.token_hash)},
+                        {<<"creator">>, Rec#hg_invite.creator},
+                        {<<"created">>, int_bin(Rec#hg_invite.created)},
+                        {<<"expires">>, int_bin(Rec#hg_invite.expires_at)},
+                        {<<"maxuses">>, int_bin(Rec#hg_invite.max_uses)},
+                        {<<"uses">>, int_bin(Rec#hg_invite.uses)},
+                        {<<"revoked">>, bool_bin(Rec#hg_invite.revoked)},
+                        {<<"requestneeded">>,
+                         bool_bin(Rec#hg_invite.request_needed)}])
+                    || Rec <- list_invites(Room)],
+            iq_result(IQ, el(<<"invites">>, [], Kids))
+    end;
+dispatch_op(IQ, From, _Caller, <<"pending">>, Attrs) ->
+    Room = norm_jid(get_attr(<<"room">>, Attrs)),
+    case require_privileged(IQ, Room, From) of
+        {error, _} = Err -> Err;
+        _ ->
+            Kids = [el(<<"request">>,
+                       [{<<"user">>, U},
+                        {<<"at">>, int_bin(At)},
+                        {<<"hash">>, hex(Hash)}])
+                    || #hg_invite_redemption{key = {_R, U}, token_hash = Hash,
+                                             at = At} <- pending_invites(Room)],
+            iq_result(IQ, el(<<"pending">>, [], Kids))
+    end;
+dispatch_op(IQ, From, _Caller, <<"approve">>, Attrs) ->
+    Room = norm_jid(get_attr(<<"room">>, Attrs)),
+    User = norm_jid(get_attr(<<"user">>, Attrs)),
+    case require_privileged(IQ, Room, From) of
+        {error, _} = Err -> Err;
+        _ ->
+            case approve_invite(Room, User) of
+                ok ->
+                    _ = grant_member(Room, User, bare_to_jid(User)),
+                    iq_result(IQ, el(<<"approved">>, [{<<"user">>, User}]));
+                {error, Reason} ->
+                    iq_error(IQ, <<"not-allowed">>, err_text(Reason))
+            end
+    end;
+dispatch_op(IQ, From, _Caller, <<"reject">>, Attrs) ->
+    Room = norm_jid(get_attr(<<"room">>, Attrs)),
+    User = norm_jid(get_attr(<<"user">>, Attrs)),
+    case require_privileged(IQ, Room, From) of
+        {error, _} = Err -> Err;
+        _ ->
+            case reject_invite(Room, User) of
+                ok -> iq_result(IQ, el(<<"rejected">>, [{<<"user">>, User}]));
+                {error, Reason} ->
+                    iq_error(IQ, <<"not-allowed">>, err_text(Reason))
+            end
+    end;
+dispatch_op(IQ, _From, _Caller, _Op, _Attrs) ->
+    iq_error(IQ, <<"feature-not-implemented">>, <<"unknown_op">>).
+
+%% --- iq plumbing -----------------------------------------------------------
+
+iq_result(#iq{id = Id, lang = Lang, from = From, to = To}, Sub) ->
+    #iq{id = Id, type = result, lang = Lang, from = To, to = From,
+        sub_els = [Sub], meta = #{}}.
+
+iq_error(#iq{id = Id, lang = Lang, from = From, to = To}, Condition, Text) ->
+    Stanzas = <<"urn:ietf:params:xml:ns:xmpp-stanzas">>,
+    Err = {xmlel, <<"error">>, [{<<"type">>, <<"cancel">>}],
+           [{xmlel, Condition, [{<<"xmlns">>, Stanzas}], []},
+            {xmlel, <<"text">>,
+             [{<<"xmlns">>, Stanzas}, {<<"xml:lang">>, Lang}],
+             [{xmlcdata, Text}]}]},
+    #iq{id = Id, type = error, lang = Lang, from = To, to = From,
+        sub_els = [Err], meta = #{}}.
+
+el(Name, Attrs) -> el(Name, Attrs, []).
+
+el(Name, Attrs, Children) ->
+    {xmlel, Name, Attrs ++ [{<<"xmlns">>, ?NS_INVITES}], Children}.
+
+get_attr(Key, Attrs) ->
+    case lists:keyfind(Key, 1, Attrs) of
+        {Key, Value} -> Value;
+        false -> <<>>
+    end.
+
+bare_of(#jid{user = U, server = S}) ->
+    string:lowercase(<<U/binary, "@", S/binary>>);
+bare_of(_) ->
+    <<>>.
+
+bare_to_jid(Bare) ->
+    case binary:split(to_bin(Bare), <<"@">>) of
+        [User, Server] -> jid:make(User, Server, <<>>);
+        _ -> jid:make(<<>>, <<>>, <<>>)
+    end.
+
+%% --- room affiliation ------------------------------------------------------
+
+split_room(Room) ->
+    case binary:split(norm_jid(Room), <<"@">>, [global]) of
+        [Name, Service] -> {Name, Service};
+        _ -> {<<>>, <<>>}
+    end.
+
+room_pid(Room) ->
+    case split_room(Room) of
+        {<<>>, _} -> {error, bad_room};
+        {_, <<>>} -> {error, bad_room};
+        {Name, Service} ->
+            case catch mod_muc:find_online_room(Name, Service) of
+                {ok, Pid} when is_pid(Pid) -> {ok, Pid};
+                _ -> {error, room_offline}
+            end
+    end.
+
+caller_affiliation(Room, From) ->
+    case room_pid(Room) of
+        {ok, Pid} ->
+            case catch mod_muc_room:get_room_affiliation(Pid, From) of
+                {ok, Aff} -> {ok, Aff};
+                _ -> {ok, none}
+            end;
+        {error, _} = Err -> Err
+    end.
+
+privileged(Room, From) ->
+    case caller_affiliation(Room, From) of
+        {ok, owner} -> true;
+        {ok, admin} -> true;
+        _ -> false
+    end.
+
+require_privileged(IQ, Room, From) ->
+    case Room of
+        <<>> -> {error, iq_error(IQ, <<"bad-request">>, <<"bad_room">>)};
+        _ ->
+            case caller_affiliation(Room, From) of
+                {ok, owner} -> ok;
+                {ok, admin} -> ok;
+                {error, room_offline} ->
+                    {error, iq_error(IQ, <<"service-unavailable">>,
+                                     <<"room_offline">>)};
+                _ ->
+                    {error, iq_error(IQ, <<"forbidden">>, <<"forbidden">>)}
+            end
+    end.
+
+%% Grant member affiliation unless the user already outranks it; an outcast
+%% is never silently re-admitted by a token.
+grant_member(Room, UserBare, UserJid) ->
+    case room_pid(Room) of
+        {ok, Pid} ->
+            Current = case catch mod_muc_room:get_room_affiliation(Pid,
+                                                                   UserJid) of
+                          {ok, Aff} -> Aff;
+                          _ -> none
+                      end,
+            case Current of
+                outcast -> {error, outcast};
+                none ->
+                    case catch mod_muc_room:change_item(Pid, UserJid,
+                                                        affiliation,
+                                                        member, <<>>) of
+                        {ok, _} -> ok;
+                        Other -> {error, Other}
+                    end;
+                _ -> ok
+            end;
+        {error, _} = Err -> Err
+    end.
+
+%% --- small helpers ---------------------------------------------------------
+
+hex(Bin) -> string:lowercase(binary:encode_hex(Bin)).
+
+int_bin(I) when is_integer(I) -> integer_to_binary(I);
+int_bin(_) -> <<"0">>.
+
+bool_bin(true) -> <<"1">>;
+bool_bin(_) -> <<"0">>.
+
+truthy(<<"1">>) -> true;
+truthy(<<"true">>) -> true;
+truthy(true) -> true;
+truthy(_) -> false.
+
+err_text(Reason) when is_atom(Reason) -> atom_to_binary(Reason);
+err_text(Reason) when is_binary(Reason) -> Reason;
+err_text(_) -> <<"invite_error">>.
+
+clamp_int(Value, Min, Max) ->
+    N = case catch binary_to_integer(to_bin(Value)) of
+            I when is_integer(I) -> I;
+            _ -> Min
+        end,
+    erlang:min(Max, erlang:max(Min, N)).
 
 %% ---------------------------------------------------------------------------
 %% ejabberdctl command wrappers
