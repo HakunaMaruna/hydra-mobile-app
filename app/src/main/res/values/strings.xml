@@ -365,6 +365,7 @@
     <string name="download_saved">Файл сохранён</string>
     <string name="download_saved_to">Сохранено в hg_download: %1$s</string>
     <string name="download_failed">Не удалось скачать файл</string>
+    <string name="audio_play_failed">Не удалось воспроизвести аудио</string>
     <string name="open_file">Открыть файл</string>
     <string name="downloads_empty">Пока нет скачанных файлов</string>
     <string name="downloads_recent">Последние скачанные</string>

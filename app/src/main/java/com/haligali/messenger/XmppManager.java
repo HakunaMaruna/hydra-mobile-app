@@ -1714,7 +1714,7 @@ public class XmppManager {
             m.mediaWidth = dims[0]; m.mediaHeight = dims[1];
         }
         m.waveform = waveform;
-        m.mediaLocalPath = source.toString();
+        m.mediaLocalPath = localFilePath(source);
         if ("image".equals(kind)) m.imageUri = source.toString();
         if (m.text == null || m.text.isEmpty()) m.text = com.haligali.messenger.util.MediaStore.displayLabel(m);
         m.replyToId = postId;
@@ -1802,6 +1802,7 @@ public class XmppManager {
             lastPeerMamSyncByPeer.put(target, now);
         }
         new Thread(() -> {
+            synchronized (mamSyncLock) {
             try {
                 // Chat may open while the connection is still coming up:
                 // wait briefly for auth instead of giving up silently.
@@ -1929,12 +1930,18 @@ public class XmppManager {
                 Integer[] order = new Integer[mm.size()];
                 for (int i = 0; i < order.length; i++) order[i] = i;
                 java.util.Arrays.sort(order, (a, b) -> Long.compare(tss.get(a), tss.get(b)));
-                long prevTs = 0L;
+                // Give messages sharing one server second a sub-second offset
+                // derived from their stable id. Page-relative +1ms offsets changed
+                // the same message's timestamp on every sync and reshuffled history.
                 for (int idx : order) {
                     long t = tss.get(idx);
-                    if (t <= prevTs) t = prevTs + 1L;
-                    tss.set(idx, t);
-                    prevTs = t;
+                    if (t <= 0L || !tsKnown[idx] || t % 1000L != 0L) continue;
+                    String key = ids.get(idx);
+                    if (key == null || key.isEmpty()) {
+                        try { key = mm.get(idx).getStanzaId(); } catch (Throwable ignored) {}
+                    }
+                    int off = key == null ? 0 : (key.hashCode() & 0x7fffffff) % 1000;
+                    tss.set(idx, t + off);
                 }
                 com.haligali.messenger.data.ChatStore.beginBatch();
                 try {
@@ -1950,6 +1957,7 @@ public class XmppManager {
                 com.haligali.messenger.util.DiagLog.i("MAM", "peer sync peer=" + target + " fetched=" + ext.size());
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.w("MAM", "peer sync failed peer=" + target + ": " + t);
+            }
             }
         }, "mam-peer-sync").start();
     }
@@ -2631,11 +2639,14 @@ public class XmppManager {
     private volatile AbstractXMPPConnection invitationAttachedFor;
     private final java.util.Map<String, Long> lastPeerMamSyncByPeer =
             java.util.Collections.synchronizedMap(new java.util.HashMap<String, Long>());
+    /** Serializes global and per-peer history syncs so they cannot fight over timestamps. */
+    private final Object mamSyncLock = new Object();
     private void syncMam(AbstractXMPPConnection connection) {
         final long now = System.currentTimeMillis();
         if (now - lastMamSync < 3000) return;
         lastMamSync = now;
         new Thread(() -> {
+            synchronized (mamSyncLock) {
             try {
                 org.jivesoftware.smackx.mam.MamManager mam =
                         org.jivesoftware.smackx.mam.MamManager.getInstanceFor(connection);
@@ -2812,20 +2823,23 @@ public class XmppManager {
                     Integer[] order = new Integer[mm.size()];
                     for (int i = 0; i < order.length; i++) order[i] = i;
                     java.util.Arrays.sort(order, (a, b) -> Long.compare(tss.get(a), tss.get(b)));
-                    // Server <delay/> stamps have one-second precision, so several
-                    // messages usually share a stamp and their order fell back to the
-                    // random stanza id. Make every entry of the page strictly newer than
-                    // the previous one in archive order: the same sync now always builds
-                    // the same thread, and history keeps the order it was written in.
-                    long prevTs = 0L;
+                    // Server <delay/> stamps have one-second precision. Use a stable
+                    // sub-second offset derived from each message id instead of page
+                    // position, so a re-sync never changes its time or order.
                     for (int idx : order) {
                         long t = tss.get(idx);
-                        if (t <= prevTs) t = prevTs + 1L;
-                        tss.set(idx, t);
-                        prevTs = t;
+                        if (t <= 0L || !tsKnown[idx] || t % 1000L != 0L) continue;
+                        String key = ids.get(idx);
+                        if (key == null || key.isEmpty()) {
+                            try { key = mm.get(idx).getStanzaId(); } catch (Throwable ignored) {}
+                        }
+                        int off = key == null ? 0 : (key.hashCode() & 0x7fffffff) % 1000;
+                        tss.set(idx, t + off);
                     }
-                    if (prevTs > maxTs) maxTs = prevTs;
-                    if (order.length > 0) oldestFetchedTs = tss.get(order[0]);
+                    if (order.length > 0) {
+                        if (tss.get(order[order.length - 1]) > maxTs) maxTs = tss.get(order[order.length - 1]);
+                        oldestFetchedTs = tss.get(order[0]);
+                    }
                     // One batch for the whole tail: ChatStore sorts each thread once
                     // and writes the new rows in a single Room transaction.
                     com.haligali.messenger.data.ChatStore.beginBatch();
@@ -2931,6 +2945,7 @@ public class XmppManager {
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.e("MAM", "sync failed: " + t);
                 emitError("MAM ошибка: " + t);
+            }
             }
         }, "xmpp-mam").start();
     }
@@ -3148,6 +3163,11 @@ public class XmppManager {
             if (!outgoing && !isConferenceJid(peer) && isBlockedPeer(peer)) {
                 com.haligali.messenger.util.DiagLog.i("BLOCK", "dropped omemo from blocked peer=" + peer);
                 return;
+            }
+            // Keep the fallback ECDH key exchange alive even when the text goes
+            // over OMEMO, so attachments, edits and reactions still work.
+            if (!outgoing && !hasKeyFor(peer)) {
+                try { announceKey(peer, true); } catch (Throwable ignored) {}
             }
             if (dispatchOmemoControl(peer, outgoing, body)) return;
             Msg msgObj = new Msg(peer, outgoing, body, true);
@@ -4128,6 +4148,7 @@ public class XmppManager {
                     if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, text, stanzaId, replyToId, peer, xmlSafe(replyPreview))) {
                         com.haligali.messenger.data.ChatStore.addMessage(outOmemo);
                         com.haligali.messenger.util.DiagLog.i("SEND", "sent via OMEMO id=" + stanzaId);
+                        announceKey(peer);
                         return true;
                     }
                 }
@@ -4152,8 +4173,8 @@ public class XmppManager {
                 }
             } else if (encryptOn) {
                 com.haligali.messenger.util.DiagLog.w("SEND", "no key for peer, not sending plaintext");
-                announceKey(peer);
-                emitError("Шифрование недоступно — сообщение не отправлено");
+                announceKey(peer, true);
+                emitError("Шифрование недоступно — сообщение не отправлено (запрошен ключ, повторите отправку)");
                 return false;
             } else {
                 body = text;
@@ -4352,6 +4373,18 @@ public class XmppManager {
         return sendMedia(toBareJid, source, kind, caption, durationMs, waveform, false);
     }
 
+    /** Real absolute path for file:// Uris (MediaPlayer cannot open "file://..." as a File). */
+    private static String localFilePath(android.net.Uri uri) {
+        if (uri == null) return null;
+        try {
+            if ("file".equals(uri.getScheme())) {
+                String p = uri.getPath();
+                if (p != null && !p.isEmpty()) return new java.io.File(p).getAbsolutePath();
+            }
+        } catch (Throwable ignored) {}
+        return uri.toString();
+    }
+
     public Msg sendMedia(String toBareJid, android.net.Uri source, String kind,
                          String caption, long durationMs, String waveform, boolean silent) {
         return sendMedia(toBareJid, source, kind, caption, durationMs, waveform, silent, false);
@@ -4381,7 +4414,7 @@ public class XmppManager {
             out.mediaWidth = dims[0]; out.mediaHeight = dims[1];
         }
         out.waveform = waveform;
-        out.mediaLocalPath = source.toString(); // local until replaced by cached decrypted copy
+        out.mediaLocalPath = localFilePath(source); // real path so the sender can play it offline
         out.original = noCompress;
         if ("image".equals(kind)) out.imageUri = source.toString();
         if (out.text == null || out.text.isEmpty()) out.text = com.haligali.messenger.util.MediaStore.displayLabel(out);
@@ -4435,6 +4468,22 @@ public class XmppManager {
                     out.mediaWidth, out.mediaHeight);
             boolean wireEncryptOn = com.haligali.messenger.util.ChannelSettings
                     .chatEncryption(ctx, peer);
+            try {
+                if (wireEncryptOn && com.haligali.messenger.util.OmemoSupport.get().contactSupportsOmemo(peer)) {
+                    String sid = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
+                    if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, body, sid, replyToId, peer, xmlSafe(replyPreview))) {
+                        out.id = sid;
+                        out.encrypted = true;
+                        com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, sid, 0);
+                        com.haligali.messenger.data.ChatStore.updateMediaLocal(sid, out.mediaLocalPath, out.imageUri);
+                        announceKey(peer);
+                        com.haligali.messenger.util.DiagLog.i("SEND", "media sent via OMEMO kind=" + kind + " id=" + sid);
+                        return out;
+                    }
+                }
+            } catch (Throwable omemoErr) {
+                com.haligali.messenger.util.DiagLog.w("SEND", "OMEMO media send failed, fallback: " + omemoErr);
+            }
             PublicKey recipient = wireEncryptOn ? contactPublicKey(normalizeJid(peer)) : null;
             String wire;
             boolean encrypted;
@@ -4449,9 +4498,9 @@ public class XmppManager {
             } else if (wireEncryptOn) {
                 // Fail closed (audit #3): never ship the media body in plaintext.
                 com.haligali.messenger.util.DiagLog.w("SEND", "no key for media peer, not sending plaintext");
-                announceKey(peer);
+                announceKey(peer, true);
                 com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
-                emitError("Шифрование недоступно — вложение не отправлено");
+                emitError("Шифрование недоступно — вложение не отправлено (запрошен ключ, повторите)");
                 return out;
             } else { wire = body; encrypted = false; }
             String stanzaId = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
@@ -4488,7 +4537,7 @@ public class XmppManager {
         String peer = normalizeJid(toBareJid);
         Msg out = new Msg(peer, true, caption == null ? "" : caption, true);
         out.mediaKind = com.haligali.messenger.util.MediaStore.KIND_IMAGE;
-        out.mediaLocalPath = (sources != null && !sources.isEmpty()) ? sources.get(0).toString() : null;
+        out.mediaLocalPath = (sources != null && !sources.isEmpty()) ? localFilePath(sources.get(0)) : null;
         if (sources != null && !sources.isEmpty()) out.imageUri = sources.get(0).toString();
         if (out.text == null || out.text.isEmpty()) out.text = com.haligali.messenger.util.MediaStore.displayLabel(out);
         out.silent = false;
@@ -4564,6 +4613,21 @@ public class XmppManager {
             String body = com.haligali.messenger.util.MediaStore.buildAlbumBody(ups, mimes, names, caption, noCompress, replyToId, replyPreview);
             boolean wireEncryptOn = com.haligali.messenger.util.ChannelSettings
                     .chatEncryption(ctx, peer);
+            try {
+                if (wireEncryptOn && com.haligali.messenger.util.OmemoSupport.get().contactSupportsOmemo(peer)) {
+                    String sid = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
+                    if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, body, sid, replyToId, peer, xmlSafe(replyPreview))) {
+                        out.id = sid;
+                        out.encrypted = true;
+                        com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, sid, 0);
+                        announceKey(peer);
+                        com.haligali.messenger.util.DiagLog.i("SEND", "album sent via OMEMO id=" + sid);
+                        return out;
+                    }
+                }
+            } catch (Throwable omemoErr) {
+                com.haligali.messenger.util.DiagLog.w("SEND", "OMEMO album send failed, fallback: " + omemoErr);
+            }
             PublicKey recipient = wireEncryptOn ? contactPublicKey(normalizeJid(peer)) : null;
             String wire;
             boolean encrypted;
@@ -4578,9 +4642,9 @@ public class XmppManager {
             } else if (wireEncryptOn) {
                 // Fail closed (audit #3): never ship the media body in plaintext.
                 com.haligali.messenger.util.DiagLog.w("SEND", "no key for media peer, not sending plaintext");
-                announceKey(peer);
+                announceKey(peer, true);
                 com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
-                emitError("Шифрование недоступно — вложение не отправлено");
+                emitError("Шифрование недоступно — вложение не отправлено (запрошен ключ, повторите)");
                 return out;
             } else { wire = body; encrypted = false; }
             String stanzaId = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
@@ -4638,14 +4702,28 @@ public class XmppManager {
                     msg.original, msg.replyToId, msg.replyPreview, msg.mediaWidth, msg.mediaHeight);
             boolean wireEncryptOn = com.haligali.messenger.util.ChannelSettings
                     .chatEncryption(ctx, peer);
+            try {
+                if (wireEncryptOn && com.haligali.messenger.util.OmemoSupport.get().contactSupportsOmemo(peer)) {
+                    String sid = (msg.id != null && !msg.id.isEmpty()) ? msg.id : java.util.UUID.randomUUID().toString();
+                    if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, body, sid, msg.replyToId, peer, xmlSafe(msg.replyPreview))) {
+                        com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, sid, 0);
+                        com.haligali.messenger.data.ChatStore.updateUploadProgress(sid, -1, false);
+                        announceKey(peer);
+                        com.haligali.messenger.util.DiagLog.i("SEND", "media retry sent via OMEMO id=" + sid);
+                        return true;
+                    }
+                }
+            } catch (Throwable omemoErr) {
+                com.haligali.messenger.util.DiagLog.w("SEND", "OMEMO media retry failed, fallback: " + omemoErr);
+            }
             PublicKey recipient = wireEncryptOn ? contactPublicKey(normalizeJid(peer)) : null;
             String wire;
             if (recipient != null) wire = crypto.encryptFor(body, recipient);
             else if (wireEncryptOn) {
                 // Fail closed (audit #3): a retry must not degrade to plaintext either.
                 com.haligali.messenger.util.DiagLog.w("SEND", "no key on media retry, not sending plaintext");
-                announceKey(peer);
-                emitError("Шифрование недоступно — вложение не отправлено");
+                announceKey(peer, true);
+                emitError("Шифрование недоступно — вложение не отправлено (запрошен ключ, повторите)");
                 return false;
             } else wire = body;
             String stanzaId = (msg.id != null && !msg.id.isEmpty()) ? msg.id : java.util.UUID.randomUUID().toString();

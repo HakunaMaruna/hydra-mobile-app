@@ -11,6 +11,7 @@ public final class VoicePlayer {
     public interface Listener {
         void onProgress(String id, int ms, int durationMs, boolean playing);
         void onDone(String id);
+        default void onError(String id, String message) {}
     }
 
     private static final VoicePlayer I = new VoicePlayer();
@@ -53,7 +54,10 @@ public final class VoicePlayer {
             try {
                 if (mp.isPlaying()) { mp.pause(); if (listener != null) listener.onProgress(id, mp.getCurrentPosition(), mp.getDuration(), false); }
                 else { applySpeed(); applyVolume(); mp.start(); ui.post(tick); }
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                stop();
+                if (listener != null) listener.onError(id, String.valueOf(t.getMessage()));
+            }
             return;
         }
         play(id, path, l);
@@ -62,10 +66,16 @@ public final class VoicePlayer {
     public synchronized void play(String id, String path, Listener l) {
         stop();
         this.listener = l;
-        if (path == null) return;
+        if (path == null) {
+            if (listener != null) listener.onError(id, "no path");
+            return;
+        }
         try {
             File f = new File(path);
-            if (!f.exists()) return;
+            if (!f.exists()) {
+                if (listener != null) listener.onError(id, "file missing");
+                return;
+            }
             MediaPlayer p = new MediaPlayer();
             p.setDataSource(f.getAbsolutePath());
             p.prepare();
@@ -81,6 +91,7 @@ public final class VoicePlayer {
             ui.post(tick);
         } catch (Throwable t) {
             stop();
+            if (listener != null) listener.onError(id, String.valueOf(t.getMessage()));
         }
     }
 

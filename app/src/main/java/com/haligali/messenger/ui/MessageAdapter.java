@@ -4252,6 +4252,16 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     setVoiceTime(h, 0, (int) m.durationMs);
                 });
             }
+            @Override public void onError(String id, String message) {
+                if (id != null && !id.equals(m.id)) return;
+                com.haligali.messenger.util.DiagLog.w("VOICE", "play failed id=" + id + ": " + message);
+                h.voicePlay.post(() -> {
+                    h.voicePlay.setImageResource(R.drawable.ic_play);
+                    h.voiceWave.setPlayingAnim(false);
+                    android.widget.Toast.makeText(h.itemView.getContext(),
+                            R.string.audio_play_failed, android.widget.Toast.LENGTH_SHORT).show();
+                });
+            }
         });
         boolean now = vp.isPlaying(m.id);
         h.voicePlay.setImageResource(now ? R.drawable.ic_pause : R.drawable.ic_play);
@@ -4337,8 +4347,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private static String resolvePath(Msg m) {
         if (m.mediaLocalPath != null) {
-            File f = new File(m.mediaLocalPath);
-            if (f.exists()) return f.getAbsolutePath();
+            String p = m.mediaLocalPath;
+            if (p.startsWith("file:")) {
+                try { p = Uri.parse(p).getPath(); } catch (Throwable ignored) {}
+            }
+            if (p != null) {
+                File f = new File(p);
+                if (f.exists()) return f.getAbsolutePath();
+            }
         }
         if (m.imageUri != null && m.imageUri.startsWith("file:")) {
             File f = new File(Uri.parse(m.imageUri).getPath());

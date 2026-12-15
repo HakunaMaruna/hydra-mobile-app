@@ -677,8 +677,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             xmpp.sendChatState(peer, "active");
             boolean ok = xmpp.sendMessage(peer, msgText, replyId, replyPrev, silentPost);
             if (!ok) ui.post(() -> {
+                // Keep the typed text; the concrete reason is shown by onError()
+                // ("Шифрование недоступно…", "not connected", …).
                 if (input.getText().toString().trim().isEmpty()) input.setText(RichText.fromHtml(msgText));
-                Toast.makeText(this, R.string.err_no_connection, Toast.LENGTH_SHORT).show();
             });
         }, "send-text").start();
     }

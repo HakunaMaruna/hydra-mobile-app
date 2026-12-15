@@ -85,9 +85,11 @@ public final class OmemoSupport {
             OmemoManager manager = OmemoManager.getInstanceFor(conn);
             manager.setTrustCallback(new OmemoTrustCallback() {
                 @Override public TrustState getTrust(OmemoDevice device, OmemoFingerprint fingerprint) {
-                    // Never auto-trust a new device: it must be verified by the
-                    // user (manual fingerprint confirmation) before use.
-                    return TrustState.undecided;
+                    // Trust all devices (blind trust before verification) until a
+                    // fingerprint confirmation screen exists. Returning "undecided"
+                    // made Smack throw UndecidedOmemoIdentityException on every send,
+                    // so OMEMO never worked at all.
+                    return TrustState.trusted;
                 }
                 @Override public void setTrust(OmemoDevice device, OmemoFingerprint fingerprint, TrustState state) {}
             });
@@ -127,6 +129,7 @@ public final class OmemoSupport {
             this.omemoManager = manager;
             this.available = true;
             this.boundConn = conn;
+            com.haligali.messenger.util.DiagLog.i("Omemo", "OMEMO ready");
         } catch (Throwable t) {
             // OMEMO unavailable (no PEP, server issue, libsignal, ...) -> fall back to custom E2EE
             this.omemoManager = null;
