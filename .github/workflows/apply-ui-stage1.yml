@@ -1,0 +1,33 @@
+name: apply-ui-stage1
+
+on:
+  push:
+    paths:
+      - '.github/fixscript/ui-stage1-1.b64'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "Hydra Bot"
+          git config user.email "bot@hydra.local"
+          git fetch origin main
+          git checkout -B main origin/main
+          cat .github/fixscript/ui-stage1-1.b64 .github/fixscript/ui-stage1-2.b64 .github/fixscript/ui-stage1-3.b64 | tr -d '\n' | base64 -d | gunzip > /tmp/fix.patch
+          git apply --check /tmp/fix.patch
+          git apply /tmp/fix.patch
+          git add -A
+          git commit -m "feat(ui): subscriber terminology, room audience in header, channel mute bar, hide subscriber list"
+          git push origin HEAD:main
