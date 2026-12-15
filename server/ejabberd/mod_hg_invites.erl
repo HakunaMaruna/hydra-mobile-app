@@ -239,7 +239,8 @@ pending_invites(Room0) ->
 %% ---------------------------------------------------------------------------
 
 create_invite_cmd(Room, Creator, Days, MaxUses, RequestNeeded) ->
-    case create_invite(Room, Creator, Days, MaxUses, RequestNeeded) of
+    %% ejabberdctl rejects bare true/false for atom args; 1/0 is unambiguous.
+    case create_invite(Room, Creator, Days, MaxUses, RequestNeeded =:= 1) of
         {ok, Token} -> {ok, binary_to_list(Token)};
         {error, Reason} -> {error, Reason}
     end.
@@ -284,7 +285,7 @@ commands() ->
         module = ?MODULE,
         function = create_invite_cmd,
         args = [{room, string}, {creator, string}, {days, integer},
-                {maxuses, integer}, {requestneeded, atom}],
+                {maxuses, integer}, {requestneeded, integer}],
         result = {invite_token, string}},
      #ejabberd_commands{
         name = hg_invite_revoke,
