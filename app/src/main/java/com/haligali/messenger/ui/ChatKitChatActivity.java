@@ -1162,6 +1162,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     clip = com.haligali.messenger.util.Article.title(clip) + "\n\n"
                             + com.haligali.messenger.ui.RichText.toPlain(
                                     com.haligali.messenger.util.Article.body(clip));
+                } else if (clip.matches("(?s).*</?[a-zA-Z][^>]*>.*")) {
+                    // Formatted (bot) messages are HTML: copy what the user sees, not the tags.
+                    clip = com.haligali.messenger.ui.RichText.toPlain(
+                            clip.replaceAll("(?i)<(/?)code\\b", "<$1tt")).trim();
                 }
                 if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", clip));
                 Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();

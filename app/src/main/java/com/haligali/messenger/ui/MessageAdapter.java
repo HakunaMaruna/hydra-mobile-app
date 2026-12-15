@@ -489,8 +489,59 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.btnRow.setVisibility(any ? View.VISIBLE : View.GONE);
     }
 
+    /**
+     * Bot texts: plain multi-line text has no tags, and Html.fromHtml turns a
+     * bare newline into a space, so line breaks become {@code <br>} first.
+     * {@code <code>} is not in Android's HTML subset; it maps to {@code <tt>}
+     * (monospace), which formatBody then makes tap-to-copy.
+     */
+    private static String prepareBodyHtml(String text) {
+        if (text.indexOf('<') < 0) {
+            return text.indexOf('\n') < 0 ? text : text.replace("\r\n", "\n").replace("\n", "<br>");
+        }
+        return text.replaceAll("(?i)<(/?)code\\b", "<$1tt");
+    }
+
+    /**
+     * Tap on monospace text (tokens, commands, addresses) copies it, like in
+     * Telegram. The clip is flagged sensitive so Android 13+ hides the
+     * clipboard preview: bot tokens are passwords.
+     */
+    private static final class CopySpan extends android.text.style.ClickableSpan {
+        private final String value;
+
+        CopySpan(String value) { this.value = value == null ? "" : value; }
+
+        @Override public void onClick(View widget) {
+            if (value.isEmpty() || widget == null || widget.getContext() == null) return;
+            try {
+                android.content.Context ctx = widget.getContext();
+                android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                        ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                if (cm == null) return;
+                android.content.ClipData clip = android.content.ClipData.newPlainText("hydra", value);
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    android.os.PersistableBundle extras = new android.os.PersistableBundle();
+                    extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
+                    clip.getDescription().setExtras(extras);
+                }
+                cm.setPrimaryClip(clip);
+                android.widget.Toast.makeText(ctx, R.string.copied, android.widget.Toast.LENGTH_SHORT).show();
+            } catch (RuntimeException ignored) {
+                // Clipboard unavailable: never crash the chat over a copy.
+            }
+        }
+
+        @Override public void updateDrawState(android.text.TextPaint ds) {
+            // Keep the bubble's text colour; a soft grey chip reads on light and dark bubbles.
+            ds.setUnderlineText(false);
+            ds.bgColor = 0x2E7F7F7F;
+        }
+    }
+
     private CharSequence formatBody(String text) {
         if (text == null || text.isEmpty()) return "";
+        text = prepareBodyHtml(text);
         final CharSequence rendered;
         try {
             rendered = Html.fromHtml(text, Html.FROM_HTML_MODE_LEGACY);
@@ -590,6 +641,28 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                                 spanned.setSpan(new MentionSpan(peer), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                             }
                         }
+                    }
+                }
+            } catch (Throwable ignored) {}
+            // Monospace runs (<code>/<tt>) copy themselves on tap. A link or
+            // mention span inside would win the tap, so those are dropped there.
+            try {
+                android.text.style.TypefaceSpan[] mono =
+                        spanned.getSpans(0, spanned.length(), android.text.style.TypefaceSpan.class);
+                if (mono != null) {
+                    for (android.text.style.TypefaceSpan span : mono) {
+                        if (!"monospace".equals(span.getFamily())) continue;
+                        int ms = spanned.getSpanStart(span);
+                        int me = spanned.getSpanEnd(span);
+                        if (ms < 0 || me <= ms || me > spanned.length()) continue;
+                        String value = spanned.subSequence(ms, me).toString().trim();
+                        if (value.isEmpty()) continue;
+                        android.text.style.ClickableSpan[] clash =
+                                spanned.getSpans(ms, me, android.text.style.ClickableSpan.class);
+                        if (clash != null) {
+                            for (android.text.style.ClickableSpan c : clash) spanned.removeSpan(c);
+                        }
+                        spanned.setSpan(new CopySpan(value), ms, me, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     }
                 }
             } catch (Throwable ignored) {}
@@ -1137,12 +1210,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 h.body.setVisibility(View.GONE);
             } else {
                 h.body.setVisibility(View.VISIBLE);
-                h.body.setText(applyEmojiTokens(formatBody(m.text), m, pos));
+                CharSequence __rendered = applyEmojiTokens(formatBody(m.text), m, pos);
+                h.body.setText(__rendered);
                 // Very long bot/system texts (e.g. BotFather HELP, 1172 chars)
                 // made 3000px+ bubbles that filled the viewport and pushed
                 // following messages below the fold ("lost" /start). Collapse
-                // to ~15 lines; tap expands.
-                if (m.text != null && m.text.length() > 700 && m.id != null
+                // to ~15 lines; tap expands. Measured on the rendered text, so
+                // HTML tags do not count towards the limit.
+                if (m.text != null && __rendered.length() > 700 && m.id != null
                         && !expandedLongTextIds.contains(m.id)) {
                     h.body.setMaxLines(15);
                     h.body.setEllipsize(android.text.TextUtils.TruncateAt.END);

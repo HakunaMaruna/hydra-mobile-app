@@ -26,6 +26,7 @@ AES-256-GCM, key = SHA-256(shared secret)); plaintext also works.
 import base64
 import fcntl
 import hashlib
+import html as _html
 import json
 import secrets
 import os
@@ -118,6 +119,24 @@ def at_name(jid):
     return "@" + str(jid).split("@")[0]
 
 
+# Message formatting: the app renders chat text as HTML and copies the text of
+# <code> on tap, so tokens go out in <code>. User data must pass through esc().
+def esc(value):
+    return _html.escape(str(value if value is not None else ""), quote=False)
+
+
+def code(value):
+    return "<code>%s</code>" % esc(value)
+
+
+def html_markup(markup):
+    return str(markup).replace("\r\n", "\n").replace("\n", "<br>")
+
+
+def text_markup(text):
+    return html_markup(esc(text))
+
+
 def masked(token):
     token = token or ""
     return "•••" + token[-4:] if len(token) >= 4 else "•••(нет токена)"
@@ -203,28 +222,36 @@ class TokenBot(slixmpp.ClientXMPP):
     def send_plain(self, bare, text):
         self.make_message(mto=bare, mbody=text, mtype="chat").send()
 
-    def send_text(self, bare, text):
+    def _deliver(self, bare, markup):
         # Encrypt only if this recipient has a key for us and (for the
         # current correspondent) they wrote encrypted.
         if bare == self._current_bare and self._current_plain:
-            self.send_plain(bare, text)
+            self.send_plain(bare, markup)
             return
         key = self.shared_key(bare)
         if key is None:
-            self.send_plain(bare, text)
+            self.send_plain(bare, markup)
             return
         iv = os.urandom(12)
-        ct = AESGCM(key).encrypt(iv, text.encode("utf-8"), None)
+        ct = AESGCM(key).encrypt(iv, markup.encode("utf-8"), None)
         self.send_plain(bare, "HGENC1:" + b64e(iv + ct))
 
-    def send_secret(self, bare, text):
-        """Credentials only encrypted; never plaintext fallback."""
+    def send_text(self, bare, text):
+        """Plain text: shown literally (escaped), line breaks kept."""
+        self._deliver(bare, text_markup(text))
+
+    def send_html(self, bare, markup):
+        self._deliver(bare, html_markup(markup))
+
+    def send_secret(self, bare, markup):
+        """Credentials only encrypted; never plaintext fallback. `markup` is
+        formatted text: escape user data with esc()."""
         key = self.shared_key(bare)
         if key is None:
-            self.send_plain(bare, "🔒 Токен отправлю только в защищённом чате. Напишите мне любое сообщение из приложения Hydra (ключ подхватится автоматически), затем повторите команду.")
+            self.send_plain(bare, text_markup("🔒 Токен отправлю только в защищённом чате. Напишите мне любое сообщение из приложения Hydra (ключ подхватится автоматически), затем повторите команду."))
             return False
         iv = os.urandom(12)
-        ct = AESGCM(key).encrypt(iv, text.encode("utf-8"), None)
+        ct = AESGCM(key).encrypt(iv, html_markup(markup).encode("utf-8"), None)
         self.send_plain(bare, "HGENC1:" + b64e(iv + ct))
         return True
 
@@ -402,11 +429,11 @@ class TokenBot(slixmpp.ClientXMPP):
             self.send_text(bare, f"❌ У бота @{name} нет сохранённого токена (только хэш). Перевыпустите: /newtoken {name}")
             return
         self.send_secret(bare, (
-            f"Бот @{name}\n"
-            f"Владелец: {at_name(rec.get('owner', '?'))}\n"
-            f"Создан: {rec.get('created', '?')}\n"
-            f"Токен: {token}\n"
-            "Токен — это пароль бота. Никому не передавайте."
+            f"🔑 <b>Токен бота @{esc(name)}</b>\n"
+            "Нажмите на токен, чтобы скопировать:\n"
+            f"{code(token)}\n\n"
+            f"Создан: {esc(str(rec.get('created', '?'))[:10])}\n"
+            "⚠️ Токен — пароль бота. Никому его не передавайте."
         ))
 
     def cmd_newtoken(self, bare, parts):
@@ -419,7 +446,7 @@ class TokenBot(slixmpp.ClientXMPP):
             self.send_text(bare, err)
             return
         if self.shared_key(bare) is None:
-            self.send_plain(bare, "🔒 Новый токен отправлю только в защищённом чате. Напишите мне любое сообщение из приложения Hydra (ключ подхватится автоматически), затем повторите /newtoken.")
+            self.send_plain(bare, text_markup("🔒 Новый токен отправлю только в защищённом чате. Напишите мне любое сообщение из приложения Hydra (ключ подхватится автоматически), затем повторите /newtoken."))
             return
         token = secrets_token()
         _rc, out = ejabberdctl("change_password", name, DOMAIN, token)
@@ -443,9 +470,10 @@ class TokenBot(slixmpp.ClientXMPP):
             self.send_text(bare, "❌ Бот больше не найден среди ваших — токен не сохранён. Проверьте /start.")
             return
         self.send_secret(bare, (
-            f"🔑 Токен бота @{name} перевыпущен.\n"
-            f"Новый токен: {token}\n"
-            "Старый токен больше не работает. Bot API-шлюз подхватит новый автоматически при следующем запросе."
+            f"🔄 <b>Новый токен для @{esc(name)}</b>\n"
+            "Нажмите на токен, чтобы скопировать:\n"
+            f"{code(token)}\n\n"
+            "Старый токен больше не работает. Шлюз Bot API подхватит новый автоматически."
         ))
 
     def cmd_revoke(self, bare, parts):

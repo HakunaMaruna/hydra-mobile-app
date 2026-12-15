@@ -38,18 +38,15 @@ class FakeBotFather(bf.BotFather):
     def __del__(self):  # slixmpp's __del__ expects a real connection object
         pass
 
-    # transport
+    # transport: record what would go on the wire (before encryption)
     def send_plain(self, bare, text):
         self.sent.append((bare, text))
 
-    def send_text(self, bare, text):
-        self.sent.append((bare, text))
-
-    def send_secret(self, bare, text):
+    def send_secret(self, bare, markup):
         if not self.has_key:
             self.sent.append((bare, "🔒 нет защищённого чата"))
             return False
-        self.secrets_sent.append((bare, text))
+        self.secrets_sent.append((bare, bf.html_markup(markup)))
         return True
 
     def shared_key(self, bare):
@@ -313,6 +310,81 @@ class DialogTest(unittest.TestCase):
         self.b.say("/token a_bot")
         self.assertTrue(self.b.last_secret())
         self.assertIsNone(bf.pending_get(USER))
+
+
+class FormattingTest(DialogTest):
+    """Same fixtures; checks the wire format of the messages."""
+
+    def test_markup_helpers(self):
+        self.assertEqual(bf.text_markup("a <b> & c\nd"), "a &lt;b&gt; &amp; c<br>d")
+        self.assertEqual(bf.html_markup("<b>x</b>\ny"), "<b>x</b><br>y")
+        self.assertEqual(bf.code("a<b"), "<code>a&lt;b</code>")
+        self.assertNotIn("\n", bf.html_markup("1\n2\r\n3"))
+
+    def test_plain_messages_are_escaped_and_have_no_raw_newlines(self):
+        out = self.b.say("/setname a_bot")  # no bots yet
+        self.assertNotIn("\n", out)
+        self.b.send_text(USER, "Используйте /show <имя>\nи всё")
+        wire = self.b.sent[-1][1]
+        self.assertIn("&lt;имя&gt;", wire)
+        self.assertNotIn("<имя>", wire)
+        self.assertIn("<br>", wire)
+
+    def test_token_is_copyable_code_span(self):
+        tok = "AbC-123_" + "x" * 35
+        self._make("echo_bot", token=tok)
+        self.b.say("/show echo_bot")
+        msg = self.b.last_secret()
+        self.assertIn("<code>%s</code>" % tok, msg)
+        self.assertEqual(msg.count("<code>"), msg.count("</code>"))
+        self.assertNotIn("\n", msg)
+        self.assertLess(len(msg), 700)
+
+    def test_created_message_has_copyable_token_and_server(self):
+        self.b.say("/newbot echo_bot")
+        msg = self.b.last_secret()
+        tok = bf.load_json(bf.BOTS_FILE, {})["echo_bot"]["token"]
+        self.assertIn("<code>%s</code>" % tok, msg)
+        self.assertIn("<code>%s:%s</code>" % (bf.HOST_PUBLIC, bf.PORT), msg)
+        self.assertIn("<b>Бот создан!</b>", msg)
+        self.assertNotIn("\n", msg)
+        self.assertLess(len(msg), 900)
+        self.assertNotIn("xmpp", msg.lower())
+        self.assertNotIn("jid", msg.lower())
+
+    def test_reissue_message_has_copyable_token(self):
+        self._make("a_bot", token="OLD" + "o" * 40)
+        self.b.say("/token a_bot")
+        new = bf.load_json(bf.BOTS_FILE, {})["a_bot"]["token"]
+        self.assertIn("<code>%s</code>" % new, self.b.last_secret())
+
+    def test_user_text_cannot_inject_markup(self):
+        self._make("a_bot")
+        bots = bf.load_json(bf.BOTS_FILE, {})
+        bots["a_bot"]["description"] = "<script>x</script><b>hi</b>"
+        bf.save_json(bf.BOTS_FILE, bots)
+        out = self.b.say("/mybots")
+        self.assertNotIn("<script>", out)
+        self.assertIn("&lt;script&gt;", out)
+        self.assertNotIn("<b>hi</b>", out)
+
+    def test_help_is_formatted(self):
+        out = self.b.say("/help")
+        self.assertIn("<b>BotFather</b>", out)
+        self.assertIn("<code>/newbot</code>", out)
+        self.assertNotIn("\n", out)
+        self.assertEqual(out.count("<code>"), out.count("</code>"))
+        self.assertEqual(out.count("<b>"), out.count("</b>"))
+        for word in ("xmpp", "ejabberd", "jabber", "jid"):
+            self.assertNotIn(word, out.lower())
+
+    def test_dialog_prompts_are_formatted(self):
+        out = self.b.say("/newbot")
+        self.assertIn("<code>_bot</code>", out)
+        self.assertNotIn("\n", out)
+        out = self.b.say("mybot")
+        self.assertIn("Имя не подходит", out)
+        self.assertIn("my_bot", out)
 
 
 if __name__ == "__main__":
