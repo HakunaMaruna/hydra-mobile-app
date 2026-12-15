@@ -3532,6 +3532,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (counter != null) {
                 counter.setText(String.valueOf(existing.size()));
                 counter.setVisibility(existing.size() > 1 ? View.VISIBLE : View.GONE);
+                // Header (pin icon + counter) opens the full pinned list.
+                counter.setOnClickListener(v -> showPinnedList());
+                if (counter.getParent() instanceof View) {
+                    ((View) counter.getParent()).setOnClickListener(v -> showPinnedList());
+                }
             }
             for (String id : existing) {
                 final String msgId = id;
@@ -3552,6 +3557,73 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 });
                 row.addView(card);
             }
+        }
+
+        /** Full pinned list (client-side pins until server pins land in V2). */
+        private void showPinnedList() {
+            java.util.List<String> ids = com.haligali.messenger.util.PinnedStore.list(this, peer);
+            java.util.ArrayList<Msg> msgs = new java.util.ArrayList<>();
+            for (String id : ids) {
+                Msg m = ChatStore.getMessage(peer, id);
+                if (m != null) msgs.add(m);
+            }
+            if (msgs.isEmpty()) return;
+            android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+            box.setOrientation(android.widget.LinearLayout.VERTICAL);
+            int pad = dp(16);
+            box.setPadding(pad, pad / 2, pad, pad / 2);
+            TextView note = new TextView(this);
+            note.setText(R.string.pinned_local_note);
+            note.setTextSize(12);
+            note.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            box.addView(note);
+            final android.app.AlertDialog[] holder = new android.app.AlertDialog[1];
+            for (final Msg m : msgs) {
+                android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+                row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+                row.setPadding(0, dp(10), 0, dp(10));
+                android.widget.LinearLayout texts = new android.widget.LinearLayout(this);
+                texts.setOrientation(android.widget.LinearLayout.VERTICAL);
+                TextView author = new TextView(this);
+                author.setText(m.outgoing ? getString(R.string.you_sender)
+                        : (titleBase != null && !titleBase.isEmpty() ? titleBase : peer));
+                author.setTextSize(12);
+                author.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+                texts.addView(author);
+                TextView preview = new TextView(this);
+                preview.setText(msgPreview(m));
+                preview.setMaxLines(3);
+                preview.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                preview.setTextColor(ContextCompat.getColor(this, R.color.hg_primary_text));
+                texts.addView(preview);
+                row.addView(texts, new android.widget.LinearLayout.LayoutParams(
+                        0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                TextView remove = new TextView(this);
+                remove.setText("✕");
+                remove.setTextSize(16);
+                remove.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+                remove.setPadding(dp(10), dp(6), dp(2), dp(6));
+                remove.setOnClickListener(v -> {
+                    com.haligali.messenger.util.PinnedStore.unpin(this, peer, m.id);
+                    Toast.makeText(this, R.string.msg_unpinned, Toast.LENGTH_SHORT).show();
+                    if (holder[0] != null) holder[0].dismiss();
+                    refreshPinnedBar();
+                });
+                row.addView(remove);
+                row.setOnClickListener(v -> {
+                    if (holder[0] != null) holder[0].dismiss();
+                    jumpToMessage(m.id);
+                });
+                box.addView(row);
+            }
+            android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+            scroll.addView(box);
+            android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+                    .setTitle(R.string.pinned_list_title)
+                    .setView(scroll)
+                    .create();
+            holder[0] = dialog;
+            dialog.show();
         }
 
         private void bindHeaderStatus() {

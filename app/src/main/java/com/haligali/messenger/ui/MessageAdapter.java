@@ -4525,11 +4525,20 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private static int dp(H h, int v) { return (int) (v * h.itemView.getResources().getDisplayMetrics().density); }
 
+    // Stable per-author letter-avatar colors: muted mid-tones spaced around
+    // the hue circle (~10 distinct tones, Telegram-like) so a white bold
+    // initial stays legible on every entry; yellow is skipped for contrast.
+    private static final int[] AUTHOR_AVATAR_PALETTE = {
+            0xFFC05C5C, 0xFFB97A45, 0xFF7D9B4E, 0xFF4F9A6A, 0xFF419A8A,
+            0xFF4E8FB8, 0xFF5B7FC7, 0xFF7A6FC0, 0xFF9A5FB8, 0xFFC05B8A,
+    };
+
     /**
-     * Author header inside a comment bubble: just the sender's clickable
-     * name (no photo — the bubble width is too tight for it). Shown for
-     * other people's comments and for your own; a tap opens the profile
-     * (BotProfile for bots), a long press behaves like anywhere else.
+     * Author header inside a comment bubble: the sender's letter avatar
+     * (stable color by JID) and clickable name (no photo — the bubble width
+     * is too tight for it). Shown for other people's comments and for your
+     * own; a tap opens the profile (BotProfile for bots), a long press
+     * behaves like anywhere else.
      */
     private void bindAuthorHeader(H h, Msg m, int pos) {
         if (h.authorRow == null || !(commentsMode || groupMode) || m == null) return;
@@ -4567,16 +4576,35 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.authorName.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                 ViewGroup.MarginLayoutParams mlp =
                         (ViewGroup.MarginLayoutParams) h.authorName.getLayoutParams();
-                mlp.setMarginStart(0);
+                // 8dp gap after the letter avatar (layout default), restored
+                // on every show so a recycled holder never keeps a stale margin.
+                mlp.setMarginStart(dp(h, 8));
                 h.authorName.setLayoutParams(mlp);
             }
         }
-        // Name only: hide the whole avatar block (photo/letter) with its frame.
-        if (h.authorAvatar != null && h.authorAvatar.getParent() instanceof View) {
-            ((View) h.authorAvatar.getParent()).setVisibility(View.GONE);
+        // Letter avatar (no photo): shown with a stable per-author color.
+        // Text, color and background are all set fresh on every bind so a
+        // recycled holder can never leak the previous sender's avatar.
+        if (h.authorAvatar != null) {
+            String trimmed = name == null ? "" : name.trim();
+            String initial = trimmed.isEmpty() ? "?"
+                    : trimmed.substring(0, 1).toUpperCase(Locale.ROOT);
+            int color = AUTHOR_AVATAR_PALETTE[
+                    (authorJid.toLowerCase(Locale.ROOT).hashCode() & Integer.MAX_VALUE)
+                            % AUTHOR_AVATAR_PALETTE.length];
+            android.graphics.drawable.GradientDrawable avatarBg =
+                    new android.graphics.drawable.GradientDrawable();
+            avatarBg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            avatarBg.setColor(color);
+            h.authorAvatar.setBackground(avatarBg);
+            h.authorAvatar.setText(initial);
+            h.authorAvatar.setTextColor(Color.WHITE);
+            if (h.authorAvatar.getParent() instanceof View) {
+                ((View) h.authorAvatar.getParent()).setVisibility(View.VISIBLE);
+            }
+            h.authorAvatar.setVisibility(View.VISIBLE);
         }
         if (h.authorPhoto != null) h.authorPhoto.setVisibility(View.GONE);
-        if (h.authorAvatar != null) h.authorAvatar.setVisibility(View.GONE);
         h.authorRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 4));
         try {
             android.util.TypedValue tv = new android.util.TypedValue();

@@ -16,6 +16,7 @@ public class ConversationEntity {
     public boolean isShop;
     public int unread;
     public boolean mention;
+    public int mentionCount;
     public boolean pinned;
     public boolean muted;
 }

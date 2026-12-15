@@ -30,7 +30,7 @@ public final class ChatStore {
     private static final Map<String, String> titles = new HashMap<>();
     private static final Map<String, com.haligali.messenger.model.ChatType> types = new HashMap<>();
     private static final Map<String, Integer> unread = new HashMap<>();
-    private static final Map<String, Boolean> mentions = new HashMap<>();
+    private static final Map<String, Integer> mentions = new HashMap<>();
     private static final Map<String, Long> typingUntil = new HashMap<>();
     /** Message ids whose server timestamp was already adopted (stop flip-flopping). */
     private static final java.util.Set<String> reconciledIds = new java.util.HashSet<>();
@@ -238,7 +238,7 @@ public final class ChatStore {
                 + " ts=" + m.timestamp + " id=" + m.id + " len=" + (m.text == null ? 0 : m.text.length()));
         if (!m.outgoing && !m.archived && (activePeer == null || !activePeer.equals(m.peer))) {
             unread.put(m.peer, unreadCount(m.peer) + 1);
-            if (isMention(m.text)) mentions.put(m.peer, true);
+            if (isMention(m.text)) mentions.put(m.peer, mentionCount(m.peer) + 1);
         }
         if (batchDepth > 0) {
             // Batched import: keep arrival order for now; endBatch() sorts once.
@@ -363,7 +363,7 @@ public final class ChatStore {
         return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
     }
 
-    public static synchronized void setActivePeer(String peer) { activePeer = peer; if (peer != null) { unread.put(peer, 0); mentions.put(peer, false); upsertConversationFor(peer); persistAll(); } }
+    public static synchronized void setActivePeer(String peer) { activePeer = peer; if (peer != null) { unread.put(peer, 0); mentions.put(peer, 0); upsertConversationFor(peer); persistAll(); } }
     public static synchronized void clearActivePeer(String peer) { if (peer != null && peer.equals(activePeer)) activePeer = null; }
     public static synchronized String getActivePeer() { return activePeer; }
 
@@ -436,7 +436,7 @@ public final class ChatStore {
         Long until = typingUntil.get(peer);
         return until != null && until > System.currentTimeMillis();
     }
-    public static synchronized void markRead(String peer) { unread.put(peer, 0); mentions.put(peer, false); upsertConversationFor(peer); notifyChanged(); }
+    public static synchronized void markRead(String peer) { unread.put(peer, 0); mentions.put(peer, 0); upsertConversationFor(peer); notifyChanged(); }
     public static synchronized void markDelivered(String id) {
         if (id == null || id.isEmpty()) return;
         boolean changed = false;
@@ -492,7 +492,8 @@ public final class ChatStore {
     }
 
     public static synchronized int unreadCount(String peer) { Integer v = unread.get(peer); return v == null ? 0 : v; }
-    public static synchronized boolean hasMention(String peer) { Boolean v = mentions.get(peer); return v != null && v; }
+    public static synchronized boolean hasMention(String peer) { return mentionCount(peer) > 0; }
+    public static synchronized int mentionCount(String peer) { Integer v = mentions.get(peer); return v == null ? 0 : v; }
     public static synchronized int totalUnread() {
         // Only visible conversations count. The raw map can hold phantom
         // keys — peers whose thread is gone (deleted/self/market purges,
@@ -1185,7 +1186,7 @@ public final class ChatStore {
             try { AppDatabase.get(appCtx).messages().deleteByPeer(peer); } catch (Throwable ignored) {}
         }
         unread.put(peer, 0);
-        mentions.put(peer, false);
+        mentions.put(peer, 0);
         upsertConversationFor(peer);
         saveLegacyJsonBackup();
         notifyChanged();
@@ -1294,6 +1295,7 @@ public final class ChatStore {
             c.isShop = (t == ChatType.SHOP) || peer.toLowerCase().contains("shop");
             c.unread = unreadCount(peer);
             c.mention = hasMention(peer);
+            c.mentionCount = mentionCount(peer);
             AppDatabase.get(appCtx).conversations().upsert(c);
         } catch (Throwable ignored) {}
     }
@@ -1447,7 +1449,7 @@ public final class ChatStore {
             for (Map.Entry<String,Integer> e : unread.entrySet()) un.put(e.getKey(), e.getValue());
             root.put("unread", un);
             JSONObject me = new JSONObject();
-            for (Map.Entry<String,Boolean> e : mentions.entrySet()) me.put(e.getKey(), e.getValue());
+            for (Map.Entry<String,Integer> e : mentions.entrySet()) me.put(e.getKey(), e.getValue());
             root.put("mentions", me);
             SharedPreferences sp = appCtx.getSharedPreferences(PREF, Context.MODE_PRIVATE);
             sp.edit().putString(KEY, root.toString()).apply();
@@ -1593,7 +1595,8 @@ public final class ChatStore {
                 if (c.title != null) titles.put(c.peer, c.title);
                 try { if (c.type != null) types.put(c.peer, ChatType.valueOf(c.type)); } catch (Throwable ignored) {}
                 if (c.unread > 0) unread.put(c.peer, c.unread);
-                if (c.mention) mentions.put(c.peer, true);
+                int mc = c.mentionCount > 0 ? c.mentionCount : (c.mention ? 1 : 0);
+                if (mc > 0) mentions.put(c.peer, mc);
             }
                     } catch (Throwable t) {
                         com.haligali.messenger.util.DiagLog.e("STORE", "load failed attempt=" + loadAttempts + ": " + t);
@@ -1685,7 +1688,7 @@ public final class ChatStore {
             JSONObject me = root.optJSONObject("mentions");
             if (me != null) {
                 Iterator<String> keys = me.keys();
-                while (keys.hasNext()) { String k = keys.next(); mentions.put(k, me.optBoolean(k, false)); }
+                while (keys.hasNext()) { String k = keys.next(); int v = me.optInt(k, me.optBoolean(k, false) ? 1 : 0); mentions.put(k, v); }
             }
         } catch (Throwable ignored) {}
     }

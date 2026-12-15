@@ -1029,6 +1029,70 @@ public class XmppManager {
         return out;
     }
 
+    /**
+     * Public room metadata for the pre-join preview (XEP-0045 disco#info):
+     * name, description and occupant count straight from the server, without
+     * joining. Every field is best-effort: private rooms may refuse disco to
+     * non-members, in which case callers keep their local fallbacks.
+     * Blocking call — use from a background thread.
+     */
+    public static class RoomPreview {
+        public String name = "";
+        public String description = "";
+        public int occupants = -1;
+    }
+
+    public RoomPreview roomPreview(String roomJid) {
+        RoomPreview out = new RoomPreview();
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated() || roomJid == null || roomJid.trim().isEmpty()) return out;
+        try {
+            org.jivesoftware.smackx.disco.ServiceDiscoveryManager sdm =
+                    org.jivesoftware.smackx.disco.ServiceDiscoveryManager.getInstanceFor(c);
+            org.jivesoftware.smackx.disco.packet.DiscoverInfo info =
+                    sdm.discoverInfo(org.jxmpp.jid.impl.JidCreate.entityBareFrom(roomJid.trim()));
+            if (info == null) return out;
+            // Identity name (category=conference) is the room's canonical title.
+            try {
+                for (org.jivesoftware.smackx.disco.packet.DiscoverInfo.Identity id : info.getIdentities()) {
+                    if (id != null && id.getName() != null && !id.getName().trim().isEmpty()) {
+                        out.name = id.getName().trim();
+                        break;
+                    }
+                }
+            } catch (Throwable ignored) {}
+            // muc#roominfo_* form fields (ejabberd fills name/description/occupants).
+            try {
+                java.util.List<org.jivesoftware.smackx.xdata.packet.DataForm> forms =
+                        info.getExtensions(org.jivesoftware.smackx.xdata.packet.DataForm.class);
+                if (!forms.isEmpty()) {
+                    org.jivesoftware.smackx.xdata.packet.DataForm form = forms.get(0);
+                    String n = formFieldValue(form, "muc#roominfo_name");
+                    if (n != null && !n.trim().isEmpty()) out.name = n.trim();
+                    String d = formFieldValue(form, "muc#roominfo_description");
+                    if (d != null && !d.trim().isEmpty()) out.description = d.trim();
+                    String o = formFieldValue(form, "muc#roominfo_occupants");
+                    if (o != null) {
+                        try { out.occupants = Integer.parseInt(o.trim()); } catch (Throwable ignored) {}
+                    }
+                }
+            } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "room preview disco failed " + roomJid + ": " + t);
+        }
+        return out;
+    }
+
+    private static String formFieldValue(org.jivesoftware.smackx.xdata.packet.DataForm form, String fieldName) {
+        try {
+            org.jivesoftware.smackx.xdata.FormField field = form.getField(fieldName);
+            if (field == null) return null;
+            java.util.List<String> values = field.getValuesAsString();
+            if (values == null || values.isEmpty()) return null;
+            return values.get(0);
+        } catch (Throwable ignored) { return null; }
+    }
+
     /** Join a channel the user was invited to and put it into the chat list. */
     public boolean acceptChannelInvite(String roomJid) {
         if (roomJid == null || roomJid.trim().isEmpty()) return false;

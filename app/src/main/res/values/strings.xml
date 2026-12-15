@@ -482,6 +482,8 @@
     <string name="msg_unpin">Открепить</string>
     <string name="msg_pinned">Закреплено</string>
     <string name="msg_unpinned">Откреплено</string>
+    <string name="pinned_list_title">Закреплённые сообщения</string>
+    <string name="pinned_local_note">Закрепления хранятся только на этом устройстве</string>
     <string name="pinned_title">Закреплённое сообщение</string>
     <string name="pinned_bar_title">Закреплённые сообщения</string>
     <string name="action_reply">Ответить</string>

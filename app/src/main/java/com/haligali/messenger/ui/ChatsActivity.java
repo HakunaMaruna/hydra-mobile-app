@@ -1014,18 +1014,42 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         });
         dialog.show();
 
+        final String previewName = channelName;
         new Thread(() -> {
-            int count = 0;
-            try { count = XmppManager.get(this).channelMembers(inv.room).size(); }
+            // Fresh disco metadata without joining: name/description/occupants
+            // straight from the server (XEP-0045). Fall back to the cached
+            // values above and to the members-list count when disco carries
+            // no occupant total (private rooms may refuse disco to outsiders).
+            XmppManager.RoomPreview preview = null;
+            try { preview = XmppManager.get(this).roomPreview(inv.room); }
             catch (Throwable ignored) {}
-            final int total = count;
+            int total = preview != null ? preview.occupants : -1;
+            if (total <= 0) {
+                try { total = XmppManager.get(this).channelMembers(inv.room).size(); }
+                catch (Throwable ignored) { total = 0; }
+            }
+            final XmppManager.RoomPreview pv = preview;
+            final int totalCount = total;
             ui.post(() -> {
-                if (total > 0) {
+                if (pv != null) {
+                    if (pv.name != null && !pv.name.trim().isEmpty()
+                            && !pv.name.equals(previewName)) {
+                        ((TextView) content.findViewById(R.id.previewName)).setText(pv.name);
+                        ((TextView) content.findViewById(R.id.previewAvatar))
+                                .setText(pv.name.substring(0, 1).toUpperCase(java.util.Locale.getDefault()));
+                    }
+                    if (pv.description != null && !pv.description.trim().isEmpty()
+                            && description.getVisibility() != View.VISIBLE) {
+                        description.setText(RichText.fromHtml(pv.description));
+                        description.setVisibility(View.VISIBLE);
+                    }
+                }
+                if (totalCount > 0) {
                     members.setText(getResources().getQuantityString(
-                            R.plurals.channel_members_count, total, total));
+                            R.plurals.channel_members_count, totalCount, totalCount));
                 }
             });
-        }, "invite-preview-members").start();
+        }, "invite-preview").start();
     }
 
     private void declineChannelInvite(final com.haligali.messenger.util.ChannelInviteStore.Invite inv) {
@@ -1217,14 +1241,19 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             }
 
             int unread = com.haligali.messenger.data.ChatStore.unreadCount(c.peer);
-            boolean mention = com.haligali.messenger.data.ChatStore.hasMention(c.peer);
+            int mentionCount = com.haligali.messenger.data.ChatStore.mentionCount(c.peer);
             if (unread > 0) {
                 unreadBadge.setVisibility(View.VISIBLE);
                 unreadBadge.setText(unread > 99 ? "99+" : String.valueOf(unread));
             } else {
                 unreadBadge.setVisibility(View.GONE);
             }
-            mentionBadge.setVisibility(mention && unread > 0 ? View.VISIBLE : View.GONE);
+            if (mentionCount > 0 && unread > 0) {
+                mentionBadge.setVisibility(View.VISIBLE);
+                mentionBadge.setText("@" + (mentionCount > 99 ? "99+" : String.valueOf(mentionCount)));
+            } else {
+                mentionBadge.setVisibility(View.GONE);
+            }
 
             // Audience size under the time, right-aligned: only for
             // channels/groups and only once the count is actually known.
