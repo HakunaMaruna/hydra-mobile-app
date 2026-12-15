@@ -353,7 +353,9 @@
         <item quantity="other">%1$d selected</item>
     </plurals>
     <string name="auth_terms_caption">Agreement to the terms</string>
-    <string name="auth_terms_agree_prefix">I agree to the </string>
+    <string name="auth_captcha_title">Security check</string>
+    <string name="auth_captcha_refresh">Refresh the picture code</string>
+    <string name="auth_terms_agree_prefix">"I agree to the "</string>
     <string name="profile_qr">My QR code</string>
     <string name="profile_qr_share">Share link</string>
     <string name="room_qr_group">Group QR code</string>

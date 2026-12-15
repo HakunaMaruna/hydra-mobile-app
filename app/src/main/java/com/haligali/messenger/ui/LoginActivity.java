@@ -100,6 +100,7 @@ public class LoginActivity extends AppCompatActivity {
         captchaCode = findViewById(R.id.captchaCode);
         View captchaRefresh = findViewById(R.id.captchaRefresh);
         if (captchaRefresh != null) captchaRefresh.setOnClickListener(v -> fetchCaptcha());
+        if (captchaImage != null) captchaImage.setOnClickListener(v -> fetchCaptcha());
         termsWrap = findViewById(R.id.termsWrap);
         termsCheck = findViewById(R.id.termsCheck);
         TextView termsLabel = findViewById(R.id.termsLabel);
@@ -115,6 +116,10 @@ public class LoginActivity extends AppCompatActivity {
                     b.setScaleY(1f);
                 }
             });
+        }
+        if (termsWrap != null) {
+            // Whole consent card is a comfortable touch target for the checkbox.
+            termsWrap.setOnClickListener(v -> { if (termsCheck != null) termsCheck.toggle(); });
         }
         actionBtn = findViewById(R.id.login);
         progress = findViewById(R.id.loginProgress);
@@ -316,6 +321,9 @@ public class LoginActivity extends AppCompatActivity {
     /** "Я соглашаюсь с [Пользовательским соглашением]" — link opens the modal. */
     private CharSequence buildTermsLabel() {
         String prefix = getString(R.string.auth_terms_agree_prefix);
+        if (!prefix.isEmpty() && !Character.isWhitespace(prefix.charAt(prefix.length() - 1))) {
+            prefix = prefix + " ";
+        }
         String link = getString(R.string.auth_terms_link);
         String full = prefix + link;
         SpannableString span = new SpannableString(full);

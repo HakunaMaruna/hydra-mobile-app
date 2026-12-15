@@ -1375,7 +1375,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 // Confirm first (audit #21): a link must not silently join
                 // the user into an arbitrary/public channel.
                 confirmDeeplinkJoin(roomName, () -> {
-                    new Thread(() -> { try { XmppManager.get(ChatsActivity.this).acceptChannelInvite(room); } catch (Throwable ignored) {} }, "deeplink-join").start();
+                    new Thread(() -> { try { XmppManager.get(ChatsActivity.this).acceptChannelInvite(room, com.haligali.messenger.model.ChatType.CHANNEL); } catch (Throwable ignored) {} }, "deeplink-join").start();
                     Intent i = new Intent(ChatsActivity.this, ChatKitChatActivity.class);
                     i.putExtra(ChatActivity.EXTRA_PEER, room);
                     i.putExtra(ChatActivity.EXTRA_TITLE, roomName);

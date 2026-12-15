@@ -24,12 +24,15 @@ public final class ChannelInviteStore {
         public final String inviter;
         public final String name;
         public final long timestamp;
+        /** "group" or "channel" when the inviter sent it; empty for old invites. */
+        public final String kind;
 
-        Invite(String room, String inviter, String name, long timestamp) {
+        Invite(String room, String inviter, String name, long timestamp, String kind) {
             this.room = room;
             this.inviter = inviter;
             this.name = name;
             this.timestamp = timestamp;
+            this.kind = kind == null ? "" : kind;
         }
     }
 
@@ -52,7 +55,8 @@ public final class ChannelInviteStore {
                 for (Invite x : out) if (x.room.equalsIgnoreCase(room)) { dup = true; break; }
                 if (dup) continue;
                 out.add(new Invite(room, o.optString("inviter", ""),
-                        o.optString("name", ""), o.optLong("ts", 0L)));
+                        o.optString("name", ""), o.optLong("ts", 0L),
+                        o.optString("kind", "")));
             }
         } catch (Throwable ignored) {}
         return out;
@@ -60,6 +64,11 @@ public final class ChannelInviteStore {
 
     /** Remember an invitation; a newer one for the same room replaces the old entry. */
     public static void add(Context ctx, String room, String inviter, String name) {
+        add(ctx, room, inviter, name, "");
+    }
+
+    /** Remember an invitation with its room kind ("group" or "channel"). */
+    public static void add(Context ctx, String room, String inviter, String name, String kind) {
         if (room == null || room.trim().isEmpty()) return;
         String r = room.trim();
         JSONArray a = new JSONArray();
@@ -73,9 +82,19 @@ public final class ChannelInviteStore {
             o.put("inviter", inviter == null ? "" : inviter);
             o.put("name", name == null ? "" : name);
             o.put("ts", System.currentTimeMillis());
+            o.put("kind", kind == null ? "" : kind);
             a.put(o);
         } catch (Throwable ignored) {}
         sp(ctx).edit().putString(KEY, a.toString()).apply();
+    }
+
+    /** Room kind stored with a pending invitation: "group", "channel" or "". */
+    public static String kind(Context ctx, String room) {
+        if (ctx == null || room == null) return "";
+        for (Invite x : list(ctx)) {
+            if (x.room.equalsIgnoreCase(room.trim())) return x.kind;
+        }
+        return "";
     }
 
     public static void remove(Context ctx, String room) {
@@ -154,6 +173,7 @@ public final class ChannelInviteStore {
             o.put("inviter", x.inviter);
             o.put("name", x.name);
             o.put("ts", x.timestamp);
+            o.put("kind", x.kind);
             a.put(o);
         } catch (Throwable ignored) {}
     }

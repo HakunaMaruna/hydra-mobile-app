@@ -714,11 +714,13 @@
     <string name="sticker_pack_subtitle">Набор стикеров · %1$d</string>
     <string name="sticker_pack_tap_install">Нажмите, чтобы установить</string>
     <string name="sticker_pack_installed_short">Установлен</string>
+    <string name="auth_captcha_title">Проверка безопасности</string>
     <string name="auth_captcha_hint">Код с картинки</string>
+    <string name="auth_captcha_refresh">Обновить код с картинки</string>
     <string name="auth_captcha_bad">Неверный код с картинки</string>
     <string name="auth_captcha_load_failed">Не удалось загрузить код. Проверьте интернет.</string>
     <string name="auth_terms_caption">Согласие с условиями</string>
-    <string name="auth_terms_agree_prefix">Я соглашаюсь с </string>
+    <string name="auth_terms_agree_prefix">"Я соглашаюсь с "</string>
     <string name="auth_terms_link">Пользовательским соглашением</string>
     <string name="auth_terms_required">Поставьте галочку: регистрация возможна только после согласия с пользовательским соглашением</string>
     <string name="auth_terms_title">Пользовательское соглашение</string>
