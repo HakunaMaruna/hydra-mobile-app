@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Outlined primary button (project style): transparent fill, brand-blue
+     stroke and text. Stays clearly visible on the hg_surface_2 card where
+     the old flat secondary button (same surface color) disappeared. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/hg_primary_container"/>
+            <stroke android:width="1.5dp" android:color="@color/hg_primary"/>
+            <corners android:radius="@dimen/hg_radius_md"/>
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent"/>
+            <stroke android:width="1.5dp" android:color="@color/hg_primary"/>
+            <corners android:radius="@dimen/hg_radius_md"/>
+        </shape>
+    </item>
+</selector>

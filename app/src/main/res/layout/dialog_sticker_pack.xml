@@ -80,16 +80,32 @@
         android:textSize="15sp"
         android:visibility="gone"/>
 
-    <Button
+    <!-- ZIP picker: outlined brand button. The old flat secondary fill was
+         the same hg_surface_2 as the card itself, so it vanished. -->
+    <LinearLayout
         android:id="@+id/packZipButton"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="52dp"
         android:layout_marginTop="12dp"
-        android:background="@drawable/bg_btn_secondary"
-        android:text="@string/pack_zip_choose"
-        android:textAllCaps="false"
-        android:textColor="@color/text_primary"
-        android:textSize="15sp"/>
+        android:background="@drawable/bg_btn_outline"
+        android:focusable="true"
+        android:gravity="center"
+        android:orientation="horizontal">
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_archive"
+            android:tint="@color/hg_primary_text"/>
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="@string/pack_zip_choose"
+            android:textColor="@color/hg_primary_text"
+            android:textSize="15sp"
+            android:textStyle="bold"/>
+    </LinearLayout>
 
     <TextView
         android:id="@+id/packZipName"

@@ -381,6 +381,9 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
     // Inline bottom panel (Telegram-style), same behaviour as in chats.
     // Comments keep 2 tabs: no video-sticker creation, no pack management.
     private View pickerPanel;
+    private View pickerSectionBar;
+    private TextView pickerSectionTitleView;
+    private TextView pickerSectionClearView;
     private boolean pickerOpen = false;
     private PickerState pickerState;
     private PickerGridAdapter pickerGridAdapter;
@@ -473,7 +476,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                 com.haligali.messenger.util.StickerStore.Pack p =
                         findPackByName(allPacks, parts[0]);
                 if (p != null && idx >= 0 && idx < p.items.size() && p.items.get(idx) != null
-                        && !"emoji".equals(p.type)) {
+                        && !isEmojiPack(p) && !isEmojiGlyphSticker(p.items.get(idx))) {
                     out.add(new PickerEntry(p, p.items.get(idx)));
                 }
             } catch (Throwable ignored) {}
@@ -492,12 +495,41 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                 com.haligali.messenger.util.StickerStore.Pack p =
                         findPackByName(allPacks, parts[0]);
                 if (p != null && idx >= 0 && idx < p.items.size() && p.items.get(idx) != null
-                        && !"emoji".equals(p.type)) {
+                        && !isEmojiPack(p) && !isEmojiGlyphSticker(p.items.get(idx))) {
                     out.add(new PickerEntry(p, p.items.get(idx)));
                 }
             } catch (Throwable ignored) {}
         }
         return out;
+    }
+
+    private boolean isEmojiGlyphSticker(com.haligali.messenger.util.StickerStore.Sticker s) {
+        return s != null && "emoji".equals(s.type) && s.url == null && s.value != null;
+    }
+
+    /*. Legacy packs stored plain emoji strings as regular packs:
+     *  a pack whose items are all glyph-only belongs on the emoji tab. */
+    private boolean isEmojiPack(com.haligali.messenger.util.StickerStore.Pack p) {
+        if (p == null) return false;
+        if ("emoji".equals(p.type)) return true;
+        if (p.items == null || p.items.isEmpty()) return false;
+        for (com.haligali.messenger.util.StickerStore.Sticker s : p.items) {
+            if (s != null && !isEmojiGlyphSticker(s)) return false;
+        }
+        return true;
+    }
+
+    private void updatePickerSectionBar(String title, boolean clearable) {
+        if (pickerSectionBar == null) return;
+        if (title == null || title.isEmpty()) {
+            pickerSectionBar.setVisibility(View.GONE);
+            return;
+        }
+        pickerSectionBar.setVisibility(View.VISIBLE);
+        if (pickerSectionTitleView != null) pickerSectionTitleView.setText(title);
+        if (pickerSectionClearView != null) {
+            pickerSectionClearView.setVisibility(clearable ? View.VISIBLE : View.GONE);
+        }
     }
 
     private void renderPickerInto(PickerState state, PickerGridAdapter gridAdapter,
@@ -524,7 +556,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             java.util.List<com.haligali.messenger.util.StickerStore.Pack> emojiPacks =
                     new java.util.ArrayList<>();
             for (com.haligali.messenger.util.StickerStore.Pack p : packs) {
-                if ("emoji".equals(p.type)) emojiPacks.add(p);
+                if (isEmojiPack(p)) emojiPacks.add(p);
             }
             addPickerHeader(state, gridAdapter, FREQUENT_PICKER_PACK,
                     getString(R.string.picker_frequent), false);
@@ -550,6 +582,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                 railAdapter.activeName = FREQUENT_PICKER_PACK;
                 railAdapter.notifyDataSetChanged();
             }
+            updatePickerSectionBar(getString(R.string.picker_frequent), false);
             gridAdapter.notifyDataSetChanged();
             if (grid != null) grid.scrollToPosition(0);
             return;
@@ -559,7 +592,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         java.util.List<com.haligali.messenger.util.StickerStore.Pack> regular =
                 new java.util.ArrayList<>();
         for (com.haligali.messenger.util.StickerStore.Pack p : packs) {
-            if (!"emoji".equals(p.type)) regular.add(p);
+            if (!isEmojiPack(p)) regular.add(p);
         }
         if (railAdapter != null) {
             railAdapter.packs.clear();
@@ -576,7 +609,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             for (com.haligali.messenger.util.StickerStore.Pack p : regular) {
                 if (full) break;
                 for (com.haligali.messenger.util.StickerStore.Sticker st : p.items) {
-                    if (st != null && matchesPickerSticker(st, q)) {
+                    if (st != null && !isEmojiGlyphSticker(st) && matchesPickerSticker(st, q)) {
                         gridAdapter.items.add(new PickerEntry(p, st));
                         if (gridAdapter.items.size() >= 240) {
                             full = true;
@@ -585,6 +618,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                     }
                 }
             }
+            updatePickerSectionBar(null, false);
             setPickerSpan(grid, 4);
             gridAdapter.notifyDataSetChanged();
             if (gridAdapter.items.isEmpty() && emptyView != null && grid != null) {
@@ -615,7 +649,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         for (com.haligali.messenger.util.StickerStore.Pack p : regular) {
             addPickerHeader(state, gridAdapter, p.name, p.name, false);
             for (com.haligali.messenger.util.StickerStore.Sticker st : p.items) {
-                if (st != null) gridAdapter.items.add(new PickerEntry(p, st));
+                if (st != null && !isEmojiGlyphSticker(st)) gridAdapter.items.add(new PickerEntry(p, st));
             }
         }
         if (railAdapter != null) {
@@ -628,6 +662,11 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             }
             railAdapter.notifyDataSetChanged();
         }
+        updatePickerSectionBar(
+            !favorites.isEmpty() ? getString(R.string.picker_favorites)
+                : !recent.isEmpty() ? getString(R.string.picker_recent)
+                : (!regular.isEmpty() ? regular.get(0).name : null),
+            !favorites.isEmpty() || recent.isEmpty() ? false : true);
         setPickerSpan(grid, 4);
         gridAdapter.notifyDataSetChanged();
         if (grid != null) grid.scrollToPosition(0);
@@ -652,6 +691,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             Object o = pickerGridAdapter.items.get(i2);
             if (o instanceof PickerHeader) {
                 String key = ((PickerHeader) o).key;
+                updatePickerSectionBar(((PickerHeader) o).title, ((PickerHeader) o).clearable);
                 if (!key.equals(pickerRailAdapter.activeName)) {
                     pickerRailAdapter.activeName = key;
                     pickerRailAdapter.notifyDataSetChanged();
@@ -699,6 +739,14 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         final ImageButton sideBtn = pickerPanel.findViewById(R.id.pickerSideBtn);
         final View searchRow = pickerPanel.findViewById(R.id.searchRow);
         final View closeBtn = pickerPanel.findViewById(R.id.pickerCloseBtn);
+        pickerSectionBar = pickerPanel.findViewById(R.id.pickerSectionBar);
+        pickerSectionTitleView = pickerPanel.findViewById(R.id.pickerSectionTitle);
+        pickerSectionClearView = pickerPanel.findViewById(R.id.pickerSectionClear);
+        if (pickerSectionClearView != null) pickerSectionClearView.setOnClickListener(v -> {
+            if (pickerGridAdapter != null && pickerGridAdapter.onClearRecent != null) {
+                pickerGridAdapter.onClearRecent.run();
+            }
+        });
 
         pickerGridAdapter = new PickerGridAdapter();
         pickerGridAdapter.afterPick = () -> hideEmojiPicker();
@@ -1128,6 +1176,12 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             } else {
                 com.haligali.messenger.util.StickerStore.Sticker first = null;
                 for (com.haligali.messenger.util.StickerStore.Sticker s : p.items) {
+                    if (s != null && !isEmojiGlyphSticker(s)) {
+                        first = s;
+                        break;
+                    }
+                }
+                if (first == null) for (com.haligali.messenger.util.StickerStore.Sticker s : p.items) {
                     if (s != null) {
                         first = s;
                         break;
