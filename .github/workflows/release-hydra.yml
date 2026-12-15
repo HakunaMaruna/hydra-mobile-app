@@ -61,11 +61,13 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
         shell: bash
         run: |
           set -euxo pipefail
-          TAG="${{ github.ref_name }}"
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then TAG="${{ inputs.tag }}"; fi
+          TAG="$REF_NAME"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then TAG="$INPUT_TAG"; fi
           OUT="hydra-${TAG#v}.apk"
           cp app/build/outputs/apk/hydra/release/app-hydra-release.apk "$OUT"
           if gh release view "$TAG" >/dev/null 2>&1; then
