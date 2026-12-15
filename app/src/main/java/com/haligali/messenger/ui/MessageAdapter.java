@@ -2234,13 +2234,21 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
             if ("c".equals(section) || "join".equals(section)) {
                 final String room = arg + "@conference.localhost";
+                final String inviteToken = u.getQueryParameter("t");
                 new Thread(() -> {
-                    try { com.haligali.messenger.XmppManager.get(ctx).acceptChannelInvite(room); }
-                    catch (Throwable ignored) {}
+                    try {
+                        // Invite links admit via the token first (redeem
+                        // grants membership server-side), then join.
+                        if (inviteToken != null && !inviteToken.isEmpty()) {
+                            com.haligali.messenger.XmppManager.get(ctx).redeemServerInvite(room, inviteToken);
+                        }
+                        com.haligali.messenger.XmppManager.get(ctx).acceptChannelInvite(room);
+                    } catch (Throwable ignored) {}
                 }, "preview-join").start();
                 Intent i = new Intent(ctx, ChatKitChatActivity.class);
                 i.putExtra(ChatActivity.EXTRA_PEER, room);
                 i.putExtra(ChatActivity.EXTRA_TITLE, arg);
+                if (!(ctx instanceof android.app.Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 ctx.startActivity(i);
                 return true;
             }
@@ -2249,6 +2257,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 Intent i = new Intent(ctx, ChatKitChatActivity.class);
                 i.putExtra(ChatActivity.EXTRA_PEER, user);
                 i.putExtra(ChatActivity.EXTRA_TITLE, com.haligali.messenger.XmppManager.displayName(user));
+                if (!(ctx instanceof android.app.Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 ctx.startActivity(i);
                 return true;
             }
@@ -2331,9 +2340,133 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         return Math.round(v * ctx.getResources().getDisplayMetrics().density);
     }
 
+    /** First @mention resolved to an entity: rooms with a local thread and
+     *  bots win; otherwise the first mentioned user gets a card too. */
+    private static com.haligali.messenger.util.EntityLinks.Entity mentionEntity(String text) {
+        if (text == null) return null;
+        try {
+            String plain = RichText.toPlain(text);
+            java.util.regex.Matcher mt = MENTION_RE.matcher(plain);
+            String firstUser = null;
+            while (mt.find()) {
+                String name = mt.group(1).toLowerCase(Locale.ROOT);
+                String room = name + "@conference.localhost";
+                if (com.haligali.messenger.data.ChatStore.hasThread(room)) {
+                    return new com.haligali.messenger.util.EntityLinks.Entity(
+                            "c", name, com.haligali.messenger.util.ChannelAddress.publicLink(room), "");
+                }
+                if (com.haligali.messenger.util.Usernames.isBot(name + "@localhost")) {
+                    return new com.haligali.messenger.util.EntityLinks.Entity(
+                            "b", name, com.haligali.messenger.util.ChannelAddress.botLink(name), "");
+                }
+                if (firstUser == null) firstUser = name;
+            }
+            if (firstUser != null) {
+                return new com.haligali.messenger.util.EntityLinks.Entity(
+                        "u", firstUser, com.haligali.messenger.util.EntityLinks.mentionLink("u", firstUser), "");
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    /** Entity preview card for internal deep links: avatar + name + type line.
+     *  Resolved from local caches; missing avatars are fetched in the
+     *  background and appear on the next bind (store-change refresh). */
+    private void bindEntityPreview(H h, Msg m, com.haligali.messenger.util.EntityLinks.Entity ent) {
+        if (h.entityRow == null) return;
+        Context ctx = h.itemView.getContext();
+        h.linkPreview.setVisibility(View.VISIBLE);
+        h.linkPreview.setBackgroundResource(m.outgoing
+                ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
+        if (h.linkImage != null) { h.linkImage.setVisibility(View.GONE); h.linkImage.setImageDrawable(null); }
+        if (h.linkTitle != null) h.linkTitle.setVisibility(View.GONE);
+        if (h.linkDesc != null) h.linkDesc.setVisibility(View.GONE);
+        if (h.linkDomain != null) h.linkDomain.setVisibility(View.GONE);
+        h.entityRow.setVisibility(View.VISIBLE);
+
+        String stored = null;
+        try { stored = com.haligali.messenger.data.ChatStore.titleFor(ent.jid); } catch (Throwable ignored) {}
+        String title = stored != null && !stored.trim().isEmpty() ? stored
+                : ("@" + ent.name);
+        int typeRes;
+        if ("join".equals(ent.section)) {
+            typeRes = R.string.entity_invite;
+        } else if (ent.isRoom()) {
+            com.haligali.messenger.model.ChatType t = com.haligali.messenger.data.ChatStore.typeOf(ent.jid);
+            typeRes = t == com.haligali.messenger.model.ChatType.GROUP ? R.string.entity_group
+                    : t == com.haligali.messenger.model.ChatType.CHANNEL ? R.string.entity_channel
+                    : R.string.entity_community;
+        } else if ("b".equals(ent.section) || com.haligali.messenger.util.Usernames.isBot(ent.jid)) {
+            typeRes = R.string.entity_bot;
+        } else {
+            typeRes = R.string.entity_user;
+        }
+        String desc = "@" + ent.name + " · " + ctx.getString(typeRes);
+        if (ent.isRoom()) {
+            try {
+                String rd = com.haligali.messenger.util.ChannelSettings.description(ctx, ent.jid);
+                if (rd != null && !rd.trim().isEmpty()) {
+                    desc = desc + "\n" + RichText.toPlain(rd).trim();
+                }
+            } catch (Throwable ignored) {}
+        }
+        if (h.entityTitle != null) {
+            h.entityTitle.setText(title);
+            h.entityTitle.setTextColor(ContextCompat.getColor(ctx,
+                    m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
+        }
+        if (h.entityDesc != null) {
+            h.entityDesc.setText(desc);
+            h.entityDesc.setTextColor(ContextCompat.getColor(ctx,
+                    m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+        }
+        android.graphics.Bitmap bmp = null;
+        try { bmp = com.haligali.messenger.util.AvatarStore.load(ctx, ent.jid); } catch (Throwable ignored) {}
+        int sysRes = bmp == null ? com.haligali.messenger.util.AvatarStore.systemBotAvatarRes(ent.jid) : 0;
+        if (h.entityAvatar != null) {
+            String initial = ent.name.isEmpty() ? "?"
+                    : ent.name.substring(0, 1).toUpperCase(Locale.ROOT);
+            int color = AUTHOR_AVATAR_PALETTE[
+                    (ent.jid.toLowerCase(Locale.ROOT).hashCode() & Integer.MAX_VALUE)
+                            % AUTHOR_AVATAR_PALETTE.length];
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            bg.setColor(color);
+            h.entityAvatar.setBackground(bg);
+            h.entityAvatar.setText(initial);
+            h.entityAvatar.setTextColor(Color.WHITE);
+            h.entityAvatar.setVisibility(bmp != null || sysRes != 0 ? View.GONE : View.VISIBLE);
+        }
+        if (h.entityPhoto != null) {
+            if (bmp != null) {
+                h.entityPhoto.setImageBitmap(bmp);
+                h.entityPhoto.setVisibility(View.VISIBLE);
+            } else if (sysRes != 0) {
+                h.entityPhoto.setImageResource(sysRes);
+                h.entityPhoto.setVisibility(View.VISIBLE);
+            } else {
+                h.entityPhoto.setVisibility(View.GONE);
+                h.entityPhoto.setImageDrawable(null);
+                try {
+                    if (ent.isRoom()) XmppManager.get(ctx).fetchRoomAvatar(ent.jid);
+                    else XmppManager.get(ctx).fetchAvatar(ent.jid);
+                } catch (Throwable ignored) {}
+            }
+        }
+        h.linkPreview.setOnClickListener(v -> {
+            try {
+                if (openInternalLink(v.getContext(), ent.link)) return;
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(ent.link));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                v.getContext().startActivity(i);
+            } catch (Throwable ignored) {}
+        });
+    }
+
     private void bindLinkPreview(H h, Msg m) {
         if (h.linkPreview == null) return;
         h.linkPreview.setVisibility(View.GONE);
+        if (h.entityRow != null) h.entityRow.setVisibility(View.GONE);
         if (h.linkImage != null) { h.linkImage.setVisibility(View.GONE); h.linkImage.setImageDrawable(null); }
         if (m.deletedForAll) return;
         // Sticker-pack deep link: beautiful pack card instead of a web preview.
@@ -2358,9 +2491,26 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 return;
             }
         }
+        // Internal entity deep links (rooms/users/bots, web or hydra:// or
+        // a bare @mention) render as entity cards, locally resolved —
+        // the landing routes are app links, not OG pages, so the web
+        // preview pipeline could only ever show the raw URL.
+        com.haligali.messenger.util.EntityLinks.Entity ent =
+                com.haligali.messenger.util.EntityLinks.find(m.text);
+        if (ent == null) {
+            String anyLink = com.haligali.messenger.util.LinkPreviewFetcher.firstLink(m.text);
+            if (anyLink != null) ent = com.haligali.messenger.util.EntityLinks.fromLink(anyLink);
+        }
+        if (ent == null) ent = mentionEntity(m.text);
+        if (ent != null) {
+            bindEntityPreview(h, m, ent);
+            return;
+        }
         String link = com.haligali.messenger.util.LinkPreviewFetcher.firstLink(m.text);
         if (link == null) link = internalMentionLink(m.text);
         if (link == null) return;
+        if (h.linkTitle != null) h.linkTitle.setVisibility(View.VISIBLE);
+        if (h.linkDomain != null) h.linkDomain.setVisibility(View.VISIBLE);
         final String previewLink = link;
         h.linkPreview.setVisibility(View.VISIBLE);
         Context lpCtx = h.itemView.getContext();
@@ -4443,6 +4593,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final ImageView articleSourceAvatar;
         final ImageButton metaForward, imageMetaForward, articleMetaForward;
         final ImageView linkImage;
+        final View entityRow;
+        final TextView entityAvatar, entityTitle, entityDesc;
+        final ImageView entityPhoto;
         final TextView linkTitle, linkDesc, linkDomain;
         final android.widget.LinearLayout replyBlock;
         final View authorRow;
@@ -4510,6 +4663,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             linkDesc = v.findViewById(R.id.linkDesc);
             linkDomain = v.findViewById(R.id.linkDomain);
             linkImage = v.findViewById(R.id.linkImage);
+            entityRow = v.findViewById(R.id.entityRow);
+            entityAvatar = v.findViewById(R.id.entityAvatar);
+            entityPhoto = v.findViewById(R.id.entityPhoto);
+            entityTitle = v.findViewById(R.id.entityTitle);
+            entityDesc = v.findViewById(R.id.entityDesc);
             selectCheck = v.findViewById(R.id.selectCheck);
             lockIcon = v.findViewById(R.id.lockIcon);
             articleLock = v.findViewById(R.id.articleLock);

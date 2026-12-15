@@ -314,6 +314,12 @@
     <string name="bot_tags_prefix">Tags: %1$s</string>
     <string name="bot_start">/start</string>
     <string name="bot_welcome_hint">Tap /start to launch the bot and see its greeting</string>
+    <string name="entity_user">User</string>
+    <string name="entity_bot">Bot</string>
+    <string name="entity_group">Group</string>
+    <string name="entity_channel">Channel</string>
+    <string name="entity_community">Community</string>
+    <string name="entity_invite">Invitation</string>
     <string name="bot_support_desc">Message us if something is broken: /start shows a greeting, and your first real message opens a ticket.</string>
     <string name="bot_support_about">Official Hydra support. Tap /start, then just type text or attach a photo/document — a ticket is created automatically, its number arrives immediately, and the reply lands right here.</string>
     <string name="picker_search_hint">Search</string>

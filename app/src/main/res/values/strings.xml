@@ -59,6 +59,12 @@
     <string name="bot_commands_hint">/команда описание — каждая с новой строки</string>
     <string name="bot_start">/start</string>
     <string name="bot_welcome_hint">Нажмите /start, чтобы запустить бота и увидеть приветствие</string>
+    <string name="entity_user">Пользователь</string>
+    <string name="entity_bot">Бот</string>
+    <string name="entity_group">Группа</string>
+    <string name="entity_channel">Канал</string>
+    <string name="entity_community">Сообщество</string>
+    <string name="entity_invite">Приглашение</string>
     <string name="bot_save_bot">Сохранить</string>
     <string name="bot_new_token">Новый токен</string>
     <string name="bot_delete_bot">Удалить бота</string>

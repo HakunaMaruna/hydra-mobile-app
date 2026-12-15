@@ -1,0 +1,96 @@
+package com.haligali.messenger.util;
+
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Internal entity deep links (rooms, users, bots) as they appear inside
+ * message text: web links on our hosts, hydra:// schemes and the
+ * subdomain forms. Used to render entity preview cards in chats,
+ * comments and posts/stories that embed message text — the same card
+ * shape for every surface, resolved locally (no OG scraping: the
+ * landing routes are app deep links, not HTML pages).
+ */
+public final class EntityLinks {
+    private EntityLinks() {}
+
+    public static final class Entity {
+        /** c = room (channel or group), join = invite link, u/chat = user, b = bot. */
+        public final String section;
+        /** Bare localpart (username), lower-case. */
+        public final String name;
+        /** Room bare JID for c/join, user bare JID for u/b/chat. */
+        public final String jid;
+        /** Original link text (for opening). */
+        public final String link;
+        /** Invite token for join links, else "". */
+        public final String token;
+
+        public Entity(String section, String name, String link, String token) {
+            this.section = section;
+            this.name = name;
+            this.link = link;
+            this.token = token == null ? "" : token;
+            boolean room = "c".equals(section) || "join".equals(section);
+            this.jid = room ? name + "@conference.localhost" : name + "@localhost";
+        }
+
+        public boolean isRoom() {
+            return "c".equals(section) || "join".equals(section);
+        }
+    }
+
+    private static final String NAME = "([a-z0-9_]{2,64})";
+    private static final Pattern WEB = Pattern.compile(
+            "https?://(?:hydrachat\\.online|panel\\.hydrachat\\.online|(?:hydra|xmpp)\\.h2onetwork\\.pro)"
+                    + "/(c|chat|u|b|join)/" + NAME + "(?:\\?t=([0-9a-zA-Z]+))?",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern HYDRA = Pattern.compile(
+            "(?:hydra|haligali)://(c|u|b|chat|join)/" + NAME + "(?:\\?t=([0-9a-zA-Z]+))?",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern SUBDOMAIN = Pattern.compile(
+            "https?://" + NAME + "\\.(channel|member|bot)\\.hydrachat\\.online\\b",
+            Pattern.CASE_INSENSITIVE);
+
+    /** First entity link in the text, or null. */
+    public static Entity find(String text) {
+        if (text == null || text.isEmpty()) return null;
+        Matcher m = WEB.matcher(text);
+        if (m.find()) return fromParts(m.group(1), m.group(2), m.group(), m.group(3));
+        m = HYDRA.matcher(text);
+        if (m.find()) return fromParts(m.group(1), m.group(2), m.group(), m.group(3));
+        m = SUBDOMAIN.matcher(text);
+        if (m.find()) return fromParts(sectionForSuffix(m.group(2)), m.group(1), m.group(), "");
+        return null;
+    }
+
+    /** Parse a link already extracted by the generic link finder. */
+    public static Entity fromLink(String link) {
+        if (link == null || link.isEmpty()) return null;
+        return find(link);
+    }
+
+    private static String sectionForSuffix(String suffix) {
+        if ("channel".equalsIgnoreCase(suffix)) return "c";
+        if ("bot".equalsIgnoreCase(suffix)) return "b";
+        return "u"; // member
+    }
+
+    private static Entity fromParts(String section, String name, String link, String token) {
+        if (name == null || name.isEmpty()) return null;
+        String s = section == null ? "" : section.toLowerCase(Locale.ROOT);
+        if (!(s.equals("c") || s.equals("u") || s.equals("b") || s.equals("chat") || s.equals("join"))) {
+            return null;
+        }
+        return new Entity(s, name.toLowerCase(Locale.ROOT), link, token);
+    }
+
+    /** Synthetic public link for a bare @mention (tap target + card identity). */
+    public static String mentionLink(String section, String name) {
+        if (name == null || name.isEmpty()) return "";
+        if ("b".equals(section)) return ChannelAddress.botLink(name);
+        if ("c".equals(section)) return ChannelAddress.publicLink(name + "@conference.localhost");
+        return "https://hydrachat.online/chat/" + name;
+    }
+}
