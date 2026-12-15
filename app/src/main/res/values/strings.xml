@@ -630,6 +630,10 @@
     <string name="friend_request_sent">Заявка в друзья отправлена</string>
     <string name="friend_request_failed">Не удалось отправить заявку</string>
     <string name="emoji_and_stickers">Смайлики и стикеры</string>
+    <string name="picker_search_hint">Поиск по стикерам…</string>
+    <string name="picker_nothing_found">Ничего не найдено</string>
+    <string name="picker_video_hint">Выберите видео, чтобы отправить как видео-стикер</string>
+    <string name="picker_video_choose">Выбрать видео</string>
     <string name="stickers">Стикеры</string>
     <string name="add_pack_by_link">＋ Добавить набор по ссылке</string>
     <string name="pack_link_hint">Ссылка на набор (JSON или текст)</string>

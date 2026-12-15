@@ -252,4 +252,8 @@
     <string name="bot_transfer_hint">New owner account: @username</string>
     <string name="bot_transfer_done">Bot transferred to the new owner</string>
     <string name="bot_tags_prefix">Tags: %1$s</string>
+    <string name="picker_search_hint">Search stickers…</string>
+    <string name="picker_nothing_found">Nothing found</string>
+    <string name="picker_video_hint">Pick a video to send as a video sticker</string>
+    <string name="picker_video_choose">Choose video</string>
 </resources>
