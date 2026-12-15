@@ -5041,6 +5041,25 @@ public class XmppManager {
 
     private void announceKey(String peerBare) { announceKey(peerBare, false); }
 
+    /** Timestamp of the last key reply per peer (prevents announce ping-pong). */
+    private final java.util.concurrent.ConcurrentHashMap<String, Long> keyReplyAt =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long KEY_REPLY_INTERVAL_MS = 10_000L;
+
+    /**
+     * Answer a peer's key announcement even if our regular 60s announce
+     * throttle is still active: without this a lost reply could leave the
+     * peer waiting for our key for up to a minute while sends are blocked.
+     */
+    private void announceKeyReply(String peerBare) {
+        if (peerBare == null || peerBare.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        Long last = keyReplyAt.get(peerBare);
+        if (last != null && now - last < KEY_REPLY_INTERVAL_MS) return;
+        keyReplyAt.put(peerBare, now);
+        announceKey(peerBare, true);
+    }
+
     /**
      * Clear this chat for both participants. Local history is removed
      * immediately; a custom XMPP control message asks the other client to do
@@ -5841,16 +5860,30 @@ public class XmppManager {
             String pub = body.substring(Crypto.KEY_PREFIX.length()).trim();
             try {
                 Crypto.parsePublicKey(pub); // validate
+                boolean archivedKey = archived || fromArchive;
+                if (archivedKey && hasKeyFor(peer)) {
+                    // Replayed archive entries must never replace the current key
+                    // with an older one (gap pages can arrive out of order).
+                    return;
+                }
+                if (archivedKey && timestampOverride > 0L) {
+                    long prevKeyTs = keyPrefs.getLong("keyts:" + peer, 0L);
+                    if (timestampOverride < prevKeyTs) return;
+                    keyPrefs.edit().putLong("keyts:" + peer, timestampOverride).apply();
+                } else if (!archivedKey) {
+                    keyPrefs.edit().remove("keyts:" + peer).apply();
+                }
                 boolean changed = storeContactKey(peer, pub);
                 if (changed) {
                     com.haligali.messenger.util.DiagLog.i("KEY", "stored new key from " + peer);
-                    announceKey(peer, true); // reciprocate exactly once
+                    // Reciprocate exactly once; never answer replay traffic.
+                    if (!archivedKey) announceKey(peer, true);
                     emitKeyUpdate(peer);
-                } else {
+                } else if (!archivedKey) {
                     // The peer may have lost *our* key while theirs is unchanged
                     // here, so a silent skip deadlocks the exchange (each side
                     // waits for the other's announcement). Answer back too;
-                    // announceKey's 60s rate limit prevents a ping-pong loop.
+                    // announceKeyReply's 10s per-peer throttle prevents a ping-pong loop.
                     // NOTE: do not trigger an archive resync from here. The
                     // archive is full of historical HGKEY1 announcements, and
                     // rewinding mam_since on each one replays up to 1000
@@ -5858,7 +5891,7 @@ public class XmppManager {
                     // the same Room DB, which surfaces as a black screen /
                     // ANR right after login. New messages decrypt fine once
                     // the exchange completes; old placeholders stay as-is.
-                    announceKey(peer, false);
+                    announceKeyReply(peer);
                 }
             } catch (GeneralSecurityException e) {
                 com.haligali.messenger.util.DiagLog.w("CRYPTO", "announceKey failed peer=" + peer + ": " + e);

@@ -20,7 +20,6 @@ import org.jivesoftware.smackx.omemo.trust.OmemoFingerprint;
 import org.jivesoftware.smackx.omemo.trust.OmemoTrustCallback;
 import org.jivesoftware.smackx.omemo.trust.TrustState;
 import org.jxmpp.jid.BareJid;
-import org.jxmpp.jid.Jid;
 import org.jxmpp.jid.impl.JidCreate;
 
 import java.io.File;
@@ -58,72 +57,103 @@ public final class OmemoSupport {
 
     /** Connection the current OMEMO manager is bound to (null if unbound). */
     private volatile AbstractXMPPConnection boundConn;
+    /** Latest connection/context/receiver, kept so a failed init can retry. */
+    private volatile AbstractXMPPConnection lastConn;
+    private volatile Context appCtx;
+    private volatile Receiver appReceiver;
+    /** Manager whose trust callback and listeners are already registered. */
+    private volatile OmemoManager configuredManager;
+    private volatile long lastInitAttemptAt;
+    private static final long INIT_RETRY_INTERVAL_MS = 15_000L;
 
     private static volatile OmemoSupport instance;
 
-    public static OmemoSupport get() {
+    public static synchronized OmemoSupport get() {
         if (instance == null) instance = new OmemoSupport();
         return instance;
     }
 
     public synchronized void setup(AbstractXMPPConnection conn, Context ctx, final Receiver receiver) {
         if (conn == null) { available = false; return; }
+        this.lastConn = conn;
+        if (ctx != null) {
+            Context app = ctx.getApplicationContext();
+            this.appCtx = app != null ? app : ctx;
+        }
+        if (receiver != null) this.appReceiver = receiver;
         // A new connection (reconnect/restart) must rebind the OMEMO manager;
         // the previous manager belongs to the closed connection.
         if (conn == boundConn && omemoManager != null && available) return;
+        lastInitAttemptAt = System.currentTimeMillis();
         try {
             // Smack requires explicitly accepting the libsignal license in OMEMO-Signal.
             SignalOmemoService.acknowledgeLicense();
-            SignalOmemoService.setup(); // registers SignalOmemoService
+            // Both Smack singletons below can only be initialized once per
+            // process: a second setup()/setOmemoStoreBackend() throws
+            // IllegalStateException. Calling them again on reconnect used to
+            // disable OMEMO for the rest of the app session.
+            if (!OmemoService.isServiceRegistered()) {
+                SignalOmemoService.setup(); // registers SignalOmemoService
+            }
 
+            Context useCtx = this.appCtx;
+            if (useCtx == null) throw new IllegalStateException("no context for OMEMO store");
             OmemoService service = OmemoService.getInstance();
-            File dir = new File(ctx.getFilesDir(), "omemo");
+            File dir = new File(useCtx.getFilesDir(), "omemo");
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
-            service.setOmemoStoreBackend(new SignalFileBasedOmemoStore(dir));
+            try {
+                service.setOmemoStoreBackend(new SignalFileBasedOmemoStore(dir));
+            } catch (IllegalStateException alreadyConfigured) {
+                // Store backend was set earlier in this process (same directory).
+            }
 
             OmemoManager manager = OmemoManager.getInstanceFor(conn);
-            manager.setTrustCallback(new OmemoTrustCallback() {
-                @Override public TrustState getTrust(OmemoDevice device, OmemoFingerprint fingerprint) {
-                    // Trust all devices (blind trust before verification) until a
-                    // fingerprint confirmation screen exists. Returning "undecided"
-                    // made Smack throw UndecidedOmemoIdentityException on every send,
-                    // so OMEMO never worked at all.
-                    return TrustState.trusted;
-                }
-                @Override public void setTrust(OmemoDevice device, OmemoFingerprint fingerprint, TrustState state) {}
-            });
+            if (configuredManager != manager) {
+                manager.setTrustCallback(new OmemoTrustCallback() {
+                    @Override public TrustState getTrust(OmemoDevice device, OmemoFingerprint fingerprint) {
+                        // Trust all devices (blind trust before verification) until a
+                        // fingerprint confirmation screen exists. Returning "undecided"
+                        // made Smack throw UndecidedOmemoIdentityException on every send,
+                        // so OMEMO never worked at all.
+                        return TrustState.trusted;
+                    }
+                    @Override public void setTrust(OmemoDevice device, OmemoFingerprint fingerprint, TrustState state) {}
+                });
 
-            manager.addOmemoMessageListener(new OmemoMessageListener() {
-                @Override public void onOmemoMessageReceived(Stanza stanza, OmemoMessage.Received received) {
-                    if (received == null || received.isKeyTransportMessage()) return;
-                    String body = received.getBody();
-                    if (body == null || body.isEmpty()) return;
-                    if (receiver != null) receiver.onOmemoReceived(stanza, body);
-                }
-                @Override public void onOmemoCarbonCopyReceived(CarbonExtension.Direction direction,
-                                                                Message carbonCopy, Message wrapping,
-                                                                OmemoMessage.Received received) {
-                    // carbon copies / MAM are out of scope for this demo
-                }
-            });
-
-            // OMEMO for MUC channels (XEP-0045 rooms that are members-only and
-            // non-anonymous, as required by XEP-0384 group encryption).
-            manager.addOmemoMucMessageListener(new OmemoMucMessageListener() {
-                @Override public void onOmemoMucMessageReceived(MultiUserChat muc, Stanza stanza,
-                                                                OmemoMessage.Received received) {
-                    try {
-                        if (muc == null || received == null || received.isKeyTransportMessage()) return;
+                manager.addOmemoMessageListener(new OmemoMessageListener() {
+                    @Override public void onOmemoMessageReceived(Stanza stanza, OmemoMessage.Received received) {
+                        if (received == null || received.isKeyTransportMessage()) return;
                         String body = received.getBody();
                         if (body == null || body.isEmpty()) return;
-                        MucReceiver r = mucReceiver;
-                        if (r != null) r.onOmemoMucReceived(muc, stanza, body);
-                    } catch (Throwable t) {
-                        com.haligali.messenger.util.DiagLog.w("Omemo", "muc omemo callback failed: " + t);
+                        Receiver r = appReceiver;
+                        if (r != null) r.onOmemoReceived(stanza, body);
                     }
-                }
-            });
+                    @Override public void onOmemoCarbonCopyReceived(CarbonExtension.Direction direction,
+                                                                    Message carbonCopy, Message wrapping,
+                                                                    OmemoMessage.Received received) {
+                        // carbon copies / MAM are out of scope for this demo
+                    }
+                });
+
+                // OMEMO for MUC channels (XEP-0045 rooms that are members-only and
+                // non-anonymous, as required by XEP-0384 group encryption).
+                manager.addOmemoMucMessageListener(new OmemoMucMessageListener() {
+                    @Override public void onOmemoMucMessageReceived(MultiUserChat muc, Stanza stanza,
+                                                                    OmemoMessage.Received received) {
+                        try {
+                            if (muc == null || received == null || received.isKeyTransportMessage()) return;
+                            String body = received.getBody();
+                            if (body == null || body.isEmpty()) return;
+                            MucReceiver r = mucReceiver;
+                            if (r != null) r.onOmemoMucReceived(muc, stanza, body);
+                        } catch (Throwable t) {
+                            com.haligali.messenger.util.DiagLog.w("Omemo", "muc omemo callback failed: " + t);
+                        }
+                    }
+                });
+                configuredManager = manager;
+            }
 
             manager.initialize(); // build + publish our device + prekeys (needs PEP on server)
             this.omemoManager = manager;
@@ -135,14 +165,26 @@ public final class OmemoSupport {
             this.omemoManager = null;
             this.available = false;
             this.boundConn = null;
-            com.haligali.messenger.util.DiagLog.w("Omemo", "OMEMO init failed: " + t);
+            com.haligali.messenger.util.DiagLog.w("Omemo", "OMEMO init failed, will retry: " + t);
         }
     }
 
-    public OmemoManager manager() { return omemoManager; }
+    /** Retry a failed initialization at most once per interval (send paths call this). */
+    private void retryIfNeeded() {
+        if (available) return;
+        AbstractXMPPConnection c = lastConn;
+        Context ctx = appCtx;
+        if (c == null || ctx == null || !c.isAuthenticated()) return;
+        long now = System.currentTimeMillis();
+        if (now - lastInitAttemptAt < INIT_RETRY_INTERVAL_MS) return;
+        setup(c, ctx, appReceiver);
+    }
+
+    public OmemoManager manager() { retryIfNeeded(); return omemoManager; }
 
     /** True if OMEMO initialized AND the contact has an OMEMO-capable device. */
     public boolean contactSupportsOmemo(String peerBare) {
+        retryIfNeeded();
         OmemoManager m = omemoManager;
         if (!available || m == null || peerBare == null) return false;
         try {
@@ -173,6 +215,7 @@ public final class OmemoSupport {
 
     public boolean sendOmemo(AbstractXMPPConnection conn, String peerBare, String text, String stanzaId,
                              String replyToId, String replyToJid, String replyPreview) {
+        retryIfNeeded();
         OmemoManager m = omemoManager;
         if (!available || m == null || conn == null || peerBare == null || text == null) return false;
         try {
@@ -181,8 +224,9 @@ public final class OmemoSupport {
             OmemoMessage.Sent sent = m.encrypt(to, text);
             MessageBuilder mb = conn.getStanzaFactory().buildMessageStanza()
                     .to(to).ofType(Message.Type.chat);
-            Jid from = conn.getUser() != null ? conn.getUser().asBareJid() : null;
-            Message msg = sent.buildMessage(mb, from != null ? from : to);
+            // buildMessage() sets the stanza's to-field to its second argument:
+            // passing our own JID here sent every OMEMO message to ourselves.
+            Message msg = sent.buildMessage(mb, to);
             if (stanzaId != null && !stanzaId.isEmpty()) msg.setStanzaId(stanzaId);
             if (replyToId != null && !replyToId.isEmpty()) {
                 try {
@@ -220,6 +264,7 @@ public final class OmemoSupport {
 
     /** True if the room is members-only + non-anonymous, i.e. OMEMO group encryption is possible. */
     public boolean mucSupportsOmemo(MultiUserChat muc) {
+        retryIfNeeded();
         OmemoManager m = omemoManager;
         if (!available || m == null || muc == null) return false;
         try { return m.multiUserChatSupportsOmemo(muc); }
@@ -235,14 +280,15 @@ public final class OmemoSupport {
      * caller can fall back to plain text.
      */
     public boolean sendOmemoToMuc(AbstractXMPPConnection conn, MultiUserChat muc, String text, String stanzaId) {
+        retryIfNeeded();
         OmemoManager m = omemoManager;
         if (!available || m == null || conn == null || muc == null || text == null) return false;
         try {
             OmemoMessage.Sent sent = m.encrypt(muc, text);
             MessageBuilder mb = conn.getStanzaFactory().buildMessageStanza()
                     .to(muc.getRoom()).ofType(Message.Type.groupchat);
-            Jid from = conn.getUser() != null ? conn.getUser().asBareJid() : muc.getRoom();
-            Message msg = sent.buildMessage(mb, from);
+            // Address the encrypted stanza to the room, not to our own JID.
+            Message msg = sent.buildMessage(mb, muc.getRoom());
             if (stanzaId != null && !stanzaId.isEmpty()) msg.setStanzaId(stanzaId);
             conn.sendStanza(msg);
             return true;
@@ -254,6 +300,7 @@ public final class OmemoSupport {
 
     /** Own OMEMO fingerprint (for display / verification), or null. */
     public String ownFingerprint() {
+        retryIfNeeded();
         OmemoManager m = omemoManager;
         if (!available || m == null) return null;
         try { OmemoFingerprint fp = m.getOwnFingerprint(); return fp != null ? fp.toString() : null; }
