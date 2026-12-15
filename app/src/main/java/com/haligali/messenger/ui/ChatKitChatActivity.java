@@ -1536,9 +1536,26 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }, "forward-msg").start();
         }
 
-        private void saveMessageMedia(Msg msg) {
+        private void saveMessageMedia(Msg msg) { saveMessageMedia(msg, false); }
+
+        private void saveMessageMedia(final Msg msg, final boolean fromDownload) {
             String local = msg.mediaLocalPath;
             if (local == null && msg.imageUri != null) local = msg.imageUri;
+            if (local == null && !fromDownload && msg.mediaUrl != null && msg.mediaKey != null) {
+                // Not downloaded yet: fetch the decrypted copy first, then
+                // save it through the normal path below (one retry only).
+                Toast.makeText(this, R.string.media_save, Toast.LENGTH_SHORT).show();
+                new Thread(() -> {
+                    try {
+                        java.io.File f = com.haligali.messenger.util.MediaStore.downloadDecrypted(
+                                getApplicationContext(), msg.mediaUrl, msg.mediaKey,
+                                msg.fileName != null ? msg.fileName : "hydra_file");
+                        if (f != null) msg.mediaLocalPath = f.getAbsolutePath();
+                    } catch (Throwable ignored) {}
+                    ui.post(() -> saveMessageMedia(msg, true));
+                }, "save-media-dl").start();
+                return;
+            }
             if (local == null) {
                 Toast.makeText(this, R.string.msg_save_failed, Toast.LENGTH_SHORT).show();
                 return;

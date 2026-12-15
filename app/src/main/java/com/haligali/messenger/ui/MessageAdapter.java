@@ -4001,40 +4001,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     /** Photo/video/filed media: "Скачать" (photo, file) or "Play" (video), left of the time. */
     private void bindPhotoAction(H h, Msg m) {
-        if (com.haligali.messenger.data.ChatStore.isChannel(m.peer)
-                && com.haligali.messenger.util.ChannelSettings.protectedChannel(h.itemView.getContext(), m.peer)) {
-            h.imageAction.setVisibility(View.GONE);
-            return;
-        }
-        h.imageAction.setVisibility(View.VISIBLE);
-        h.imageAction.setImageResource(R.drawable.ic_download);
-        h.imageAction.setContentDescription(h.itemView.getContext().getString(R.string.media_save));
-        h.imageAction.setOnClickListener(v -> {
-            if (m.mediaUrl != null && m.mediaKey != null) downloadFile(h, m, false);
-            else copyLocalToDownloads(h, m);
-        });
+        // No download button on the bubble: tapping the photo itself opens
+        // it, and the long-press menu carries Save for media.
+        h.imageAction.setVisibility(View.GONE);
     }
 
     private void bindFileAction(H h, Msg m) {
-        boolean protectedCh = com.haligali.messenger.data.ChatStore.isChannel(m.peer)
-                && com.haligali.messenger.util.ChannelSettings.protectedChannel(h.itemView.getContext(), m.peer);
-        boolean video = "video".equals(m.mediaKind);
-        boolean remote = m.mediaUrl != null && m.mediaKey != null;
-        boolean local = resolvePath(m) != null;
-        if (!remote && !local) { h.fileAction.setVisibility(View.GONE); return; }
-        h.fileAction.setVisibility(View.VISIBLE);
-        if (protectedCh && !video) {
-            h.fileAction.setVisibility(View.GONE);
-            return;
-        }
-        h.fileAction.setImageResource(video ? R.drawable.ic_play : R.drawable.ic_download);
-        h.fileAction.setContentDescription(h.itemView.getContext().getString(
-                video ? R.string.media_play : R.string.media_save));
-        h.fileAction.setOnClickListener(v -> {
-            if (video) open(h, m);
-            else if (remote) downloadFile(h, m, false);
-            else copyLocalToDownloads(h, m);
-        });
+        // No action button on the file row: tapping the row/name itself
+        // downloads and opens (see openNow), long-press menu has Save.
+        if (h.fileAction != null) h.fileAction.setVisibility(View.GONE);
     }
 
     /** Copy an already cached attachment into the user-visible downloads folder. */

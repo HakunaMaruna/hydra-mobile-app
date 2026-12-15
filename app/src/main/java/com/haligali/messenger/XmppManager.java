@@ -1432,8 +1432,11 @@ public class XmppManager {
         if (peer == null || peer.isEmpty()) return;
         final String target = normalizeJid(peer);
         final long now = System.currentTimeMillis();
-        if (now - lastPeerMamSync < 3000) return;
-        lastPeerMamSync = now;
+        synchronized (lastPeerMamSyncByPeer) {
+            Long last = lastPeerMamSyncByPeer.get(target);
+            if (last != null && now - last < 15000L) return;
+            lastPeerMamSyncByPeer.put(target, now);
+        }
         new Thread(() -> {
             try {
                 // Chat may open while the connection is still coming up:
@@ -2091,7 +2094,8 @@ public class XmppManager {
 
     /** Initialize XEP-0384 OMEMO (Signal) if the server supports PEP. */
     private volatile long lastMamSync = 0;
-    private volatile long lastPeerMamSync = 0;
+    private final java.util.Map<String, Long> lastPeerMamSyncByPeer =
+            java.util.Collections.synchronizedMap(new java.util.HashMap<String, Long>());
     private void syncMam(AbstractXMPPConnection connection) {
         final long now = System.currentTimeMillis();
         if (now - lastMamSync < 3000) return;
@@ -2263,6 +2267,28 @@ public class XmppManager {
                 int n = com.haligali.messenger.data.ChatStore.totalCount() - before;
                 com.haligali.messenger.util.DiagLog.i("MAM", "sync done new=" + n
                         + " scanned=" + ext.size() + " cursor=" + maxTs);
+                // The global tail only fetches the newest window; heal the
+                // stalest threads peer-by-peer so recent messages outside
+                // that window still arrive without waiting for chat opens.
+                try {
+                    final long cur = maxTs;
+                    java.util.List<com.haligali.messenger.model.Conversation> convs =
+                            com.haligali.messenger.data.ChatStore.conversations();
+                    final java.util.ArrayList<String> stale = new java.util.ArrayList<>();
+                    String selfBare = ownBareJid();
+                    for (com.haligali.messenger.model.Conversation cv : convs) {
+                        if (cv == null || cv.peer == null || cv.peer.isEmpty()) continue;
+                        if (selfBare != null && cv.peer.equalsIgnoreCase(selfBare)) continue;
+                        if (cv.lastTimestamp <= 0L || cv.lastTimestamp < cur - 120000L) stale.add(cv.peer);
+                        if (stale.size() >= 6) break;
+                    }
+                    if (!stale.isEmpty()) {
+                        com.haligali.messenger.util.DiagLog.i("MAM", "auto-heal stale peers=" + stale.size());
+                        new Thread(() -> {
+                            for (String p : stale) syncArchiveForPeer(p);
+                        }, "mam-autoheal").start();
+                    }
+                } catch (Throwable ignored) {}
                 if (n > 0) emitError("MAM: загружено " + n);
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.e("MAM", "sync failed: " + t);
