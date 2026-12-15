@@ -4134,21 +4134,29 @@ public class XmppManager {
             } catch (Throwable omemoErr) {
                 com.haligali.messenger.util.DiagLog.w("SEND", "OMEMO send failed, fallback: " + omemoErr);
             }
-            // 2) Fall back to our demo ECDH+AES-GCM layer, then plaintext
+            // 2) Fall back to our demo ECDH+AES-GCM layer. Fail closed (audit
+            // #3): chat encryption is always on, so a missing peer key or a
+            // crypto failure must never degrade to a plaintext send — start
+            // the key exchange and tell the user instead.
             boolean encrypted = false;
             String body;
             PublicKey recipient = encryptOn ? contactPublicKey(normalizeJid(peer)) : null;
-            try {
-                if (recipient != null) {
+            if (recipient != null) {
+                try {
                     body = crypto.encryptFor(text, recipient);
                     encrypted = true;
-                } else {
-                    body = text;
+                } catch (GeneralSecurityException e) {
+                    com.haligali.messenger.util.DiagLog.w("SEND", "ECDH encryption failed, not sending: " + e);
+                    emitError("Шифрование недоступно — сообщение не отправлено");
+                    return false;
                 }
-            } catch (GeneralSecurityException e) {
-                com.haligali.messenger.util.DiagLog.w("SEND", "ECDH encryption failed, sending unencrypted: " + e);
+            } else if (encryptOn) {
+                com.haligali.messenger.util.DiagLog.w("SEND", "no key for peer, not sending plaintext");
+                announceKey(peer);
+                emitError("Шифрование недоступно — сообщение не отправлено");
+                return false;
+            } else {
                 body = text;
-                encrypted = false;
             }
             String stanzaId = java.util.UUID.randomUUID().toString();
             com.haligali.messenger.util.DiagLog.i("SEND", "to=" + peer + " len=" + text.length()
@@ -4430,8 +4438,22 @@ public class XmppManager {
             PublicKey recipient = wireEncryptOn ? contactPublicKey(normalizeJid(peer)) : null;
             String wire;
             boolean encrypted;
-            if (recipient != null) { wire = crypto.encryptFor(body, recipient); encrypted = true; }
-            else { wire = body; encrypted = false; if (wireEncryptOn) announceKey(peer); }
+            if (recipient != null) {
+                try { wire = crypto.encryptFor(body, recipient); encrypted = true; }
+                catch (GeneralSecurityException e) {
+                    com.haligali.messenger.util.DiagLog.w("SEND", "media encryption failed, not sending: " + e);
+                    com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
+                    emitError("Шифрование недоступно — вложение не отправлено");
+                    return out;
+                }
+            } else if (wireEncryptOn) {
+                // Fail closed (audit #3): never ship the media body in plaintext.
+                com.haligali.messenger.util.DiagLog.w("SEND", "no key for media peer, not sending plaintext");
+                announceKey(peer);
+                com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
+                emitError("Шифрование недоступно — вложение не отправлено");
+                return out;
+            } else { wire = body; encrypted = false; }
             String stanzaId = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
             out.id = stanzaId;
             Message msg = c.getStanzaFactory().buildMessageStanza()
@@ -4545,8 +4567,22 @@ public class XmppManager {
             PublicKey recipient = wireEncryptOn ? contactPublicKey(normalizeJid(peer)) : null;
             String wire;
             boolean encrypted;
-            if (recipient != null) { wire = crypto.encryptFor(body, recipient); encrypted = true; }
-            else { wire = body; encrypted = false; if (wireEncryptOn) announceKey(peer); }
+            if (recipient != null) {
+                try { wire = crypto.encryptFor(body, recipient); encrypted = true; }
+                catch (GeneralSecurityException e) {
+                    com.haligali.messenger.util.DiagLog.w("SEND", "media encryption failed, not sending: " + e);
+                    com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
+                    emitError("Шифрование недоступно — вложение не отправлено");
+                    return out;
+                }
+            } else if (wireEncryptOn) {
+                // Fail closed (audit #3): never ship the media body in plaintext.
+                com.haligali.messenger.util.DiagLog.w("SEND", "no key for media peer, not sending plaintext");
+                announceKey(peer);
+                com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
+                emitError("Шифрование недоступно — вложение не отправлено");
+                return out;
+            } else { wire = body; encrypted = false; }
             String stanzaId = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
             out.id = stanzaId;
             Message msg = c.getStanzaFactory().buildMessageStanza()
@@ -4605,7 +4641,13 @@ public class XmppManager {
             PublicKey recipient = wireEncryptOn ? contactPublicKey(normalizeJid(peer)) : null;
             String wire;
             if (recipient != null) wire = crypto.encryptFor(body, recipient);
-            else { wire = body; if (wireEncryptOn) announceKey(peer); }
+            else if (wireEncryptOn) {
+                // Fail closed (audit #3): a retry must not degrade to plaintext either.
+                com.haligali.messenger.util.DiagLog.w("SEND", "no key on media retry, not sending plaintext");
+                announceKey(peer);
+                emitError("Шифрование недоступно — вложение не отправлено");
+                return false;
+            } else wire = body;
             String stanzaId = (msg.id != null && !msg.id.isEmpty()) ? msg.id : java.util.UUID.randomUUID().toString();
             Message stanza = c.getStanzaFactory().buildMessageStanza()
                     .to(JidCreate.entityBareFrom(normalizeJid(peer)))
@@ -4659,10 +4701,20 @@ public class XmppManager {
             boolean encryptOn = com.haligali.messenger.util.ChannelSettings.chatEncryption(ctx, peer);
             PublicKey recipient = encryptOn ? contactPublicKey(peer) : null;
             String body;
-            try {
-                body = recipient != null ? crypto.encryptFor(m.text, recipient) : m.text;
-            } catch (GeneralSecurityException e) {
-                com.haligali.messenger.util.DiagLog.w("SEND", "ECDH encryption failed for stored message: " + e);
+            if (recipient != null) {
+                try {
+                    body = crypto.encryptFor(m.text, recipient);
+                } catch (GeneralSecurityException e) {
+                    // Fail closed (audit #3): keep the stored copy unsent rather
+                    // than letting a retry degrade it to plaintext.
+                    com.haligali.messenger.util.DiagLog.w("SEND", "ECDH encryption failed for stored message, not sending: " + e);
+                    return false;
+                }
+            } else if (encryptOn) {
+                com.haligali.messenger.util.DiagLog.w("SEND", "no key for stored message, not sending plaintext");
+                announceKey(peer);
+                return false;
+            } else {
                 body = m.text;
             }
             Message msg = c.getStanzaFactory().buildMessageStanza()
@@ -5249,13 +5301,23 @@ public class XmppManager {
             return false;
         }
         String wire = body;
-        try {
-            if (com.haligali.messenger.util.ChannelSettings.chatEncryption(ctx, normalized)) {
-                PublicKey recipient = contactPublicKey(normalized);
+        if (com.haligali.messenger.util.ChannelSettings.chatEncryption(ctx, normalized)) {
+            PublicKey recipient = contactPublicKey(normalized);
+            try {
                 if (recipient != null) wire = crypto.encryptFor(body, recipient);
-                else announceKey(normalized, true);
+                else {
+                    // Fail closed (audit #3): an edit must not propagate in plaintext.
+                    com.haligali.messenger.util.DiagLog.w("SEND", "no key for edit, not sending plaintext");
+                    announceKey(normalized, true);
+                    emitError("Шифрование недоступно — правка не отправлена");
+                    return false;
+                }
+            } catch (GeneralSecurityException e) {
+                com.haligali.messenger.util.DiagLog.w("SEND", "edit encryption failed, not sending: " + e);
+                emitError("Шифрование недоступно — правка не отправлена");
+                return false;
             }
-        } catch (Throwable ignored) {}
+        }
         com.haligali.messenger.data.ChatStore.editMessage(normalized, msgId, trimmed);
         sendControlReliableAsync(normalized, wire, "EDIT");
         return true;
@@ -5904,12 +5966,19 @@ public class XmppManager {
         String peer = bare(shopBareJid);
         PublicKey recipient = contactPublicKey(normalizeJid(peer));
         String body;
+        if (recipient == null) {
+            // Fail closed (audit #3): order details never go out in plaintext.
+            com.haligali.messenger.util.DiagLog.w("SEND", "no key for shop order, not sending plaintext");
+            announceKey(peer);
+            emitError("Шифрование недоступно — заказ не отправлен");
+            return false;
+        }
         try {
-            if (recipient != null) body = crypto.encryptFor(orderJson, recipient);
-            else { body = "HGORDER1:" + orderJson; announceKey(peer); }
+            body = crypto.encryptFor(orderJson, recipient);
         } catch (GeneralSecurityException e) {
-            com.haligali.messenger.util.DiagLog.w("SEND", "order encryption failed: " + e);
-            body = "HGORDER1:" + orderJson;
+            com.haligali.messenger.util.DiagLog.w("SEND", "order encryption failed, not sending: " + e);
+            emitError("Шифрование недоступно — заказ не отправлен");
+            return false;
         }
         boolean ok = sendRawBody(peer, body);
         // also record locally as a readable order message
