@@ -99,17 +99,6 @@
                     android:visibility="gone"
                     android:contentDescription="@string/chat_pinned"
                     android:importantForAccessibility="no"/>
-
-                <ImageView
-                    android:id="@+id/pinIcon"
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:layout_marginStart="4dp"
-                    android:src="@drawable/ic_pin"
-                    android:tint="@color/text_secondary"
-                    android:visibility="gone"
-                    android:contentDescription="@string/chat_pinned"
-                    android:importantForAccessibility="no"/>
             </LinearLayout>
 
             <TextView
