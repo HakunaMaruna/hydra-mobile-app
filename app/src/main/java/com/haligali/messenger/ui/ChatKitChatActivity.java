@@ -612,9 +612,18 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         botStartBar = findViewById(R.id.botStartBar);
         View btn = findViewById(R.id.botStartBtn);
         if (btn != null) btn.setOnClickListener(v -> {
-            if (botStartBar != null) botStartBar.setVisibility(View.GONE);
+            // Hide only after the send really succeeded: an optimistic hide
+            // left the user without the button when the connection was down.
+            v.setEnabled(false);
             new Thread(() -> {
-                try { xmpp.sendMessage(peer, "/start"); } catch (Throwable ignored) {}
+                boolean ok = false;
+                try { ok = xmpp.sendMessage(peer, "/start"); } catch (Throwable ignored) {}
+                final boolean sent = ok;
+                ui.post(() -> {
+                    v.setEnabled(true);
+                    if (!sent) Toast.makeText(this, R.string.err_no_connection, Toast.LENGTH_SHORT).show();
+                    updateBotStartBar(ChatStore.messagesFor(peer));
+                });
             }, "bot-start").start();
         });
         updateBotStartBar(ChatStore.messagesFor(peer));
@@ -627,7 +636,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (com.haligali.messenger.util.Usernames.isBot(peer)) {
                 show = true;
                 if (msgs != null) for (Msg m : msgs) {
-                    if (m != null && m.outgoing && m.text != null
+                    // Only a /start that reached the transport counts (status 0+).
+                    // A failed send (status -1) must keep the button visible.
+                    if (m != null && m.outgoing && m.status >= 0 && m.text != null
                             && m.text.trim().toLowerCase(java.util.Locale.ROOT).startsWith("/start")) {
                         show = false;
                         break;

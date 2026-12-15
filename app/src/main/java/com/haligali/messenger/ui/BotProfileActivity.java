@@ -498,17 +498,17 @@ public class BotProfileActivity extends AppCompatActivity {
         }
     }
 
-    /** Add-to-self: roster subscription + local thread, then open and /start. */
+    /**
+     * Add-to-self: roster subscription + local thread, then open the chat.
+     * /start is NOT sent automatically: the chat shows the START button and
+     * the user presses it when ready (Telegram-like flow).
+     */
     private void addBotToSelf() {
         if (botJid == null || botJid.isEmpty()) return;
         try { XmppManager.get(this).requestFriend(botJid); } catch (Throwable ignored) {}
         ChatStore.ensureThread(botJid, displayName);
         Toast.makeText(this, R.string.bot_added, Toast.LENGTH_SHORT).show();
         openChat();
-        new Thread(() -> {
-            try { Thread.sleep(800); } catch (Throwable ignored) {}
-            try { XmppManager.get(this).sendMessage(botJid, "/start"); } catch (Throwable ignored) {}
-        }, "bot-start").start();
     }
 
     private void openChat() {
