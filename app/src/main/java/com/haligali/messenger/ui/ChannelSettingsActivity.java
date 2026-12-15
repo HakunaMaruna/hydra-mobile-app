@@ -907,49 +907,60 @@ public class ChannelSettingsActivity extends AppCompatActivity {
 
     /** Deeplink alias change: validated, availability-checked, once per 30 days (local policy). */
     private void showAddressDialog() {
-        final android.widget.EditText input = new android.widget.EditText(this);
-        String current = ChannelAddress.username(this, roomJid);
-        input.setText(current);
-        input.setSingleLine(true);
-        input.setHint("username");
-        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
-        box.setOrientation(android.widget.LinearLayout.VERTICAL);
-        int pad = (int) (16 * getResources().getDisplayMetrics().density);
-        box.setPadding(pad, pad / 2, pad, 0);
-        box.addView(input);
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
-                .setTitle(named(R.string.channel_address_label, R.string.group_address_label))
-                .setView(box)
-                .setPositiveButton(R.string.channel_save, null)
-                .setNegativeButton(android.R.string.cancel, null)
-                .create();
-        dialog.setOnShowListener(d -> dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener(v -> {
-                    String cand = input.getText().toString().trim()
-                            .replaceFirst("^@+", "").toLowerCase(java.util.Locale.ROOT);
-                    if (cand.equals(current)) { dialog.dismiss(); return; }
-                    if (!ChannelAddress.isValidUsername(cand)) {
-                        Toast.makeText(this, R.string.channel_address_invalid, Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    long last = ChannelSettings.aliasChangedAt(this, roomJid);
-                    long now = System.currentTimeMillis();
-                    long monthMs = 30L * 24 * 3600 * 1000;
-                    if (last > 0 && now - last < monthMs) {
-                        long days = (monthMs - (now - last) + 86399999L) / 86400000L;
-                        Toast.makeText(this, getString(R.string.channel_address_wait, days), Toast.LENGTH_LONG).show();
-                        return;
-                    }
-                    if (isAddressTaken(cand)) {
-                        Toast.makeText(this, R.string.channel_address_taken, Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    ChannelSettings.setAlias(this, roomJid, cand, now);
-                    bindAddress();
-                    com.haligali.messenger.ui.SuccessCheckView.show(this);
-                    dialog.dismiss();
-                }));
-        dialog.show();
+        // House modal style (dialog_input_name + ModalUi), same as the
+        // folder-name prompt: themed card, borderless cancel/save actions.
+        try {
+            View menu = getLayoutInflater().inflate(R.layout.dialog_input_name, null, false);
+            final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                    menu, android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            popup.setOutsideTouchable(true);
+            popup.setFocusable(true);
+            popup.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+            popup.setElevation(8 * getResources().getDisplayMetrics().density);
+            PopupKit.close(menu, popup::dismiss);
+            ((TextView) menu.findViewById(R.id.dialogTitle))
+                    .setText(named(R.string.channel_address_label, R.string.group_address_label));
+            final android.widget.EditText input = menu.findViewById(R.id.inputName);
+            final String current = ChannelAddress.username(this, roomJid);
+            input.setText(current);
+            input.setSelection(current == null ? 0 : current.length());
+            input.setHint("username");
+            menu.findViewById(R.id.btnCancel).setOnClickListener(v -> popup.dismiss());
+            android.widget.TextView ok = menu.findViewById(R.id.btnOk);
+            ok.setText(R.string.channel_save);
+            ok.setOnClickListener(v -> {
+                String cand = input.getText().toString().trim()
+                        .replaceFirst("^@+", "").toLowerCase(java.util.Locale.ROOT);
+                if (cand.equals(current)) { popup.dismiss(); return; }
+                if (!ChannelAddress.isValidUsername(cand)) {
+                    Toast.makeText(this, R.string.channel_address_invalid, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                long last = ChannelSettings.aliasChangedAt(this, roomJid);
+                long now = System.currentTimeMillis();
+                long monthMs = 30L * 24 * 3600 * 1000;
+                if (last > 0 && now - last < monthMs) {
+                    long days = (monthMs - (now - last) + 86399999L) / 86400000L;
+                    Toast.makeText(this, getString(R.string.channel_address_wait, days), Toast.LENGTH_LONG).show();
+                    return;
+                }
+                if (isAddressTaken(cand)) {
+                    Toast.makeText(this, R.string.channel_address_taken, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                ChannelSettings.setAlias(this, roomJid, cand, now);
+                bindAddress();
+                com.haligali.messenger.ui.SuccessCheckView.show(this);
+                popup.dismiss();
+            });
+            View anchor = editAddressBtn != null ? editAddressBtn : findViewById(android.R.id.content);
+            com.haligali.messenger.ui.modal.ModalUi.showCentered(this, anchor, menu, popup);
+            input.requestFocus();
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("CHANNEL", "address dialog failed: " + t);
+        }
     }
 
     private boolean isAddressTaken(String candidate) {
