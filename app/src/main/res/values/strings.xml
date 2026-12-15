@@ -998,6 +998,8 @@
     <string name="deeplink_join_failed">Не удалось войти в канал</string>
     <string name="profile_qr">Мой QR-код</string>
     <string name="profile_qr_share">Поделиться ссылкой</string>
+    <string name="room_qr_group">QR-код группы</string>
+    <string name="room_qr_channel">QR-код канала</string>
     <string name="room_group_main">Основное</string>
     <string name="room_group_access">Доступ</string>
     <string name="room_group_members">Участники</string>

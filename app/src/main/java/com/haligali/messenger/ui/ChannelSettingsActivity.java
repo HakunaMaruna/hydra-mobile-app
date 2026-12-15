@@ -321,6 +321,13 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         bindAutoDelete();
         if (autoDeleteLabel != null) autoDeleteLabel.setOnClickListener(v -> showAutoDeleteDialog());
         View channelQrRow = findViewById(R.id.channelQrRow);
+        // The QR encodes this room's public link — label it as the room's QR,
+        // never "my QR" (that string belongs to the human profile).
+        TextView channelQrLabel = findViewById(R.id.channelQrLabel);
+        if (channelQrLabel != null) {
+            channelQrLabel.setText(isGroupRoom
+                    ? R.string.room_qr_group : R.string.room_qr_channel);
+        }
         if (channelQrRow != null) {
             channelQrRow.setOnClickListener(v -> {
                 String slug = ChannelAddress.username(this, roomJid);
@@ -1037,6 +1044,23 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
             if (link.usable()) {
+                // QR of THIS invite link (Telegram: invite-link QR). Shown
+                // only while the link is usable — revoking re-renders the
+                // list without it, which invalidates the QR.
+                ImageView qrBtn = new ImageView(this);
+                qrBtn.setImageResource(R.drawable.ic_qr);
+                qrBtn.setColorFilter(getColor(R.color.hg_primary_text));
+                qrBtn.setPadding(12, 8, 0, 8);
+                qrBtn.setContentDescription(getString(isGroupRoom
+                        ? R.string.room_qr_group : R.string.room_qr_channel));
+                qrBtn.setOnClickListener(v -> {
+                    String nm = XmppManager.displayName(roomJid);
+                    com.haligali.messenger.util.QrUtil.show(this,
+                            nm != null && !nm.isEmpty() ? nm : roomJid,
+                            ChannelAddress.inviteLink(roomJid, link.token));
+                });
+                row.addView(qrBtn);
+
                 TextView revoke = new TextView(this);
                 revoke.setText(R.string.channel_link_revoke);
                 revoke.setTextColor(getColor(R.color.hg_primary_text));

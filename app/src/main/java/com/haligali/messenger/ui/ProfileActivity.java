@@ -49,6 +49,19 @@ public class ProfileActivity extends AppCompatActivity {
         if (title == null || title.isEmpty()) title = XmppManager.displayName(jid);
         if (jid == null) jid = "";
 
+        // A MUC room is not a user: never show the human profile (friends,
+        // OMEMO, write/block/report, "my QR") for a conference JID — route
+        // to the room screen instead. Guards every other entry point
+        // (search, member lists, deep links) besides the chat header.
+        if (jid.toLowerCase(java.util.Locale.ROOT).contains("@conference.")) {
+            android.content.Intent i = new android.content.Intent(this, ChannelSettingsActivity.class);
+            i.putExtra(ChannelSettingsActivity.EXTRA_JID, jid);
+            i.putExtra(ChannelSettingsActivity.EXTRA_TITLE, title);
+            startActivity(i);
+            finish();
+            return;
+        }
+
         ((TextView) findViewById(R.id.name)).setText(title);
         TextView jidView = findViewById(R.id.jid);
         String atName = com.haligali.messenger.util.Usernames.atName(jid);
@@ -216,20 +229,17 @@ public class ProfileActivity extends AppCompatActivity {
             openChat.setVisibility(View.GONE);
         } else {
             openChat.setOnClickListener(v -> {
-                new Thread(() -> {
-                    boolean exists = com.haligali.messenger.XmppManager.get(this).userExists(finalJid);
-                    runOnUiThread(() -> {
-                        if (!exists) {
-                            android.widget.Toast.makeText(this, "Пользователь не найден", android.widget.Toast.LENGTH_SHORT).show();
-                            return;
-                        }
-                        android.content.Intent i = new android.content.Intent(this, ChatKitChatActivity.class);
-                        i.putExtra(ChatActivity.EXTRA_PEER, finalJid);
-                        i.putExtra(ChatActivity.EXTRA_TITLE, finalTitle);
-                        startActivity(i);
-                        finish();
-                    });
-                }, "profile-open-chat").start();
+                if (finalJid == null || finalJid.isEmpty()) return;
+                // No existence re-check here: this profile was opened from a
+                // roster / message-author tap, which is authoritative — the
+                // old userExists gate only produced "Пользователь не найден"
+                // for members visibly present in the room. Open the 1:1
+                // thread by bare JID directly (Telegram profile > Message).
+                android.content.Intent i = new android.content.Intent(this, ChatKitChatActivity.class);
+                i.putExtra(ChatActivity.EXTRA_PEER, finalJid);
+                i.putExtra(ChatActivity.EXTRA_TITLE, finalTitle);
+                startActivity(i);
+                finish();
             });
         }
     }

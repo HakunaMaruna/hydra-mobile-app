@@ -292,6 +292,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             @Override public void onComment(Msg msg) { openComments(msg); }
             @Override public void onBotButton(Msg msg, String data) { xmpp.sendCallbackTo(peer, msg.id, data); }
         });
+        // Group rooms show the sender name above incoming messages.
+        adapter.setGroupMode(ChatStore.typeOf(peer)
+                == com.haligali.messenger.model.ChatType.GROUP);
         adapter.setSelectionListener(count -> updateSelectionUi(count));
         adapter.setStickerPackListener(link -> showStickerPackPreview(link));
         list.setAdapter(adapter);
@@ -3656,7 +3659,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         private void openPeerProfile() {
             if (peer == null) return;
-            if (ChatStore.isChannel(peer)) {
+            // Rooms (channels AND groups) open their room screen, never the
+            // human profile (friends/OMEMO/write/QR actions make no sense
+            // for a MUC room and "write" only toasted "user not found").
+            if (ChatStore.isChannel(peer)
+                    || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP) {
                 openChannelSettings(false);
                 return;
             }
@@ -3698,6 +3705,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         == com.haligali.messenger.model.ChatType.GROUP
                         && !com.haligali.messenger.util.ChannelSettings.adminsOnly(this, peer);
             } catch (Throwable ignored) {}
+            // Type may have been repaired (CHANNEL -> GROUP) after the adapter
+            // was created; keep sender headers in sync with the stored type.
+            if (adapter != null) {
+                adapter.setGroupMode(ChatStore.typeOf(peer)
+                        == com.haligali.messenger.model.ChatType.GROUP);
+            }
             if (!openGroup) {
                 host.setVisibility(View.GONE);
                 if (readOnly != null) {

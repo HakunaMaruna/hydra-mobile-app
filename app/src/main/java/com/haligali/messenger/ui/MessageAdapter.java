@@ -66,6 +66,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     // Comments screen: hide reply-quote blocks and the comment action itself.
     private boolean commentsMode;
     public void setCommentsMode(boolean on) { this.commentsMode = on; }
+    // Group chat (MUC room): show the sender's name above incoming messages,
+    // like the comments screen — in a group a bare bubble does not say who
+    // wrote it. Channels keep their signature row instead.
+    private boolean groupMode;
+    public void setGroupMode(boolean on) { this.groupMode = on; }
     // In comments mode top-level comments reply to the post (shown pinned at
     // the top of the screen, not as a quote); only a quote of another comment
     // renders as a quote block.
@@ -1137,7 +1142,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.replyBlock != null) h.replyBlock.setVisibility(View.GONE);
         if (h.authorRow != null) h.authorRow.setVisibility(View.GONE);
         cancelArticlePress(h);
-        bindAuthorHeader(h, m);
+        bindAuthorHeader(h, m, pos);
 
         // Article: a full-width card instead of a narrow bubble. Rendered in
         // every thread (forwarded copies in Favorites/DMs keep HGART1 markup
@@ -4526,10 +4531,27 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
      * other people's comments and for your own; a tap opens the profile
      * (BotProfile for bots), a long press behaves like anywhere else.
      */
-    private void bindAuthorHeader(H h, Msg m) {
-        if (h.authorRow == null || !commentsMode || m == null) return;
+    private void bindAuthorHeader(H h, Msg m, int pos) {
+        if (h.authorRow == null || !(commentsMode || groupMode) || m == null) return;
         Context ctx = h.itemView.getContext();
-        String authorJid = authorJidOf(m);
+        String domain = null;
+        try {
+            String own = com.haligali.messenger.XmppManager.get(ctx).ownBareJid();
+            if (own != null && own.contains("@")) domain = own.substring(own.indexOf('@') + 1);
+        } catch (Throwable ignored) {}
+        String authorJid = authorJidOf(m, domain);
+        if (groupMode && !commentsMode) {
+            // Group chat: header only attributes OTHER people's messages, and
+            // only at the head of a same-sender burst (Telegram pattern).
+            if (m.outgoing) return;
+            if (authorJid == null || authorJid.isEmpty()) return;
+            if (pos > 0 && pos <= items.size()
+                    && groupedWith(items, pos, -1)) {
+                Msg prev = items.get(pos - 1);
+                String prevJid = prev == null ? null : authorJidOf(prev, domain);
+                if (authorJid.equalsIgnoreCase(prevJid == null ? "" : prevJid)) return;
+            }
+        }
         if ((authorJid == null || authorJid.isEmpty()) && m.outgoing) {
             // Locally sent comments carry no author; fall back to our own JID.
             try { authorJid = com.haligali.messenger.XmppManager.get(ctx).ownBareJid(); }
@@ -4606,14 +4628,17 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         } catch (Throwable ignored) {}
     }
 
-    private static String authorJidOf(Msg m) {
+    private static String authorJidOf(Msg m, String domain) {
         if (m == null || m.author == null || m.author.trim().isEmpty()) return null;
         String a = m.author.trim();
         if (a.contains("@")) {
             int slash = a.indexOf('/');
             return slash >= 0 ? a.substring(0, slash) : a;
         }
-        return a + "@localhost";
+        // Bare occupant nick (= username localpart in Hydra rooms): qualify
+        // with our own domain instead of assuming "localhost".
+        String d = (domain == null || domain.isEmpty()) ? "localhost" : domain;
+        return a + "@" + d;
     }
 
     /** Telegram-style comment row under a channel post/article, when enabled. */

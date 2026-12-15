@@ -338,6 +338,10 @@
     </plurals>
     <string name="auth_terms_caption">Agreement to the terms</string>
     <string name="auth_terms_agree_prefix">I agree to the </string>
+    <string name="profile_qr">My QR code</string>
+    <string name="profile_qr_share">Share link</string>
+    <string name="room_qr_group">Group QR code</string>
+    <string name="room_qr_channel">Channel QR code</string>
     <string name="auth_terms_link">Terms of Service</string>
     <string name="auth_terms_required">Please tick the box: registration is only possible after agreeing to the Terms of Service</string>
     <string name="auth_terms_title">Terms of Service</string>
