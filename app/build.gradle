@@ -60,8 +60,8 @@ android {
             applicationIdSuffix ".hydra"
             // Release versioning is pinned here, not derived from the CI
             // -Pvc run counter: bump both for every public release.
-            versionCode 9
-            versionName "1.0.8"
+            versionCode 10
+            versionName "1.0.9"
             buildConfigField "String", "TEST_USER", "\"hydra\""
             resValue "string", "app_name", "Hydra"
             resValue "string", "app_name_short", "Hydra"
@@ -77,7 +77,7 @@ android {
             applicationIdSuffix ".hydrabeta"
             // versionCode inherited from -Pvc like alice/bob, so every dev
             // build is a newer beta; versionName stays on the release line.
-            versionName "1.0.7"
+            versionName "1.0.9"
             buildConfigField "String", "TEST_USER", "\"hydra-beta\""
             resValue "string", "app_name", "Hydra beta"
             resValue "string", "app_name_short", "Hydraβ"
