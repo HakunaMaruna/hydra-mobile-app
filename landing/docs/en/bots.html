@@ -45,16 +45,17 @@
     <ul>
       <li>Open the <b>Bots</b> tab — BotFather is pinned first.</li>
       <li>Tap <b>Add bot</b> or open a chat and send <code>/start</code>.</li>
-      <li>Create: <code>/newbot</code> wizard (name, @username, description, photo).</li>
-      <li>Token: <code>/token @your_bot</code> — shown once, keep it secret.</li>
-      <li>Manage: <code>/setname</code>, <code>/setdescription</code>, <code>/mybots</code>.</li>
+      <li>Create: send <code>/newbot</code> — BotFather asks for the bot's address in your next message. The name must end with <code>_bot</code> (for example <code>echo_bot</code>). The token arrives right after.</li>
+      <li>Tokens live in BotFather too: <code>/mybots</code> lists your bots with masked tokens, <code>/show</code> shows the full token, <code>/token</code> reissues it (the old one stops working). Tokens are only sent in the encrypted chat — never share them.</li>
+      <li>Manage: <code>/setname</code>, <code>/setdescription</code>, <code>/setabouttext</code>, <code>/setcommands</code>, <code>/public</code>, <code>/settags</code>, <code>/transfer</code>, <code>/revoke</code>. Send a command without parameters and BotFather asks for the bot and the value step by step; <code>/cancel</code> drops the current question.</li>
+      <li>The one-line form still works: <code>/newbot echo_bot</code>, <code>/show echo_bot</code>.</li>
     </ul>
     <div class="note">Server administrators also receive service notifications through BotFather (monitoring alerts and bot events).</div>
   </section>
 
   <section class="doc-card">
     <div class="bot-head"><img src="/bots/avatars/tokenbot.png" alt="TokenBot"><h2 id="tokenbot">TokenBot — your bots' tokens</h2></div>
-    <p>TokenBot is the assistant for bot owners. It shows your access tokens masked, and helps reissue and revoke them — no text commands needed.</p>
+    <p>TokenBot is the assistant for bot owners. It shows your access tokens masked, and helps reissue and revoke them. The same actions are now available right in BotFather (<code>/mybots</code>, <code>/show</code>, <code>/token</code>), so you do not have to switch bots.</p>
     <ul>
       <li>Open a chat with TokenBot and tap <b>Add bot</b>.</li>
       <li><code>/start</code> lists your bots with masked tokens (<code>•••ab12</code>).</li>
@@ -80,8 +81,8 @@
     <h2 id="create">How to add your own bot (step by step)</h2>
     <ol>
       <li>Open <b>BotFather</b> (Bots tab, pinned first) and tap <b>Add bot</b>.</li>
-      <li>Send <code>/newbot your_bot</code> — lowercase Latin, digits and <code>_</code>, must end with <code>_bot</code> and be free.</li>
-      <li>Save the token from the reply (shown once, in the encrypted chat).</li>
+      <li>Send <code>/newbot</code> — BotFather asks for the name in the next message. Lowercase Latin, digits and <code>_</code>, must end with <code>_bot</code> and be free. If the name is rejected, BotFather explains why and asks again.</li>
+      <li>Save the token from the reply (sent in the encrypted chat). Lost it? <code>/show</code> shows it again, <code>/token</code> issues a new one.</li>
       <li>Decorate the bot in its profile: name, description, about, commands, photo.</li>
       <li>Bring it alive via the Bot API at <code>https://xmpp.h2onetwork.pro/bot&lt;TOKEN&gt;/&lt;method&gt;</code> (getMe, sendMessage, getUpdates or webhook), or connect directly to the Hydra server with the token as password.</li>
       <li>Users find it in the catalog, tap <b>Add bot</b>, and your bot receives <code>/start</code>. Shareable links: <code>https://hydrachat.online/b/name</code> and <code>hydra://b/name</code>.</li>

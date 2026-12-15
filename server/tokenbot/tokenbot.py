@@ -136,7 +136,7 @@ HELP_TEXT = """Я tokenbot — управление токенами ваших 
 Полный токен (/show, /newtoken) виден только владельцу бота.
 Адрес бота: @<имя> · профиль: https://hydrachat.online/b/<имя> · в приложении: hydra://b/<имя>.
 Документация: https://hydrachat.online/docs/ru/bots.html#tokenbot
-Создать нового бота: BotFather (/newbot <имя_bot>)."""
+Всё то же самое теперь есть прямо в BotFather: /newbot (бот спросит имя следующим сообщением), /mybots, /show, /token. TokenBot остаётся для совместимости."""
 
 
 class TokenBot(slixmpp.ClientXMPP):
@@ -359,8 +359,8 @@ class TokenBot(slixmpp.ClientXMPP):
         if not mine:
             self.send_text(bare, (
                 "У вас пока нет ботов 🤖\n"
-                "Создать бота можно у BotFather: /newbot <имя_bot> "
-                "(например, echo_bot). После создания бот появится здесь: /start — список ваших ботов."
+                "Создать бота можно у BotFather: напишите ему /newbot, и он спросит имя "
+                "(например, echo_bot). Токены ботов BotFather тоже показывает: /mybots, /show."
             ))
             return
         lines = ["Ваши боты:"]

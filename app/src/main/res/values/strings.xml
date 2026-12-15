@@ -33,7 +33,7 @@
     <string name="bots_stats_users">%1$d польз.</string>
     <string name="bots_stats_messages">%1$d сообщ.</string>
     <string name="bots_stats_index">Индекс %1$d</string>
-    <string name="botfather_fallback_desc">Создаёт ботов Hydra и помогает ими управлять.</string>
+    <string name="botfather_fallback_desc">Создаёт ботов Hydra, выдаёт их токены и помогает ими управлять.</string>
     <string name="bot_tokenbot_name">TokenBot</string>
     <string name="bot_tokenbot_desc">Помогает владельцам ботов: показывает токены доступа (с подтверждением), перевыпускает и отзывает их.</string>
     <string name="bot_tokenbot_about">Официальный помощник Hydra по токенам ваших ботов. Токены здесь видны только вам и только после подтверждения биометрией или PIN.</string>

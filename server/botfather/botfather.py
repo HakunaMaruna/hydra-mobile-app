@@ -60,6 +60,78 @@ BOT_QUOTA_PER_OWNER = _env_int("BOT_QUOTA_PER_OWNER", 5)
 BOT_CREATE_WINDOW_SEC = _env_int("BOT_CREATE_WINDOW_SEC", 86400)
 BOT_CREATE_MAX_PER_WINDOW = _env_int("BOT_CREATE_MAX_PER_WINDOW", 3)
 
+# --- guided dialogue state (pure helpers, unit-tested) ---
+# A command sent without its arguments starts a short dialogue: BotFather asks
+# for the missing piece and the NEXT plain message is taken as the answer.
+# Module-level so an XMPP reconnect (new BotFather instance) keeps the state.
+PENDING_TTL_SEC = _env_int("BOTFATHER_PENDING_TTL_SEC", 600)
+PENDING = {}  # bare JID -> {"flow": ..., "cmd": ..., "bot": ..., "ts": float}
+
+# cmd -> (what it does, prompt for the value or None when only a bot is needed)
+WIZARD_CMDS = {
+    "/show": ("показать токен", None),
+    "/token": ("перевыпустить токен", None),
+    "/revoke": ("удалить", None),
+    "/setname": ("изменить название", "Отправьте новое отображаемое название бота следующим сообщением (до 64 символов). @username не изменится."),
+    "/setdescription": ("изменить описание", "Отправьте описание бота следующим сообщением (до 512 символов)."),
+    "/setabouttext": ("изменить «о себе»", "Отправьте короткое «о себе» следующим сообщением (до 120 символов)."),
+    "/settags": ("изменить теги", "Отправьте теги следующим сообщением через запятую (до 8, например: погода, утилиты). «-» очистит теги."),
+    "/public": ("изменить видимость в каталоге", "Отправьте on — показывать бота в публичном каталоге, или off — скрыть."),
+    "/transfer": ("передать другому аккаунту", "Отправьте @username нового владельца следующим сообщением (обычный аккаунт, не бот)."),
+    "/setcommands": ("изменить команды", "Отправьте команды бота следующим сообщением: каждая с новой строки вида «команда описание». «-» очистит список."),
+}
+CMD_ALIASES = {"/newtoken": "/token", "/deletebot": "/revoke"}
+CONFIRM_WORDS = {"да", "yes", "y", "+", "удалить", "ок", "ok"}
+
+
+def pending_get(bare, now=None):
+    st = PENDING.get(bare)
+    if not st:
+        return None
+    now = time.time() if now is None else now
+    if now - st.get("ts", 0) > PENDING_TTL_SEC:
+        PENDING.pop(bare, None)
+        return None
+    return st
+
+
+def pending_set(bare, now=None, **state):
+    state["ts"] = time.time() if now is None else now
+    PENDING[bare] = state
+    return state
+
+
+def pending_clear(bare):
+    PENDING.pop(bare, None)
+
+
+def name_problem(raw):
+    """Empty string = the bot name is acceptable, otherwise a human reason."""
+    name = (raw or "").strip().lower().lstrip("@")
+    if not name:
+        return "Имя пустое."
+    if not re.fullmatch(r"[a-z0-9_]+", name):
+        return "Можно только латиницу, цифры и _ (без пробелов и других символов)."
+    if not name[0].isalpha():
+        return "Имя должно начинаться с буквы."
+    if not name.endswith("_bot"):
+        base = name[:-3].rstrip("_") if name.endswith("bot") else name
+        hint = (" Например: %s_bot" % base) if base else ""
+        return "Имя обязательно должно заканчиваться на _bot." + hint
+    if len(name) < 6:
+        return "Слишком короткое: минимум 6 символов вместе с _bot."
+    if len(name) > 30:
+        return "Слишком длинное: максимум 30 символов вместе с _bot."
+    if not NAME_RE.match(name):
+        return "Имя не подходит. Пример: echo_bot."
+    return ""
+
+
+def masked(token):
+    token = token or ""
+    return "•••" + token[-4:] if len(token) >= 4 else "•••(нет токена)"
+
+
 def _created_ts(rec):
     raw = (rec or {}).get("created") or ""
     try:
@@ -80,23 +152,28 @@ def creation_denied(bots, owner, now_ts=None):
             return "⛔ Слишком частое создание: не более %d ботов за %d ч. Попробуйте позже." % (BOT_CREATE_MAX_PER_WINDOW, max(1, BOT_CREATE_WINDOW_SEC // 3600))
     return ""
 
-HELP_TEXT = """Я BotFather — выдаю токены ботам Hydra.
+HELP_TEXT = """Я BotFather — создаю ботов Hydra и выдаю их токены.
+
+Достаточно написать команду — недостающее я спрошу следующим сообщением. Например, /newbot спросит имя бота.
 
 Команды:
- /newbot <имя> — создать бота и получить токен (лимит: 5 ботов, не более 3 за сутки)
- /mybots — мои боты
- /token <имя> — перевыпустить токен (старый перестанет работать)
- /setdescription <имя> <текст> — описание бота (до 512 символов)
- /setabouttext <имя> <текст> — короткое «о себе» (до 120 символов)
- /setcommands <имя> — команды бота: каждая с новой строки вида «/команда описание» (пустой список — без команд)
- /setname <имя> <название> — отображаемое имя бота в каталоге (@username не меняется)
- /setphoto <имя> <base64 JPEG/PNG> — фото бота (служебная команда из приложения)
- /public <имя> on|off — показывать бота в публичном каталоге
- /transfer <имя> @username — передать бота другому аккаунту
- /settags <имя> <теги через запятую> — теги для поиска в каталоге
- /revoke <имя> — удалить бота (токен перестанет работать)
- /deletebot <имя> — то же, что /revoke
+ /newbot — создать бота и получить токен (лимит: 5 ботов, не более 3 за сутки)
+ /mybots — мои боты (токены замаскированы)
+ /show — показать полный токен бота
+ /token — перевыпустить токен (старый перестанет работать)
+ /setdescription — описание бота (до 512 символов)
+ /setabouttext — короткое «о себе» (до 120 символов)
+ /setcommands — команды бота: каждая с новой строки вида «команда описание»
+ /setname — отображаемое имя бота в каталоге (@username не меняется)
+ /public — показывать бота в публичном каталоге или скрыть (on/off)
+ /transfer — передать бота другому аккаунту
+ /settags — теги для поиска в каталоге
+ /revoke — удалить бота (токен перестанет работать)
+ /cancel — отменить текущий вопрос
  /help — эта справка
+
+Можно и одной строкой, как раньше: /newbot echo_bot, /show echo_bot, /setname echo_bot Эхо. Служебная команда приложения: /setphoto <имя> <base64 JPEG/PNG>.
+Имя бота всегда заканчивается на _bot (например, echo_bot).
 
 Адрес бота: @<имя> · профиль: https://hydrachat.online/b/<имя> · в приложении: hydra://b/<имя>.
 Документация: https://hydrachat.online/docs/ru/bots.html#botfather
@@ -347,12 +424,25 @@ class BotFather(slixmpp.ClientXMPP):
         if text.startswith("HGREPORT1:"):
             self.cmd_report(bare, text)
             return
+        self._reload_bots()
         if not text.startswith("/"):
-            if text:
-                self.send_text(bare, "Я BotFather. Напишите /help — там команды для создания ботов.")
+            st = pending_get(bare)
+            if st:
+                self.continue_pending(bare, text, st)
+            elif text:
+                self.send_text(bare, "Я BotFather. Чтобы создать бота, напишите /newbot — дальше я подскажу. Все команды: /help.")
             return
         parts = text.split()
         cmd = parts[0].lower()
+        cmd = CMD_ALIASES.get(cmd, cmd)
+
+        if cmd == "/cancel":
+            had = pending_get(bare) is not None
+            pending_clear(bare)
+            self.send_text(bare, "Отменено." if had else "Отменять нечего.")
+            return
+        # A new command always replaces an unfinished dialogue.
+        pending_clear(bare)
 
         if cmd in ("/start", "/help"):
             # Clients resend unacked commands at every login; do not spam
@@ -376,8 +466,13 @@ class BotFather(slixmpp.ClientXMPP):
                 self.send_text(bare, deny)
                 return
             self.cmd_newbot(bare, parts)
-        elif cmd == "/mybots":
+            return
+        if cmd in WIZARD_CMDS and self.begin_wizard(bare, cmd, parts, text):
+            return
+        if cmd == "/mybots":
             self.cmd_mybots(bare)
+        elif cmd == "/show":
+            self.cmd_show(bare, parts)
         elif cmd == "/token":
             self.cmd_token(bare, parts)
         elif cmd in ("/setdescription", "/setabouttext"):
@@ -401,28 +496,187 @@ class BotFather(slixmpp.ClientXMPP):
         else:
             self.send_text(bare, "Неизвестная команда. Напишите /help.")
 
+    # --- guided dialogue ----------------------------------------------------
+    def _reload_bots(self):
+        """Refresh the in-memory registry: TokenBot/BotAPI also write bots.json."""
+        fresh = load_json(BOTS_FILE, None)
+        if isinstance(fresh, dict):
+            self.bots = fresh
+
+    def _my_bots(self, bare):
+        return sorted(n for n, rec in self.bots.items() if (rec or {}).get("owner") == bare)
+
+    def start_newbot(self, bare):
+        pending_set(bare, flow="newbot")
+        self.send_text(bare, (
+            "🤖 Создаём нового бота.\n\n"
+            "Отправьте адрес бота следующим сообщением. "
+            "Обязательно укажите _bot в конце, например: echo_bot\n\n"
+            "Латиница в нижнем регистре, цифры и _, начинается с буквы, от 6 до 30 символов вместе с _bot.\n"
+            "Отмена — /cancel."))
+
+    def finish_newbot(self, bare, text):
+        name = text.strip().lower().lstrip("@")
+        problem = name_problem(name)
+        if problem:
+            pending_set(bare, flow="newbot")
+            self.send_text(bare, "❌ " + problem + "\n\nОтправьте адрес бота ещё раз (в конце обязательно _bot) или /cancel.")
+            return
+        deny = creation_denied(self.bots, bare)
+        if deny:
+            pending_clear(bare)
+            self.send_text(bare, deny)
+            return
+        if self._create_bot(bare, name):
+            pending_clear(bare)
+        else:
+            pending_set(bare, flow="newbot")
+
+    def begin_wizard(self, bare, cmd, parts, text):
+        """Command sent without all its arguments: ask for them step by step.
+
+        Returns False when the one-line form is complete, so the classic
+        handlers (and the app, which always sends full commands) keep working.
+        """
+        _action, value_prompt = WIZARD_CMDS[cmd]
+        has_bot = len(parts) >= 2
+        if cmd == "/setcommands":
+            has_value = len(text.strip().splitlines()) > 1
+        else:
+            has_value = len(parts) >= 3
+        if has_bot and (has_value or value_prompt is None):
+            return False
+        mine = self._my_bots(bare)
+        if not mine:
+            self.send_text(bare, "У вас пока нет ботов. Создать: /newbot")
+            return True
+        if has_bot:
+            name = parts[1].strip().lower().lstrip("@")
+            if name not in mine:
+                self.send_text(bare, "❌ Бот с таким именем не найден среди ваших. Ваши боты: /mybots")
+                return True
+            self._after_bot_chosen(bare, cmd, name)
+            return True
+        if len(mine) == 1:
+            self._after_bot_chosen(bare, cmd, mine[0])
+            return True
+        self._ask_pick_bot(bare, cmd, mine)
+        return True
+
+    def _ask_pick_bot(self, bare, cmd, mine):
+        pending_set(bare, flow="pick", cmd=cmd)
+        action = WIZARD_CMDS[cmd][0]
+        lines = ["Какого бота %s? Отправьте номер или адрес следующим сообщением:" % action]
+        lines += ["%d. @%s" % (i, n) for i, n in enumerate(mine, 1)]
+        lines.append("\nОтмена — /cancel.")
+        self.send_text(bare, "\n".join(lines))
+
+    def _after_bot_chosen(self, bare, cmd, name):
+        value_prompt = WIZARD_CMDS[cmd][1]
+        if cmd == "/revoke":
+            pending_set(bare, flow="confirm", cmd=cmd, bot=name)
+            self.send_text(bare, "🗑 Удалить @%s? Токен перестанет работать, отменить это нельзя.\nОтправьте «да» для подтверждения или /cancel." % name)
+        elif value_prompt is None:
+            if not self.run_with_value(bare, cmd, name, ""):
+                self.send_text(bare, "Когда будет готово, повторите: " + cmd)
+        else:
+            pending_set(bare, flow="value", cmd=cmd, bot=name)
+            self.send_text(bare, "Бот @%s.\n%s\n\nОтмена — /cancel." % (name, value_prompt))
+
+    def continue_pending(self, bare, text, st):
+        flow = st.get("flow")
+        if flow == "newbot":
+            self.finish_newbot(bare, text)
+        elif flow == "pick":
+            mine = self._my_bots(bare)
+            choice = text.strip()
+            name = None
+            if choice.isdigit() and 1 <= int(choice) <= len(mine):
+                name = mine[int(choice) - 1]
+            elif choice.lower().lstrip("@") in mine:
+                name = choice.lower().lstrip("@")
+            if not name:
+                pending_set(bare, flow="pick", cmd=st.get("cmd"))
+                self.send_text(bare, "❌ Не нашёл такого среди ваших ботов. Отправьте номер или адрес из списка либо /cancel.")
+                return
+            pending_clear(bare)
+            self._after_bot_chosen(bare, st.get("cmd"), name)
+        elif flow == "value":
+            if self.run_with_value(bare, st.get("cmd"), st.get("bot"), text):
+                pending_clear(bare)
+            else:
+                pending_set(bare, flow="value", cmd=st.get("cmd"), bot=st.get("bot"))
+                self.send_text(bare, "Попробуйте ещё раз или отправьте /cancel.")
+        elif flow == "confirm":
+            pending_clear(bare)
+            if text.strip().lower() in CONFIRM_WORDS:
+                self.cmd_revoke(bare, ["/revoke", st.get("bot")])
+            else:
+                self.send_text(bare, "Отменено, бот @%s не тронут." % st.get("bot"))
+        else:
+            pending_clear(bare)
+
+    def run_with_value(self, bare, cmd, name, value):
+        """Run a management command from dialogue answers. True = it worked."""
+        words = value.split()
+        cleared = value.strip() in ("-", "—")
+        if cmd == "/show":
+            return bool(self.cmd_show(bare, ["/show", name]))
+        if cmd == "/token":
+            return bool(self.cmd_token(bare, ["/token", name]))
+        if cmd == "/revoke":
+            return bool(self.cmd_revoke(bare, ["/revoke", name]))
+        if cmd == "/setname":
+            return bool(self.cmd_setname(bare, ["/setname", name] + words))
+        if cmd == "/setdescription":
+            return bool(self.cmd_set_field(bare, ["/setdescription", name] + words, "description", 512))
+        if cmd == "/setabouttext":
+            return bool(self.cmd_set_field(bare, ["/setabouttext", name] + words, "about_text", 120))
+        if cmd == "/settags":
+            return bool(self.cmd_settags(bare, ["/settags", name] + ([] if cleared else words)))
+        if cmd == "/public":
+            return bool(self.cmd_public(bare, ["/public", name, (words[0].lower() if words else "")]))
+        if cmd == "/transfer":
+            return bool(self.cmd_transfer(bare, ["/transfer", name, (words[0] if words else "")]))
+        if cmd == "/setcommands":
+            body = "" if cleared else value
+            return bool(self.cmd_setcommands(bare, "/setcommands %s\n%s" % (name, body)))
+        return False
+
     def cmd_newbot(self, bare, parts):
         if len(parts) < 2:
-            self.send_text(bare, "Укажите имя бота: /newbot <имя> (латиница, строчные, 3-30 символов, можно цифры и _).")
+            self.start_newbot(bare)
             return
         name = parts[1].strip().lower().lstrip("@")
-        if not NAME_RE.match(name):
-            self.send_text(bare, "❌ Имя не подходит: имя бота обязательно должно заканчиваться на _bot (латиница с буквы, цифры и _, всего до 30 символов). Пример: /newbot echo_bot")
+        problem = name_problem(name)
+        if problem:
+            self.send_text(bare, "❌ " + problem + "\nПример: /newbot echo_bot — или просто /newbot, и я спрошу имя.")
             return
+        if not self._create_bot(bare, name):
+            pending_set(bare, flow="newbot")
+
+    def _create_bot(self, bare, name):
+        """Register the bot and hand over the token. True = dialogue is over,
+        False = the name has to be re-sent (taken / reserved / no secure chat)."""
         if name in RESERVED:
             self.send_text(bare, "❌ Это имя занято системой, выберите другое.")
-            return
+            return False
         if name in registered_users():
             if name in self.bots and self.bots[name].get("owner") == bare:
-                self.send_text(bare, "ℹ️ Бот с таким именем уже существует и принадлежит вам. Используйте /token " + name + " чтобы получить новый токен, или /mybots для списка.")
-            else:
-                self.send_text(bare, "❌ Пользователь с таким именем уже существует на сервере.")
-            return
+                self.send_text(bare, "ℹ️ Бот с таким именем уже существует и принадлежит вам. Токен: /show " + name + ", новый токен: /token " + name + ", список: /mybots.")
+                return True
+            self.send_text(bare, "❌ Это имя уже занято, выберите другое.")
+            return False
+        if self.shared_key(bare) is None:
+            # The token must only leave encrypted; do not create a bot whose
+            # token could not be delivered.
+            self.send_plain(bare, "🔒 Токен отправляю только в защищённом чате. Откройте защищённый чат со мной в приложении Hydra (напишите любое сообщение, ключ подхватится автоматически), затем отправьте имя бота ещё раз.")
+            return False
         token = secrets.token_urlsafe(32)
         _rc, out = ejabberdctl("register", name, DOMAIN, token)
         if name not in registered_users():
             self.send_text(bare, "❌ Не удалось зарегистрировать бота: " + (out[:200] or "ejabberdctl error"))
-            return
+            return True
         new_rec = {
             "owner": bare,
             "created": datetime.now(timezone.utc).isoformat(),
@@ -439,7 +693,7 @@ class BotFather(slixmpp.ClientXMPP):
             f"Адрес бота: @{name} · профиль: https://hydrachat.online/b/{name} · в приложении: hydra://b/{name}\n"
             f"Токен (пароль): {token}\n"
             f"Сервер: {HOST_PUBLIC}:{PORT}\n"
-            "\n⚠️ Токен показан один раз. Он записан в закрытый файл сервера (нужен Bot API-шлюзу) — никому не передавайте и сохраните у себя.\n"
+            "\n⚠️ Токен — это пароль бота, никому его не передавайте. Если потеряете, его можно показать снова: /show " + name + " (или выпустить новый: /token " + name + ").\n"
             "Подключение: сервер выше, логин — адрес бота (@имя), пароль = токен.\n"
             "Шифрование с приложением Hydra: бот объявляет ключ сообщением HGKEY1:<base64 SPKI DER P-256>, "
             "получает ключ собеседника таким же сообщением, дальше AES-256-GCM (ключ = SHA-256 от ECDH), "
@@ -447,11 +701,12 @@ class BotFather(slixmpp.ClientXMPP):
             "\n\nВ приложении боты с именем, заканчивающимся на _bot (напр. echo_bot), помечаются тегом «Бот»."
         )
         self.send_secret(bare, reply)
+        return True
 
     def cmd_mybots(self, bare):
-        mine = sorted(n for n, rec in self.bots.items() if rec.get("owner") == bare)
+        mine = self._my_bots(bare)
         if not mine:
-            self.send_text(bare, "У вас пока нет ботов. Создать: /newbot <имя>")
+            self.send_text(bare, "У вас пока нет ботов. Создать: /newbot")
             return
         lines = ["Ваши боты:"]
         for n in mine:
@@ -461,8 +716,24 @@ class BotFather(slixmpp.ClientXMPP):
                 extra += " — " + str(rec["description"])[:60]
             if rec.get("commands"):
                 extra += f" ({len(rec['commands'])} команд)"
-            lines.append(f"• @{n} (создан {rec.get('created', '?')[:10]}){extra}")
+            lines.append(f"• @{n} — токен {masked(rec.get('token'))} (создан {str(rec.get('created', '?'))[:10]}){extra}")
+        lines.append("\nПоказать полный токен: /show. Перевыпустить: /token. Настройки и удаление — в /help.")
         self.send_text(bare, "\n".join(lines))
+
+    def cmd_show(self, bare, parts):
+        name, rec = self._owned_bot(bare, parts, "Укажите бота: /show <имя>")
+        if not name:
+            return False
+        token = rec.get("token") or ""
+        if not token:
+            self.send_text(bare, f"❌ У бота @{name} нет сохранённого токена (только хэш). Перевыпустите: /token {name}")
+            return False
+        return bool(self.send_secret(bare, (
+            f"🔑 Бот @{name}\n"
+            f"Токен: {token}\n"
+            f"Сервер: {HOST_PUBLIC}:{PORT}\n"
+            "Токен — это пароль бота. Никому не передавайте."
+        )))
 
     def cmd_public(self, bare, parts):
         name, rec = self._owned_bot(bare, parts, "Укажите бота: /public <имя> on|off")
@@ -480,6 +751,7 @@ class BotFather(slixmpp.ClientXMPP):
                 bots[name] = fresh
         self._mutate_bots(_apply)
         self.send_text(bare, ("🌐 Бот @" + name + " теперь в публичном каталоге.") if pub else ("🔒 Бот @" + name + " убран из публичного каталога. Он останется в вашем списке /mybots."))
+        return True
 
     def cmd_settags(self, bare, parts):
         name, rec = self._owned_bot(bare, parts, "Укажите бота: /settags <имя> <теги через запятую>")
@@ -500,6 +772,7 @@ class BotFather(slixmpp.ClientXMPP):
                 bots[name] = fresh
         self._mutate_bots(_apply)
         self.send_text(bare, ("🏷 Теги бота @" + name + ": " + ", ".join(tags)) if tags else ("🏷 Теги бота @" + name + " очищены."))
+        return True
 
     def cmd_transfer(self, bare, parts):
         name, rec = self._owned_bot(bare, parts, "Укажите бота: /transfer <имя> @новый_владелец")
@@ -525,9 +798,10 @@ class BotFather(slixmpp.ClientXMPP):
         log("bot transfer", name, bare, "->", target_bare)
         self.send_text(bare, "✅ Бот @" + name + " передан аккаунту @" + target + ". Токен при этом не меняется — передайте его новому владельцу лично или через TokenBot.")
         try:
-            self.send_text(target_bare, "🤖 Вам передали бота @" + name + ". Он появится в вашем /mybots; токен спросите у прежнего владельца в защищённом чате.")
+            self.send_text(target_bare, "🤖 Вам передали бота @" + name + ". Он появится в вашем /mybots; токен можно посмотреть там же: /show " + name + ".")
         except Exception:
             pass
+        return True
 
     def _owned_bot(self, bare, parts, usage):
         if len(parts) < 2:
@@ -566,6 +840,7 @@ class BotFather(slixmpp.ClientXMPP):
             f"Новый токен: {token}\n"
             "Старый токен больше не работает. Bot API-шлюз подхватит новый автоматически при следующем запросе."
         ))
+        return True
 
     def cmd_set_field(self, bare, parts, field, limit):
         label = "Описание" if field == "description" else "«О себе»"
@@ -586,6 +861,7 @@ class BotFather(slixmpp.ClientXMPP):
                 bots[name] = fresh
         self._mutate_bots(_apply_field)
         self.send_text(bare, f"✅ {label} бота @{name} сохранено.")
+        return True
 
     def cmd_setcommands(self, bare, text):
         lines = [ln.strip() for ln in text.strip().splitlines() if ln.strip()]
@@ -623,6 +899,7 @@ class BotFather(slixmpp.ClientXMPP):
             self.send_text(bare, f"✅ Команды бота @{name} сохранены: {len(commands)} шт. Посмотреть можно через Bot API getMyCommands.")
         else:
             self.send_text(bare, f"✅ Список команд бота @{name} очищен.")
+        return True
 
     def cmd_report(self, bare, text):
         # HGREPORT1:{json} — in-app complaint. Stored for the admin panel queue.
@@ -784,6 +1061,7 @@ class BotFather(slixmpp.ClientXMPP):
         except Exception as e:
             log("set_vcard FN failed:", repr(e))
         self.send_text(bare, f"✅ Название бота @{name} изменено на «{title}». @username не меняется.")
+        return True
 
     def cmd_setphoto(self, bare, parts):
         name, rec = self._owned_bot(bare, parts, "Укажите бота: /setphoto <имя> <base64>")
@@ -830,6 +1108,7 @@ class BotFather(slixmpp.ClientXMPP):
             return
         self._mutate_bots(lambda bots: bots.pop(name, None))
         self.send_text(bare, f"🗑 Бот @{name} удалён, токен больше не работает.")
+        return True
 
 
 def main():

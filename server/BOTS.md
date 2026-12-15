@@ -11,9 +11,24 @@ Backups on the server use the suffix `.bak-YYYYMMDD`.
 ## BotFather (XMPP account `botfather@localhost`)
 Speaks the app ECDH protocol (HGKEY1:/HGENC1:). Owner-gated
 (`BOTFATHER_OWNERS` env, default `alice@localhost`):
-- `/newbot <name>` — create bot XMPP account, token = its password
-- `/mybots` — list your bots
-- `/token <name>` — rotate token (old one stops working)
+- `/newbot` — guided: BotFather asks for the name in the next message
+  (must end with `_bot`; a bad name gets the reason and a re-ask).
+  One-line `/newbot <name>` still works. Creates the bot XMPP account,
+  token = its password; nothing is created if the token cannot be sent
+  encrypted (no secure chat yet).
+- `/mybots` — list your bots (tokens masked)
+- `/show [name]` — show the full token (encrypted chat only)
+- `/token [name]` (alias `/newtoken`) — rotate token (old one stops working)
+- Guided dialogue: any management command sent without its arguments asks
+  for the bot (number or @name; skipped when you own exactly one) and then
+  for the value in the next message. `/revoke` without a name asks for
+  confirmation («да»). `/cancel` aborts; state expires after
+  `BOTFATHER_PENDING_TTL_SEC` (600 s) and is kept per account in memory
+  (module-level, survives XMPP reconnects, lost on service restart).
+  One-line forms (what the app sends) are unchanged.
+- Tokens moved here from TokenBot; TokenBot stays running for compatibility.
+- Tests: `python3 -m unittest server/botfather/test_botfather_dialog.py`
+  (needs slixmpp + cryptography).
 - `/setdescription <name> <text>` / `/setabouttext <name> <text>`
 - `/setcommands <name>` — following lines are `/command description`
 - `/revoke <name>` / `/deletebot <name>` — unregister bot, token dies
