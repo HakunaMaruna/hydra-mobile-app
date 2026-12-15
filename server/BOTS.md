@@ -26,7 +26,9 @@ Speaks the app ECDH protocol (HGKEY1:/HGENC1:). Owner-gated
   `BOTFATHER_PENDING_TTL_SEC` (600 s) and is kept per account in memory
   (module-level, survives XMPP reconnects, lost on service restart).
   One-line forms (what the app sends) are unchanged.
-- Tokens moved here from TokenBot; TokenBot stays running for compatibility.
+- Tokens moved here from TokenBot; the TokenBot service was decommissioned
+  (2026-12-15): `hg-tokenbot` disabled, source kept in git for reference.
+  All former TokenBot commands live in BotFather (`/mybots`, `/show`, `/token`).
 - Tests: `python3 -m unittest server/botfather/test_botfather_dialog.py`
   (needs slixmpp + cryptography).
 - `/setdescription <name> <text>` / `/setabouttext <name> <text>`

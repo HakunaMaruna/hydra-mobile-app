@@ -36,7 +36,7 @@
 <main class="doc">
   <p class="eyebrow"><span class="dot"></span>Docs · Bots</p>
   <h1>Official Hydra bots</h1>
-  <p class="lead">Hydra has three system bots, each with its own role: BotFather creates and manages bots, TokenBot helps users work with access tokens, and Support answers questions and accepts reports.</p>
+  <p class="lead">Hydra has two system bots: BotFather creates and manages bots and handles access tokens, while Support answers questions and accepts reports.</p>
   <p class="lang"><a href="/docs/ru/bots.html">Русский</a><a class="active" href="/docs/en/bots.html">English</a></p>
 
   <section class="doc-card">
@@ -51,18 +51,6 @@
       <li>The one-line form still works: <code>/newbot echo_bot</code>, <code>/show echo_bot</code>.</li>
     </ul>
     <div class="note">Server administrators also receive service notifications through BotFather (monitoring alerts and bot events).</div>
-  </section>
-
-  <section class="doc-card">
-    <div class="bot-head"><img src="/bots/avatars/tokenbot.png" alt="TokenBot"><h2 id="tokenbot">TokenBot — your bots' tokens</h2></div>
-    <p>TokenBot is the assistant for bot owners. It shows your access tokens masked, and helps reissue and revoke them. The same actions are now available right in BotFather (<code>/mybots</code>, <code>/show</code>, <code>/token</code>), so you do not have to switch bots.</p>
-    <ul>
-      <li>Open a chat with TokenBot and tap <b>Add bot</b>.</li>
-      <li><code>/start</code> lists your bots with masked tokens (<code>•••ab12</code>).</li>
-      <li>"Show token" requires biometric or app PIN confirmation.</li>
-      <li>Reissue kills the old token instantly; revoke cuts bot access immediately.</li>
-    </ul>
-    <div class="note">A token is your bot's password. Never publish it or send it to chats.</div>
   </section>
 
   <section class="doc-card">
@@ -97,7 +85,7 @@
     <ul>
       <li><b>"Created by me"</b> — bots created from your account. Configure, rotate the token or delete them right from the profile.</li>
       <li><b>"My bots"</b> — your personal shelf: bots you starred with "★ Add to my bots" plus bots you already chat with. The shelf follows your account across devices and never changes a bot's owner.</li>
-      <li><b>"Service"</b> — the official BotFather, TokenBot and Support.</li>
+      <li><b>"Service"</b> — the official BotFather and Support.</li>
       <li><b>"Catalog"</b> — all other public bots. Cards carry "Mine", "In chats" and "Saved" badges; long-press a card to add or remove it from your shelf.</li>
     </ul>
     <p>Your own bot can be hidden from the catalog ("Hide from catalog" in the profile), transferred to another account ("Transfer bot"), and tagged for catalog search (<code>/settags</code> in the BotFather chat).</p>

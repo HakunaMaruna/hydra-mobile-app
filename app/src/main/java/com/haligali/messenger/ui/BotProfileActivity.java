@@ -106,7 +106,6 @@ public class BotProfileActivity extends AppCompatActivity {
         if (helpBtn != null) {
             String anchor = null;
             if ("botfather".equals(botName)) anchor = "botfather";
-            else if ("tokenbot".equals(botName)) anchor = "tokenbot";
             else if ("support".equals(botName)) anchor = "support";
             if (anchor != null) {
                 helpBtn.setVisibility(View.VISIBLE);
