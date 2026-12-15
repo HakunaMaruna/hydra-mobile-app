@@ -17,6 +17,8 @@ xmpp.h2onetwork.pro {
     }
 
     @bot path /bot*
+    # Bot tokens live in the URL path: keep them out of the access log (#18).
+    log_skip @bot
 
     handle @bot {
         reverse_proxy 172.17.0.1:8789
@@ -70,6 +72,8 @@ panel.hydrachat.online {
         reverse_proxy 172.17.0.1:8787
     }
     @bot path /bot*
+    # Bot tokens live in the URL path: keep them out of the access log (#18).
+    log_skip @bot
     handle @bot {
         reverse_proxy 172.17.0.1:8789
     }
