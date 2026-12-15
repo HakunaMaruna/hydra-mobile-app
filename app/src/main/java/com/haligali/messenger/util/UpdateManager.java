@@ -170,7 +170,9 @@ public final class UpdateManager {
     public static void cancelPeriodic(Context ctx) {
         try {
             WorkManager.getInstance(ctx.getApplicationContext()).cancelUniqueWork(UNIQUE_PERIODIC);
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            DiagLog.w(TAG, "cancel unique work failed: " + t);
+        }
     }
 
     public static void enqueueOnce(Context ctx) {
@@ -583,7 +585,9 @@ public final class UpdateManager {
         if (files == null) return;
         for (File f : files) {
             if (f != null && !f.equals(keep) && f.getName().startsWith("update-")) {
-                try { f.delete(); } catch (Throwable ignored) {}
+                try { f.delete(); } catch (Throwable t) {
+                    DiagLog.w(TAG, "delete update file failed: " + t);
+                }
             }
         }
     }
@@ -713,13 +717,17 @@ public final class UpdateManager {
         }
         try {
             NotificationManagerCompat.from(app).notify(NOTIFICATION_ID, builder.build());
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            DiagLog.w(TAG, "notify failed: " + t);
+        }
     }
 
     public static void clearNotification(Context ctx) {
         try {
             NotificationManagerCompat.from(ctx.getApplicationContext()).cancel(NOTIFICATION_ID);
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            DiagLog.w(TAG, "cancel notification failed: " + t);
+        }
     }
 
     private static android.content.res.Resources.Theme theme(Context ctx) {
@@ -729,6 +737,9 @@ public final class UpdateManager {
     // -------------------------------------------------------------------- HTTP
 
     private static String fetchText(String url, int maxBytes) throws IOException {
+        if (url == null || !url.startsWith("https://")) {
+            throw new IOException("update source must use https: " + url);
+        }
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(url).openConnection();
