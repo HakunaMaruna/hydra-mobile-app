@@ -208,15 +208,24 @@ purge_for_user(_User, _Host, _With) ->
 remove_offline_matching(User, Host, With, Direction, TsMs)
         when is_binary(User), is_binary(Host), is_binary(With) ->
     Match = {offline_msg, {User, Host}, '_', '_', '_', '_', '_'},
-    _ = mnesia:transaction(fun() ->
+    TxResult = mnesia:transaction(fun() ->
         Records = mnesia:match_object(offline_msg, Match, read),
-        lists:foreach(fun(Record) ->
-            case offline_matches(Record, With, Direction, TsMs) of
-                true -> mnesia:delete_object(Record);
-                false -> ok
-            end
-        end, Records)
+        case Records of
+            [First | _] ->
+                logger:info("mod_hg_clear offline diag dir=~p scanned=~p "
+                            "first_field3=~p first_from=~p first_to=~p",
+                            [Direction, length(Records), element(3, First),
+                             element(5, First), element(6, First)]);
+            [] -> ok
+        end,
+        Matched = [R || R <- Records,
+                        offline_matches(R, With, Direction, TsMs)],
+        lists:foreach(fun(Record) -> mnesia:delete_object(Record) end,
+                      Matched),
+        {length(Records), length(Matched)}
     end),
+    logger:info("mod_hg_clear offline sweep dir=~p with=~s ts=~p result=~p",
+                [Direction, With, TsMs, TxResult]),
     try ets_cache:clear(offline_msg_counter_cache) catch _:_ -> ok end,
     ok;
 remove_offline_matching(_User, _Host, _With, _Direction, _TsMs) ->
