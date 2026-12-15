@@ -1,0 +1,16 @@
+fix(groups): improve role-based publish logic and enable server-backed room photos
+
+- Fix `canPublishInChannel` to use actual occupant role (via `isOwnParticipant`)
+  before checking stored type, preventing broken moderated groups from showing
+  composer the server rejects
+- Fix `onRoomJoined` self-repair to use affiliation-based role detection
+  (`channelRole`) instead of occupant role, ensuring owners can unmoderate their
+  own groups
+- Add `roomPhotoNeedsSync()` method to determine if room photo needs server sync
+  (cache missing or not synced)
+- Replace early cache checks in `fetchRoomAvatar` with marker-based sync check
+  (`"vcard"` marker)
+- Add `roomPhotoNeedsSync()` call site in `ChatsActivity` (all channel/group
+  rows) and `ChatKitChatActivity` (header bind)
+- Clean up `removePhoto()` to nudge chat status after local cache deletion
+- Remove redundant `ChatStore.setType` call in `removePhoto`
