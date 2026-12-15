@@ -1134,6 +1134,199 @@ public class XmppManager {
         emitSocialChanged();
     }
 
+    // --- Server invite links -------------------------------------------------
+    // Blocking IQ round-trips against the session manager; call off the UI
+    // thread only. Tokens are secrets: they are never written to logs (the
+    // room, the operation and the outcome are).
+
+    private static final String INVITE_NS = "urn:haligali:invites:0";
+
+    /** One server-side invite as the list operation reports it (hash only). */
+    public static final class ServerInvite {
+        public final String hash;
+        public final String creator;
+        public final long created;
+        public final long expires;
+        public final int maxUses;
+        public final int uses;
+        public final boolean revoked;
+        public final boolean requestNeeded;
+
+        ServerInvite(String hash, String creator, long created, long expires,
+                     int maxUses, int uses, boolean revoked, boolean requestNeeded) {
+            this.hash = hash;
+            this.creator = creator;
+            this.created = created;
+            this.expires = expires;
+            this.maxUses = maxUses;
+            this.uses = uses;
+            this.revoked = revoked;
+            this.requestNeeded = requestNeeded;
+        }
+    }
+
+    /** One pending join request behind a request-needed link. */
+    public static final class PendingInvite {
+        public final String user;
+        public final long at;
+        public final String hash;
+
+        PendingInvite(String user, long at, String hash) {
+            this.user = user;
+            this.at = at;
+            this.hash = hash;
+        }
+    }
+
+    /** Create a server invite link for a room the caller owns/administers.
+     *  Returns the plaintext token exactly once, or "" on failure. */
+    public String createServerInvite(String roomJid, int days, int maxUses, boolean requestNeeded) {
+        String xml = sendInviteIq("create", new String[][]{
+                {"room", bare(roomJid)},
+                {"days", String.valueOf(days)},
+                {"maxuses", String.valueOf(maxUses)},
+                {"requestneeded", requestNeeded ? "1" : "0"}});
+        String token = inviteAttr(xml, "token");
+        DiagLog.i("INVITE", "create room=" + roomJid + " ok=" + !token.isEmpty());
+        return token;
+    }
+
+    /** Redeem a link for the signed-in account: "approved", "pending", or ""
+     *  when the link is unknown/dead. A direct approval also grants room
+     *  membership server-side, which is what admits the caller. */
+    public String redeemServerInvite(String roomJid, String token) {
+        if (token == null || token.trim().isEmpty()) return "";
+        String xml = sendInviteIq("redeem", new String[][]{
+                {"room", bare(roomJid)},
+                {"token", token.trim()}});
+        String status = inviteAttr(xml, "status");
+        DiagLog.i("INVITE", "redeem room=" + roomJid + " status=" + status);
+        return status;
+    }
+
+    /** Revoke a server invite link by its plaintext token. */
+    public boolean revokeServerInvite(String token) {
+        if (token == null || token.trim().isEmpty()) return false;
+        String xml = sendInviteIq("revoke", new String[][]{{"token", token.trim()}});
+        boolean ok = xml != null && xml.contains("<revoked");
+        DiagLog.i("INVITE", "revoke ok=" + ok);
+        return ok;
+    }
+
+    /** Server-side invite metadata for a room (token hashes only). Empty on failure. */
+    public java.util.List<ServerInvite> listServerInvites(String roomJid) {
+        java.util.List<ServerInvite> out = new java.util.ArrayList<>();
+        String xml = sendInviteIq("list", new String[][]{{"room", bare(roomJid)}});
+        if (xml == null) return out;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("<invite\\b([^>]*)>").matcher(xml);
+        while (m.find()) {
+            String a = m.group(1);
+            out.add(new ServerInvite(
+                    inviteAttr(a, "hash"), inviteAttr(a, "creator"),
+                    inviteLong(a, "created"), inviteLong(a, "expires"),
+                    (int) inviteLong(a, "maxuses"), (int) inviteLong(a, "uses"),
+                    inviteBool(a, "revoked"), inviteBool(a, "requestneeded")));
+        }
+        DiagLog.i("INVITE", "list room=" + roomJid + " count=" + out.size());
+        return out;
+    }
+
+    /** Pending join requests for a room (admins only). Empty on failure. */
+    public java.util.List<PendingInvite> listPendingInvites(String roomJid) {
+        java.util.List<PendingInvite> out = new java.util.ArrayList<>();
+        String xml = sendInviteIq("pending", new String[][]{{"room", bare(roomJid)}});
+        if (xml == null) return out;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("<request\\b([^>]*)>").matcher(xml);
+        while (m.find()) {
+            String a = m.group(1);
+            out.add(new PendingInvite(inviteAttr(a, "user"), inviteLong(a, "at"), inviteAttr(a, "hash")));
+        }
+        DiagLog.i("INVITE", "pending room=" + roomJid + " count=" + out.size());
+        return out;
+    }
+
+    /** Approve a pending join request; also grants room membership. */
+    public boolean approveServerInvite(String roomJid, String userBare) {
+        String xml = sendInviteIq("approve", new String[][]{
+                {"room", bare(roomJid)}, {"user", bare(userBare)}});
+        boolean ok = xml != null && xml.contains("<approved");
+        DiagLog.i("INVITE", "approve room=" + roomJid + " ok=" + ok);
+        return ok;
+    }
+
+    /** Reject a pending join request and refund its link use. */
+    public boolean rejectServerInvite(String roomJid, String userBare) {
+        String xml = sendInviteIq("reject", new String[][]{
+                {"room", bare(roomJid)}, {"user", bare(userBare)}});
+        boolean ok = xml != null && xml.contains("<rejected");
+        DiagLog.i("INVITE", "reject room=" + roomJid + " ok=" + ok);
+        return ok;
+    }
+
+    /** One invite IQ round-trip; returns the result stanza XML or null. */
+    private String sendInviteIq(final String op, final String[][] attrs) {
+        if (conn == null || op == null) return null;
+        try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated()) return null;
+        try {
+            org.jivesoftware.smack.packet.IQ iq =
+                    new org.jivesoftware.smack.packet.IQ() {
+                        @Override
+                        protected org.jivesoftware.smack.packet.IQ.IQChildElementXmlStringBuilder
+                        getIQChildElementBuilder(
+                                org.jivesoftware.smack.packet.IQ.IQChildElementXmlStringBuilder xml) {
+                            xml.rightAngleBracket();
+                            xml.halfOpenElement(op).xmlnsAttribute(INVITE_NS);
+                            for (String[] a : attrs) xml.attribute(a[0], a[1]);
+                            xml.rightAngleBracket();
+                            xml.closeElement(op);
+                            return xml;
+                        }
+                    };
+            iq.setType(org.jivesoftware.smack.packet.IQ.Type.get);
+            // No 'to': the session manager hosts the invite handler; that is
+            // the flow verified against the live server with a raw client.
+            org.jivesoftware.smack.StanzaCollector collector = c.createStanzaCollectorAndSend(iq);
+            org.jivesoftware.smack.packet.IQ resp;
+            try {
+                resp = collector.nextResultOrThrow(15000L);
+            } finally {
+                collector.cancel();
+            }
+            if (resp == null || resp.getType() != org.jivesoftware.smack.packet.IQ.Type.result) {
+                return null;
+            }
+            return resp.toXML().toString();
+        } catch (Throwable t) {
+            DiagLog.w("INVITE", "iq " + op + " failed: " + describe(t));
+            return null;
+        }
+    }
+
+    private static String inviteAttr(String xml, String name) {
+        if (xml == null) return "";
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                "(?:^|\\s)" + java.util.regex.Pattern.quote(name)
+                        + "\\s*=\\s*(?:'([^']*)'|\"([^\"]*)\")").matcher(xml);
+        if (!m.find()) return "";
+        String v = m.group(1) != null ? m.group(1) : m.group(2);
+        return v == null ? "" : v;
+    }
+
+    private static long inviteLong(String xml, String name) {
+        try {
+            return Long.parseLong(inviteAttr(xml, name));
+        } catch (Throwable ignored) {
+            return 0L;
+        }
+    }
+
+    private static boolean inviteBool(String xml, String name) {
+        String v = inviteAttr(xml, name);
+        return "1".equals(v) || "true".equalsIgnoreCase(v);
+    }
+
     /**
      * Role of the signed-in account in a channel: OWNER, ADMIN, SUBSCRIBER or
      * an empty string when it cannot be determined (not joined / no answer).
