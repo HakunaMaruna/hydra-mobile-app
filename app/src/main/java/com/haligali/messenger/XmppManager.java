@@ -183,7 +183,9 @@ public class XmppManager {
             try {
                 crypto.generate();
                 storeOwnKey();
-            } catch (GeneralSecurityException ignored) {}
+            } catch (GeneralSecurityException t) {
+                com.haligali.messenger.util.DiagLog.w("KEY", "key generation fallback failed: " + t);
+            }
         }
     }
 
@@ -202,7 +204,9 @@ public class XmppManager {
             e.putBoolean("keys_reset_v2", true);
             e.apply();
             com.haligali.messenger.util.DiagLog.i("KEY", "one-time reset of stored contact keys");
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("KEY", "stale contact key reset failed: " + t);
+        }
     }
 
     public String ownPublicKeyB64() { return crypto.publicKeyB64(); }
@@ -220,7 +224,10 @@ public class XmppManager {
             keyPrefs.edit().remove("key:" + bareJid).apply();
             return null;
         }
-        try { return Crypto.parsePublicKey(b64); } catch (GeneralSecurityException e) { return null; }
+        try { return Crypto.parsePublicKey(b64); } catch (GeneralSecurityException e) {
+            com.haligali.messenger.util.DiagLog.w("KEY", "stored contact key is invalid for " + bareJid + ": " + e);
+            return null;
+        }
     }
 
     /** @return true when the stored key actually changed (new peer or reinstall). */
@@ -849,8 +856,9 @@ public class XmppManager {
             boolean encrypted = com.haligali.messenger.util.ChannelSettings.encrypted(ctx, roomJid);
             if (encrypted) {
                 // Per-channel OMEMO: encrypt the post for every room occupant.
-                // Falls back to plain text so the channel stays usable when the
-                // room/server cannot do OMEMO (see channel settings).
+                // When the channel has encryption enabled, a post must never go
+                // out as plain text: if OMEMO is unavailable the message is not
+                // sent at all and the caller is told why (see channel settings).
                                     if (com.haligali.messenger.util.OmemoSupport.get()
                         .sendOmemoToMuc(conn, muc, text, stanzaId)) {
                     com.haligali.messenger.model.Msg m =
@@ -869,7 +877,11 @@ public class XmppManager {
                     return true;
                 }
                 com.haligali.messenger.util.DiagLog.w("MUC",
-                        "OMEMO unavailable for " + roomJid + ", sending plain text");
+                        "OMEMO unavailable for " + roomJid + ", channel encryption required, post not sent");
+                if (errorOut != null && errorOut.length > 0) {
+                    errorOut[0] = "Шифрование канала недоступно, сообщение не отправлено";
+                }
+                return false;
             }
             org.jivesoftware.smack.packet.MessageBuilder mb =
                     org.jivesoftware.smack.packet.StanzaBuilder.buildMessage(stanzaId)
@@ -3912,7 +3924,7 @@ public class XmppManager {
                     .chatEncryption(ctx, peer);
             // 1) Prefer OMEMO when peer supports it (interop with Conversations), else fallback.
             try {
-                if (false && encryptOn
+                if (encryptOn
                         && com.haligali.messenger.util.OmemoSupport.get().contactSupportsOmemo(peer)) {
                     String stanzaId = java.util.UUID.randomUUID().toString();
                     Msg outOmemo = new Msg(peer, true, text, true);
@@ -3941,6 +3953,7 @@ public class XmppManager {
                     body = text;
                 }
             } catch (GeneralSecurityException e) {
+                com.haligali.messenger.util.DiagLog.w("SEND", "ECDH encryption failed, sending unencrypted: " + e);
                 body = text;
                 encrypted = false;
             }
@@ -4456,6 +4469,7 @@ public class XmppManager {
             try {
                 body = recipient != null ? crypto.encryptFor(m.text, recipient) : m.text;
             } catch (GeneralSecurityException e) {
+                com.haligali.messenger.util.DiagLog.w("SEND", "ECDH encryption failed for stored message: " + e);
                 body = m.text;
             }
             Message msg = c.getStanzaFactory().buildMessageStanza()
@@ -5397,7 +5411,9 @@ public class XmppManager {
                     // the exchange completes; old placeholders stay as-is.
                     announceKey(peer, false);
                 }
-            } catch (GeneralSecurityException ignored) {}
+            } catch (GeneralSecurityException e) {
+                com.haligali.messenger.util.DiagLog.w("CRYPTO", "announceKey failed peer=" + peer + ": " + e);
+            }
             return;
         }
 
@@ -5410,7 +5426,9 @@ public class XmppManager {
                 org.jivesoftware.smackx.delay.packet.DelayInformation di =
                         org.jivesoftware.smackx.delay.packet.DelayInformation.from(m);
                 if (di != null && di.getStamp() != null) clearCheckTimestamp = di.getStamp().getTime();
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("CLEAR", "delay info parse failed: " + t);
+            }
         }
         if (clearCheckTimestamp <= 0L && !archived) clearCheckTimestamp = System.currentTimeMillis();
         if (clearCheckTimestamp > 0L
@@ -5697,6 +5715,7 @@ public class XmppManager {
             if (recipient != null) body = crypto.encryptFor(orderJson, recipient);
             else { body = "HGORDER1:" + orderJson; announceKey(peer); }
         } catch (GeneralSecurityException e) {
+            com.haligali.messenger.util.DiagLog.w("SEND", "order encryption failed: " + e);
             body = "HGORDER1:" + orderJson;
         }
         boolean ok = sendRawBody(peer, body);
