@@ -72,6 +72,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private boolean archiveResyncTried;
     /** OWNER / ADMIN / SUBSCRIBER of the current channel; empty when unknown. */
     private volatile String channelRole = "";
+    private volatile long lastPermsRetryMs = 0L;
     private long lastComposingSent = 0;
     /** Suppress message-action menus right after the screen appears: a stray
      *  press from the previous screen (or a framework long-press delivered
@@ -3990,6 +3991,23 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (list == null || adapter == null) return;
             List<Msg> msgs = ChatStore.messagesFor(peer);
             updateBotStartBar(msgs);
+            // Self-heal unlock: the room type can be repaired (CHANNEL ->
+            // GROUP) after this screen opened, while the composer was
+            // already hidden by applyChannelPermissions. Re-resolve the
+            // posting permission (throttled) instead of staying read-only
+            // until the chat is reopened.
+            try {
+                if (ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP
+                        && !com.haligali.messenger.util.ChannelSettings.adminsOnly(this, peer)) {
+                    View host = findViewById(R.id.composerHost);
+                    long nowMs = System.currentTimeMillis();
+                    if (host != null && host.getVisibility() != View.VISIBLE
+                            && nowMs - lastPermsRetryMs > 3000L) {
+                        lastPermsRetryMs = nowMs;
+                        applyChannelPermissions();
+                    }
+                }
+            } catch (Throwable ignored) {}
             // A store tick can be presence, typing, another chat or a like. Rebuilding
             // and re-scrolling on every tick made the chat look like it was constantly
             // "loading" or re-sorting, so compare a cheap fingerprint first.

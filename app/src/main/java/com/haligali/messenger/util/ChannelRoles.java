@@ -20,6 +20,46 @@ public final class ChannelRoles {
 
     private ChannelRoles() {}
 
+    /**
+     * Own occupant entry in the room, or null when not (yet) listed.
+     * Occupants are keyed by their room JID (room@conference/nick), so
+     * {@code full.asBareJid()} is ALWAYS the room bare JID — comparing it
+     * with our own bare JID never matches (that was the bug: every
+     * role/type check silently saw "not joined"). Match instead by the
+     * real JID exposed on the occupant when the server reveals it, and
+     * otherwise by nick: this app joins with resource = username, so the
+     * localpart of our bare JID is our nick.
+     */
+    public static Occupant ownOccupant(MultiUserChat muc, String ownBareJid) {
+        if (muc == null || ownBareJid == null || ownBareJid.isEmpty()) return null;
+        try {
+            String wantLocal = ownBareJid.contains("@")
+                    ? ownBareJid.substring(0, ownBareJid.indexOf('@')) : ownBareJid;
+            for (EntityFullJid full : muc.getOccupants()) {
+                Occupant occ = muc.getOccupant(full);
+                if (occ == null) continue;
+                boolean sameUser = false;
+                try {
+                    org.jxmpp.jid.Jid real = occ.getJid();
+                    if (real != null && real.asBareJid() != null
+                            && ownBareJid.equalsIgnoreCase(real.asBareJid().toString())) {
+                        sameUser = true;
+                    }
+                } catch (Throwable ignored) {}
+                if (!sameUser) {
+                    try {
+                        if (full.getResourcepart() != null
+                                && wantLocal.equalsIgnoreCase(full.getResourcepart().toString())) {
+                            sameUser = true;
+                        }
+                    } catch (Throwable ignored) {}
+                }
+                if (sameUser) return occ;
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
     public static Role resolve(MultiUserChat muc, String ownBareJid) {
         if (muc == null || ownBareJid == null || ownBareJid.isEmpty()) return Role.UNKNOWN;
         try {
@@ -37,10 +77,8 @@ public final class ChannelRoles {
         // (or outcast) is a plain subscriber. Members fall through to the
         // role-based mapping below.
         try {
-            for (EntityFullJid full : muc.getOccupants()) {
-                if (!ownBareJid.equalsIgnoreCase(full.asBareJid().toString())) continue;
-                Occupant me = muc.getOccupant(full);
-                if (me == null) continue;
+            Occupant me = ownOccupant(muc, ownBareJid);
+            if (me != null) {
                 org.jivesoftware.smackx.muc.MUCAffiliation aff = me.getAffiliation();
                 if (aff == org.jivesoftware.smackx.muc.MUCAffiliation.owner) return Role.OWNER;
                 if (aff == org.jivesoftware.smackx.muc.MUCAffiliation.admin) return Role.ADMIN;
@@ -70,12 +108,9 @@ public final class ChannelRoles {
             if (contains(muc.getOutcasts(), ownBareJid)) return true;
         } catch (Throwable ignored) {}
         try {
-            for (EntityFullJid full : muc.getOccupants()) {
-                if (!ownBareJid.equalsIgnoreCase(full.asBareJid().toString())) continue;
-                Occupant me = muc.getOccupant(full);
-                if (me != null && me.getAffiliation() == org.jivesoftware.smackx.muc.MUCAffiliation.outcast) {
-                    return true;
-                }
+            Occupant me = ownOccupant(muc, ownBareJid);
+            if (me != null && me.getAffiliation() == org.jivesoftware.smackx.muc.MUCAffiliation.outcast) {
+                return true;
             }
         } catch (Throwable ignored) {}
         return false;

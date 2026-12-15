@@ -484,11 +484,21 @@ public class XmppManager {
                                     "repaired moderated group room=" + room + " ok=" + ok);
                         }
                     }
-                } else if (type == com.haligali.messenger.model.ChatType.CHANNEL
-                        && isOwnParticipant(room)) {
-                    ChatStore.setType(room, com.haligali.messenger.model.ChatType.GROUP);
-                    com.haligali.messenger.util.DiagLog.i("MUC",
-                            "retyped open room as group room=" + room);
+                } else if (type == com.haligali.messenger.model.ChatType.CHANNEL) {
+                    // The occupant list lags the join handshake; poll briefly
+                    // (same lag detectRoomType tolerates) before concluding
+                    // this stored CHANNEL is correct.
+                    for (int attempt = 0; attempt < 12 && !isOwnParticipant(room); attempt++) {
+                        try { Thread.sleep(200L); } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            break;
+                        }
+                    }
+                    if (isOwnParticipant(room)) {
+                        ChatStore.setType(room, com.haligali.messenger.model.ChatType.GROUP);
+                        com.haligali.messenger.util.DiagLog.i("MUC",
+                                "retyped open room as group room=" + room);
+                    }
                 }
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.w("MUC", "room repair failed " + room + ": " + t);
@@ -833,6 +843,17 @@ public class XmppManager {
     }
 
     public boolean sendChannelMessage(String roomJid, String text, boolean silent, String[] errorOut) {
+        return sendChannelMessage(roomJid, text, silent, errorOut, null, null);
+    }
+
+    /**
+     * MUC send shared by channels and group chats (both are XEP-0045 rooms;
+     * the only difference is moderation). {@code replyToId}/{@code replyPreview}
+     * add the same XEP-0461 + hg-reply extensions the direct path uses, so a
+     * quote reply inside a group is not silently dropped.
+     */
+    public boolean sendChannelMessage(String roomJid, String text, boolean silent, String[] errorOut,
+                                      String replyToId, String replyPreview) {
         if (roomJid == null || text == null) { if (errorOut != null && errorOut.length > 0) errorOut[0] = "пустые данные"; return false; }
         ChatStore.init(ctx);
         try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
@@ -869,6 +890,10 @@ public class XmppManager {
                     m.timestamp = System.currentTimeMillis();
                     m.status = 1;
                     m.silent = silent;
+                    if (replyToId != null && !replyToId.isEmpty()) {
+                        m.replyToId = replyToId;
+                        m.replyPreview = replyPreview;
+                    }
                     if (com.haligali.messenger.util.ChannelSettings.signatureEnabled(ctx, roomJid))
                         m.author = username;
                     int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, roomJid);
@@ -902,6 +927,20 @@ public class XmppManager {
                         .addAttribute("discussion", com.haligali.messenger.util.ChannelSettings.discussionJid(roomJid))
                         .build());
             } catch (Throwable ignored) {}
+            if (replyToId != null && !replyToId.isEmpty()) {
+                try {
+                    mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("reply", "urn:xmpp:reply:0")
+                            .addAttribute("id", replyToId).addAttribute("to", roomJid).build());
+                } catch (Throwable ignored) {}
+                try {
+                    org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
+                            org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
+                                    .addAttribute("id", replyToId);
+                    String safePreview = xmlSafe(replyPreview);
+                    if (!safePreview.isEmpty()) b.addAttribute("preview", safePreview);
+                    mb.addExtension(b.build());
+                } catch (Throwable ignored) {}
+            }
             muc.sendMessage(mb);
             com.haligali.messenger.model.Msg m = new com.haligali.messenger.model.Msg();
             m.peer = roomJid;
@@ -911,6 +950,10 @@ public class XmppManager {
             m.timestamp = System.currentTimeMillis();
             m.status = 1;
             m.silent = silent;
+            if (replyToId != null && !replyToId.isEmpty()) {
+                m.replyToId = replyToId;
+                m.replyPreview = replyPreview;
+            }
             if (com.haligali.messenger.util.ChannelSettings.signatureEnabled(ctx, roomJid))
                 m.author = username;
             int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, roomJid);
@@ -2084,11 +2127,13 @@ public class XmppManager {
             if (muc == null) return null;
             String own = ownBareJid();
             if (own == null || own.isEmpty()) return null;
-            for (org.jxmpp.jid.EntityFullJid full : muc.getOccupants()) {
-                if (!own.equalsIgnoreCase(full.asBareJid().toString())) continue;
-                org.jivesoftware.smackx.muc.Occupant me = muc.getOccupant(full);
-                if (me != null) return me;
-            }
+            // Occupants are keyed by room JID (room@conference/nick), so
+            // comparing full.asBareJid() with our own JID never matches —
+            // detectRoomType/isOwnParticipant saw "not joined" forever and
+            // groups were retyped as read-only channels. ChannelRoles
+            // matches by real JID or by nick (we join with resource =
+            // username).
+            return com.haligali.messenger.util.ChannelRoles.ownOccupant(muc, own);
         } catch (Throwable ignored) {}
         return null;
     }
@@ -2132,6 +2177,11 @@ public class XmppManager {
                         ? com.haligali.messenger.model.ChatType.CHANNEL
                         : com.haligali.messenger.model.ChatType.GROUP;
             }
+            // Unknown is not CHANNEL: keep a previously detected/stored
+            // group instead of re-poisoning it as a read-only channel.
+            if (ChatStore.typeOf(roomJid) == com.haligali.messenger.model.ChatType.GROUP) {
+                return com.haligali.messenger.model.ChatType.GROUP;
+            }
             return com.haligali.messenger.model.ChatType.CHANNEL;
         }
         try {
@@ -2172,16 +2222,44 @@ public class XmppManager {
                     org.jivesoftware.smackx.disco.ServiceDiscoveryManager.getInstanceFor(c);
             org.jivesoftware.smackx.disco.packet.DiscoverInfo info =
                     sdm.discoverInfo(org.jxmpp.jid.impl.JidCreate.entityBareFrom(roomJid.trim()));
-            if (info == null) return null;
-            java.util.List<org.jivesoftware.smackx.xdata.packet.DataForm> forms =
-                    info.getExtensions(org.jivesoftware.smackx.xdata.packet.DataForm.class);
-            if (forms.isEmpty()) return null;
-            String v = formFieldValue(forms.get(0), "muc#roomconfig_moderatedroom");
-            if (v == null) return null;
-            v = v.trim().toLowerCase(java.util.Locale.ROOT);
-            if (v.equals("1") || v.equals("true")) return Boolean.TRUE;
-            if (v.equals("0") || v.equals("false")) return Boolean.FALSE;
+            if (info != null) {
+                java.util.List<org.jivesoftware.smackx.xdata.packet.DataForm> forms =
+                        info.getExtensions(org.jivesoftware.smackx.xdata.packet.DataForm.class);
+                if (!forms.isEmpty()) {
+                    String v = formFieldValue(forms.get(0), "muc#roomconfig_moderatedroom");
+                    Boolean parsed = parseModeratedFlag(v);
+                    if (parsed != null) return parsed;
+                }
+            }
         } catch (Throwable ignored) {}
+        // disco#info may omit the config form (and plain members may be
+        // refused it): owners/admins can still read the authoritative
+        // MUCOwner configuration form, which carries the same field.
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc != null) {
+                org.jivesoftware.smackx.xdata.form.FillableForm form =
+                        muc.getConfigurationForm().getFillableForm();
+                if (form != null) {
+                    org.jivesoftware.smackx.xdata.FormField field =
+                            form.getField("muc#roomconfig_moderatedroom");
+                    if (field != null) {
+                        java.util.List<String> values = field.getValuesAsString();
+                        if (values != null && !values.isEmpty()) {
+                            return parseModeratedFlag(values.get(0));
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static Boolean parseModeratedFlag(String v) {
+        if (v == null) return null;
+        v = v.trim().toLowerCase(java.util.Locale.ROOT);
+        if (v.equals("1") || v.equals("true")) return Boolean.TRUE;
+        if (v.equals("0") || v.equals("false")) return Boolean.FALSE;
         return null;
     }
 
@@ -4112,8 +4190,16 @@ public class XmppManager {
 
     public boolean sendMessage(String toBareJid, String text, String replyToId, String replyPreview, boolean silent) {
         ChatStore.init(ctx);
-        if (ChatStore.isChannel(toBareJid)) {
-            return sendChannelMessage(toBareJid, text, silent);
+        // Every conference JID is a MUC room — group chats included. They
+        // must go through the MUC sender (joined occupant, groupchat type);
+        // the direct path would send a type=chat stanza to the room bare JID
+        // (and even try to friend-request the room), which ejabberd drops.
+        // Dropping the conference check here is what made groups unwritable
+        // while channels kept working.
+        if (ChatStore.isChannel(toBareJid)
+                || ChatStore.typeOf(toBareJid) == com.haligali.messenger.model.ChatType.GROUP
+                || XmppManager.isConferenceJid(toBareJid)) {
+            return sendChannelMessage(toBareJid, text, silent, null, replyToId, replyPreview);
         }
         // Make sure the peer is a friend so messages can be delivered.
         try {
