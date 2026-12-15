@@ -181,6 +181,17 @@ public class ProfileSettingsActivity extends AppCompatActivity {
 
     private void onPhotoPicked(Uri uri) {
         boolean ok = ProfilePhoto.save(this, uri);
+        if (ok) {
+            // Own picks join the photo history (the server only ever sees
+            // the current vCard photo; history lives on this device).
+            try {
+                byte[] jpeg = com.haligali.messenger.util.ProfilePhoto.readBytes(this);
+                String ownJid = XmppManager.get(this).ownBareJid();
+                if (jpeg != null && ownJid != null && !ownJid.isEmpty()) {
+                    com.haligali.messenger.util.AvatarStore.recordHistory(this, ownJid, jpeg);
+                }
+            } catch (Throwable ignored) {}
+        }
         refreshPhoto();
         if (ok) {
             // publishAvatar() respects the photo audience: with Nobody the

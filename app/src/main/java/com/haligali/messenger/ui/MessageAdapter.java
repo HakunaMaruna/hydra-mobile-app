@@ -4598,9 +4598,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 h.authorName.setLayoutParams(mlp);
             }
         }
-        // Letter avatar (no photo): shown with a stable per-author color.
-        // Text, color and background are all set fresh on every bind so a
-        // recycled holder can never leak the previous sender's avatar.
+        // The author's real photo when cached (groups and comment threads
+        // both render through this header); the letter avatar with a stable
+        // per-author color is the fallback. Both are reset on every bind so
+        // a recycled holder can never leak the previous sender's image.
+        android.graphics.Bitmap authorBmp = null;
+        try { authorBmp = com.haligali.messenger.util.AvatarStore.load(ctx, authorJid); }
+        catch (Throwable ignored) {}
         if (h.authorAvatar != null) {
             String trimmed = name == null ? "" : name.trim();
             String initial = trimmed.isEmpty() ? "?"
@@ -4615,12 +4619,32 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.authorAvatar.setBackground(avatarBg);
             h.authorAvatar.setText(initial);
             h.authorAvatar.setTextColor(Color.WHITE);
+            h.authorAvatar.setVisibility(authorBmp != null ? View.GONE : View.VISIBLE);
             if (h.authorAvatar.getParent() instanceof View) {
                 ((View) h.authorAvatar.getParent()).setVisibility(View.VISIBLE);
             }
-            h.authorAvatar.setVisibility(View.VISIBLE);
         }
-        if (h.authorPhoto != null) h.authorPhoto.setVisibility(View.GONE);
+        if (h.authorPhoto != null) {
+            int sysRes = authorBmp == null
+                    ? com.haligali.messenger.util.AvatarStore.systemBotAvatarRes(authorJid) : 0;
+            if (authorBmp != null || sysRes != 0) {
+                if (authorBmp != null) h.authorPhoto.setImageBitmap(authorBmp);
+                else h.authorPhoto.setImageResource(sysRes);
+                h.authorPhoto.setVisibility(View.VISIBLE);
+                if (h.authorAvatar != null) h.authorAvatar.setVisibility(View.GONE);
+                final String photoJid = authorJid;
+                final boolean ownAuthor = m.outgoing;
+                h.authorPhoto.setOnClickListener(v -> {
+                    if (ownAuthor) return;
+                    try {
+                        com.haligali.messenger.ui.ProfilePhotoViewerActivity.start(ctx, photoJid);
+                    } catch (Throwable ignored) {}
+                });
+            } else {
+                h.authorPhoto.setVisibility(View.GONE);
+                h.authorPhoto.setOnClickListener(null);
+            }
+        }
         h.authorRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 4));
         try {
             android.util.TypedValue tv = new android.util.TypedValue();

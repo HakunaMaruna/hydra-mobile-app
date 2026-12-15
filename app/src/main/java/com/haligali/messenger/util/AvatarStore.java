@@ -48,9 +48,97 @@ public final class AvatarStore {
             }
             // Purge any stale pre-fix cache entry for this JID.
             new File(dir(ctx), legacyKey(jid) + ".jpg").delete();
+            // A changed photo appends to the profile history instead of
+            // replacing the only copy (Telegram-style photo history).
+            recordHistory(ctx, jid, jpeg);
         } catch (Throwable t) {
             DiagLog.w("AVATAR", "cache save failed for " + jid + ": " + t);
         }
+    }
+
+    // ---- profile photo history (all photos this client has seen) ----
+
+    private static final int HISTORY_MAX_PER_JID = 50;
+
+    private static File historyDir(Context ctx, String jid) {
+        File d = new File(ctx.getFilesDir(), "avatar_history/" + key(jid));
+        if (!d.exists()) d.mkdirs();
+        return d;
+    }
+
+    private static String sha256Hex(byte[] data) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(data);
+            StringBuilder sb = new StringBuilder(digest.length * 2);
+            for (byte b : digest) sb.append(String.format(java.util.Locale.ROOT, "%02x", b));
+            return sb.toString();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
+     * Append a photo to the JID's history (deduped by content hash, so
+     * repeated downloads of the current photo never spam the gallery).
+     * Order is by file mtime, newest first; capped at {@link #HISTORY_MAX_PER_JID}.
+     */
+    public static void recordHistory(Context ctx, String jid, byte[] jpeg) {
+        if (ctx == null || jid == null || jpeg == null || jpeg.length == 0) return;
+        try {
+            String sha = sha256Hex(jpeg);
+            if (sha == null) return;
+            File d = historyDir(ctx, jid);
+            File target = new File(d, sha + ".jpg");
+            if (!target.exists()) {
+                try (FileOutputStream os = new FileOutputStream(target)) {
+                    os.write(jpeg);
+                    os.flush();
+                }
+                target.setLastModified(System.currentTimeMillis());
+            }
+            pruneHistory(d);
+        } catch (Throwable t) {
+            DiagLog.w("AVATAR", "history record failed for " + jid + ": " + t);
+        }
+    }
+
+    private static void pruneHistory(File dir) {
+        try {
+            File[] files = dir.listFiles((d, name) -> name.endsWith(".jpg"));
+            if (files == null || files.length <= HISTORY_MAX_PER_JID) return;
+            java.util.Arrays.sort(files, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
+            for (int i = 0; i < files.length - HISTORY_MAX_PER_JID; i++) {
+                //noinspection ResultOfMethodCallIgnored
+                files[i].delete();
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    /** All photos ever seen for the JID, newest first. Seeds from the
+     *  current cache file on first use so pre-history installs still show
+     *  their current photo. */
+    public static java.util.List<File> history(Context ctx, String jid) {
+        java.util.List<File> out = new java.util.ArrayList<>();
+        if (ctx == null || jid == null) return out;
+        try {
+            File d = historyDir(ctx, jid);
+            File[] files = d.listFiles((dir, name) -> name.endsWith(".jpg"));
+            if ((files == null || files.length == 0)) {
+                byte[] current = loadBytes(ctx, jid);
+                if (current != null) {
+                    recordHistory(ctx, jid, current);
+                    files = d.listFiles((dir, name) -> name.endsWith(".jpg"));
+                }
+            }
+            if (files != null) {
+                java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+                out.addAll(java.util.Arrays.asList(files));
+            }
+        } catch (Throwable t) {
+            DiagLog.w("AVATAR", "history list failed for " + jid + ": " + t);
+        }
+        return out;
     }
 
     /** Remove cached avatar(s) for the peer (current + legacy keys). */

@@ -163,6 +163,10 @@
             android:name=".ui.ProfileActivity"
             android:exported="false"/>
         <activity
+            android:name=".ui.ProfilePhotoViewerActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity
             android:name=".ui.ProfileSettingsActivity"
             android:exported="false"
             android:label="@string/profile_settings_title"/>

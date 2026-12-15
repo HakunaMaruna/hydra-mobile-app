@@ -163,6 +163,19 @@ public class ProfileActivity extends AppCompatActivity {
             photo.setVisibility(android.view.View.VISIBLE);
             avatar.setVisibility(android.view.View.GONE);
         }
+        // Another user's photo opens the fullscreen gallery (current photo
+        // first, then their whole seen history). Own photo stays the edit
+        // entry point into profile settings (wired above).
+        if (!self && bmp != null) {
+            View frame = findViewById(R.id.avatarFrame);
+            View.OnClickListener openPhoto = v -> ProfilePhotoViewerActivity.start(this, jid);
+            if (frame != null) {
+                frame.setClickable(true);
+                frame.setFocusable(true);
+                frame.setOnClickListener(openPhoto);
+            }
+            photo.setOnClickListener(openPhoto);
+        }
 
         TextView status = findViewById(R.id.status);
         String st = ChatStore.getStatus(jid);
