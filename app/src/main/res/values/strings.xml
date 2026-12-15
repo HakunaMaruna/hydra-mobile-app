@@ -905,6 +905,26 @@
     <string name="contacts_find">Найти</string>
     <string name="group_name_hint">Название группы</string>
     <string name="group_created">Группа создана</string>
+    <string name="group_search_hint">Поиск</string>
+    <string name="group_next">Далее</string>
+    <string name="group_create_btn">Создать</string>
+    <string name="group_create_failed">Не удалось создать группу</string>
+    <string name="group_username_label">Публичная ссылка (необязательно)</string>
+    <string name="group_members_summary">Участников: %1$d</string>
+    <string name="group_empty_friends">Список друзей пуст. Сначала добавьте друзей.</string>
+    <string name="group_empty_search">Никого не найдено</string>
+    <string name="group_photo_soon">Фото группы будет доступно позже</string>
+    <string name="group_avatar_placeholder">Фото группы</string>
+    <string name="group_member_selected">выбран</string>
+    <string name="status_online">в сети</string>
+    <string name="status_away">отошёл</string>
+    <string name="status_offline">не в сети</string>
+    <plurals name="group_selected_count">
+        <item quantity="one">%1$d участник выбран</item>
+        <item quantity="few">%1$d участника выбрано</item>
+        <item quantity="many">%1$d участников выбрано</item>
+        <item quantity="other">%1$d выбрано</item>
+    </plurals>
     <string name="group_settings_title">Настройки группы</string>
     <string name="group_members_title">Участники</string>
     <string name="group_invite_members">Пригласить участников</string>

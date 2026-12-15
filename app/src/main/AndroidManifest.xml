@@ -91,6 +91,18 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".ui.GroupMembersActivity"
+            android:exported="false"
+            android:label="@string/new_group"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ui.NewGroupActivity"
+            android:exported="false"
+            android:label="@string/new_group"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".ui.ChannelCatalogActivity"
             android:exported="false"
             android:label="@string/channel_catalog"

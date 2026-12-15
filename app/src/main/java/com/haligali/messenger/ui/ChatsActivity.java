@@ -450,7 +450,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             });
             menu.findViewById(R.id.actionNewGroup).setOnClickListener(v -> {
                 popup.dismiss();
-                showNewChannelDialog(true);
+                startActivity(new Intent(this, GroupMembersActivity.class));
             });
             menu.findViewById(R.id.actionNewChannel).setOnClickListener(v -> {
                 popup.dismiss();

@@ -277,4 +277,25 @@
     <string name="picker_backspace">Delete character</string>
     <string name="picker_clear_recent">Clear recent</string>
     <string name="sticker_send_failed">Could not send the sticker</string>
+    <string name="new_group">New group</string>
+    <string name="group_name_hint">Group name</string>
+    <string name="group_created">Group created</string>
+    <string name="group_search_hint">Search</string>
+    <string name="group_next">Next</string>
+    <string name="group_create_btn">Create</string>
+    <string name="group_create_failed">Failed to create group</string>
+    <string name="group_username_label">Public link (optional)</string>
+    <string name="group_members_summary">Members: %1$d</string>
+    <string name="group_empty_friends">Your friends list is empty. Add friends first.</string>
+    <string name="group_empty_search">No one found</string>
+    <string name="group_photo_soon">Group photo will be available later</string>
+    <string name="group_avatar_placeholder">Group photo</string>
+    <string name="group_member_selected">selected</string>
+    <string name="status_online">online</string>
+    <string name="status_away">away</string>
+    <string name="status_offline">offline</string>
+    <plurals name="group_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
 </resources>
