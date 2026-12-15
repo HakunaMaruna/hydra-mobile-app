@@ -376,8 +376,10 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 if (done) {
                     AvatarStore.delete(this, roomJid);
                     ChannelSettings.setAvatar(this, roomJid, "");
-                    try { com.haligali.messenger.data.ChatStore.setType(roomJid,
-                            com.haligali.messenger.data.ChatStore.typeOf(roomJid)); } catch (Throwable ignored) {}
+                    try {
+                        com.haligali.messenger.data.ChatStore.setStatus(
+                                roomJid, com.haligali.messenger.data.ChatStore.getStatus(roomJid));
+                    } catch (Throwable ignored) {}
                     bindAvatar();
                     Toast.makeText(this, R.string.room_photo_removed, Toast.LENGTH_SHORT).show();
                 } else {
