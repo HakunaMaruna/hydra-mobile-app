@@ -119,10 +119,22 @@ _ME_AUTH_FAILS = {}
 class Handler(BaseHTTPRequestHandler):
     timeout = 60  # drop connections that stall (slowloris)
     def log_message(self, fmt, *args): pass
+
+    def _security_headers(self):
+        return {
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+            "Content-Security-Policy": "default-src 'self'; script-src 'self'; object-src 'none'; style-src 'self'",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+        }
+
     def send_json(self, obj, status=200):
         body = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(status); self.send_header("Content-Type","application/json; charset=utf-8")
-        self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
+        self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body)))
+        for k, v in self._security_headers().items():
+            self.send_header(k, v)
+        self.end_headers(); self.wfile.write(body)
 
     def _csv_safe(self, v):
         s = str(v if v is not None else "")
@@ -142,6 +154,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Disposition", 'attachment; filename="%s"' % filename)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
+        for k, v in self._security_headers().items():
+            self.send_header(k, v)
         self.end_headers(); self.wfile.write(body)
 
     def send_csv(self, filename, rows):
@@ -378,7 +392,10 @@ class Handler(BaseHTTPRequestHandler):
         elif target.endswith(".svg"): ctype = "image/svg+xml"
         with open(target, "rb") as f: body = f.read()
         self.send_response(200); self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body))); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(body)
+        self.send_header("Content-Length", str(len(body))); self.send_header("Cache-Control", "no-store")
+        for k, v in self._security_headers().items():
+            self.send_header(k, v)
+        self.end_headers(); self.wfile.write(body)
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
