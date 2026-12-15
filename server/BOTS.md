@@ -2,6 +2,7 @@
 
 Sources live here in git; runtime copies live on the server:
 - `botfather/botfather.py` → `/opt/botfather/botfather.py` (systemd `hg-botfather`)
+- `supportbot/supportbot.py` → `/opt/supportbot/supportbot.py` (systemd `hg-supportbot`)
 - `botapi/botapi.py` → `/opt/botapi/botapi.py` (systemd `hg-bot-api`, binds 172.17.0.1:8789)
 - `media_server.py` → `/opt/haligali/media_server.py` (docker `haligali-media`, port 8081)
 
@@ -43,6 +44,16 @@ Speaks the app ECDH protocol (HGKEY1:/HGENC1:). Owner-gated
 
 State files (never commit): `/opt/botfather/bots.json` (bot records incl.
 tokens, chmod 600), `keys.json` (ECDH keys), `creds.txt` (botfather password).
+
+## SupportBot (XMPP account `support@localhost`)
+- `/start` and `/help` show the welcome/help text only — they do **not**
+  create a ticket or notify admins.
+- The first real user message (text, photo or document) creates/reopens
+  the user's ticket, forwards it to `SUPPORT_ADMINS`, and replies with
+  the ticket number. Unknown slash commands show guidance only.
+- `/close` closes the user's currently open ticket.
+- State: `/opt/supportbot/state.json`; credentials in
+  `/opt/supportbot/bot.env` (never commit).
 
 ## Bot API gateway (Telegram-style HTTP)
 `https://xmpp.h2onetwork.pro/bot<TOKEN>/<method>` (Caddy → 172.17.0.1:8789).

@@ -176,7 +176,9 @@ def creation_denied(bots, owner, now_ts=None):
     return ""
 
 HELP_HTML = """🤖 <b>BotFather</b>
-Создаю ботов Hydra и выдаю их токены.
+Здравствуйте! Создаю ботов Hydra и выдаю их токены.
+
+👋 <b>Начните с создания бота:</b> отправьте <code>/newbot</code> — я подскажу следующий шаг. Все команды — <code>/help</code>.
 
 <b>Как это работает</b>
 Напишите команду — недостающее я спрошу следующим сообщением. Нажмите на команду, чтобы скопировать её.
@@ -475,7 +477,7 @@ class BotFather(slixmpp.ClientXMPP):
             if st:
                 self.continue_pending(bare, text, st)
             elif text:
-                self.send_text(bare, "Я BotFather. Чтобы создать бота, напишите /newbot — дальше я подскажу. Все команды: /help.")
+                self.send_text(bare, "👋 Здравствуйте! Я BotFather. Чтобы создать бота, напишите /newbot — дальше я подскажу. Все команды: /help.")
             return
         parts = text.split()
         cmd = parts[0].lower()

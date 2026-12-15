@@ -371,12 +371,21 @@ class FormattingTest(DialogTest):
     def test_help_is_formatted(self):
         out = self.b.say("/help")
         self.assertIn("<b>BotFather</b>", out)
+        self.assertIn("Здравствуйте!", out)
+        self.assertIn("<b>Начните с создания бота:</b>", out)
         self.assertIn("<code>/newbot</code>", out)
         self.assertNotIn("\n", out)
         self.assertEqual(out.count("<code>"), out.count("</code>"))
         self.assertEqual(out.count("<b>"), out.count("</b>"))
         for word in ("xmpp", "ejabberd", "jabber", "jid"):
             self.assertNotIn(word, out.lower())
+
+    def test_start_shows_welcome(self):
+        out = self.b.say("/start")
+        self.assertIn("<b>BotFather</b>", out)
+        self.assertIn("Здравствуйте!", out)
+        self.assertIn("<code>/newbot</code>", out)
+        self.assertIn("<code>/help</code>", out)
 
     def test_dialog_prompts_are_formatted(self):
         out = self.b.say("/newbot")

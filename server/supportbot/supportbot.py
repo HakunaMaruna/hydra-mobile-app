@@ -10,8 +10,10 @@ State: /opt/supportbot/state.json
 Ticket ids start at 1000 and increment.
 
 Behaviour:
-  * any user message (non-admin) -> create/find their open ticket, reply
-    "Тикет #N принят...", forward DM to each admin:
+  * user "/start" or "/help" -> welcome help only; no ticket is created.
+    Unknown slash commands also only show guidance.
+  * first real user message (text, photo or document) -> create/find their
+    open ticket, reply "Тикет #N принят...", forward DM to each admin:
         Тикет #N от @<bare_jid>\n<text>      ("[вложение]" if body-less media)
   * admin DM to this bot "<ticketId>: <reply text>" -> relay to ticket owner:
         Поддержка (тикет #N): <text>
@@ -476,6 +478,26 @@ class SupportBot(slixmpp.ClientXMPP):
     # --- user flow --------------------------------------------------------
     def handle_user(self, bare, text, attachment):
         log("user msg from", bare, ":", (text[:120] if text else "[attachment]"))
+        # /start (and /help, unknown slash commands) only show the welcome
+        # help — they must NOT create a ticket. A ticket is opened by the
+        # first real message (text, photo or document) below.
+        first_word = (text or "").strip().split(None, 1)[0].lower() if text else ""
+        if first_word in ("/start", "/help") or first_word.startswith("/start@"):
+            self.send_text(bare,
+                           "Здравствуйте! Это поддержка Hydra.\n\n"
+                           "Чтобы отправить сообщение поддержке, просто напишите текст "
+                           "или прикрепите фото либо документ — мы создадим обращение "
+                           "(тикет) и ответим здесь же.\n\n"
+                           "Команды:\n"
+                           "/close — закрыть текущее обращение\n"
+                           "/help — показать эту справку")
+            return
+        if first_word.startswith("/") and first_word != "/close":
+            self.send_text(bare,
+                           "Неизвестная команда. Просто напишите текст или прикрепите "
+                           "фото/документ, чтобы обратиться в поддержку, или отправьте "
+                           "/close, чтобы закрыть текущее обращение.")
+            return
         if text and text.lower() == "/close":
             ticket = self.store.close_open_for_owner(bare)
             if not ticket:

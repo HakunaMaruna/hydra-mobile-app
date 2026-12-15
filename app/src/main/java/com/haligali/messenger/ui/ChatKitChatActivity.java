@@ -82,6 +82,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private TextView recordTimer;
     private TextView recordHint;
     private ImageButton sendBtn;
+    private View botStartBar;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final java.util.concurrent.atomic.AtomicBoolean refreshPending = new java.util.concurrent.atomic.AtomicBoolean(false);
     private final Runnable refreshRunnable = () -> { refreshPending.set(false); refresh(); };
@@ -446,6 +447,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
         refreshChatListBottomPadding();
         sendBtn = findViewById(R.id.send);
+        setupBotStartBar();
         // Visual formatting panel above the composer. Markup is never shown:
         // styles live as spans and become safe HTML only on send.
         richPanel = RichTextPanel.attach(findViewById(android.R.id.content), (RichEditText) input);
@@ -600,6 +602,37 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (t.startsWith("video/")) return MediaStore.KIND_VIDEO;
         if (t.startsWith("audio/")) return MediaStore.KIND_AUDIO;
         return MediaStore.KIND_FILE;
+    }
+
+    // ---------------- bot first-start ----------------
+    private void setupBotStartBar() {
+        botStartBar = findViewById(R.id.botStartBar);
+        View btn = findViewById(R.id.botStartBtn);
+        if (btn != null) btn.setOnClickListener(v -> {
+            if (botStartBar != null) botStartBar.setVisibility(View.GONE);
+            new Thread(() -> {
+                try { xmpp.sendMessage(peer, "/start"); } catch (Throwable ignored) {}
+            }, "bot-start").start();
+        });
+        updateBotStartBar(ChatStore.messagesFor(peer));
+    }
+
+    private void updateBotStartBar(java.util.List<Msg> msgs) {
+        if (botStartBar == null) return;
+        boolean show = false;
+        try {
+            if (com.haligali.messenger.util.Usernames.isBot(peer)) {
+                show = true;
+                if (msgs != null) for (Msg m : msgs) {
+                    if (m != null && m.outgoing && m.text != null
+                            && m.text.trim().toLowerCase(java.util.Locale.ROOT).startsWith("/start")) {
+                        show = false;
+                        break;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        botStartBar.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
     // ---------------- text ----------------
@@ -3854,6 +3887,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         private void refresh() {
             if (list == null || adapter == null) return;
             List<Msg> msgs = ChatStore.messagesFor(peer);
+            updateBotStartBar(msgs);
             // A store tick can be presence, typing, another chat or a like. Rebuilding
             // and re-scrolling on every tick made the chat look like it was constantly
             // "loading" or re-sorting, so compare a cheap fingerprint first.
