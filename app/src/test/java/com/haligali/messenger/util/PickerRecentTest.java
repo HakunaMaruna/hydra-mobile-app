@@ -23,6 +23,14 @@ public class PickerRecentTest {
                 Arrays.asList("a", null, ""), "", 48));
     }
 
+    @Test public void toggleInListAddsAndRemoves() {
+        List<String> in = Arrays.asList("a", "b");
+        assertEquals(Arrays.asList("c", "a", "b"),
+                PickerRecent.toggleInList(in, "c", 24));
+        assertEquals(Arrays.asList("b"), PickerRecent.toggleInList(in, "a", 24));
+        assertEquals(Arrays.asList("a", "b"), PickerRecent.toggleInList(in, "", 24));
+    }
+
     @Test public void keyFormatsAreStable() {
         assertEquals("u\u0001😂", PickerRecent.emojiKey("😂"));
         assertEquals("e\u0001pack\u00017", PickerRecent.customEmojiKey("pack", 7));

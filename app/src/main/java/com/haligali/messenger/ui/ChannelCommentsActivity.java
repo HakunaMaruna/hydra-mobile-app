@@ -348,6 +348,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
     private static final String FREQUENT_PICKER_PACK = "\u0001frequent";
     private static final String BUILTIN_EMOJI_PACK = "\u0001builtin";
     private static final String RECENT_STICKER_PACK = "\u0001recent";
+    private static final String FAVORITE_STICKER_PACK = "\u0001fav";
 
     private static final class PickerState {
         int mode = 0; // 0 emoji, 1 stickers
@@ -402,7 +403,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             TextView t = tabs[i];
             if (t == null) continue;
             boolean on = mode == i;
-            t.setBackgroundResource(on ? R.drawable.bg_chip : 0);
+            t.setBackgroundResource(on ? R.drawable.bg_tab_active : 0);
             t.setTextColor(ContextCompat.getColor(this,
                     on ? R.color.hg_primary_text : R.color.text_secondary));
             t.setTypeface(on ? android.graphics.Typeface.DEFAULT_BOLD
@@ -480,15 +481,34 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         return out;
     }
 
+    private java.util.List<Object> resolveFavoriteStickers(
+        java.util.List<com.haligali.messenger.util.StickerStore.Pack> allPacks) {
+        java.util.ArrayList<Object> out = new java.util.ArrayList<>();
+        for (String key : com.haligali.messenger.util.PickerRecent.favoriteKeys(this)) {
+            String[] parts = key.split("\u0001", -1);
+            if (parts.length != 2) continue;
+            try {
+                int idx = Integer.parseInt(parts[1]);
+                com.haligali.messenger.util.StickerStore.Pack p =
+                        findPackByName(allPacks, parts[0]);
+                if (p != null && idx >= 0 && idx < p.items.size() && p.items.get(idx) != null
+                        && !"emoji".equals(p.type)) {
+                    out.add(new PickerEntry(p, p.items.get(idx)));
+                }
+            } catch (Throwable ignored) {}
+        }
+        return out;
+    }
+
     private void renderPickerInto(PickerState state, PickerGridAdapter gridAdapter,
                                   PickerRailAdapter railAdapter,
                                   androidx.recyclerview.widget.RecyclerView grid,
                                   androidx.recyclerview.widget.RecyclerView rail,
                                   TextView tabEmoji, TextView tabStickers,
-                                  android.widget.EditText search, TextView emptyView) {
+                                  android.widget.EditText search, TextView emptyView, View searchRow) {
         setTabPills(tabEmoji, tabStickers, state.mode);
         boolean stickers = state.mode == 1;
-        if (search != null) search.setVisibility(stickers ? View.VISIBLE : View.GONE);
+        if (searchRow != null) searchRow.setVisibility(View.VISIBLE);
         if (rail != null) rail.setVisibility(stickers && state.query.isEmpty() || state.mode == 0 ? View.VISIBLE : View.GONE);
         if (emptyView != null) emptyView.setVisibility(View.GONE);
         if (gridAdapter == null) return;
@@ -544,6 +564,8 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         if (railAdapter != null) {
             railAdapter.packs.clear();
             railAdapter.packs.addAll(regular);
+            railAdapter.packs.add(0, new com.haligali.messenger.util.StickerStore.Pack(
+                    FAVORITE_STICKER_PACK, new java.util.ArrayList<>(), true));
             railAdapter.emojiMode = false;
             railAdapter.activeName = null;
         }
@@ -572,15 +594,22 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             return;
         }
 
+        java.util.List<Object> favorites = resolveFavoriteStickers(packs);
+        if (!favorites.isEmpty()) {
+            addPickerHeader(state, gridAdapter, FAVORITE_STICKER_PACK,
+                    getString(R.string.picker_favorites), false);
+            gridAdapter.items.addAll(favorites);
+        }
         java.util.List<Object> recent = resolveRecentStickers(packs);
         if (!recent.isEmpty()) {
             addPickerHeader(state, gridAdapter, RECENT_STICKER_PACK,
                     getString(R.string.picker_recent), true);
             gridAdapter.items.addAll(recent);
             if (railAdapter != null) {
-                railAdapter.packs.add(0, new com.haligali.messenger.util.StickerStore.Pack(
+                int at = railAdapter.packs.isEmpty() ? 0
+                    : (FAVORITE_STICKER_PACK.equals(railAdapter.packs.get(0).name) ? 1 : 0);
+                railAdapter.packs.add(at, new com.haligali.messenger.util.StickerStore.Pack(
                         RECENT_STICKER_PACK, new java.util.ArrayList<>(), true));
-                railAdapter.activeName = RECENT_STICKER_PACK;
             }
         }
         for (com.haligali.messenger.util.StickerStore.Pack p : regular) {
@@ -590,7 +619,11 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             }
         }
         if (railAdapter != null) {
-            if (railAdapter.activeName == null && !regular.isEmpty()) {
+            if (!favorites.isEmpty()) {
+                railAdapter.activeName = FAVORITE_STICKER_PACK;
+            } else if (!recent.isEmpty()) {
+                railAdapter.activeName = RECENT_STICKER_PACK;
+            } else if (!regular.isEmpty()) {
                 railAdapter.activeName = regular.get(0).name;
             }
             railAdapter.notifyDataSetChanged();
@@ -664,6 +697,8 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         final android.widget.EditText search = pickerPanel.findViewById(R.id.packSearch);
         final TextView emptyView = pickerPanel.findViewById(R.id.pickerEmpty);
         final ImageButton sideBtn = pickerPanel.findViewById(R.id.pickerSideBtn);
+        final View searchRow = pickerPanel.findViewById(R.id.searchRow);
+        final View closeBtn = pickerPanel.findViewById(R.id.pickerCloseBtn);
 
         pickerGridAdapter = new PickerGridAdapter();
         pickerGridAdapter.afterPick = () -> hideEmojiPicker();
@@ -699,7 +734,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         pickerRailView.setItemAnimator(null);
 
         pickerRender = () -> renderPickerInto(pickerState, pickerGridAdapter, pickerRailAdapter,
-                pickerGridView, pickerRailView, tabEmoji, tabStickers, search, emptyView);
+                pickerGridView, pickerRailView, tabEmoji, tabStickers, search, emptyView, searchRow);
 
         pickerRailAdapter.onPick = p -> {
             pickerRailAdapter.activeName = p.name;
@@ -724,6 +759,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                 @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
                 @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
                     pickerState.query = s == null ? "" : s.toString().trim();
+                    if (pickerState.mode == 0 && !pickerState.query.isEmpty()) pickerState.mode = 1;
                     if (pickerRender != null) pickerRender.run();
                 }
                 @Override public void afterTextChanged(android.text.Editable s) {}
@@ -742,6 +778,25 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             if (pickerRender != null) pickerRender.run();
         });
         if (sideBtn != null) sideBtn.setOnClickListener(v -> deleteCharBeforeCursor());
+        if (closeBtn != null) closeBtn.setOnClickListener(v -> hideEmojiPicker());
+        final String[] filterEmojis = new String[]{"❤️", "👍", "👎", "🎉", "👋", "😊"};
+        final int[] filterIds = new int[]{R.id.pickerFilterHeart, R.id.pickerFilterLike,
+            R.id.pickerFilterDislike, R.id.pickerFilterParty, R.id.pickerFilterWave,
+            R.id.pickerFilterSmile};
+        for (int fi = 0; fi < filterIds.length; fi++) {
+            final String fe = filterEmojis[fi];
+            final View fb = pickerPanel.findViewById(filterIds[fi]);
+            if (fb != null) fb.setOnClickListener(v -> {
+                pickerState.mode = 1;
+                pickerState.query = fe;
+                if (search != null
+                    && !fe.equals(search.getText().toString())) {
+                        search.setText(fe);
+                }
+                if (pickerRender != null) pickerRender.run();
+            });
+        }
+
         if (input != null) input.setOnTouchListener((v, e) -> {
             if (pickerOpen) hideEmojiPicker();
             return false;
@@ -861,7 +916,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         @Override public Holder onCreateViewHolder(android.view.ViewGroup parent, int viewType) {
             android.content.Context ctx = parent.getContext();
             android.widget.FrameLayout root = new android.widget.FrameLayout(ctx);
-            int h = viewType == 4 ? 40 : viewType == 2 ? 84 : 48;
+            int h = viewType == 4 ? 38 : viewType == 2 ? 92 : 46;
             root.setLayoutParams(new androidx.recyclerview.widget.RecyclerView.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT, dp(h)));
             TextView text = new TextView(ctx);
@@ -909,6 +964,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             holder.image.setVisibility(View.GONE);
             holder.root.setBackgroundResource(0);
             holder.root.setOnClickListener(null);
+            holder.root.setOnLongClickListener(null);
             if (item instanceof String) {
                 final String emoji = (String) item;
                 holder.text.setVisibility(View.VISIBLE);
@@ -970,6 +1026,22 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                     sendCommentSticker(st);
                 }
             });
+            holder.root.setOnLongClickListener(v -> {
+                final int li = e.pack.items.indexOf(st);
+                if (tokenPick || li < 0) return true;
+                final boolean fav = com.haligali.messenger.util.PickerRecent.isFavoriteSticker(
+                    ctx, e.pack.name, li);
+                new androidx.appcompat.app.AlertDialog.Builder(ctx)
+                    .setItems(new String[]{getString(fav
+                            ? R.string.picker_remove_favorite
+                            : R.string.picker_add_favorite)}, (d, w) -> {
+                        com.haligali.messenger.util.PickerRecent.toggleFavoriteSticker(
+                                ctx, e.pack.name, li);
+                        if (pickerRender != null) pickerRender.run();
+                    })
+                    .show();
+                return true;
+            });
         }
     }
 
@@ -1000,13 +1072,13 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             android.content.Context ctx = parent.getContext();
             android.widget.FrameLayout root = new android.widget.FrameLayout(ctx);
             androidx.recyclerview.widget.RecyclerView.LayoutParams lp =
-                    new androidx.recyclerview.widget.RecyclerView.LayoutParams(dp(52), dp(52));
-            lp.setMargins(0, 0, dp(4), 0);
+                    new androidx.recyclerview.widget.RecyclerView.LayoutParams(dp(42), dp(42));
+            lp.setMargins(0, 0, dp(6), 0);
             root.setLayoutParams(lp);
 
             TextView avatarText = new TextView(ctx);
             avatarText.setGravity(android.view.Gravity.CENTER);
-            avatarText.setTextSize(24);
+            avatarText.setTextSize(20);
             avatarText.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1014,9 +1086,9 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
 
             android.widget.ImageView avatar = new android.widget.ImageView(ctx);
             avatar.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-            avatar.setPadding(dp(5), dp(5), dp(5), dp(5));
+            avatar.setPadding(dp(3), dp(3), dp(3), dp(3));
             android.widget.FrameLayout.LayoutParams alp = new android.widget.FrameLayout.LayoutParams(
-                    dp(42), dp(42));
+                    dp(38), dp(38));
             alp.gravity = android.view.Gravity.CENTER;
             avatar.setLayoutParams(alp);
             root.addView(avatar);
@@ -1034,15 +1106,21 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             final boolean builtin = BUILTIN_EMOJI_PACK.equals(p.name);
             final boolean frequent = FREQUENT_PICKER_PACK.equals(p.name);
             final boolean recent = RECENT_STICKER_PACK.equals(p.name);
+            final boolean favorite = FAVORITE_STICKER_PACK.equals(p.name);
             final boolean active = p.name.equals(activeName);
-            holder.root.setBackgroundResource(active ? R.drawable.bg_chip : 0);
-            holder.root.setContentDescription(frequent ? getString(R.string.picker_frequent)
+            holder.root.setBackgroundResource(active ? R.drawable.bg_rail_active : 0);
+            holder.root.setContentDescription(favorite ? getString(R.string.picker_favorites)
+                    : frequent ? getString(R.string.picker_frequent)
                     : recent ? getString(R.string.picker_recent)
                     : builtin ? getString(R.string.emoji) : p.name);
-            if (frequent || recent) {
+            if (favorite) {
+                holder.avatarText.setVisibility(View.VISIBLE);
+                holder.avatarText.setText("⭐");
+                holder.avatarText.setTextSize(20);
+            } else if (frequent || recent) {
                 holder.avatarText.setVisibility(View.VISIBLE);
                 holder.avatarText.setText("🕐");
-                holder.avatarText.setTextSize(24);
+                holder.avatarText.setTextSize(20);
             } else if (builtin) {
                 holder.avatarText.setVisibility(View.VISIBLE);
                 holder.avatarText.setText("😀");
@@ -1080,7 +1158,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             holder.root.setOnClickListener(v -> {
                 if (onPick != null) onPick.accept(p);
             });
-            if (!builtin && !frequent && !recent && !p.builtIn) {
+            if (!builtin && !frequent && !recent && !favorite && !p.builtIn) {
                 holder.root.setOnLongClickListener(v -> {
                     if (onLongPress != null) onLongPress.accept(p);
                     return true;

@@ -22,7 +22,9 @@ public final class PickerRecent {
     private static final String PREFS = "picker_recent";
     private static final String KEY_EMOJI = "emoji_keys";
     private static final String KEY_STICKERS = "sticker_keys";
+    private static final String KEY_FAVORITES = "favorite_stickers";
     private static final int MAX_STORED = 48;
+    private static final int MAX_FAVORITES = 96;
     private static final String SEP = "\u0001";
 
     private PickerRecent() {}
@@ -43,6 +45,21 @@ public final class PickerRecent {
         }
         while (out.size() > cap) out.remove(out.size() - 1);
         return out;
+    }
+
+    /** Toggle {@code key} in a favorites list: present -> removed, absent -> front. */
+    public static List<String> toggleInList(List<String> in, String key, int cap) {
+        if (key == null || key.isEmpty()) {
+            return in == null ? new ArrayList<String>() : new ArrayList<>(in);
+        }
+        if (in != null && in.contains(key)) {
+            ArrayList<String> out = new ArrayList<>();
+            for (String k : in) {
+                if (k != null && !k.isEmpty() && !key.equals(k)) out.add(k);
+            }
+            return out;
+        }
+        return moveToFront(in, key, cap);
     }
 
     public static String emojiKey(String unicode) {
@@ -121,5 +138,26 @@ public final class PickerRecent {
 
     public static void clearStickers(Context ctx) {
         try { prefs(ctx).edit().remove(KEY_STICKERS).apply(); } catch (Throwable ignored) {}
+    }
+
+    // ---------------- favorites ("Избранные" section, star rail chip) ----------------
+
+    /** Favorite sticker keys, newest-added first (may be empty). */
+    public static List<String> favoriteKeys(Context ctx) {
+        return load(ctx, KEY_FAVORITES);
+    }
+
+    public static boolean isFavoriteSticker(Context ctx, String packName, int index) {
+        if (packName == null || packName.isEmpty() || index < 0) return false;
+        return favoriteKeys(ctx).contains(stickerKey(packName, index));
+    }
+
+    /** Toggle a sticker in favorites; returns the new state (true = now favorite). */
+    public static boolean toggleFavoriteSticker(Context ctx, String packName, int index) {
+        if (ctx == null || packName == null || packName.isEmpty() || index < 0) return false;
+        String key = stickerKey(packName, index);
+        List<String> next = toggleInList(load(ctx, KEY_FAVORITES), key, MAX_FAVORITES);
+        save(ctx, KEY_FAVORITES, next);
+        return next.contains(key);
     }
 }

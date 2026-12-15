@@ -257,6 +257,17 @@
     <string name="picker_video_hint">Pick a video to send as a video sticker</string>
     <string name="picker_video_choose">Choose video</string>
     <string name="picker_frequent">Frequently used</string>
+    <string name="picker_favorites">Favorites</string>
+    <string name="picker_create">Create</string>
+    <string name="picker_close">Close panel</string>
+    <string name="picker_add_favorite">Add to favorites</string>
+    <string name="picker_remove_favorite">Remove from favorites</string>
+    <string name="picker_filter_heart">Heart</string>
+    <string name="picker_filter_like">Like</string>
+    <string name="picker_filter_dislike">Dislike</string>
+    <string name="picker_filter_party">Party</string>
+    <string name="picker_filter_wave">Wave</string>
+    <string name="picker_filter_smile">Smile</string>
     <string name="picker_recent">Recent</string>
     <string name="picker_all_emoji">All emoji</string>
     <string name="picker_backspace">Delete character</string>
