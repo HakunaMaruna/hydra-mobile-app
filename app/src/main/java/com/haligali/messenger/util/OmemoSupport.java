@@ -10,6 +10,7 @@ import org.jivesoftware.smackx.carbons.packet.CarbonExtension;
 import org.jivesoftware.smackx.omemo.OmemoManager;
 import org.jivesoftware.smackx.omemo.OmemoMessage;
 import org.jivesoftware.smackx.omemo.OmemoService;
+import org.jivesoftware.smackx.omemo.element.OmemoElement;
 import org.jivesoftware.smackx.muc.MultiUserChat;
 import org.jivesoftware.smackx.omemo.internal.OmemoDevice;
 import org.jivesoftware.smackx.omemo.listener.OmemoMessageListener;
@@ -181,6 +182,51 @@ public final class OmemoSupport {
     }
 
     public OmemoManager manager() { retryIfNeeded(); return omemoManager; }
+
+    /** True when the stanza carries an OMEMO &lt;encrypted&gt; element. */
+    public static boolean hasOmemoElement(org.jivesoftware.smack.packet.Stanza stanza) {
+        if (stanza == null) return false;
+        try {
+            if (stanza.getExtension(OmemoElement.class) != null) return true;
+        } catch (Throwable ignored) {}
+        try {
+            return stanza.getExtensionElement("encrypted", "eu.siacs.conversations.axolotl") != null
+                    || stanza.getExtensionElement("encrypted", "urn:xmpp:omemo:2") != null;
+        } catch (Throwable ignored) { return false; }
+    }
+
+    /**
+     * Decrypt an OMEMO stanza directly (outside Smack's listener), delivering
+     * the plaintext through the registered receiver. Covers MAM replay —
+     * archived stanzas are fed to the app handler directly and never pass
+     * the OMEMO listener — and listener-ordering races where the plain
+     * handler would otherwise store the fallback body first (after which
+     * the decrypted copy dedupes away by stanza id).
+     *
+     * @return true when the stanza was consumed (decrypted, or a key-transport
+     *         message that only establishes a session)
+     */
+    public boolean tryDecrypt(org.jivesoftware.smack.packet.Stanza stanza, String senderBare) {
+        retryIfNeeded();
+        OmemoManager m = omemoManager;
+        if (!available || m == null || stanza == null || senderBare == null || senderBare.isEmpty()) return false;
+        try {
+            OmemoElement el = stanza.getExtension(OmemoElement.class);
+            if (el == null) return false;
+            OmemoMessage.Received r = m.decrypt(JidCreate.bareFrom(senderBare), el);
+            if (r == null) return false;
+            if (r.isKeyTransportMessage()) return true;
+            String body = r.getBody();
+            if (body == null || body.isEmpty()) return false;
+            Receiver rcv = appReceiver;
+            if (rcv == null) return false;
+            rcv.onOmemoReceived(stanza, body);
+            return true;
+        } catch (Throwable t) {
+            DiagLog.w("Omemo", "direct decrypt failed peer=" + senderBare + ": " + t);
+            return false;
+        }
+    }
 
     /** True if OMEMO initialized AND the contact has an OMEMO-capable device. */
     public boolean contactSupportsOmemo(String peerBare) {

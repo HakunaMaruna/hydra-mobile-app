@@ -5738,6 +5738,25 @@ public class XmppManager {
             com.haligali.messenger.util.DiagLog.i("BLOCK", "dropped incoming from blocked peer=" + peer);
             return;
         }
+        // OMEMO stanzas must never fall through to plain handling: their
+        // <body> is the standard "your client doesn't seem to support
+        // OMEMO" fallback text. Storing it pollutes the chat AND, sharing
+        // the stanza id, makes the later decrypted copy a dedupe skip —
+        // the real text was lost (seen with dslonim -> alice while
+        // alice -> dslonim decrypted fine). Decrypt directly here: this
+        // covers the listener-order race and MAM replay, which never
+        // passes through Smack's OMEMO listener at all. On failure the
+        // fallback becomes an honest placeholder that a later successful
+        // decrypt replaces in place.
+        if (!isConferenceJid(peer) && com.haligali.messenger.util.OmemoSupport.hasOmemoElement(m)) {
+            String sid = stableId != null ? stableId : m.getStanzaId();
+            com.haligali.messenger.model.Msg existing = sid == null ? null : ChatStore.getMessage(peer, sid);
+            boolean realStored = existing != null && existing.text != null
+                    && !existing.text.startsWith("⚠️");
+            if (realStored) return; // OMEMO listener already delivered the plaintext
+            if (com.haligali.messenger.util.OmemoSupport.get().tryDecrypt(m, outgoing ? self : fromBare)) return;
+            body = "⚠️ [не удалось расшифровать OMEMO-сообщение]";
+        }
         // Standard retraction (XEP-0424/0425): carries no body, so it must be
         // handled before the empty-body return below. Same gating as the
         // HGDEL1 control: in rooms only the author or a manager may retract;
