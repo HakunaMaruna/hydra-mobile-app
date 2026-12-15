@@ -2592,12 +2592,28 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     if (!video) m.text = "📷\u0001HGSTK1";
                     com.haligali.messenger.data.ChatStore.addMessage(m);
                     final com.haligali.messenger.model.Msg fm = m;
-                    // Background: fetch the local copy first so the sender sees
-                    // the sticker right away (previously the outgoing bubble
-                    // stayed blank forever: nobody set a local path for remote
-                    // stickers), then send the descriptor off the UI thread.
+                    // Background: descriptor FIRST (the recipient gets the
+                    // sticker even if the local-copy download is slow or the
+                    // socket is still reconnecting right after a voice
+                    // message), with retries on transient disconnects; then
+                    // fetch the local copy so the sender sees it too (the
+                    // adapter self-heal covers the gap while it downloads).
                     new Thread(() -> {
                         try {
+                            boolean sent = false;
+                            for (int attempt = 0; attempt < 3 && !sent; attempt++) {
+                                sent = xmpp.resendMediaDescriptor(fm);
+                                com.haligali.messenger.util.DiagLog.i("STICKER",
+                                        "remote sticker attempt=" + attempt + " sent=" + sent
+                                                + " kind=" + fm.mediaKind + " name=" + fm.fileName
+                                                + " key=" + (fst.key != null));
+                                if (!sent && attempt < 2) {
+                                    try { Thread.sleep(8000); } catch (InterruptedException ie) {
+                                        Thread.currentThread().interrupt();
+                                        break;
+                                    }
+                                }
+                            }
                             if (fst.key != null && !fst.key.isEmpty()) {
                                 try {
                                     java.io.File f = com.haligali.messenger.util.MediaStore.downloadDecrypted(
@@ -2611,14 +2627,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                                             "local copy download failed: " + dl);
                                 }
                             }
-                            boolean sent = xmpp.resendMediaDescriptor(fm);
-                            com.haligali.messenger.util.DiagLog.i("STICKER",
-                                    "remote sticker sent=" + sent + " kind=" + fm.mediaKind
-                                            + " name=" + fm.fileName + " key=" + (fst.key != null));
                             if (!sent) {
                                 try {
                                     com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, fm.id, -1);
                                 } catch (Throwable ignored) {}
+                                try { com.haligali.messenger.util.ResendWorker.enqueue(getApplicationContext()); } catch (Throwable ignored) {}
                                 ui.post(() -> toastStickerFailed());
                             }
                         } catch (Throwable t) {
@@ -2626,6 +2639,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                             try {
                                 com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, fm.id, -1);
                             } catch (Throwable ignored) {}
+                            try { com.haligali.messenger.util.ResendWorker.enqueue(getApplicationContext()); } catch (Throwable ignored) {}
                             ui.post(() -> toastStickerFailed());
                         }
                     }, "send-sticker-remote").start();
@@ -2670,13 +2684,23 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                             m.mediaLocalPath = fPath;
                             m.imageUri = uri.toString();
                             com.haligali.messenger.data.ChatStore.addMessage(m);
-                            boolean sent = xmpp.resendMediaDescriptor(m);
+                            boolean sent = false;
+                            for (int attempt = 0; attempt < 3 && !sent; attempt++) {
+                                sent = xmpp.resendMediaDescriptor(m);
+                                if (!sent && attempt < 2) {
+                                    try { Thread.sleep(8000); } catch (InterruptedException ie) {
+                                        Thread.currentThread().interrupt();
+                                        break;
+                                    }
+                                }
+                            }
                             com.haligali.messenger.util.DiagLog.i("STICKER",
                                     "builtin sticker sent=" + sent + " name=" + fName);
                             if (!sent) {
                                 try {
                                     com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, m.id, -1);
                                 } catch (Throwable ignored) {}
+                                try { com.haligali.messenger.util.ResendWorker.enqueue(getApplicationContext()); } catch (Throwable ignored) {}
                                 ui.post(() -> toastStickerFailed());
                             }
                         } catch (Throwable t) {

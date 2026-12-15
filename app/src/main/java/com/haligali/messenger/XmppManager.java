@@ -3565,7 +3565,24 @@ public class XmppManager {
         try {
             ensureConnectedBlocking();
             AbstractXMPPConnection c = conn;
-            if (c == null || !c.isConnected() || !c.isAuthenticated()) { emitError("not connected"); return false; }
+            if (c == null || !c.isConnected() || !c.isAuthenticated()) {
+                // Wait for (re)connection like sendMedia does: right after a
+                // voice upload the socket may still be re-authenticating, and
+                // a single check used to drop sticker descriptors for good.
+                for (int i = 0; i < 40; i++) {
+                    try { Thread.sleep(200); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+                    c = conn;
+                    if (c != null && c.isConnected() && c.isAuthenticated()) break;
+                    if (i % 10 == 0) ensureConnectedBlocking();
+                }
+                c = conn;
+            }
+            if (c == null || !c.isConnected() || !c.isAuthenticated()) {
+                com.haligali.messenger.util.DiagLog.w("SEND",
+                        "descriptor no connection peer=" + msg.peer);
+                emitError("not connected");
+                return false;
+            }
             String peer = bare(msg.peer);
             com.haligali.messenger.util.MediaStore.UploadResult up =
                     new com.haligali.messenger.util.MediaStore.UploadResult(msg.mediaUrl, msg.mediaKey);
