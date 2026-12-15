@@ -33,7 +33,7 @@
          redeem_invite/3, approve_invite/2, reject_invite/2, pending_invites/1,
          create_invite_cmd/5, revoke_invite_cmd/1, list_invites_cmd/1,
          redeem_invite_cmd/3, approve_invite_cmd/2, reject_invite_cmd/2,
-         pending_invites_cmd/1, handle_iq/1]).
+         pending_invites_cmd/1, handle_iq/1, decode_iq_subel/1]).
 
 -define(NS_INVITES, <<"urn:haligali:invites:0">>).
 
@@ -277,6 +277,11 @@ pending_invites(Room0) ->
 %% Privileged operations fail closed: when the room has no live process the
 %% caller's affiliation cannot be proven, so the operation is denied.
 %% ---------------------------------------------------------------------------
+
+%% gen_iq_handler calls this to decode the payload element; our elements are
+%% not in the xmpp codec registry, so pass the raw xmlel through untouched
+%% (the default xmpp:decode/1 would reject them as unknown tags).
+decode_iq_subel(El) -> El.
 
 handle_iq(#iq{type = get, from = From} = IQ) ->
     try dispatch_iq(IQ, From)
