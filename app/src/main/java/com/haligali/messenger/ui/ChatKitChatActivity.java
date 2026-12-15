@@ -1616,6 +1616,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 "🙌", "👊", "💥", "✨", "❄️", "🌊", "🍓", "🍇", "🌺", "🦋"
         };
 
+        /** Rail pseudo-pack for the built-in unicode emoji grid (emoji tab). */
+        private static final String BUILTIN_EMOJI_PACK = "\u0001builtin";
+
         private static final class PickerState {
             int mode = 0; // 0 emoji, 1 stickers, 2 video stickers
             String pack = null;
@@ -1673,7 +1676,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             boolean stickers = state.mode == 1;
             boolean video = state.mode == 2;
             if (search != null) search.setVisibility(stickers ? View.VISIBLE : View.GONE);
-            if (rail != null) rail.setVisibility(stickers && state.query.isEmpty() ? View.VISIBLE : View.GONE);
+            if (rail != null) rail.setVisibility(stickers && state.query.isEmpty() || state.mode == 0 ? View.VISIBLE : View.GONE);
             if (footer != null) footer.setVisibility(stickers ? View.VISIBLE : View.GONE);
             if (videoBox != null) videoBox.setVisibility(video ? View.VISIBLE : View.GONE);
             if (grid != null) grid.setVisibility(video ? View.GONE : View.VISIBLE);
@@ -1681,12 +1684,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (gridAdapter == null) return;
 
             gridAdapter.items.clear();
-            if (state.mode == 0) {
-                for (final String e : pickerEmojis) gridAdapter.items.add(e);
-                setPickerSpan(grid, 6);
-                gridAdapter.notifyDataSetChanged();
-                return;
-            }
             if (video) {
                 setPickerSpan(grid, 4);
                 gridAdapter.notifyDataSetChanged();
@@ -1695,23 +1692,76 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
             java.util.List<com.haligali.messenger.util.StickerStore.Pack> packs =
                     com.haligali.messenger.util.StickerStore.packs(this);
+
+            if (state.mode == 0) {
+                // Emoji tab: built-in unicode grid + custom emoji packs. The
+                // rail mirrors the stickers rail, but each chip shows the
+                // pack's first emoji instead of its name.
+                java.util.List<com.haligali.messenger.util.StickerStore.Pack> emojiPacks =
+                        new java.util.ArrayList<>();
+                for (com.haligali.messenger.util.StickerStore.Pack p : packs) {
+                    if ("emoji".equals(p.type)) emojiPacks.add(p);
+                }
+                if (railAdapter != null) {
+                    railAdapter.packs.clear();
+                    railAdapter.packs.add(new com.haligali.messenger.util.StickerStore.Pack(
+                            BUILTIN_EMOJI_PACK, new java.util.ArrayList<>(), true));
+                    railAdapter.packs.addAll(emojiPacks);
+                    railAdapter.emojiMode = true;
+                    railAdapter.activeName = state.pack == null ? BUILTIN_EMOJI_PACK : state.pack;
+                    railAdapter.notifyDataSetChanged();
+                    if (rail != null) {
+                        int idx = 0;
+                        for (int k = 0; k < emojiPacks.size(); k++) {
+                            if (emojiPacks.get(k).name.equals(state.pack)) { idx = k + 1; break; }
+                        }
+                        final int scrollIdx = idx;
+                        rail.post(() -> rail.scrollToPosition(scrollIdx));
+                    }
+                }
+                com.haligali.messenger.util.StickerStore.Pack sel = null;
+                for (com.haligali.messenger.util.StickerStore.Pack p : emojiPacks) {
+                    if (p.name.equals(state.pack)) { sel = p; break; }
+                }
+                if (sel == null) {
+                    for (final String e : pickerEmojis) gridAdapter.items.add(e);
+                    setPickerSpan(grid, 6);
+                } else {
+                    for (com.haligali.messenger.util.StickerStore.Sticker st : sel.items) {
+                        if (st != null) gridAdapter.items.add(new PickerEntry(sel, st));
+                    }
+                    gridAdapter.items.add(new PickerEntry(sel, null)); // share footer
+                    setPickerSpan(grid, 4);
+                }
+                gridAdapter.notifyDataSetChanged();
+                return;
+            }
+
+            // Stickers tab: regular packs only (custom emoji packs live on
+            // the emoji tab now).
+            java.util.List<com.haligali.messenger.util.StickerStore.Pack> regular =
+                    new java.util.ArrayList<>();
+            for (com.haligali.messenger.util.StickerStore.Pack p : packs) {
+                if (!"emoji".equals(p.type)) regular.add(p);
+            }
             com.haligali.messenger.util.StickerStore.Pack active = null;
             int activeIdx = -1;
-            for (int i = 0; i < packs.size(); i++) {
-                if (packs.get(i).name.equals(state.pack)) {
-                    active = packs.get(i);
-                    activeIdx = i;
+            for (int i2 = 0; i2 < regular.size(); i2++) {
+                if (regular.get(i2).name.equals(state.pack)) {
+                    active = regular.get(i2);
+                    activeIdx = i2;
                     break;
                 }
             }
-            if (active == null && !packs.isEmpty()) {
-                active = packs.get(0);
+            if (active == null && !regular.isEmpty()) {
+                active = regular.get(0);
                 activeIdx = 0;
             }
 
             if (railAdapter != null) {
                 railAdapter.packs.clear();
-                railAdapter.packs.addAll(packs);
+                railAdapter.packs.addAll(regular);
+                railAdapter.emojiMode = false;
                 railAdapter.activeName = active == null ? null : active.name;
                 railAdapter.notifyDataSetChanged();
                 if (rail != null && activeIdx >= 0) {
@@ -1721,10 +1771,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }
 
             if (!state.query.isEmpty()) {
-                // Search across every installed pack (keywords/name/value/alt).
+                // Search across every regular pack (keywords/name/value/alt).
                 String q = state.query.toLowerCase(java.util.Locale.ROOT);
                 boolean full = false;
-                for (com.haligali.messenger.util.StickerStore.Pack p : packs) {
+                for (com.haligali.messenger.util.StickerStore.Pack p : regular) {
                     if (full) break;
                     for (com.haligali.messenger.util.StickerStore.Sticker st : p.items) {
                         if (st != null && matchesPickerSticker(st, q)) {
@@ -1740,6 +1790,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 for (com.haligali.messenger.util.StickerStore.Sticker st : active.items) {
                     if (st != null) gridAdapter.items.add(new PickerEntry(active, st));
                 }
+                gridAdapter.items.add(new PickerEntry(active, null)); // share footer
             }
             setPickerSpan(grid, 4);
             gridAdapter.notifyDataSetChanged();
@@ -1774,7 +1825,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             final PickerGridAdapter gridAdapter = new PickerGridAdapter();
             gridAdapter.afterPick = popup::dismiss;
             grid.setAdapter(gridAdapter);
-            grid.setLayoutManager(new androidx.recyclerview.widget.GridLayoutManager(this, 6));
+            final androidx.recyclerview.widget.GridLayoutManager glm =
+                    new androidx.recyclerview.widget.GridLayoutManager(this, 6);
+            glm.setSpanSizeLookup(new androidx.recyclerview.widget.GridLayoutManager.SpanSizeLookup() {
+                @Override public int getSpanSize(int position) {
+                    return gridAdapter.getItemViewType(position) == 3 ? glm.getSpanCount() : 1;
+                }
+            });
+            grid.setLayoutManager(glm);
             grid.setItemAnimator(null);
 
             final PickerRailAdapter railAdapter = new PickerRailAdapter();
@@ -1787,12 +1845,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     grid, rail, tabEmoji, tabStickers, tabVideo, search, videoBox, emptyView, footer);
 
             railAdapter.onPick = p -> {
-                state.pack = p.name;
+                state.pack = BUILTIN_EMOJI_PACK.equals(p.name) ? null : p.name;
                 state.query = "";
                 if (search != null) search.setText("");
                 render.run();
             };
-            railAdapter.onShare = p -> offerSharePack(p);
             railAdapter.onLongPress = p -> {
                 java.util.ArrayList<String> actions = new java.util.ArrayList<>();
                 actions.add(getString(R.string.sticker_pack_share));
@@ -1857,7 +1914,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
         }
 
-        /** Grid cell: big emoji (emoji tab / emoji stickers) or sticker image. */
+        /** Grid cell: big emoji (emoji tab / emoji stickers), sticker image,
+         *  or the full-width "share this pack" footer after the last item. */
         private final class PickerGridAdapter
                 extends androidx.recyclerview.widget.RecyclerView.Adapter<PickerGridAdapter.Holder> {
             final java.util.List<Object> items = new java.util.ArrayList<>();
@@ -1880,15 +1938,17 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             @Override public int getItemViewType(int position) {
                 Object o = items.get(position);
                 if (o instanceof String) return 0;
-                com.haligali.messenger.util.StickerStore.Sticker st = ((PickerEntry) o).sticker;
-                return ("emoji".equals(st.type) && st.value != null && st.url == null) ? 1 : 2;
+                PickerEntry e = (PickerEntry) o;
+                if (e.sticker == null) return 3; // share footer
+                return ("emoji".equals(e.sticker.type) && e.sticker.value != null && e.sticker.url == null) ? 1 : 2;
             }
 
             @Override public Holder onCreateViewHolder(android.view.ViewGroup parent, int viewType) {
                 android.content.Context ctx = parent.getContext();
                 android.widget.FrameLayout root = new android.widget.FrameLayout(ctx);
                 root.setLayoutParams(new androidx.recyclerview.widget.RecyclerView.LayoutParams(
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT, dp(viewType == 0 ? 48 : 76)));
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        dp(viewType == 0 ? 48 : viewType == 3 ? 52 : 76)));
                 TextView text = new TextView(ctx);
                 text.setGravity(android.view.Gravity.CENTER);
                 text.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
@@ -1908,6 +1968,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             @Override public void onBindViewHolder(Holder holder, int position) {
                 final Object item = items.get(position);
                 holder.text.setText(null);
+                holder.text.setTypeface(android.graphics.Typeface.DEFAULT);
                 holder.image.setImageDrawable(null);
                 holder.image.setTag(null);
                 holder.text.setVisibility(View.GONE);
@@ -1923,9 +1984,22 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     return;
                 }
                 final PickerEntry e = (PickerEntry) item;
+                if (e.sticker == null) {
+                    // Share footer: full-width row after the pack's last item.
+                    holder.text.setVisibility(View.VISIBLE);
+                    holder.text.setText("↗ " + getString(R.string.sticker_pack_share));
+                    holder.text.setTextSize(15);
+                    holder.text.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                    holder.text.setTextColor(ContextCompat.getColor(holder.root.getContext(), R.color.hg_primary_text));
+                    holder.root.setBackgroundResource(R.drawable.bg_chip);
+                    holder.root.setOnClickListener(v -> offerSharePack(e.pack));
+                    return;
+                }
                 final com.haligali.messenger.util.StickerStore.Sticker st = e.sticker;
                 final int vt = getItemViewType(position);
-                final boolean tokenPick = vt == 2 && "emoji".equals(e.pack.type);
+                // Any item of a custom-emoji pack inserts its inline token
+                // (and the panel stays open, like unicode emojis).
+                final boolean tokenPick = "emoji".equals(e.pack.type);
                 holder.root.setBackgroundResource(R.drawable.tab_ripple);
                 if (vt == 1) {
                     holder.text.setVisibility(View.VISIBLE);
@@ -1947,20 +2021,21 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         insertEmoji(com.haligali.messenger.util.StickerStore.emojiToken(e.pack, pidx, st));
                     } else {
                         sendSticker(st);
+                        if (afterPick != null) afterPick.run();
                     }
-                    if (afterPick != null) afterPick.run();
                 });
             }
         }
 
-        /** Horizontal pack rail: avatar (first sticker) + name per pack, share item at the end. */
+        /** Horizontal pack rail. Stickers mode: avatar + name chips. Emoji
+         *  mode: emoji-only chips (first emoji of the pack, no name). */
         private final class PickerRailAdapter
                 extends androidx.recyclerview.widget.RecyclerView.Adapter<PickerRailAdapter.Holder> {
             final java.util.List<com.haligali.messenger.util.StickerStore.Pack> packs = new java.util.ArrayList<>();
             String activeName;
+            boolean emojiMode;
             java.util.function.Consumer<com.haligali.messenger.util.StickerStore.Pack> onPick;
             java.util.function.Consumer<com.haligali.messenger.util.StickerStore.Pack> onLongPress;
-            java.util.function.Consumer<com.haligali.messenger.util.StickerStore.Pack> onShare;
 
             class Holder extends androidx.recyclerview.widget.RecyclerView.ViewHolder {
                 final android.widget.LinearLayout root;
@@ -1976,14 +2051,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 }
             }
 
-            @Override public int getItemCount() { return packs.size() + 1; }
-
-            private com.haligali.messenger.util.StickerStore.Pack activePack() {
-                for (com.haligali.messenger.util.StickerStore.Pack p : packs) {
-                    if (p.name.equals(activeName)) return p;
-                }
-                return packs.isEmpty() ? null : packs.get(0);
-            }
+            @Override public int getItemCount() { return packs.size(); }
 
             @Override public Holder onCreateViewHolder(android.view.ViewGroup parent, int viewType) {
                 android.content.Context ctx = parent.getContext();
@@ -2029,58 +2097,63 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 holder.avatar.setTag(null);
                 holder.root.setOnClickListener(null);
                 holder.root.setOnLongClickListener(null);
-                if (position >= packs.size()) {
-                    holder.root.setBackgroundResource(0);
-                    holder.name.setTypeface(android.graphics.Typeface.DEFAULT);
-                    holder.name.setTextColor(ContextCompat.getColor(holder.root.getContext(), R.color.hg_primary_text));
-                    holder.name.setText("↗ " + getString(R.string.sticker_pack_share));
-                    holder.root.setContentDescription(getString(R.string.sticker_pack_share));
-                    holder.root.setOnClickListener(v -> {
-                        com.haligali.messenger.util.StickerStore.Pack ap = activePack();
-                        if (onShare != null && ap != null) onShare.accept(ap);
-                    });
-                    return;
-                }
                 final com.haligali.messenger.util.StickerStore.Pack p = packs.get(position);
+                final boolean builtin = BUILTIN_EMOJI_PACK.equals(p.name);
                 final boolean active = p.name.equals(activeName);
                 holder.root.setBackgroundResource(active ? R.drawable.bg_chip : 0);
-                holder.root.setContentDescription(p.builtIn ? p.name
-                        : p.name + ", " + getString(R.string.sticker_pack_mine));
-                holder.name.setText(p.name);
-                holder.name.setTextColor(ContextCompat.getColor(holder.root.getContext(),
-                        active ? R.color.hg_primary_text : R.color.text_secondary));
-                holder.name.setTypeface(active ? android.graphics.Typeface.DEFAULT_BOLD
-                        : android.graphics.Typeface.DEFAULT);
-                com.haligali.messenger.util.StickerStore.Sticker first = null;
-                for (com.haligali.messenger.util.StickerStore.Sticker s : p.items) {
-                    if (s != null) {
-                        first = s;
-                        break;
-                    }
+                holder.name.setVisibility(emojiMode ? View.GONE : View.VISIBLE);
+                holder.root.setContentDescription(builtin ? getString(R.string.emoji) : p.name);
+                if (!emojiMode) {
+                    holder.name.setText(p.name);
+                    holder.name.setTextColor(ContextCompat.getColor(holder.root.getContext(),
+                            active ? R.color.hg_primary_text : R.color.text_secondary));
+                    holder.name.setTypeface(active ? android.graphics.Typeface.DEFAULT_BOLD
+                            : android.graphics.Typeface.DEFAULT);
                 }
-                if (first != null) {
-                    if ("emoji".equals(first.type) && first.value != null && first.url == null) {
-                        holder.avatarText.setVisibility(View.VISIBLE);
-                        holder.avatarText.setText(first.value);
-                    } else if (first.url != null) {
-                        holder.avatar.setVisibility(View.VISIBLE);
-                        loadImageInto(holder.avatar, first.url, first.key);
-                    } else if (first.value != null) {
+                if (builtin) {
+                    holder.avatarText.setVisibility(View.VISIBLE);
+                    holder.avatarText.setText("😀");
+                    holder.avatarText.setTextSize(26);
+                } else {
+                    com.haligali.messenger.util.StickerStore.Sticker first = null;
+                    for (com.haligali.messenger.util.StickerStore.Sticker s : p.items) {
+                        if (s != null) {
+                            first = s;
+                            break;
+                        }
+                    }
+                    if (first != null) {
                         android.content.Context ctx = holder.avatar.getContext();
-                        int rid = ctx.getResources().getIdentifier(first.value, "drawable", ctx.getPackageName());
-                        if (rid != 0) {
+                        if (emojiMode && first.alt != null && !first.alt.trim().isEmpty()) {
+                            // Emoji packs: the chip IS the pack's first emoji.
+                            holder.avatarText.setVisibility(View.VISIBLE);
+                            holder.avatarText.setText(first.alt.trim());
+                            holder.avatarText.setTextSize(26);
+                        } else if ("emoji".equals(first.type) && first.value != null && first.url == null) {
+                            holder.avatarText.setVisibility(View.VISIBLE);
+                            holder.avatarText.setText(first.value);
+                            holder.avatarText.setTextSize(emojiMode ? 26 : 20);
+                        } else if (first.url != null) {
                             holder.avatar.setVisibility(View.VISIBLE);
-                            holder.avatar.setImageResource(rid);
+                            loadImageInto(holder.avatar, first.url, first.key);
+                        } else if (first.value != null) {
+                            int rid = ctx.getResources().getIdentifier(first.value, "drawable", ctx.getPackageName());
+                            if (rid != 0) {
+                                holder.avatar.setVisibility(View.VISIBLE);
+                                holder.avatar.setImageResource(rid);
+                            }
                         }
                     }
                 }
                 holder.root.setOnClickListener(v -> {
                     if (onPick != null) onPick.accept(p);
                 });
-                holder.root.setOnLongClickListener(v -> {
-                    if (onLongPress != null) onLongPress.accept(p);
-                    return true;
-                });
+                if (!builtin) {
+                    holder.root.setOnLongClickListener(v -> {
+                        if (onLongPress != null) onLongPress.accept(p);
+                        return true;
+                    });
+                }
             }
         }
 
