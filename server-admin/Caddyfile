@@ -177,3 +177,17 @@ www.hydrachat.online {
 		encode zstd gzip
 	}
 }
+
+# Exists only so Caddy obtains and renews the public certificate for this
+# name; the XMPP server (port 5222) presents the same certificate after
+# STARTTLS. HTTP content is irrelevant (#1 TLS).
+xmpp.hydrachat.online {
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+	}
+	handle {
+		respond "ok" 200
+	}
+}
