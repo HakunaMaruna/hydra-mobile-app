@@ -173,9 +173,11 @@ purge_between(From, To, TsMs) ->
             %% ejabberd mod_mam purging does not touch queued mod_offline
             %% messages. Remove only this chat pair's messages queued at or
             %% before the clear command — never unrelated offline mail and
-            %% never messages queued after the clear (audit #12). Verified
-            %% mod_offline_mnesia uses offline_msg records (field 3 is the
-            %% erlang:timestamp() queue time) on this Mnesia-backed server.
+            %% never messages queued after the clear (audit #12). The sweep
+            %% goes through the configured mod_offline backend API: the
+            %% production server uses SQL (default_db: sql, spool table) —
+            %% a direct Mnesia table read silently aborted with no_exists
+            %% there — and the same API covers the Mnesia backend.
             remove_offline_matching(ToUser, ToHost, FromBare, from_peer, TsMs),
             remove_offline_matching(FromUser, FromHost, ToBare, to_peer, TsMs),
             ok
@@ -207,29 +209,167 @@ purge_for_user(_User, _Host, _With) ->
 
 remove_offline_matching(User, Host, With, Direction, TsMs)
         when is_binary(User), is_binary(Host), is_binary(With) ->
-    Match = {offline_msg, {User, Host}, '_', '_', '_', '_', '_'},
-    TxResult = mnesia:transaction(fun() ->
-        Records = mnesia:match_object(offline_msg, Match, read),
-        case Records of
-            [First | _] ->
-                logger:info("mod_hg_clear offline diag dir=~p scanned=~p "
-                            "first_field3=~p first_from=~p first_to=~p",
-                            [Direction, length(Records), element(3, First),
-                             element(5, First), element(6, First)]);
-            [] -> ok
-        end,
-        Matched = [R || R <- Records,
-                        offline_matches(R, With, Direction, TsMs)],
-        lists:foreach(fun(Record) -> mnesia:delete_object(Record) end,
-                      Matched),
-        {length(Records), length(Matched)}
-    end),
-    logger:info("mod_hg_clear offline sweep dir=~p with=~s ts=~p result=~p",
-                [Direction, With, TsMs, TxResult]),
+    %% Backend-agnostic sweep (audit #12): resolve the configured
+    %% mod_offline backend (mod_offline_sql on this server,
+    %% mod_offline_mnesia elsewhere) and use its header/remove API.
+    %% Headers are {Seq, From, To, Timestamp, PacketEl}; remove_message/3
+    %% deletes by the same Seq. If backend resolution fails, fall back to
+    %% a direct Mnesia sweep, but only when that table actually exists
+    %% (on SQL-backed servers it does not, and the old code's transaction
+    %% aborted with {no_exists, offline_msg}, leaving mail behind).
+    BackendResult = try backend_sweep(User, Host, With, Direction, TsMs)
+                    catch Class:Reason ->
+                        logger:warning("mod_hg_clear offline backend sweep "
+                                       "failed class=~p reason=~p",
+                                       [Class, Reason]),
+                        error
+                    end,
+    case BackendResult of
+        error -> mnesia_sweep_if_exists(User, Host, With, Direction, TsMs);
+        _ -> ok
+    end,
     try ets_cache:clear(offline_msg_counter_cache) catch _:_ -> ok end,
     ok;
 remove_offline_matching(_User, _Host, _With, _Direction, _TsMs) ->
     ok.
+
+backend_sweep(User, Host, With, Direction, TsMs) ->
+    Mod = gen_mod:db_mod(Host, mod_offline),
+    Headers = case Mod:read_message_headers(User, Host) of
+                  List when is_list(List) -> List;
+                  Other ->
+                      logger:warning("mod_hg_clear offline headers "
+                                     "unavailable backend=~p result=~p",
+                                     [Mod, Other]),
+                      []
+              end,
+    Matched = [Seq || {Seq, From, To, TS, El} <- Headers,
+                      header_matches(From, To, TS, El, With, Direction, TsMs)],
+    lists:foreach(fun(Seq) -> Mod:remove_message(User, Host, Seq) end,
+                  Matched),
+    logger:info("mod_hg_clear offline sweep backend=~p dir=~p with=~s "
+                "scanned=~p removed=~p ts=~p",
+                [Mod, Direction, With, length(Headers), length(Matched), TsMs]),
+    {length(Headers), length(Matched)}.
+
+header_matches(From, To, TS, El, With, Direction, TsMs) ->
+    PeerOk = case Direction of
+                 from_peer -> bare(From) =:= With;
+                 to_peer -> bare(To) =:= With
+             end,
+    PeerOk
+        andalso not is_clear_body(offline_el_body(El))
+        andalso header_not_after(TS, El, TsMs).
+
+%% Queue time bound: the Mnesia backend reports an erlang:timestamp(),
+%% the SQL backend leaves Timestamp undefined but stamps the stored
+%% packet with a <delay stamp='...Z'> element (Offline Storage), so parse
+%% that. When neither proves the age, keep the message (fail-safe).
+header_not_after({Mega, Sec, Micro}, _El, TsMs)
+        when is_integer(Mega), is_integer(Sec), is_integer(Micro) ->
+    (Mega * 1000000 + Sec) * 1000 + Micro div 1000 =< TsMs;
+header_not_after(_TS, El, TsMs) ->
+    case delay_stamp_ms(El) of
+        undefined -> false;
+        StampMs -> StampMs =< TsMs
+    end.
+
+offline_el_body({xmlel, _Name, _Attrs, Children}) ->
+    offline_xml_body(Children);
+offline_el_body(_) ->
+    <<>>.
+
+delay_stamp_ms({xmlel, _Name, _Attrs, Children}) when is_list(Children) ->
+    case lists:keyfind(<<"delay">>, 2, Children) of
+        {xmlel, <<"delay">>, Attrs, _} when is_list(Attrs) ->
+            case lists:keyfind(<<"stamp">>, 1, Attrs) of
+                {<<"stamp">>, Stamp} when is_binary(Stamp) ->
+                    iso_stamp_ms(Stamp);
+                _ -> undefined
+            end;
+        _ -> undefined
+    end;
+delay_stamp_ms(_) ->
+    undefined.
+
+%% 62167219200 = gregorian seconds of 1970-01-01T00:00:00.
+iso_stamp_ms(<<Yb:4/binary, $-, Mob:2/binary, $-, Db:2/binary, $T,
+               Hb:2/binary, $:, Mib:2/binary, $:, Sb:2/binary,
+               Rest/binary>>) ->
+    try
+        Y = binary_to_integer(Yb),
+        Mo = binary_to_integer(Mob),
+        D = binary_to_integer(Db),
+        H = binary_to_integer(Hb),
+        Mi = binary_to_integer(Mib),
+        S = binary_to_integer(Sb),
+        case calendar:valid_date(Y, Mo, D)
+            andalso calendar:valid_time(H, Mi, S) of
+            false -> undefined;
+            true ->
+                {MsPart, OffsetMs} = frac_and_offset(Rest),
+                Greg = calendar:datetime_to_gregorian_seconds(
+                         {{Y, Mo, D}, {H, Mi, S}}),
+                (Greg - 62167219200) * 1000 + MsPart - OffsetMs
+        end
+    catch
+        _:_ -> undefined
+    end;
+iso_stamp_ms(_) ->
+    undefined.
+
+frac_and_offset(<<$., Frac/binary>>) ->
+    {Digits, Tail} = split_digits(Frac, <<>>),
+    {frac_ms(Digits), tz_offset_ms(Tail)};
+frac_and_offset(Rest) ->
+    {0, tz_offset_ms(Rest)}.
+
+split_digits(<<C, Rest/binary>>, Acc) when C >= $0, C =< $9 ->
+    split_digits(Rest, <<Acc/binary, C>>);
+split_digits(Rest, Acc) ->
+    {Acc, Rest}.
+
+frac_ms(<<>>) ->
+    0;
+frac_ms(Digits) ->
+    Padded = <<Digits/binary, "000">>,
+    <<Ms:3/binary, _/binary>> = Padded,
+    binary_to_integer(Ms).
+
+tz_offset_ms(<<"Z">>) ->
+    0;
+tz_offset_ms(<<Sign, Hb:2/binary, $:, Mb:2/binary>>)
+        when Sign =:= $+; Sign =:= $- ->
+    V = (binary_to_integer(Hb) * 60 + binary_to_integer(Mb)) * 60000,
+    case Sign of
+        $- -> -V;
+        _ -> V
+    end;
+tz_offset_ms(_) ->
+    erlang:error(bad_stamp_tz).
+
+%% Legacy direct-Mnesia sweep, used only if backend resolution failed
+%% and the offline_msg table really exists (Mnesia-backed servers).
+mnesia_sweep_if_exists(User, Host, With, Direction, TsMs) ->
+    case catch mnesia:table_info(offline_msg, size) of
+        {'EXIT', _} ->
+            logger:warning("mod_hg_clear offline sweep skipped: no "
+                           "offline_msg Mnesia table (SQL backend?)"),
+            ok;
+        _ ->
+            Match = {offline_msg, {User, Host}, '_', '_', '_', '_', '_'},
+            TxResult = mnesia:transaction(fun() ->
+                Records = mnesia:match_object(offline_msg, Match, read),
+                Matched = [R || R <- Records,
+                                offline_matches(R, With, Direction, TsMs)],
+                lists:foreach(
+                  fun(Record) -> mnesia:delete_object(Record) end, Matched),
+                {length(Records), length(Matched)}
+            end),
+            logger:info("mod_hg_clear offline mnesia sweep dir=~p with=~s "
+                        "result=~p", [Direction, With, TxResult]),
+            ok
+    end.
 
 offline_matches(Record, With, from_peer, TsMs) ->
     bare(element(5, Record)) =:= With
