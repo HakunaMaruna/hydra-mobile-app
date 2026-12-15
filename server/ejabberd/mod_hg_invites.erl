@@ -305,6 +305,13 @@ dispatch_iq(IQ, From) ->
             dispatch_op(IQ, From, Caller, Op, Attrs)
     end.
 
+%% Legacy Android builds nested the operation element twice
+%% (<create xmlns><create room="..."/></create>) because their IQ builder
+%% wrote a second element inside the constructor's child. Unwrap one level
+%% when the outer element carries no attributes, so installed builds keep
+%% working without an app update.
+iq_payload(#iq{sub_els = [{xmlel, Name, [], [{xmlel, Name, InnerAttrs, _} | _]} | _]}) ->
+    {xmlel, Name, InnerAttrs, []};
 iq_payload(#iq{sub_els = [{xmlel, _, _, _} = El | _]}) -> El;
 iq_payload(#iq{sub_els = [El | _]}) -> El;
 iq_payload(_) -> {xmlel, <<>>, [], []}.

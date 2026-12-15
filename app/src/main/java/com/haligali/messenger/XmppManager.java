@@ -1333,11 +1333,13 @@ public class XmppManager {
                         protected org.jivesoftware.smack.packet.IQ.IQChildElementXmlStringBuilder
                         getIQChildElementBuilder(
                                 org.jivesoftware.smack.packet.IQ.IQChildElementXmlStringBuilder xml) {
-                            xml.rightAngleBracket();
-                            xml.halfOpenElement(op).xmlnsAttribute(INVITE_NS);
+                            // The builder already holds the half-open child
+                            // element (<op xmlns=...>) from the IQ(op, ns)
+                            // constructor — attributes belong on it directly.
+                            // Writing a second nested element here made the
+                            // server see an attribute-less <create/> and deny
+                            // every invite operation.
                             for (String[] a : attrs) xml.attribute(a[0], a[1]);
-                            xml.rightAngleBracket();
-                            xml.closeElement(op);
                             return xml;
                         }
                     };
