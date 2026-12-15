@@ -1271,7 +1271,7 @@ public class XmppManager {
         if (c == null || !c.isAuthenticated()) return null;
         try {
             org.jivesoftware.smack.packet.IQ iq =
-                    new org.jivesoftware.smack.packet.IQ() {
+                    new org.jivesoftware.smack.packet.IQ(op, INVITE_NS) {
                         @Override
                         protected org.jivesoftware.smack.packet.IQ.IQChildElementXmlStringBuilder
                         getIQChildElementBuilder(
