@@ -532,6 +532,14 @@
                 android:textColor="@color/text_secondary" android:textSize="12sp"/>
         </LinearLayout>
 
+        <!-- Reactions inside the card, under the post content (Telegram model).
+             This row used to be a sibling of the card's column inside the
+             horizontal msgRow, so the chips floated outside/above the card. -->
+        <LinearLayout android:id="@+id/articleReactionsRow"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="end" android:orientation="horizontal"
+            android:layout_marginTop="6dp" android:visibility="gone"/>
+
         <!-- Channel comment action for articles: same opt-in setting as regular posts. -->
         <View android:id="@+id/articleCommentDivider"
             android:layout_width="match_parent" android:layout_height="1dp"
@@ -562,11 +570,6 @@
         android:orientation="vertical"
         android:visibility="gone"/>
     </LinearLayout>
-    <!-- Reaction chips under the bubble/card (moved out of the bubble). -->
-    <LinearLayout android:id="@+id/articleReactionsRow"
-        android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_gravity="end" android:orientation="horizontal"
-        android:layout_marginTop="4dp" android:visibility="gone"/>
 
     </LinearLayout>
 </LinearLayout>

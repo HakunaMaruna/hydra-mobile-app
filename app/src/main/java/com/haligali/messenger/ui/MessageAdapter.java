@@ -131,6 +131,20 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private boolean suppressSpuriousLongPress() {
         return android.os.SystemClock.uptimeMillis() - createdAtMs < 800;
     }
+
+    /** True while the RecyclerView hosting this row is scrolling/settling.
+     *  A long-press that somehow survived a scroll start (target switching,
+     *  recycled holders, a fling) must never open a menu over a moving list. */
+    private boolean isListScrolling(android.view.View v) {
+        android.view.ViewParent p = v != null ? v.getParent() : null;
+        while (p instanceof android.view.View) {
+            if (p instanceof RecyclerView) {
+                return ((RecyclerView) p).getScrollState() != RecyclerView.SCROLL_STATE_IDLE;
+            }
+            p = ((android.view.View) p).getParent();
+        }
+        return false;
+    }
     private String playingId = null;
     public void setActionListener(ActionListener l) { this.actionListener = l; }
     public void setSelectionListener(SelectionListener l) { this.selectionListener = l; }
@@ -373,6 +387,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         // Articles keep their menu on the manual timer only.
                         if (h.currentMsg != null && com.haligali.messenger.util.Article.isArticle(h.currentMsg.text)) return;
                         if (suppressSpuriousLongPress()) return;
+                        if (isListScrolling(v)) return;
                         Msg msg = h.currentMsg;
                         if (msg == null || actionListener == null) return;
                         com.haligali.messenger.util.UiHaptics.longPress(h.bubble);
@@ -428,6 +443,20 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.articleTouchListener = articleTouch;
         h.photoTouchListener = photoTouch;
         h.articlePhotoTouchListener = articlePhotoTouch;
+        // The item root itself must track the article press too. When the
+        // touch starts on a gap/buttons area where only the root is clickable
+        // (wall mode), the root becomes the touch target and MOVE/UP/CANCEL
+        // never reach the child listeners — the 600ms timer then fired the
+        // menu mid-scroll or after the finger was already gone. Tracking on
+        // the root (articles only; other rows keep the framework long-press)
+        // guarantees the UP/CANCEL that cancels the timer always lands.
+        h.itemView.setOnTouchListener((view, event) -> {
+            if (h.currentMsg != null && com.haligali.messenger.util.Article.isArticle(h.currentMsg.text)) {
+                tapTracker.accept(event);
+                trackArticlePress(h, event);
+            }
+            return false;
+        });
         // Double tap anywhere on the bubble body, photo, file or voice row likes it.
         h.bubble.setOnTouchListener(likeTouch);
         // The card itself must track the press too: non-clickable children
@@ -1444,6 +1473,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 // the device touch-&-hold setting can never pop it on a tap.
                 if (com.haligali.messenger.util.Article.isArticle(m.text)) return true;
                 if (suppressSpuriousLongPress()) return true;
+                if (isListScrolling(v)) return true;
                 com.haligali.messenger.util.UiHaptics.longPress(v);
                 if (selectionMode) { toggleSelection(m); return true; }
                 pulseId = m.id;
@@ -1479,6 +1509,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.itemView.setOnLongClickListener(v -> {
                 if (com.haligali.messenger.util.Article.isArticle(m.text)) return false;
                 if (suppressSpuriousLongPress()) return true;
+                if (isListScrolling(v)) return true;
                 if (!selectionMode) {
                     com.haligali.messenger.util.UiHaptics.longPress(v);
                     startSelection(m);
@@ -1708,6 +1739,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     @Override public void onViewDetachedFromWindow(@NonNull H h) {
         super.onViewDetachedFromWindow(h);
+        // A row scrolled off/detached mid-press must cancel its pending
+        // long-press timer; onViewRecycled alone misses detach-without-recycle.
+        cancelArticlePress(h);
         stopInlineVideo(h);
     }
 
@@ -1730,14 +1764,25 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             case android.view.MotionEvent.ACTION_DOWN: {
                 cancelArticlePress(h);
                 h.articlePressActive = true;
-                h.articlePressX = e.getX();
-                h.articlePressY = e.getY();
+                // Raw (screen) coordinates: the same physical event is seen by
+                // several nested listeners in different local spaces, and the
+                // touch target can switch mid-stream (child -> card -> root).
+                // Local getX/Y comparisons then measured phantom distances and
+                // missed real ones, so a scroll could fail to cancel the timer.
+                h.articlePressX = e.getRawX();
+                h.articlePressY = e.getRawY();
                 h.articleDownAt = e.getEventTime();
                 h.articleLastAction = e.getActionMasked();
                 final long token = ++h.articlePressToken;
+                final String downMsgId = h.currentMsg == null ? null : h.currentMsg.id;
                 Runnable r = () -> {
                     if (h.articlePressActive && h.articlePressToken == token) {
                         h.articlePressActive = false;
+                        // The holder may have been recycled for another post
+                        // while the timer was pending; never open a menu for
+                        // a message other than the one that was pressed.
+                        String nowId = h.currentMsg == null ? null : h.currentMsg.id;
+                        if (downMsgId == null || !downMsgId.equals(nowId)) return;
                         showArticleMenu(h);
                     }
                 };
@@ -1748,8 +1793,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             case android.view.MotionEvent.ACTION_MOVE: {
                 h.articleLastAction = e.getActionMasked();
                 if (h.articlePressActive) {
-                    float dx = e.getX() - h.articlePressX;
-                    float dy = e.getY() - h.articlePressY;
+                    float dx = e.getRawX() - h.articlePressX;
+                    float dy = e.getRawY() - h.articlePressY;
                     int slop = android.view.ViewConfiguration.get(h.itemView.getContext())
                             .getScaledTouchSlop();
                     if (dx * dx + dy * dy > (float) slop * slop) cancelArticlePress(h);
@@ -1781,6 +1826,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         + " elapsed=" + (android.os.SystemClock.uptimeMillis() - h.articleDownAt)
                         + " lastAction=" + h.articleLastAction);
         if (suppressSpuriousLongPress()) return;
+        // Belt and braces against the scroll false-fire: a detached/recycled
+        // row or a still-moving list must not pop a menu.
+        if (!h.itemView.isAttachedToWindow() || isListScrolling(h.itemView)) return;
         Msg msg = h.currentMsg;
         if (msg == null || actionListener == null) return;
         View anchor = (h.articleCard != null && h.articleCard.getVisibility() == View.VISIBLE)
