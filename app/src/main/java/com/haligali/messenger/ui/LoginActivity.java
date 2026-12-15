@@ -160,7 +160,6 @@ public class LoginActivity extends AppCompatActivity {
                 && ("alice".equals(BuildConfig.TEST_USER) || "bob".equals(BuildConfig.TEST_USER))) {
             // Pre-filled test login exists only in the alice/bob test builds.
             username.setText(BuildConfig.TEST_USER);
-            password.setText("123456"); // TEST-ONLY demo password; server account set to match. NOT for the public build.
         }
     }
 
