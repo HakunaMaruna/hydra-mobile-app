@@ -1359,13 +1359,28 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 i.putExtra(ChatActivity.EXTRA_TITLE, arg);
                 startActivity(i);
             } else if ("join".equals(section) && !arg.isEmpty()) {
-                String room = arg.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9._-]", "") + "@conference.localhost";
+                final String room = arg.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9._-]", "") + "@conference.localhost";
+                final String inviteToken = uri.getQueryParameter("t");
                 new Thread(() -> {
-                    boolean ok = false;
-                    try { ok = XmppManager.get(this).acceptChannelInvite(room); } catch (Throwable ignored) {}
-                    final boolean joined = ok;
-                    runOnUiThread(() -> Toast.makeText(this,
-                            joined ? R.string.channel_joined : R.string.deeplink_join_failed,
+                    int outcome = 2; // 0 joined, 1 request sent, 2 failed
+                    try {
+                        XmppManager xm = XmppManager.get(ChatsActivity.this);
+                        String status = (inviteToken != null && !inviteToken.trim().isEmpty())
+                                ? xm.redeemServerInvite(room, inviteToken.trim()) : "";
+                        if ("pending".equals(status)) {
+                            outcome = 1;
+                        } else {
+                            // Approved (membership already granted server-side),
+                            // or no/bad token: joining still works for open
+                            // rooms and fails cleanly for members-only ones.
+                            outcome = xm.acceptChannelInvite(room) ? 0 : 2;
+                        }
+                    } catch (Throwable ignored) { outcome = 2; }
+                    final int o = outcome;
+                    runOnUiThread(() -> Toast.makeText(ChatsActivity.this,
+                            o == 0 ? R.string.channel_joined
+                                    : o == 1 ? R.string.channel_link_pending_sent
+                                    : R.string.deeplink_join_failed,
                             Toast.LENGTH_SHORT).show());
                 }, "deeplink-join").start();
             } else if (("chat".equals(section) || "u".equals(section) || "b".equals(section)) && !arg.isEmpty()) {

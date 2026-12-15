@@ -85,6 +85,8 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     private TextView channelPublicLink;
     private View inviteLinksCard;
     private LinearLayout inviteLinkList;
+    /** Guards the async server refresh appended after each renderInviteLinks(). */
+    private boolean inviteRefreshInFlight;
 
     // Stage 3: publication settings.
     private View signatureCard;
@@ -1001,13 +1003,45 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         };
         com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setTitle(R.string.channel_link_uses)
-                .setItems(labels, (d, which) -> {
-                    ChannelInviteLinks.create(this, roomJid, days, uses[which]);
-                    renderInviteLinks();
-                    Toast.makeText(this, R.string.channel_link_created, Toast.LENGTH_SHORT).show();
-                })
+                .setItems(labels, (d, which) -> showLinkModeDialog(days, uses[which]))
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    /** Direct link (entry at once) or request-needed (an admin confirms). */
+    private void showLinkModeDialog(final int days, final int maxUses) {
+        final String[] modes = {
+                getString(R.string.channel_link_mode_direct),
+                getString(R.string.channel_link_mode_request)
+        };
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.channel_link_mode)
+                .setItems(modes, (d, which) -> createLinkAsync(days, maxUses, which == 1))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** Mints the link on the server (blocking IQ off the UI thread) and caches
+     *  the plaintext locally only after the server confirms. */
+    private void createLinkAsync(final int days, final int maxUses, final boolean requestNeeded) {
+        new Thread(() -> {
+            String token = "";
+            try {
+                token = XmppManager.get(ChannelSettingsActivity.this)
+                        .createServerInvite(roomJid, days, maxUses, requestNeeded);
+            } catch (Throwable ignored) {}
+            final String created = token;
+            runOnUiThread(() -> {
+                if (created != null && !created.isEmpty()) {
+                    ChannelInviteLinks.saveServerLink(this, roomJid, created,
+                            days, maxUses, requestNeeded);
+                    renderInviteLinks();
+                    Toast.makeText(this, R.string.channel_link_created, Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(this, R.string.channel_link_create_failed, Toast.LENGTH_SHORT).show();
+                }
+            });
+        }, "invite-create").start();
     }
 
     private void renderInviteLinks() {
@@ -1021,6 +1055,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             empty.setTextSize(13);
             empty.setPadding(0, 4, 0, 4);
             inviteLinkList.addView(empty);
+            refreshInviteLinksAsync();
             return;
         }
         final java.text.DateFormat df =
@@ -1047,6 +1082,9 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             if (link.expiresAt > 0L) {
                 meta.append(" · ").append(getString(R.string.channel_link_expires,
                         df.format(new java.util.Date(link.expiresAt))));
+            }
+            if (link.requestNeeded) {
+                meta.append(" · ").append(getString(R.string.channel_link_request_meta));
             }
             if (!link.usable()) {
                 meta.append(" · ").append(getString(R.string.channel_link_meta_dead));
@@ -1085,6 +1123,13 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 revoke.setPadding(12, 8, 0, 8);
                 revoke.setOnClickListener(v -> {
                     ChannelInviteLinks.revoke(this, roomJid, link.token);
+                    // Mirror the revocation server-side so the link dies everywhere.
+                    new Thread(() -> {
+                        try {
+                            XmppManager.get(ChannelSettingsActivity.this)
+                                    .revokeServerInvite(link.token);
+                        } catch (Throwable ignored) {}
+                    }, "invite-revoke").start();
                     renderInviteLinks();
                     Toast.makeText(this, R.string.channel_link_revoked, Toast.LENGTH_SHORT).show();
                 });
@@ -1095,6 +1140,103 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             row.setContentDescription(getString(R.string.channel_link_copy_hint));
             inviteLinkList.addView(row);
         }
+        refreshInviteLinksAsync();
+    }
+
+    /**
+     * Pulls server counters/revocations and pending join requests, then
+     * re-renders when the cached links changed and appends the pending
+     * section. Runs at most one round-trip at a time; the card is
+     * admin-only, and the server answers forbidden to anyone else anyway.
+     */
+    private void refreshInviteLinksAsync() {
+        if (inviteRefreshInFlight || inviteLinkList == null) return;
+        if (inviteLinksCard != null && inviteLinksCard.getVisibility() != View.VISIBLE) return;
+        inviteRefreshInFlight = true;
+        new Thread(() -> {
+            boolean changed = false;
+            java.util.List<XmppManager.PendingInvite> pending = null;
+            try {
+                XmppManager xm = XmppManager.get(ChannelSettingsActivity.this);
+                changed = ChannelInviteLinks.refreshFromServer(this, roomJid,
+                        xm.listServerInvites(roomJid));
+                pending = xm.listPendingInvites(roomJid);
+            } catch (Throwable ignored) {}
+            final boolean linksChanged = changed;
+            final java.util.List<XmppManager.PendingInvite> pend = pending;
+            runOnUiThread(() -> {
+                inviteRefreshInFlight = false;
+                if (linksChanged) {
+                    renderInviteLinks();
+                } else {
+                    renderPendingInvites(pend);
+                }
+            });
+        }, "invite-refresh").start();
+    }
+
+    /** Pending join requests behind request-needed links, with decisions. */
+    private void renderPendingInvites(java.util.List<XmppManager.PendingInvite> pending) {
+        if (inviteLinkList == null || pending == null || pending.isEmpty()) return;
+        TextView header = new TextView(this);
+        header.setText(R.string.channel_link_pending_title);
+        header.setTextColor(getColor(R.color.text_secondary));
+        header.setTextSize(12);
+        header.setPadding(0, 10, 0, 4);
+        inviteLinkList.addView(header);
+        for (final XmppManager.PendingInvite p : pending) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(0, 4, 0, 4);
+
+            TextView who = new TextView(this);
+            who.setText(getString(R.string.channel_link_pending_request,
+                    XmppManager.displayName(p.user)));
+            who.setTextColor(getColor(R.color.text_primary));
+            who.setTextSize(13);
+            row.addView(who, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView approve = pendingActionButton(R.string.channel_link_approve);
+            approve.setOnClickListener(v -> actOnPendingInvite(p.user, true));
+            row.addView(approve);
+
+            TextView reject = pendingActionButton(R.string.channel_link_reject);
+            reject.setOnClickListener(v -> actOnPendingInvite(p.user, false));
+            row.addView(reject);
+
+            inviteLinkList.addView(row);
+        }
+    }
+
+    private TextView pendingActionButton(int labelRes) {
+        TextView b = new TextView(this);
+        b.setText(labelRes);
+        b.setTextColor(getColor(R.color.hg_primary_text));
+        b.setTextSize(13);
+        b.setPadding(12, 8, 0, 8);
+        return b;
+    }
+
+    private void actOnPendingInvite(final String user, final boolean approve) {
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                XmppManager xm = XmppManager.get(ChannelSettingsActivity.this);
+                ok = approve ? xm.approveServerInvite(roomJid, user)
+                             : xm.rejectServerInvite(roomJid, user);
+            } catch (Throwable ignored) {}
+            final boolean done = ok;
+            runOnUiThread(() -> {
+                if (done) {
+                    renderInviteLinks();
+                } else {
+                    Toast.makeText(this, R.string.channel_link_pending_failed,
+                            Toast.LENGTH_SHORT).show();
+                }
+            });
+        }, "invite-decide").start();
     }
 
     private void bindAutoDelete() {

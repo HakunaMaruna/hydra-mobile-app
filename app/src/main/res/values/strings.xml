@@ -833,6 +833,17 @@
     <string name="channel_link_expires">до %1$s</string>
     <string name="channel_link_copy_hint">Нажмите, чтобы скопировать</string>
     <string name="channel_link_empty">Ссылок пока нет</string>
+    <string name="channel_link_create_failed">Не удалось создать ссылку на сервере</string>
+    <string name="channel_link_mode">Тип ссылки</string>
+    <string name="channel_link_mode_direct">Прямая — вход сразу</string>
+    <string name="channel_link_mode_request">По заявке — вход после подтверждения</string>
+    <string name="channel_link_request_meta">по заявке</string>
+    <string name="channel_link_pending_sent">Заявка отправлена — вход после подтверждения администратором</string>
+    <string name="channel_link_pending_title">Заявки на вступление</string>
+    <string name="channel_link_pending_request">Заявка от %1$s</string>
+    <string name="channel_link_approve">Принять</string>
+    <string name="channel_link_reject">Отклонить</string>
+    <string name="channel_link_pending_failed">Не удалось обработать заявку</string>
     <!-- Visual formatting panel -->
     <string name="format_toggle">Aa</string>
     <string name="format_expand">Открыть панель форматирования</string>
