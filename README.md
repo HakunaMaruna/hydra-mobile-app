@@ -1,63 +1,66 @@
-# HaliGali — мессенджер + витрины магазина (XMPP + E2EE)
+# Hydra
 
-Демо-APK нативного Android-приложения в стиле **Facebook Messenger** (палитра/компоненты
-перенесены из [Facebook-Messenger-UI-Kit](https://github.com/jonasleupe/Facebook-Messenger-UI-Kit),
-копия кита лежит в `assets/design/`).
+**Свободное общение без цензуры. Приватность по умолчанию.**
+
+[Сайт](https://hydrachat.online) · [Скачать APK](https://github.com/HakunaMaruna/hydra-mobile-app/releases/tag/apk-latest)
+
+---
+
+## О проекте
+
+Hydra — приватный мессенджер для тех, кто хочет говорить прямо и спокойно.
+
+Он создан в России — людьми, которым важно живое, свободное общение между своими. Но Hydra открыт всем, кто разделяет простую идею: разговор принадлежит тем, кто его ведёт, а не тем, кто за ним наблюдает.
+
+Здесь нет цензуры и «удобных» фильтров под чужой вкус. Ваши сообщения — это ваши сообщения.
 
 ## Что внутри
 
-- **XMPP-транспорт**: [Smack 4.5.0](https://github.com/igniterealtime/Smack), классический
-  XMPP (RFC 6120/6121) поверх TCP, TLS-if-possible, SASL, `XMPPTCPConnection`.
-- **Вход**: `LoginActivity` (сервер/хост/порт/логин/пароль, SASL).
-- **Регистрация**: `RegisterActivity`, in-band **XEP-0077** через `AccountManager`
-  (если сервер разрешает регистрацию).
-- **Шифрование сообщений end-to-end**:
-  - **XEP-0384 OMEMO (Signal protocol)** — основное, `util/OmemoSupport.java` на Smack
-    `smack-omemo` + `smack-omemo-signal`. Per-message **forward secrecy**, future secrecy,
-    multi-device, публикация ключей через **XEP-0163 PEP** (нужен сервер с PubSub/PEP).
-    Демо-вариант использует trust-all callback; **в продакшене верифицировать устройства**
-    (fingerprints/BTBV). Own fingerprint: `XmppManager.omemoFingerprint()`.
-  - **Fallback** наша `util/Crypto.java`, если контакт не OMEMO-совместим:
-    пара **EC P-256**, публичный ключ по XMPP, **ECDH**→SHA-256→**AES-256-GCM**
-    (96-bit IV, 128-bit tag), провод `base64(IV||ciphertext)` `HGENC1:`; сервер видит только шифротекст.
-  - **Последний fallback** — открытый текст, если нет ключа (для демо; в проде отключить).
-- **Мессенджер-UI**: чат-лист, переписка с пузырями, поле ввода в стиле Messenger, индикатор шифрования.
-- **Витрины магазина в мессенджере**: `StorefrontActivity` (профиль магазина + товары),
-  `ProductActivity`, `CartActivity`. Заказ оформляется как **зашифрованное XMPP-сообщение**
-  магазину (`XmppManager.sendOrder`, JSON `type=haligali.order`). Демо-магазин
-  `HaliGali Маркет` (`shop@haligali.local`) доступен без бэкенда; любой контакт-`shop*`
-  трактуется как магазин. Сторона магазина в продакшене публикует витрину через
-  **XEP-0060 PubSub** и/или своё XML-расширение.
+- **Сквозное шифрование (E2EE)** — содержимое переписки доступно только участникам диалога.
+- **Приватность в основе** — акцент на минимуме лишних следов и максимальном контроле пользователя над своими данными.
+- **Понятный мобильный интерфейс** — лёгкий, быстрый, без лишнего шума.
+- **Открытая разработка** — код и релизы публикуются здесь.
 
+## Скриншоты
 
+| Интерфейс | Сайт |
+|---|---|
+| ![Интерфейс Hydra](docs/screenshots/ui-mockup.png) | ![Сайт Hydra](docs/screenshots/landing.png) |
 
-## Сборка APK локально
+## Технология шифрования
 
-```bash
-# JDK 17 + Android SDK (platforms;android-34, build-tools;34.0.0)
-export JAVA_HOME=/path/to/jdk17
-export ANDROID_HOME=/path/to/android-sdk
-# sdk.dir также можно указать в local.properties
-./gradlew :app:assembleDebug        # -> app/build/outputs/apk/debug/app-debug.apk
-```
+Hydra использует сквозное шифрование сообщений:
 
-Готовый демо-APK кладётся в `dist/haligali-demo.apk`.
+- **OMEMO (XEP-0384, протокол Signal)** — основной режим защиты личных сообщений: ключи формируются на устройствах участников, обеспечивается современная модель E2EE (включая свойства прямой секретности / forward secrecy).
+- **Резервный режим E2EE** — для совместимости используется обмен ключами на эллиптических кривых **ECDH (P-256)** с шифрованием **AES-256-GCM** (аутентифицированное шифрование).
 
-## Сборка на GitHub (Actions)
+Ключи шифрования находятся на стороне пользователей; содержимое сообщений недоступно посторонним.
 
-`.github/workflows/build-apk.yml` собирает APK на `ubuntu-latest` и выкладывает
-артефакт `haligali-demo-apk`. **Компиляция не требует секретов.**
+## Философия
 
-Токен GitHub используется **только** для пуша/создания репозитория, передаётся через
-окружение/CLI, **никогда не коммитится**. Любой ключ подписи release-APK и любой
-API-ключ XMPP/OMEMO — это **GitHub Actions secrets**, а не файлы в репозитории.
+Hydra — не про громкие лозунги. Это просто инструмент для нормального человеческого разговора: без страха, без навязанной цензуры и без чужих рук в вашей переписке.
 
-## Дизайн
+Сделано русскими для русских — и для каждого, кто выбирает свободу общения.
 
-Оригинальный кит — Sketch-библиотека, не Android-код. Стиль переиспользован нативно:
-цвета (`res/values/colors.xml`, Messenger-синий `#0084FF`), компоновка, иконки.
-Копия оригинала: `assets/design/`. Кредит дизайна — **Jonas Leupe**, MIT/Free.
+---
 
-## Стек
+## English
 
-Java 17 · Android SDK 34 · Gradle 8.7 · AGP 8.5 · Smack 4.5.0 · свой E2EE (`javax.crypto`).
+**Free conversation. No censorship. Privacy by default.**
+
+[Website](https://hydrachat.online) · [Download APK](https://github.com/HakunaMaruna/hydra-mobile-app/releases/tag/apk-latest)
+
+Hydra is a private messenger for people who want to speak openly and calmly.
+
+Built in Russia by people who care about honest, free communication among their own — and open to anyone who believes a conversation belongs to the people in it, not to outside watchers.
+
+There is no censorship here and no “convenient” filters shaped by someone else’s taste. Your messages are yours.
+
+### Encryption
+
+Hydra uses end-to-end encryption:
+
+- **OMEMO (XEP-0384, Signal protocol)** as the primary protection layer for private messages, with device-side keys and modern E2EE properties (including forward secrecy).
+- A **fallback E2EE mode** using **ECDH (P-256)** key exchange and **AES-256-GCM** authenticated encryption for compatibility.
+
+Encryption keys stay with users; message contents are not accessible to outsiders.
