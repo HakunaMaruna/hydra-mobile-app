@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TLS only: cleartext is never permitted (manifest sets usesCleartextTraffic=false). -->
+<network-security-config>
+    <domain-config>
+        <domain includeSubdomains="true">hydra.h2onetwork.pro</domain>
+        <domain includeSubdomains="true">backup.h2onetwork.pro</domain>
+    </domain-config>
+</network-security-config>
