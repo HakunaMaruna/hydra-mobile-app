@@ -46,6 +46,37 @@ MEDIA_UPLOAD = "http://201.8.90.241:8081/upload"
 MAX_FILE_BYTES = 100 * 1024 * 1024
 
 
+# Retention (audit #17): sent rows store full bot message texts in
+# plaintext (needed by forwardMessage/deleteMessage). Drop them after
+# this many days; older forwards simply stop resolving.
+SENT_RETENTION_DAYS = 30
+
+
+# Per-token request rate limit (audit #18): a leaked token must not be
+# able to flood messages/uploads unbounded. Keyed by token hash so raw
+# tokens are never kept in this table.
+_TOKEN_RATE_LIMIT = 120  # requests per minute per token
+_token_rate = {}
+_token_rate_lock = threading.Lock()
+
+
+def _token_rate_ok(token):
+    now = time.time()
+    key = hashlib.sha256(str(token).encode()).hexdigest()
+    with _token_rate_lock:
+        lst = [t for t in _token_rate.get(key) or [] if now - t < 60]
+        if len(lst) >= _TOKEN_RATE_LIMIT:
+            _token_rate[key] = lst
+            return False
+        lst.append(now)
+        _token_rate[key] = lst
+        if len(_token_rate) > 10000:  # bound memory under token churn
+            for stale in [k for k, v in _token_rate.items()
+                          if not v or now - v[-1] >= 60]:
+                del _token_rate[stale]
+        return True
+
+
 def log(*args):
     print("[botapi]", *args, flush=True)
 
@@ -155,6 +186,8 @@ class DB:
                     bot TEXT, message_id TEXT, chat TEXT, text TEXT, ts REAL);
                 CREATE INDEX IF NOT EXISTS idx_updates_bot_id
                     ON updates(bot, update_id);
+                CREATE INDEX IF NOT EXISTS idx_sent_ts
+                    ON sent(ts);
                 """)
             self.conn.commit()
 
@@ -192,6 +225,13 @@ class DB:
                 "INSERT INTO sent(bot,message_id,chat,text,ts) VALUES(?,?,?,?,?)",
                 (bot, message_id, chat, text, time.time()))
             self.conn.commit()
+
+    def prune_sent(self):
+        cutoff = time.time() - SENT_RETENTION_DAYS * 86400
+        with self.lock:
+            cur = self.conn.execute("DELETE FROM sent WHERE ts < ?", (cutoff,))
+            self.conn.commit()
+            return cur.rowcount
 
     def find_text(self, bot, message_id):
         with self.lock:
@@ -659,6 +699,8 @@ async def bot_method(request):
     name, rec = REG.by_token(token)
     if name is None:
         return err(401, "Unauthorized: invalid token")
+    if not _token_rate_ok(token):
+        return err(429, "Too Many Requests: rate limit exceeded")
     params, form = await parse_params(request)
     chat_id = params.get("chat_id")
     if chat_id and "@" not in str(chat_id):
@@ -736,6 +778,10 @@ async def bot_method(request):
         except Exception as e:
             return err(400, "Bad Request: invalid webhook URL (%s)" % e)
         secret = params.get("secret_token") or params.get("secret") or None
+        if secret is not None:
+            secret = str(secret)
+            if not re.fullmatch(r"[A-Za-z0-9_\-]{1,256}", secret):
+                return err(400, "Bad Request: invalid secret_token")
         REG.update_record(name, webhook_url=url, webhook_secret=secret)
         return ok(True)
 
@@ -789,7 +835,16 @@ async def bot_method(request):
         mime = params.get("mime") or "application/octet-stream"
         if form is not None and field in form:
             f = form[field]
-            data = f.file.read() if hasattr(f, "file") else None
+            if hasattr(f, "file"):
+                # Bounded read (audit #18): never pull an unbounded upload
+                # into memory before the size check below.
+                try:
+                    f.file.seek(0)
+                except Exception:
+                    pass
+                data = f.file.read(MAX_FILE_BYTES + 1)
+            else:
+                data = None
             filename = getattr(f, "filename", filename) or filename
             mime = getattr(f, "type", None) or mime
         url_param = params.get(field + "_url") or params.get("url")
@@ -893,12 +948,18 @@ async def bot_method(request):
 
 
 def main():
-    app = web.Application()
+    # Cap the whole request body slightly above the max file size so an
+    # oversized upload is rejected by the framework, not buffered (audit #18).
+    app = web.Application(client_max_size=MAX_FILE_BYTES + 10 * 1024 * 1024)
     app.router.add_route("*", "/bot{token}/{method}", bot_method)
 
     async def _prune_task():
         while True:
             prune_runtimes()
+            try:
+                DBI.prune_sent()
+            except Exception:
+                pass
             await asyncio.sleep(30)
 
     async def _kick(a):

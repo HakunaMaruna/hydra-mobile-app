@@ -101,13 +101,26 @@ public class Crypto {
         return kf.generatePublic(new X509EncodedKeySpec(unb64(b64)));
     }
 
-    /** Derive the shared AES-256 key with a contact via ECDH + HKDF-SHA256. */
-    public byte[] sharedKey(PublicKey other) throws GeneralSecurityException {
+    /** Raw ECDH shared secret with a contact (input keying material). */
+    private byte[] ecdhSecret(PublicKey other) throws GeneralSecurityException {
         KeyAgreement ka = KeyAgreement.getInstance(AGREEMENT);
         ka.init(privateKey);
         ka.doPhase(other, true);
-        byte[] secret = ka.generateSecret();
-        return hkdfSha256(secret, HKDF_SALT, HKDF_INFO);
+        return ka.generateSecret();
+    }
+
+    /** Derive the shared AES-256 key with a contact via ECDH + HKDF-SHA256. */
+    public byte[] sharedKey(PublicKey other) throws GeneralSecurityException {
+        return hkdfSha256(ecdhSecret(other), HKDF_SALT, HKDF_INFO);
+    }
+
+    /**
+     * Pre-HKDF key derivation (plain SHA-256 of the ECDH secret), kept only so
+     * ciphertexts produced by older builds still decrypt. New messages are
+     * always encrypted with the HKDF key.
+     */
+    private byte[] sharedKeyLegacy(PublicKey other) throws GeneralSecurityException {
+        return sha256(ecdhSecret(other));
     }
 
     /** Encrypt UTF-8 plaintext for a contact; returns {@code HGENC1:base64}. */
@@ -133,11 +146,21 @@ public class Crypto {
         System.arraycopy(blob, 0, iv, 0, GCM_IV_BYTES);
         byte[] ct = new byte[blob.length - GCM_IV_BYTES];
         System.arraycopy(blob, GCM_IV_BYTES, ct, 0, ct.length);
-        byte[] key = sharedKey(sender);
-        Cipher c = Cipher.getInstance(CIPHER);
-        c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(GCM_TAG_BITS, iv));
-        byte[] pt = c.doFinal(ct);
-        return new String(pt, StandardCharsets.UTF_8);
+        // Current HKDF key first; legacy SHA-256-derived key as fallback so
+        // messages sent by older builds (pre-HKDF) still decrypt.
+        GeneralSecurityException failure = null;
+        byte[][] candidateKeys = new byte[][]{sharedKey(sender), sharedKeyLegacy(sender)};
+        for (byte[] key : candidateKeys) {
+            try {
+                Cipher c = Cipher.getInstance(CIPHER);
+                c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(GCM_TAG_BITS, iv));
+                byte[] pt = c.doFinal(ct);
+                return new String(pt, StandardCharsets.UTF_8);
+            } catch (GeneralSecurityException e) {
+                failure = e; // wrong key version: try the next derivation
+            }
+        }
+        throw failure;
     }
 
     // ---------- helpers ----------
@@ -157,16 +180,17 @@ public class Crypto {
         byte[] prk = mac.doFinal(ikm);
         mac.init(new SecretKeySpec(prk, "HmacSHA256"));
         byte[] okm = new byte[HKDF_HASH_LEN];
-        byte[] block = new byte[info.length + 1];
-        System.arraycopy(info, 0, block, 0, info.length);
-        block[block.length - 1] = 0x01;
+        byte[] t = new byte[0];
         int filled = 0;
-        while (filled < HKDF_HASH_LEN) {
-            byte[] t = mac.doFinal(block);
+        // RFC 5869 Expand: T(i) = HMAC(PRK, T(i-1) || info || i), T(0) empty.
+        for (int counter = 1; filled < HKDF_HASH_LEN; counter++) {
+            mac.update(t);
+            mac.update(info);
+            mac.update((byte) counter);
+            t = mac.doFinal();
             for (int i = 0; i < t.length && filled < HKDF_HASH_LEN; i++) {
                 okm[filled++] = t[i];
             }
-            block = t;
         }
         return okm;
     }

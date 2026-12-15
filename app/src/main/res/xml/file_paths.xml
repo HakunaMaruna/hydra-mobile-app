@@ -1,8 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider roots (audit #20): only the concrete subdirectories the
+     app actually shares/opens: camera captures, downloaded media, update
+     APKs and the downloads folder. No whole-storage roots (the previous
+     config exposed all of cache, files and shared external storage). -->
 <paths>
-    <cache-path name="cache" path="." />
-    <files-path name="files" path="." />
-    <external-cache-path name="ext_cache" path="." />
-    <external-files-path name="ext_files" path="." />
-    <external-path name="ext" path="." />
+    <cache-path name="cache_camera" path="camera/" />
+    <cache-path name="cache_comment_camera" path="comment-camera/" />
+    <cache-path name="cache_updates" path="updates/" />
+    <cache-path name="cache_media" path="media/" />
+    <cache-path name="cache_article_images" path="article-images/" />
+    <cache-path name="cache_stickers" path="stickers/" />
+    <cache-path name="cache_voice" path="voice/" />
+    <cache-path name="cache_upload" path="upload/" />
+    <cache-path name="cache_hg" path="hg_cache/" />
+
+    <files-path name="files_downloads" path="hydrachat/" />
+
+    <external-files-path name="ext_files_downloads" path="Download/hydrachat/" />
+
+    <!-- Legacy public Downloads/hydrachat used by DownloadStore on API 26-28. -->
+    <external-path name="ext_downloads" path="Download/hydrachat/" />
 </paths>

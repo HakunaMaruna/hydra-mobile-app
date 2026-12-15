@@ -677,8 +677,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             xmpp.sendChatState(peer, "active");
             boolean ok = xmpp.sendMessage(peer, msgText, replyId, replyPrev, silentPost);
             if (!ok) ui.post(() -> {
+                // Keep the typed text; the concrete reason is shown by onError()
+                // ("Шифрование недоступно…", "not connected", …).
                 if (input.getText().toString().trim().isEmpty()) input.setText(RichText.fromHtml(msgText));
-                Toast.makeText(this, R.string.err_no_connection, Toast.LENGTH_SHORT).show();
             });
         }, "send-text").start();
     }
@@ -884,7 +885,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         /** Every picked photo, video, audio or file opens the same preview with a caption. */
         private void onMediaPicked(Uri uri, String kind) {
-            com.haligali.messenger.util.DiagLog.i("UI", "onMediaPicked kind=" + kind + " uri=" + uri);
+            com.haligali.messenger.util.DiagLog.i("UI", "onMediaPicked kind=" + kind
+                    + " uri=" + (uri == null ? "null" : uri.getScheme()));
             if (uri == null) return;
             try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
             java.util.ArrayList<Uri> picked = new java.util.ArrayList<>();
@@ -1067,7 +1069,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     } else if (MediaStore.KIND_VIDEO.equals(kind) || MediaStore.KIND_AUDIO.equals(kind)) {
                         dur = readDurationMs(uri);
                     }
-                    com.haligali.messenger.util.DiagLog.i("UI", "sendPickedMedia kind=" + sendKind + " noCompress=" + noCompress + " uri=" + sendUri);
+                    com.haligali.messenger.util.DiagLog.i("UI", "sendPickedMedia kind=" + sendKind + " noCompress=" + noCompress + " uri=" + (sendUri == null ? "null" : sendUri.getScheme()));
                     xmpp.sendMedia(peer, sendUri, sendKind, caption, dur, null, silentPost, noCompress, reply[0], reply[1]);
                     ui.post(this::refresh);
                 } catch (Throwable t) {

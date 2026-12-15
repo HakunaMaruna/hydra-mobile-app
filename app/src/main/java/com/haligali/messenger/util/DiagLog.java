@@ -39,9 +39,17 @@ public final class DiagLog {
         synchronized (LOCK) {
             if (logFile != null) return;
             try {
-                File dir = ctx.getExternalFilesDir("logs");
-                if (dir == null) dir = new File(ctx.getFilesDir(), "logs");
-                if (!dir.exists()) dir.mkdirs();
+                // Internal storage first (audit #22): the log holds peer
+                // identifiers and event details and must not sit in the
+                // shared external-files area readable by other apps/tools.
+                File dir = new File(ctx.getFilesDir(), "logs");
+                if (!dir.exists() && !dir.mkdirs()) {
+                    File ext = ctx.getExternalFilesDir("logs");
+                    if (ext != null) {
+                        ext.mkdirs();
+                        dir = ext;
+                    }
+                }
                 logFile = new File(dir, "hydra.log");
             } catch (Throwable ignored) {
                 try {

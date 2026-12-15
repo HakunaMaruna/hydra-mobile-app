@@ -1,14 +1,104 @@
+import html
 import os
+import threading
+import time
 import uuid
 import http.server
 import socketserver
+from collections import deque
 
 DATA = "/data"
 APK_DIR = "/apks"
 PUBLIC = "http://201.8.90.241:8081"
 MAX_SIZE = 100 * 1024 * 1024  # unauthenticated upload endpoint: cap abuse (matches Bot API limit)
 
-os.makedirs(DATA, exist_ok=True)
+
+def _env_int(name, default):
+    try:
+        return int(os.environ.get(name, "") or default)
+    except (TypeError, ValueError):
+        return default
+
+
+# Abuse controls for the unauthenticated upload endpoint (audit #10): a
+# per-IP sliding-window rate limit, a free-space reserve that turns into
+# 507 before the disk actually fills, and an opt-in TTL sweep. Defaults are
+# deliberately permissive for honest clients (30 uploads/min/IP is far
+# above normal chat behaviour) but stop a script from filling the disk.
+RATE_PER_MIN = max(1, _env_int("MEDIA_RATE_PER_MIN", 30))
+MIN_FREE_BYTES = max(0, _env_int("MEDIA_MIN_FREE_BYTES", 2 * 1024 * 1024 * 1024))
+TTL_DAYS = max(0, _env_int("MEDIA_TTL_DAYS", 0))  # 0 = never delete (chat media must outlive guesses)
+
+_rate_lock = threading.Lock()
+_rate_hits = {}  # ip -> deque[monotonic timestamps]
+
+
+def _rate_allowed(ip, now=None):
+    """Sliding 60s window: at most RATE_PER_MIN uploads per IP per minute."""
+    if now is None:
+        now = time.monotonic()
+    cutoff = now - 60.0
+    with _rate_lock:
+        hits = _rate_hits.setdefault(ip, deque())
+        while hits and hits[0] <= cutoff:
+            hits.popleft()
+        if len(hits) >= RATE_PER_MIN:
+            return False
+        hits.append(now)
+        if len(_rate_hits) > 10000:  # bound memory under IP churn
+            for stale in [k for k, v in _rate_hits.items() if not v or v[-1] <= cutoff]:
+                del _rate_hits[stale]
+        return True
+
+
+def _free_bytes(path):
+    try:
+        st = os.statvfs(path)
+        return st.f_bavail * st.f_frsize
+    except OSError:
+        return 0
+
+
+def _has_room_for(length):
+    return _free_bytes(DATA) >= MIN_FREE_BYTES + length
+
+
+def _cleanup_once(ttl_days, now=None):
+    """Delete uploaded files older than ttl_days. Returns the count removed."""
+    if ttl_days <= 0:
+        return 0
+    if now is None:
+        now = time.time()
+    cutoff = now - ttl_days * 86400
+    removed = 0
+    try:
+        names = os.listdir(DATA)
+    except OSError:
+        return 0
+    for name in names:
+        full = os.path.join(DATA, name)
+        try:
+            if os.path.isfile(full) and os.path.getmtime(full) < cutoff:
+                os.unlink(full)
+                removed += 1
+        except OSError:
+            pass
+    return removed
+
+
+def _cleanup_loop():
+    while True:
+        time.sleep(6 * 3600)
+        try:
+            _cleanup_once(TTL_DAYS)
+        except Exception:
+            pass
+
+
+try:
+    os.makedirs(DATA, exist_ok=True)
+except OSError:
+    pass  # tests/importers may point DATA elsewhere before serving
 
 
 def apk_files():
@@ -27,6 +117,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
         if extra:
             for k, v in extra.items():
                 self.send_header(k, v)
@@ -46,6 +137,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             length = 0
         if length <= 0 or length > MAX_SIZE:
             self._send_text(413, "bad size")
+            return
+        if not _rate_allowed(self.client_address[0]):
+            self._send_text(429, "rate limited")
+            return
+        if not _has_room_for(length):
+            self._send_text(507, "storage full")
             return
         name = uuid.uuid4().hex
         path = os.path.join(DATA, name)
@@ -110,7 +207,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                      "<title>Hydra APK</title></head><body>",
                      "<h3>Hydra APK</h3><ul>"]
             for n in names:
-                lines.append("<li><a href='/apk/%s'>%s</a></li>" % (n, n))
+                esc = html.escape(n, quote=True)
+                lines.append("<li><a href='/apk/%s'>%s</a></li>" % (esc, esc))
             lines.append("</ul></body></html>")
             self._send_bytes(200, "".join(lines).encode("utf-8"), "text/html; charset=utf-8")
             return
@@ -157,4 +255,6 @@ class Server(socketserver.ThreadingTCPServer):
 
 
 if __name__ == "__main__":
+    if TTL_DAYS > 0:
+        threading.Thread(target=_cleanup_loop, daemon=True, name="media-ttl").start()
     Server(("0.0.0.0", 8081), Handler).serve_forever()

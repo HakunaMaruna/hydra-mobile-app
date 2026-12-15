@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location(
@@ -83,6 +84,29 @@ class SupportStartTest(unittest.TestCase):
         text = "\n".join(t for _bare, t in self.sent)
         self.assertIn("Чтобы ответить пользователю", text)
         self.assertNotIn("Здравствуйте!", text)
+
+    def test_closed_ticket_pruned_after_retention_open_kept(self):
+        # Audit #17: closed tickets hold plaintext history; after the
+        # retention window they must be dropped, open/fresh ones kept.
+        old = (datetime.now(timezone.utc) - timedelta(days=100)).isoformat()
+        now = datetime.now(timezone.utc).isoformat()
+
+        def ticket(tid, status, upd):
+            return {"id": tid, "owner": USER, "status": status,
+                    "created": upd, "updated": upd,
+                    "messages": [{"from": USER, "text": "x", "ts": upd,
+                                  "attachment": False}]}
+
+        self.bot.store.state["tickets"] = {
+            "900001": ticket(900001, "closed", old),
+            "900002": ticket(900002, "open", old),
+            "900003": ticket(900003, "closed", now),
+        }
+        self.bot.store.save_locked()
+        remaining = self.bot.store.state["tickets"]
+        self.assertNotIn("900001", remaining)
+        self.assertIn("900002", remaining)
+        self.assertIn("900003", remaining)
 
 
 if __name__ == "__main__":

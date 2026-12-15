@@ -1,12 +1,179 @@
-xmpp.h2onetwork.pro {
-    encode zstd gzip
+{
+	on_demand_tls {
+		ask http://172.17.0.1:8787/api/caddy/ask
+	}
+}
 
-    handle /api/* {
-        reverse_proxy 127.0.0.1:8787
+xmpp.h2onetwork.pro {
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+	}
+    @api path /api/* /s/*
+
+    handle @api {
+        reverse_proxy 172.17.0.1:8787
+    }
+
+    @bot path /bot*
+    # Bot tokens live in the URL path: keep them out of the access log (#18).
+    log_skip @bot
+
+    handle @bot {
+        reverse_proxy 172.17.0.1:8789
     }
 
     handle {
         root * /srv
         file_server
+        encode zstd gzip
     }
+}
+
+hydra.h2onetwork.pro {
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+	}
+    @assetlinks path /.well-known/assetlinks.json
+    handle @assetlinks {
+        header Content-Type application/json
+        respond `[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.haligali.messenger.alice","sha256_cert_fingerprints":["cb:88:3b:98:77:e0:a3:fb:c6:71:c7:1b:eb:bf:49:a7:07:97:8b:ab:59:be:37:7f:51:cd:4d:c7:37:94:45:8c"]}},{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.haligali.messenger.bob","sha256_cert_fingerprints":["cb:88:3b:98:77:e0:a3:fb:c6:71:c7:1b:eb:bf:49:a7:07:97:8b:ab:59:be:37:7f:51:cd:4d:c7:37:94:45:8c"]}}]` 200
+    }
+    root * /srv/landing
+
+    @auth path /api/auth/captcha /api/auth/register
+    handle @auth {
+        reverse_proxy 172.17.0.1:8787
+    }
+
+    @link path /c/* /join/* /chat/* /u/* /b/* /s/* /share
+    handle @link {
+        reverse_proxy 172.17.0.1:8787
+    }
+
+    handle {
+        file_server
+    }
+
+    encode zstd gzip
+}
+
+panel.hydrachat.online {
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+	}
+    @api path /api/* /s/*
+    handle @api {
+        reverse_proxy 172.17.0.1:8787
+    }
+    @bot path /bot*
+    # Bot tokens live in the URL path: keep them out of the access log (#18).
+    log_skip @bot
+    handle @bot {
+        reverse_proxy 172.17.0.1:8789
+    }
+    handle {
+        root * /srv
+        file_server
+        encode zstd gzip
+    }
+}
+
+hydrachat.online {
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+	}
+    @assetlinks path /.well-known/assetlinks.json
+    handle @assetlinks {
+        header Content-Type application/json
+        respond `[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.haligali.messenger.alice","sha256_cert_fingerprints":["cb:88:3b:98:77:e0:a3:fb:c6:71:c7:1b:eb:bf:49:a7:07:97:8b:ab:59:be:37:7f:51:cd:4d:c7:37:94:45:8c"]}},{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.haligali.messenger.bob","sha256_cert_fingerprints":["cb:88:3b:98:77:e0:a3:fb:c6:71:c7:1b:eb:bf:49:a7:07:97:8b:ab:59:be:37:7f:51:cd:4d:c7:37:94:45:8c"]}}]` 200
+    }
+    root * /srv/landing
+    @auth path /api/auth/captcha /api/auth/register
+    handle @auth {
+        reverse_proxy 172.17.0.1:8787
+    }
+    @link path /c/* /join/* /chat/* /u/* /b/* /s/* /share
+    handle @link {
+        reverse_proxy 172.17.0.1:8787
+    }
+    handle {
+        file_server
+    }
+    encode zstd gzip
+}
+
+www.hydrachat.online {
+    redir https://hydrachat.online{uri} permanent
+}
+
+*.channel.hydrachat.online {
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+	}
+	tls {
+		on_demand
+	}
+	handle {
+		root * /srv/landing/go-channel
+		file_server
+		encode zstd gzip
+	}
+}
+
+*.member.hydrachat.online {
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+	}
+	tls {
+		on_demand
+	}
+	handle {
+		root * /srv/landing/go-member
+		file_server
+		encode zstd gzip
+	}
+}
+
+*.bot.hydrachat.online {
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+	}
+	tls {
+		on_demand
+	}
+	handle {
+		root * /srv/landing/go-bot
+		file_server
+		encode zstd gzip
+	}
+}
+
+*.app.hydrachat.online {
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+	}
+	tls {
+		on_demand
+	}
+	handle {
+		root * /srv/landing/go-app
+		file_server
+		encode zstd gzip
+	}
 }

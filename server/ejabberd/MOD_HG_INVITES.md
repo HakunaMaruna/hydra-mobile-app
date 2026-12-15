@@ -49,10 +49,30 @@ hg-invite-pending   room                                      -> {pending, strin
 4. Откат: убрать модуль из конфига, вернуть бэкап бима (или удалить новый),
    рестарт.
 
-## Фаза 2 (следующий шаг)
+## Фаза 2 (реализовано)
 
-- server-admin HTTP API поверх этих команд (как остальные admin-операции).
-- Клиент: `ChannelInviteLinks` читает/пишет через API вместо локальных
-  prefs; redeem вызывается при открытии инвайт-ссылки до join;
-  pending → экран «заявка отправлена», approve админом → аффилиация member.
-- Статистика по ссылкам из `hg_invite_redemption` (кто/когда/по какому токену).
+- **XMPP IQ-интерфейс** `urn:haligali:invites:0` (регистрируется в `start/2`
+  через `gen_iq_handler` на `ejabberd_sm` + `ejabberd_local`):
+  - `create` / `list` / `pending` / `approve` / `reject` — только owner/admin
+    комнаты (аффилиация проверяется через `mod_muc_room:get_state/1` +
+    `mod_muc_room:get_affiliation/2` — в ejabberd 26.09 прямого
+    `get_room_affiliation/2` нет; комната без живого процесса → отказ,
+    fail closed);
+  - `redeem` — сам себе: прямая ссылка сразу выдаёт аффилиацию `member`
+    (`mod_muc_room:change_item/5`), request-needed остаётся `pending`;
+  - `revoke` — создатель токена или админ комнаты;
+  - `approve` — статус + аффилиация `member`; outcast токеном не воскрешается.
+- **server-admin HTTP API** поверх ejabberdctl-команд:
+  `POST /api/rooms/<room>/invites/{create,revoke,redeem,approve,reject}` и
+  `GET /api/rooms/<room>/invites[/pending]`; approve дополнительно выставляет
+  `set_room_affiliation member`. Токены в аудит не пишутся (только префикс хеша).
+- Клиент: создание ссылок и redeem при открытии инвайт-ссылки идут через IQ;
+  локальные prefs `ChannelInviteLinks` остаются только кэшем плейнтекстов
+  для экрана настроек (сервер плейнтексты не хранит и не отдаёт).
+
+## Фаза 3 (следующий шаг)
+
+- Экран заявок комнаты в клиенте (`pending` → approve/reject из приложения).
+- Статистика по ссылкам из `hg_invite_redemption` (кто/когда/по какому токену)
+  в админ-панели.
+- Push-уведомление пользователю после approve его заявки.

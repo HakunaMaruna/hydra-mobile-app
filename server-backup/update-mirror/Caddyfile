@@ -1,4 +1,9 @@
 backup.h2onetwork.pro {
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy same-origin
+    }
     encode gzip
 
     @json path /updates/*.json /bots/*.json

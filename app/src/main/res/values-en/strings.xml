@@ -191,6 +191,22 @@
     <string name="channel_link_expires">until %1$s</string>
     <string name="channel_link_copy_hint">Tap to copy</string>
     <string name="channel_link_empty">No links yet</string>
+    <string name="channel_link_create_failed">Could not create the link on the server</string>
+    <string name="channel_link_mode">Link type</string>
+    <string name="channel_link_mode_direct">Direct — entry right away</string>
+    <string name="channel_link_mode_request">By request — entry after approval</string>
+    <string name="channel_link_request_meta">by request</string>
+    <string name="channel_link_pending_sent">Request sent — an admin will confirm entry</string>
+    <string name="channel_link_pending_title">Join requests</string>
+    <string name="channel_link_pending_request">Request from %1$s</string>
+    <string name="channel_link_approve">Accept</string>
+    <string name="channel_link_reject">Decline</string>
+    <string name="channel_link_pending_failed">Could not process the request</string>
+    <string name="deeplink_copied">Copied text from the link</string>
+    <string name="deeplink_join_failed">Could not join the channel</string>
+    <string name="deeplink_join_confirm_title">Join channel</string>
+    <string name="deeplink_join_confirm">Join channel “%1$s”?</string>
+    <string name="deeplink_join_button">Join</string>
 
     <!-- Channel article -->
     <string name="attach_article">Article</string>

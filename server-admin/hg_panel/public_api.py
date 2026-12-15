@@ -5,12 +5,15 @@ registration, sticker publish/install.
 import base64
 import hashlib
 import io
+import ipaddress
 import json
 import os
 import re
 import secrets
+import socket
 import threading
 import time
+import urllib.parse
 from hg_panel.core import DOMAIN, bots_load, cached, ej, invalidate_caches, registered_users, rooms  # noqa: F401
 
 # ---------------- Public API (unauthenticated, rate-limited, safe fields only) ----------------
@@ -238,6 +241,29 @@ def public_sticker_list():
                         "installs": int(pack.get("installs") or 0)})
     return {"stickers": out}
 
+def _is_public_http_url(url, cache=None):
+    """SSRF guard for user-supplied sticker URLs (audit #19), mirroring
+    Bot API _assert_public_url: http(s) only, host must resolve
+    exclusively to globally-routable addresses. Verdicts are cached per
+    hostname for the duration of one publish call."""
+    u = urllib.parse.urlparse(str(url))
+    if u.scheme not in ("http", "https") or not u.hostname:
+        return False
+    host = u.hostname.lower()
+    if cache is not None and host in cache:
+        return cache[host]
+    ok = False
+    try:
+        infos = socket.getaddrinfo(host, None)
+        ok = bool(infos) and all(
+            ipaddress.ip_address(info[4][0]).is_global for info in infos)
+    except Exception:
+        ok = False
+    if cache is not None:
+        cache[host] = ok
+    return ok
+
+
 def public_sticker_publish(body):
     name = str(body.get("name") or "").strip()
     desc = str(body.get("description") or "").strip()
@@ -247,6 +273,7 @@ def public_sticker_publish(body):
     if not isinstance(items, list) or not items or len(items) > 500:
         return None, "bad_pack"
     clean = []
+    url_cache = {}
     for it in items:
         if not isinstance(it, dict):
             return None, "bad_pack"
@@ -260,13 +287,20 @@ def public_sticker_publish(body):
             entry[k] = v
         if entry.get("type") and entry["type"] not in ("emoji", "image", "video"):
             return None, "bad_pack"
-        if entry.get("url") and not entry["url"].startswith(("http://", "https://")):
+        if entry.get("url") and not _is_public_http_url(entry["url"], url_cache):
             return None, "bad_pack"
         if not entry:
             return None, "bad_pack"
         clean.append(entry)
     alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
     with _sticker_lock:
+        # Catalog cap (audit #19): the per-IP hourly rate alone could grow
+        # the public catalog without bound.
+        try:
+            if len([n for n in os.listdir(STICKERS_DIR) if n.endswith(".json")]) >= 5000:
+                return None, "bad_pack"
+        except Exception:
+            pass
         for _attempt in range(5):
             sid = "".join(secrets.choice(alphabet) for _i in range(12))
             if _sticker_load(sid) is None:

@@ -1,4 +1,9 @@
 hydra.h2onetwork.pro {
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+	}
 	encode zstd gzip
 	root * /srv/landing
 

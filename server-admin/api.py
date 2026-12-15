@@ -116,6 +116,52 @@ from hg_panel.auth import (  # noqa: F401
 
 _ME_AUTH_FAILS = {}
 
+# --- Server invite tokens (mod_hg_invites, roadmap V2 phase 2) ---
+# ejabberdctl hg-invite-* commands. Tokens are bearer secrets: they are
+# returned to the caller exactly once (create) and never written to audit.
+_INVITE_TOKEN_RE = re.compile(r"^[0-9a-f]{32}$")
+_INVITE_HASH_RE = re.compile(r"^[0-9a-f]{64}$")
+
+def _invite_kv_rows(text):
+    """Parse 'k=v k=v' ejabberdctl output lines into dicts."""
+    rows = []
+    for ln in lines(text or ""):
+        row = {}
+        for tok in ln.split():
+            if "=" in tok:
+                k, v = tok.split("=", 1)
+                row[k.strip()] = v.strip()
+        if row:
+            rows.append(row)
+    return rows
+
+def _ej_call(args, timeout=10):
+    """Run an ejabberdctl command; (stdout, '') on success, (None, err) on failure."""
+    out, err, code = ej_result([str(a) for a in args], timeout=timeout)
+    joined = ((out or "") + "\n" + (err or "")).strip()
+    low = joined.lower()
+    if code != 0 or "unhandled exception" in low or low.startswith("error"):
+        return None, joined[:300]
+    return out or "", ""
+
+def _invite_room_full(room):
+    return "%s@%s" % (room, MUC_SERVICE)
+
+def _invite_bare(value):
+    """Validate 'user' or 'user@domain'; return bare string or ''."""
+    v = (value or "").strip().lower()
+    if "@" in v:
+        user, host = v.split("@", 1)
+    else:
+        user, host = v, DOMAIN
+    if not valid_localpart(user) or not valid_host(host):
+        return ""
+    return user + "@" + host
+
+def _invite_token_ok(token):
+    t = (token or "").strip().lower()
+    return t if (_INVITE_TOKEN_RE.match(t) or _INVITE_HASH_RE.match(t)) else ""
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 60  # drop connections that stall (slowloris)
     def log_message(self, fmt, *args): pass
@@ -344,6 +390,10 @@ class Handler(BaseHTTPRequestHandler):
         user = user.strip().lower().split("@")[0]
         if not user or not pw:
             return ""
+        # The name goes to ejabberdctl as an argument: reject anything that
+        # is not a plausible localpart, and never a leading '-' (option-like).
+        if not valid_localpart(user) or user.startswith("-"):
+            return ""
         key = user + "|" + self.client_ip()
         now = time.time()
         fails = [t for t in (_ME_AUTH_FAILS.get(key) or []) if now - t < 300]
@@ -471,6 +521,41 @@ class Handler(BaseHTTPRequestHandler):
                 if not safe_name(room):
                     return self.send_json({"error":"bad_room_name"},400)
                 self.send_json(room_detail(room))
+            elif path.startswith("/api/rooms/") and len(path.split("/")) == 5 and path.split("/")[4] == "invites":
+                room = urllib.parse.unquote(path.split("/")[3]).strip().lower()
+                if not safe_name(room):
+                    return self.send_json({"error":"bad_room_name"},400)
+                out, err = _ej_call(["hg_invite_list", _invite_room_full(room)])
+                if out is None:
+                    return self.send_json({"error": "invite_list_failed", "detail": err}, 502)
+                invites = []
+                for row in _invite_kv_rows(out):
+                    invites.append({
+                        "hash": row.get("hash", ""),
+                        "creator": row.get("creator", ""),
+                        "created": int(row.get("created") or 0) if (row.get("created") or "").isdigit() else 0,
+                        "expires": int(row.get("expires") or 0) if (row.get("expires") or "").isdigit() else 0,
+                        "maxuses": int(row.get("maxuses") or 0) if (row.get("maxuses") or "").isdigit() else 0,
+                        "uses": int(row.get("uses") or 0) if (row.get("uses") or "").isdigit() else 0,
+                        "revoked": row.get("revoked") == "true",
+                        "requestneeded": row.get("requestneeded") == "true",
+                    })
+                self.send_json({"room": _invite_room_full(room), "invites": invites})
+            elif path.startswith("/api/rooms/") and len(path.split("/")) == 6 and path.split("/")[4] == "invites" and path.split("/")[5] == "pending":
+                room = urllib.parse.unquote(path.split("/")[3]).strip().lower()
+                if not safe_name(room):
+                    return self.send_json({"error":"bad_room_name"},400)
+                out, err = _ej_call(["hg_invite_pending", _invite_room_full(room)])
+                if out is None:
+                    return self.send_json({"error": "invite_pending_failed", "detail": err}, 502)
+                pending = []
+                for row in _invite_kv_rows(out):
+                    pending.append({
+                        "user": row.get("user", ""),
+                        "hash": row.get("hash", ""),
+                        "at": int(row.get("at") or 0) if (row.get("at") or "").isdigit() else 0,
+                    })
+                self.send_json({"room": _invite_room_full(room), "pending": pending})
             elif path == "/api/bans": self.send_json(cached("bans", 10, bans_snapshot))
             elif path == "/api/reports":
                 qs = urllib.parse.parse_qs(parsed.query)
@@ -1478,6 +1563,59 @@ class Handler(BaseHTTPRequestHandler):
                 if not valid_localpart(user): return self.send_json({"error":"bad_user"},400)
                 if not valid_host(host): return self.send_json({"error":"bad_host"},400)
                 ej(["set_room_affiliation",room,MUC_SERVICE,user,host,aff]); self.audit("room.affiliation",room+":"+jid+":"+aff); return self.send_json({"ok":True})
+            if len(parts)==5 and parts[:2]==["api","rooms"] and parts[3]=="invites":
+                room=(parts[2] or "").strip().lower()
+                if not safe_name(room): return self.send_json({"error":"bad_room_name"},400)
+                room_full=_invite_room_full(room); action=parts[4]
+                if action=="create":
+                    creator=_invite_bare(body.get("creator") or "")
+                    if not creator:
+                        _t,_s=self._auth_session(); creator=((_s or {}).get("user") or "admin")+"@"+DOMAIN
+                    try: days=max(0,min(3650,int(body.get("days") or 0)))
+                    except Exception: return self.send_json({"error":"bad_days"},400)
+                    try: maxuses=max(0,min(1000000,int(body.get("maxuses") or 0)))
+                    except Exception: return self.send_json({"error":"bad_maxuses"},400)
+                    req_needed=1 if body.get("requestneeded") else 0
+                    out,err=_ej_call(["hg_invite_create",room_full,creator,days,maxuses,req_needed])
+                    if out is None: return self.send_json({"error":"invite_create_failed","detail":err},502)
+                    token=""
+                    for ln in reversed(lines(out)):
+                        if _INVITE_TOKEN_RE.match(ln.strip().lower()): token=ln.strip().lower(); break
+                    if not token: return self.send_json({"error":"invite_create_bad_reply"},502)
+                    self.audit("room.invite_create",room,details="creator="+creator+" days="+str(days)+" maxuses="+str(maxuses)+" requestneeded="+str(req_needed)+" hash="+hashlib.sha256(token.encode()).hexdigest()[:12])
+                    return self.send_json({"ok":True,"token":token,"room":room_full})
+                if action=="revoke":
+                    token=_invite_token_ok(body.get("token") or "")
+                    if not token: return self.send_json({"error":"bad_token"},400)
+                    out,err=_ej_call(["hg_invite_revoke",token])
+                    if out is None: return self.send_json({"error":"invite_revoke_failed","detail":err},502)
+                    self.audit("room.invite_revoke",room,details="hash="+hashlib.sha256(token.encode()).hexdigest()[:12])
+                    return self.send_json({"ok":True})
+                if action=="redeem":
+                    token=_invite_token_ok(body.get("token") or "")
+                    user=_invite_bare(body.get("user") or "")
+                    if not _INVITE_TOKEN_RE.match(token or ""): return self.send_json({"error":"bad_token"},400)
+                    if not user: return self.send_json({"error":"bad_user"},400)
+                    out,err=_ej_call(["hg_invite_redeem",token,user,room_full])
+                    if out is None: return self.send_json({"error":"invite_redeem_failed","detail":err},502)
+                    status=""
+                    for ln in reversed(lines(out)):
+                        if ln.strip().lower() in ("approved","pending"): status=ln.strip().lower(); break
+                    if not status: return self.send_json({"error":"invite_redeem_bad_reply"},502)
+                    self.audit("room.invite_redeem",room+":"+user,details="status="+status)
+                    return self.send_json({"ok":True,"status":status})
+                if action in ("approve","reject"):
+                    user=_invite_bare(body.get("user") or "")
+                    if not user: return self.send_json({"error":"bad_user"},400)
+                    upart,uhost=(user.split("@",1)+[DOMAIN])[:2]
+                    cmd="hg_invite_approve" if action=="approve" else "hg_invite_reject"
+                    out,err=_ej_call([cmd,room_full,user])
+                    if out is None: return self.send_json({"error":"invite_"+action+"_failed","detail":err},502)
+                    if action=="approve":
+                        ej(["set_room_affiliation",room,MUC_SERVICE,upart,uhost,"member"])
+                    self.audit("room.invite_"+action,room+":"+user)
+                    return self.send_json({"ok":True})
+                return self.send_json({"error":"unknown_invite_action"},404)
             if len(parts)==4 and parts[:2]==["api","users"] and parts[3] in ("ban","unban"):
                 user=(parts[2] or "").strip().lower(); 
                 if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)

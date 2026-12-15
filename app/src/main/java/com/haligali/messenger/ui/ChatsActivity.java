@@ -1330,6 +1330,20 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         handleDeepLink(intent);
     }
 
+    /** Ask before a deep link joins a channel (audit #21): links are
+     *  untrusted input, joining stays one explicit tap away. */
+    private void confirmDeeplinkJoin(String roomName, Runnable onConfirm) {
+        Runnable show = () -> com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.deeplink_join_confirm_title)
+                .setMessage(getString(R.string.deeplink_join_confirm, roomName))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.deeplink_join_button, (d, w) -> onConfirm.run())
+                .show();
+        android.view.View decor = getWindow() != null ? getWindow().getDecorView() : null;
+        if (decor != null) decor.post(show);
+        else show.run();
+    }
+
     /** hydra:// and https://hydrachat.online deep links: /c/, /join/, /chat/, /u/, /share. */
     private void handleDeepLink(Intent intent) {
         if (intent == null || intent.getData() == null) return;
@@ -1339,7 +1353,10 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             String path = uri.getPath() == null ? "" : uri.getPath();
             // Sticker packs: hydra://stickerpack?id=... (published) or ?d=...
             if ("stickerpack".equalsIgnoreCase(host)) {
-                com.haligali.messenger.util.DiagLog.i("DEEPLINK", "stickerpack link " + uri);
+                // Log shape only, never the query: ?d= carries a base64 pack
+                // payload and ?t= an invite token (audit #22).
+                com.haligali.messenger.util.DiagLog.i("DEEPLINK",
+                        "stickerpack link " + uri.getScheme() + "://" + host + path);
                 StickerPreview.showLink(this, uri.toString(), null);
                 return;
             }
@@ -1352,24 +1369,49 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             String arg = seg.length > 2 ? seg[2] : "";
             if (section.isEmpty()) return;
             if ("c".equals(section) && !arg.isEmpty()) {
-                String room = arg.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9._-]", "") + "@conference.localhost";
-                new Thread(() -> { try { XmppManager.get(this).acceptChannelInvite(room); } catch (Throwable ignored) {} }, "deeplink-join").start();
-                Intent i = new Intent(this, ChatKitChatActivity.class);
-                i.putExtra(ChatActivity.EXTRA_PEER, room);
-                i.putExtra(ChatActivity.EXTRA_TITLE, arg);
-                startActivity(i);
+                final String roomName = arg.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9._-]", "");
+                if (roomName.isEmpty()) return;
+                final String room = roomName + "@conference.localhost";
+                // Confirm first (audit #21): a link must not silently join
+                // the user into an arbitrary/public channel.
+                confirmDeeplinkJoin(roomName, () -> {
+                    new Thread(() -> { try { XmppManager.get(ChatsActivity.this).acceptChannelInvite(room); } catch (Throwable ignored) {} }, "deeplink-join").start();
+                    Intent i = new Intent(ChatsActivity.this, ChatKitChatActivity.class);
+                    i.putExtra(ChatActivity.EXTRA_PEER, room);
+                    i.putExtra(ChatActivity.EXTRA_TITLE, roomName);
+                    startActivity(i);
+                });
             } else if ("join".equals(section) && !arg.isEmpty()) {
-                String room = arg.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9._-]", "") + "@conference.localhost";
-                new Thread(() -> {
-                    boolean ok = false;
-                    try { ok = XmppManager.get(this).acceptChannelInvite(room); } catch (Throwable ignored) {}
-                    final boolean joined = ok;
-                    runOnUiThread(() -> Toast.makeText(this,
-                            joined ? R.string.channel_joined : R.string.deeplink_join_failed,
+                final String roomName = arg.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9._-]", "");
+                if (roomName.isEmpty()) return;
+                final String room = roomName + "@conference.localhost";
+                final String inviteToken = uri.getQueryParameter("t");
+                confirmDeeplinkJoin(roomName, () -> new Thread(() -> {
+                    int outcome = 2; // 0 joined, 1 request sent, 2 failed
+                    try {
+                        XmppManager xm = XmppManager.get(ChatsActivity.this);
+                        String status = (inviteToken != null && !inviteToken.trim().isEmpty())
+                                ? xm.redeemServerInvite(room, inviteToken.trim()) : "";
+                        if ("pending".equals(status)) {
+                            outcome = 1;
+                        } else {
+                            // Approved (membership already granted server-side),
+                            // or no/bad token: joining still works for open
+                            // rooms and fails cleanly for members-only ones.
+                            outcome = xm.acceptChannelInvite(room) ? 0 : 2;
+                        }
+                    } catch (Throwable ignored) { outcome = 2; }
+                    final int o = outcome;
+                    runOnUiThread(() -> Toast.makeText(ChatsActivity.this,
+                            o == 0 ? R.string.channel_joined
+                                    : o == 1 ? R.string.channel_link_pending_sent
+                                    : R.string.deeplink_join_failed,
                             Toast.LENGTH_SHORT).show());
-                }, "deeplink-join").start();
+                }, "deeplink-join").start());
             } else if (("chat".equals(section) || "u".equals(section) || "b".equals(section)) && !arg.isEmpty()) {
-                String user = arg.split("@")[0].toLowerCase(java.util.Locale.ROOT);
+                String user = arg.split("@")[0].toLowerCase(java.util.Locale.ROOT)
+                        .replaceAll("[^a-z0-9._-]", "");
+                if (user.isEmpty()) return;
                 Intent i = new Intent(this, chatActivityClass());
                 i.putExtra(ChatActivity.EXTRA_PEER, user + "@localhost");
                 i.putExtra(ChatActivity.EXTRA_TITLE, XmppManager.displayName(user + "@localhost"));
@@ -1377,6 +1419,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             } else if ("share".equals(section)) {
                 String text = uri.getQueryParameter("text");
                 if (text != null && !text.isEmpty()) {
+                    if (text.length() > 10000) text = text.substring(0, 10000);
                     android.content.ClipboardManager cm = (android.content.ClipboardManager)
                             getSystemService(android.content.Context.CLIPBOARD_SERVICE);
                     if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("hydra", text));
@@ -1384,7 +1427,9 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 }
             } else if ("s".equals(section) && !arg.isEmpty()) {
                 // Published sticker pack short link: https://…/s/<id>
-                StickerPreview.showLink(this, "hydra://stickerpack?id=" + arg, null);
+                String packId = arg.replaceAll("[^A-Za-z0-9_-]", "");
+                if (packId.isEmpty()) return;
+                StickerPreview.showLink(this, "hydra://stickerpack?id=" + packId, null);
             }
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("DEEPLINK", "handle failed: " + t);
