@@ -2540,7 +2540,14 @@ public class XmppManager {
         b.setPort(port);
         b.setUsernameAndPassword(username, password);
         b.setResource(Resourcepart.from(resource));
-        b.setSecurityMode(ConnectionConfiguration.SecurityMode.ifpossible);
+        b.setSecurityMode(ConnectionConfiguration.SecurityMode.required);
+        // Smack passes the service domain ("localhost") to the hostname
+        // verifier, not the TCP host, so pin the expected TLS identity to
+        // the connection host; the platform verifier still checks the
+        // certificate SAN/CN against that name (audit #1).
+        b.setHostnameVerifier((hostname, session) ->
+                javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier()
+                        .verify(host, session));
         // XEP-0138 stream compression: Smack negotiates zlib only if the
         // server offers it in stream features, so this is a no-op against
         // servers without it (ejabberd 26.9 no longer offers compression;

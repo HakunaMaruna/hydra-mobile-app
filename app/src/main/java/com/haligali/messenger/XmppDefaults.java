@@ -9,8 +9,8 @@ package com.haligali.messenger;
 public final class XmppDefaults {
     /** XMPP domain (users see only the localpart). */
     public static final String XMPP_DOMAIN = "localhost";
-    /** Server host. */
-    public static final String XMPP_HOST = "201.8.90.241";
+    /** Server host (DNS name matching the TLS certificate; audit #1). */
+    public static final String XMPP_HOST = "xmpp.hydrachat.online";
     public static final int XMPP_PORT = 5222;
     public static final String RESOURCE = "hydra";
 

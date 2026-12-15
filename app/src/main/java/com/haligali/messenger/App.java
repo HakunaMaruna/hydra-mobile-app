@@ -12,14 +12,15 @@ public class App extends Application {
         DiagLog.init(this); // on-device diagnostic log (Settings -> Diagnostics)
         com.haligali.messenger.util.Notifier.init(this); // incoming message notifications
         ThemePrefs.apply(this); // apply persisted "Noir" dark theme
-        // Smack on Android needs a Base64 encoder + hostname verifier. Its own
+        // Smack on Android needs a Base64 encoder. Its own
         // AndroidSmackInitializer tries to use Apache HttpClient's StrictHostnameVerifier,
         // which is not on the classpath at minSdk 26, so it throws before setting the
-        // encoder and breaks SASL login. Set them up here with android.util.Base64.
+        // encoder and breaks SASL login. Set it up here with android.util.Base64.
         try { org.jivesoftware.smack.android.AndroidSmackInitializer.initialize(this); } catch (Throwable t) { DiagLog.w("APP", "AndroidSmackInitializer failed: " + t); }
-        try {
-            org.jivesoftware.smack.SmackConfiguration.setDefaultHostnameVerifier((hostname, session) -> true);
-        } catch (Throwable ignored) {}
+        // No global hostname verifier (audit #1): XmppManager.buildConnection
+        // pins a per-connection verifier to the TLS host name. The previous
+        // always-true default accepted any certificate; connections without
+        // an explicit verifier now fail closed instead.
         try {
             org.jivesoftware.smack.util.stringencoder.Base64.setEncoder(new org.jivesoftware.smack.util.stringencoder.Base64.Encoder() {
                 public byte[] decode(String s) {
