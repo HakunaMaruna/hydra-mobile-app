@@ -914,6 +914,27 @@ public final class ChatStore {
         }
     }
 
+    /**
+     * Replace the text of an already-stored placeholder/fallback copy with
+     * the real plaintext (healing after a late successful decrypt). Unlike
+     * {@link #editMessage} this does not flag the message as edited.
+     */
+    public static synchronized boolean healMessageText(String peer, String msgId, String newText) {
+        if (peer == null || msgId == null || newText == null) return false;
+        List<Msg> list = threads.get(peer);
+        if (list == null) return false;
+        for (Msg m : list) {
+            if (msgId.equals(m.id)) {
+                m.text = newText;
+                m.encrypted = true;
+                if (appCtx != null) try { AppDatabase.get(appCtx).messages().edit(m.id, newText); } catch (Throwable ignored) {}
+                notifyChanged();
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static synchronized void deleteMessageLocal(String peer, String msgId) {
         markDeleted(peer, msgId);
         List<Msg> list = threads.get(peer);

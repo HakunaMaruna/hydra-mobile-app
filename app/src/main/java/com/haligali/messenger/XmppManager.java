@@ -3295,6 +3295,13 @@ public class XmppManager {
         return false;
     }
 
+    /** Stored texts that a later successful decrypt should replace: our ⚠️
+     *  placeholders and the standard OMEMO fallback body stored by older
+     *  builds ("...doesn't seem to support that... conversations.im/omemo"). */
+    static boolean isHealableOmemoPlaceholder(String text) {
+        return text != null && (text.startsWith("⚠️") || text.contains("conversations.im/omemo"));
+    }
+
     private void handleOmemoReceived(org.jivesoftware.smack.packet.Stanza stanza, String body) {
         try {
             org.jxmpp.jid.Jid from = stanza.getFrom();
@@ -3339,6 +3346,15 @@ public class XmppManager {
                     && com.haligali.messenger.data.ChatStore.hasMessage(peer, msgObj.id)) {
                 if (timestampKnown) {
                     com.haligali.messenger.data.ChatStore.reconcileTimestamp(peer, msgObj.id, msgObj.timestamp);
+                }
+                // Heal copies stored before decrypt worked (⚠️ placeholders
+                // and the OMEMO fallback body): swap in the real plaintext.
+                com.haligali.messenger.model.Msg existing =
+                        com.haligali.messenger.data.ChatStore.getMessage(peer, msgObj.id);
+                if (existing != null && isHealableOmemoPlaceholder(existing.text)) {
+                    com.haligali.messenger.data.ChatStore.healMessageText(peer, msgObj.id, body);
+                    com.haligali.messenger.util.DiagLog.i("OMEMO", "healed stored placeholder id=" + msgObj.id + " peer=" + peer);
+                    return;
                 }
                 com.haligali.messenger.util.DiagLog.i("OMEMO", "skip already-stored id=" + msgObj.id + " peer=" + peer);
                 return;
@@ -5752,7 +5768,7 @@ public class XmppManager {
             String sid = stableId != null ? stableId : m.getStanzaId();
             com.haligali.messenger.model.Msg existing = sid == null ? null : ChatStore.getMessage(peer, sid);
             boolean realStored = existing != null && existing.text != null
-                    && !existing.text.startsWith("⚠️");
+                    && !isHealableOmemoPlaceholder(existing.text);
             if (realStored) return; // OMEMO listener already delivered the plaintext
             if (com.haligali.messenger.util.OmemoSupport.get().tryDecrypt(m, outgoing ? self : fromBare)) return;
             body = "⚠️ [не удалось расшифровать OMEMO-сообщение]";
