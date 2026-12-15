@@ -93,6 +93,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private final List<Msg> items = new ArrayList<>();
     // id -> (uploading ? 100000 : 0) + pct, as of the last setItems() call.
     private final java.util.HashMap<String, Integer> progressState = new java.util.HashMap<>();
+    // Field snapshots taken at the previous setItems(). ChatStore mutates Msg
+    // in place, so the old/new lists handed to DiffUtil share references that
+    // already carry the new values — comparing snapshots is the only way
+    // DiffUtil can see an edit/delete/status change and rebind the row.
+    private final List<Object[]> contentSnapshots = new ArrayList<>();
     private final SimpleDateFormat fmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
     private final SimpleDateFormat dayFmt = new SimpleDateFormat("d MMMM", Locale.getDefault());
     private static final java.util.regex.Pattern MENTION_RE =
@@ -171,6 +176,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     public void setItems(List<Msg> msgs) {
         final java.util.List<Msg> old = new java.util.ArrayList<>(items);
+        final java.util.List<Object[]> oldSnap = new java.util.ArrayList<>(contentSnapshots);
         final java.util.List<Msg> next = msgs != null ? new java.util.ArrayList<>(msgs) : new java.util.ArrayList<Msg>();
         items.clear();
         items.addAll(next);
@@ -188,7 +194,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 return sameFallbackIdentity(a, b);
             }
             @Override public boolean areContentsTheSame(int o, int n) {
-                if (!sameMsg(old.get(o), next.get(n))) return false;
+                // Old side is a field snapshot from the previous setItems():
+                // the live Msg objects were already mutated in place by the
+                // store, so comparing them directly always says "same".
+                if (o < 0 || o >= oldSnap.size() || !sameContent(oldSnap.get(o), next.get(n))) return false;
                 // Grouping (spacing + hidden timestamp) depends on the neighbours, so a
                 // message must rebind when its position inside a burst changes.
                 return groupedWith(old, o, 1) == groupedWith(next, n, 1)
@@ -196,6 +205,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
         });
         diff.dispatchUpdatesTo(this);
+        // Refresh snapshots so the NEXT diff compares against these values.
+        contentSnapshots.clear();
+        for (Msg nm : next) contentSnapshots.add(snapshotOf(nm));
         // Upload progress mutates the stored Msg in place, and DiffUtil compares
         // the very same instances (a == b), so a progress change alone never
         // rebinds the row: the overlay froze at its last bound value (99%) and
@@ -239,11 +251,29 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     private static boolean sameMsg(Msg a, Msg b) {
-        if (a == b) return true; if (a == null || b == null) return false;
+        if (a == null || b == null) return false;
         return a.timestamp == b.timestamp && a.status == b.status && a.liked == b.liked && a.uploading == b.uploading
                 && a.uploadProgress == b.uploadProgress && eq(a.text, b.text) && eq(a.mediaLocalPath, b.mediaLocalPath)
                 && eq(a.mediaUrl, b.mediaUrl) && eq(a.imageUri, b.imageUri) && a.edited == b.edited && a.deletedForAll == b.deletedForAll
                 && eq(a.reactionUsers, b.reactionUsers) && eq(a.myReaction, b.myReaction) && eq(a.repostUsers, b.repostUsers);
+    }
+
+    /** Snapshot of every field sameMsg() compares, taken before the store mutates the Msg. */
+    private static Object[] snapshotOf(Msg m) {
+        if (m == null) return null;
+        return new Object[]{
+                m.timestamp, m.status, m.liked, m.uploading, m.uploadProgress,
+                m.text, m.mediaLocalPath, m.mediaUrl, m.imageUri,
+                m.edited, m.deletedForAll, m.reactionUsers, m.myReaction, m.repostUsers};
+    }
+
+    private static boolean sameContent(Object[] snap, Msg m) {
+        if (snap == null || m == null || snap.length != 14) return false;
+        return eq(snap[0], m.timestamp) && eq(snap[1], m.status) && eq(snap[2], m.liked)
+                && eq(snap[3], m.uploading) && eq(snap[4], m.uploadProgress)
+                && eq(snap[5], m.text) && eq(snap[6], m.mediaLocalPath) && eq(snap[7], m.mediaUrl)
+                && eq(snap[8], m.imageUri) && eq(snap[9], m.edited) && eq(snap[10], m.deletedForAll)
+                && eq(snap[11], m.reactionUsers) && eq(snap[12], m.myReaction) && eq(snap[13], m.repostUsers);
     }
 
     private static boolean eq(Object a, Object b) { return a == null ? b == null : a.equals(b); }

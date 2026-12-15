@@ -3910,7 +3910,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         .append(m.reactionUsers).append(':').append(m.myReaction).append(':')
                         .append(m.repostUsers).append(':')
                         .append(channelComments ? ChatStore.commentCount(peer, m.id) : 0).append(':')
-                        .append(m.text == null ? 0 : m.text.hashCode())
+                        .append(m.text == null ? 0 : m.text.hashCode()).append(':')
+                        // Edit/delete flags and album media change the row but
+                        // were missing here, so refresh() early-returned and
+                        // the change showed only after leaving and re-entering.
+                        .append(m.edited ? 1 : 0).append(':').append(m.deletedForAll ? 1 : 0).append(':')
+                        .append(m.uploading ? 1 : 0).append(':')
+                        .append(m.mediaUrl == null ? 0 : m.mediaUrl.hashCode()).append(':')
+                        .append(m.albumMediaUrls == null ? 0 : m.albumMediaUrls.hashCode())
                         .append('\n');
             }
             String signature = fp.toString();

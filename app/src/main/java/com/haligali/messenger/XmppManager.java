@@ -4608,6 +4608,34 @@ public class XmppManager {
             }
         }
 
+        // Edit controls can arrive encrypted: senders encrypt HGEDIT1 like a
+        // normal message (chatEncryption on by default), so the raw-body edit
+        // branch above never matches and the decrypted control would be stored
+        // as a new garbage message. Re-dispatch on the decrypted text here.
+        // (Keep in sync with the raw HGEDIT1 branch: same guards and logging.)
+        if (encrypted && text != null && text.startsWith(EDIT_PREFIX)) {
+            if (isConferenceJid(peer)) return; // room edits not supported in v1
+            try {
+                org.json.JSONObject payload = new org.json.JSONObject(text.substring(EDIT_PREFIX.length()).trim());
+                String targetId = payload.optString("id", "");
+                String newText = payload.optString("text", "");
+                if (!targetId.isEmpty() && !newText.trim().isEmpty()) {
+                    com.haligali.messenger.model.Msg existing =
+                            com.haligali.messenger.data.ChatStore.getMessage(peer, targetId);
+                    if (existing != null && !existing.deletedForAll && existing.outgoing == outgoing) {
+                        com.haligali.messenger.data.ChatStore.editMessage(peer, targetId, newText);
+                        com.haligali.messenger.util.DiagLog.i("EDIT", "edited (encrypted) peer=" + peer + " id=" + targetId);
+                    } else {
+                        com.haligali.messenger.util.DiagLog.w("EDIT", "edit rejected (encrypted) peer=" + peer
+                                + " id=" + targetId + " exists=" + (existing != null));
+                    }
+                }
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("EDIT", "bad encrypted HGEDIT1 payload: " + t);
+            }
+            return;
+        }
+
         String resolvedId = (stableId != null && !stableId.isEmpty()) ? stableId : m.getStanzaId();
         com.haligali.messenger.util.DiagLog.i("RECV", "peer=" + peer + " outgoing=" + outgoing
                 + " len=" + text.length() + " encrypted=" + encrypted

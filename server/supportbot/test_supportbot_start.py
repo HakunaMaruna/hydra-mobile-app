@@ -67,5 +67,23 @@ class SupportStartTest(unittest.TestCase):
         self.assertIn("[вложение]", self.notified[0])
 
 
+    def test_admin_start_shows_welcome_not_bare_usage(self):
+        # Regression: an admin account (alice is in SUPPORT_ADMINS) pressing
+        # /start used to get only the operator usage dump.
+        self.bot.handle_admin(USER, "/start", False)
+        self.assertEqual(self._tickets(), {})
+        text = "\n".join(t for _bare, t in self.sent)
+        self.assertIn("Здравствуйте! Это поддержка Hydra.", text)
+        self.assertIn("прикрепите фото либо документ", text)
+        self.assertIn("номер_тикета close", text)
+        self.assertNotIn("<id", text)
+
+    def test_admin_plain_text_still_shows_usage(self):
+        self.bot.handle_admin(USER, "привет", False)
+        text = "\n".join(t for _bare, t in self.sent)
+        self.assertIn("Чтобы ответить пользователю", text)
+        self.assertNotIn("Здравствуйте!", text)
+
+
 if __name__ == "__main__":
     unittest.main()

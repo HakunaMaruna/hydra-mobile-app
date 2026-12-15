@@ -10,8 +10,8 @@ State: /opt/supportbot/state.json
 Ticket ids start at 1000 and increment.
 
 Behaviour:
-  * user "/start" or "/help" -> welcome help only; no ticket is created.
-    Unknown slash commands also only show guidance.
+  * "/start" or "/help" (user or admin) -> welcome help only; no ticket
+    is created. Unknown slash commands also only show guidance.
   * first real user message (text, photo or document) -> create/find their
     open ticket, reply "Тикет #N принят...", forward DM to each admin:
         Тикет #N от @<bare_jid>\n<text>      ("[вложение]" if body-less media)
@@ -53,6 +53,19 @@ ADMINS = set(x.strip().lower() for x in
              os.environ.get("SUPPORT_ADMINS", "alice@localhost,admin@localhost").split(",")
              if x.strip())
 FIRST_TICKET_ID = 1000
+
+USER_WELCOME = ("Здравствуйте! Это поддержка Hydra.\n\n"
+                "Чтобы отправить сообщение поддержке, просто напишите текст "
+                "или прикрепите фото либо документ — мы создадим обращение "
+                "(тикет) и ответим здесь же.\n\n"
+                "Команды:\n"
+                "/close — закрыть текущее обращение\n"
+                "/help — показать эту справку")
+# No angle-bracket placeholders: the app renders bot text as markup and
+# silently eats "<...>" spans, which is how this hint lost its ticket id.
+ADMIN_USAGE = ("Чтобы ответить пользователю, отправьте сюда: "
+               "номер_тикета: текст ответа.\n"
+               "Закрыть тикет: номер_тикета close")
 
 ADMIN_REPLY_RE = re.compile(r"^\s*(\d+)\s*:\s*(.+?)\s*$", re.S)
 ADMIN_CLOSE_RE = re.compile(r"^\s*(\d+)\s*:?\s*close\s*$", re.I)
@@ -432,8 +445,14 @@ class SupportBot(slixmpp.ClientXMPP):
     # --- admin flow -------------------------------------------------------
     def handle_admin(self, bare, text, attachment):
         log("admin msg from", bare, ":", (text[:120] if text else "[attachment]"))
-        usage = ("Чтобы ответить пользователю, отправьте сюда: <id_тикета>: <текст ответа>.\n"
-                 "Закрыть тикет: <id> close")
+        usage = ADMIN_USAGE
+        first_word = (text or "").strip().split(None, 1)[0].lower() if text else ""
+        if first_word in ("/start", "/help") or first_word.startswith("/start@"):
+            # Admins also press /start as users (e.g. the app's start button
+            # after clearing the chat). Greet them as users first, then add
+            # the operator hint — instead of dumping bare usage on /start.
+            self.send_text(bare, USER_WELCOME + "\n\n" + ADMIN_USAGE)
+            return
         if attachment and not text:
             self.send_text(bare, usage)
             return
@@ -471,7 +490,7 @@ class SupportBot(slixmpp.ClientXMPP):
             self.send_text(bare, f"Ответ по тикету #{tid} отправлен пользователю {at_name(ticket['owner'])}.")
             return
         if (text or "").lower() == "/close":
-            self.send_text(bare, "Админ закрывает тикет так: <id> close (например: 1000 close).")
+            self.send_text(bare, "Админ закрывает тикет так: номер_тикета close (например: 1000 close).")
             return
         self.send_text(bare, usage)
 
@@ -483,14 +502,7 @@ class SupportBot(slixmpp.ClientXMPP):
         # first real message (text, photo or document) below.
         first_word = (text or "").strip().split(None, 1)[0].lower() if text else ""
         if first_word in ("/start", "/help") or first_word.startswith("/start@"):
-            self.send_text(bare,
-                           "Здравствуйте! Это поддержка Hydra.\n\n"
-                           "Чтобы отправить сообщение поддержке, просто напишите текст "
-                           "или прикрепите фото либо документ — мы создадим обращение "
-                           "(тикет) и ответим здесь же.\n\n"
-                           "Команды:\n"
-                           "/close — закрыть текущее обращение\n"
-                           "/help — показать эту справку")
+            self.send_text(bare, USER_WELCOME)
             return
         if first_word.startswith("/") and first_word != "/close":
             self.send_text(bare,
