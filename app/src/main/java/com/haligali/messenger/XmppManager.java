@@ -4690,6 +4690,13 @@ public class XmppManager {
         com.haligali.messenger.data.ChatStore.addMessage(out);
         scheduleAutoDelete(peer, out.id, out.expiresAt);
         com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, 0, true);
+        // Groups/channels (any conference JID) must be sent as MUC groupchat,
+        // not as a 1:1 chat stanza to the room bare JID.
+        if (ChatStore.isChannel(peer)
+                || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP
+                || XmppManager.isConferenceJid(peer)) {
+            return sendMediaToMuc(peer, out, source, kind, caption, durationMs, waveform, silent, noCompress, replyToId, replyPreview);
+        }
         try {
             ensureConnectedBlocking();
             AbstractXMPPConnection c = conn;
@@ -4783,6 +4790,104 @@ public class XmppManager {
             try { com.haligali.messenger.util.ResendWorker.enqueue(ctx); } catch (Throwable ignored) {}
         }
         return out;
+    }
+
+    private Msg sendMediaToMuc(String peer, Msg out, android.net.Uri source, String kind,
+                               String caption, long durationMs, String waveform, boolean silent,
+                               boolean noCompress, String replyToId, String replyPreview) {
+        try {
+            ensureConnectedBlocking();
+            final String msgId = out.id;
+            com.haligali.messenger.util.MediaStore.UploadResult up =
+                    uploadEncryptedMedia(source,
+                            pct -> com.haligali.messenger.data.ChatStore.updateUploadProgress(msgId, pct, true));
+            out.mediaUrl = up.url;
+            out.mediaKey = up.keyB64;
+            com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, 100, false);
+            com.haligali.messenger.data.ChatStore.updateMediaLocal(out.id, out.mediaLocalPath, out.imageUri);
+
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(peer);
+            if (muc == null) { throw new IllegalStateException("комната недоступна"); }
+            if (!muc.isJoined()) joinChannel(peer);
+            if (!muc.isJoined()) {
+                mucRooms.remove(peer);
+                muc = mucFor(peer);
+                if (muc != null && !muc.isJoined()) joinChannel(peer);
+            }
+            if (muc == null || !muc.isJoined()) {
+                throw new IllegalStateException("не удалось войти в комнату");
+            }
+
+            String body = com.haligali.messenger.util.MediaStore.buildMediaBody(kind, up, out.mime,
+                    out.fileName, durationMs, waveform, caption, noCompress, replyToId, replyPreview,
+                    out.mediaWidth, out.mediaHeight);
+            String stanzaId = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
+            out.id = stanzaId;
+
+            boolean encrypted = com.haligali.messenger.util.ChannelSettings.encrypted(ctx, peer);
+            if (encrypted) {
+                boolean omemoOk = com.haligali.messenger.util.OmemoSupport.get().mucSupportsOmemo(muc);
+                if (omemoOk) {
+                    try {
+                        if (com.haligali.messenger.util.OmemoSupport.get().sendOmemoToMuc(conn, muc, body, stanzaId)) {
+                            out.encrypted = true;
+                            out.status = 1;
+                            com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, 1);
+                            com.haligali.messenger.util.DiagLog.i("SEND", "media sent to MUC via OMEMO kind=" + kind + " id=" + stanzaId);
+                            return out;
+                        }
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("MUC", "OMEMO MUC media send threw " + peer + ": " + t);
+                    }
+                }
+                com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
+                emitError("Шифрование канала недоступно — вложение не отправлено");
+                return out;
+            }
+
+            org.jivesoftware.smack.packet.MessageBuilder mb =
+                    org.jivesoftware.smack.packet.StanzaBuilder.buildMessage(stanzaId)
+                            .ofType(org.jivesoftware.smack.packet.Message.Type.groupchat);
+            mb.setBody(body);
+            if (silent) {
+                try { mb.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("silent", "urn:haligali:channel:0")); } catch (Throwable ignored) {}
+            }
+            try {
+                boolean commentsOn = ctx != null
+                        && com.haligali.messenger.util.ChannelSettings.commentsEnabled(ctx, peer);
+                mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("comments", CHANNEL_NS)
+                        .addAttribute("enabled", commentsOn ? "1" : "0")
+                        .addAttribute("discussion", com.haligali.messenger.util.ChannelSettings.discussionJid(peer))
+                        .build());
+            } catch (Throwable ignored) {}
+            if (replyToId != null && !replyToId.isEmpty()) {
+                try {
+                    mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("reply", "urn:xmpp:reply:0")
+                            .addAttribute("id", replyToId).addAttribute("to", peer).build());
+                } catch (Throwable ignored) {}
+                try {
+                    org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
+                            org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
+                                    .addAttribute("id", replyToId);
+                    String safePreview = xmlSafe(replyPreview);
+                    if (!safePreview.isEmpty()) b.addAttribute("preview", safePreview);
+                    mb.addExtension(b.build());
+                } catch (Throwable ignored) {}
+            }
+            muc.sendMessage(mb);
+            out.encrypted = false;
+            out.status = 1;
+            com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, 1);
+            com.haligali.messenger.util.DiagLog.i("SEND", "media sent to MUC kind=" + kind + " id=" + stanzaId);
+            return out;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.e("SEND", "muc media failed: " + t);
+            com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, -1, false);
+            com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
+            emitError("Не отправлено: " + describe(t));
+            try { com.haligali.messenger.util.ResendWorker.enqueue(ctx); } catch (Throwable ignored) {}
+            return out;
+        }
     }
 
     /** Send several images as one album message. Call off the UI thread. */
