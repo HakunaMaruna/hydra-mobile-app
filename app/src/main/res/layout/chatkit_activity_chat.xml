@@ -106,37 +106,6 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Room security strip: group/channel messages are not OMEMO-encrypted.
-         Sits at the top so it is the first thing seen when opening the room. -->
-    <LinearLayout android:id="@+id/roomNoEncryptionBanner"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginStart="10dp" android:layout_marginEnd="10dp"
-        android:layout_marginTop="2dp" android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="@drawable/bg_card" android:paddingStart="10dp"
-        android:paddingEnd="10dp" android:paddingTop="8dp" android:paddingBottom="8dp"
-        android:visibility="gone">
-        <ImageView android:layout_width="16dp" android:layout_height="16dp"
-            android:src="@drawable/ic_lock_off" android:tint="@color/text_secondary"
-            android:importantForAccessibility="no"/>
-        <TextView android:id="@+id/roomNoEncryptionText"
-            android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:layout_marginStart="8dp"
-            android:text="@string/room_omemo_off_member"
-            android:textColor="@color/text_primary" android:textSize="13sp"/>
-        <TextView android:id="@+id/roomNoEncryptionBtn"
-            android:layout_width="wrap_content" android:layout_height="34dp"
-            android:layout_marginStart="8dp"
-            android:gravity="center"
-            android:background="@drawable/bg_btn_secondary"
-            android:paddingStart="12dp" android:paddingEnd="12dp"
-            android:text="@string/room_omemo_enable"
-            android:textColor="@color/hg_primary_text" android:textSize="13sp"
-            android:textStyle="bold" android:singleLine="true"
-            android:clickable="true" android:focusable="true"
-            android:visibility="gone"/>
-    </LinearLayout>
-
     <!-- Direct chat: the peer's OMEMO key changed since the last check. -->
     <LinearLayout android:id="@+id/keyChangeBanner"
         android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -239,8 +208,8 @@
                 <!-- Warning overlay: semi-transparent, does NOT shift messages below. -->
                 <FrameLayout android:id="@+id/warningOverlay"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp" android:layout_marginEnd="10dp"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginStart="14dp" android:layout_marginEnd="14dp"
+                    android:layout_marginTop="4dp"
                     android:layout_gravity="top"
                     android:background="#70000000"
                     android:elevation="6dp"
@@ -248,32 +217,33 @@
                     android:visibility="gone">
                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:orientation="horizontal" android:gravity="center_vertical"
-                        android:paddingStart="14dp" android:paddingEnd="14dp"
-                        android:paddingTop="12dp" android:paddingBottom="12dp">
-                        <ImageView android:layout_width="20dp" android:layout_height="20dp"
+                        android:paddingStart="8dp" android:paddingEnd="6dp"
+                        android:paddingTop="6dp" android:paddingBottom="6dp">
+                        <ImageView android:layout_width="14dp" android:layout_height="14dp"
                             android:src="@drawable/ic_lock_off" android:tint="#F2F2F2"
-                            android:layout_marginEnd="12dp" android:importantForAccessibility="no"/>
+                            android:layout_marginEnd="6dp" android:importantForAccessibility="no"/>
                         <TextView android:id="@+id/warningText"
                             android:layout_width="0dp" android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:text="@string/warning_overlay_text"
-                            android:textColor="#FFFFFF" android:textSize="15sp"
-                            android:maxLines="3" android:ellipsize="end"/>
+                            android:textColor="#FFFFFF" android:textSize="11sp"
+                            android:maxLines="2" android:ellipsize="end"/>
                         <Button android:id="@+id/warningBtn"
                             android:layout_width="wrap_content"
-                            android:layout_height="40dp"
-                            android:layout_marginStart="8dp"
-                            android:paddingStart="16dp"
-                            android:paddingEnd="16dp"
+                            android:layout_height="28dp"
+                            android:layout_marginStart="6dp"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
                             android:text="@string/warning_overlay_btn"
+                            android:textAllCaps="false"
                             android:textColor="#FFFFFF"
-                            android:textSize="14sp"
+                            android:textSize="11sp"
                             android:textStyle="bold"
                             android:background="@drawable/bg_btn_primary"
                             android:elevation="2dp"/>
                         <ImageButton android:id="@+id/warningCloseBtn"
-                            android:layout_width="24dp" android:layout_height="24dp"
-                            android:layout_marginStart="8dp"
+                            android:layout_width="20dp" android:layout_height="20dp"
+                            android:layout_marginStart="4dp"
                             android:src="@drawable/ic_close" android:tint="#FFFFFF"
                             android:background="?attr/selectableItemBackgroundBorderless"
                             android:scaleType="centerInside"

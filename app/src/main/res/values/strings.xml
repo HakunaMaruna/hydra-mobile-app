@@ -267,7 +267,7 @@
     <string name="key_verification_refresh">Обновить</string>
     <string name="key_verification_hint">Если знаки не совпадают, не подтверждайте ключ и свяжитесь с собеседником другим способом.</string>
     <string name="warning_overlay_text">Внимание: в этом канале сообщения не защищены сквозным шифрованием (OMEMO). Включите шифрование, чтобы переписка была приватной.</string>
-    <string name="warning_overlay_btn">Включить OMEMO</string>
+    <string name="warning_overlay_btn">Включить</string>
     <string name="channel_invite">Пригласить друзей</string>
     <string name="channel_invite_hint">Друзья из списка контактов получат приглашение в канал.</string>
     <string name="channel_invite_action">Пригласить</string>

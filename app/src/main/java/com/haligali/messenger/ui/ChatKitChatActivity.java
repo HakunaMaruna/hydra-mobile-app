@@ -465,8 +465,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             View channelMuteBtn = findViewById(R.id.channelMuteBtn);
             if (channelMuteBtn != null) channelMuteBtn.setOnClickListener(v -> toggleMute());
         }
-        View roomOmemoBtn = findViewById(R.id.roomNoEncryptionBtn);
-        if (roomOmemoBtn != null) roomOmemoBtn.setOnClickListener(v -> onRoomOmemoQuickToggle());
         keyChangeBanner = findViewById(R.id.keyChangeBanner);
         View keyChangeBtn = findViewById(R.id.keyChangeBtn);
         if (keyChangeBtn != null) keyChangeBtn.setOnClickListener(v -> openKeyVerification());
@@ -4313,10 +4311,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
 
         private void updateRoomSecurityBannerInner() {
-            View bar = findViewById(R.id.roomNoEncryptionBanner);
-            if (bar == null) return;
             if (!isRoomChat()) {
-                bar.setVisibility(View.GONE);
                 hideWarningOverlay();
                 return;
             }
@@ -4324,40 +4319,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             try { encrypted = com.haligali.messenger.util.ChannelSettings.encrypted(this, peer); }
             catch (Throwable ignored) {}
             if (encrypted) {
-                bar.setVisibility(View.GONE);
                 hideWarningOverlay();
                 return;
             }
-            TextView text = findViewById(R.id.roomNoEncryptionText);
-            TextView btn = findViewById(R.id.roomNoEncryptionBtn);
-            boolean channelType = ChatStore.typeOf(peer)
-                    == com.haligali.messenger.model.ChatType.CHANNEL;
-            boolean manager = "OWNER".equals(channelRole) || "ADMIN".equals(channelRole);
-            if (text != null) {
-                if (!manager) {
-                    text.setText(R.string.room_omemo_off_member);
-                } else {
-                    boolean pub = com.haligali.messenger.util.ChatVisibility.isPublic(this, peer);
-                    int res = pub
-                            ? (channelType ? R.string.channel_omemo_off_public_banner
-                                    : R.string.group_omemo_off_public_banner)
-                            : (channelType ? R.string.channel_omemo_off_banner
-                                    : R.string.group_omemo_off_banner);
-                    text.setText(res);
-                }
-            }
-            if (btn != null) {
-                if (manager) {
-                    btn.setVisibility(View.VISIBLE);
-                    btn.setEnabled(!roomOmemoBusy);
-                    ((TextView) btn).setText(roomOmemoBusy
-                            ? R.string.room_omemo_enabling : R.string.room_omemo_enable);
-                } else {
-                    btn.setVisibility(View.GONE);
-                }
-            }
-            bar.setVisibility(View.VISIBLE);
-
             // Warning overlay: show when OMEMO is off in a room
             showWarningOverlay();
         }
