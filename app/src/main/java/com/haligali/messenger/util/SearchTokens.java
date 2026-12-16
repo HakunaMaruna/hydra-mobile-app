@@ -6,8 +6,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Shared search tokenization and tag handling for the bots catalog, the
@@ -28,16 +26,18 @@ import java.util.regex.Pattern;
  * hundred entries fully in memory, so a linear scan with this scoring is
  * the right-sized "search engine" here — no FTS/index infrastructure.</p>
  *
- * <p>Pure Java (no Android types) so it is unit-testable on the JVM.</p>
+ * <p>Pure Java (no Android types) so it is unit-testable on the JVM.
+ * Deliberately regex-free: the chat list touches this class on every
+ * refresh right after login, and Android's ICU regex engine handles
+ * {@code \\p{...}} properties differently from the JDK — a static
+ * {@code Pattern.compile} here crashed the app on startup on-device
+ * while every JVM test stayed green. Manual scanning only.</p>
  */
 public final class SearchTokens {
     private SearchTokens() {}
 
     public static final int MAX_TAGS = 8;
     public static final int MAX_TAG_LEN = 24;
-
-    private static final Pattern HASHTAG =
-            Pattern.compile("#([\\p{L}\\p{N}_-]{1,24})", Pattern.UNICODE_CHARACTER_CLASS);
 
     /** Lowercase (ROOT), fold ё→е, trim. Null-safe. */
     public static String fold(String s) {
@@ -53,7 +53,7 @@ public final class SearchTokens {
     public static String normTag(String raw) {
         String t = fold(raw);
         while (t.startsWith("#")) t = t.substring(1);
-        t = t.replaceAll("\\s+", "");
+        t = stripWhitespace(t);
         while (!t.isEmpty() && ".,!?;:".indexOf(t.charAt(t.length() - 1)) >= 0) {
             t = t.substring(0, t.length() - 1);
         }
@@ -83,7 +83,7 @@ public final class SearchTokens {
     public static List<String> parseTagInput(String input) {
         List<String> out = new ArrayList<>();
         if (input == null) return out;
-        for (String part : input.split("[,\\s]+")) {
+        for (String part : splitWords(input, true)) {
             String t = normTag(part);
             if (!t.isEmpty() && !out.contains(t)) {
                 out.add(t);
@@ -91,6 +91,42 @@ public final class SearchTokens {
             }
         }
         return out;
+    }
+
+    /** Remove every whitespace char (manual replacement for replaceAll). */
+    private static String stripWhitespace(String s) {
+        StringBuilder sb = null;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (Character.isWhitespace(c)) {
+                if (sb == null) {
+                    sb = new StringBuilder(s.length());
+                    sb.append(s, 0, i);
+                }
+            } else if (sb != null) {
+                sb.append(c);
+            }
+        }
+        return sb == null ? s : sb.toString();
+    }
+
+    /** Split on whitespace runs (and commas when {@code commas}). */
+    private static List<String> splitWords(String s, boolean commas) {
+        List<String> parts = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (Character.isWhitespace(c) || (commas && c == ',')) {
+                if (cur.length() > 0) {
+                    parts.add(cur.toString());
+                    cur.setLength(0);
+                }
+            } else {
+                cur.append(c);
+            }
+        }
+        if (cur.length() > 0) parts.add(cur.toString());
+        return parts;
     }
 
     /** Editor/storage form: "news, music". */
@@ -115,14 +151,25 @@ public final class SearchTokens {
         return sb.toString();
     }
 
-    /** Hashtags embedded in free text (descriptions often carry them). */
+    /** Hashtags embedded in free text (descriptions often carry them).
+     *  Manual scan: '#' followed by a run of letters/digits/'_'/'-'. */
     public static List<String> extractHashtags(String text) {
         List<String> out = new ArrayList<>();
         if (text == null) return out;
-        Matcher m = HASHTAG.matcher(text);
-        while (m.find()) {
-            String t = normTag(m.group(1));
-            if (!t.isEmpty()) out.add(t);
+        int n = text.length();
+        for (int i = 0; i < n; i++) {
+            if (text.charAt(i) != '#') continue;
+            int j = i + 1;
+            while (j < n) {
+                char c = text.charAt(j);
+                if (Character.isLetterOrDigit(c) || c == '_' || c == '-') j++;
+                else break;
+            }
+            if (j > i + 1) {
+                String t = normTag(text.substring(i, j));
+                if (!t.isEmpty()) out.add(t);
+            }
+            i = j - 1;
         }
         return out;
     }
@@ -154,7 +201,7 @@ public final class SearchTokens {
         if (query == null) return out;
         String trimmed = query.trim();
         if (trimmed.isEmpty()) return out;
-        for (String part : trimmed.split("\\s+")) {
+        for (String part : splitWords(trimmed, false)) {
             if (part.isEmpty()) continue;
             if (part.startsWith("#")) {
                 String t = normTag(part);

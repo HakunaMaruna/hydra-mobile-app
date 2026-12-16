@@ -4264,6 +4264,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
          * one-tap switch; everyone else sees why the room is not protected.
          */
         private void updateRoomSecurityBanner() {
+            // Defensive: a banner glitch must never crash the chat screen.
+            try { updateRoomSecurityBannerInner(); } catch (Throwable ignored) {}
+        }
+
+        private void updateRoomSecurityBannerInner() {
             View bar = findViewById(R.id.roomNoEncryptionBanner);
             if (bar == null) return;
             if (!isRoomChat()) { bar.setVisibility(View.GONE); return; }

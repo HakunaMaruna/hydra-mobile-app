@@ -793,6 +793,15 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         // MAM sync) made the chat list flicker and look like it was re-sorting.
         StringBuilder sig = new StringBuilder(filtered.size() * 24 + 16);
         for (Conversation c : filtered) {
+            // Tag part of the signature: never let a prefs/search hiccup
+            // take down the whole chat list render (list must always draw).
+            String peerTagSig = "";
+            if (c.peer != null && c.peer.toLowerCase(Locale.ROOT).contains("conference")) {
+                try {
+                    peerTagSig = com.haligali.messenger.util.SearchTokens.joinTags(
+                            com.haligali.messenger.util.ChannelSettings.tags(this, c.peer));
+                } catch (Throwable ignored) {}
+            }
             sig.append(c.peer).append('|').append(c.lastTimestamp).append('|')
                     .append(c.lastMessage).append('|').append(c.title).append('|')
                     .append(c.type).append('|')
@@ -804,9 +813,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                     .append(com.haligali.messenger.util.ChatPins.isPinned(this, c.peer)).append('|')
                     .append(com.haligali.messenger.util.AvatarStore.lastModified(this, c.peer)).append('|')
                     .append(memberCounts.getOrDefault(c.peer, 0)).append('|')
-                    .append(c.peer != null && c.peer.toLowerCase(Locale.ROOT).contains("conference")
-                            ? com.haligali.messenger.util.SearchTokens.joinTags(
-                                    com.haligali.messenger.util.ChannelSettings.tags(this, c.peer)) : "")
+                    .append(peerTagSig)
                     .append('|')
                     .append(com.haligali.messenger.util.DraftStore.get(this, c.peer)).append('\n');
         }
