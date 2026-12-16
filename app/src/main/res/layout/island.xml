@@ -73,16 +73,16 @@
 
         <LinearLayout android:id="@+id/tabProfile" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
             android:orientation="vertical" android:gravity="center" android:background="@drawable/tab_ripple" android:clipChildren="false" android:focusable="true">
-            <FrameLayout android:id="@+id/profileAvatarWrap" android:layout_width="28dp" android:layout_height="28dp"
+            <FrameLayout android:id="@+id/profileAvatarWrap" android:layout_width="52dp" android:layout_height="52dp"
                 android:clipChildren="false">
-                <ImageView android:id="@+id/icProfileTab" android:layout_width="24dp" android:layout_height="24dp"
+                <ImageView android:id="@+id/icProfileTab" android:layout_width="48dp" android:layout_height="48dp"
                     android:layout_gravity="center" android:src="@drawable/ic_profile"
                     android:scaleType="centerCrop" android:clipToOutline="true"
                     android:importantForAccessibility="no"/>
             </FrameLayout>
             <TextView android:id="@+id/labelProfile" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/tab_profile" android:textSize="11sp" android:textColor="@color/text_secondary"
-                android:importantForAccessibility="no"/>
+                android:visibility="gone" android:importantForAccessibility="no"/>
             <View android:id="@+id/indProfile" android:layout_width="18dp" android:layout_height="3dp"
                 android:layout_marginTop="2dp" android:background="@drawable/bg_tab_indicator" android:visibility="gone"/>
         </LinearLayout>
