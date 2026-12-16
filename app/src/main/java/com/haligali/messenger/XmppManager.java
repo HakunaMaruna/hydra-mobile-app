@@ -52,6 +52,9 @@ public class XmppManager {
     public static final String REPOST_PREFIX = "HGREPOST1:";
     /** Control body: "HGEDIT1:{json id,text}" replaces the text of a sent message. */
     public static final String EDIT_PREFIX = "HGEDIT1:";
+    /** Visible placeholder for a room OMEMO post this client could not decrypt. */
+    public static final String OMEMO_PLACEHOLDER =
+            "⚠️ [зашифрованное сообщение — не удалось расшифровать]";
     /** Control body: "HGCHANCFG1:comments=1|0;discussion=<jid>" toggles channel comments. */
     public static final String COMMENTCFG_PREFIX = "HGCHANCFG1:";
     private static final String CHANNEL_NS = "urn:haligali:channel:0";
@@ -881,6 +884,7 @@ public class XmppManager {
                 return false;
             }
             String stanzaId = java.util.UUID.randomUUID().toString();
+            boolean groupRoom = !ChatStore.isChannel(roomJid);
             boolean encrypted = com.haligali.messenger.util.ChannelSettings.encrypted(ctx, roomJid);
             if (encrypted) {
                 // Per-channel OMEMO: encrypt the post for every room occupant.
@@ -922,12 +926,22 @@ public class XmppManager {
                     com.haligali.messenger.util.DiagLog.w("MUC",
                             "OMEMO MUC send threw " + roomJid + ": " + t);
                 }
-                com.haligali.messenger.util.DiagLog.w("MUC",
-                        "OMEMO unavailable for " + roomJid + ", channel encryption required, post not sent");
-                if (errorOut != null && errorOut.length > 0) {
-                    errorOut[0] = "Шифрование канала недоступно, сообщение не отправлено";
+                if (!groupRoom) {
+                    com.haligali.messenger.util.DiagLog.w("MUC",
+                            "OMEMO unavailable for " + roomJid + ", channel encryption required, post not sent");
+                    if (errorOut != null && errorOut.length > 0) {
+                        errorOut[0] = "Шифрование канала недоступно, сообщение не отправлено";
+                    }
+                    return false;
                 }
-                return false;
+                // Group chat: group OMEMO is unusable here (older clients in the
+                // room cannot decrypt it either). Blocking the whole group left
+                // everyone but the admin unable to write, so turn the room
+                // encryption off and deliver the message in plaintext instead.
+                com.haligali.messenger.util.DiagLog.w("MUC",
+                        "OMEMO unavailable for group " + roomJid + ", falling back to plaintext and disabling room encryption");
+                com.haligali.messenger.util.ChannelSettings.setEncrypted(ctx, roomJid, false);
+                emitError("Шифрование группы недоступно — сообщение отправлено без шифрования");
             }
             org.jivesoftware.smack.packet.MessageBuilder mb =
                     org.jivesoftware.smack.packet.StanzaBuilder.buildMessage(stanzaId)
@@ -3488,7 +3502,19 @@ public class XmppManager {
             String sid = null;
             if (stanza instanceof Message) sid = ((Message) stanza).getStanzaId();
             if (sid != null && !sid.isEmpty() && ChatStore.isDeletedId(sid)) return;
-            if (sid != null && !sid.isEmpty() && ChatStore.hasMessage(room, sid)) return;
+            if (sid != null && !sid.isEmpty() && ChatStore.hasMessage(room, sid)) {
+                // A placeholder may have been stored by the plain MUC path
+                // before this OMEMO listener fired. Replace it with the real text
+                // instead of dropping the decrypted copy as a duplicate id.
+                Msg existing = ChatStore.getMessage(room, sid);
+                if (existing != null && existing.text != null
+                        && existing.text.startsWith(OMEMO_PLACEHOLDER)) {
+                    ChatStore.healMessageText(room, sid, body);
+                    com.haligali.messenger.util.DiagLog.i("OMEMO",
+                            "healed room omemo placeholder room=" + room + " id=" + sid);
+                }
+                return;
+            }
             if (body.startsWith(EDIT_PREFIX) || body.startsWith(DEL_PREFIX)
                     || body.startsWith(REACT_PREFIX) || body.startsWith(REPOST_PREFIX)
                     || isClearControlBody(body) || body.startsWith(COMMENTCFG_PREFIX)) {
@@ -4831,6 +4857,7 @@ public class XmppManager {
             String stanzaId = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
             out.id = stanzaId;
 
+            boolean groupRoom = !com.haligali.messenger.data.ChatStore.isChannel(peer);
             boolean encrypted = com.haligali.messenger.util.ChannelSettings.encrypted(ctx, peer);
             if (encrypted) {
                 boolean omemoOk = com.haligali.messenger.util.OmemoSupport.get().mucSupportsOmemo(muc);
@@ -4849,9 +4876,15 @@ public class XmppManager {
                 } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.w("MUC", "OMEMO MUC media send threw " + peer + ": " + t);
                 }
-                com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
-                emitError("Шифрование канала недоступно — вложение не отправлено");
-                return out;
+                if (!groupRoom) {
+                    com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
+                    emitError("Шифрование канала недоступно — вложение не отправлено");
+                    return out;
+                }
+                com.haligali.messenger.util.DiagLog.w("MUC",
+                        "OMEMO unavailable for group " + peer + ", falling back to plaintext media and disabling room encryption");
+                com.haligali.messenger.util.ChannelSettings.setEncrypted(ctx, peer, false);
+                emitError("Шифрование группы недоступно — вложение отправлено без шифрования");
             }
 
             org.jivesoftware.smack.packet.MessageBuilder mb =
@@ -4984,6 +5017,72 @@ public class XmppManager {
                 return out;
             }
             String body = com.haligali.messenger.util.MediaStore.buildAlbumBody(ups, mimes, names, caption, noCompress, replyToId, replyPreview);
+            if (isConferenceJid(peer)) {
+                // Group/channel album: MUC rooms only accept groupchat stanzas,
+                // the direct-chat PATH below is silently dropped by the server.
+                try {
+                    org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(peer);
+                    if (muc == null) throw new IllegalStateException("комната недоступна");
+                    if (!muc.isJoined()) joinChannel(peer);
+                    if (!muc.isJoined()) {
+                        mucRooms.remove(peer);
+                        muc = mucFor(peer);
+                        if (muc != null && !muc.isJoined()) joinChannel(peer);
+                    }
+                    if (muc == null || !muc.isJoined()) throw new IllegalStateException("не удалось войти в комнату");
+                    String sid = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
+                    out.id = sid;
+                    boolean roomEnc = com.haligali.messenger.util.ChannelSettings.encrypted(ctx, peer);
+                    if (roomEnc) {
+                        try {
+                            if (com.haligali.messenger.util.OmemoSupport.get()
+                                    .sendOmemoToMuc(conn, muc, body, sid)) {
+                                out.encrypted = true;
+                                out.status = 1;
+                                com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, sid, 1);
+                                return out;
+                            }
+                        } catch (Throwable t) {
+                            com.haligali.messenger.util.DiagLog.w("MUC", "OMEMO MUC album send threw " + peer + ": " + t);
+                        }
+                        if (com.haligali.messenger.data.ChatStore.isChannel(peer)) {
+                            com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, sid, -1);
+                            emitError("Шифрование канала недоступно — альбом не отправлен");
+                            return out;
+                        }
+                        com.haligali.messenger.util.ChannelSettings.setEncrypted(ctx, peer, false);
+                        emitError("Шифрование группы недоступно — альбом отправлен без шифрования");
+                    }
+                    org.jivesoftware.smack.packet.MessageBuilder mb =
+                            org.jivesoftware.smack.packet.StanzaBuilder.buildMessage(sid)
+                                    .ofType(org.jivesoftware.smack.packet.Message.Type.groupchat);
+                    mb.setBody(body);
+                    if (replyToId != null && !replyToId.isEmpty()) {
+                        try {
+                            mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("reply", "urn:xmpp:reply:0")
+                                    .addAttribute("id", replyToId).addAttribute("to", peer).build());
+                        } catch (Throwable ignored) {}
+                        try {
+                            org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
+                                    org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
+                                            .addAttribute("id", replyToId);
+                            String safePreview = xmlSafe(replyPreview);
+                            if (!safePreview.isEmpty()) b.addAttribute("preview", safePreview);
+                            mb.addExtension(b.build());
+                        } catch (Throwable ignored) {}
+                    }
+                    muc.sendMessage(mb);
+                    out.encrypted = false;
+                    out.status = 1;
+                    com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, sid, 1);
+                    return out;
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.e("SEND", "muc album failed: " + t);
+                    com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
+                    emitError("Не отправлено: " + describe(t));
+                    return out;
+                }
+            }
             boolean wireEncryptOn = com.haligali.messenger.util.ChannelSettings
                     .chatEncryption(ctx, peer);
             try {
@@ -6003,6 +6102,34 @@ public class XmppManager {
                 }
                 return;
             }
+        }
+        // Room OMEMO posts carry no <body> (only the <encrypted> element). If the
+        // OMEMO MUC listener could not decrypt one (older client, missing device
+        // list), it used to vanish without a trace. Store a visible placeholder
+        // so the user sees that a message arrived; the listener heals it in place
+        // if decryption succeeds later.
+        if ((body == null || body.isEmpty()) && isConferenceJid(peer)
+                && com.haligali.messenger.util.OmemoSupport.hasOmemoElement(m)) {
+            String sid = stableId != null ? stableId : m.getStanzaId();
+            if (sid != null && !sid.isEmpty()
+                    && !ChatStore.hasMessage(peer, sid) && !ChatStore.isDeletedId(sid)) {
+                com.haligali.messenger.model.Msg ph =
+                        new com.haligali.messenger.model.Msg(peer, false, OMEMO_PLACEHOLDER, true);
+                ph.id = sid;
+                long ts = tsOf(m);
+                ph.timestamp = ts > 0L ? ts : System.currentTimeMillis();
+                try {
+                    if (m.getFrom() != null) {
+                        String fs = m.getFrom().toString();
+                        int slash = fs.indexOf('/');
+                        if (slash >= 0 && slash + 1 < fs.length()) ph.author = fs.substring(slash + 1);
+                    }
+                } catch (Throwable ignored) {}
+                if (ChatStore.addMessage(ph)) emitMessage(ph);
+                com.haligali.messenger.util.DiagLog.w("OMEMO",
+                        "room omemo undecrypted, placeholder stored room=" + peer + " id=" + sid);
+            }
+            return;
         }
         if (body == null || body.isEmpty()) return;
 
