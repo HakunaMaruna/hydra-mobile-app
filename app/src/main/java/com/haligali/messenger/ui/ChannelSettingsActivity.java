@@ -1,1 +1,1349 @@
 package com.haligali.messenger.ui;
+
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.TextUtils;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.SwitchCompat;
+
+import com.haligali.messenger.R;
+import com.haligali.messenger.XmppManager;
+import com.haligali.messenger.data.ChatStore;
+import com.haligali.messenger.util.AvatarStore;
+import com.haligali.messenger.util.ChannelAddress;
+import com.haligali.messenger.util.ChannelInviteLinks;
+import com.haligali.messenger.util.ChannelSettings;
+import com.haligali.messenger.util.DiagLog;
+import com.haligali.messenger.util.FriendsStore;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Owner/admin screen for an XMPP MUC channel: photo, description, invitations
+ * and per-channel OMEMO. The room itself enforces permissions; this screen is
+ * the UI entry point and keeps a local copy of the metadata.
+ */
+public class ChannelSettingsActivity extends AppCompatActivity {
+    public static final String EXTRA_JID = "jid";
+    public static final String EXTRA_TITLE = "title";
+    public static final String EXTRA_INVITE = "invite";
+
+    private String roomJid;
+    private String title;
+    private XmppManager xmpp;
+
+    private ImageView avatarPhoto;
+    private TextView avatarLetter;
+    private EditText channelNameField;
+    private android.widget.ImageButton editNameBtn;
+    private android.widget.ImageButton editAddressBtn;
+    private android.view.View saveNameBtn;
+    private TextView channelAddressValue;
+    private EditText descriptionField;
+    private EditText tagsField;
+    private SwitchCompat omemoSwitch;
+    private TextView memberCount;
+
+    // Roles / privacy / admins (channel one-way publishing).
+    private TextView roleLabel;
+    private LinearLayout adminList;
+    private TextView addAdminButton;
+    private View privacyCard;
+    private SwitchCompat privateSwitch;
+    private View publishedCard;
+    private View adminsOnlyCard;
+    private SwitchCompat publishedSwitch;
+    private SwitchCompat adminsOnlySwitch;
+    private TextView settingsTitle;
+    private TextView membersTitle;
+    private boolean isGroupRoom;
+    private boolean managerRole;
+    private boolean roomOwner;
+    private boolean bindingPublished;
+    private boolean bindingAdminsOnly;
+    private boolean bindingPrivate;
+
+    // Public address (@username) and invite links with expiry / usage limit.
+    private TextView channelUsername;
+    private TextView channelPublicLink;
+    private View inviteLinksCard;
+    private LinearLayout inviteLinkList;
+    /** Guards the async server refresh appended after each renderInviteLinks(). */
+    private boolean inviteRefreshInFlight;
+
+    // Stage 3: publication settings.
+    private View signatureCard;
+    private SwitchCompat signatureSwitch;
+    private View protectedCard;
+    private SwitchCompat protectedSwitch;
+    private View commentsCard;
+    private SwitchCompat commentsSwitch;
+    private boolean bindingComments;
+    private TextView autoDeleteLabel;
+
+    private final ActivityResultLauncher<String> pickPhoto =
+            registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
+                if (uri != null) savePhoto(uri);
+            });
+
+    @Override protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_channel_settings);
+        ChatStore.init(this);
+        xmpp = XmppManager.get(this);
+
+        roomJid = getIntent().getStringExtra(EXTRA_JID);
+        title = getIntent().getStringExtra(EXTRA_TITLE);
+        if (roomJid == null) roomJid = "";
+        if (title == null || title.isEmpty()) title = XmppManager.displayName(roomJid);
+        title = XmppManager.cleanRoomDisplayName(title);
+
+        findViewById(R.id.back).setOnClickListener(v -> finish());
+
+        avatarPhoto = findViewById(R.id.avatarPhoto);
+        avatarLetter = findViewById(R.id.avatar);
+        // Force a true oval clip: relying on the background shape's outline
+        // left square photo corners sticking out past the ring on some OEMs.
+        android.view.ViewOutlineProvider ovalClip = new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(android.view.View view, android.graphics.Outline outline) {
+                outline.setOval(0, 0, view.getWidth(), view.getHeight());
+            }
+        };
+        avatarPhoto.setOutlineProvider(ovalClip);
+        avatarPhoto.setClipToOutline(true);
+        android.view.View changePhoto = findViewById(R.id.changePhoto);
+        if (changePhoto != null) {
+            changePhoto.setOutlineProvider(ovalClip);
+            changePhoto.setClipToOutline(true);
+        }
+        descriptionField = findViewById(R.id.channelDescription);
+        tagsField = findViewById(R.id.channelTags);
+        omemoSwitch = findViewById(R.id.omemoSwitch);
+        memberCount = findViewById(R.id.memberCount);
+
+        channelNameField = findViewById(R.id.channelName);
+        if (channelNameField != null) { channelNameField.setText(title); channelNameField.setEnabled(false); }
+        editNameBtn = findViewById(R.id.editNameBtn);
+        saveNameBtn = findViewById(R.id.saveName);
+        editAddressBtn = findViewById(R.id.editAddressBtn);
+        channelAddressValue = findViewById(R.id.channelAddressValue);
+        if (editNameBtn != null && channelNameField != null) {
+            editNameBtn.setOnClickListener(v -> {
+                channelNameField.setEnabled(true);
+                channelNameField.requestFocus();
+                channelNameField.setSelection(channelNameField.getText() == null ? 0 : channelNameField.getText().length());
+                editNameBtn.setVisibility(View.GONE);
+                if (saveNameBtn != null) saveNameBtn.setVisibility(View.VISIBLE);
+            });
+        }
+        if (saveNameBtn != null) saveNameBtn.setOnClickListener(v -> saveName());
+        if (editAddressBtn != null) editAddressBtn.setOnClickListener(v -> showAddressDialog());
+
+        findViewById(R.id.changePhoto).setVisibility(View.GONE);
+        findViewById(R.id.changePhoto).setOnClickListener(v -> pickPhoto.launch("image/*"));
+        android.view.View removePhotoView = findViewById(R.id.removePhoto);
+        if (removePhotoView != null) removePhotoView.setOnClickListener(v -> removePhoto());
+
+        descriptionField.setText(RichText.fromHtml(ChannelSettings.description(this, roomJid)));
+        descriptionField.setEnabled(false);
+        if (tagsField != null) {
+            tagsField.setText(com.haligali.messenger.util.SearchTokens.joinTags(
+                    ChannelSettings.tags(this, roomJid)));
+            tagsField.setEnabled(false);
+        }
+        findViewById(R.id.saveDescription).setEnabled(false);
+        findViewById(R.id.saveDescription).setOnClickListener(v -> saveDescription());
+        RichTextPanel.attach(findViewById(android.R.id.content), (RichEditText) descriptionField);
+
+        omemoSwitch.setEnabled(false);
+        omemoSwitch.setChecked(ChannelSettings.encrypted(this, roomJid));
+        omemoSwitch.setOnCheckedChangeListener((btn, checked) -> setEncryption(checked));
+
+        findViewById(R.id.inviteButton).setOnClickListener(v -> openInviteScreen());
+        {
+            android.view.View membersRow = findViewById(R.id.membersOpenRow);
+            if (membersRow != null) membersRow.setOnClickListener(v -> {
+                Intent mi = new Intent(this, RoomMembersActivity.class);
+                mi.putExtra(RoomMembersActivity.EXTRA_ROOM, roomJid);
+                startActivity(mi);
+            });
+        }
+
+        roleLabel = findViewById(R.id.channelRoleLabel);
+        adminList = findViewById(R.id.adminList);
+        addAdminButton = findViewById(R.id.addAdminButton);
+        privacyCard = findViewById(R.id.privacyCard);
+        privateSwitch = findViewById(R.id.privateSwitch);
+        publishedCard = findViewById(R.id.publishedCard);
+        adminsOnlyCard = findViewById(R.id.adminsOnlyCard);
+        publishedSwitch = findViewById(R.id.publishedSwitch);
+        adminsOnlySwitch = findViewById(R.id.adminsOnlySwitch);
+        settingsTitle = findViewById(R.id.settingsTitle);
+        membersTitle = findViewById(R.id.membersTitle);
+        // Owner/admin cards start hidden and are revealed by applyRoleUi once
+        // the affiliation is known (fail closed: unknown role is not owner).
+        if (privacyCard != null) privacyCard.setVisibility(View.GONE);
+        if (inviteLinksCard != null) inviteLinksCard.setVisibility(View.GONE);
+        if (signatureCard != null) signatureCard.setVisibility(View.GONE);
+        if (protectedCard != null) protectedCard.setVisibility(View.GONE);
+        if (addAdminButton != null) addAdminButton.setVisibility(View.GONE);
+        if (publishedCard != null) publishedCard.setVisibility(View.GONE);
+        privateSwitch.setChecked(ChannelSettings.inviteOnly(this, roomJid));
+        privateSwitch.setOnCheckedChangeListener((btn, checked) -> {
+            if (bindingPrivate) return;
+            applyPrivacy(checked);
+        });
+        addAdminButton.setOnClickListener(v -> showAddAdminDialog());
+        // Group chats share this screen; relabel and show the extra toggles.
+        isGroupRoom = com.haligali.messenger.data.ChatStore.typeOf(roomJid)
+                == com.haligali.messenger.model.ChatType.GROUP;
+        if (isGroupRoom) {
+            if (settingsTitle != null) settingsTitle.setText(R.string.group_settings_title);
+            if (membersTitle != null) membersTitle.setText(R.string.group_members_title);
+            TextView membersSubtitle = findViewById(R.id.membersSubtitle);
+            if (membersSubtitle != null) membersSubtitle.setText(R.string.channel_members_subtitle);
+            TextView membersLabel = findViewById(R.id.membersSectionLabel);
+            if (membersLabel != null) membersLabel.setText(R.string.room_group_members);
+            TextView inviteBtn = findViewById(R.id.inviteButton);
+            if (inviteBtn != null) inviteBtn.setText(R.string.group_invite_members);
+            if (adminsOnlyCard != null) adminsOnlyCard.setVisibility(View.GONE);
+            TextView addressLabel = findViewById(R.id.addressLabel);
+            if (addressLabel != null) addressLabel.setText(R.string.group_address_label);
+            TextView descriptionLabel = findViewById(R.id.descriptionLabel);
+            if (descriptionLabel != null) descriptionLabel.setText(R.string.group_description_label);
+            TextView tagsLabel = findViewById(R.id.tagsLabel);
+            if (tagsLabel != null) tagsLabel.setText(R.string.group_tags_label);
+            TextView autodeleteLabel = findViewById(R.id.autodeleteStaticLabel);
+            if (autodeleteLabel != null) autodeleteLabel.setText(R.string.group_autodelete_label);
+            TextView adminSection = findViewById(R.id.adminSectionTitle);
+            if (adminSection != null) adminSection.setText(R.string.group_admin_section);
+            TextView addressSection = findViewById(R.id.addressSectionTitle);
+            if (addressSection != null) addressSection.setText(R.string.group_address_section);
+            if (channelNameField != null) channelNameField.setHint(R.string.group_name_hint);
+            if (descriptionField != null) descriptionField.setHint(R.string.group_description_hint);
+            TextView omemoHint = findViewById(R.id.omemoHint);
+            if (omemoHint != null) omemoHint.setText(R.string.group_encryption_hint);
+            TextView privateTitle = findViewById(R.id.privateTitle);
+            if (privateTitle != null) privateTitle.setText(R.string.group_private);
+        }
+        styleSwitch(privateSwitch);
+        styleSwitch(omemoSwitch);
+        if (publishedSwitch != null) {
+            styleSwitch(publishedSwitch);
+            publishedSwitch.setChecked(ChannelSettings.published(this, roomJid));
+            publishedSwitch.setOnCheckedChangeListener((btn, checked) -> {
+                if (bindingPublished) return;
+                publishedSwitch.setEnabled(false);
+                new Thread(() -> {
+                    boolean ok = false;
+                    try { ok = xmpp.setRoomPublished(roomJid, checked); } catch (Throwable t) { DiagLog.w("CHANNEL", "published: " + t); }
+                    final boolean done = ok;
+                    runOnUiThread(() -> {
+                        publishedSwitch.setEnabled(true);
+                        if (done) {
+                            Toast.makeText(this, checked ? R.string.room_published_on : R.string.room_published_off, Toast.LENGTH_SHORT).show();
+                        } else {
+                            bindingPublished = true;
+                            publishedSwitch.setChecked(!checked);
+                            bindingPublished = false;
+                            Toast.makeText(this, R.string.room_published_failed, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }, "room-published").start();
+            });
+        }
+        if (adminsOnlySwitch != null) {
+            styleSwitch(adminsOnlySwitch);
+            adminsOnlySwitch.setChecked(ChannelSettings.adminsOnly(this, roomJid));
+            adminsOnlySwitch.setOnCheckedChangeListener((btn, checked) -> {
+                if (bindingAdminsOnly) return;
+                adminsOnlySwitch.setEnabled(false);
+                new Thread(() -> {
+                    boolean ok = false;
+                    try { ok = xmpp.setAdminsOnly(roomJid, checked); } catch (Throwable t) { DiagLog.w("CHANNEL", "adminsOnly: " + t); }
+                    final boolean done = ok;
+                    runOnUiThread(() -> {
+                        adminsOnlySwitch.setEnabled(true);
+                        if (done) {
+                            Toast.makeText(this, checked ? R.string.group_admins_only_on : R.string.group_admins_only_off, Toast.LENGTH_SHORT).show();
+                        } else {
+                            bindingAdminsOnly = true;
+                            adminsOnlySwitch.setChecked(!checked);
+                            bindingAdminsOnly = false;
+                            Toast.makeText(this, R.string.group_admins_only_failed, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }, "room-admins-only").start();
+            });
+        }
+
+        channelUsername = findViewById(R.id.channelUsername);
+        channelPublicLink = findViewById(R.id.channelPublicLink);
+        inviteLinksCard = findViewById(R.id.inviteLinksCard);
+        inviteLinkList = findViewById(R.id.inviteLinkList);
+        if (inviteLinksCard != null) inviteLinksCard.setVisibility(View.GONE);
+        bindAddress();
+
+        signatureCard = findViewById(R.id.signatureCard);
+        signatureSwitch = findViewById(R.id.signatureSwitch);
+        protectedCard = findViewById(R.id.protectedCard);
+        protectedSwitch = findViewById(R.id.protectedSwitch);
+        if (signatureCard != null) signatureCard.setVisibility(View.GONE);
+        if (protectedCard != null) protectedCard.setVisibility(View.GONE);
+        commentsCard = findViewById(R.id.commentsCard);
+        commentsSwitch = findViewById(R.id.commentsSwitch);
+        if (commentsCard != null) commentsCard.setVisibility(View.GONE);
+        autoDeleteLabel = findViewById(R.id.autoDeleteLabel);
+        if (autoDeleteLabel != null) autoDeleteLabel.setEnabled(false);
+        if (signatureSwitch != null) {
+            signatureSwitch.setChecked(ChannelSettings.signatureEnabled(this, roomJid));
+            signatureSwitch.setOnCheckedChangeListener((btn, checked) ->
+                    ChannelSettings.setSignatureEnabled(this, roomJid, checked));
+        }
+        if (protectedSwitch != null) {
+            protectedSwitch.setChecked(ChannelSettings.protectedChannel(this, roomJid));
+            protectedSwitch.setOnCheckedChangeListener((btn, checked) ->
+                    ChannelSettings.setProtectedChannel(this, roomJid, checked));
+        }
+        if (commentsSwitch != null) {
+            styleSwitch(commentsSwitch);
+            commentsSwitch.setChecked(ChannelSettings.commentsEnabled(this, roomJid));
+            commentsSwitch.setOnCheckedChangeListener((btn, checked) -> {
+                if (bindingComments) return;
+                commentsSwitch.setEnabled(false);
+                new Thread(() -> {
+                    boolean ok = false;
+                    try { ok = xmpp.setChannelCommentsEnabled(roomJid, checked); }
+                    catch (Throwable t) { DiagLog.w("COMMENT", "toggle failed: " + t); }
+                    final boolean done = ok;
+                    runOnUiThread(() -> {
+                        commentsSwitch.setEnabled(true);
+                        if (done) {
+                            Toast.makeText(this, checked ? R.string.channel_comments_on : R.string.channel_comments_off,
+                                    Toast.LENGTH_SHORT).show();
+                        } else {
+                            bindingComments = true;
+                            commentsSwitch.setChecked(!checked);
+                            bindingComments = false;
+                            Toast.makeText(this, R.string.channel_comments_failed, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }, "channel-comments").start();
+            });
+        }
+        bindAutoDelete();
+        if (autoDeleteLabel != null) autoDeleteLabel.setOnClickListener(v -> showAutoDeleteDialog());
+        View channelQrRow = findViewById(R.id.channelQrRow);
+        // The QR encodes this room's public link — label it as the room's QR,
+        // never "my QR" (that string belongs to the human profile).
+        TextView channelQrLabel = findViewById(R.id.channelQrLabel);
+        if (channelQrLabel != null) {
+            channelQrLabel.setText(isGroupRoom
+                    ? R.string.room_qr_group : R.string.room_qr_channel);
+        }
+        if (channelQrRow != null) {
+            channelQrRow.setOnClickListener(v -> {
+                String slug = ChannelAddress.username(this, roomJid);
+                if (slug.isEmpty()) return;
+                String nm = XmppManager.displayName(roomJid);
+                com.haligali.messenger.util.QrUtil.show(this,
+                        nm != null && !nm.isEmpty() ? nm : "@" + slug,
+                        "https://hydrachat.online/c/" + slug);
+            });
+        }
+        findViewById(R.id.copyPublicLink).setOnClickListener(
+                v -> copyText(ChannelAddress.publicLink(this, roomJid)));
+        findViewById(R.id.createInviteLink).setOnClickListener(v -> showCreateLinkDialog());
+        renderInviteLinks();
+
+        applyRoleUi();
+
+        bindAvatar();
+        loadMembers();
+
+        if (getIntent().getBooleanExtra(EXTRA_INVITE, false)) {
+            findViewById(R.id.channelRoot).post(this::openInviteScreen);
+        }
+    }
+
+    private void bindAvatar() {
+        Bitmap bmp = AvatarStore.load(this, roomJid);
+        if (bmp != null) {
+            avatarPhoto.setImageBitmap(bmp);
+            avatarPhoto.setVisibility(View.VISIBLE);
+            avatarLetter.setVisibility(View.GONE);
+        } else {
+            avatarPhoto.setVisibility(View.GONE);
+            avatarLetter.setVisibility(View.VISIBLE);
+            String letter = XmppManager.displayName(title);
+            avatarLetter.setText(letter.isEmpty() ? "?" : letter.substring(0, 1).toUpperCase(Locale.getDefault()));
+        }
+        android.view.View removePhotoView = findViewById(R.id.removePhoto);
+        if (removePhotoView != null) {
+            removePhotoView.setVisibility(roomOwner && bmp != null ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    /** Remove the room photo everywhere: server copy first (owner only), then local cache. */
+    private void removePhoto() {
+        new Thread(() -> {
+            boolean ok = false;
+            try { ok = xmpp.removeRoomAvatar(roomJid); } catch (Throwable t) {
+                DiagLog.w("CHANNEL", "photo remove failed: " + t);
+            }
+            final boolean done = ok;
+            runOnUiThread(() -> {
+                if (done) {
+                    AvatarStore.delete(this, roomJid);
+                    ChannelSettings.setAvatar(this, roomJid, "");
+                    try {
+                        com.haligali.messenger.data.ChatStore.setStatus(
+                                roomJid, com.haligali.messenger.data.ChatStore.getStatus(roomJid));
+                    } catch (Throwable ignored) {}
+                    bindAvatar();
+                    Toast.makeText(this, R.string.room_photo_removed, Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(this, R.string.room_photo_failed, Toast.LENGTH_SHORT).show();
+                }
+            });
+        }, "room-photo-remove").start();
+    }
+
+    private void savePhoto(Uri uri) {
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                ok = storePhoto(uri);
+            } catch (Throwable t) {
+                DiagLog.w("CHANNEL", "photo save failed: " + t);
+            }
+            final boolean saved = ok;
+            runOnUiThread(() -> {
+                if (saved) {
+                    bindAvatar();
+                    Toast.makeText(this, R.string.room_photo_saved, Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(this, R.string.room_photo_failed, Toast.LENGTH_SHORT).show();
+                }
+            });
+        }, "channel-photo").start();
+    }
+
+    /** Copy the picked image into the local avatar cache used by the chat list. */
+    private boolean storePhoto(Uri uri) throws Exception {
+        byte[] raw;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) return false;
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            byte[] chunk = new byte[16 * 1024];
+            int n;
+            while ((n = in.read(chunk)) > 0) buf.write(chunk, 0, n);
+            raw = buf.toByteArray();
+        }
+        Bitmap bmp = BitmapFactory.decodeByteArray(raw, 0, raw.length);
+        if (bmp == null) return false;
+        try {
+            int rotation = 0;
+            try {
+                androidx.exifinterface.media.ExifInterface exif =
+                        new androidx.exifinterface.media.ExifInterface(new java.io.ByteArrayInputStream(raw));
+                int o = exif.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, 1);
+                if (o == 6) rotation = 90;
+                else if (o == 3) rotation = 180;
+                else if (o == 8) rotation = 270;
+            } catch (Throwable ignored) {}
+            if (rotation != 0) {
+                Matrix m = new Matrix();
+                m.postRotate(rotation);
+                Bitmap rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+                if (rotated != bmp) bmp.recycle();
+                bmp = rotated;
+            }
+            int max = 512;
+            int w = bmp.getWidth(), h = bmp.getHeight();
+            if (w > max || h > max) {
+                float k = Math.min((float) max / w, (float) max / h);
+                Bitmap scaled = Bitmap.createScaledBitmap(bmp, Math.max(1, (int) (w * k)),
+                        Math.max(1, (int) (h * k)), true);
+                if (scaled != bmp) bmp.recycle();
+                bmp = scaled;
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            if (!bmp.compress(Bitmap.CompressFormat.JPEG, 90, out)) return false;
+            bmp.recycle();
+            byte[] jpeg = out.toByteArray();
+            AvatarStore.save(this, roomJid, jpeg);
+            ChannelSettings.setAvatar(this, roomJid, "local");
+            // Publish to the server room vCard so the photo shows on every
+            // device/install, not only this cache. Owner-only server-side.
+            boolean published = false;
+            try { published = xmpp.publishRoomAvatar(roomJid, jpeg); } catch (Throwable t) {
+                DiagLog.w("CHANNEL", "photo publish failed: " + t);
+            }
+            if (published) ChannelSettings.setAvatar(this, roomJid, "vcard");
+            try { com.haligali.messenger.data.ChatStore.setTitle(roomJid, title); } catch (Throwable ignored) {}
+            return published;
+        } catch (Throwable t) {
+            DiagLog.w("CHANNEL", "photo encode failed: " + t);
+            return false;
+        }
+    }
+
+    private void saveDescription() {
+        String name = title;
+        if (channelNameField != null) {
+            name = channelNameField.getText().toString().trim();
+            if (name.isEmpty()) name = title;
+        }
+        String desc = RichText.toHtml(descriptionField.getText()).trim();
+        desc = sanitizeDescription(desc);
+        final String safeDesc = desc;
+        final String safeName = name;
+        title = safeName;
+        ChannelSettings.setDescription(this, roomJid, safeDesc);
+        final java.util.List<String> newTags = com.haligali.messenger.util.SearchTokens.parseTagInput(
+                tagsField == null || tagsField.getText() == null ? "" : tagsField.getText().toString());
+        ChannelSettings.setTags(this, roomJid, newTags);
+        try { com.haligali.messenger.data.ChatStore.setTitle(roomJid, safeName); } catch (Throwable ignored) {}
+        com.haligali.messenger.ui.SuccessCheckView.show(this);
+        new Thread(() -> {
+            try { xmpp.updateChannelInfo(roomJid, safeName, safeDesc); } catch (Throwable ignored) {}
+            try { com.haligali.messenger.util.RoomTagsSync.sync(ChannelSettingsActivity.this, roomJid, newTags); } catch (Throwable ignored) {}
+        }, "channel-info").start();
+    }
+
+    /**
+     * Allow only a small, safe subset of HTML in channel descriptions:
+     * b, i, u, strong, em, code, blockquote, a (http/https href only), br, p.
+     * Everything else is stripped; scripts and event handlers are removed.
+     */
+    private static String sanitizeDescription(String input) {
+        if (input == null) return "";
+        String s = input;
+        // Drop dangerous blocks entirely.
+        s = s.replaceAll("(?is)<script[^>]*>.*?</script>", "");
+        s = s.replaceAll("(?is)<style[^>]*>.*?</style>", "");
+        s = s.replaceAll("(?is)<iframe[^>]*>.*?</iframe>", "");
+        s = s.replaceAll("(?is)<object[^>]*>.*?</object>", "");
+        s = s.replaceAll("(?is)<embed[^>]*>", "");
+        s = s.replaceAll("(?is)<form[^>]*>.*?</form>", "");
+        // Remove any event handler attributes.
+        s = s.replaceAll("(?i)\\s+on[a-z]+\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)", "");
+        java.util.regex.Pattern tag = java.util.regex.Pattern.compile("(?is)<(/?)([a-z0-9]+)([^>]*)>");
+        java.util.regex.Matcher m = tag.matcher(s);
+        StringBuffer out = new StringBuffer();
+        while (m.find()) {
+            String slash = m.group(1);
+            String name = m.group(2).toLowerCase(java.util.Locale.ROOT);
+            String attrs = m.group(3);
+            boolean allowed = name.equals("b") || name.equals("i") || name.equals("u")
+                    || name.equals("strong") || name.equals("em") || name.equals("code")
+                    || name.equals("blockquote") || name.equals("br") || name.equals("p")
+                    || name.equals("ul") || name.equals("ol") || name.equals("li")
+                    || name.equals("a");
+            if (!allowed) {
+                m.appendReplacement(out, "");
+                continue;
+            }
+            String replacement;
+            if (name.equals("a")) {
+                String href = "";
+                java.util.regex.Matcher hm = java.util.regex.Pattern
+                        .compile("(?i)href\\s*=\\s*(\"([^\"]*)\"|'([^']*)'|([^\\s>]+))")
+                        .matcher(attrs);
+                if (hm.find()) {
+                    String h = hm.group(2) != null ? hm.group(2)
+                            : hm.group(3) != null ? hm.group(3) : hm.group(4);
+                    if (h != null) {
+                        h = h.trim();
+                        String low = h.toLowerCase(java.util.Locale.ROOT);
+                        if (low.startsWith("http://") || low.startsWith("https://")
+                                || low.startsWith("mailto:")) {
+                            href = " href=\"" + h.replace("\"", "") + "\"";
+                        }
+                    }
+                }
+                replacement = "<" + slash + "a" + href + ">";
+            } else {
+                replacement = "<" + slash + name + ">";
+            }
+            m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(replacement));
+        }
+        m.appendTail(out);
+        // Strip any leftover javascript:/data: schemes in text.
+        String result = out.toString();
+        result = result.replaceAll("(?i)javascript:", "");
+        result = result.replaceAll("(?i)data:text/html", "");
+        return result.trim();
+    }
+
+    private void setEncryption(boolean enabled) {
+        if (!enabled) {
+            ChannelSettings.setEncrypted(this, roomJid, false);
+            return;
+        }
+        omemoSwitch.setEnabled(false);
+        new Thread(() -> {
+            boolean ok = false;
+            try { ok = xmpp.prepareChannelForOmemo(roomJid); } catch (Throwable t) {
+                DiagLog.w("CHANNEL", "omemo enable failed: " + t);
+            }
+            final boolean ready = ok;
+            runOnUiThread(() -> {
+                omemoSwitch.setEnabled(true);
+                if (ready) {
+                    ChannelSettings.setEncrypted(this, roomJid, true);
+                    Toast.makeText(this, named(R.string.channel_encryption_enabled, R.string.group_encryption_enabled), Toast.LENGTH_SHORT).show();
+                } else {
+                    omemoSwitch.setChecked(false);
+                    Toast.makeText(this, R.string.channel_encryption_unavailable, Toast.LENGTH_LONG).show();
+                }
+            });
+        }, "channel-omemo").start();
+    }
+
+    /** The subscriber list changes after an invitation; refresh it on return. */
+    @Override protected void onResume() {
+        super.onResume();
+        if (roomJid != null && !roomJid.isEmpty()) loadMembers();
+    }
+
+    /** Open the full-screen invite list: invitations only, never a direct add. */
+    private void openInviteScreen() {
+        android.content.Intent i = new android.content.Intent(this, ChannelInviteActivity.class);
+        i.putExtra(ChannelInviteActivity.EXTRA_JID, roomJid);
+        i.putExtra(ChannelInviteActivity.EXTRA_TITLE, title);
+        startActivity(i);
+    }
+
+    /**
+     * Channel roles come from the room: owner/admin publish, subscribers read.
+     * The privacy switch and admin management are owner-only, so they are
+     * hidden until the role is known.
+     */
+    private void applyRoleUi() {
+        new Thread(() -> {
+            try { xmpp.joinChannel(roomJid); } catch (Throwable ignored) {}
+            String role = "";
+            List<String> admins = new ArrayList<>();
+            try { role = xmpp.channelRole(roomJid); } catch (Throwable ignored) {}
+            try { admins = xmpp.channelAdmins(roomJid); } catch (Throwable ignored) {}
+            // One-time migration: a photo set before server-backed room
+            // photos existed lives only in this device's cache. As owner,
+            // publish it once so other installs see it too.
+            if ("OWNER".equals(role)) {
+                try {
+                    byte[] local = AvatarStore.loadBytes(this, roomJid);
+                    if (local != null && local.length > 0
+                            && !"vcard".equals(ChannelSettings.avatar(this, roomJid))) {
+                        if (xmpp.publishRoomAvatar(roomJid, local)) {
+                            ChannelSettings.setAvatar(this, roomJid, "vcard");
+                            DiagLog.i("CHANNEL", "migrated local room photo to server room=" + roomJid);
+                        }
+                    }
+                } catch (Throwable t) {
+                    DiagLog.w("CHANNEL", "room photo migration failed: " + t);
+                }
+            }
+            final String r = role;
+            final List<String> a = admins;
+            runOnUiThread(() -> {
+                // Fail closed: an unknown role (affiliation query denied, not
+                // joined yet) must never present a plain subscriber as owner.
+                // Managers are still recognized reliably: ChannelRoles reads the
+                // own occupant affiliation from presence, which every joined
+                // owner/admin carries.
+                boolean owner = "OWNER".equals(r);
+                boolean admin = owner || "ADMIN".equals(r);
+                if (roleLabel != null) {
+                    roleLabel.setText(owner ? named(R.string.channel_role_owner, R.string.group_role_owner)
+                            : admin ? named(R.string.channel_role_admin, R.string.group_role_admin)
+                            : "SUBSCRIBER".equals(r) ? named(R.string.channel_role_subscriber, R.string.group_role_member)
+                            : named(R.string.channel_role_unknown, R.string.group_role_unknown));
+                    roleLabel.setVisibility(View.VISIBLE);
+                }
+                if (privacyCard != null) {
+                    privacyCard.setVisibility(owner ? View.VISIBLE : View.GONE);
+                }
+                managerRole = admin;
+                // Basic profile fields are editable by managers only; a plain
+                // subscriber sees the channel info read-only.
+                if (channelNameField != null && !channelNameField.isEnabled()) channelNameField.setEnabled(false);
+                if (editNameBtn != null) editNameBtn.setVisibility(admin ? View.VISIBLE : View.GONE);
+                if (editAddressBtn != null) editAddressBtn.setVisibility(admin ? View.VISIBLE : View.GONE);
+                if (descriptionField != null) descriptionField.setEnabled(admin);
+                if (tagsField != null) tagsField.setEnabled(admin);
+                android.view.View saveBtn = findViewById(R.id.saveDescription);
+                if (saveBtn != null) saveBtn.setEnabled(admin);
+                roomOwner = owner;
+                // The server accepts room-photo changes from the owner only;
+                // admins keep every other manager control. No badge for
+                // non-owners (etalon: permission shown by absence).
+                android.view.View changePhotoView = findViewById(R.id.changePhoto);
+                if (changePhotoView != null) changePhotoView.setVisibility(owner ? View.VISIBLE : View.GONE);
+                bindAvatar();
+                if (omemoSwitch != null) omemoSwitch.setEnabled(admin);
+                if (autoDeleteLabel != null) autoDeleteLabel.setEnabled(admin);
+                if (publishedCard != null) {
+                    publishedCard.setVisibility(owner ? View.VISIBLE : View.GONE);
+                }
+                if (adminsOnlyCard != null && isGroupRoom) {
+                    adminsOnlyCard.setVisibility(owner ? View.VISIBLE : View.GONE);
+                }
+                if (addAdminButton != null) {
+                    addAdminButton.setVisibility(owner ? View.VISIBLE : View.GONE);
+                }
+                if (inviteLinksCard != null) {
+                    inviteLinksCard.setVisibility(admin ? View.VISIBLE : View.GONE);
+                }
+                if (signatureCard != null) signatureCard.setVisibility(admin && !isGroupRoom ? View.VISIBLE : View.GONE);
+                if (protectedCard != null) protectedCard.setVisibility(admin && !isGroupRoom ? View.VISIBLE : View.GONE);
+                if (commentsCard != null) commentsCard.setVisibility(admin && !isGroupRoom ? View.VISIBLE : View.GONE);
+                // A subscriber does not browse the subscriber list of a channel.
+                if (!isGroupRoom) {
+                    android.view.View membersRow = findViewById(R.id.membersOpenRow);
+                    if (membersRow != null) membersRow.setVisibility(admin ? View.VISIBLE : View.GONE);
+                    android.view.View inviteBtn = findViewById(R.id.inviteButton);
+                    if (inviteBtn != null) inviteBtn.setVisibility(admin ? View.VISIBLE : View.GONE);
+                }
+                renderAdmins(a, owner);
+            });
+        }, "channel-role").start();
+    }
+
+    private void renderAdmins(List<String> admins, boolean owner) {
+        if (adminList == null) return;
+        adminList.removeAllViews();
+        String own = XmppManager.get(this).ownBareJid();
+        for (String jid : admins) {
+            final boolean self = own != null && own.equalsIgnoreCase(jid);
+            TextView row = new TextView(this);
+            String name = XmppManager.displayName(jid);
+            row.setText(self ? getString(R.string.channel_admin_self, name) : name);
+            row.setTextColor(getColor(R.color.text_primary));
+            row.setTextSize(15);
+            row.setPadding(0, 6, 0, 6);
+            if (owner && !self) {
+                final String target = jid;
+                final String title = name;
+                row.setOnClickListener(v -> confirmRevokeAdmin(target, title));
+            }
+            adminList.addView(row);
+        }
+    }
+
+    private void confirmRevokeAdmin(String jid, String name) {
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.channel_admin_revoke_title)
+                .setMessage(getString(R.string.channel_admin_revoke_confirm, name))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.channel_admin_revoke, (d, w) -> changeAdmin(jid, false))
+                .show();
+    }
+
+    private void showAddAdminDialog() {
+        new Thread(() -> {
+            List<String> members = new ArrayList<>();
+            List<String> admins = new ArrayList<>();
+            try { members = xmpp.channelMembers(roomJid); } catch (Throwable ignored) {}
+            try { admins = xmpp.channelAdmins(roomJid); } catch (Throwable ignored) {}
+            final List<String> candidates = new ArrayList<>();
+            for (String jid : members) {
+                boolean exists = false;
+                for (String a : admins) if (a.equalsIgnoreCase(jid)) { exists = true; break; }
+                if (!exists) candidates.add(jid);
+            }
+            runOnUiThread(() -> {
+                if (candidates.isEmpty()) {
+                    Toast.makeText(this, R.string.channel_admin_none, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String[] items = new String[candidates.size()];
+                for (int i = 0; i < candidates.size(); i++) {
+                    items[i] = XmppManager.displayName(candidates.get(i));
+                }
+                com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                        .setTitle(R.string.channel_admin_pick)
+                        .setItems(items, (d, which) -> changeAdmin(candidates.get(which), true))
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show();
+            });
+        }, "channel-admin-pick").start();
+    }
+
+    private void changeAdmin(String jid, boolean admin) {
+        new Thread(() -> {
+            boolean ok = false;
+            try { ok = xmpp.setChannelAdmin(roomJid, jid, admin); } catch (Throwable ignored) {}
+            final boolean done = ok;
+            runOnUiThread(() -> {
+                Toast.makeText(this, done
+                                ? (admin ? R.string.channel_admin_added : R.string.channel_admin_removed)
+                                : R.string.channel_admin_failed,
+                        Toast.LENGTH_SHORT).show();
+                applyRoleUi();
+            });
+        }, "channel-admin").start();
+    }
+
+    private static void styleSwitch(SwitchCompat sw) {
+        if (sw == null) return;
+        android.content.res.ColorStateList track = new android.content.res.ColorStateList(
+                new int[][]{{android.R.attr.state_checked}, {}},
+                new int[]{sw.getContext().getColor(R.color.hg_primary),
+                        sw.getContext().getColor(R.color.hg_outline)});
+        sw.setTrackTintList(track);
+        sw.setThumbTintList(android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE));
+    }
+
+    private void showMemberActions(String jid) {
+        if (!managerRole) return;
+        new Thread(() -> {
+            final boolean adm = xmpp.isRoomAdmin(roomJid, jid);
+            runOnUiThread(() -> {
+                String[] items = new String[]{
+                        getString(adm ? R.string.room_member_remove_admin : R.string.room_member_make_admin),
+                        getString(R.string.room_member_kick)};
+                new AlertDialog.Builder(this)
+                        .setTitle(XmppManager.displayName(jid))
+                        .setItems(items, (d, which) -> {
+                            if (which == 0) {
+                                new Thread(() -> {
+                                    boolean ok = false;
+                                    try { ok = xmpp.setRoomAdmin(roomJid, jid, !adm); } catch (Throwable ignored) {}
+                                    final boolean done = ok;
+                                    runOnUiThread(() -> Toast.makeText(this,
+                                            done ? R.string.room_member_admin_set : R.string.room_member_admin_failed,
+                                            Toast.LENGTH_SHORT).show());
+                                }, "room-admin").start();
+                            } else {
+                                new Thread(() -> {
+                                    boolean ok = false;
+                                    try { ok = xmpp.removeRoomMember(roomJid, jid); } catch (Throwable ignored) {}
+                                    final boolean done = ok;
+                                    runOnUiThread(() -> {
+                                        Toast.makeText(this, done ? R.string.room_member_banned
+                                                : R.string.room_member_kick_failed, Toast.LENGTH_SHORT).show();
+                                        if (done) loadMembers();
+                                    });
+                                }, "room-kick").start();
+                            }
+                        })
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show();
+            });
+        }, "room-member-actions").start();
+    }
+
+    private void applyPrivacy(boolean isPrivate) {
+        privateSwitch.setEnabled(false);
+        new Thread(() -> {
+            boolean ok = false;
+            try { ok = xmpp.setChannelPrivate(roomJid, isPrivate); }
+            catch (Throwable t) { DiagLog.w("CHANNEL", "privacy: " + t); }
+            final boolean done = ok;
+            runOnUiThread(() -> {
+                privateSwitch.setEnabled(true);
+                if (done) {
+                    // Group encryption needs a members-only room, so a channel that
+                    // goes back to public drops OMEMO and returns to plain text.
+                    if (!isPrivate && omemoSwitch.isChecked()) {
+                        omemoSwitch.setChecked(false);
+                        Toast.makeText(this, named(R.string.channel_encryption_off_public, R.string.group_encryption_off_public),
+                                Toast.LENGTH_LONG).show();
+                    }
+                    if (isPrivate && publishedSwitch != null && publishedSwitch.isChecked()) {
+                        publishedSwitch.setChecked(false);
+                        new Thread(() -> {
+                            try { xmpp.setRoomPublished(roomJid, false); } catch (Throwable ignored) {}
+                        }, "room-unpublish").start();
+                    }
+                    Toast.makeText(this,
+                            isPrivate ? named(R.string.channel_private_on, R.string.group_private_on)
+                                    : named(R.string.channel_private_off, R.string.group_private_off),
+                            Toast.LENGTH_SHORT).show();
+                    loadMembers();
+                } else {
+                    bindingPrivate = true;
+                    privateSwitch.setChecked(!isPrivate);
+                    bindingPrivate = false;
+                    Toast.makeText(this, named(R.string.channel_private_failed, R.string.group_private_failed), Toast.LENGTH_SHORT).show();
+                }
+            });
+        }, "channel-privacy").start();
+    }
+
+    /** @username is the room localpart unless an alias override is set. */
+    private void bindAddress() {
+        String username = ChannelAddress.username(this, roomJid);
+        if (channelUsername != null) {
+            final String at = username.isEmpty() ? roomJid : "@" + username;
+            channelUsername.setText(at);
+            channelUsername.setOnClickListener(v -> copyText(at));
+        }
+        if (channelAddressValue != null) {
+            final String at = username.isEmpty() ? roomJid : "@" + username;
+            channelAddressValue.setText(at);
+            channelAddressValue.setOnClickListener(v -> copyText(at));
+        }
+        if (channelPublicLink != null) {
+            channelPublicLink.setText(ChannelAddress.publicLink(this, roomJid));
+        }
+    }
+
+    /** Pencil-editable channel name: save goes through the MUC room config. */
+    private void saveName() {
+        String name = channelNameField == null ? "" : channelNameField.getText().toString().trim();
+        if (name.isEmpty()) {
+            channelNameField.setText(title);
+            name = title;
+        }
+        final String safeName = name;
+        title = safeName;
+        try { com.haligali.messenger.data.ChatStore.setTitle(roomJid, safeName); } catch (Throwable ignored) {}
+        if (channelNameField != null) channelNameField.setEnabled(false);
+        if (saveNameBtn != null) saveNameBtn.setVisibility(View.GONE);
+        if (editNameBtn != null) editNameBtn.setVisibility(View.VISIBLE);
+        com.haligali.messenger.ui.SuccessCheckView.show(this);
+        new Thread(() -> {
+            try {
+                xmpp.updateChannelInfo(roomJid, safeName, ChannelSettings.description(this, roomJid));
+            } catch (Throwable ignored) {}
+        }, "channel-name").start();
+    }
+
+    /** Deeplink alias change: validated, availability-checked, once per 30 days (local policy). */
+    private void showAddressDialog() {
+        // House modal style (dialog_input_name + ModalUi), same as the
+        // folder-name prompt: themed card, borderless cancel/save actions.
+        try {
+            View menu = getLayoutInflater().inflate(R.layout.dialog_input_name, null, false);
+            final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                    menu, android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            popup.setOutsideTouchable(true);
+            popup.setFocusable(true);
+            popup.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+            popup.setElevation(8 * getResources().getDisplayMetrics().density);
+            PopupKit.close(menu, popup::dismiss);
+            ((TextView) menu.findViewById(R.id.dialogTitle))
+                    .setText(named(R.string.channel_address_label, R.string.group_address_label));
+            final android.widget.EditText input = menu.findViewById(R.id.inputName);
+            final String current = ChannelAddress.username(this, roomJid);
+            input.setText(current);
+            input.setSelection(current == null ? 0 : current.length());
+            input.setHint("username");
+            menu.findViewById(R.id.btnCancel).setOnClickListener(v -> popup.dismiss());
+            android.widget.TextView ok = menu.findViewById(R.id.btnOk);
+            ok.setText(R.string.channel_save);
+            ok.setOnClickListener(v -> {
+                String cand = input.getText().toString().trim()
+                        .replaceFirst("^@+", "").toLowerCase(java.util.Locale.ROOT);
+                if (cand.equals(current)) { popup.dismiss(); return; }
+                if (!ChannelAddress.isValidUsername(cand)) {
+                    Toast.makeText(this, R.string.channel_address_invalid, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                long last = ChannelSettings.aliasChangedAt(this, roomJid);
+                long now = System.currentTimeMillis();
+                long monthMs = 30L * 24 * 3600 * 1000;
+                if (last > 0 && now - last < monthMs) {
+                    long days = (monthMs - (now - last) + 86399999L) / 86400000L;
+                    Toast.makeText(this, getString(R.string.channel_address_wait, days), Toast.LENGTH_LONG).show();
+                    return;
+                }
+                if (isAddressTaken(cand)) {
+                    Toast.makeText(this, R.string.channel_address_taken, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                ChannelSettings.setAlias(this, roomJid, cand, now);
+                bindAddress();
+                com.haligali.messenger.ui.SuccessCheckView.show(this);
+                popup.dismiss();
+            });
+            View anchor = editAddressBtn != null ? editAddressBtn : findViewById(android.R.id.content);
+            com.haligali.messenger.ui.modal.ModalUi.showCentered(this, anchor, menu, popup);
+            input.requestFocus();
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("CHANNEL", "address dialog failed: " + t);
+        }
+    }
+
+    private boolean isAddressTaken(String candidate) {
+        if (ChannelSettings.aliasTakenByOther(this, candidate, roomJid)) return true;
+        // Another known room/contact already owns this localpart.
+        try {
+            for (com.haligali.messenger.model.Conversation chat : com.haligali.messenger.data.ChatStore.conversations()) {
+                if (chat == null || roomJid != null && roomJid.equals(chat.peer)) continue;
+                if (candidate.equals(ChannelAddress.username(chat.peer))) return true;
+            }
+        } catch (Throwable ignored) {}
+        // Our own login name is taken by definition.
+        try {
+            if (xmpp != null && candidate.equals(xmpp.ownLocalpart())) return true;
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private void copyText(String text) {
+        if (text == null || text.isEmpty()) return;
+        try {
+            android.content.ClipboardManager cm =
+                    (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Hydra", text));
+            Toast.makeText(this, R.string.channel_address_copied, Toast.LENGTH_SHORT).show();
+        } catch (Throwable t) {
+            DiagLog.w("CHANNEL", "clipboard: " + t);
+        }
+    }
+
+    /** Two short pickers: link lifetime, then usage limit. */
+    private void showCreateLinkDialog() {
+        final int[] days = {1, 7, 30, 0};
+        final String[] expiry = {
+                getString(R.string.channel_link_day_one),
+                getString(R.string.channel_link_week),
+                getString(R.string.channel_link_month),
+                getString(R.string.channel_link_forever)
+        };
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.channel_link_expiry)
+                .setItems(expiry, (d, which) -> showLinkUsesDialog(days[which]))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void showLinkUsesDialog(final int days) {
+        final int[] uses = {1, 10, 100, 0};
+        final String[] labels = {
+                "1", "10", "100", getString(R.string.channel_link_unlimited)
+        };
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.channel_link_uses)
+                .setItems(labels, (d, which) -> showLinkModeDialog(days, uses[which]))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** Direct link (entry at once) or request-needed (an admin confirms). */
+    private void showLinkModeDialog(final int days, final int maxUses) {
+        final String[] modes = {
+                getString(R.string.channel_link_mode_direct),
+                getString(R.string.channel_link_mode_request)
+        };
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.channel_link_mode)
+                .setItems(modes, (d, which) -> createLinkAsync(days, maxUses, which == 1))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** Mints the link on the server (blocking IQ off the UI thread) and caches
+     *  the plaintext locally only after the server confirms. */
+    private void createLinkAsync(final int days, final int maxUses, final boolean requestNeeded) {
+        new Thread(() -> {
+            String token = "";
+            try {
+                token = XmppManager.get(ChannelSettingsActivity.this)
+                        .createServerInvite(roomJid, days, maxUses, requestNeeded);
+            } catch (Throwable ignored) {}
+            final String created = token;
+            runOnUiThread(() -> {
+                if (created != null && !created.isEmpty()) {
+                    ChannelInviteLinks.saveServerLink(this, roomJid, created,
+                            days, maxUses, requestNeeded);
+                    renderInviteLinks();
+                    Toast.makeText(this, R.string.channel_link_created, Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(this, R.string.channel_link_create_failed, Toast.LENGTH_SHORT).show();
+                }
+            });
+        }, "invite-create").start();
+    }
+
+    private void renderInviteLinks() {
+        if (inviteLinkList == null) return;
+        inviteLinkList.removeAllViews();
+        List<ChannelInviteLinks.Link> links = ChannelInviteLinks.list(this, roomJid);
+        if (links.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(R.string.channel_link_empty);
+            empty.setTextColor(getColor(R.color.text_secondary));
+            empty.setTextSize(13);
+            empty.setPadding(0, 4, 0, 4);
+            inviteLinkList.addView(empty);
+            refreshInviteLinksAsync();
+            return;
+        }
+        final java.text.DateFormat df =
+                java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT);
+        for (final ChannelInviteLinks.Link link : links) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(0, 6, 0, 6);
+
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+
+            TextView url = new TextView(this);
+            url.setText(ChannelAddress.inviteLink(roomJid, link.token));
+            url.setTextColor(getColor(R.color.text_primary));
+            url.setTextSize(13);
+            col.addView(url);
+
+            String limit = link.maxUses > 0
+                    ? String.valueOf(link.maxUses) : getString(R.string.channel_link_unlimited);
+            StringBuilder meta = new StringBuilder(
+                    getString(R.string.channel_link_meta, link.uses, limit));
+            if (link.expiresAt > 0L) {
+                meta.append(" · ").append(getString(R.string.channel_link_expires,
+                        df.format(new java.util.Date(link.expiresAt))));
+            }
+            if (link.requestNeeded) {
+                meta.append(" · ").append(getString(R.string.channel_link_request_meta));
+            }
+            if (!link.usable()) {
+                meta.append(" · ").append(getString(R.string.channel_link_meta_dead));
+            }
+            TextView metaView = new TextView(this);
+            metaView.setText(meta.toString());
+            metaView.setTextColor(getColor(R.color.text_secondary));
+            metaView.setTextSize(12);
+            col.addView(metaView);
+
+            row.addView(col, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            if (link.usable()) {
+                // QR of THIS invite link (Telegram: invite-link QR). Shown
+                // only while the link is usable — revoking re-renders the
+                // list without it, which invalidates the QR.
+                ImageView qrBtn = new ImageView(this);
+                qrBtn.setImageResource(R.drawable.ic_qr);
+                qrBtn.setColorFilter(getColor(R.color.hg_primary_text));
+                qrBtn.setPadding(12, 8, 0, 8);
+                qrBtn.setContentDescription(getString(isGroupRoom
+                        ? R.string.room_qr_group : R.string.room_qr_channel));
+                qrBtn.setOnClickListener(v -> {
+                    String nm = XmppManager.displayName(roomJid);
+                    com.haligali.messenger.util.QrUtil.show(this,
+                            nm != null && !nm.isEmpty() ? nm : roomJid,
+                            ChannelAddress.inviteLink(roomJid, link.token));
+                });
+                row.addView(qrBtn);
+
+                TextView revoke = new TextView(this);
+                revoke.setText(R.string.channel_link_revoke);
+                revoke.setTextColor(getColor(R.color.hg_primary_text));
+                revoke.setTextSize(13);
+                revoke.setPadding(12, 8, 0, 8);
+                revoke.setOnClickListener(v -> {
+                    ChannelInviteLinks.revoke(this, roomJid, link.token);
+                    // Mirror the revocation server-side so the link dies everywhere.
+                    new Thread(() -> {
+                        try {
+                            XmppManager.get(ChannelSettingsActivity.this)
+                                    .revokeServerInvite(link.token);
+                        } catch (Throwable ignored) {}
+                    }, "invite-revoke").start();
+                    renderInviteLinks();
+                    Toast.makeText(this, R.string.channel_link_revoked, Toast.LENGTH_SHORT).show();
+                });
+                row.addView(revoke);
+            }
+
+            row.setOnClickListener(v -> copyText(link.url(roomJid) + "\n" + ChannelAddress.inviteDeeplink(roomJid, link.token)));
+            row.setContentDescription(getString(R.string.channel_link_copy_hint));
+            inviteLinkList.addView(row);
+        }
+        refreshInviteLinksAsync();
+    }
+
+    /**
+     * Pulls server counters/revocations and pending join requests, then
+     * re-renders when the cached links changed and appends the pending
+     * section. Runs at most one round-trip at a time; the card is
+     * admin-only, and the server answers forbidden to anyone else anyway.
+     */
+    private void refreshInviteLinksAsync() {
+        if (inviteRefreshInFlight || inviteLinkList == null) return;
+        if (inviteLinksCard != null && inviteLinksCard.getVisibility() != View.VISIBLE) return;
+        inviteRefreshInFlight = true;
+        new Thread(() -> {
+            boolean changed = false;
+            java.util.List<XmppManager.PendingInvite> pending = null;
+            try {
+                XmppManager xm = XmppManager.get(ChannelSettingsActivity.this);
+                changed = ChannelInviteLinks.refreshFromServer(this, roomJid,
+                        xm.listServerInvites(roomJid));
+                pending = xm.listPendingInvites(roomJid);
+            } catch (Throwable ignored) {}
+            final boolean linksChanged = changed;
+            final java.util.List<XmppManager.PendingInvite> pend = pending;
+            runOnUiThread(() -> {
+                inviteRefreshInFlight = false;
+                if (linksChanged) {
+                    renderInviteLinks();
+                } else {
+                    renderPendingInvites(pend);
+                }
+            });
+        }, "invite-refresh").start();
+    }
+
+    /** Pending join requests behind request-needed links, with decisions. */
+    private void renderPendingInvites(java.util.List<XmppManager.PendingInvite> pending) {
+        if (inviteLinkList == null || pending == null || pending.isEmpty()) return;
+        TextView header = new TextView(this);
+        header.setText(R.string.channel_link_pending_title);
+        header.setTextColor(getColor(R.color.text_secondary));
+        header.setTextSize(12);
+        header.setPadding(0, 10, 0, 4);
+        inviteLinkList.addView(header);
+        for (final XmppManager.PendingInvite p : pending) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(0, 4, 0, 4);
+
+            TextView who = new TextView(this);
+            who.setText(getString(R.string.channel_link_pending_request,
+                    XmppManager.displayName(p.user)));
+            who.setTextColor(getColor(R.color.text_primary));
+            who.setTextSize(13);
+            row.addView(who, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView approve = pendingActionButton(R.string.channel_link_approve);
+            approve.setOnClickListener(v -> actOnPendingInvite(p.user, true));
+            row.addView(approve);
+
+            TextView reject = pendingActionButton(R.string.channel_link_reject);
+            reject.setOnClickListener(v -> actOnPendingInvite(p.user, false));
+            row.addView(reject);
+
+            inviteLinkList.addView(row);
+        }
+    }
+
+    private TextView pendingActionButton(int labelRes) {
+        TextView b = new TextView(this);
+        b.setText(labelRes);
+        b.setTextColor(getColor(R.color.hg_primary_text));
+        b.setTextSize(13);
+        b.setPadding(12, 8, 0, 8);
+        return b;
+    }
+
+    private void actOnPendingInvite(final String user, final boolean approve) {
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                XmppManager xm = XmppManager.get(ChannelSettingsActivity.this);
+                ok = approve ? xm.approveServerInvite(roomJid, user)
+                             : xm.rejectServerInvite(roomJid, user);
+            } catch (Throwable ignored) {}
+            final boolean done = ok;
+            runOnUiThread(() -> {
+                if (done) {
+                    renderInviteLinks();
+                } else {
+                    Toast.makeText(this, R.string.channel_link_pending_failed,
+                            Toast.LENGTH_SHORT).show();
+                }
+            });
+        }, "invite-decide").start();
+    }
+
+    private void bindAutoDelete() {
+        if (autoDeleteLabel == null) return;
+        int sec = ChannelSettings.autoDeleteSeconds(this, roomJid);
+        String label;
+        if (sec <= 0) label = getString(R.string.channel_autodelete_never);
+        else if (sec < 3600 * 2) label = getString(R.string.channel_autodelete_hour);
+        else if (sec < 86400 * 2) label = getString(R.string.channel_autodelete_day);
+        else label = getString(R.string.channel_autodelete_week);
+        autoDeleteLabel.setText(label);
+    }
+
+    private void showAutoDeleteDialog() {
+        final int[] vals = {0, 3600, 86400, 604800};
+        final String[] labels = {
+                getString(R.string.channel_autodelete_never),
+                getString(R.string.channel_autodelete_hour),
+                getString(R.string.channel_autodelete_day),
+                getString(R.string.channel_autodelete_week)
+        };
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(named(R.string.channel_autodelete, R.string.group_autodelete_label))
+                .setItems(labels, (d, which) -> {
+                    ChannelSettings.setAutoDeleteSeconds(this, roomJid, vals[which]);
+                    bindAutoDelete();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** Channel-worded string with its group variant when this room is a group. */
+    private int named(int channelRes, int groupRes) {
+        return isGroupRoom ? groupRes : channelRes;
+    }
+
+    private void loadMembers() {
+        // Settings shows only the count; the full searchable list (with
+        // sections for admins/participants/banned) lives in RoomMembersActivity.
+        new Thread(() -> {
+            List<String> members = new ArrayList<>();
+            List<String> admins = new ArrayList<>();
+            try { members = xmpp.channelMembers(roomJid); } catch (Throwable ignored) {}
+            try { admins = xmpp.channelAdmins(roomJid); } catch (Throwable ignored) {}
+            final List<String> list = members;
+            final List<String> adminList = admins;
+            // An invitation is not a subscription: people who have not accepted
+            // yet are left out of the count.
+            final List<String> pending = com.haligali.messenger.util.ChannelInviteStore.sent(this, roomJid);
+            runOnUiThread(() -> {
+                int accepted = 0;
+                for (String jid : list) {
+                    boolean waiting = false;
+                    for (String p : pending) {
+                        if (p.equalsIgnoreCase(jid)) { waiting = true; break; }
+                    }
+                    if (!waiting) accepted++;
+                }
+                for (String a : adminList) {
+                    boolean known = false;
+                    for (String jid : list) {
+                        if (jid.equalsIgnoreCase(a)) { known = true; break; }
+                    }
+                    if (!known) accepted++;
+                }
+                if (memberCount != null) {
+                    memberCount.setText(getResources().getQuantityString(
+                            isGroupRoom ? R.plurals.channel_members_count
+                                    : R.plurals.channel_subscribers_count, accepted, accepted));
+                }
+            });
+        }, "channel-members").start();
+    }
+}
