@@ -1,0 +1,28 @@
+name: Add Wallpaper Images
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  add-wallpapers:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download wallpaper images
+        run: |
+          mkdir -p app/src/main/res/drawable
+          curl -L -o app/src/main/res/drawable/wallpaper_light.jpg "https://panel.hydrachat.online/uploads/1797443055619.jpg"
+          curl -L -o app/src/main/res/drawable/wallpaper_dusk.jpg "https://panel.hydrachat.online/uploads/1797443010402.jpg"
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/res/drawable/wallpaper_light.jpg app/src/main/res/drawable/wallpaper_dusk.jpg
+          git commit -m "feat(wallpaper): add light and dusk wallpaper images"
+          git push
