@@ -116,8 +116,8 @@ def clean_release_notes(body):
     return "\n".join(lines)[:900]
 
 
-def post_to_telegram(token, chat_id, text, reply_markup=None):
-    """Send a message to a Telegram channel via Bot API sendMessage.
+def post_to_telegram(token, chat_id, text, photo_path=None, reply_markup=None):
+    """Send a message (optionally with a photo) to a Telegram channel via Bot API.
 
     Supports optional inline keyboard (reply_markup) for download buttons.
     Returns True on success, False on failure (never raises).
@@ -125,32 +125,80 @@ def post_to_telegram(token, chat_id, text, reply_markup=None):
     if not token or not chat_id:
         log("telegram: token or chat_id not configured, skipping")
         return False
-    url = "https://api.telegram.org/bot%s/sendMessage" % token
-    payload = {
-        "chat_id": chat_id,
-        "text": text,
-        "disable_web_page_preview": False,
-        "parse_mode": "HTML",
-    }
-    if reply_markup is not None:
-        payload["reply_markup"] = reply_markup
-    data = json.dumps(payload).encode("utf-8")
-    try:
-        req = urllib.request.Request(url, data=data, headers={
-            "Content-Type": "application/json",
+
+    if photo_path:
+        url = "https://api.telegram.org/bot%s/sendPhoto" % token
+        # Build multipart/form-data manually (no external deps)
+        boundary = "----HydraBoundary%s" % abs(hash((token, chat_id, text))) % (10 ** 8)
+        parts = []
+
+        def add_field(name, value):
+            parts.append(("--%s\r\n" % boundary).encode("utf-8"))
+            parts.append(('Content-Disposition: form-data; name="%s"\r\n' % name).encode("utf-8"))
+            parts.append(b"\r\n")
+            parts.append(value.encode("utf-8"))
+            parts.append(b"\r\n")
+
+        add_field("chat_id", chat_id)
+        add_field("caption", text)
+        add_field("parse_mode", "HTML")
+        if reply_markup is not None:
+            add_field("reply_markup", reply_markup)
+
+        parts.append(("--%s\r\n" % boundary).encode("utf-8"))
+        parts.append(b'Content-Disposition: form-data; name="photo"; filename="cover.jpg"\r\n')
+        parts.append(b"Content-Type: image/jpeg\r\n")
+        parts.append(b"\r\n")
+        with open(photo_path, "rb") as f:
+            parts.append(f.read())
+        parts.append(b"\r\n")
+        parts.append(("--%s--\r\n" % boundary).encode("utf-8"))
+
+        body = b"".join(parts)
+        headers = {
+            "Content-Type": "multipart/form-data; boundary=%s" % boundary,
             "User-Agent": "hydra-release-bot/1.0",
-        })
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            result = json.loads(resp.read().decode("utf-8"))
-        if result.get("ok"):
-            log("telegram: message sent to channel %s" % chat_id)
-            return True
-        else:
-            log("telegram: API error:", result.get("description"))
+        }
+        try:
+            req = urllib.request.Request(url, data=body, headers=headers)
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                result = json.loads(resp.read().decode("utf-8"))
+            if result.get("ok"):
+                log("telegram: photo message sent to channel %s" % chat_id)
+                return True
+            else:
+                log("telegram: API error:", result.get("description"))
+                return False
+        except Exception as e:
+            log("telegram: send photo failed:", repr(e))
             return False
-    except Exception as e:
-        log("telegram: send failed:", repr(e))
-        return False
+    else:
+        url = "https://api.telegram.org/bot%s/sendMessage" % token
+        payload = {
+            "chat_id": chat_id,
+            "text": text,
+            "disable_web_page_preview": False,
+            "parse_mode": "HTML",
+        }
+        if reply_markup is not None:
+            payload["reply_markup"] = reply_markup
+        data = json.dumps(payload).encode("utf-8")
+        try:
+            req = urllib.request.Request(url, data=data, headers={
+                "Content-Type": "application/json",
+                "User-Agent": "hydra-release-bot/1.0",
+            })
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                result = json.loads(resp.read().decode("utf-8"))
+            if result.get("ok"):
+                log("telegram: message sent to channel %s" % chat_id)
+                return True
+            else:
+                log("telegram: API error:", result.get("description"))
+                return False
+        except Exception as e:
+            log("telegram: send failed:", repr(e))
+            return False
 
 
 def build_telegram_post(manifest, repo_url):
@@ -243,8 +291,8 @@ def build_post(manifest, from_backup, cover_url, repo_url):
     notes = str(manifest.get("notes") or "").strip()
     flavors = manifest.get("flavors") or {}
 
-    # One public app externally: the alice flavor file is the canonical APK
-    # (bob is only an internal test flavor for a second account on one phone).
+    # The canonical public APK is the alice flavor file
+    # (bob is an internal test flavor, not announced here).
     entry = flavors.get("alice") or {}
     github = str(entry.get("apkUrl") or "")
     download_parts = []
