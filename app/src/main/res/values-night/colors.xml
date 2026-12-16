@@ -4,6 +4,8 @@
       HG Aurora design tokens (Noir dark theme).
       Only hg_* tokens are overridden here. Legacy aliases live in values/colors.xml
       and resolve through these values at runtime, so they follow the dark theme too.
+
+      REDESIGN 1.001: primary accent changed from indigo blue to neutral slate gray.
     -->
 
     <!-- Surfaces -->
@@ -19,15 +21,15 @@
     <color name="hg_text_3">#7C879C</color>
     <color name="hg_text_disabled">#5F697B</color>
 
-    <!-- Brand / actions -->
-    <color name="hg_primary">#3A5BFF</color>
-    <color name="hg_primary_pressed">#2A46D9</color>
-    <color name="hg_primary_text">#8FA6FF</color>
+    <!-- Brand / actions — NEUTRAL slate gray instead of indigo blue -->
+    <color name="hg_primary">#8A93A3</color>
+    <color name="hg_primary_pressed">#788292</color>
+    <color name="hg_primary_text">#8A93A3</color>
     <color name="hg_on_primary">#FFFFFF</color>
-    <color name="hg_primary_container">#1D2748</color>
-    <color name="hg_on_primary_container">#CAD5FF</color>
+    <color name="hg_primary_container">#2A2F38</color>
+    <color name="hg_on_primary_container">#D0D4DB</color>
 
-    <!-- Semantic accents -->
+    <!-- Semantic accents (unchanged) -->
     <color name="hg_accent">#2EE0BE</color>
     <color name="hg_shop">#FFB35C</color>
     <color name="hg_shop_container">#3A2A17</color>
@@ -43,8 +45,8 @@
     <!-- Chat bubbles -->
     <color name="hg_bubble_in">#1F2531</color>
     <color name="hg_bubble_in_end">#181D27</color>
-    <color name="hg_bubble_out">#2C3A66</color>
-    <color name="hg_bubble_out_end">#242F52</color>
+    <color name="hg_bubble_out">#3A4050</color>
+    <color name="hg_bubble_out_end">#2F3440</color>
     <color name="hg_quote_in">#252E3D</color>
     <color name="hg_bubble_out_text">#FFFFFF</color>
     <color name="hg_meta_on_primary">#CCFFFFFF</color>
@@ -53,13 +55,13 @@
     <color name="hg_tick_error_on_primary">#FFC2C9</color>
     <color name="hg_tick_read">#34D399</color>
     <color name="hg_tick_read_on_primary">#7CFFCB</color>
-    <color name="hg_wave_in_played">#8FA6FF</color>
-    <color name="hg_wave_in_unplayed">#668FA6FF</color>
+    <color name="hg_wave_in_played">#8A93A3</color>
+    <color name="hg_wave_in_unplayed">#668A93A3</color>
     <color name="hg_wave_out_played">#FFFFFF</color>
     <color name="hg_wave_out_unplayed">#B3FFFFFF</color>
     <color name="hg_voice_out_circle">#33FFFFFF</color>
 
-    <!-- Neon rim for popup menus -->
+    <!-- Neon rim for popup menus — muted neutral -->
     <color name="hg_neon_a">#35D6FF</color>
     <color name="hg_neon_b">#8A6BFF</color>
 
@@ -77,7 +79,7 @@
 
     <color name="hg_transparent">#00000000</color>
 
-    <!-- Semi-transparent composer island over chat wallpaper -->
+    <!-- Semi-transparent composer island -->
     <color name="hg_composer_island_bg">#CC1B202B</color>
     <color name="hg_composer_island_stroke">#802C3444</color>
 </resources>
