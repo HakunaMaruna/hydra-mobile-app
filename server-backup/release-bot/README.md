@@ -25,6 +25,8 @@ python3 -m venv ~/hydra-release-bot/venv
 # bot.env (mode 600) on the backup host:
 #   BOT_TOKEN=<hydra_updates_bot token>
 #   HYDRA_NEWS_CHANNEL=hydranews@conference.localhost
+#   TELEGRAM_BOT_TOKEN=<telegram bot token>
+#   TELEGRAM_CHANNEL_ID=<telegram channel id, e.g. -1003563180002>
 
 mkdir -p /srv/updates/assets
 cp hydra-update-cover.jpg /srv/updates/assets/
@@ -51,6 +53,30 @@ announce_updates.py --dry-run
 # connect + join the channel, post nothing:
 announce_updates.py --check-xmpp --ssh-tunnel root@201.8.90.241
 ```
+
+## Telegram channel publishing
+
+The bot can also post the same release announcement to a Telegram channel
+(via [Bot API `sendMessage`](https://core.telegram.org/bots/api#sendmessage)).
+
+Configuration (in `bot.env` or environment variables):
+
+- `TELEGRAM_BOT_TOKEN` — token of your Telegram bot (from @BotFather)
+- `TELEGRAM_CHANNEL_ID` — channel ID (e.g. `-1003563180002`)
+
+Or via CLI flags:
+
+```bash
+announce_updates.py --telegram-token 123456:ABC-DEF... --telegram-channel -1003563180002
+```
+
+The Telegram message is posted **after** a successful XMPP publication. If
+Telegram sending fails, the XMPP announcement is still counted as successful
+and the state is updated — the Telegram failure is logged but does not block
+the release flow.
+
+Before first use, add your bot as an administrator to the Telegram channel
+(with rights to post messages).
 
 ## Bot catalog mirror
 
