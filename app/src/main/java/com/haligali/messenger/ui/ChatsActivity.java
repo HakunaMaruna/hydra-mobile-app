@@ -861,13 +861,11 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                     try {
                         for (String j : xmpp.channelOwners(peer)) audience.add(j.toLowerCase(Locale.ROOT));
                     } catch (Throwable ignored) {}
-                    try {
-                        java.util.List<String> pending =
-                                com.haligali.messenger.util.ChannelInviteStore.sent(appCtx, peer);
-                        if (pending != null) {
-                            for (String p : pending) audience.remove(p.toLowerCase(Locale.ROOT));
-                        }
-                    } catch (Throwable ignored) {}
+                    if (audience.isEmpty()) {
+                        try {
+                            for (String j : xmpp.roomOccupantBareJids(peer)) audience.add(j.toLowerCase(Locale.ROOT));
+                        } catch (Throwable ignored) {}
+                    }
                     memberCounts.put(peer, audience.size());
                 }
             } catch (Throwable ignored) {

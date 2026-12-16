@@ -211,7 +211,7 @@
                     android:layout_marginStart="14dp" android:layout_marginEnd="14dp"
                     android:layout_marginTop="4dp"
                     android:layout_gravity="top"
-                    android:background="#70000000"
+                    android:background="@drawable/warning_bg"
                     android:elevation="6dp"
                     android:clipToPadding="false"
                     android:visibility="gone">
@@ -240,7 +240,8 @@
                             android:textSize="11sp"
                             android:textStyle="bold"
                             android:background="@drawable/bg_btn_primary"
-                            android:elevation="2dp"/>
+                            android:elevation="2dp"
+                            android:visibility="gone"/>
                         <ImageButton android:id="@+id/warningCloseBtn"
                             android:layout_width="20dp" android:layout_height="20dp"
                             android:layout_marginStart="4dp"

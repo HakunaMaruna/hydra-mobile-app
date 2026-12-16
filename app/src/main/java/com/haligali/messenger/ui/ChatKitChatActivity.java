@@ -3698,13 +3698,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     try { for (String j : xm.channelMembers(p)) audience.add(j.toLowerCase(java.util.Locale.ROOT)); } catch (Throwable ignored) {}
                     try { for (String j : xm.channelAdmins(p)) audience.add(j.toLowerCase(java.util.Locale.ROOT)); } catch (Throwable ignored) {}
                     try { for (String j : xm.channelOwners(p)) audience.add(j.toLowerCase(java.util.Locale.ROOT)); } catch (Throwable ignored) {}
-                    try {
-                        java.util.List<String> pending =
-                                com.haligali.messenger.util.ChannelInviteStore.sent(app, p);
-                        if (pending != null) {
-                            for (String q : pending) audience.remove(q.toLowerCase(java.util.Locale.ROOT));
-                        }
-                    } catch (Throwable ignored) {}
+                    if (audience.isEmpty()) {
+                        try {
+                            for (String j : xm.roomOccupantBareJids(p)) audience.add(j.toLowerCase(java.util.Locale.ROOT));
+                        } catch (Throwable ignored) {}
+                    }
                 } catch (Throwable ignored) {}
                 final int count = audience.size();
                 ui.post(() -> {
@@ -4410,8 +4408,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (com.haligali.messenger.util.ChannelSettings.isWarningOverlayDismissed(getApplicationContext(), peer)) return;
             View warningOverlay = findViewById(R.id.warningOverlay);
             TextView warningText = findViewById(R.id.warningText);
+            View warningBtn = findViewById(R.id.warningBtn);
             if (warningOverlay != null) warningOverlay.setVisibility(View.VISIBLE);
             if (warningText != null) warningText.setText(R.string.warning_overlay_text);
+            // Only owners/admins may enable encryption: fail closed while the
+            // role is still unknown, so plain members never see the button.
+            boolean manager = "OWNER".equals(channelRole) || "ADMIN".equals(channelRole);
+            if (warningBtn != null) warningBtn.setVisibility(manager ? View.VISIBLE : View.GONE);
         }
 
         private void hideWarningOverlay() {

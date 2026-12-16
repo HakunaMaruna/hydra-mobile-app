@@ -2396,18 +2396,36 @@ public class XmppManager {
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
             if (muc == null) return false;
-            if (!muc.isJoined()) joinChannel(roomJid);
-            org.jivesoftware.smackx.muc.MucConfigFormManager cfg = muc.getConfigFormManager();
-            if (cfg.supportsMembersOnly()) cfg.setMembersOnly(true);
-            if (cfg.supportsModeration()) cfg.setModerated(true);
-            if (cfg.supportsPublicRoom()) cfg.setPublic(false);
-            cfg.submitConfigurationForm();
-            // Second pass: reveal occupants' real JIDs ("anyone"), required by OMEMO in MUC.
+            if (!muc.isJoined() && !joinChannel(roomJid)) return false;
+            ChatStore.init(ctx);
+            // Submit the existing room form once with all OMEMO requirements:
+            // members-only, non-anonymous (real JIDs visible) and non-public.
+            // Building a fresh form or submitting in two passes made ejabberd
+            // reject/ignore the change, so encryption never turned on.
             org.jivesoftware.smackx.xdata.form.FillableForm form =
                     muc.getConfigurationForm().getFillableForm();
-            form.setAnswer("muc#roomconfig_whois", "anyone");
+            boolean moderated = ChatStore.typeOf(roomJid)
+                    == com.haligali.messenger.model.ChatType.CHANNEL
+                    || com.haligali.messenger.util.ChannelSettings.adminsOnly(ctx, roomJid);
+            try { form.setAnswer("muc#roomconfig_moderatedroom", Boolean.valueOf(moderated)); } catch (Throwable ignored) {}
+            try { form.setAnswer("muc#roomconfig_membersonly", Boolean.TRUE); } catch (Throwable ignored) {}
+            try { form.setAnswer("muc#roomconfig_publicroom", Boolean.FALSE); } catch (Throwable ignored) {}
+            try { form.setAnswer("muc#roomconfig_whois", "anyone"); } catch (Throwable ignored) {}
             muc.sendConfigurationForm(form);
-            return com.haligali.messenger.util.OmemoSupport.get().mucSupportsOmemo(muc);
+            com.haligali.messenger.util.OmemoSupport omemo =
+                    com.haligali.messenger.util.OmemoSupport.get();
+            boolean ok = omemo.mucSupportsOmemo(muc);
+            if (!ok) {
+                // Disco info may lag one stanza behind the config push.
+                try { Thread.sleep(350); } catch (InterruptedException ignored) {}
+                ok = omemo.mucSupportsOmemo(muc);
+            }
+            if (!ok) {
+                com.haligali.messenger.util.DiagLog.w("MUC",
+                        "OMEMO room config not reflected in room info " + roomJid
+                                + " omemoAvailable=" + omemo.available);
+            }
+            return ok;
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("MUC", "OMEMO room config failed " + roomJid + ": " + t);
             return false;
