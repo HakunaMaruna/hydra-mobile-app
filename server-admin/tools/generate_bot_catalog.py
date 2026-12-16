@@ -154,14 +154,17 @@ def build_catalog(source_bots, ratings, favorites, roster_by_bot, avatars_dir=""
     for src in source_bots or []:
         if not isinstance(src, dict) or not src.get("name"):
             continue
-        if src.get("public") is False:
-            continue  # defensive: the API already filters, never trust snapshots
+        name = str(src["name"]).lower()
+        owner = src.get("owner") or ""
+        # Fail-closed: only an explicit public=true (or a true system bot)
+        # enters the catalog. A missing "public" key means private, so
+        # legacy/panel-created records never leak through stale snapshots.
+        if src.get("public") is not True and name not in SYSTEM_NAMES and owner != "system":
+            continue
         for forbidden in ("token", "webhook_url", "webhook_secret"):
             if forbidden in src:
                 raise ValueError("refusing to emit secrets in catalog entry for %s" % src.get("name"))
-        name = str(src["name"]).lower()
         seen.add(name)
-        owner = src.get("owner") or ""
         jid = src.get("jid") or (name + "@localhost")
         rating, rater_users = rating_block((ratings or {}).get(name, {}), owner, jid)
         installs = installs_union(roster_by_bot.get(name, set()), rater_users,
@@ -180,8 +183,12 @@ def build_catalog(source_bots, ratings, favorites, roster_by_bot, avatars_dir=""
             "about": src.get("about") or "",
             "commands": src.get("commands") or [],
             "created": src.get("created") or "",
+            # Every entry reaching this point is public by construction
+            # (explicit publish or true system bot) — see the filter above.
             "public": True,
-            "tags": src.get("tags") or [],
+            "tags": ([str(t).strip().lower().lstrip("#").rstrip(".,!?;:")[:24]
+                      for t in src["tags"] if str(t).strip()]
+                     if isinstance(src.get("tags"), list) else []),
             "stats": {"installs": len(installs), "users": len(installs)},
             "rating": rating,
             "rank_score": round(rank_score(len(installs), rating["avg"], src.get("created") or ""), 2),

@@ -39,6 +39,11 @@ class CatalogBuildTest(unittest.TestCase):
              "public": False},
             {"name": "hydra_updates_bot", "jid": "hydra_updates_bot@localhost",
              "owner": "alice@localhost", "system": True, "public": True},
+            # Legacy record (pre private-by-default): no "public" key at all.
+            # Fail-closed: this must NOT enter the catalog even though a
+            # stale "system" flag is present.
+            {"name": "legacy_updates_bot", "jid": "legacy_updates_bot@localhost",
+             "owner": "alice@localhost", "system": True},
         ]
 
     def test_private_defensively_dropped_and_user_bots_not_system(self):
@@ -50,6 +55,8 @@ class CatalogBuildTest(unittest.TestCase):
         self.assertFalse(by_name["hydra_updates_bot"]["system"])
         self.assertNotIn("score", by_name["echo_bot"])
         self.assertNotIn("messagesSent", by_name["echo_bot"]["stats"])
+        # Missing "public" key = private, never public-by-default.
+        self.assertNotIn("legacy_updates_bot", names)
 
     def test_installs_union_excludes_owner(self):
         users = gen.installs_union({"bob@localhost", "alice@localhost"},

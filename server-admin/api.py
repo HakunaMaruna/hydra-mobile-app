@@ -95,9 +95,10 @@ from hg_panel.public_api import (  # noqa: F401
     _rate_hit, _sticker_load, _sticker_lock, _sticker_path,
     REGISTRATION_INVITE_REQUIRED, _REGISTRATION_INVITE_FILE,
     _REGISTRATION_INVITE_TOKENS_ENV, _invite_ok, _registration_invite_tokens,
-    _sticker_save, make_captcha, public_bot_avatar, public_bots,
+    _sticker_save, make_captcha, normalize_tags, public_bot_avatar, public_bots,
     public_roles, public_rooms, public_sticker_install, public_sticker_list,
-    public_sticker_publish, public_users, register_public, verify_captcha,
+    public_sticker_publish, public_users, register_public, room_tags_set,
+    verify_captcha,
     my_bots, bot_favorites, bot_favorite_set,
 )
 
@@ -1002,6 +1003,21 @@ class Handler(BaseHTTPRequestHandler):
                 if not _name or not isinstance(_fav, bool):
                     return self.send_json({"error": "bad_request"}, 400)
                 return self.send_json({"ok": True, "favorites": bot_favorite_set(_me, _name, _fav)})
+            if path == "/api/me/rooms/tags":
+                if not _rate_hit("me_room_tags", self.client_ip(), 60, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _room = str(body.get("room") or body.get("name") or "").strip().lower()
+                _tags = body.get("tags")
+                if not _room or _tags is None:
+                    return self.send_json({"error": "bad_request"}, 400)
+                _jid, _out_tags, _err = room_tags_set(_me, _room, _tags)
+                if _err:
+                    _code = 403 if _err == "forbidden" else 404 if _err == "room_not_found" else 400
+                    return self.send_json({"error": _err}, _code)
+                return self.send_json({"ok": True, "room": _jid, "tags": _out_tags})
             if path == "/api/public/stickers":
                 if not _rate_hit("sticker_publish", self.client_ip(), 20, 3600):
                     return self.send_json({"error": "rate_limited"}, 429)
@@ -1460,7 +1476,7 @@ class Handler(BaseHTTPRequestHandler):
                 ej(["register", name, DOMAIN, token], timeout=15)
                 if name not in lines(ej(["registered_users", DOMAIN], timeout=15)):
                     return self.send_json({"error": "register_failed"}, 502)
-                bots[name] = {"owner": owner, "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "token": token, "token_sha256": hashlib.sha256(token.encode()).hexdigest(), "webhook_url": None, "webhook_secret": None}
+                bots[name] = {"owner": owner, "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "token": token, "token_sha256": hashlib.sha256(token.encode()).hexdigest(), "webhook_url": None, "webhook_secret": None, "public": False, "tags": []}
                 bots_save(bots)
                 _dns_sync_batch("bot", [name])
                 self.audit("bot.create", name)

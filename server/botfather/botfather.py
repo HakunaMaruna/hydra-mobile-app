@@ -821,8 +821,10 @@ class BotFather(slixmpp.ClientXMPP):
         raw = " ".join(parts[2:]) if len(parts) > 2 else ""
         tags = []
         for t in re.split(r"[,\s]+", raw.lower()):
-            t = t.strip().lstrip("#")
-            if re.fullmatch(r"[a-z0-9_-]{1,24}", t) and t not in tags:
+            t = t.strip().lstrip("#").rstrip(".,!?;:")
+            # \w is unicode-aware for str patterns: Cyrillic tags promised
+            # by the wizard prompt must actually save.
+            if re.fullmatch(r"[\w-]{1,24}", t) and t not in tags:
                 tags.append(t)
             if len(tags) >= 8:
                 break
@@ -1086,7 +1088,7 @@ class BotFather(slixmpp.ClientXMPP):
             score = int(score_s.strip())
         except Exception:
             return
-        known = set(self.bots.keys()) | {"botfather", "hydra_updates_bot"}
+        known = set(self.bots.keys()) | {"botfather"}
         if name not in known or not (1 <= score <= 5) or bare == f"{name}@{DOMAIN}":
             return
         # Owners must not rate their own bots (inflated stars); the catalog

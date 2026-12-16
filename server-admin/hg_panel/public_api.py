@@ -14,7 +14,7 @@ import socket
 import threading
 import time
 import urllib.parse
-from hg_panel.core import DOMAIN, bots_load, cached, ej, invalidate_caches, registered_users, rooms  # noqa: F401
+from hg_panel.core import DOMAIN, MUC_SERVICE, bots_load, cached, ej, invalidate_caches, lines, registered_users, room_detail, rooms  # noqa: F401
 
 # ---------------- Public API (unauthenticated, rate-limited, safe fields only) ----------------
 # Read-only directory/catalog endpoints used by the mobile app and landing
@@ -59,12 +59,41 @@ def public_roles():
             out.append({"role": str(r["role"])[:32], "jid": str(r["jid"]).lower()[:120]})
     return {"roles": out}
 
-def _public_bot_entry(name, r):
-    r = r or {}
+_TAG_TOKEN_RE = re.compile(r"^[\w-]{1,24}$")
+
+def normalize_tags(raw):
+    """Canonical discovery tags from a list or a comma/space string.
+
+    One normalization contract shared by bots and rooms: lowercase, leading
+    '#' stripped, trailing punctuation stripped, unicode word chars only
+    (Cyrillic included), deduped, at most 8 tags of at most 24 chars.
+    """
+    if isinstance(raw, str):
+        parts = re.split(r"[,\s]+", raw)
+    elif isinstance(raw, (list, tuple)):
+        parts = []
+        for item in raw:
+            parts.extend(re.split(r"[,\s]+", str(item)))
+    else:
+        return []
+    out = []
+    for p in parts:
+        t = p.strip().lower().lstrip("#").rstrip(".,!?;:")
+        if t and _TAG_TOKEN_RE.match(t) and t not in out:
+            out.append(t)
+            if len(out) >= 8:
+                break
+    return out
+
+def _is_system_bot(name, r):
     # True system bots only: BotFather/Support (owner="system"). A bot run
     # under a user account (e.g. hydra_updates_bot owned by alice) is NOT
     # system even if its record carries a stale system flag.
-    is_system = name in ("botfather", "support") or (r.get("owner") or "") == "system"
+    return name in ("botfather", "support") or (((r or {}).get("owner") or "") == "system")
+
+def _public_bot_entry(name, r):
+    r = r or {}
+    is_system = _is_system_bot(name, r)
     return {
         "name": name,
         "jid": name + "@" + DOMAIN,
@@ -77,18 +106,23 @@ def _public_bot_entry(name, r):
         "about": r.get("about_text") or r.get("about") or "",
         "commands": r.get("commands") or [],
         "created": r.get("created") or "",
-        "public": r.get("public") is not False,
-        "tags": [str(t)[:24] for t in r.get("tags") or []][:8] if isinstance(r.get("tags"), list) else [],
+        # Fail-closed: a bot is public only after an explicit publish
+        # (/public on). A missing key means private — legacy records and
+        # panel-created bots without the key must not leak into the catalog.
+        # True system bots are always public.
+        "public": r.get("public") is True or is_system,
+        "tags": normalize_tags(r.get("tags")),
     }
 
 def public_bots():
     bots = bots_load()
     entries = [_public_bot_entry(name, bots[name]) for name in bots
-               if (bots[name] or {}).get("public") is not False]
+               if (bots[name] or {}).get("public") is True
+               or _is_system_bot(name, bots[name])]
     if "botfather" not in bots:
         # System BotFather lives outside bots.json but is part of the catalog.
         entries.append(_public_bot_entry("botfather", {
-            "owner": "system", "featured": True,
+            "owner": "system", "featured": True, "public": True, "tags": [],
             "description": "Создаёт ботов Hydra, выдаёт токены и помогает управлять ими.",
         }))
     entries.sort(key=lambda e: (e["name"] != "botfather", e["name"]))
@@ -186,18 +220,101 @@ def public_users(q):
 
 def public_rooms():
     rows = cached("rooms", 10, rooms)
+    store = _room_tags_load()
     out = []
     for r in rows or []:
         if not r.get("public"):
             continue
+        jid = r.get("jid") or ((r.get("name") or "") + "@" + MUC_SERVICE)
         out.append({
             "name": r.get("name"), "title": r.get("title") or r.get("name"),
+            "jid": jid,
             "description": r.get("description") or "",
             "moderated": bool(r.get("moderated")),
             "occupants": r.get("occupants"),
             "membersOnly": bool(r.get("membersOnly")),
+            # Private/unlisted rooms never reach this list, so their tags
+            # cannot leak through tag search either.
+            "tags": normalize_tags(store.get(jid) or []),
         })
     return {"rooms": out}
+
+# ---------------- Room tags (channel/group discovery) ----------------
+# ejabberd MUC has no tags room option, so tags live in a panel-side JSON
+# store keyed by room bare JID, mirroring the bot_favorites.json pattern.
+# Only the room owner/admin may set them (affiliation-checked below); the
+# mobile app keeps a local mirror in ChannelSettings for offline search.
+ROOM_TAGS_FILE = os.environ.get("ROOM_TAGS_FILE", "/var/lib/hg-server-admin/room_tags.json")
+
+def _room_tags_load():
+    try:
+        with open(ROOM_TAGS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+def _room_tags_save_unlocked(data):
+    tmp = ROOM_TAGS_FILE + ".tmp-%d" % os.getpid()
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, sort_keys=True)
+            f.flush()
+            os.fsync(f.fileno())
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except Exception:
+            pass
+        raise
+    os.replace(tmp, ROOM_TAGS_FILE)
+
+def room_tags_set(caller_bare, room_name, raw_tags):
+    """Set discovery tags for a room; caller must be its owner/admin.
+
+    Returns (jid, tags, error_key) — error_key is None on success.
+    """
+    name = (room_name or "").strip().lower()
+    if "@" in name:
+        name = name.split("@", 1)[0]
+    if not re.fullmatch(r"[a-z0-9_.\-]{1,64}", name):
+        return None, None, "bad_room"
+    jid = name + "@" + MUC_SERVICE
+    rows = cached("rooms", 10, rooms) or []
+    if not any((r.get("name") or "") == name for r in rows):
+        return None, None, "room_not_found"
+    caller = (caller_bare or "").strip().lower()
+    allowed = False
+    try:
+        detail = room_detail(name)
+    except Exception:
+        detail = {}
+    for a in detail.get("affiliations") or []:
+        if (a.get("jid") or "").strip().lower() == caller \
+                and (a.get("affiliation") or "").strip().lower() in ("owner", "admin"):
+            allowed = True
+            break
+    if not allowed:
+        for line in lines(ej(["get_room_owners", name, MUC_SERVICE])):
+            tok = line.split()
+            if tok and tok[0].strip().lower() == caller:
+                allowed = True
+                break
+    if not allowed:
+        return None, None, "forbidden"
+    tags = normalize_tags(raw_tags)
+    import fcntl
+    os.makedirs(os.path.dirname(ROOM_TAGS_FILE), exist_ok=True)
+    with open(ROOM_TAGS_FILE + ".lock", "a+") as lock_f:
+        fcntl.flock(lock_f, fcntl.LOCK_EX)
+        data = _room_tags_load()
+        if tags:
+            data[jid] = tags
+        else:
+            data.pop(jid, None)
+        _room_tags_save_unlocked(data)
+    return jid, tags, None
 
 def _sticker_path(sid):
     if not _STICKER_ID_RE.match(sid or ""):
