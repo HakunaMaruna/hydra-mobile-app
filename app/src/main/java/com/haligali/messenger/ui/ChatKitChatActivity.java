@@ -1761,6 +1761,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         private TextView pickerSectionTitleView;
         private TextView pickerSectionClearView;
         private Runnable pickerRender;
+        private boolean pickerDragCandidate = false;
+        private boolean pickerDragging = false;
+        private boolean pickerDragOverGrid = false;
+        private float pickerDragStartX, pickerDragStartY;
+        private long pickerDragStartTime;
 
         private boolean matchesPickerSticker(com.haligali.messenger.util.StickerStore.Sticker st, String q) {
             String[] fields = new String[]{st.keywords, st.name, st.value, st.alt};
@@ -4059,6 +4064,80 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         @Override protected void onDestroy() {
             super.onDestroy();
             cleanupRecorder();
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+            if (!pickerOpen || pickerPanel == null) {
+                return super.dispatchTouchEvent(ev);
+            }
+            switch (ev.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN: {
+                    pickerDragging = false;
+                    pickerDragStartX = ev.getRawX();
+                    pickerDragStartY = ev.getRawY();
+                    pickerDragStartTime = ev.getEventTime();
+                    int[] lp = new int[2];
+                    pickerPanel.getLocationInWindow(lp);
+                    float x = ev.getRawX(), y = ev.getRawY();
+                    pickerDragCandidate = x >= lp[0] && x <= lp[0] + pickerPanel.getWidth()
+                            && y >= lp[1] && y <= lp[1] + pickerPanel.getHeight();
+                    pickerDragOverGrid = false;
+                    if (pickerDragCandidate && pickerGridView != null && pickerGridView.getVisibility() == View.VISIBLE) {
+                        int[] gp = new int[2];
+                        pickerGridView.getLocationInWindow(gp);
+                        pickerDragOverGrid = x >= gp[0] && x <= gp[0] + pickerGridView.getWidth()
+                                && y >= gp[1] && y <= gp[1] + pickerGridView.getHeight();
+                    }
+                    break;
+                }
+                case android.view.MotionEvent.ACTION_MOVE: {
+                    if (!pickerDragCandidate && !pickerDragging) break;
+                    float dx = ev.getRawX() - pickerDragStartX;
+                    float dy = ev.getRawY() - pickerDragStartY;
+                    if (!pickerDragging) {
+                        if (dy > dp(10) && dy > Math.abs(dx) * 1.2f) {
+                            boolean gridBlocks = pickerDragOverGrid && pickerGridView != null
+                                    && pickerGridView.canScrollVertically(-1);
+                            if (!gridBlocks) {
+                                pickerDragging = true;
+                                pickerPanel.animate().cancel();
+                                android.view.MotionEvent cancel = android.view.MotionEvent.obtain(ev);
+                                cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
+                                super.dispatchTouchEvent(cancel);
+                                cancel.recycle();
+                            }
+                        }
+                    }
+                    if (pickerDragging) {
+                        pickerPanel.setTranslationY(Math.max(0f, dy));
+                        return true;
+                    }
+                    break;
+                }
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL: {
+                    if (pickerDragging) {
+                        pickerDragging = false;
+                        pickerDragCandidate = false;
+                        float ty = Math.max(0f, ev.getRawY() - pickerDragStartY);
+                        long dur = Math.max(1L, ev.getEventTime() - pickerDragStartTime);
+                        float threshold = Math.max(dp(80), pickerPanelHeightPx() * 0.25f);
+                        boolean fling = ty > dp(28) && dur < 250;
+                        if (ty > threshold || fling) {
+                            hideEmojiPicker();
+                        } else {
+                            pickerPanel.animate().translationY(0f).setDuration(160)
+                                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+                        }
+                        return true;
+                    }
+                    pickerDragCandidate = false;
+                    pickerDragOverGrid = false;
+                    break;
+                }
+            }
+            return super.dispatchTouchEvent(ev);
         }
 
         @Override
