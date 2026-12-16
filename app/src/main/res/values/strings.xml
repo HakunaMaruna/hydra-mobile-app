@@ -43,6 +43,9 @@
         <item quantity="other">%1$d оценок</item>
     </plurals>
     <string name="botfather_fallback_desc">Создаёт ботов Hydra, выдаёт их токены и помогает ими управлять.</string>
+    <string name="bot_hgmonitor_name">HGMonitor</string>
+    <string name="bot_hgmonitor_desc">Мониторинг системы Hydra. Присылает уведомления о состоянии сервера, обновлениях и алертах.</string>
+    <string name="bot_hgmonitor_about">Официальный бот мониторинга Hydra. Следит за состоянием серверов и отправляет алерты.</string>
     <string name="bot_support_name">Поддержка</string>
     <string name="bot_support_desc">Напишите сюда, если что-то не работает: /start покажет приветствие, а первое настоящее сообщение открывает тикет.</string>
     <string name="bot_support_about">Официальная поддержка Hydra. Нажмите /start, затем просто напишите текст или прикрепите фото/документ — обращение (тикет) создастся автоматически, номер придёт сразу, ответ придёт сюда же.</string>

@@ -273,11 +273,13 @@ public class BotsActivity extends AppCompatActivity {
         }
     }
 
-    /** The two official system bots, always present even if catalogs fail. */
+    /** The official system bots, always present even if catalogs fail. */
     private List<BotEntry> fallbackBots() {
         List<BotEntry> out = new ArrayList<>();
         out.add(systemBot("botfather", "BotFather",
                 getString(R.string.botfather_fallback_desc), getString(R.string.botfather_fallback_desc), 30));
+        out.add(systemBot("hgmonitor_bot", getString(R.string.bot_hgmonitor_name),
+                getString(R.string.bot_hgmonitor_desc), getString(R.string.bot_hgmonitor_about), 29));
         out.add(systemBot("support", getString(R.string.bot_support_name),
                 getString(R.string.bot_support_desc), getString(R.string.bot_support_about), 28));
         return out;
@@ -317,7 +319,8 @@ public class BotsActivity extends AppCompatActivity {
 
     private static int systemBotRank(String name) {
         if ("botfather".equals(name)) return 0;
-        if ("support".equals(name)) return 1;
+        if ("hgmonitor_bot".equals(name)) return 1;
+        if ("support".equals(name)) return 2;
         return 100;
     }
 
