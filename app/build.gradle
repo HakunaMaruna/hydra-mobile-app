@@ -73,8 +73,8 @@ android {
             applicationIdSuffix ".hydra"
             // Release versioning is pinned here, not derived from the CI
             // -Pvc run counter: bump both for every public release.
-            versionCode 22
-            versionName "1.0.22"
+            versionCode 23
+            versionName "1.0.23"
             buildConfigField "String", "TEST_USER", "\"hydra\""
             resValue "string", "app_name", "Hydra"
             resValue "string", "app_name_short", "Hydra"
@@ -157,7 +157,8 @@ dependencies {
     implementation 'androidx.camera:camera-camera2:1.3.4'
     implementation 'androidx.camera:camera-lifecycle:1.3.4'
     implementation 'androidx.camera:camera-view:1.3.4'
-    implementation 'com.google.android.material:material:1.11.0'
+    implementation 'androidx.google.android.material:material:1.11.0'
+    implementation 'androidx.google.android.material:material:1.11.0'
 
     // ---- XEP-0384 OMEMO end-to-end encryption (Signal protocol) ----
     implementation 'org.igniterealtime.smack:smack-omemo:4.5.0'
