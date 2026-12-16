@@ -1,0 +1,43 @@
+name: fix-chatkit-isChannelAdmin
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: redesign-1.001
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Apply fix
+        run: |
+          python3 - <<'PY'
+          p = "app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java"
+          s = open(p, encoding="utf-8").read()
+          needle = '            boolean channel = com.haligali.messenger.data.ChatStore.isChannel(peer);\n'
+          addline = '            boolean isChannelAdmin = "OWNER".equals(channelRole) || "ADMIN".equals(channelRole);\n'
+          if 'boolean isChannelAdmin = "OWNER".equals(channelRole)' in s:
+              print("already fixed; nothing to do")
+          elif needle in s:
+              s = s.replace(needle, needle + addline, 1)
+              open(p, "w", encoding="utf-8").write(s)
+              print("fixed")
+          else:
+              raise SystemExit("needle not found")
+          PY
+      - name: Commit and push
+        run: |
+          git config user.name "Buffy"
+          git config user.email "noreply@codebuff.com"
+          if git diff --quiet; then
+            echo "no changes to commit"
+            exit 0
+          fi
+          git add app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java
+          git commit -m "fix(redesign): define isChannelAdmin in ChatKitChatActivity"
+          git push origin redesign-1.001
