@@ -54,6 +54,7 @@
     <string name="channel_status_plain">Channel · plain text</string>
     <string name="room_omemo_enable">Enable OMEMO</string>
     <string name="room_omemo_enabling">Enabling…</string>
+    <string name="warning_overlay_btn">Enable OMEMO</string>
     <string name="channel_omemo_off_banner">Messages in this channel are sent as plain text. The server can read them.</string>
     <string name="group_omemo_off_banner">Messages in this group are sent as plain text. The server can read them.</string>
     <string name="channel_omemo_off_public_banner">This channel is public: messages are sent as plain text. Enable OMEMO to make the channel private.</string>

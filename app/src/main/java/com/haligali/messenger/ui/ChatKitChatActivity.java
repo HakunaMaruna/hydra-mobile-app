@@ -19,6 +19,7 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.Button;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -466,9 +467,21 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
         View roomOmemoBtn = findViewById(R.id.roomNoEncryptionBtn);
         if (roomOmemoBtn != null) roomOmemoBtn.setOnClickListener(v -> onRoomOmemoQuickToggle());
+        View roomOmemoBtn = findViewById(R.id.roomNoEncryptionBtn);
+        if (roomOmemoBtn != null) roomOmemoBtn.setOnClickListener(v -> onRoomOmemoQuickToggle());
         keyChangeBanner = findViewById(R.id.keyChangeBanner);
         View keyChangeBtn = findViewById(R.id.keyChangeBtn);
         if (keyChangeBtn != null) keyChangeBtn.setOnClickListener(v -> openKeyVerification());
+        // Warning overlay for OMEMO status
+        View warningOverlay = findViewById(R.id.warningOverlay);
+        ImageButton warningCloseBtn = findViewById(R.id.warningCloseBtn);
+        Button warningBtn = findViewById(R.id.warningBtn);
+        if (warningOverlay != null && warningCloseBtn != null) {
+            warningCloseBtn.setOnClickListener(v -> warningOverlay.setVisibility(View.GONE));
+        }
+        if (warningOverlay != null && warningBtn != null) {
+            warningBtn.setOnClickListener(v -> onRoomOmemoQuickToggle());
+        }
         refreshChatListBottomPadding();
         sendBtn = findViewById(R.id.send);
         setupBotStartBar();
@@ -4301,11 +4314,19 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         private void updateRoomSecurityBannerInner() {
             View bar = findViewById(R.id.roomNoEncryptionBanner);
             if (bar == null) return;
-            if (!isRoomChat()) { bar.setVisibility(View.GONE); return; }
+            if (!isRoomChat()) {
+                bar.setVisibility(View.GONE);
+                hideWarningOverlay();
+                return;
+            }
             boolean encrypted = false;
             try { encrypted = com.haligali.messenger.util.ChannelSettings.encrypted(this, peer); }
             catch (Throwable ignored) {}
-            if (encrypted) { bar.setVisibility(View.GONE); return; }
+            if (encrypted) {
+                bar.setVisibility(View.GONE);
+                hideWarningOverlay();
+                return;
+            }
             TextView text = findViewById(R.id.roomNoEncryptionText);
             TextView btn = findViewById(R.id.roomNoEncryptionBtn);
             boolean channelType = ChatStore.typeOf(peer)
@@ -4335,6 +4356,21 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 }
             }
             bar.setVisibility(View.VISIBLE);
+
+            // Warning overlay: show when OMEMO is off in a room
+            showWarningOverlay();
+        }
+
+        private void showWarningOverlay() {
+            View warningOverlay = findViewById(R.id.warningOverlay);
+            TextView warningText = findViewById(R.id.warningText);
+            if (warningOverlay != null) warningOverlay.setVisibility(View.VISIBLE);
+            if (warningText != null) warningText.setText(R.string.warning_overlay_text);
+        }
+
+        private void hideWarningOverlay() {
+            View warningOverlay = findViewById(R.id.warningOverlay);
+            if (warningOverlay != null) warningOverlay.setVisibility(View.GONE);
         }
 
         /** Quick toggle in the room banner: prepare the room for OMEMO and turn it on. */
