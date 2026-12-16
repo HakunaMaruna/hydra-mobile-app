@@ -1936,7 +1936,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 tv.setMaxLines(2);
                 tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 int bg;
-                try { bg = Color.parseColor(btn.color); } catch (Throwable t) { bg = 0xFF3A5BFF; }
+                try { bg = Color.parseColor(btn.color); } catch (Throwable t) { bg = 0xFF5A6270; }
                 int fg = (bg == Color.WHITE) ? 0xFF0E1116 : 0xFFFFFFFF;
                 tv.setTextColor(fg);
                 android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
