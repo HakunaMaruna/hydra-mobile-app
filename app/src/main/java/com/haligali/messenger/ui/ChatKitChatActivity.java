@@ -810,7 +810,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             final View articleRow = menu.findViewById(R.id.actArticle);
             if (articleRow != null) {
                 boolean channel = com.haligali.messenger.data.ChatStore.isChannel(peer);
-            boolean isChannelAdmin = "OWNER".equals(channelRole) || "ADMIN".equals(channelRole);
                 articleRow.setVisibility(channel ? View.VISIBLE : View.GONE);
                 articleRow.setOnClickListener(v -> { popup.dismiss(); openArticleEditor(); });
             }
@@ -1216,6 +1215,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             View editBtn = menu.findViewById(R.id.actionEdit);
             boolean room = XmppManager.isConferenceJid(peer);
             boolean channel = com.haligali.messenger.data.ChatStore.isChannel(peer);
+            boolean isChannelAdmin = "OWNER".equals(channelRole) || "ADMIN".equals(channelRole);
             boolean canEdit = msg.outgoing && !msg.deletedForAll
                     && (msg.mediaKind == null || msg.mediaKind.isEmpty())
                     && msg.text != null && !msg.text.isEmpty()
