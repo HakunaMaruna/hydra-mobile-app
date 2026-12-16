@@ -116,6 +116,40 @@ def clean_release_notes(body):
     return "\n".join(lines)[:900]
 
 
+def post_to_telegram(token, chat_id, text):
+    """Send a plain-text message to a Telegram channel via Bot API sendMessage.
+
+    Returns True on success, False on failure (never raises).
+    """
+    if not token or not chat_id:
+        log("telegram: token or chat_id not configured, skipping")
+        return False
+    url = "https://api.telegram.org/bot%s/sendMessage" % token
+    payload = {
+        "chat_id": chat_id,
+        "text": text,
+        "disable_web_page_preview": False,
+        "parse_mode": "HTML",
+    }
+    data = json.dumps(payload).encode("utf-8")
+    try:
+        req = urllib.request.Request(url, data=data, headers={
+            "Content-Type": "application/json",
+            "User-Agent": "hydra-release-bot/1.0",
+        })
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            result = json.loads(resp.read().decode("utf-8"))
+        if result.get("ok"):
+            log("telegram: message sent to channel %s" % chat_id)
+            return True
+        else:
+            log("telegram: API error:", result.get("description"))
+            return False
+    except Exception as e:
+        log("telegram: send failed:", repr(e))
+        return False
+
+
 def fetch_github_release(repo_url):
     """Latest public GitHub release (tag vX.Y.Z with a hydra-*.apk asset)."""
     import re
@@ -326,6 +360,8 @@ def main():
     parser.add_argument("--cover", default=DEFAULT_COVER)
     parser.add_argument("--repo", default=DEFAULT_REPO)
     parser.add_argument("--manifest", action="append", dest="manifests", help="repeatable; defaults to backup then GitHub")
+    parser.add_argument("--telegram-token", default=os.environ.get("TELEGRAM_BOT_TOKEN", ""), help="Telegram bot token (also TELEGRAM_BOT_TOKEN env)")
+    parser.add_argument("--telegram-channel", default=os.environ.get("TELEGRAM_CHANNEL_ID", ""), help="Telegram channel ID (also TELEGRAM_CHANNEL_ID env)")
     parser.add_argument("--dry-run", action="store_true", help="print the post, do not connect or write state")
     parser.add_argument("--seed-current", action="store_true", help="record the current version as announced and exit")
     parser.add_argument("--check-xmpp", action="store_true", help="connect and join the channel, but do not post")
@@ -338,6 +374,8 @@ def main():
     jid = cfg("XMPP_JID", "hydra_updates_bot@localhost")
     password = cfg("BOT_TOKEN") or cfg("XMPP_PASSWORD")
     channel = cfg("HYDRA_NEWS_CHANNEL", args.channel)
+    telegram_token = args.telegram_token or cfg("TELEGRAM_BOT_TOKEN")
+    telegram_channel = args.telegram_channel or cfg("TELEGRAM_CHANNEL_ID")
     manifests = args.manifests or [cfg("MANIFEST_BACKUP", DEFAULT_MANIFESTS[0]), cfg("MANIFEST_GITHUB", DEFAULT_MANIFESTS[1])]
 
     # Releases only: announce public GitHub releases (vX.Y.Z), never dev builds.
@@ -423,6 +461,26 @@ def main():
         })
         state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         log("announced release", rel["tag"], "to", channel)
+
+        # Also post to Telegram channel if configured
+        if telegram_token and telegram_channel:
+            dl_url = rel.get("apkUrl") or ""
+            if from_backup and dl_url:
+                dl_url = backup_apk_url(dl_url)
+            tg_text = (
+                "<b>%s</b>\n\n"
+                "<b>Что нового:</b> %s\n\n"
+                "<b>Скачать:</b> <a href=\"%s\">APK</a>\n\n"
+                "<a href=\"%s/releases/tag/build-%d\">Страница релиза на GitHub</a>"
+            ) % (
+                html.escape(title),
+                html.escape(sanitize_notes(rel.get("notes") or "")[:400] or "Свежая сборка мессенджера Hydra."),
+                html.escape(dl_url, quote=True) if dl_url else "—",
+                html.escape(args.repo.rstrip("/"), quote=True),
+                code,
+            )
+            post_to_telegram(telegram_token, telegram_channel, tg_text)
+
         return 0
     finally:
         if tunnel is not None:
