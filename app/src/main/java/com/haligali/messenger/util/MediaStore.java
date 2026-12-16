@@ -34,8 +34,11 @@ public final class MediaStore {
     public static final String KIND_AUDIO = "audio";
     public static final String KIND_FILE = "file";
 
-    // Demo media endpoint (tiny Python store on the Hydra VPS).
-    public static final String UPLOAD_URL = "http://hydra.h2onetwork.pro:8081/upload";
+    // Media endpoint (tiny Python store on the Hydra VPS), reached over
+    // HTTPS through Caddy on the public host. Cleartext HTTP is forbidden
+    // by the manifest, so the plain :8081 listener is server-side only.
+    public static final String UPLOAD_URL = "https://hydra.h2onetwork.pro/upload";
+    private static final String MEDIA_PUBLIC = "https://hydra.h2onetwork.pro";
 
     private static final int GCM_IV = 12;
     private static final int GCM_TAG = 128;
@@ -154,7 +157,7 @@ public final class MediaStore {
         String body = new String(readStream(is), "UTF-8").trim();
         if (code < 200 || code >= 300) throw new RuntimeException("upload " + code + ": " + body);
         if (!body.startsWith("http")) throw new RuntimeException("bad upload response: " + body);
-        return body;
+        return normalizeDownloadUrl(body);
     }
 
     /** Compress image to JPEG for "normal" send; returns a temp file Uri. */
@@ -271,8 +274,25 @@ public final class MediaStore {
         return new File(dir, base + "_" + System.currentTimeMillis() + ext);
     }
 
+    /**
+     * Legacy media URLs embedded in old messages point at the plain-HTTP
+     * store (bare IP or host:8081). The store is now served over HTTPS on
+     * the public host with the same paths, so rewrite at the transport
+     * layer and old voice/photos/files keep downloading.
+     */
+    public static String normalizeDownloadUrl(String urlStr) {
+        if (urlStr == null) return null;
+        if (urlStr.startsWith("http://201.8.90.241:8081/")) {
+            return MEDIA_PUBLIC + urlStr.substring("http://201.8.90.241:8081".length());
+        }
+        if (urlStr.startsWith("http://hydra.h2onetwork.pro:8081/")) {
+            return MEDIA_PUBLIC + urlStr.substring("http://hydra.h2onetwork.pro:8081".length());
+        }
+        return urlStr;
+    }
+
     private static byte[] httpGetWithProgress(String urlStr, Progress progress) throws Exception {
-        URL url = new URL(urlStr);
+        URL url = new URL(normalizeDownloadUrl(urlStr));
         HttpURLConnection c = (HttpURLConnection) url.openConnection();
         c.setConnectTimeout(30000);
         c.setReadTimeout(120000);
@@ -535,11 +555,11 @@ public final class MediaStore {
         String body = new String(readStream(is), "UTF-8").trim();
         if (code < 200 || code >= 300) throw new RuntimeException("upload " + code + ": " + body);
         if (!body.startsWith("http")) throw new RuntimeException("bad upload response: " + body);
-        return body;
+        return normalizeDownloadUrl(body);
     }
 
     private static byte[] httpGet(String url) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        HttpURLConnection c = (HttpURLConnection) new URL(normalizeDownloadUrl(url)).openConnection();
         c.setConnectTimeout(15000);
         c.setReadTimeout(60000);
         int code = c.getResponseCode();

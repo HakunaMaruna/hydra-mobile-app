@@ -54,6 +54,14 @@ hydra.h2onetwork.pro {
         reverse_proxy 172.17.0.1:8787
     }
 
+    # Media store (haligali-media on :8081) behind TLS: clients must never
+    # use cleartext HTTP (manifest forbids it), and /files/<id> URLs stored
+    # in old messages are rewritten to this host by the client.
+    @media path /upload /files/*
+    handle @media {
+        reverse_proxy 172.17.0.1:8081
+    }
+
     handle {
         file_server
     }

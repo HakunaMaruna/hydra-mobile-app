@@ -9,7 +9,7 @@ from collections import deque
 
 DATA = "/data"
 APK_DIR = "/apks"
-PUBLIC = "http://201.8.90.241:8081"
+PUBLIC = os.environ.get("MEDIA_PUBLIC", "https://hydra.h2onetwork.pro")
 MAX_SIZE = 100 * 1024 * 1024  # unauthenticated upload endpoint: cap abuse (matches Bot API limit)
 
 
@@ -138,7 +138,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if length <= 0 or length > MAX_SIZE:
             self._send_text(413, "bad size")
             return
-        if not _rate_allowed(self.client_address[0]):
+        # Behind the Caddy TLS terminator every client arrives from the
+        # docker gateway; the real IP is the first X-Forwarded-For hop.
+        # Without this the 30/min limit would be one global bucket.
+        forwarded = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+        client_ip = forwarded or self.client_address[0]
+        if not _rate_allowed(client_ip):
             self._send_text(429, "rate limited")
             return
         if not _has_room_for(length):

@@ -2664,7 +2664,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     if (key != null && !key.isEmpty()) {
                         f = com.haligali.messenger.util.MediaStore.downloadDecrypted(getApplicationContext(), url, key, "sticker");
                     } else {
-                        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(
+                                com.haligali.messenger.util.MediaStore.normalizeDownloadUrl(url)).openConnection();
                         c.setConnectTimeout(8000); c.setReadTimeout(8000);
                         java.io.InputStream in = c.getInputStream();
                         java.io.File dir = new java.io.File(getCacheDir(), "stickers"); dir.mkdirs();

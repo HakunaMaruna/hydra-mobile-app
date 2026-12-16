@@ -2850,7 +2850,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         File out = new File(dir, Integer.toHexString(s.hashCode()) + ext);
                         if (!out.exists() || out.length() == 0) {
                             java.net.HttpURLConnection c =
-                                    (java.net.HttpURLConnection) new java.net.URL(s).openConnection();
+                                    (java.net.HttpURLConnection) new java.net.URL(
+                                            com.haligali.messenger.util.MediaStore.normalizeDownloadUrl(s)).openConnection();
                             c.setInstanceFollowRedirects(true);
                             c.setConnectTimeout(15000);
                             c.setReadTimeout(20000);

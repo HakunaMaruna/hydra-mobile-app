@@ -42,7 +42,7 @@ DB_FILE = os.path.join(BASE_DIR, "updates.db")
 HOST_CONNECT = "127.0.0.1"
 XMPP_PORT = 5222
 DOMAIN = "localhost"
-MEDIA_UPLOAD = "http://201.8.90.241:8081/upload"
+MEDIA_UPLOAD = "https://hydra.h2onetwork.pro/upload"
 MAX_FILE_BYTES = 100 * 1024 * 1024
 
 
