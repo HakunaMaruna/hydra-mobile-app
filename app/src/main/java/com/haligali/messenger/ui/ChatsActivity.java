@@ -1273,6 +1273,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             preview.setText(previewText);
             time.setText(timeText);
             applyTag(tag, c.type, c.peer);
+            com.haligali.messenger.util.ChatVisibility.bind(visibilityBadge, getContext(), c.peer, c.type);
             if (statusDot != null) {
                 // Presence dots are for people only: rooms are always "online".
                 boolean room = c.type == com.haligali.messenger.model.ChatType.CHANNEL
