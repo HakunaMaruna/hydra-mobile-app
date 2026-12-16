@@ -477,7 +477,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         ImageButton warningCloseBtn = findViewById(R.id.warningCloseBtn);
         Button warningBtn = findViewById(R.id.warningBtn);
         if (warningOverlay != null && warningCloseBtn != null) {
-            warningCloseBtn.setOnClickListener(v -> warningOverlay.setVisibility(View.GONE));
+            warningCloseBtn.setOnClickListener(v -> {
+                warningOverlay.setVisibility(View.GONE);
+                com.haligali.messenger.util.ChannelSettings.setWarningOverlayDismissed(ctx, peer);
+            });
         }
         if (warningOverlay != null && warningBtn != null) {
             warningBtn.setOnClickListener(v -> onRoomOmemoQuickToggle());
@@ -4362,6 +4365,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
 
         private void showWarningOverlay() {
+            // Do not show overlay if the user dismissed it for this channel
+            if (com.haligali.messenger.util.ChannelSettings.isWarningOverlayDismissed(ctx, peer)) return;
             View warningOverlay = findViewById(R.id.warningOverlay);
             TextView warningText = findViewById(R.id.warningText);
             if (warningOverlay != null) warningOverlay.setVisibility(View.VISIBLE);
