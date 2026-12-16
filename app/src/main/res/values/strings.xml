@@ -27,6 +27,8 @@
     <string name="bot_transfer_hint">Аккаунт нового владельца: @username</string>
     <string name="bot_transfer_done">Бот передан новому владельцу</string>
     <string name="bot_tags_prefix">Теги: %1$s</string>
+    <string name="bot_tags_label">Теги (через запятую, до 8)</string>
+    <string name="bot_tags_hint">#новости, #утилиты</string>
     <string name="bots_empty">Каталог ботов пуст</string>
     <string name="bots_not_found">Ничего не найдено</string>
     <string name="bots_load_failed">Не удалось загрузить каталог. Показаны системные боты.</string>
@@ -211,6 +213,9 @@
     <string name="room_photo_remove">Удалить фото</string>
     <string name="room_photo_removed">Фото удалено</string>
     <string name="channel_description">Описание канала</string>
+    <string name="channel_tags_label">Теги канала</string>
+    <string name="channel_tags_hint">#новости, #музыка</string>
+    <string name="group_tags_label">Теги группы</string>
     <string name="channel_description_hint">О чём этот канал</string>
     <string name="channel_save">Сохранить</string>
     <string name="channel_edit_name">Изменить название</string>

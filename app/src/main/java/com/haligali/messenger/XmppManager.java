@@ -779,6 +779,12 @@ public class XmppManager {
                         String d = com.haligali.messenger.util.ChannelSettings.description(ctx, ch.jid);
                         if (d != null && !d.isEmpty()) ch.description = d;
                     }
+                    // Local tag mirror (panel tags are merged by the catalog
+                    // screen; this keeps own rooms searchable offline).
+                    try {
+                        java.util.List<String> lt = com.haligali.messenger.util.ChannelSettings.tags(ctx, ch.jid);
+                        if (!lt.isEmpty()) ch.tags = lt;
+                    } catch (Throwable ignored) {}
                     out.add(ch);
                 } catch (Throwable ignored) {}
             }
@@ -818,6 +824,10 @@ public class XmppManager {
                 ch.subscribed = true;
                 String d = com.haligali.messenger.util.ChannelSettings.description(ctx, ch.jid);
                 if (d != null && !d.trim().isEmpty()) ch.description = d.trim();
+                try {
+                    java.util.List<String> lt = com.haligali.messenger.util.ChannelSettings.tags(ctx, ch.jid);
+                    if (!lt.isEmpty()) ch.tags = lt;
+                } catch (Throwable ignored) {}
                 out.add(ch);
             }
         } catch (Throwable t) {

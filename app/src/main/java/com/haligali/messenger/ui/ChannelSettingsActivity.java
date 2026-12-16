@@ -58,6 +58,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     private android.view.View saveNameBtn;
     private TextView channelAddressValue;
     private EditText descriptionField;
+    private EditText tagsField;
     private SwitchCompat omemoSwitch;
     private TextView memberCount;
 
@@ -134,6 +135,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             changePhoto.setClipToOutline(true);
         }
         descriptionField = findViewById(R.id.channelDescription);
+        tagsField = findViewById(R.id.channelTags);
         omemoSwitch = findViewById(R.id.omemoSwitch);
         memberCount = findViewById(R.id.memberCount);
 
@@ -162,6 +164,11 @@ public class ChannelSettingsActivity extends AppCompatActivity {
 
         descriptionField.setText(RichText.fromHtml(ChannelSettings.description(this, roomJid)));
         descriptionField.setEnabled(false);
+        if (tagsField != null) {
+            tagsField.setText(com.haligali.messenger.util.SearchTokens.joinTags(
+                    ChannelSettings.tags(this, roomJid)));
+            tagsField.setEnabled(false);
+        }
         findViewById(R.id.saveDescription).setEnabled(false);
         findViewById(R.id.saveDescription).setOnClickListener(v -> saveDescription());
         RichTextPanel.attach(findViewById(android.R.id.content), (RichEditText) descriptionField);
@@ -222,6 +229,8 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             if (addressLabel != null) addressLabel.setText(R.string.group_address_label);
             TextView descriptionLabel = findViewById(R.id.descriptionLabel);
             if (descriptionLabel != null) descriptionLabel.setText(R.string.group_description_label);
+            TextView tagsLabel = findViewById(R.id.tagsLabel);
+            if (tagsLabel != null) tagsLabel.setText(R.string.group_tags_label);
             TextView autodeleteLabel = findViewById(R.id.autodeleteStaticLabel);
             if (autodeleteLabel != null) autodeleteLabel.setText(R.string.group_autodelete_label);
             TextView adminSection = findViewById(R.id.adminSectionTitle);
@@ -510,10 +519,14 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         final String safeName = name;
         title = safeName;
         ChannelSettings.setDescription(this, roomJid, safeDesc);
+        final java.util.List<String> newTags = com.haligali.messenger.util.SearchTokens.parseTagInput(
+                tagsField == null || tagsField.getText() == null ? "" : tagsField.getText().toString());
+        ChannelSettings.setTags(this, roomJid, newTags);
         try { com.haligali.messenger.data.ChatStore.setTitle(roomJid, safeName); } catch (Throwable ignored) {}
         com.haligali.messenger.ui.SuccessCheckView.show(this);
         new Thread(() -> {
             try { xmpp.updateChannelInfo(roomJid, safeName, safeDesc); } catch (Throwable ignored) {}
+            try { com.haligali.messenger.util.RoomTagsSync.sync(ChannelSettingsActivity.this, roomJid, newTags); } catch (Throwable ignored) {}
         }, "channel-info").start();
     }
 
@@ -677,6 +690,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 if (editNameBtn != null) editNameBtn.setVisibility(admin ? View.VISIBLE : View.GONE);
                 if (editAddressBtn != null) editAddressBtn.setVisibility(admin ? View.VISIBLE : View.GONE);
                 if (descriptionField != null) descriptionField.setEnabled(admin);
+                if (tagsField != null) tagsField.setEnabled(admin);
                 android.view.View saveBtn = findViewById(R.id.saveDescription);
                 if (saveBtn != null) saveBtn.setEnabled(admin);
                 roomOwner = owner;

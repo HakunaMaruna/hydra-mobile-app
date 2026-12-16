@@ -64,8 +64,9 @@ public class BotProfileActivity extends AppCompatActivity {
     private String displayName = "";
     private String owner = "";
     private boolean mine;
-    private boolean botPublic = true;
+    private boolean botPublic = false;
     private String initialDisplayName = "";
+    private String initialTags = "";
 
     private ImageView avatarPhoto;
     private TextView avatarLetter;
@@ -73,6 +74,7 @@ public class BotProfileActivity extends AppCompatActivity {
     private EditText descriptionField;
     private EditText aboutField;
     private EditText commandsField;
+    private EditText tagsField;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     private final ActivityResultLauncher<String> pickPhoto =
@@ -154,7 +156,7 @@ public class BotProfileActivity extends AppCompatActivity {
                 }
             });
         }
-        botPublic = in.getBooleanExtra(EXTRA_PUBLIC, true);
+        botPublic = in.getBooleanExtra(EXTRA_PUBLIC, false);
         TextView tagsText = findViewById(R.id.botTagsText);
         if (tagsText != null) {
             String tags = extra(in, EXTRA_TAGS).trim();
@@ -177,10 +179,14 @@ public class BotProfileActivity extends AppCompatActivity {
         descriptionField = findViewById(R.id.botDescriptionField);
         aboutField = findViewById(R.id.botAboutField);
         commandsField = findViewById(R.id.botCommandsField);
+        tagsField = findViewById(R.id.botTagsField);
         setField(nameField, displayName);
         setField(descriptionField, extra(in, EXTRA_DESCRIPTION));
         setField(aboutField, extra(in, EXTRA_ABOUT));
         setField(commandsField, extra(in, EXTRA_COMMANDS));
+        initialTags = com.haligali.messenger.util.SearchTokens.joinTags(
+                com.haligali.messenger.util.SearchTokens.parseTagInput(extra(in, EXTRA_TAGS)));
+        setField(tagsField, initialTags);
         setFieldsEnabled(mine);
 
         View save = findViewById(R.id.botSaveButton);
@@ -266,10 +272,23 @@ public class BotProfileActivity extends AppCompatActivity {
             publicBtn.setOnClickListener(v -> {
                 botPublic = !botPublic;
                 updatePublicButton((TextView) publicBtn);
-                final String cmd = "/public " + botName + (botPublic ? " on" : " off");
-                new Thread(() -> XmppManager.get(this).sendBotFatherCommand(cmd), "bot-public").start();
-                Toast.makeText(this, botPublic ? R.string.bot_now_public
-                        : R.string.bot_now_private, Toast.LENGTH_SHORT).show();
+                final boolean target = botPublic;
+                final String cmd = "/public " + botName + (target ? " on" : " off");
+                new Thread(() -> {
+                    boolean ok = XmppManager.get(this).sendBotFatherCommand(cmd);
+                    ui.post(() -> {
+                        if (!ok) {
+                            // Send failed (offline): revert instead of claiming
+                            // a visibility change the server never saw.
+                            botPublic = !target;
+                            updatePublicButton((TextView) publicBtn);
+                            Toast.makeText(this, R.string.err_no_connection, Toast.LENGTH_SHORT).show();
+                        } else {
+                            Toast.makeText(this, target ? R.string.bot_now_public
+                                    : R.string.bot_now_private, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }, "bot-public").start();
             });
         }
         View transferBtn = findViewById(R.id.botTransferButton);
@@ -355,7 +374,7 @@ public class BotProfileActivity extends AppCompatActivity {
     }
 
     private void setFieldsEnabled(boolean enabled) {
-        EditText[] fields = {nameField, descriptionField, aboutField, commandsField};
+        EditText[] fields = {nameField, descriptionField, aboutField, commandsField, tagsField};
         for (EditText f : fields) {
             if (f != null) {
                 f.setEnabled(enabled);
@@ -411,6 +430,8 @@ public class BotProfileActivity extends AppCompatActivity {
         final String desc = textOf(descriptionField);
         final String about = textOf(aboutField);
         final String commands = textOf(commandsField);
+        final java.util.List<String> newTags = com.haligali.messenger.util.SearchTokens.parseTagInput(textOf(tagsField));
+        final String newTagsJoined = com.haligali.messenger.util.SearchTokens.joinTags(newTags);
         new Thread(() -> {
             XmppManager xmpp = XmppManager.get(this);
             if (!newName.isEmpty() && !newName.equals(initialDisplayName)) {
@@ -419,9 +440,25 @@ public class BotProfileActivity extends AppCompatActivity {
             if (!desc.isEmpty()) xmpp.sendBotFatherCommand("/setdescription " + botName + " " + desc);
             if (!about.isEmpty()) xmpp.sendBotFatherCommand("/setabouttext " + botName + " " + about);
             if (!commands.isEmpty()) xmpp.sendBotFatherCommand("/setcommands " + botName + "\n" + commands);
+            // Tags are the one field that may legitimately become empty:
+            // send whenever the canonical value changed (empty clears).
+            if (!newTagsJoined.equals(initialTags)) {
+                xmpp.sendBotFatherCommand("/settags " + botName
+                        + (newTagsJoined.isEmpty() ? "" : " " + newTagsJoined));
+            }
             ui.post(() -> {
                 if (!newName.isEmpty()) displayName = newName;
                 initialDisplayName = displayName;
+                initialTags = newTagsJoined;
+                TextView tagsText = findViewById(R.id.botTagsText);
+                if (tagsText != null) {
+                    if (newTagsJoined.isEmpty()) {
+                        tagsText.setVisibility(View.GONE);
+                    } else {
+                        tagsText.setText(getString(R.string.bot_tags_prefix, newTagsJoined));
+                        tagsText.setVisibility(View.VISIBLE);
+                    }
+                }
                 Toast.makeText(this, R.string.bot_saved_to_botfather, Toast.LENGTH_LONG).show();
             });
         }, "bot-profile-save").start();

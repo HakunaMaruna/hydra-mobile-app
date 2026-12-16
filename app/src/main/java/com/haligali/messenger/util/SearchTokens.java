@@ -1,0 +1,246 @@
+package com.haligali.messenger.util;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Shared search tokenization and tag handling for the bots catalog, the
+ * channel/group catalog and the chat list.
+ *
+ * <p>One normalization contract everywhere (previously each surface had its
+ * own): lowercase with {@link Locale#ROOT}, Cyrillic ё folded to е, leading
+ * {@code @} stripped from plain tokens, {@code #tag} tokens recognized as
+ * tag filters. A query matches an entry iff <em>every</em> token matches
+ * (AND semantics), so multi-word queries and "#a #b" behave sanely instead
+ * of requiring the literal phrase as one substring.</p>
+ *
+ * <p>Scoring is field-weighted (exact name &gt; exact username &gt; exact tag
+ * &gt; prefix &gt; contains &gt; description), which is the same relevance
+ * idea the chat list already used with its 0..3 tiers, generalized. Tag
+ * tokens match stored tags exactly or by prefix (prefix keeps search live
+ * while the user is still typing "#ne"). Catalogs hold at most a few
+ * hundred entries fully in memory, so a linear scan with this scoring is
+ * the right-sized "search engine" here — no FTS/index infrastructure.</p>
+ *
+ * <p>Pure Java (no Android types) so it is unit-testable on the JVM.</p>
+ */
+public final class SearchTokens {
+    private SearchTokens() {}
+
+    public static final int MAX_TAGS = 8;
+    public static final int MAX_TAG_LEN = 24;
+
+    private static final Pattern HASHTAG =
+            Pattern.compile("#([\\p{L}\\p{N}_-]{1,24})", Pattern.UNICODE_CHARACTER_CLASS);
+
+    /** Lowercase (ROOT), fold ё→е, trim. Null-safe. */
+    public static String fold(String s) {
+        if (s == null) return "";
+        return s.trim().toLowerCase(Locale.ROOT).replace('ё', 'е');
+    }
+
+    /**
+     * Canonical form of one stored tag, or "" when invalid: folded, leading
+     * '#' stripped, whitespace removed, trailing punctuation stripped, then
+     * letters/digits/'_'/'-' only (Cyrillic included), 1..24 chars.
+     */
+    public static String normTag(String raw) {
+        String t = fold(raw);
+        while (t.startsWith("#")) t = t.substring(1);
+        t = t.replaceAll("\\s+", "");
+        while (!t.isEmpty() && ".,!?;:".indexOf(t.charAt(t.length() - 1)) >= 0) {
+            t = t.substring(0, t.length() - 1);
+        }
+        if (t.isEmpty() || t.length() > MAX_TAG_LEN) return "";
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (!(Character.isLetterOrDigit(c) || c == '_' || c == '-')) return "";
+        }
+        return t;
+    }
+
+    /** Canonicalize a stored tag list: valid tags only, deduped, capped. */
+    public static List<String> normalizeTags(Iterable<String> raw) {
+        List<String> out = new ArrayList<>();
+        if (raw == null) return out;
+        for (String item : raw) {
+            String t = normTag(item);
+            if (!t.isEmpty() && !out.contains(t)) {
+                out.add(t);
+                if (out.size() >= MAX_TAGS) break;
+            }
+        }
+        return out;
+    }
+
+    /** Parse free-form editor input ("#новости, музыка #спорт") into tags. */
+    public static List<String> parseTagInput(String input) {
+        List<String> out = new ArrayList<>();
+        if (input == null) return out;
+        for (String part : input.split("[,\\s]+")) {
+            String t = normTag(part);
+            if (!t.isEmpty() && !out.contains(t)) {
+                out.add(t);
+                if (out.size() >= MAX_TAGS) break;
+            }
+        }
+        return out;
+    }
+
+    /** Editor/storage form: "news, music". */
+    public static String joinTags(List<String> tags) {
+        List<String> clean = normalizeTags(tags);
+        StringBuilder sb = new StringBuilder();
+        for (String t : clean) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(t);
+        }
+        return sb.toString();
+    }
+
+    /** Display form: "#news #music". */
+    public static String displayTags(List<String> tags) {
+        List<String> clean = normalizeTags(tags);
+        StringBuilder sb = new StringBuilder();
+        for (String t : clean) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append('#').append(t);
+        }
+        return sb.toString();
+    }
+
+    /** Hashtags embedded in free text (descriptions often carry them). */
+    public static List<String> extractHashtags(String text) {
+        List<String> out = new ArrayList<>();
+        if (text == null) return out;
+        Matcher m = HASHTAG.matcher(text);
+        while (m.find()) {
+            String t = normTag(m.group(1));
+            if (!t.isEmpty()) out.add(t);
+        }
+        return out;
+    }
+
+    /**
+     * Effective searchable tags: stored tags plus hashtags extracted from
+     * the given texts (name/description/about). Capped like stored tags.
+     */
+    public static List<String> withExtracted(List<String> stored, String... texts) {
+        Set<String> seen = new LinkedHashSet<>(normalizeTags(stored));
+        if (texts != null) {
+            for (String text : texts) {
+                for (String t : extractHashtags(text)) {
+                    if (seen.size() >= MAX_TAGS && !seen.contains(t)) break;
+                    seen.add(t);
+                }
+            }
+        }
+        return new ArrayList<>(seen);
+    }
+
+    /**
+     * Query tokens, normalized. Tag tokens keep a leading '#' marker so
+     * callers can tell filters from free text; plain tokens lose any
+     * leading '@'. Empty query → empty list.
+     */
+    public static List<String> tokenize(String query) {
+        List<String> out = new ArrayList<>();
+        if (query == null) return out;
+        String trimmed = query.trim();
+        if (trimmed.isEmpty()) return out;
+        for (String part : trimmed.split("\\s+")) {
+            if (part.isEmpty()) continue;
+            if (part.startsWith("#")) {
+                String t = normTag(part);
+                // A half-typed tag ("#") or invalid token is dropped rather
+                // than blanking the whole result list mid-typing.
+                if (!t.isEmpty()) out.add("#" + t);
+            } else {
+                String t = fold(part);
+                if (t.startsWith("@")) t = t.substring(1).trim();
+                while (!t.isEmpty() && ".,!?;:".indexOf(t.charAt(t.length() - 1)) >= 0) {
+                    t = t.substring(0, t.length() - 1);
+                }
+                if (!t.isEmpty()) out.add(t);
+            }
+        }
+        return out;
+    }
+
+    public static boolean isTagToken(String token) {
+        return token != null && token.startsWith("#");
+    }
+
+    /**
+     * Score one entry against a raw query; -1 means "does not match".
+     * Every token must match (AND). Weights: exact name 100, exact
+     * username 90, name prefix 60, exact tag 50, username prefix 45,
+     * name contains 40, tag-token prefix 35, tag prefix 30, tag contains
+     * 25, description/text contains 10. Tag tokens ("#foo") only ever
+     * match tags (exact or prefix) — they are filters, not free text.
+     */
+    public static int score(String query, String name, String subName,
+                            List<String> tags, String text) {
+        List<String> tokens = tokenize(query);
+        if (tokens.isEmpty()) return 0;
+        String n = fold(name);
+        String u = fold(subName);
+        String x = fold(text);
+        List<String> tg = normalizeTags(tags);
+        int total = 0;
+        for (String tok : tokens) {
+            int s = isTagToken(tok)
+                    ? tagTokenScore(tok.substring(1), tg)
+                    : textTokenScore(tok, n, u, tg, x);
+            if (s < 0) return -1;
+            total += s;
+        }
+        return total;
+    }
+
+    public static boolean matches(String query, String name, String subName,
+                                  List<String> tags, String text) {
+        return score(query, name, subName, tags, text) >= 0;
+    }
+
+    private static int tagTokenScore(String tag, List<String> tags) {
+        boolean prefix = false;
+        for (String t : tags) {
+            if (t.equals(tag)) return 50;
+            if (t.startsWith(tag)) prefix = true;
+        }
+        return prefix ? 35 : -1;
+    }
+
+    private static int textTokenScore(String tok, String name, String sub, List<String> tags, String text) {
+        if (name.equals(tok)) return 100;
+        if (sub.equals(tok)) return 90;
+        if (!name.isEmpty() && name.startsWith(tok)) return 60;
+        for (String t : tags) {
+            if (t.equals(tok)) return 50;
+        }
+        if (!sub.isEmpty() && sub.startsWith(tok)) return 45;
+        if (name.contains(tok)) return 40;
+        boolean tagPrefix = false;
+        boolean tagContains = false;
+        for (String t : tags) {
+            if (t.startsWith(tok)) tagPrefix = true;
+            else if (t.contains(tok)) tagContains = true;
+        }
+        if (tagPrefix) return 30;
+        if (tagContains) return 25;
+        if (text.contains(tok)) return 10;
+        return -1;
+    }
+
+    /** Shared immutable empty list for call sites without tags. */
+    public static List<String> noTags() {
+        return Collections.emptyList();
+    }
+}

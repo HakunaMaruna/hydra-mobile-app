@@ -26,6 +26,8 @@ import com.haligali.messenger.data.ChatStore;
 import com.haligali.messenger.model.Channel;
 import com.haligali.messenger.util.AvatarStore;
 import com.haligali.messenger.util.DeletedChatsStore;
+import com.haligali.messenger.util.SearchTokens;
+import com.haligali.messenger.util.Usernames;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -137,6 +139,7 @@ public class ChannelCatalogActivity extends AppCompatActivity {
             List<Channel> res = new ArrayList<>();
             try { res = XmppManager.get(this).listChannelCatalog(); } catch (Throwable ignored) {}
             final List<Channel> r = res == null ? new ArrayList<>() : res;
+            mergePanelTags(r);
             java.util.Collections.sort(r, (a, b) -> {
                 if (a == null || b == null) return 0;
                 if (b.subscriberCount != a.subscriberCount) return Integer.compare(b.subscriberCount, a.subscriberCount);
@@ -153,18 +156,90 @@ public class ChannelCatalogActivity extends AppCompatActivity {
         }, "channel-catalog-load").start();
     }
 
+    /** Merge panel-side room tags (owner-set, server canonical) by room
+     *  name. Best-effort: on any failure the local ChannelSettings mirror
+     *  populated by listChannelCatalog() still applies. */
+    private void mergePanelTags(List<Channel> channels) {
+        try {
+            String text = fetchText("https://panel.hydrachat.online/api/public/rooms");
+            if (text == null) return;
+            org.json.JSONArray arr = new org.json.JSONObject(text).optJSONArray("rooms");
+            if (arr == null) return;
+            java.util.Map<String, List<String>> byName = new java.util.HashMap<>();
+            for (int i = 0; i < arr.length(); i++) {
+                org.json.JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                String nm = SearchTokens.fold(o.optString("name", ""));
+                if (nm.isEmpty()) {
+                    nm = SearchTokens.fold(Usernames.localpart(o.optString("jid", "")));
+                }
+                org.json.JSONArray ta = o.optJSONArray("tags");
+                if (nm.isEmpty() || ta == null) continue;
+                List<String> tags = new ArrayList<>();
+                for (int t = 0; t < ta.length(); t++) {
+                    String tag = SearchTokens.normTag(ta.optString(t, ""));
+                    if (!tag.isEmpty() && !tags.contains(tag)) tags.add(tag);
+                }
+                if (!tags.isEmpty()) byName.put(nm, tags);
+            }
+            for (Channel ch : channels) {
+                if (ch == null || ch.jid == null) continue;
+                List<String> pt = byName.get(SearchTokens.fold(Usernames.localpart(ch.jid)));
+                if (pt != null && !pt.isEmpty()) ch.tags = new ArrayList<>(pt);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static String fetchText(String url) throws Exception {
+        java.net.HttpURLConnection conn = null;
+        try {
+            conn = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(20000);
+            conn.setRequestProperty("Accept", "application/json");
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) throw new Exception("HTTP " + code);
+            try (java.io.InputStream in = conn.getInputStream();
+                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    if (out.size() + n > 512 * 1024) throw new Exception("rooms too large");
+                    out.write(buf, 0, n);
+                }
+                return out.toString("UTF-8");
+            }
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
     private void applyFilter(String q) {
-        String lower = (q == null ? "" : q).trim().toLowerCase(Locale.getDefault());
         shown.clear();
+        final java.util.Map<Channel, Integer> scores = new java.util.HashMap<>();
+        boolean hasQuery = q != null && !q.trim().isEmpty();
         for (Channel ch : all) {
             if (ch == null) continue;
-            String name = ch.name == null ? "" : ch.name;
-            String desc = ch.description == null ? "" : ch.description;
-            if (lower.isEmpty()
-                    || name.toLowerCase(Locale.getDefault()).contains(lower)
-                    || desc.toLowerCase(Locale.getDefault()).contains(lower)) {
+            String desc = ch.description == null ? "" : ch.description.replaceAll("<[^>]+>", " ");
+            List<String> tags = SearchTokens.withExtracted(ch.tags, desc);
+            int s = SearchTokens.score(q, ch.name, Usernames.localpart(ch.jid), tags, desc);
+            if (s >= 0) {
                 shown.add(ch);
+                scores.put(ch, s);
             }
+        }
+        if (hasQuery && shown.size() > 1) {
+            java.util.Collections.sort(shown, (a, b) -> {
+                int sa = scores.getOrDefault(a, 0);
+                int sb = scores.getOrDefault(b, 0);
+                if (sa != sb) return Integer.compare(sb, sa);
+                if (b.subscriberCount != a.subscriberCount) {
+                    return Integer.compare(b.subscriberCount, a.subscriberCount);
+                }
+                String an = a.name == null ? "" : a.name;
+                String bn = b.name == null ? "" : b.name;
+                return an.compareToIgnoreCase(bn);
+            });
         }
         if (shown.isEmpty()) {
             if (all.isEmpty()) showStatus(getString(R.string.channel_catalog_empty));
@@ -252,15 +327,21 @@ public class ChannelCatalogActivity extends AppCompatActivity {
                     ChannelCatalogActivity.this, ch.jid, ChatStore.typeOf(ch.jid));
             String d = ch.description == null ? "" : ch.description.trim();
             String at = com.haligali.messenger.util.Usernames.atName(ch.jid);
+            String tagsLine = "";
+            try {
+                List<String> shownTags = SearchTokens.normalizeTags(ch.tags);
+                if (!shownTags.isEmpty()) tagsLine = "\n" + SearchTokens.displayTags(shownTags);
+            } catch (Throwable ignored) {}
             if (d.isEmpty()) {
-                desc.setText(at.isEmpty() ? getString(R.string.channel_description_hint) : at);
+                desc.setText((at.isEmpty() ? getString(R.string.channel_description_hint) : at) + tagsLine);
             } else {
                 String html = d;
                 if (html.contains("&lt;")) {
                     html = html.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
                 }
                 desc.setText((at.isEmpty() ? "" : at + "\n")
-                        + android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY));
+                        + android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY)
+                        + tagsLine);
             }
             desc.setVisibility(View.VISIBLE);
             int cnt = ch.subscriberCount < 0 ? 0 : ch.subscriberCount;

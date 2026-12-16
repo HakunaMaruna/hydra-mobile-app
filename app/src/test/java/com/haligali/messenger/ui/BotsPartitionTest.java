@@ -1,6 +1,7 @@
 package com.haligali.messenger.ui;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 
 import org.junit.Test;
 
@@ -16,6 +17,9 @@ public class BotsPartitionTest {
         b.jid = name + "@localhost";
         b.owner = owner;
         b.system = system;
+        // Catalog entries are published unless a test says otherwise; the
+        // field default itself is private (fail-closed), see below.
+        b.pub = true;
         return b;
     }
 
@@ -73,6 +77,13 @@ public class BotsPartitionTest {
                 new HashSet<>(Arrays.asList("secret_bot")),
                 new HashSet<>(Arrays.asList("secret_bot@localhost", "secret_sys_bot@localhost")));
         assertEquals(0, s.created.size() + s.shelf.size() + s.system.size() + s.catalog.size());
+    }
+
+    @Test public void pubDefaultsToPrivate() {
+        // Regression guard for the hydra_updates_bot leak: a BotEntry that
+        // never had "public" set (missing key in a snapshot) must start
+        // private, never public-by-default.
+        assertFalse(new BotsActivity.BotEntry().pub);
     }
 
     @Test public void privateOwnBotStillVisibleInCreated() {

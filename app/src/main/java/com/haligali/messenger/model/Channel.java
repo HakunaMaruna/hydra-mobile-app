@@ -9,6 +9,8 @@ public class Channel {
     public String jid;              // room@conference.localhost
     public String name;
     public String description;
+    /** Discovery tags (canonical, without '#'); server copy lives on the panel. */
+    public java.util.List<String> tags = new java.util.ArrayList<>();
     public String avatarUri;
     public String username;         // public username / localpart
     public String inviteLink;       // generated per-channel invite (invite token, not trusted client-side)

@@ -70,7 +70,10 @@ public class BotsActivity extends AppCompatActivity {
         public String owner = "";
         public boolean system;
         public boolean featured;
-        public boolean pub = true;
+        // Fail-closed: private unless explicitly published (or a true
+        // system bot — see systemBot()). A missing "public" key in some
+        // snapshot must never surface a bot to everyone.
+        public boolean pub = false;
         public final List<String> tags = new ArrayList<>();
         public String description = "";
         public String about = "";
@@ -288,6 +291,7 @@ public class BotsActivity extends AppCompatActivity {
         b.owner = "system";
         b.system = true;
         b.featured = true;
+        b.pub = true;
         b.description = desc;
         b.about = about;
         b.commands.add(getString(R.string.bot_commands_hint));
@@ -350,12 +354,17 @@ public class BotsActivity extends AppCompatActivity {
                     if (!name.isEmpty()) b.commands.add("/" + name + (desc.isEmpty() ? "" : " " + desc));
                 }
             }
-            b.pub = o.optBoolean("public", true);
+            // Fail-closed default: missing key = private (matches server).
+            b.pub = o.optBoolean("public", false);
             JSONArray tagsArr = o.optJSONArray("tags");
             if (tagsArr != null) {
                 for (int t = 0; t < tagsArr.length(); t++) {
-                    String tag = tagsArr.optString(t, "").trim();
-                    if (!tag.isEmpty()) b.tags.add(tag);
+                    String tag = com.haligali.messenger.util.SearchTokens.normTag(
+                            tagsArr.optString(t, ""));
+                    if (!tag.isEmpty() && !b.tags.contains(tag)
+                            && b.tags.size() < com.haligali.messenger.util.SearchTokens.MAX_TAGS) {
+                        b.tags.add(tag);
+                    }
                 }
             }
             JSONObject stats = o.optJSONObject("stats");
@@ -421,11 +430,16 @@ public class BotsActivity extends AppCompatActivity {
         String own = null;
         try { own = XmppManager.get(this).ownBareJid(); } catch (Throwable ignored) {}
         ownCache = own;
-        String query = (q == null ? "" : q).trim().toLowerCase(Locale.getDefault());
-        if (query.startsWith("@")) query = query.substring(1);
+        String query = q == null ? "" : q;
         List<BotEntry> filtered = new ArrayList<>();
+        final java.util.Map<BotEntry, Integer> matchScores = new java.util.HashMap<>();
         for (BotEntry b : all) {
-            if (b != null && matches(b, query)) filtered.add(b);
+            if (b == null) continue;
+            int s = botScore(b, query);
+            if (s >= 0) {
+                filtered.add(b);
+                matchScores.put(b, s);
+            }
         }
         Set<String> favs = com.haligali.messenger.util.BotFavorites.load(this);
         Set<String> chatting = new HashSet<>();
@@ -452,20 +466,32 @@ public class BotsActivity extends AppCompatActivity {
             if (a.ratingCount != b.ratingCount) return Integer.compare(b.ratingCount, a.ratingCount);
             return a.displayName.compareToIgnoreCase(b.displayName);
         };
-        sec.created.sort(byScore);
+        // With an active query, relevance comes first (exact name/tag hits
+        // above incidental description matches); the internal rank stays
+        // the tiebreak. Empty query keeps today's rank order untouched.
+        Comparator<BotEntry> byMatch = byScore;
+        if (!query.trim().isEmpty()) {
+            byMatch = (a, b) -> {
+                int sa = matchScores.getOrDefault(a, 0);
+                int sb2 = matchScores.getOrDefault(b, 0);
+                if (sa != sb2) return Integer.compare(sb2, sa);
+                return byScore.compare(a, b);
+            };
+        }
+        sec.created.sort(byMatch);
         sec.shelf.sort((a, b) -> {
             boolean fa = favs.contains(normName(a.name));
             boolean fb = favs.contains(normName(b.name));
             if (fa != fb) return fa ? -1 : 1;
-            return byScore.compare(a, b);
+            return byMatch.compare(a, b);
         });
         sec.system.sort((a, b) -> {
             int ra = systemBotRank(a.name);
             int rb = systemBotRank(b.name);
             if (ra != rb) return Integer.compare(ra, rb);
-            return byScore.compare(a, b);
+            return byMatch.compare(a, b);
         });
-        sec.catalog.sort(byScore);
+        sec.catalog.sort(byMatch);
 
         rows.clear();
         if (!sec.created.isEmpty()) {
@@ -495,11 +521,20 @@ public class BotsActivity extends AppCompatActivity {
     }
 
     private static boolean matches(BotEntry b, String query) {
-        if (query == null || query.isEmpty()) return true;
-        String hay = (b.name + " " + b.displayName + " @" + b.name + " " + b.jid + " "
-                + b.description + " " + b.about + " " + b.owner + " " + b.commandsText() + " " + b.tags)
-                .toLowerCase(Locale.getDefault());
-        return hay.contains(query);
+        return botScore(b, query) >= 0;
+    }
+
+    /** Tokenized, tag-aware relevance score (-1 = no match). Every query
+     *  token must match; "#tag" tokens are tag filters, plain tokens are
+     *  weighted across name / @handle / tags / description+about+commands. */
+    private static int botScore(BotEntry b, String query) {
+        if (b == null) return -1;
+        if (query == null || query.trim().isEmpty()) return 0;
+        java.util.List<String> tags = com.haligali.messenger.util.SearchTokens.withExtracted(
+                b.tags, b.description, b.about);
+        String text = b.description + " " + b.about + " " + b.owner + " " + b.commandsText();
+        return com.haligali.messenger.util.SearchTokens.score(
+                query, b.displayName, b.name, tags, text);
     }
 
     private void showStatus(String text) {

@@ -764,14 +764,17 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             }
             if (q.isEmpty()) { filtered.add(c); continue; }
             String local = com.haligali.messenger.util.Usernames.localpart(c.peer);
-            String titleLower = (c.title==null?"":c.title).toLowerCase(Locale.getDefault());
-            String hay = titleLower + " " + (c.peer==null?"":c.peer.toLowerCase(Locale.getDefault())) + " @" + local;
-            int score;
-            if (local.equals(q)) score = 0;
-            else if (local.startsWith(q)) score = 1;
-            else if (titleLower.startsWith(q)) score = 2;
-            else if (hay.contains(q)) score = 3;
-            else continue;
+            java.util.List<String> peerTags = com.haligali.messenger.util.SearchTokens.noTags();
+            if (c.peer != null && c.peer.toLowerCase(Locale.ROOT).contains("conference")) {
+                try {
+                    peerTags = com.haligali.messenger.util.ChannelSettings.tags(this, c.peer);
+                } catch (Throwable ignored) {}
+            }
+            // Tokenized AND search (multi-word and "#tag" queries work);
+            // higher is better, -1 = no match.
+            int score = com.haligali.messenger.util.SearchTokens.score(
+                    searchQuery, c.title, local, peerTags, c.peer == null ? "" : c.peer);
+            if (score < 0) continue;
             searchScores.put(c.peer, score);
             filtered.add(c);
         }
@@ -781,9 +784,9 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             boolean pa = com.haligali.messenger.util.ChatPins.isPinned(this, a.peer);
             boolean pb = com.haligali.messenger.util.ChatPins.isPinned(this, b.peer);
             if (pa != pb) return pa ? -1 : 1;
-            int sa = searchScores.getOrDefault(a.peer, 3);
-            int sb = searchScores.getOrDefault(b.peer, 3);
-            if (sa != sb) return Integer.compare(sa, sb);
+            int sa = searchScores.getOrDefault(a.peer, 0);
+            int sb = searchScores.getOrDefault(b.peer, 0);
+            if (sa != sb) return Integer.compare(sb, sa);
             return Long.compare(b.lastTimestamp, a.lastTimestamp);
         });
         // Rebuilding the whole ListView on every store tick (presence, typing,
@@ -801,6 +804,10 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                     .append(com.haligali.messenger.util.ChatPins.isPinned(this, c.peer)).append('|')
                     .append(com.haligali.messenger.util.AvatarStore.lastModified(this, c.peer)).append('|')
                     .append(memberCounts.getOrDefault(c.peer, 0)).append('|')
+                    .append(c.peer != null && c.peer.toLowerCase(Locale.ROOT).contains("conference")
+                            ? com.haligali.messenger.util.SearchTokens.joinTags(
+                                    com.haligali.messenger.util.ChannelSettings.tags(this, c.peer)) : "")
+                    .append('|')
                     .append(com.haligali.messenger.util.DraftStore.get(this, c.peer)).append('\n');
         }
         String signature = sig.toString();

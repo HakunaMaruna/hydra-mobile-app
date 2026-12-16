@@ -68,6 +68,9 @@
     <string name="room_photo_remove">Remove photo</string>
     <string name="room_photo_removed">Photo removed</string>
     <string name="channel_description">Channel description</string>
+    <string name="channel_tags_label">Channel tags</string>
+    <string name="channel_tags_hint">#news, #music</string>
+    <string name="group_tags_label">Group tags</string>
     <string name="channel_description_hint">What this channel is about</string>
     <string name="channel_save">Save</string>
     <string name="channel_saved">Saved</string>
@@ -319,6 +322,8 @@
     <string name="bot_transfer_hint">New owner account: @username</string>
     <string name="bot_transfer_done">Bot transferred to the new owner</string>
     <string name="bot_tags_prefix">Tags: %1$s</string>
+    <string name="bot_tags_label">Tags (comma-separated, up to 8)</string>
+    <string name="bot_tags_hint">#news, #utilities</string>
     <string name="bot_start">/start</string>
     <string name="bot_welcome_hint">Tap /start to launch the bot and see its greeting</string>
     <string name="entity_user">User</string>

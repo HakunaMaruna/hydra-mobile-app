@@ -100,6 +100,14 @@
                     android:textColorHint="@color/text_secondary" android:textColor="@color/text_primary" android:textSize="15sp"
                     android:inputType="textCapSentences|textMultiLine" android:maxLines="6" android:minLines="2"/>
 
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp" android:text="@string/bot_tags_label" android:textColor="@color/text_secondary" android:textSize="13sp" android:textStyle="bold"/>
+                <EditText android:id="@+id/botTagsField" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp" android:background="@drawable/bg_input" android:padding="10dp"
+                    android:hint="@string/bot_tags_hint"
+                    android:textColorHint="@color/text_secondary" android:textColor="@color/text_primary" android:textSize="15sp"
+                    android:inputType="text" android:maxLines="2"/>
+
                 <Button android:id="@+id/botSaveButton" android:layout_width="match_parent" android:layout_height="44dp"
                     android:layout_marginTop="16dp" android:text="@string/bot_save_bot" android:textAllCaps="false"
                     android:textColor="@color/hg_on_primary" android:textSize="15sp" android:textStyle="bold"

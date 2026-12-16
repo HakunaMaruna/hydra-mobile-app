@@ -98,6 +98,20 @@ public final class ChannelSettings {
     public static String description(Context ctx, String peer) { return sp(ctx).getString(k(peer, "description"), ""); }
     public static void setDescription(Context ctx, String peer, String description) { sp(ctx).edit().putString(k(peer, "description"), description == null ? "" : description).apply(); }
 
+    /**
+     * Discovery tags for a channel/group, mirrored locally so search works
+     * offline and for rooms the panel does not list. The panel copy (see
+     * RoomTagsSync) is authoritative for other users' catalogs; this local
+     * mirror is the fallback and the editor's working copy.
+     */
+    public static java.util.List<String> tags(Context ctx, String peer) {
+        return SearchTokens.parseTagInput(sp(ctx).getString(k(peer, "tags"), ""));
+    }
+    public static void setTags(Context ctx, String peer, java.util.List<String> tags) {
+        sp(ctx).edit().putString(k(peer, "tags"),
+                SearchTokens.joinTags(tags == null ? java.util.Collections.<String>emptyList() : tags)).apply();
+    }
+
     public static String inviteLink(Context ctx, String peer) { return sp(ctx).getString(k(peer, "invite"), ""); }
     public static void setInviteLink(Context ctx, String peer, String invite) { sp(ctx).edit().putString(k(peer, "invite"), invite == null ? "" : invite).apply(); }
 
