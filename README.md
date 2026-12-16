@@ -18,6 +18,10 @@
 
 </div>
 
+> ⚠️ **Статус: проект в стадии Бета тестирования.**
+> Некоторые функции могут не работать правильно, могут быть ошибки и баги.
+> Первый стабильный релиз — 2027 году.
+
 ---
 
 ## О проекте
@@ -89,6 +93,8 @@ A private messenger with end-to-end encryption, built in Russia for people who v
 </div>
 
 A conversation belongs to the people in it, not to outside watchers. Hydra does not impose filters, agendas or “convenient” points of view. Your messages are yours.
+
+> ⚠️ **Status: Beta testing.** Some features may not work correctly, and errors may occur. The first stable release is in 2027.
 
 | Mode | Technology |
 |---|---|
