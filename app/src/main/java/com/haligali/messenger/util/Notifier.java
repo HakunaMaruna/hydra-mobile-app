@@ -130,11 +130,16 @@ public final class Notifier {
                 || text.startsWith(XmppManager.DEL_PREFIX)
                 || text.startsWith(XmppManager.CLEAR_PREFIX)
                 || text.startsWith(XmppManager.ENC_PREFIX)
-                || text.startsWith(Crypto.KEY_PREFIX)
-                || text.startsWith("⚠️ [ожидание ключа")
+                || text.startsWith(Crypto.KEY_PREFIX))) {
+            return;
+        }
+        // Placeholder texts for undecryptable OMEMO messages: show a neutral
+        // "Новое сообщение" instead of the confusing "ожидание ключа…" so the
+        // user still gets a notification without a misleading body.
+        if (text != null && (text.startsWith("⚠️ [ожидание ключа")
                 || text.startsWith("⚠️ [не удалось расшифровать")
                 || text.startsWith("⚠️ [не удалось расшифровать OMEMO"))) {
-            return;
+            text = ctx.getString(R.string.notify_new_message);
         }
         try {
             init(ctx);
