@@ -117,6 +117,85 @@ from hg_panel.auth import (  # noqa: F401
 
 _ME_AUTH_FAILS = {}
 
+# ================= File Manager (MEDIA_DIR, isolated) =================
+MEDIA_DIR = os.environ.get("MEDIA_DIR", "/srv/updates/assets/").rstrip("/") + "/"
+MAX_UPLOAD_BYTES = int(os.environ.get("MEDIA_MAX_UPLOAD_MB", "50")) * 1024 * 1024  # 50 MB default
+
+def _safe_media_name(name):
+    """Вернуть безопасное имя файла внутри MEDIA_DIR, защищая от traversal."""
+    base = os.path.realpath(MEDIA_DIR)
+    target = os.path.realpath(os.path.join(base, name))
+    if target != base and not target.startswith(base + os.sep):
+        return None
+    return target
+
+def _list_media_files():
+    """Список файлов в MEDIA_DIR (только файлы, без поддиректорий)."""
+    try:
+        entries = []
+        for entry in os.listdir(MEDIA_DIR):
+            full = os.path.join(MEDIA_DIR, entry)
+            if os.path.isfile(full):
+                st = os.stat(full)
+                entries.append({
+                    "name": entry,
+                    "size": st.st_size,
+                    "mtime": int(st.st_mtime * 1000),
+                })
+        entries.sort(key=lambda x: x["mtime"], reverse=True)
+        return entries
+    except FileNotFoundError:
+        return []
+    except Exception:
+        return []
+
+def _parse_multipart(headers, rfile):
+    """Распарсить multipart/form-data из тела запроса. Вернуть dict поля -> значение/файл."""
+    content_type = headers.get("Content-Type", "")
+    if not content_type.startswith("multipart/form-data"):
+        return None
+    boundary_match = re.search(r'boundary=([^\s;]+)', content_type)
+    if not boundary_match:
+        return None
+    boundary = boundary_match.group(1).encode("utf-8")
+    if boundary.startswith(b'"') and boundary.endswith(b'"'):
+        boundary = boundary[1:-1]
+    content_length = int(headers.get("Content-Length", 0))
+    if content_length > MAX_UPLOAD_BYTES + 1024 * 1024:
+        return None
+    data = rfile.read(content_length)
+    parts = data.split(b"--" + boundary)
+    fields = {}
+    files = {}
+    for part in parts:
+        if part.strip() in (b"", b"--"):
+            continue
+        if part.endswith(b"\r\n"):
+            part = part[:-2]
+        if b"\r\n\r\n" not in part:
+            continue
+        head, body = part.split(b"\r\n\r\n", 1)
+        head_text = head.decode("utf-8", "replace")
+        name_match = re.search(r'name="([^"]+)"', head_text)
+        filename_match = re.search(r'filename="([^"]*)"', head_text)
+        if not name_match:
+            continue
+        field_name = name_match.group(1)
+        if filename_match and filename_match.group(1):
+            files[field_name] = {
+                "filename": os.path.basename(filename_match.group(1)),
+                "content": body,
+            }
+        else:
+            fields[field_name] = body.decode("utf-8", "replace")
+    return fields, files
+
+# --- Media dir validation on import ---
+try:
+    os.makedirs(MEDIA_DIR, exist_ok=True)
+except Exception:
+    pass
+
 # --- Server invite tokens (mod_hg_invites, roadmap V2 phase 2) ---
 # ejabberdctl hg-invite-* commands. Tokens are bearer secrets: they are
 # returned to the caller exactly once (create) and never written to audit.
@@ -1681,6 +1760,64 @@ class Handler(BaseHTTPRequestHandler):
                 bots_save(bots)
                 self.audit("bot.webhook", name)
                 return self.send_json({"ok": True})
+            if path == "/api/files":
+                files = _list_media_files()
+                return self.send_json({"ok": True, "files": files, "dir": MEDIA_DIR})
+            if path.startswith("/api/files/download/"):
+                name = urllib.parse.unquote(path[len("/api/files/download/"):])
+                target = _safe_media_name(name)
+                if not target or not os.path.isfile(target):
+                    return self.send_json({"error": "file_not_found"}, 404)
+                with open(target, "rb") as f:
+                    body = f.read()
+                ctype = "application/octet-stream"
+                if name.lower().endswith(".jpg") or name.lower().endswith(".jpeg"):
+                    ctype = "image/jpeg"
+                elif name.lower().endswith(".png"):
+                    ctype = "image/png"
+                elif name.lower().endswith(".gif"):
+                    ctype = "image/gif"
+                elif name.lower().endswith(".svg"):
+                    ctype = "image/svg+xml"
+                elif name.lower().endswith(".mp4"):
+                    ctype = "video/mp4"
+                elif name.lower().endswith(".webm"):
+                    ctype = "video/webm"
+                elif name.lower().endswith(".mp3"):
+                    ctype = "audio/mpeg"
+                elif name.lower().endswith(".ogg"):
+                    ctype = "audio/ogg"
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Content-Disposition", 'attachment; filename="%s"' % name)
+                self.send_header("Cache-Control", "no-store")
+                for k, v in self._security_headers().items():
+                    self.send_header(k, v)
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if path == "/api/files/upload":
+                parsed_fields = _parse_multipart(self.headers, self.rfile)
+                if not parsed_fields:
+                    return self.send_json({"error": "bad_multipart"}, 400)
+                fields, files = parsed_fields
+                up = files.get("file")
+                if not up:
+                    return self.send_json({"error": "no_file"}, 400)
+                fname = up["filename"] or "upload"
+                # Защита от опасных имён
+                if "/" in fname or "\\" in fname or fname in (".", "..") or not fname:
+                    return self.send_json({"error": "bad_filename"}, 400)
+                if len(up["content"]) > MAX_UPLOAD_BYTES:
+                    return self.send_json({"error": "file_too_large", "maxBytes": MAX_UPLOAD_BYTES}, 413)
+                target = _safe_media_name(fname)
+                if not target:
+                    return self.send_json({"error": "forbidden_path"}, 403)
+                with open(target, "wb") as f:
+                    f.write(up["content"])
+                self.audit("media.upload", fname, details="size=%d" % len(up["content"]))
+                return self.send_json({"ok": True, "name": fname, "size": len(up["content"])})
             return self.send_json({"error":"not_found","path":path},404)
         except Exception as e:
             try:
@@ -1763,6 +1900,14 @@ class Handler(BaseHTTPRequestHandler):
                     bots[name]["webhook_secret"] = None
                     bots_save(bots)
                 self.audit("bot.webhook_clear", name)
+                return self.send_json({"ok": True})
+            if len(parts) == 3 and parts[:2] == ["api", "files"]:
+                name = urllib.parse.unquote(parts[2])
+                target = _safe_media_name(name)
+                if not target or not os.path.isfile(target):
+                    return self.send_json({"error": "file_not_found"}, 404)
+                os.remove(target)
+                self.audit("media.delete", name)
                 return self.send_json({"ok": True})
             return self.send_json({"error":"not_found"},404)
         except Exception as e:

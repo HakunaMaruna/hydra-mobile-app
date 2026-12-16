@@ -358,6 +358,67 @@
     $content.innerHTML=`<div class="pageHead"><div><h1>Настройки</h1><p>Безопасный read-only runtime summary. ` + '`dump_config`' + ` не выдаётся, секреты не показываются, конфиг не меняется.</p></div></div><div class="panel"><div class="tableWrap"><table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody>${entries.join('')}</tbody></table></div></div>`;
   }
 
+  let fmLoading=false;
+  async function renderFileManager(){
+    if(!$content || fmLoading) return;
+    fmLoading=true;
+    try { await renderFileManagerInner(); } finally { fmLoading=false; }
+  }
+  async function renderFileManagerInner(){
+    if(!$content) return;
+    let d={};
+    try { d=await apiFetch('/api/files'); } catch(e){ pageError('Файловый менеджер',e); return; }
+    if(d.error){ pageError('Файловый менеджер',d.error); return; }
+    const files=(d.files||[]);
+    const mediaDir=d.dir||'/srv/updates/assets/';
+    $content.innerHTML=`
+      <div class="pageHead"><div><h1>Файловый менеджер</h1><p>Медиа-файлы для постов релиза и обложек. Путь: <code>${esc(mediaDir)}</code>. Только эта папка — доступ к корню сервера закрыт.</p></div>
+      <div>
+        <form id="fmUploadForm" class="toolbar" style="gap:8px; align-items:center;">
+          <input type="file" id="fmFileInput" accept="image/*,video/*,audio/*,.pdf,.zip,.apk" multiple>
+          <button class="btn btnPrimary" type="submit">Загрузить</button>
+        </div>
+      </div></div>
+      <div class="panel">
+        <div class="tableWrap"><table>
+          <thead><tr><th>Имя</th><th class="right">Размер</th><th>Дата</th><th class="right">Действия</th></tr></thead>
+          <tbody id="fmRows">
+          ${files.length?files.map(f=>`<tr data-name="${esc(f.name)}">
+            <td class="mono"><strong>${esc(f.name)}</strong></td>
+            <td class="right mono">${fmtBytes(f.size)}</td>
+            <td class="mono muted">${new Date(f.mtime||0).toLocaleString('ru-RU')}</td>
+            <td class="actions"><a class="btn btnSm" href="/api/files/download/${encodeURIComponent(f.name)}" target="_blank">Скачать</a> <button class="btn btnSm btnDanger" data-act="delete">Удалить</button></td>
+          </tr>`).join(''):'<tr><td colspan="4" class="empty">Пусто — загрузите первый файл</td></tr>'}
+          </tbody>
+        </table></div>
+      </div>`;
+    const form=document.getElementById('fmUploadForm');
+    if(form){
+      form.addEventListener('submit', async(e)=>{
+        e.preventDefault();
+        const input=document.getElementById('fmFileInput');
+        if(!input || !input.files || !input.files.length){ alert('Выберите файл'); return; }
+        const fd=new FormData();
+        for(let i=0;i<input.files.length;i++) fd.append('file', input.files[i]);
+        try {
+          const resp=await fetch('/api/files/upload',{method:'POST',body:fd,headers:{'X-CSRF-Token':csrfToken}});
+          if(resp.status===401){ renderLogin('Сессия истекла'); return; }
+          if(!resp.ok){ const err=await resp.json().catch(()=>({})); alert('Ошибка загрузки: '+(err.error||resp.status)); return; }
+          input.value='';
+          renderFileManager();
+        } catch(ex){ alert('Ошибка загрузки: '+(ex?.message||ex)); }
+      });
+    }
+    document.querySelectorAll('#fmRows [data-act="delete"]').forEach(b=>b.addEventListener('click',async()=>{
+      const name=b.closest('tr')?.dataset.name; if(!name) return;
+      if(!confirm('Удалить файл '+name+'?')) return;
+      try {
+        const resp=await apiFetch('/api/files/'+encodeURIComponent(name),{method:'DELETE'});
+        renderFileManager();
+      } catch(ex){ alert('Не удалось удалить: '+(ex?.message||ex)); }
+    }));
+  }
+
   function jsonPanel(title,value){
     return `<div class="panel"><div class="panelHead"><h2>${esc(title)}</h2></div><pre style="white-space:pre-wrap; overflow:auto; max-height:420px">${esc(JSON.stringify(value ?? [],null,2))}</pre></div>`;
   }
@@ -458,6 +519,7 @@
     else if(currentPage==='reports') renderReports();
     else if(currentPage==='services') renderServices();
     else if(currentPage==='settings') renderSettings();
+    else if(currentPage==='files') renderFileManager();
   }
 
   document.querySelectorAll('.nav a').forEach(a=>a.addEventListener('click',(e)=>{
