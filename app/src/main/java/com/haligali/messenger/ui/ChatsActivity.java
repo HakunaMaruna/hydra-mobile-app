@@ -1175,6 +1175,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             TextView unreadBadge = convertView.findViewById(R.id.unreadBadge);
             TextView mentionBadge = convertView.findViewById(R.id.mentionBadge);
             TextView memberCountView = convertView.findViewById(R.id.memberCount);
+            TextView visibilityBadge = convertView.findViewById(R.id.visibilityBadge);
             View statusDot = convertView.findViewById(R.id.statusDot);
             ImageView muteIcon = convertView.findViewById(R.id.muteIcon);
             boolean muted = com.haligali.messenger.util.MuteStore.isMuted(getContext(), c.peer);

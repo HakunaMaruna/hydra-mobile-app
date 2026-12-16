@@ -467,8 +467,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
         View roomOmemoBtn = findViewById(R.id.roomNoEncryptionBtn);
         if (roomOmemoBtn != null) roomOmemoBtn.setOnClickListener(v -> onRoomOmemoQuickToggle());
-        View roomOmemoBtn = findViewById(R.id.roomNoEncryptionBtn);
-        if (roomOmemoBtn != null) roomOmemoBtn.setOnClickListener(v -> onRoomOmemoQuickToggle());
         keyChangeBanner = findViewById(R.id.keyChangeBanner);
         View keyChangeBtn = findViewById(R.id.keyChangeBtn);
         if (keyChangeBtn != null) keyChangeBtn.setOnClickListener(v -> openKeyVerification());
@@ -479,7 +477,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (warningOverlay != null && warningCloseBtn != null) {
             warningCloseBtn.setOnClickListener(v -> {
                 warningOverlay.setVisibility(View.GONE);
-                com.haligali.messenger.util.ChannelSettings.setWarningOverlayDismissed(ctx, peer);
+                com.haligali.messenger.util.ChannelSettings.setWarningOverlayDismissed(getApplicationContext(), peer, true);
             });
         }
         if (warningOverlay != null && warningBtn != null) {
@@ -4366,7 +4364,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         private void showWarningOverlay() {
             // Do not show overlay if the user dismissed it for this channel
-            if (com.haligali.messenger.util.ChannelSettings.isWarningOverlayDismissed(ctx, peer)) return;
+            if (com.haligali.messenger.util.ChannelSettings.isWarningOverlayDismissed(getApplicationContext(), peer)) return;
             View warningOverlay = findViewById(R.id.warningOverlay);
             TextView warningText = findViewById(R.id.warningText);
             if (warningOverlay != null) warningOverlay.setVisibility(View.VISIBLE);
