@@ -73,9 +73,9 @@
 
         <LinearLayout android:id="@+id/tabProfile" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
             android:orientation="vertical" android:gravity="center" android:background="@drawable/tab_ripple" android:clipChildren="false" android:focusable="true">
-            <FrameLayout android:id="@+id/profileAvatarWrap" android:layout_width="40dp" android:layout_height="40dp"
+            <FrameLayout android:id="@+id/profileAvatarWrap" android:layout_width="52dp" android:layout_height="52dp"
                 android:clipChildren="false">
-                <ImageView android:id="@+id/icProfileTab" android:layout_width="36dp" android:layout_height="36dp"
+                <ImageView android:id="@+id/icProfileTab" android:layout_width="48dp" android:layout_height="48dp"
                     android:layout_gravity="center" android:src="@drawable/ic_profile"
                     android:scaleType="centerCrop" android:clipToOutline="true"
                     android:importantForAccessibility="no"/>
