@@ -3484,7 +3484,7 @@ public class XmppManager {
             String room = muc.getRoom().toString();
             ChatStore.init(ctx);
             if (com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, room)) return;
-            ChatStore.ensureThread(room, null, ChatType.CHANNEL);
+            ChatStore.ensureThread(room, null);
             String sid = null;
             if (stanza instanceof Message) sid = ((Message) stanza).getStanzaId();
             if (sid != null && !sid.isEmpty() && ChatStore.isDeletedId(sid)) return;
