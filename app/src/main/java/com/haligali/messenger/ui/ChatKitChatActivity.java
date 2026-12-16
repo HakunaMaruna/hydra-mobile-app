@@ -810,6 +810,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             final View articleRow = menu.findViewById(R.id.actArticle);
             if (articleRow != null) {
                 boolean channel = com.haligali.messenger.data.ChatStore.isChannel(peer);
+            boolean isChannelAdmin = "OWNER".equals(channelRole) || "ADMIN".equals(channelRole);
                 articleRow.setVisibility(channel ? View.VISIBLE : View.GONE);
                 articleRow.setOnClickListener(v -> { popup.dismiss(); openArticleEditor(); });
             }
