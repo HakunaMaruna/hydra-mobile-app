@@ -285,7 +285,14 @@ public final class OmemoSupport {
         if (!available || m == null || conn == null || peerBare == null || text == null) return false;
         try {
             BareJid to = JidCreate.bareFrom(peerBare);
-            if (!m.contactSupportsOmemo(to)) return false;
+            if (!m.contactSupportsOmemo(to)) {
+                // Probe can be stale (no cached device list yet). Try to refresh once,
+                // then attempt encryption anyway so a working OMEMO peer is not blocked.
+                try { m.requestDeviceListUpdateFor(to); } catch (Throwable ignored) {}
+                if (!m.contactSupportsOmemo(to)) {
+                    DiagLog.w("Omemo", "contactSupportsOmemo negative, attempting encrypt anyway peer=" + peerBare);
+                }
+            }
             OmemoMessage.Sent sent = m.encrypt(to, text);
             MessageBuilder mb = conn.getStanzaFactory().buildMessageStanza()
                     .to(to).ofType(Message.Type.chat);

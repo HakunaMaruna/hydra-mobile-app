@@ -887,40 +887,40 @@ public class XmppManager {
                 // When the channel has encryption enabled, a post must never go
                 // out as plain text: if OMEMO is unavailable the message is not
                 // sent at all and the caller is told why (see channel settings).
-                // Guard: only attempt OMEMO MUC encryption when Smack reports
-                // the room supports it (members-only + non-anonymous + PEP).
-                // Without this check, sendOmemoToMuc can throw inside Smack's
-                // libsignal integration on closed rooms whose occupants lack
-                // published OMEMO keys, leaving the chat in a bad state.
+                // Try the actual send even when the disco probe is negative: the
+                // probe can be stale after reconnect/config changes while OMEMO
+                // still works. sendOmemoToMuc is fail-safe and returns false.
                 boolean omemoOk = com.haligali.messenger.util.OmemoSupport.get()
                         .mucSupportsOmemo(muc);
-                if (omemoOk) {
-                    try {
-                        if (com.haligali.messenger.util.OmemoSupport.get()
-                                .sendOmemoToMuc(conn, muc, text, stanzaId)) {
-                            com.haligali.messenger.model.Msg m =
-                                    new com.haligali.messenger.model.Msg(roomJid, true, text, true);
-                            m.id = stanzaId;
-                            m.timestamp = System.currentTimeMillis();
-                            m.status = 1;
-                            m.silent = silent;
-                            if (replyToId != null && !replyToId.isEmpty()) {
-                                m.replyToId = replyToId;
-                                m.replyPreview = replyPreview;
-                            }
-                            if (com.haligali.messenger.util.ChannelSettings.signatureEnabled(ctx, roomJid))
-                                m.author = username;
-                            int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, roomJid);
-                            if (ad > 0) m.expiresAt = m.timestamp + ad * 1000L;
-                            ChatStore.addMessage(m);
-                            emitMessage(m);
-                            scheduleAutoDelete(roomJid, m.id, m.expiresAt);
-                            return true;
+                if (!omemoOk) {
+                    com.haligali.messenger.util.DiagLog.w("MUC",
+                            "OMEMO probe negative for " + roomJid + ", trying send anyway");
+                }
+                try {
+                    if (com.haligali.messenger.util.OmemoSupport.get()
+                            .sendOmemoToMuc(conn, muc, text, stanzaId)) {
+                        com.haligali.messenger.model.Msg m =
+                                new com.haligali.messenger.model.Msg(roomJid, true, text, true);
+                        m.id = stanzaId;
+                        m.timestamp = System.currentTimeMillis();
+                        m.status = 1;
+                        m.silent = silent;
+                        if (replyToId != null && !replyToId.isEmpty()) {
+                            m.replyToId = replyToId;
+                            m.replyPreview = replyPreview;
                         }
-                    } catch (Throwable t) {
-                        com.haligali.messenger.util.DiagLog.w("MUC",
-                                "OMEMO MUC send threw " + roomJid + ": " + t);
+                        if (com.haligali.messenger.util.ChannelSettings.signatureEnabled(ctx, roomJid))
+                            m.author = username;
+                        int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, roomJid);
+                        if (ad > 0) m.expiresAt = m.timestamp + ad * 1000L;
+                        ChatStore.addMessage(m);
+                        emitMessage(m);
+                        scheduleAutoDelete(roomJid, m.id, m.expiresAt);
+                        return true;
                     }
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("MUC",
+                            "OMEMO MUC send threw " + roomJid + ": " + t);
                 }
                 com.haligali.messenger.util.DiagLog.w("MUC",
                         "OMEMO unavailable for " + roomJid + ", channel encryption required, post not sent");
@@ -4388,9 +4388,13 @@ public class XmppManager {
             boolean encryptOn = com.haligali.messenger.util.ChannelSettings
                     .chatEncryption(ctx, peer);
             // 1) Prefer OMEMO when peer supports it (interop with Conversations), else fallback.
+            // Try OMEMO whenever encryption is on: the support probe can be stale after
+            // reconnect/device-list lag, which would wrongly block sending.
             try {
-                if (encryptOn
-                        && com.haligali.messenger.util.OmemoSupport.get().contactSupportsOmemo(peer)) {
+                if (encryptOn && com.haligali.messenger.util.OmemoSupport.get().available) {
+                    if (!com.haligali.messenger.util.OmemoSupport.get().contactSupportsOmemo(peer)) {
+                        com.haligali.messenger.util.DiagLog.w("SEND", "OMEMO probe negative for " + peer + ", trying send anyway");
+                    }
                     String stanzaId = java.util.UUID.randomUUID().toString();
                     Msg outOmemo = new Msg(peer, true, text, true);
                     outOmemo.id = stanzaId;
@@ -4830,18 +4834,20 @@ public class XmppManager {
             boolean encrypted = com.haligali.messenger.util.ChannelSettings.encrypted(ctx, peer);
             if (encrypted) {
                 boolean omemoOk = com.haligali.messenger.util.OmemoSupport.get().mucSupportsOmemo(muc);
-                if (omemoOk) {
-                    try {
-                        if (com.haligali.messenger.util.OmemoSupport.get().sendOmemoToMuc(conn, muc, body, stanzaId)) {
-                            out.encrypted = true;
-                            out.status = 1;
-                            com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, 1);
-                            com.haligali.messenger.util.DiagLog.i("SEND", "media sent to MUC via OMEMO kind=" + kind + " id=" + stanzaId);
-                            return out;
-                        }
-                    } catch (Throwable t) {
-                        com.haligali.messenger.util.DiagLog.w("MUC", "OMEMO MUC media send threw " + peer + ": " + t);
+                if (!omemoOk) {
+                    com.haligali.messenger.util.DiagLog.w("MUC",
+                            "OMEMO probe negative for " + peer + ", trying media send anyway");
+                }
+                try {
+                    if (com.haligali.messenger.util.OmemoSupport.get().sendOmemoToMuc(conn, muc, body, stanzaId)) {
+                        out.encrypted = true;
+                        out.status = 1;
+                        com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, 1);
+                        com.haligali.messenger.util.DiagLog.i("SEND", "media sent to MUC via OMEMO kind=" + kind + " id=" + stanzaId);
+                        return out;
                     }
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("MUC", "OMEMO MUC media send threw " + peer + ": " + t);
                 }
                 com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
                 emitError("Шифрование канала недоступно — вложение не отправлено");
@@ -5762,17 +5768,18 @@ public class XmppManager {
     }
 
     /**
-     * Edit one of my own sent direct-chat messages: update the local copy, then
-     * notify the peer with an HGEDIT1 control stanza (encrypted like a normal
-     * message when a recipient key is known, MAM-archived for offline peers).
-     * Returns false for channels/rooms and media messages (not yet supported).
+     * Edit one of my own sent messages: update the local copy, then notify peers
+     * with an HGEDIT1 control stanza (encrypted like a normal message when a
+     * recipient key is known, MAM-archived for offline peers).
+     * Supports direct chats and non-encrypted group/channel rooms; media edits
+     * are not supported yet.
      */
     public boolean editMessage(String peer, String msgId, String newText) {
         if (peer == null || msgId == null || msgId.isEmpty() || newText == null) return false;
         String trimmed = newText.trim();
         if (trimmed.isEmpty()) return false;
         String normalized = normalizeJid(peer);
-        if (isConferenceJid(normalized)) return false;
+        boolean room = isConferenceJid(normalized);
         com.haligali.messenger.model.Msg orig = com.haligali.messenger.data.ChatStore.getMessage(normalized, msgId);
         if (orig == null || !orig.outgoing || orig.deletedForAll) return false;
         if (orig.mediaKind != null && !orig.mediaKind.isEmpty()) return false;
@@ -5786,7 +5793,13 @@ public class XmppManager {
             return false;
         }
         String wire = body;
-        if (com.haligali.messenger.util.ChannelSettings.chatEncryption(ctx, normalized)) {
+        if (room) {
+            // Encrypted rooms require OMEMO MUC control support; do not leak plaintext edits.
+            if (com.haligali.messenger.util.ChannelSettings.encrypted(ctx, normalized)) {
+                emitError("Редактирование в зашифрованной группе пока недоступно");
+                return false;
+            }
+        } else if (com.haligali.messenger.util.ChannelSettings.chatEncryption(ctx, normalized)) {
             PublicKey recipient = contactPublicKey(normalized);
             try {
                 if (recipient != null) wire = crypto.encryptFor(body, recipient);
@@ -6114,7 +6127,6 @@ public class XmppManager {
 
         // Edited message from the other participant (or own carbon copy).
         if (body.startsWith(EDIT_PREFIX)) {
-            if (isConferenceJid(peer)) return; // room edits not supported in v1
             try {
                 org.json.JSONObject payload = new org.json.JSONObject(body.substring(EDIT_PREFIX.length()).trim());
                 String targetId = payload.optString("id", "");
@@ -6259,7 +6271,6 @@ public class XmppManager {
         // as a new garbage message. Re-dispatch on the decrypted text here.
         // (Keep in sync with the raw HGEDIT1 branch: same guards and logging.)
         if (encrypted && text != null && text.startsWith(EDIT_PREFIX)) {
-            if (isConferenceJid(peer)) return; // room edits not supported in v1
             try {
                 org.json.JSONObject payload = new org.json.JSONObject(text.substring(EDIT_PREFIX.length()).trim());
                 String targetId = payload.optString("id", "");

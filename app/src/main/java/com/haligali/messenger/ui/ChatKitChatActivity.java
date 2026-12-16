@@ -1213,11 +1213,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (favText != null) favText.setText(fav ? R.string.msg_unfavorite : R.string.msg_favorite);
 
             View editBtn = menu.findViewById(R.id.actionEdit);
+            boolean room = XmppManager.isConferenceJid(peer);
+            boolean channel = com.haligali.messenger.data.ChatStore.isChannel(peer);
             boolean canEdit = msg.outgoing && !msg.deletedForAll
                     && (msg.mediaKind == null || msg.mediaKind.isEmpty())
                     && msg.text != null && !msg.text.isEmpty()
-                    && !com.haligali.messenger.data.ChatStore.isChannel(peer)
-                    && !XmppManager.isConferenceJid(peer);
+                    && (!channel || isChannelAdmin)
+                    && (!room || (!com.haligali.messenger.util.ChannelSettings.encrypted(this, peer)
+                    && (!channel || isChannelAdmin)));
             if (editBtn != null) {
                 editBtn.setVisibility(canEdit ? View.VISIBLE : View.GONE);
                 editBtn.setOnClickListener(v -> { popup.dismiss(); startEdit(msg); });
