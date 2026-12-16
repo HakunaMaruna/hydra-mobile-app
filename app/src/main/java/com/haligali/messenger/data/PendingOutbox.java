@@ -76,7 +76,7 @@ public class PendingOutbox {
     /** Get all pending (not yet delivered) stanza IDs.
      *  @return list of pending stanza IDs */
     public static List<String> getPending() {
-        return pending.entrySet().stream()
+        return pendingMap.entrySet().stream()
             .filter(e -> !e.getValue().delivered)
             .map(Map.Entry::getKey)
             .toList();
@@ -93,7 +93,7 @@ public class PendingOutbox {
      *  @param now current time
      *  @return true if within the 30-min auto-resend window */
     public static boolean shouldAutoResend(long sentTimestamp, long now) {
-        return (now - sentTimestamp) < 30_000L; // 30 minutes
+        return (now - sentTimestamp) < 180_000_000L; // 30 minutes
     }
 
     /** Get the sent timestamp for a stanza ID.
