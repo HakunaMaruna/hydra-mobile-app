@@ -43,6 +43,16 @@ def main():
         if "token" in bot or "webhook_url" in bot or "webhook_secret" in bot:
             raise ValueError("refusing to mirror a catalog with secrets")
 
+    # Fail-closed mirror: never propagate a private bot even if the source
+    # regresses. Only explicit public=true or true system bots pass.
+    bots = [b for b in bots
+            if b.get("public") is True
+            or b.get("name") in ("botfather", "support")
+            or b.get("owner") == "system"]
+    if not bots:
+        raise ValueError("catalog has no public bots after filtering")
+    raw = (json.dumps({"bots": bots}, ensure_ascii=False, indent=1) + "\n").encode("utf-8")
+
     dest = Path(args.dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_name(dest.name + f".tmp-{os.getpid()}")
