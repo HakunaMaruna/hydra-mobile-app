@@ -2,7 +2,7 @@ name: build-apk
 
 on:
   push:
-    branches: [ main, master, voice-redesign, feature/channels-full, feature/channels-green, feature/remove-media-border, feature/unified-modals-menu, feat/comments-media ]
+    branches: [ main, master, voice-redesign, feature/channels-full, feature/channels-green, feature/remove-media-border, feature/unified-modals-menu, feat/comments-media, redesign-1.001 ]
     tags: ['v*.*.*']
   pull_request:
   workflow_dispatch:
@@ -124,7 +124,7 @@ jobs:
               return {
                   "packageName": packages[flavor],
                   "apkUrl": f"https://github.com/{repo}/releases/download/build-{run}/app-{flavor}-{run}.apk",
-                  "sha256": digest,
+                  "sha256": f"{digest}",
                   "sizeBytes": path.stat().st_size,
               }
 
