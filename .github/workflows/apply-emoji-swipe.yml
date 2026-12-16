@@ -1,0 +1,24 @@
+name: apply-emoji-swipe
+on:
+  push:
+    paths:
+      - '.github/fixscript/emojiswipe.b64.*'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply patch
+        run: |
+          cat .github/fixscript/emojiswipe.b64.* | tr -d '\n' | base64 -d | gunzip > /tmp/fix.patch
+          git apply --check /tmp/fix.patch
+          git apply /tmp/fix.patch
+          git config user.name "Dmitry Slonim"
+          git config user.email "65852743+HakunaMaruna@users.noreply.github.com"
+          git add app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java
+          git commit -m "feat(ui): скрывать панель эмодзи и стикеров свайпом вниз"
+          git push origin HEAD:main
