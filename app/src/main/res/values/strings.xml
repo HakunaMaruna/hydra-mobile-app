@@ -238,7 +238,6 @@
     <string name="channel_omemo_off_public_banner">Канал публичный: сообщения идут обычным текстом. Включите OMEMO — канал станет закрытым.</string>
     <string name="group_omemo_off_public_banner">Группа публичная: сообщения идут обычным текстом. Включите OMEMO — группа станет закрытой.</string>
     <string name="room_omemo_off_member">OMEMO выключен. Сообщения может прочитать сервер. Включить может администратор.</string>
-    <string name="room_omemo_off_member">OMEMO выключен. Сообщения может прочитать сервер. Включить может администратор.</string>
     <string name="menu_verify_keys">Проверить ключи</string>
     <string name="key_change_banner">Ключ шифрования собеседника изменился. Проверьте отпечатки.</string>
     <string name="key_change_check">Проверить</string>
