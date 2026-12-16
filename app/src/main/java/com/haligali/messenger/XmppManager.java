@@ -3396,7 +3396,27 @@ public class XmppManager {
                 com.haligali.messenger.model.Msg existing =
                         com.haligali.messenger.data.ChatStore.getMessage(peer, msgObj.id);
                 if (existing != null && isHealableOmemoPlaceholder(existing.text)) {
-                    com.haligali.messenger.data.ChatStore.healMessageText(peer, msgObj.id, body);
+                    boolean healed = com.haligali.messenger.data.ChatStore.healMessageText(peer, msgObj.id, body);
+                    if (healed && com.haligali.messenger.util.MediaStore.isMediaBody(body)) {
+                        Msg healedMsg = com.haligali.messenger.data.ChatStore.getMessage(peer, msgObj.id);
+                        if (healedMsg != null && healedMsg.mediaUrl != null && healedMsg.mediaKey != null) {
+                            final Msg mediaMsg = healedMsg;
+                            new Thread(() -> {
+                                try {
+                                    java.io.File f = com.haligali.messenger.util.MediaStore.downloadDecrypted(
+                                            ctx, mediaMsg.mediaUrl, mediaMsg.mediaKey,
+                                            mediaMsg.fileName != null ? mediaMsg.fileName : mediaMsg.mediaKind);
+                                    mediaMsg.mediaLocalPath = f.getAbsolutePath();
+                                    if ("image".equals(mediaMsg.mediaKind)) {
+                                        mediaMsg.imageUri = android.net.Uri.fromFile(f).toString();
+                                    }
+                                    com.haligali.messenger.data.ChatStore.updateMediaLocal(mediaMsg.id, mediaMsg.mediaLocalPath, mediaMsg.imageUri);
+                                } catch (Throwable t) {
+                                    com.haligali.messenger.util.DiagLog.w("MEDIA", "omemo healed media download failed: " + t);
+                                }
+                            }, "media-dl-omemo-heal").start();
+                        }
+                    }
                     com.haligali.messenger.util.DiagLog.i("OMEMO", "healed stored placeholder id=" + msgObj.id + " peer=" + peer);
                     return;
                 }

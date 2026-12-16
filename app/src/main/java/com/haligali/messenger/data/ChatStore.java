@@ -918,6 +918,8 @@ public final class ChatStore {
      * Replace the text of an already-stored placeholder/fallback copy with
      * the real plaintext (healing after a late successful decrypt). Unlike
      * {@link #editMessage} this does not flag the message as edited.
+     * If the decrypted body is a media payload (HGMEDIA1:...), parse it and
+     * persist all media fields so the message renders as media, not raw JSON.
      */
     public static synchronized boolean healMessageText(String peer, String msgId, String newText) {
         if (peer == null || msgId == null || newText == null) return false;
@@ -925,9 +927,16 @@ public final class ChatStore {
         if (list == null) return false;
         for (Msg m : list) {
             if (msgId.equals(m.id)) {
-                m.text = newText;
+                if (com.haligali.messenger.util.MediaStore.isMediaBody(newText)) {
+                    com.haligali.messenger.util.MediaStore.applyMediaBody(m, newText);
+                    if (m.text == null || m.text.isEmpty()) {
+                        m.text = com.haligali.messenger.util.MediaStore.displayLabel(m);
+                    }
+                } else {
+                    m.text = newText;
+                }
                 m.encrypted = true;
-                if (appCtx != null) try { AppDatabase.get(appCtx).messages().edit(m.id, newText); } catch (Throwable ignored) {}
+                if (appCtx != null) try { AppDatabase.get(appCtx).messages().upsert(toEntity(m)); } catch (Throwable ignored) {}
                 notifyChanged();
                 return true;
             }
