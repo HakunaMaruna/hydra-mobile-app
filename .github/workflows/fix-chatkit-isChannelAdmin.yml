@@ -19,16 +19,21 @@ jobs:
           python3 - <<'PY'
           p = "app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java"
           s = open(p, encoding="utf-8").read()
-          needle = '            boolean channel = com.haligali.messenger.data.ChatStore.isChannel(peer);\n'
-          addline = '            boolean isChannelAdmin = "OWNER".equals(channelRole) || "ADMIN".equals(channelRole);\n'
-          if 'boolean isChannelAdmin = "OWNER".equals(channelRole)' in s:
-              print("already fixed; nothing to do")
-          elif needle in s:
-              s = s.replace(needle, needle + addline, 1)
-              open(p, "w", encoding="utf-8").write(s)
-              print("fixed")
+          # Remove any misplaced definitions from earlier runs.
+          bad = '            boolean isChannelAdmin = "OWNER".equals(channelRole) || "ADMIN".equals(channelRole);\n'
+          s = s.replace(bad, '')
+          # Insert the definition in the correct place: right before canEdit.
+          needle = '            boolean channel = com.haligali.messenger.data.ChatStore.isChannel(peer);\n            boolean canEdit = msg.outgoing'
+          add = '            boolean channel = com.haligali.messenger.data.ChatStore.isChannel(peer);\n            boolean isChannelAdmin = "OWNER".equals(channelRole) || "ADMIN".equals(channelRole);\n            boolean canEdit = msg.outgoing'
+          if 'boolean isChannelAdmin = "OWNER".equals(channelRole)' not in s or needle in s:
+              if needle in s:
+                  s = s.replace(needle, add, 1)
+                  open(p, "w", encoding="utf-8").write(s)
+                  print("fixed")
+              else:
+                  raise SystemExit("target location not found")
           else:
-              raise SystemExit("needle not found")
+              print("already fixed")
           PY
       - name: Commit and push
         run: |
@@ -39,5 +44,5 @@ jobs:
             exit 0
           fi
           git add app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java
-          git commit -m "fix(redesign): define isChannelAdmin in ChatKitChatActivity"
+          git commit -m "fix(redesign): define isChannelAdmin in ChatKitChatActivity (correct scope)"
           git push origin redesign-1.001
