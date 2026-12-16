@@ -31,7 +31,7 @@ DEFAULT_MANIFESTS = [
     "https://github.com/HakunaMaruna/hydra-mobile-app/releases/download/apk-latest/latest.json",
 ]
 DEFAULT_REPO = "https://github.com/HakunaMaruna/hydra-mobile-app"
-DEFAULT_COVER = "https://backup.h2onetwork.pro/updates/assets/hydra-update-cover.jpg"
+DEFAULT_COVER = "https://panel.hydrachat.online/uploads/1797426595720.jpg"
 
 
 def log(*args):
