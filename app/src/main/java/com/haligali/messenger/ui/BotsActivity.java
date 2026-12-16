@@ -469,15 +469,13 @@ public class BotsActivity extends AppCompatActivity {
         // With an active query, relevance comes first (exact name/tag hits
         // above incidental description matches); the internal rank stays
         // the tiebreak. Empty query keeps today's rank order untouched.
-        Comparator<BotEntry> byMatch = byScore;
-        if (!query.trim().isEmpty()) {
-            byMatch = (a, b) -> {
-                int sa = matchScores.getOrDefault(a, 0);
-                int sb2 = matchScores.getOrDefault(b, 0);
-                if (sa != sb2) return Integer.compare(sb2, sa);
-                return byScore.compare(a, b);
-            };
-        }
+        final Comparator<BotEntry> baseRank = byScore;
+        final Comparator<BotEntry> byMatch = query.trim().isEmpty() ? baseRank : (a, b) -> {
+            int sa = matchScores.getOrDefault(a, 0);
+            int sb2 = matchScores.getOrDefault(b, 0);
+            if (sa != sb2) return Integer.compare(sb2, sa);
+            return baseRank.compare(a, b);
+        };
         sec.created.sort(byMatch);
         sec.shelf.sort((a, b) -> {
             boolean fa = favs.contains(normName(a.name));
