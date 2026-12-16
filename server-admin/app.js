@@ -129,7 +129,7 @@
       </tbody></table></div></div>
       <div class="panel"><div class="panelHead"><h2>Пользователи</h2>${pill(users.length+' registered','pillBlue')}</div><div class="tableWrap"><table>
         <thead><tr><th>Пользователь</th><th>JID</th><th>Presence</th></tr></thead><tbody>
-        ${users.length?users.map(u=>{const bare=(u.jid||'').split('/')[0]; return `<tr><td><div class="userCell"><div class="avatar">${esc((u.jid||'?').slice(0,1).toUpperCase())}</div><strong>${esc((u.jid||'').split('@')[0])}</strong></div></td><td class="mono muted">${esc(u.jid)}</td><td>${(u.online||onlineSet.has(bare))?pill('online','pillGreen'):pill('offline')}</td></tr>`;}).join(''):'<tr><td colspan="3" class="empty">Нет пользователей</td></tr>'}
+        ${users.length?users.map(u=>{const bare=(u.jid||'').split('/')[0]; const photo=u.photo||u.avatarUrl||u.avatar; return `<tr><td><div class="userCell"><div class="avatar">${photo?`<img src="${esc(photo)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:999px">`:esc((u.jid||'?').slice(0,2).toUpperCase())}</div><strong>${esc((u.jid||'').split('@')[0])}</strong></div></td><td class="mono muted">${esc(u.jid)}</td><td>${(u.online||onlineSet.has(bare))?pill('online','pillGreen'):pill('offline')}</td></tr>`;}).join(''):'<tr><td colspan="3" class="empty">Нет пользователей</td></tr>'}
       </tbody></table></div></div>`;
     document.getElementById('refresh')?.addEventListener('click', renderDashboard);
   }
@@ -145,7 +145,7 @@
         <div class="toolbar"><input id="userFilter" placeholder="Фильтр по JID"/><button class="btn" id="applyFilter">Применить</button></div>
         <div class="tableWrap"><table><thead><tr><th>Пользователь</th><th>JID</th><th>Presence</th><th>Сессии</th><th>Статус</th><th class="right">Действия</th></tr></thead><tbody id="userRows">
         ${users.length?users.map(u=>`<tr data-jid="${esc(u.localpart)}">
-          <td><div class="userCell"><div class="avatar">${esc((u.localpart||'?').slice(0,1).toUpperCase())}</div><strong>${esc(u.localpart)}</strong></div></td>
+          <td><div class="userCell"><div class="avatar">${u.photo||u.avatarUrl||u.avatar?`<img src="${esc(u.photo||u.avatarUrl||u.avatar)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:999px">`:esc((u.localpart||'?').slice(0,2).toUpperCase())}</div><strong>${esc(u.localpart)}</strong></div></td>
           <td class="mono muted">${esc(u.jid)}</td><td>${u.online?pill('online','pillGreen'):pill('offline')}</td><td class="right">${esc(u.sessions||0)}</td><td>${u.banned?pill('banned','pillAmber'):pill(u.role||'user','pillBlue')}</td>
           <td class="actions"><button class="btn btnSm" data-act="password">Пароль</button> ${u.moderator?`<button class="btn btnSm" data-act="unmoderator">Снять модератора</button>`:`<button class="btn btnSm" data-act="moderator">Модератор</button>`} ${u.banned?`<button class="btn btnSm" data-act="unban">Разбан</button>`:`<button class="btn btnSm btnDanger" data-act="ban">Бан</button>`} <button class="btn btnSm btnDanger" data-act="delete">Удалить</button></td></tr>`).join(''):'<tr><td colspan="6" class="empty">Нет пользователей</td></tr>'}
         </tbody></table></div></div>`;

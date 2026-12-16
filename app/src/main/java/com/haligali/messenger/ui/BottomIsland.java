@@ -88,7 +88,8 @@ public final class BottomIsland {
 
     /** Selected state: tint, bold label, small pill and a subtle pulse on the icon. */
     private static void applySelection(Activity a, View root, int selectedTab) {
-        int active = ContextCompat.getColor(a, R.color.hg_primary_text);
+        // Active tab icon = channel tag color (teal #18C7A6); idle icons = gray.
+        int active = ContextCompat.getColor(a, R.color.hg_tag_channel);
         int idle = ContextCompat.getColor(a, R.color.hg_text_2);
 
         for (int i = 0; i < TABS.length; i++) {

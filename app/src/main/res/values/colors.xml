@@ -20,13 +20,13 @@
     <color name="hg_text_3">#6E7789</color>
     <color name="hg_text_disabled">#9AA3B2</color>
 
-    <!-- Brand / actions -->
-    <color name="hg_primary">#3A5BFF</color>
-    <color name="hg_primary_pressed">#2A46D9</color>
-    <color name="hg_primary_text">#3A5BFF</color>
+    <!-- Brand / actions — NEUTRAL slate gray instead of indigo blue -->
+    <color name="hg_primary">#5A6270</color>
+    <color name="hg_primary_pressed">#48505C</color>
+    <color name="hg_primary_text">#5A6270</color>
     <color name="hg_on_primary">#FFFFFF</color>
-    <color name="hg_primary_container">#E4E9FF</color>
-    <color name="hg_on_primary_container">#101E66</color>
+    <color name="hg_primary_container">#E4E6EA</color>
+    <color name="hg_on_primary_container">#1A1D23</color>
 
     <!-- Semantic accents -->
     <color name="hg_accent">#18C7A6</color>
@@ -45,8 +45,8 @@
     <!-- Chat bubbles -->
     <color name="hg_bubble_in">#F1F4FA</color>
     <color name="hg_bubble_in_end">#E7ECF4</color>
-    <color name="hg_bubble_out">#4C5CA8</color>
-    <color name="hg_bubble_out_end">#3E4C8C</color>
+    <color name="hg_bubble_out">#5A6270</color>
+    <color name="hg_bubble_out_end">#48505C</color>
     <color name="hg_quote_in">#DDE4F0</color>
     <color name="hg_bubble_out_text">#FFFFFF</color>
     <color name="hg_meta_on_primary">#CCFFFFFF</color>
@@ -55,8 +55,8 @@
     <color name="hg_tick_error_on_primary">#FFC2C9</color>
     <color name="hg_tick_read">#34D399</color>
     <color name="hg_tick_read_on_primary">#7CFFCB</color>
-    <color name="hg_wave_in_played">#3A5BFF</color>
-    <color name="hg_wave_in_unplayed">#663A5BFF</color>
+    <color name="hg_wave_in_played">#5A6270</color>
+    <color name="hg_wave_in_unplayed">#665A6270</color>
     <color name="hg_wave_out_played">#FFFFFF</color>
     <color name="hg_wave_out_unplayed">#B3FFFFFF</color>
     <color name="hg_voice_out_circle">#33FFFFFF</color>
