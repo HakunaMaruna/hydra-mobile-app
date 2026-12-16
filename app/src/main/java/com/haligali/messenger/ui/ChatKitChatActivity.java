@@ -70,6 +70,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private volatile boolean roomAudienceFetching = false;
     /** Shown when the other side turned encryption off. */
     private View encBanner;
+    /** True while the room banner's quick OMEMO toggle is running. */
+    private boolean roomOmemoBusy = false;
     private ImageButton jumpBottom;
     /** Unread count captured on resume, before the chat is marked read. */
     private int pendingUnread = 0;
@@ -459,6 +461,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             View channelMuteBtn = findViewById(R.id.channelMuteBtn);
             if (channelMuteBtn != null) channelMuteBtn.setOnClickListener(v -> toggleMute());
         }
+        View roomOmemoBtn = findViewById(R.id.roomNoEncryptionBtn);
+        if (roomOmemoBtn != null) roomOmemoBtn.setOnClickListener(v -> onRoomOmemoQuickToggle());
         refreshChatListBottomPadding();
         sendBtn = findViewById(R.id.send);
         setupBotStartBar();
@@ -3880,6 +3884,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 ui.post(() -> {
                     // The three-dot menu is built from this role when it opens.
                     channelRole = resolvedRole;
+                    updateRoomSecurityBanner();
                     host.setVisibility(post ? View.VISIBLE : View.GONE);
                     boolean channelType = ChatStore.typeOf(peer)
                             == com.haligali.messenger.model.ChatType.CHANNEL;
@@ -3930,6 +3935,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     (android.widget.ImageView) chatWallpaper);
             try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
             applyChannelPermissions();
+            updateRoomSecurityBanner();
             bindEncryptionUi();
             bindHeaderStatus();
             // MAM is synced on login/reconnect; don't re-read the archive on every
@@ -4245,6 +4251,90 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         private void hideEncryptionBanner() {
             if (encBanner != null) encBanner.setVisibility(View.GONE);
+        }
+
+        /** True for group chats and channels (both are conference rooms). */
+        private boolean isRoomChat() {
+            return peer != null && (ChatStore.isChannel(peer)
+                    || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP);
+        }
+
+        /**
+         * Top strip of a group or channel when OMEMO is off. Managers get a
+         * one-tap switch; everyone else sees why the room is not protected.
+         */
+        private void updateRoomSecurityBanner() {
+            View bar = findViewById(R.id.roomNoEncryptionBanner);
+            if (bar == null) return;
+            if (!isRoomChat()) { bar.setVisibility(View.GONE); return; }
+            boolean encrypted = false;
+            try { encrypted = com.haligali.messenger.util.ChannelSettings.encrypted(this, peer); }
+            catch (Throwable ignored) {}
+            if (encrypted) { bar.setVisibility(View.GONE); return; }
+            TextView text = findViewById(R.id.roomNoEncryptionText);
+            TextView btn = findViewById(R.id.roomNoEncryptionBtn);
+            boolean channelType = ChatStore.typeOf(peer)
+                    == com.haligali.messenger.model.ChatType.CHANNEL;
+            boolean manager = "OWNER".equals(channelRole) || "ADMIN".equals(channelRole);
+            if (text != null) {
+                if (!manager) {
+                    text.setText(R.string.room_omemo_off_member);
+                } else {
+                    boolean pub = com.haligali.messenger.util.ChatVisibility.isPublic(this, peer);
+                    int res = pub
+                            ? (channelType ? R.string.channel_omemo_off_public_banner
+                                    : R.string.group_omemo_off_public_banner)
+                            : (channelType ? R.string.channel_omemo_off_banner
+                                    : R.string.group_omemo_off_banner);
+                    text.setText(res);
+                }
+            }
+            if (btn != null) {
+                if (manager) {
+                    btn.setVisibility(View.VISIBLE);
+                    btn.setEnabled(!roomOmemoBusy);
+                    ((TextView) btn).setText(roomOmemoBusy
+                            ? R.string.room_omemo_enabling : R.string.room_omemo_enable);
+                } else {
+                    btn.setVisibility(View.GONE);
+                }
+            }
+            bar.setVisibility(View.VISIBLE);
+        }
+
+        /** Quick toggle in the room banner: prepare the room for OMEMO and turn it on. */
+        private void onRoomOmemoQuickToggle() {
+            if (peer == null || roomOmemoBusy) return;
+            if (!"OWNER".equals(channelRole) && !"ADMIN".equals(channelRole)) return;
+            roomOmemoBusy = true;
+            updateRoomSecurityBanner();
+            final String room = peer;
+            final android.content.Context app = getApplicationContext();
+            new Thread(() -> {
+                boolean ready = false;
+                try {
+                    ready = XmppManager.get(app).prepareChannelForOmemo(room);
+                    if (ready) {
+                        com.haligali.messenger.util.ChannelSettings.setEncrypted(app, room, true);
+                        com.haligali.messenger.util.ChannelSettings.setInviteOnly(app, room, true);
+                    }
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("CHANNEL", "quick omemo failed: " + t);
+                }
+                final boolean ok = ready;
+                ui.post(() -> {
+                    if (isFinishing()) return;
+                    roomOmemoBusy = false;
+                    Toast.makeText(this, ok
+                                    ? (ChatStore.typeOf(room) == com.haligali.messenger.model.ChatType.CHANNEL
+                                            ? R.string.channel_encryption_enabled
+                                            : R.string.group_encryption_enabled)
+                                    : R.string.channel_encryption_unavailable,
+                            ok ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
+                    updateRoomSecurityBanner();
+                    bindHeaderStatus();
+                });
+            }, "room-omemo-quick").start();
         }
 
         /** Reflect the saved per-chat state when the chat screen opens. */

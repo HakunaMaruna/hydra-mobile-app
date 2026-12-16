@@ -226,6 +226,13 @@
     <string name="channel_encryption_hint">Канал становится закрытым: посты шифруются для всех участников. Выключено — обычный текст.</string>
     <string name="channel_encryption_enabled">OMEMO включён для канала</string>
     <string name="channel_encryption_unavailable">OMEMO недоступен: сервер или комната не поддерживают групповое шифрование</string>
+    <string name="room_omemo_enable">Включить OMEMO</string>
+    <string name="room_omemo_enabling">Включаем…</string>
+    <string name="channel_omemo_off_banner">Сообщения в канале идут обычным текстом. Сервер может их прочитать.</string>
+    <string name="group_omemo_off_banner">Сообщения в группе идут обычным текстом. Сервер может их прочитать.</string>
+    <string name="channel_omemo_off_public_banner">Канал публичный: сообщения идут обычным текстом. Включите OMEMO — канал станет закрытым.</string>
+    <string name="group_omemo_off_public_banner">Группа публичная: сообщения идут обычным текстом. Включите OMEMO — группа станет закрытой.</string>
+    <string name="room_omemo_off_member">OMEMO выключен. Сообщения может прочитать сервер. Включить может администратор.</string>
     <string name="channel_invite">Пригласить друзей</string>
     <string name="channel_invite_hint">Друзья из списка контактов получат приглашение в канал.</string>
     <string name="channel_invite_action">Пригласить</string>

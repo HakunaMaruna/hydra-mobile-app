@@ -106,6 +106,37 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Room security strip: group/channel messages are not OMEMO-encrypted.
+         Sits at the top so it is the first thing seen when opening the room. -->
+    <LinearLayout android:id="@+id/roomNoEncryptionBanner"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginStart="10dp" android:layout_marginEnd="10dp"
+        android:layout_marginTop="2dp" android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/bg_card" android:paddingStart="10dp"
+        android:paddingEnd="10dp" android:paddingTop="8dp" android:paddingBottom="8dp"
+        android:visibility="gone">
+        <ImageView android:layout_width="16dp" android:layout_height="16dp"
+            android:src="@drawable/ic_lock_off" android:tint="@color/text_secondary"
+            android:importantForAccessibility="no"/>
+        <TextView android:id="@+id/roomNoEncryptionText"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="8dp"
+            android:text="@string/room_omemo_off_member"
+            android:textColor="@color/text_primary" android:textSize="13sp"/>
+        <TextView android:id="@+id/roomNoEncryptionBtn"
+            android:layout_width="wrap_content" android:layout_height="34dp"
+            android:layout_marginStart="8dp"
+            android:gravity="center"
+            android:background="@drawable/bg_btn_secondary"
+            android:paddingStart="12dp" android:paddingEnd="12dp"
+            android:text="@string/room_omemo_enable"
+            android:textColor="@color/hg_primary_text" android:textSize="13sp"
+            android:textStyle="bold" android:singleLine="true"
+            android:clickable="true" android:focusable="true"
+            android:visibility="gone"/>
+    </LinearLayout>
+
     <!-- Shown when the other side turns end-to-end encryption off. -->
     <LinearLayout android:id="@+id/encBanner"
         android:layout_width="match_parent" android:layout_height="wrap_content"
