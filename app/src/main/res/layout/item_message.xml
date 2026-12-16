@@ -53,6 +53,7 @@
                     android:background="@drawable/avatar_bg" android:gravity="center"
                     android:textColor="@color/white" android:textStyle="bold" android:textSize="13sp"/>
                 <ImageView android:id="@+id/authorPhoto" android:layout_width="28dp" android:layout_height="28dp"
+                    android:background="@drawable/avatar_bg" android:outlineProvider="background"
                     android:scaleType="centerCrop" android:clipToOutline="true" android:visibility="gone"
                     android:contentDescription="@null"/>
             </FrameLayout>
@@ -370,6 +371,7 @@
                         android:background="@drawable/avatar_bg" android:gravity="center"
                         android:textColor="@color/white" android:textStyle="bold" android:textSize="16sp"/>
                     <ImageView android:id="@+id/entityPhoto" android:layout_width="44dp" android:layout_height="44dp"
+                        android:background="@drawable/avatar_bg" android:outlineProvider="background"
                         android:scaleType="centerCrop" android:clipToOutline="true" android:visibility="gone"
                         android:contentDescription="@null"/>
                 </FrameLayout>
