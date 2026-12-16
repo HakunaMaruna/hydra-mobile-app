@@ -197,62 +197,67 @@ def creation_denied(bots, owner, now_ts=None):
             return "⛔ Слишком частое создание: не более %d ботов за %d ч. Попробуйте позже." % (BOT_CREATE_MAX_PER_WINDOW, max(1, BOT_CREATE_WINDOW_SEC // 3600))
     return ""
 
-HELP_HTML = """🤖 <b>BotFather</b>
-Здравствуйте! Создаю ботов Hydra и выдаю их токены.
+HELP_HTML = """🤖 <b>BotFather — справка</b>
 
-👋 <b>Начните с создания бота:</b> отправьте <code>/newbot</code> — я подскажу следующий шаг. Все команды — <code>/help</code>.
+Создаю ботов Hydra и выдаю их токены.
+
+<b>Быстрый старт</b>
+• <code>/newbot</code> — создать нового бота
+• <code>/mybots</code> — ваши боты и токены
 
 <b>Как это работает</b>
-Напишите команду — недостающее я спрошу следующим сообщением. Нажмите на команду, чтобы скопировать её.
+Напишите команду — недостающее я спрошу следующим сообщением.
+Нажмите на команду, чтобы скопировать её.
 
-<b>Создание</b>
-<code>/newbot</code> — новый бот (до 5 ботов, не более 3 за сутки)
-
-<b>Токены</b>
-<code>/mybots</code> — ваши боты, токены скрыты
-<code>/show</code> — показать токен
+<b>Все команды</b>
+<code>/newbot</code> — создать бота (до 5, не более 3 в сутки)
+<code>/mybots</code> — список ваших ботов
+<code>/show</code> — показать токен бота
 <code>/token</code> — выпустить новый токен
-
-<b>Оформление</b>
 <code>/setname</code> — название бота
 <code>/setdescription</code> — описание (до 512 символов)
 <code>/setabouttext</code> — «о себе» (до 120 символов)
 <code>/setcommands</code> — меню команд бота
 <code>/settags</code> — теги для поиска
-<code>/public</code> — показать бота в каталоге или скрыть
-
-<b>Управление</b>
-<code>/transfer</code> — передать бота другому аккаунту
+<code>/public</code> — показать/скрыть в каталоге
+<code>/transfer</code> — передать бота другому
 <code>/revoke</code> — удалить бота
 <code>/cancel</code> — отменить текущий вопрос
+<code>/menu</code> — главное меню с кнопками
 
-Можно и одной строкой: <code>/newbot echo_bot</code>, <code>/show echo_bot</code>. Имя бота всегда заканчивается на <code>_bot</code>.
-
-Профиль бота: https://hydrachat.online/b/ИМЯ
+Имя бота всегда заканчивается на <code>_bot</code>.
+Профиль: https://hydrachat.online/b/ИМЯ
 Документация: https://hydrachat.online/docs/ru/bots.html#botfather
-Шифрование с приложением: бот объявляет ключ сообщением HGKEY1:&lt;base64 P-256 публичный ключ в DER&gt;, приложение присылает свой, дальше сообщения идут как HGENC1:&lt;base64 iv+AES-GCM&gt;. Открытый текст тоже работает."""
+Шифрование: ключи обмениваются через HGKEY1:, сообщения — HGENC1:"""
+
 
 MENU_HTML = """🤖 <b>BotFather — главное меню</b>
 
-Выберите действие кнопкой ниже или отправьте команду:
+Выберите действие кнопками ниже:
 
-• <b>/newbot</b> — создать нового бота
-• <b>/mybots</b> — список ваших ботов и токены
-• <b>/show</b> — показать токен бота
-• <b>/token</b> — выпустить новый токен
-• <b>/public</b> — показать/скрыть в каталоге
-• <b>/setname</b> — изменить название бота
-• <b>/setdescription</b> — описание бота
-• <b>/settags</b> — теги для поиска
-• <b>/transfer</b> — передать бота другому
-• <b>/revoke</b> — удалить бота
-• <b>/cancel</b> — отменить текущий вопрос
-• <b>/help</b> — полная справка
+━━━━━━━━━━━━━━━━━━━━
+🆕 <b>Создание</b> — новые боты
+🔑 <b>Токены</b> — показать / выпустить токен
+🎨 <b>Оформление</b> — название, описание, теги
+🌐 <b>Каталог</b> — публикация бота
+⚙️ <b>Управление</b> — передать, удалить, отменить
+━━━━━━━━━━━━━━━━━━━━
 
 Имя бота всегда заканчивается на <code>_bot</code>.
 Профиль: https://hydrachat.online/b/ИМЯ
 Документация: https://hydrachat.online/docs/ru/bots.html#botfather"""
 
+
+# Навигация, которая добавляется в конец каждого сообщения с кнопками.
+NAV_BUTTONS = [
+    [{"text": "🔙 В главное меню", "data": "/menu"}],
+]
+
+# Кнопки для диалогов (когда бот ждёт ответа): отмена + меню.
+DIALOG_BUTTONS = [
+    [{"text": "❌ Отмена", "data": "/cancel"},
+     {"text": "🔙 В меню", "data": "/menu"}],
+]
 
 MENU_BUTTONS = [
     [{"text": "🆕 Создать бота", "data": "/newbot"},
@@ -263,12 +268,41 @@ MENU_BUTTONS = [
      {"text": "✏️ Название", "data": "/setname"}],
     [{"text": "📝 Описание", "data": "/setdescription"},
      {"text": "🏷 Теги", "data": "/settags"}],
-    [{"text": "🔄 Передать", "data": "/transfer"},
-     {"text": "🗑 Удалить", "data": "/revoke"}],
-    [{"text": "❌ Отменить", "data": "/cancel"},
-     {"text": "❓ Помощь", "data": "/help"}],
+    [{"text": "🔄 Передать бота", "data": "/transfer"},
+     {"text": "🗑 Удалить бота", "data": "/revoke"}],
+    [{"text": "❓ Помощь", "data": "/help"}],
 ]
 
+
+
+# --- navigation state -------------------------------------------------------
+def push_state(bare, state):
+    """Push current screen onto user's navigation stack (max 10)."""
+    stack = self.user_state.get(bare, [])
+    if not stack or stack[-1] != state:
+        stack.append(state)
+    self.user_state[bare] = stack[-10:]
+
+def pop_state(bare):
+    """Pop the last screen from the stack and return it, or None."""
+    stack = self.user_state.get(bare, [])
+    if len(stack) > 1:
+        stack.pop()
+        self.user_state[bare] = stack
+        return stack[-1] if stack else None
+    return None
+
+def nav_buttons(bare):
+    """Back + main menu buttons based on user's navigation stack."""
+    stack = self.user_state.get(bare, [])
+    has_back = len(stack) > 1
+    rows = []
+    if has_back:
+        rows.append([{"text": "🔙 Назад", "data": "/back"},
+                     {"text": "🏠 В главное меню", "data": "/menu"}])
+    else:
+        rows.append([{"text": "🏠 В главное меню", "data": "/menu"}])
+    return rows
 
 def log(*args):
     print("[botfather]", *args, flush=True)
@@ -343,6 +377,8 @@ class BotFather(slixmpp.ClientXMPP):
         if not isinstance(self.reports, list):
             self.reports = []
         self._report_times = {}
+        # user_state[bare] = list of previous screens (command strings) for 'Назад' navigation
+        self.user_state = {}
 
     # --- crypto helpers -------------------------------------------------
     def save_keys(self):
@@ -632,6 +668,14 @@ class BotFather(slixmpp.ClientXMPP):
             pending_clear(bare)
             self.send_text(bare, "Отменено." if had else "Отменять нечего.")
             return
+        if cmd == "/back":
+            prev = pop_state(bare)
+            if prev:
+                # Re-run the previous command to restore that screen.
+                self.handle_command(bare, prev)
+            else:
+                self.send_with_buttons(bare, MENU_HTML, MENU_BUTTONS)
+            return
         # A new command always replaces an unfinished dialogue.
         pending_clear(bare)
 
@@ -655,8 +699,9 @@ class BotFather(slixmpp.ClientXMPP):
             except Exception:
                 pass
             # Show beautiful menu with buttons for quick access.
+            push_state(bare, "/menu")
             text = MENU_HTML if cmd == "/menu" else HELP_HTML
-            self.send_with_buttons(bare, text, MENU_BUTTONS)
+            self.send_with_buttons(bare, text, MENU_BUTTONS + nav_buttons(bare))
             return
 
         # Creation is open to every signed-in user (quota in creation_denied);
@@ -710,21 +755,24 @@ class BotFather(slixmpp.ClientXMPP):
 
     def start_newbot(self, bare):
         pending_set(bare, flow="newbot")
-        self.send_html(bare, (
+        push_state(bare, "/newbot")
+        self.send_with_buttons(bare,
             "🤖 <b>Создаём нового бота</b>\n\n"
             "Отправьте адрес бота <b>следующим сообщением</b>.\n"
             "В конце обязательно <code>_bot</code>, например: <code>echo_bot</code>\n\n"
             "• латиница в нижнем регистре, цифры и _\n"
             "• начинается с буквы\n"
             "• от 6 до 30 символов вместе с _bot\n\n"
-            "Отмена — /cancel"))
+            "Отмена — /cancel",
+            DIALOG_BUTTONS)
 
     def finish_newbot(self, bare, text):
         name = text.strip().lower().lstrip("@")
         problem = name_problem(name)
         if problem:
             pending_set(bare, flow="newbot")
-            self.send_html(bare, "❌ <b>Имя не подходит</b>\n" + esc(problem) + "\n\nОтправьте адрес бота ещё раз — в конце обязательно <code>_bot</code>.\nОтмена — /cancel")
+            push_state(bare, "/newbot")
+            self.send_with_buttons(bare, "❌ <b>Имя не подходит</b>\n" + esc(problem) + "\n\nОтправьте адрес бота ещё раз — в конце обязательно <code>_bot</code>.", DIALOG_BUTTONS)
             return
         deny = creation_denied(self.bots, bare)
         if deny:
@@ -769,23 +817,26 @@ class BotFather(slixmpp.ClientXMPP):
 
     def _ask_pick_bot(self, bare, cmd, mine):
         pending_set(bare, flow="pick", cmd=cmd)
+        push_state(bare, "/pick")
         action = WIZARD_CMDS[cmd][0]
         lines = ["🤖 <b>Какого бота %s?</b>" % esc(action), "Отправьте номер или адрес следующим сообщением:\n"]
         lines += ["%d. @%s" % (i, esc(n)) for i, n in enumerate(mine, 1)]
         lines.append("\nОтмена — /cancel")
-        self.send_html(bare, "\n".join(lines))
+        self.send_with_buttons(bare, "\n".join(lines), DIALOG_BUTTONS)
 
     def _after_bot_chosen(self, bare, cmd, name):
         value_prompt = WIZARD_CMDS[cmd][1]
         if cmd == "/revoke":
             pending_set(bare, flow="confirm", cmd=cmd, bot=name)
-            self.send_html(bare, "🗑 <b>Удалить @%s?</b>\nТокен перестанет работать, отменить это нельзя.\n\nОтправьте <b>да</b> для подтверждения или /cancel" % esc(name))
+            push_state(bare, "/revoke")
+            self.send_with_buttons(bare, "🗑 <b>Удалить @%s?</b>\nТокен перестанет работать, отменить это нельзя.\n\nОтправьте <b>да</b> для подтверждения." % esc(name), DIALOG_BUTTONS)
         elif value_prompt is None:
             if not self.run_with_value(bare, cmd, name, ""):
                 self.send_text(bare, "Когда будет готово, повторите: " + cmd)
         else:
             pending_set(bare, flow="value", cmd=cmd, bot=name)
-            self.send_html(bare, "✏️ <b>Бот @%s</b>\n%s\n\nОтмена — /cancel" % (esc(name), esc(value_prompt)))
+            push_state(bare, cmd)
+            self.send_with_buttons(bare, "✏️ <b>Бот @%s</b>\n%s" % (esc(name), esc(value_prompt)), DIALOG_BUTTONS)
 
     def continue_pending(self, bare, text, st):
         flow = st.get("flow")
@@ -801,7 +852,8 @@ class BotFather(slixmpp.ClientXMPP):
                 name = choice.lower().lstrip("@")
             if not name:
                 pending_set(bare, flow="pick", cmd=st.get("cmd"))
-                self.send_text(bare, "❌ Не нашёл такого среди ваших ботов. Отправьте номер или адрес из списка либо /cancel.")
+                push_state(bare, "/pick")
+                self.send_with_buttons(bare, "❌ Не нашёл такого среди ваших ботов. Отправьте номер или адрес из списка.", DIALOG_BUTTONS)
                 return
             pending_clear(bare)
             self._after_bot_chosen(bare, st.get("cmd"), name)
@@ -810,13 +862,14 @@ class BotFather(slixmpp.ClientXMPP):
                 pending_clear(bare)
             else:
                 pending_set(bare, flow="value", cmd=st.get("cmd"), bot=st.get("bot"))
-                self.send_text(bare, "Попробуйте ещё раз или отправьте /cancel.")
+                push_state(bare, st.get("cmd"))
+                self.send_with_buttons(bare, "Попробуйте ещё раз.", DIALOG_BUTTONS)
         elif flow == "confirm":
             pending_clear(bare)
             if text.strip().lower() in CONFIRM_WORDS:
                 self.cmd_revoke(bare, ["/revoke", st.get("bot")])
             else:
-                self.send_text(bare, "Отменено, бот @%s не тронут." % st.get("bot"))
+                self.send_with_buttons(bare, "Отменено, бот @%s не тронут." % st.get("bot"), DIALOG_BUTTONS)
         else:
             pending_clear(bare)
 
@@ -933,7 +986,7 @@ class BotFather(slixmpp.ClientXMPP):
             block += "\n" + esc(" · ".join(facts))
             lines.append(block)
         lines.append("\n<code>/show</code> — показать токен · <code>/token</code> — выпустить новый · <code>/public &lt;имя&gt; on|off</code> — публикация в каталоге · <code>/help</code> — все команды")
-        self.send_html(bare, "\n".join(lines))
+        self.send_with_buttons(bare, "\n".join(lines), nav_buttons(bare))
 
     def cmd_show(self, bare, parts):
         name, rec = self._owned_bot(bare, parts, "Укажите бота: /show <имя>")
