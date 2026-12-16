@@ -169,8 +169,9 @@ public final class WallpaperStore {
             try { preset = Integer.parseInt(s.substring("preset:".length()).trim()); }
             catch (Throwable ignored) { preset = 0; }
         }
-        if (preset == PRESET_DEFAULT && photoView != null) {
-            photoView.setImageResource(R.drawable.wallpaper_default);
+        int imageRes = imageResForPreset(preset);
+        if (imageRes != 0 && photoView != null) {
+            photoView.setImageResource(imageRes);
             photoView.setScaleType(ImageView.ScaleType.CENTER_CROP);
             photoView.setVisibility(View.VISIBLE);
             target.setBackground(null);
@@ -181,7 +182,26 @@ public final class WallpaperStore {
         target.setBackground(d);
     }
 
+    /** Returns the drawable resource id for image-based presets, or 0 for color/gradient presets. */
+    public static int imageResForPreset(int preset) {
+        switch (preset) {
+            case PRESET_DEFAULT: return R.drawable.wallpaper_default;
+            case PRESET_LIGHT: return R.drawable.wallpaper_light;
+            case PRESET_DUSK: return R.drawable.wallpaper_dusk;
+            default: return 0;
+        }
+    }
+
+    public static boolean isImagePreset(int preset) {
+        return imageResForPreset(preset) != 0;
+    }
+
     public static Drawable presetDrawable(Context ctx, int preset) {
+        int imageRes = imageResForPreset(preset);
+        if (imageRes != 0) {
+            Drawable d = ContextCompat.getDrawable(ctx, imageRes);
+            return d != null ? d : new ColorDrawable(ContextCompat.getColor(ctx, R.color.screen_bg));
+        }
         switch (preset) {
             case PRESET_NOIR:
                 return new ColorDrawable(Color.parseColor("#141821"));
@@ -221,6 +241,8 @@ public final class WallpaperStore {
             o.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(path, o);
             if (o.outWidth <= 0 || o.outHeight <= 0) return null;
+            int sample = 1;
+            while (o.outWidth / sample > reqW || o.outHeight / sample > reqH) sample *= 2;
             int sample = 1;
             while (o.outWidth / sample > reqW || o.outHeight / sample > reqH) sample *= 2;
             BitmapFactory.Options o2 = new BitmapFactory.Options();

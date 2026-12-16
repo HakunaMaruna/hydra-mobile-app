@@ -94,8 +94,10 @@ public class WallpaperSettingsActivity extends AppCompatActivity {
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(96));
             swatch.setLayoutParams(slp);
             swatch.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            if (preset == WallpaperStore.PRESET_DEFAULT) {
-                swatch.setImageResource(R.drawable.wallpaper_default);
+            int imageRes = WallpaperStore.imageResForPreset(preset);
+            if (imageRes != 0) {
+                swatch.setImageResource(imageRes);
+                swatch.setScaleType(ImageView.ScaleType.CENTER_CROP);
             } else {
                 swatch.setBackground(WallpaperStore.presetDrawable(this, preset));
             }
@@ -153,8 +155,8 @@ public class WallpaperSettingsActivity extends AppCompatActivity {
                 previewFrame.setBackground(null);
                 previewFrame.setBackgroundColor(android.graphics.Color.TRANSPARENT);
             }
-        } else if (draftPreset == WallpaperStore.PRESET_DEFAULT) {
-            previewImage.setImageResource(R.drawable.wallpaper_default);
+        } else if (WallpaperStore.isImagePreset(draftPreset)) {
+            previewImage.setImageResource(WallpaperStore.imageResForPreset(draftPreset));
             previewImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
             previewImage.setVisibility(View.VISIBLE);
             previewFrame.setBackground(null);
