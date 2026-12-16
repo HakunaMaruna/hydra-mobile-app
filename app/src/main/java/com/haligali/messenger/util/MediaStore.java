@@ -37,8 +37,10 @@ public final class MediaStore {
     // Media endpoint (tiny Python store on the Hydra VPS), reached over
     // HTTPS through Caddy on the public host. Cleartext HTTP is forbidden
     // by the manifest, so the plain :8081 listener is server-side only.
-    public static final String UPLOAD_URL = "https://hydrachat.online/upload";
-    private static final String MEDIA_PUBLIC = "https://hydrachat.online";
+    // Media endpoint is served on the backup/media host. hydrachat.online does
+    // not proxy /upload and /files (404), so keep the working host here.
+    public static final String UPLOAD_URL = "https://hydra.h2onetwork.pro/upload";
+    private static final String MEDIA_PUBLIC = "https://hydra.h2onetwork.pro";
 
     private static final int GCM_IV = 12;
     private static final int GCM_TAG = 128;
