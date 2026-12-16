@@ -1,0 +1,32 @@
+name: patch-neutral-colors
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: redesign-1.001
+          fetch-depth: 0
+      - name: Apply neutral color replacements
+        run: |
+          set -e
+          files="app/src/main/java/com/haligali/messenger/ui/RichText.java app/src/main/java/com/haligali/messenger/ui/ArticleEditorActivity.java app/src/main/java/com/haligali/messenger/ui/MessageAdapter.java app/src/main/java/com/haligali/messenger/util/AvatarStore.java"
+          for f in $files; do
+            sed -i 's/0xFF3A5BFF/0xFF5A6270/g; s/#3A5BFF/#5A6270/g' "$f"
+          done
+          git config user.name "CI"
+          git config user.email "ci@hydra.local"
+          git add $files
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "fix(redesign): replace remaining hardcoded blue with neutral gray"
+          git push origin redesign-1.001
