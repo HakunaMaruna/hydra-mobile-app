@@ -10,6 +10,7 @@ Plaintext messages are also accepted and displayed by the app.
 import base64
 import fcntl
 import hashlib
+import hmac
 import html as _html
 import json
 import os
@@ -60,6 +61,27 @@ def _env_int(name, default):
 BOT_QUOTA_PER_OWNER = _env_int("BOT_QUOTA_PER_OWNER", 5)
 BOT_CREATE_WINDOW_SEC = _env_int("BOT_CREATE_WINDOW_SEC", 86400)
 BOT_CREATE_MAX_PER_WINDOW = _env_int("BOT_CREATE_MAX_PER_WINDOW", 3)
+
+# HKDF-SHA256 parameters MUST match the Android client (util/Crypto.java):
+# HKDF_SALT = "Hydra/ECDH-HKDF/v1", HKDF_INFO = "Hydra/ECDH/fallback",
+# output length 32 bytes (AES-256 key).
+_HKDF_SALT = b"Hydra/ECDH-HKDF/v1"
+_HKDF_INFO = b"Hydra/ECDH/fallback"
+_HKDF_LEN = 32
+
+
+def _hkdf_sha256(ikm: bytes, salt: bytes, info: bytes, length: int = _HKDF_LEN) -> bytes:
+    """HKDF (RFC 5869) with SHA-256: PRK = HMAC(salt, ikm), OKM = Expand(PRK, info || 0x01)."""
+    prk = hmac.new(salt, ikm, hashlib.sha256).digest()
+    okm = b""
+    t = b""
+    counter = 1
+    while len(okm) < length:
+        mac = hmac.new(prk, t + info + bytes([counter]), hashlib.sha256)
+        t = mac.digest()
+        okm += t
+        counter += 1
+    return okm[:length]
 
 # --- guided dialogue state (pure helpers, unit-tested) ---
 # A command sent without its arguments starts a short dialogue: BotFather asks
@@ -336,7 +358,9 @@ class BotFather(slixmpp.ClientXMPP):
         if pub is None:
             return None
         secret = self.priv.exchange(ec.ECDH(), pub)
-        return hashlib.sha256(secret).digest()
+        # Must match the Android client: HKDF-SHA256 over the ECDH shared
+        # secret, not plain SHA-256 (see _hkdf_sha256 constants above).
+        return _hkdf_sha256(secret, _HKDF_SALT, _HKDF_INFO)
 
     def decrypt(self, bare, wire_b64):
         raw = base64.b64decode(wire_b64)
