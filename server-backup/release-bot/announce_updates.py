@@ -116,9 +116,10 @@ def clean_release_notes(body):
     return "\n".join(lines)[:900]
 
 
-def post_to_telegram(token, chat_id, text):
-    """Send a plain-text message to a Telegram channel via Bot API sendMessage.
+def post_to_telegram(token, chat_id, text, reply_markup=None):
+    """Send a message to a Telegram channel via Bot API sendMessage.
 
+    Supports optional inline keyboard (reply_markup) for download buttons.
     Returns True on success, False on failure (never raises).
     """
     if not token or not chat_id:
@@ -131,6 +132,8 @@ def post_to_telegram(token, chat_id, text):
         "disable_web_page_preview": False,
         "parse_mode": "HTML",
     }
+    if reply_markup is not None:
+        payload["reply_markup"] = reply_markup
     data = json.dumps(payload).encode("utf-8")
     try:
         req = urllib.request.Request(url, data=data, headers={
@@ -148,6 +151,54 @@ def post_to_telegram(token, chat_id, text):
     except Exception as e:
         log("telegram: send failed:", repr(e))
         return False
+
+
+def build_telegram_post(manifest, repo_url):
+    """Build a beautiful HTML message for Telegram channel release announcement.
+
+    Only official releases (vX.Y.Z) reach this function — dev/test builds
+    are filtered out earlier by fetch_github_release.
+    """
+    import html as _html
+
+    tag = str(manifest.get("tag") or "")
+    version_name = str(manifest.get("versionName") or tag.lstrip("v"))
+    notes = str(manifest.get("notes") or "").strip()
+    apk_url = str(manifest.get("apkUrl") or "")
+
+    # Short notes for Telegram (under 400 chars, clean HTML-safe text)
+    short_notes = sanitize_notes(notes)[:400] or "Свежая версия мессенджера Hydra."
+
+    # Download link — prefer direct GitHub asset
+    dl_label = "Скачать APK (%s)" % version_name
+    dl_url = apk_url if apk_url else "%s/releases/latest" % repo_url.rstrip("/")
+
+    # Inline keyboard: one row with two buttons — Скачать APK and Канал Hydra
+    keyboard = {
+        "inline_keyboard": [
+            [
+                {"text": "⬇ Скачать APK", "url": dl_url},
+                {"text": "📢 Канал Hydra", "url": "https://t.me/hydrachat_online"},
+            ],
+            [
+                {"text": "🌐 Сайт hydrachat.online", "url": "https://hydrachat.online"},
+            ],
+        ]
+    }
+
+    text = (
+        "<b>🚀 Hydra %s уже доступна</b>\n\n"
+        "<b>Что нового:</b>\n%s\n\n"
+        "<a href=\"%s\">Скачать последнюю версию</a>\n"
+        "<a href=\"https://t.me/hydrachat_online\">Канал Hydra в Telegram</a>\n"
+        "<a href=\"https://hydrachat.online\">Сайт hydrachat.online</a>"
+    ) % (
+        _html.escape(version_name),
+        _html.escape(short_notes),
+        _html.escape(dl_url),
+    )
+
+    return text, keyboard
 
 
 def fetch_github_release(repo_url):
@@ -245,6 +296,10 @@ def build_post(manifest, from_backup, cover_url, repo_url):
     body_parts.append(
         "<p>Приложение само найдёт обновление: <b>Настройки → Обновления → "
         "Проверить обновления</b>.</p>"
+    )
+    body_parts.append(
+        "<p><a href=\"https://t.me/hydrachat_online\">📢 Канал Hydra в Telegram</a> · "
+        "<a href=\"https://hydrachat.online\">🌐 Сайт hydrachat.online</a></p>"
     )
     if manifest.get("releaseTag"):
         body_parts.append(
@@ -462,24 +517,11 @@ def main():
         state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         log("announced release", rel["tag"], "to", channel)
 
-        # Also post to Telegram channel if configured
+        # Also post to Telegram channel if configured (official releases only)
         if telegram_token and telegram_channel:
-            dl_url = rel.get("apkUrl") or ""
-            if from_backup and dl_url:
-                dl_url = backup_apk_url(dl_url)
-            tg_text = (
-                "<b>%s</b>\n\n"
-                "<b>Что нового:</b> %s\n\n"
-                "<b>Скачать:</b> <a href=\"%s\">APK</a>\n\n"
-                "<a href=\"%s/releases/tag/build-%d\">Страница релиза на GitHub</a>"
-            ) % (
-                html.escape(title),
-                html.escape(sanitize_notes(rel.get("notes") or "")[:400] or "Свежая сборка мессенджера Hydra."),
-                html.escape(dl_url, quote=True) if dl_url else "—",
-                html.escape(args.repo.rstrip("/"), quote=True),
-                code,
-            )
-            post_to_telegram(telegram_token, telegram_channel, tg_text)
+            tg_text, tg_keyboard = build_telegram_post(rel, args.repo)
+            post_to_telegram(telegram_token, telegram_channel, tg_text,
+                             reply_markup=tg_keyboard)
 
         return 0
     finally:
