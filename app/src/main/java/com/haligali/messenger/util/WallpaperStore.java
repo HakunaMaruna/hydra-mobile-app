@@ -243,8 +243,6 @@ public final class WallpaperStore {
             if (o.outWidth <= 0 || o.outHeight <= 0) return null;
             int sample = 1;
             while (o.outWidth / sample > reqW || o.outHeight / sample > reqH) sample *= 2;
-            int sample = 1;
-            while (o.outWidth / sample > reqW || o.outHeight / sample > reqH) sample *= 2;
             BitmapFactory.Options o2 = new BitmapFactory.Options();
             o2.inSampleSize = Math.max(1, sample);
             o2.inPreferredConfig = Bitmap.Config.ARGB_8888;
