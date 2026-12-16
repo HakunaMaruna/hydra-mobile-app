@@ -585,7 +585,10 @@ public class XmppManager {
     public void joinChannels() {
         ChatStore.init(ctx);
         repairLegacyRoomKinds();
-        for (String peer : ChatStore.channelPeers()) {
+        // Rejoin every MUC room: channels AND groups. Without the join the
+        // room has no MUC listener, so messages neither arrive nor can be
+        // sent (sendChannelMessage requires muc.isJoined()).
+        for (String peer : ChatStore.roomPeers()) {
             // A channel the user deleted/left must never be rejoined at startup.
             if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, peer)) continue;
             try { joinChannel(peer); } catch (Throwable ignored) {}

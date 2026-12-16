@@ -4022,6 +4022,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             try { ChatStore.purgeExpired(peer); } catch (Throwable ignored) {}
             xmpp.addListener(this);
             ChatStore.add(this);
+            // Stay joined to the MUC room so live messages arrive and outgoing
+            // posts can be delivered (sendChannelMessage requires muc.isJoined()).
+            if (ChatStore.isChannel(peer)
+                    || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP) {
+                try { xmpp.joinChannel(peer); } catch (Throwable ignored) {}
+            }
             refresh();
             // Long-press in the fullscreen video viewer returns here with the menu.
             String[] pendingMenu = MessageAdapter.consumePendingMenu();
