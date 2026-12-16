@@ -1,4 +1,4 @@
-/* Hydra landing */
+/* Hydra landing — redesign-1.001: neutral palette instead of blue */
 :root {
   --bg: #090c14;
   --bg-2: #0d1220;
@@ -8,9 +8,9 @@
   --line-soft: #1a2233;
   --text: #edf1f7;
   --muted: #98a3b8;
-  --accent: #6ee7d8;
-  --accent-2: #7aa7ff;
-  --accent-glow: rgba(110, 231, 216, 0.16);
+  --accent: #8a93a3;
+  --accent-2: #7a8494;
+  --accent-glow: rgba(138, 147, 163, 0.16);
   --radius: 16px;
   --max: 1120px;
 }
@@ -50,12 +50,12 @@ code {
 .bg-glow-a {
   width: 520px; height: 520px;
   top: -120px; left: 10%;
-  background: radial-gradient(circle, rgba(110, 231, 216, 0.18), transparent 68%);
+  background: radial-gradient(circle, rgba(138, 147, 163, 0.18), transparent 68%);
 }
 .bg-glow-b {
   width: 420px; height: 420px;
   top: 260px; right: 8%;
-  background: radial-gradient(circle, rgba(122, 167, 255, 0.16), transparent 68%);
+  background: radial-gradient(circle, rgba(122, 132, 148, 0.16), transparent 68%);
 }
 
 .nav, main, .footer { position: relative; z-index: 1; }
@@ -87,10 +87,10 @@ code {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, rgba(110,231,216,0.22), rgba(122,167,255,0.22));
-  border: 1px solid rgba(110,231,216,0.28);
+  background: linear-gradient(135deg, rgba(138,147,163,0.22), rgba(122,132,148,0.22));
+  border: 1px solid rgba(138,147,163,0.28);
   color: var(--accent);
-  box-shadow: 0 0 24px rgba(110,231,216,0.12);
+  box-shadow: 0 0 24px rgba(138,147,163,0.12);
 }
 .brand-mark.small { width: 28px; height: 28px; border-radius: 8px; }
 .nav-links {
@@ -123,11 +123,11 @@ code {
 }
 .btn:hover { text-decoration: none; transform: translateY(-1px); }
 .btn-primary {
-  background: linear-gradient(135deg, #5fdccb, #6ea0ff);
+  background: linear-gradient(135deg, #8a93a3, #7a8494);
   color: #07111a;
-  box-shadow: 0 8px 28px rgba(110, 231, 216, 0.2);
+  box-shadow: 0 8px 28px rgba(138, 147, 163, 0.2);
 }
-.btn-primary:hover { box-shadow: 0 10px 34px rgba(110, 231, 216, 0.28); }
+.btn-primary:hover { box-shadow: 0 10px 34px rgba(138, 147, 163, 0.28); }
 .btn-ghost {
   background: rgba(255,255,255,0.03);
   color: var(--text);
@@ -152,14 +152,14 @@ code {
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #a9c7c1;
+  color: #a9a9a9;
   margin: 0 0 22px;
 }
 .dot {
   width: 7px; height: 7px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 4px rgba(110,231,216,0.12);
+  box-shadow: 0 0 0 4px rgba(138,147,163,0.12);
   flex: 0 0 auto;
 }
 h1 {
@@ -170,7 +170,7 @@ h1 {
   font-weight: 800;
 }
 .grad {
-  background: linear-gradient(135deg, #7ef0df 0%, #8eb6ff 100%);
+  background: linear-gradient(135deg, #b0b8c4 0%, #8a93a3 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -212,7 +212,7 @@ h1 {
   border: 1px solid #24304a;
   border-radius: 22px;
   overflow: hidden;
-  box-shadow: 0 24px 80px rgba(0,0,0,0.35), 0 0 0 1px rgba(110,231,216,0.05);
+  box-shadow: 0 24px 80px rgba(0,0,0,0.35), 0 0 0 1px rgba(138,147,163,0.05);
 }
 .preview-top {
   display: flex;
@@ -232,9 +232,9 @@ h1 {
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.06em;
-  color: #7ef0df;
-  background: rgba(110,231,216,0.1);
-  border: 1px solid rgba(110,231,216,0.2);
+  color: #b0b8c4;
+  background: rgba(138,147,163,0.1);
+  border: 1px solid rgba(138,147,163,0.2);
   padding: 5px 10px;
   border-radius: 999px;
 }
@@ -254,12 +254,12 @@ h1 {
 }
 .msg-out {
   align-self: flex-end;
-  background: linear-gradient(135deg, #1f6a62, #2a6a8f);
-  border: 1px solid rgba(110,231,216,0.18);
+  background: linear-gradient(135deg, #3a4050, #2f3440);
+  border: 1px solid rgba(138,147,163,0.18);
   border-bottom-right-radius: 6px;
 }
 .msg-time { margin-top: 6px; font-size: 11px; color: rgba(237,241,247,0.55); text-align: right; }
-.ok { color: #8ef2e4; }
+.ok { color: #b0b8c4; }
 
 /* sections */
 .section {
@@ -317,8 +317,8 @@ h1 {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(110,231,216,0.08);
-  border: 1px solid rgba(110,231,216,0.14);
+  background: rgba(138,147,163,0.08);
+  border: 1px solid rgba(138,147,163,0.14);
   color: var(--accent);
   margin-bottom: 18px;
 }
@@ -366,7 +366,7 @@ h1 {
 }
 .dl-desc { margin: 0 0 20px; color: var(--muted); font-size: 14px; line-height: 1.7; min-height: 44px; }
 .muted-note { margin: 28px 0 0; color: var(--muted); font-size: 14px; }
-.muted-note a { color: #9ec7ff; }
+.muted-note a { color: #b0b8c4; }
 
 /* links */
 .links-box {
