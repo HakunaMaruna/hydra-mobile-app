@@ -163,6 +163,10 @@
             android:name=".ui.ProfileActivity"
             android:exported="false"/>
         <activity
+            android:name=".ui.KeyVerificationActivity"
+            android:exported="false"
+            android:label="@string/key_verification_title"/>
+        <activity
             android:name=".ui.ProfilePhotoViewerActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />

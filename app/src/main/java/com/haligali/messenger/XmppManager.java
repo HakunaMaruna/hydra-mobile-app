@@ -3504,6 +3504,11 @@ public class XmppManager {
     /** Own OMEMO fingerprint for display/verification. */
     public String omemoFingerprint() { return com.haligali.messenger.util.OmemoSupport.get().ownFingerprint(); }
 
+    /** Peer OMEMO devices with verification state (network work: call off the main thread). */
+    public java.util.List<com.haligali.messenger.util.OmemoTrustStore.PeerDevice> omemoPeerKeys(String peerBare) {
+        return com.haligali.messenger.util.OmemoSupport.get().peerKeys(bare(peerBare));
+    }
+
     public boolean isOmemoAvailable() { return com.haligali.messenger.util.OmemoSupport.get().available; }
 
     // ---------------- profile avatars (XEP-0054 vCard-temp) ----------------

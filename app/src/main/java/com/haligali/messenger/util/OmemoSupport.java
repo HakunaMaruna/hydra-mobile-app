@@ -113,18 +113,36 @@ public final class OmemoSupport {
             if (configuredManager != manager) {
                 manager.setTrustCallback(new OmemoTrustCallback() {
                     @Override public TrustState getTrust(OmemoDevice device, OmemoFingerprint fingerprint) {
-                        // Trust all devices (blind trust before verification) until a
-                        // fingerprint confirmation screen exists. Returning "undecided"
-                        // made Smack throw UndecidedOmemoIdentityException on every send,
-                        // so OMEMO never worked at all.
+                        // TOFU + change alert: OmemoTrustStore records the first
+                        // fingerprint of every device and the UI warns if it changes.
+                        // Smack still gets "trusted" so a new key never blocks delivery
+                        // or downgrades to weaker encryption; the alert is app-level.
+                        try {
+                            Context c = appCtx;
+                            if (c != null && device != null && fingerprint != null) {
+                                OmemoTrustStore.observe(c, device.getJid().toString(),
+                                        device.getDeviceId(), fingerprint.toString());
+                            }
+                        } catch (Throwable ignored) {}
                         return TrustState.trusted;
                     }
-                    @Override public void setTrust(OmemoDevice device, OmemoFingerprint fingerprint, TrustState state) {}
+                    @Override public void setTrust(OmemoDevice device, OmemoFingerprint fingerprint, TrustState state) {
+                        try {
+                            Context c = appCtx;
+                            if (c != null && device != null && fingerprint != null
+                                    && state == TrustState.trusted) {
+                                OmemoTrustStore.confirm(c, device.getJid().toString(),
+                                        device.getDeviceId(), fingerprint.toString());
+                            }
+                        } catch (Throwable ignored) {}
+                    }
                 });
 
                 manager.addOmemoMessageListener(new OmemoMessageListener() {
                     @Override public void onOmemoMessageReceived(Stanza stanza, OmemoMessage.Received received) {
-                        if (received == null || received.isKeyTransportMessage()) return;
+                        if (received == null) return;
+                        observeSender(received);
+                        if (received.isKeyTransportMessage()) return;
                         String body = received.getBody();
                         if (body == null || body.isEmpty()) return;
                         Receiver r = appReceiver;
@@ -215,6 +233,7 @@ public final class OmemoSupport {
             if (el == null) return false;
             OmemoMessage.Received r = m.decrypt(JidCreate.bareFrom(senderBare), el);
             if (r == null) return false;
+            observeSender(r);
             if (r.isKeyTransportMessage()) return true;
             String body = r.getBody();
             if (body == null || body.isEmpty()) return false;
@@ -342,6 +361,49 @@ public final class OmemoSupport {
             DiagLog.w("Omemo", "sendOmemoToMuc failed room=" + muc.getRoom() + ": " + t);
             return false;
         }
+    }
+
+    /** Record the sender device fingerprint after a decrypt (detects incoming key changes). */
+    private void observeSender(OmemoMessage.Received received) {
+        try {
+            Context c = appCtx;
+            if (c == null || received == null) return;
+            OmemoDevice d = received.getSenderDevice();
+            OmemoFingerprint fp = received.getSendersFingerprint();
+            if (d != null && fp != null) {
+                OmemoTrustStore.observe(c, d.getJid().toString(), d.getDeviceId(), fp.toString());
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    /**
+     * Refresh the peer device list and return all known devices with their
+     * verification state. Network work: call from a worker thread.
+     */
+    public java.util.List<OmemoTrustStore.PeerDevice> peerKeys(String peerBare) {
+        retryIfNeeded();
+        java.util.Map<Integer, String> live = new java.util.HashMap<>();
+        OmemoManager m = omemoManager;
+        if (available && m != null && peerBare != null) {
+            try {
+                BareJid to = JidCreate.bareFrom(peerBare);
+                try { m.requestDeviceListUpdateFor(to); }
+                catch (Throwable t) { DiagLog.w("Omemo", "device list refresh failed peer=" + peerBare + ": " + t); }
+                java.util.Map<OmemoDevice, OmemoFingerprint> fps = m.getActiveFingerprints(to);
+                if (fps != null) {
+                    for (java.util.Map.Entry<OmemoDevice, OmemoFingerprint> e : fps.entrySet()) {
+                        if (e.getKey() != null && e.getValue() != null) {
+                            live.put(e.getKey().getDeviceId(), e.getValue().toString());
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                DiagLog.w("Omemo", "peerKeys failed peer=" + peerBare + ": " + t);
+            }
+        }
+        Context c = appCtx;
+        if (c == null) return new java.util.ArrayList<>();
+        return OmemoTrustStore.describe(c, peerBare, live);
     }
 
     /** Own OMEMO fingerprint (for display / verification), or null. */

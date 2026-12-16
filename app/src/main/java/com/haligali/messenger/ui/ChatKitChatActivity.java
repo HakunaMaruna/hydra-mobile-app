@@ -70,6 +70,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private volatile boolean roomAudienceFetching = false;
     /** Shown when the other side turned encryption off. */
     private View encBanner;
+    /** Shown in a direct chat when the peer's OMEMO key changed. */
+    private View keyChangeBanner;
     /** True while the room banner's quick OMEMO toggle is running. */
     private boolean roomOmemoBusy = false;
     private ImageButton jumpBottom;
@@ -93,6 +95,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final java.util.concurrent.atomic.AtomicBoolean refreshPending = new java.util.concurrent.atomic.AtomicBoolean(false);
     private final Runnable refreshRunnable = () -> { refreshPending.set(false); refresh(); };
+    private final Runnable trustListener = () -> ui.post(() -> updateKeyChangeBanner());
 
     // recording state
     private MediaRecorder recorder;
@@ -463,6 +466,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
         View roomOmemoBtn = findViewById(R.id.roomNoEncryptionBtn);
         if (roomOmemoBtn != null) roomOmemoBtn.setOnClickListener(v -> onRoomOmemoQuickToggle());
+        keyChangeBanner = findViewById(R.id.keyChangeBanner);
+        View keyChangeBtn = findViewById(R.id.keyChangeBtn);
+        if (keyChangeBtn != null) keyChangeBtn.setOnClickListener(v -> openKeyVerification());
         refreshChatListBottomPadding();
         sendBtn = findViewById(R.id.send);
         setupBotStartBar();
@@ -3797,6 +3803,27 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }
         }
 
+        private void openKeyVerification() {
+            if (peer == null) return;
+            android.content.Intent i = new android.content.Intent(this, KeyVerificationActivity.class);
+            i.putExtra(KeyVerificationActivity.EXTRA_JID, peer);
+            i.putExtra(KeyVerificationActivity.EXTRA_TITLE, titleBase);
+            startActivity(i);
+        }
+
+        /** Top strip shown in a direct chat when the peer's OMEMO key changed. */
+        private void updateKeyChangeBanner() {
+            if (keyChangeBanner == null || peer == null) return;
+            boolean direct = !ChatStore.isChannel(peer)
+                    && ChatStore.typeOf(peer) != com.haligali.messenger.model.ChatType.GROUP
+                    && !com.haligali.messenger.util.Usernames.isBot(peer);
+            if (!direct) { keyChangeBanner.setVisibility(View.GONE); return; }
+            boolean changed = false;
+            try { changed = com.haligali.messenger.util.OmemoTrustStore.hasChangedKey(this, peer); }
+            catch (Throwable ignored) {}
+            keyChangeBanner.setVisibility(changed ? View.VISIBLE : View.GONE);
+        }
+
         private void openPeerProfile() {
             if (peer == null) return;
             // Rooms (channels AND groups) open their room screen, never the
@@ -3936,6 +3963,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
             applyChannelPermissions();
             updateRoomSecurityBanner();
+            updateKeyChangeBanner();
+            com.haligali.messenger.util.OmemoTrustStore.addListener(trustListener);
             bindEncryptionUi();
             bindHeaderStatus();
             // MAM is synced on login/reconnect; don't re-read the archive on every
@@ -4001,6 +4030,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         @Override protected void onPause() {
             super.onPause();
+            com.haligali.messenger.util.OmemoTrustStore.removeListener(trustListener);
             // A pending "show menu on return" from the video viewer must live
             // for that return only, never leak into the next channel opening.
             try { MessageAdapter.clearPendingMenu(); } catch (Throwable ignored) {}
@@ -4463,6 +4493,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     getString(R.string.menu_clear_history_local), this::clearHistoryLocal));
             items.add(ChatMenu.Item.of(R.drawable.ic_history,
                     getString(R.string.menu_clear_history), this::confirmClearHistory));
+            items.add(ChatMenu.Item.of(R.drawable.ic_shield,
+                    getString(R.string.menu_verify_keys), this::openKeyVerification));
             items.add(ChatMenu.Item.of(R.drawable.ic_flag,
                     getString(R.string.msg_report), () -> showReportDialog(peer, "", "", "")));
             items.add(ChatMenu.Item.gap());

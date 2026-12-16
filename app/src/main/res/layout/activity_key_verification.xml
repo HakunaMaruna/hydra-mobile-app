@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/screen_bg">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/hg_header_height"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:paddingStart="4dp" android:paddingEnd="12dp">
+        <ImageButton android:id="@+id/back" android:layout_width="@dimen/hg_touch_target"
+            android:layout_height="@dimen/hg_touch_target"
+            android:src="@drawable/ic_back" android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/back"/>
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="@string/key_verification_title" android:textAppearance="@style/TextAppearance.HG.H2"
+            android:textColor="@color/text_primary"/>
+        <TextView android:id="@+id/keyVerificationRefresh" android:layout_width="wrap_content"
+            android:layout_height="36dp" android:gravity="center" android:paddingStart="12dp"
+            android:paddingEnd="12dp" android:text="@string/key_verification_refresh"
+            android:textColor="@color/hg_primary_text" android:textSize="13sp" android:textStyle="bold"
+            android:clickable="true" android:focusable="true"
+            android:background="?attr/selectableItemBackgroundBorderless"/>
+    </LinearLayout>
+
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:paddingStart="16dp" android:paddingEnd="16dp"
+            android:paddingTop="8dp" android:paddingBottom="24dp">
+
+            <TextView android:id="@+id/keyVerificationPeer" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:textColor="@color/text_primary"
+                android:textSize="15sp" android:textStyle="bold"/>
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:text="@string/key_verification_intro"
+                android:textColor="@color/text_secondary" android:textSize="13sp"/>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="18dp" android:text="@string/key_verification_own"
+                android:textColor="@color/hg_primary_text" android:textSize="13sp"
+                android:textStyle="bold" android:textAllCaps="true"/>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:orientation="vertical"
+                android:background="@drawable/bg_card" android:padding="16dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/key_verification_own_device"
+                    android:textColor="@color/text_primary" android:textSize="15sp"
+                    android:textStyle="bold"/>
+                <TextView android:id="@+id/ownFingerprint" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="10dp"
+                    android:text="@string/key_verification_loading"
+                    android:textColor="@color/text_secondary" android:textSize="13sp"
+                    android:fontFamily="monospace" android:lineSpacingExtra="4dp"
+                    android:textIsSelectable="true"/>
+                <TextView android:id="@+id/copyOwnFingerprint" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:layout_marginTop="10dp"
+                    android:padding="6dp" android:text="@string/key_verification_copy"
+                    android:textColor="@color/hg_primary_text" android:textSize="13sp"
+                    android:textStyle="bold" android:clickable="true" android:focusable="true"
+                    android:background="?attr/selectableItemBackgroundBorderless"/>
+            </LinearLayout>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="20dp" android:text="@string/key_verification_peer"
+                android:textColor="@color/hg_primary_text" android:textSize="13sp"
+                android:textStyle="bold" android:textAllCaps="true"/>
+
+            <TextView android:id="@+id/keysLoading" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="10dp"
+                android:text="@string/key_verification_loading"
+                android:textColor="@color/text_secondary" android:textSize="13sp"/>
+            <LinearLayout android:id="@+id/peerKeysList" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical"/>
+
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="16dp" android:text="@string/key_verification_hint"
+                android:textColor="@color/text_secondary" android:textSize="13sp"/>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>
