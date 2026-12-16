@@ -232,6 +232,43 @@ HELP_HTML = """🤖 <b>BotFather</b>
 Документация: https://hydrachat.online/docs/ru/bots.html#botfather
 Шифрование с приложением: бот объявляет ключ сообщением HGKEY1:&lt;base64 P-256 публичный ключ в DER&gt;, приложение присылает свой, дальше сообщения идут как HGENC1:&lt;base64 iv+AES-GCM&gt;. Открытый текст тоже работает."""
 
+MENU_HTML = """🤖 <b>BotFather — главное меню</b>
+
+Выберите действие кнопкой ниже или отправьте команду:
+
+• <b>/newbot</b> — создать нового бота
+• <b>/mybots</b> — список ваших ботов и токены
+• <b>/show</b> — показать токен бота
+• <b>/token</b> — выпустить новый токен
+• <b>/public</b> — показать/скрыть в каталоге
+• <b>/setname</b> — изменить название бота
+• <b>/setdescription</b> — описание бота
+• <b>/settags</b> — теги для поиска
+• <b>/transfer</b> — передать бота другому
+• <b>/revoke</b> — удалить бота
+• <b>/cancel</b> — отменить текущий вопрос
+• <b>/help</b> — полная справка
+
+Имя бота всегда заканчивается на <code>_bot</code>.
+Профиль: https://hydrachat.online/b/ИМЯ
+Документация: https://hydrachat.online/docs/ru/bots.html#botfather"""
+
+
+MENU_BUTTONS = [
+    [{"text": "🆕 Создать бота", "data": "/newbot"},
+     {"text": "📋 Мои боты", "data": "/mybots"}],
+    [{"text": "🔑 Показать токен", "data": "/show"},
+     {"text": "🔄 Новый токен", "data": "/token"}],
+    [{"text": "🌐 Каталог (on/off)", "data": "/public"},
+     {"text": "✏️ Название", "data": "/setname"}],
+    [{"text": "📝 Описание", "data": "/setdescription"},
+     {"text": "🏷 Теги", "data": "/settags"}],
+    [{"text": "🔄 Передать", "data": "/transfer"},
+     {"text": "🗑 Удалить", "data": "/revoke"}],
+    [{"text": "❌ Отменить", "data": "/cancel"},
+     {"text": "❓ Помощь", "data": "/help"}],
+]
+
 
 def log(*args):
     print("[botfather]", *args, flush=True)
@@ -418,6 +455,26 @@ class BotFather(slixmpp.ClientXMPP):
         self.send_plain(bare, "HGENC1:" + b64e(iv + ct))
         return True
 
+    def send_with_buttons(self, bare, text, buttons):
+        """Send a formatted message with inline buttons (Telegram-style).
+
+        buttons: list of rows, each row is a list of {"text": ..., "data": ...}.
+        Button "data" is the command executed on tap (e.g. "/newbot").
+        """
+        import json as _json
+        payload = {"text": text, "buttons": buttons}
+        markup = "HGBTN1:" + _json.dumps(payload, ensure_ascii=False)
+        if getattr(self, "_force_plain", False):
+            self.send_plain(bare, markup)
+            return
+        key = self.shared_key(bare)
+        if key is None:
+            self.send_plain(bare, markup)
+            return
+        iv = os.urandom(12)
+        ct = AESGCM(key).encrypt(iv, markup.encode("utf-8"), None)
+        self.send_plain(bare, "HGENC1:" + b64e(iv + ct))
+
     def _mutate_bots(self, fn):
         """Reload bots.json under the shared flock, apply fn(bots), persist.
 
@@ -499,6 +556,29 @@ class BotFather(slixmpp.ClientXMPP):
                 self.announce_key(bare)
                 return
 
+            # HGCB1:<msgId>:<data> — inline keyboard button tap from the app.
+            # The button's data field IS the command to run (e.g. "/newbot").
+            if body.startswith("HGCB1:"):
+                rest = body[len("HGCB1:"):]
+                sep = rest.find(":")
+                if sep < 0:
+                    log("malformed HGCB1 from", bare, repr(body))
+                    return
+                msg_id = rest[:sep]
+                data = rest[sep + 1:]
+                log("button tap from", bare, "msgId=", msg_id, "data=", data)
+                # Execute the button data as a command.
+                if data.startswith("/"):
+                    self.handle_command(bare, data)
+                else:
+                    # Non-slash data: treat as plain text for pending dialogues.
+                    st = pending_get(bare)
+                    if st:
+                        self.continue_pending(bare, data, st)
+                    elif data:
+                        self.send_text(bare, "👋 Я BotFather. Напишите /menu — кнопками можно управлять ботом, не вводя команды.")
+                return
+
             if body in ("HGENC1:on", "HGENC1:off"):
                 return
 
@@ -555,7 +635,7 @@ class BotFather(slixmpp.ClientXMPP):
         # A new command always replaces an unfinished dialogue.
         pending_clear(bare)
 
-        if cmd in ("/start", "/help"):
+        if cmd in ("/start", "/help", "/menu"):
             # Clients resend unacked commands at every login; do not spam
             # the same HELP reply each reconnect (seen 2026-12-14).
             import time as _time
@@ -574,7 +654,9 @@ class BotFather(slixmpp.ClientXMPP):
                 self.announce_key(bare)
             except Exception:
                 pass
-            self.send_html(bare, HELP_HTML)
+            # Show beautiful menu with buttons for quick access.
+            text = MENU_HTML if cmd == "/menu" else HELP_HTML
+            self.send_with_buttons(bare, text, MENU_BUTTONS)
             return
 
         # Creation is open to every signed-in user (quota in creation_denied);
