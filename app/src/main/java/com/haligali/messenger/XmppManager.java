@@ -884,26 +884,40 @@ public class XmppManager {
                 // When the channel has encryption enabled, a post must never go
                 // out as plain text: if OMEMO is unavailable the message is not
                 // sent at all and the caller is told why (see channel settings).
-                                    if (com.haligali.messenger.util.OmemoSupport.get()
-                        .sendOmemoToMuc(conn, muc, text, stanzaId)) {
-                    com.haligali.messenger.model.Msg m =
-                            new com.haligali.messenger.model.Msg(roomJid, true, text, true);
-                    m.id = stanzaId;
-                    m.timestamp = System.currentTimeMillis();
-                    m.status = 1;
-                    m.silent = silent;
-                    if (replyToId != null && !replyToId.isEmpty()) {
-                        m.replyToId = replyToId;
-                        m.replyPreview = replyPreview;
+                // Guard: only attempt OMEMO MUC encryption when Smack reports
+                // the room supports it (members-only + non-anonymous + PEP).
+                // Without this check, sendOmemoToMuc can throw inside Smack's
+                // libsignal integration on closed rooms whose occupants lack
+                // published OMEMO keys, leaving the chat in a bad state.
+                boolean omemoOk = com.haligali.messenger.util.OmemoSupport.get()
+                        .mucSupportsOmemo(muc);
+                if (omemoOk) {
+                    try {
+                        if (com.haligali.messenger.util.OmemoSupport.get()
+                                .sendOmemoToMuc(conn, muc, text, stanzaId)) {
+                            com.haligali.messenger.model.Msg m =
+                                    new com.haligali.messenger.model.Msg(roomJid, true, text, true);
+                            m.id = stanzaId;
+                            m.timestamp = System.currentTimeMillis();
+                            m.status = 1;
+                            m.silent = silent;
+                            if (replyToId != null && !replyToId.isEmpty()) {
+                                m.replyToId = replyToId;
+                                m.replyPreview = replyPreview;
+                            }
+                            if (com.haligali.messenger.util.ChannelSettings.signatureEnabled(ctx, roomJid))
+                                m.author = username;
+                            int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, roomJid);
+                            if (ad > 0) m.expiresAt = m.timestamp + ad * 1000L;
+                            ChatStore.addMessage(m);
+                            emitMessage(m);
+                            scheduleAutoDelete(roomJid, m.id, m.expiresAt);
+                            return true;
+                        }
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("MUC",
+                                "OMEMO MUC send threw " + roomJid + ": " + t);
                     }
-                    if (com.haligali.messenger.util.ChannelSettings.signatureEnabled(ctx, roomJid))
-                        m.author = username;
-                    int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, roomJid);
-                    if (ad > 0) m.expiresAt = m.timestamp + ad * 1000L;
-                    ChatStore.addMessage(m);
-                    emitMessage(m);
-                    scheduleAutoDelete(roomJid, m.id, m.expiresAt);
-                    return true;
                 }
                 com.haligali.messenger.util.DiagLog.w("MUC",
                         "OMEMO unavailable for " + roomJid + ", channel encryption required, post not sent");
@@ -4387,10 +4401,20 @@ public class XmppManager {
                     return false;
                 }
             } else if (encryptOn) {
-                com.haligali.messenger.util.DiagLog.w("SEND", "no key for peer, not sending plaintext");
-                announceKey(peer, true);
-                emitError("Шифрование недоступно — сообщение не отправлено (запрошен ключ, повторите отправку)");
-                return false;
+                // Favorites (saved messages) is a self-chat: encryption is a
+                // formality, there is no peer key to exchange. Allow plaintext
+                // so the user can always save notes to themselves.
+                boolean isFav = com.haligali.messenger.data.ChatStore.isFavoritesPeer(peer);
+                if (isFav) {
+                    com.haligali.messenger.util.DiagLog.w("SEND", "no key for favorites peer, sending plaintext");
+                    body = text;
+                    encrypted = false;
+                } else {
+                    com.haligali.messenger.util.DiagLog.w("SEND", "no key for peer, not sending plaintext");
+                    announceKey(peer, true);
+                    emitError("Шифрование недоступно — сообщение не отправлено (запрошен ключ, повторите отправку)");
+                    return false;
+                }
             } else {
                 body = text;
             }

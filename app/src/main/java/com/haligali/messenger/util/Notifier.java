@@ -130,7 +130,10 @@ public final class Notifier {
                 || text.startsWith(XmppManager.DEL_PREFIX)
                 || text.startsWith(XmppManager.CLEAR_PREFIX)
                 || text.startsWith(XmppManager.ENC_PREFIX)
-                || text.startsWith(Crypto.KEY_PREFIX))) {
+                || text.startsWith(Crypto.KEY_PREFIX)
+                || text.startsWith("⚠️ [ожидание ключа")
+                || text.startsWith("⚠️ [не удалось расшифровать")
+                || text.startsWith("⚠️ [не удалось расшифровать OMEMO"))) {
             return;
         }
         try {
