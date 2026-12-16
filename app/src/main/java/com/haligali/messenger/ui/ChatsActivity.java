@@ -1172,7 +1172,6 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             TextView preview = convertView.findViewById(R.id.preview);
             TextView time = convertView.findViewById(R.id.time);
             TextView tag = convertView.findViewById(R.id.tag);
-            TextView visibilityBadge = convertView.findViewById(R.id.visibilityBadge);
             TextView unreadBadge = convertView.findViewById(R.id.unreadBadge);
             TextView mentionBadge = convertView.findViewById(R.id.mentionBadge);
             TextView memberCountView = convertView.findViewById(R.id.memberCount);
