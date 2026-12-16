@@ -107,9 +107,9 @@ public class PendingOutbox {
      *  This is used by the resend worker to honestly report delivery state.
      *  @param stanzaId the stanza ID
      *  @param now current time */
-    public static Msg toStatusMsg(String stanzaId, long now, ChatStore.InitCtx ctx) {
+    public static Msg toStatusMsg(String stanzaId, long now, String peer) {
         long ts = getSentTimestamp(stanzaId);
-        Msg m = new Msg(ctx.peer, true, "", true);
+        Msg m = new Msg(peer, true, "", true);
         m.id = stanzaId;
         m.timestamp = ts;
         m.status = shouldAutoResend(ts, now) ? 0 : -1; // 0 = retry, -1 = honest "not delivered"
