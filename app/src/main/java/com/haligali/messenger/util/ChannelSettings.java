@@ -20,6 +20,15 @@ public final class ChannelSettings {
                 .putLong(k(peer, "alias_ts"), changedAtMs)
                 .apply();
     }
+    /** True if the user dismissed the OMEMO warning overlay for this channel. */
+    public static boolean isWarningOverlayDismissed(Context ctx, String peer) {
+        return sp(ctx).getBoolean(k(peer, "omemo_warning_overlay_dismissed"), false);
+    }
+
+    public static void setWarningOverlayDismissed(Context ctx, String peer, boolean dismissed) {
+        sp(ctx).edit().putBoolean(k(peer, "omemo_warning_overlay_dismissed"), dismissed).apply();
+    }
+
     /** True if another room already claims this alias locally. */
     public static boolean aliasTakenByOther(Context ctx, String candidate, String exceptPeer) {
         if (candidate == null || candidate.isEmpty()) return false;
