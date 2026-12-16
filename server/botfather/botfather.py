@@ -501,6 +501,15 @@ class BotFather(slixmpp.ClientXMPP):
                 return
             self._last_help = getattr(self, "_last_help", {})
             self._last_help[bare] = now
+            # Announce our public key so the client can encrypt replies
+            # (tokens via /show /token, and any future HGENC1: messages).
+            # Without this the client never gets our key: BotFather only
+            # sends HGKEY1: in response to an encrypted message the client
+            # cannot send without already having our key ("курица и яйцо").
+            try:
+                self.announce_key(bare)
+            except Exception:
+                pass
             self.send_html(bare, HELP_HTML)
             return
 
