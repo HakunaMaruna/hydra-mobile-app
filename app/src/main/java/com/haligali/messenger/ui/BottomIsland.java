@@ -166,7 +166,7 @@ public final class BottomIsland {
         View wrap = root.findViewById(R.id.profileAvatarWrap);
         if (photo != null) {
             // Accent rim in the icon colour so the photo is not lost among nav icons.
-            if (wrap != null) wrap.setBackgroundResource(R.drawable.bg_avatar_ring_accent);
+            if (wrap != null) wrap.setBackgroundResource(R.drawable.bg_avatar_ring_island);
             icon.setBackgroundResource(R.drawable.avatar_bg);
             icon.setImageBitmap(photo);
             icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -229,7 +229,6 @@ public final class BottomIsland {
         island.setOnApplyWindowInsetsListener((v, insets) -> {
             int bottom = insets.getSystemWindowInsetBottom();
             int pad = bottom > 0 ? dp(a, 8) + bottom : fallback;
-            v.setPaddingRelative(start, top, end, pad);
             return insets;
         });
         island.requestApplyInsets();
