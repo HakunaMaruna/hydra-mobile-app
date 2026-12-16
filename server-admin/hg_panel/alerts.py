@@ -714,3 +714,45 @@ def alert_failed_login_burst(ip, username):
     meta = {"status": "Безопасность", "title": "Всплеск неудачных логинов",
             "label": "Сервис", "ok": False, "details": _det, "key": "fail_login_burst"}
     threading.Thread(target=_alert_send, args=(msg, meta), daemon=True).start()
+
+
+def alert_login_success(username, ip="", role="", totp=False):
+    """Уведомление об успешном входе в панель."""
+    if not alerts_enabled():
+        return
+    _det = {
+        "Пользователь": username,
+        "IP": ip or "—",
+        "Роль": role or "—",
+        "2FA": "да" if totp else "нет",
+        "Время": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime()),
+    }
+    msg = _format_alert("Безопасность", "Успешный вход в панель", _det, ok=True, label="Вход")
+    meta = {"status": "Безопасность", "title": "Успешный вход в панель",
+            "label": "Вход", "ok": True, "details": _det,
+            "key": "login_ok:" + str(username) + ":" + str(ip)}
+    threading.Thread(target=_alert_send, args=(msg, meta), daemon=True).start()
+
+
+def alert_login_failed(username, ip="", reason="invalid_credentials"):
+    """Уведомление о неудачной попытке входа в панель."""
+    if not alerts_enabled():
+        return
+    reason_map = {
+        "invalid_credentials": "неверный логин или пароль",
+        "invalid_totp": "неверный код 2FA",
+        "totp_expired": "истёк токен 2FA",
+        "rate_limited": "превышен лимит попыток",
+        "admin_password_not_set": "пароль администратора не задан",
+    }
+    _det = {
+        "Пользователь": username or "—",
+        "IP": ip or "—",
+        "Причина": reason_map.get(reason, reason),
+        "Время": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime()),
+    }
+    msg = _format_alert("Безопасность", "Неудачная попытка входа в панель", _det, ok=False, label="Вход")
+    meta = {"status": "Безопасность", "title": "Неудачная попытка входа в панель",
+            "label": "Вход", "ok": False, "details": _det,
+            "key": "login_fail:" + str(username) + ":" + str(ip) + ":" + str(reason)}
+    threading.Thread(target=_alert_send, args=(msg, meta), daemon=True).start()

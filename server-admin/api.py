@@ -50,7 +50,7 @@ from hg_panel.alerts import (  # noqa: F401
     _alert_state, _deliver_alert, _dns_sync_batch, _dns_sync_note,
     _dns_sync_state, _dns_sync_state_lock, _event_watch_lock, _event_watch_state,
     _format_alert, _panel_link, _plain_alert_text, _reports_new_count,
-    _short_list, alert_event, alert_failed_login_burst, alert_panel_action,
+    _short_list, alert_event, alert_failed_login_burst, alert_login_failed, alert_login_success, alert_panel_action,
     alerts_enabled, alerts_history, alerts_status, check_alerts,
     dns_watcher_resync, dns_watcher_status, send_alert_now, watch_snapshot_events,
 )
@@ -993,10 +993,14 @@ class Handler(BaseHTTPRequestHandler):
                     self.audit("admin.login_blocked", username[:32], result="failed", details="rate_limited", user=username[:120])
                     try: alert_failed_login_burst(ip, username[:32])
                     except Exception: pass
+                    try: alert_login_failed(username[:32], ip, "rate_limited")
+                    except Exception: pass
                     return self.send_json({"error": "rate_limited"}, 429)
                 _record_attempt(ip)
                 if not ADMIN_PASSWORD and not _load_admin_accounts():
                     self.audit("admin.login_failed", username[:32], result="failed", details="admin_password_not_set", user=username[:120])
+                    try: alert_login_failed(username[:32], ip, "admin_password_not_set")
+                    except Exception: pass
                     return self.send_json({"error": "admin_password_not_set"}, 503)
                 account = _admin_account(username)
                 if account is not None and account["check"](password):
@@ -1014,8 +1018,13 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8")
                     self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body)))
                     self.send_header("Set-Cookie", self._set_session_cookie(token, SESSION_TTL)); self.end_headers(); self.wfile.write(body)
-                    self.audit("admin.login", account["user"], user=account["user"]); return
+                    self.audit("admin.login", account["user"], user=account["user"])
+                    try: alert_login_success(account["user"], ip, account.get("role", "admin"), totp=False)
+                    except Exception: pass
+                    return
                 self.audit("admin.login_failed", username[:32], result="failed", details="invalid_credentials", user=username[:120])
+                try: alert_login_failed(username[:32], ip, "invalid_credentials")
+                except Exception: pass
                 return self.send_json({"error": "invalid_credentials"}, 401)
             if path == "/api/login/totp":
                 ip = self.client_ip()
@@ -1023,11 +1032,15 @@ class Handler(BaseHTTPRequestHandler):
                 code = str(body.get("code") or "")
                 if _rate_limited(ip):
                     self.audit("admin.login_blocked", "", result="failed", details="rate_limited_totp")
+                    try: alert_login_failed("", ip, "rate_limited")
+                    except Exception: pass
                     return self.send_json({"error": "rate_limited"}, 429)
                 _record_attempt(ip)
                 with _auth_lock:
                     pend = _pending_logins.pop(pending_token, None) if pending_token else None
                 if not pend or pend.get("expires", 0) < time.time():
+                    try: alert_login_failed((pend or {}).get("user", ""), ip, "totp_expired")
+                    except Exception: pass
                     return self.send_json({"error": "totp_expired"}, 401)
                 account = _admin_account(pend.get("user") or "")
                 if account is None or not account["totp_enabled"] or not account["totp_secret"]:
@@ -1035,6 +1048,8 @@ class Handler(BaseHTTPRequestHandler):
                 counter = _totp_verify(account["totp_secret"], code, account["totp_last"])
                 if counter < 0:
                     self.audit("admin.login_totp_failed", account["user"], result="failed", user=account["user"])
+                    try: alert_login_failed(account["user"], ip, "invalid_totp")
+                    except Exception: pass
                     return self.send_json({"error": "invalid_totp"}, 401)
                 try:
                     users = _load_admin_accounts()
@@ -1051,7 +1066,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8")
                 self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body)))
                 self.send_header("Set-Cookie", self._set_session_cookie(token, SESSION_TTL)); self.end_headers(); self.wfile.write(body)
-                self.audit("admin.login", account["user"], user=account["user"]); return
+                self.audit("admin.login", account["user"], user=account["user"])
+                try: alert_login_success(account["user"], ip, account.get("role", "admin"), totp=True)
+                except Exception: pass
+                return
             if path == "/api/logout":
                 token, _sess = self._auth_session()
                 self.audit("admin.logout", (_sess or {}).get("user") or "", user=(_sess or {}).get("user") or "")
