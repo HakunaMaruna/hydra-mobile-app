@@ -568,7 +568,9 @@ def main():
         # Also post to Telegram channel if configured (official releases only)
         if telegram_token and telegram_channel:
             tg_text, tg_keyboard = build_telegram_post(rel, args.repo)
+            cover_path = here / "assets" / "hydra-update-cover.jpg"
             post_to_telegram(telegram_token, telegram_channel, tg_text,
+                             photo_path=cover_path if cover_path.exists() else None,
                              reply_markup=tg_keyboard)
 
         return 0
