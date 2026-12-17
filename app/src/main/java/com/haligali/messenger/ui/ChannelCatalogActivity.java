@@ -321,6 +321,8 @@ public class ChannelCatalogActivity extends AppCompatActivity {
             } else {
                 avatarPhoto.setVisibility(View.GONE);
                 avatar.setVisibility(View.VISIBLE);
+                // Trigger background avatar fetch for channels without cached photo.
+                try { XmppManager.get(ChannelCatalogActivity.this).fetchRoomAvatar(ch.jid); } catch (Throwable ignored) {}
             }
             name.setText(title);
             com.haligali.messenger.util.ChatVisibility.bind(visibilityBadge,
