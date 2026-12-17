@@ -96,6 +96,27 @@ public class ChannelCatalogActivity extends AppCompatActivity {
         loadChannels();
     }
 
+    @Override
+    protected void onStart() {
+        super.onStart();
+        ChatStore.add(this);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        ChatStore.remove(this);
+    }
+
+    @Override
+    public void onStoreChanged() {
+        ui.post(this::refreshAvatars);
+    }
+
+    private void refreshAvatars() {
+        if (adapter != null) adapter.notifyDataSetChanged();
+    }
+
     private void joinByAddress(String addr) {
         String jid = XmppManager.get(this).normalizeJid(addr.trim());
         if (!jid.contains("@conference.")) {
