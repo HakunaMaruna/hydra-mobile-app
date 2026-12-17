@@ -65,6 +65,23 @@
                     android:importantForAccessibility="no"/>
 
                 <TextView
+                    android:id="@+id/visibilityBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="7dp"
+                    android:background="@drawable/bg_chat_badge_public"
+                    android:fontFamily="@font/rubik"
+                    android:includeFontPadding="false"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:singleLine="true"
+                    android:textColor="@color/hg_chat_badge_public_text"
+                    android:textSize="11sp"
+                    android:visibility="gone"/>
+
+                <TextView
                     android:id="@+id/title"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -166,21 +183,6 @@
             android:textSize="12sp"
             android:visibility="gone"/>
 
-        <TextView
-            android:id="@+id/visibilityBadge"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_chat_badge_public"
-            android:fontFamily="@font/rubik"
-            android:includeFontPadding="false"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:paddingTop="2dp"
-            android:paddingBottom="2dp"
-            android:singleLine="true"
-            android:textColor="@color/hg_chat_badge_public_text"
-            android:textSize="11sp"
-            android:visibility="gone"/>
     </LinearLayout>
 
     <View
