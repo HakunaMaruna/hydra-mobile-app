@@ -44,13 +44,13 @@ public final class EntityLinks {
     private static final String NAME = "([a-z0-9_]{2,64})";
     private static final Pattern WEB = Pattern.compile(
             "https?://(?:hydrachat\\.online|panel\\.hydrachat\\.online|(?:hydra|xmpp)\\.h2onetwork\\.pro)"
-                    + "/(c|chat|u|b|join)/" + NAME + "(?:\\?t=([0-9a-zA-Z]+))?",
+                    + "/(c|chat|u|b|join|sticker|app|emoji)/" + NAME + "(?:\\?t=([0-9a-zA-Z]+))?",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern HYDRA = Pattern.compile(
-            "(?:hydra|haligali)://(c|u|b|chat|join)/" + NAME + "(?:\\?t=([0-9a-zA-Z]+))?",
+            "(?:hydra|haligali)://(c|u|b|chat|join|sticker|app|emoji)/" + NAME + "(?:\\?t=([0-9a-zA-Z]+))?",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern SUBDOMAIN = Pattern.compile(
-            "https?://" + NAME + "\\.(channel|member|bot)\\.hydrachat\\.online\\b",
+            "https?://" + NAME + "\\.(channel|member|bot|sticker|app|emoji)\\.hydrachat\\.online\\b",
             Pattern.CASE_INSENSITIVE);
 
     /** First entity link in the text, or null. */
@@ -74,13 +74,17 @@ public final class EntityLinks {
     private static String sectionForSuffix(String suffix) {
         if ("channel".equalsIgnoreCase(suffix)) return "c";
         if ("bot".equalsIgnoreCase(suffix)) return "b";
+        if ("sticker".equalsIgnoreCase(suffix)) return "s";
+        if ("app".equalsIgnoreCase(suffix)) return "a";
+        if ("emoji".equalsIgnoreCase(suffix)) return "e";
         return "u"; // member
     }
 
     private static Entity fromParts(String section, String name, String link, String token) {
         if (name == null || name.isEmpty()) return null;
         String s = section == null ? "" : section.toLowerCase(Locale.ROOT);
-        if (!(s.equals("c") || s.equals("u") || s.equals("b") || s.equals("chat") || s.equals("join"))) {
+        if (!(s.equals("c") || s.equals("u") || s.equals("b") || s.equals("chat")
+                || s.equals("join") || s.equals("sticker") || s.equals("app") || s.equals("emoji"))) {
             return null;
         }
         return new Entity(s, name.toLowerCase(Locale.ROOT), link, token);
@@ -91,6 +95,9 @@ public final class EntityLinks {
         if (name == null || name.isEmpty()) return "";
         if ("b".equals(section)) return ChannelAddress.botLink(name);
         if ("c".equals(section)) return ChannelAddress.publicLink(name + "@conference.localhost");
+        if ("s".equals(section)) return "hydra://sticker/" + name;
+        if ("a".equals(section)) return "hydra://app/" + name;
+        if ("e".equals(section)) return "hydra://emoji/" + name;
         return "https://hydrachat.online/chat/" + name;
     }
 }

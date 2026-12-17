@@ -714,7 +714,10 @@ public class XmppManager {
             } catch (Throwable ignored) {}
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
             if (muc == null) return null;
-            if (!muc.isJoined()) muc.create(org.jxmpp.jid.parts.Resourcepart.from(username));
+            if (!muc.isJoined()) {
+                String creatorNickname = this.username != null ? this.username : "user";
+                muc.create(org.jxmpp.jid.parts.Resourcepart.from(creatorNickname));
+            }
             // Channels are moderated (owner/admins publish); group chats are
             // open (every participant posts). Both start published in the
             // catalog; an admin can unpublish or make the room private later.

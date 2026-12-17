@@ -16,6 +16,15 @@ public final class DeepLinks {
     public static final String STICKER_PACK_HOST = "stickerpack";
     public static final String STICKER_PACK = SCHEME + "://" + STICKER_PACK_HOST;
 
+    /** Sticker pack by name: {@code hydra://sticker/<name>}. */
+    public static final String STICKER_HOST = "sticker";
+
+    /** Mini App: {@code hydra://app/<app_id>}. */
+    public static final String APP_HOST = "app";
+
+    /** Emoji pack: {@code hydra://emoji/<pack_name>}. */
+    public static final String EMOJI_HOST = "emoji";
+
     /** Legacy scheme kept for backward compatibility with old links. */
     public static final String LEGACY_SCHEME = "haligali";
 }

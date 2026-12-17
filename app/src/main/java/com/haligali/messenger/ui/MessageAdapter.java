@@ -698,14 +698,43 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // tappable when the user/channel is known locally.
             try {
                 java.util.regex.Matcher mm = Usernames.MENTION_RE.matcher(spanned);
+                // Collect mentions first (type, position) to process in reverse order
+                java.util.List<MentionInfo> mentions = new java.util.ArrayList<>();
                 while (mm.find()) {
                     int s = mm.start(), e = mm.end();
+                    if (s >= 0 && e > s && e <= spanned.length()) {
+                        String mentionText = mm.group();
+                        String peer = resolveMentionPeer(mentionText);
+                        String typeIcon = "";
+                        if (peer != null) {
+                            if (com.haligali.messenger.util.Usernames.isBot(peer)) typeIcon = " 🤖";
+                            else {
+                                com.haligali.messenger.model.ChatType t = com.haligali.messenger.data.ChatStore.typeOf(peer);
+                                if (t == com.haligali.messenger.model.ChatType.CHANNEL) typeIcon = " 📢";
+                                else if (t == com.haligali.messenger.model.ChatType.GROUP) typeIcon = " 👥";
+                                else typeIcon = " 👤";
+                            }
+                        }
+                        mentions.add(new MentionInfo(s, e, typeIcon));
+                    }
+                }
+                // Process in reverse order to insert type icons without shifting indices
+                for (int i = mentions.size() - 1; i >= 0; i--) {
+                    MentionInfo mi = mentions.get(i);
+                    if (!mi.typeIcon.isEmpty()) {
+                        spanned.insert(mi.end, mi.typeIcon);
+                    }
+                }
+                // Re-run matcher on modified spanned for actual span application
+                java.util.regex.Matcher mm2 = Usernames.MENTION_RE.matcher(spanned);
+                while (mm2.find()) {
+                    int s = mm2.start(), e = mm2.end();
                     if (s >= 0 && e > s && e <= spanned.length()) {
                         spanned.setSpan(new ForegroundColorSpan(0xFF7FC4FF), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         spanned.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         boolean hasLink = spanned.getSpans(s, e, URLSpan.class).length > 0;
                         if (!hasLink) {
-                            String peer = resolveMentionPeer(mm.group());
+                            String peer = resolveMentionPeer(mm2.group());
                             if (peer != null) {
                                 spanned.setSpan(new MentionSpan(peer), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                             }
@@ -713,6 +742,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     }
                 }
             } catch (Throwable ignored) {}
+
+            // Helper class for mention type icon insertion
+            private static class MentionInfo {
+                final int start, end;
+                final String typeIcon;
+                MentionInfo(int s, int e, String icon) { start = s; end = e; typeIcon = icon; }
+            }
             // Monospace runs (<code>/<tt>) copy themselves on tap. A link or
             // mention span inside would win the tap, so those are dropped there.
             try {
@@ -2346,7 +2382,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     /** First @mention resolved to an entity: rooms with a local thread and
-     *  bots win; otherwise the first mentioned user gets a card too. */
+     *  bots win; otherwise the first mentioned user gets a card too.
+     *  Special prefixes: @sticker_<name> → sticker pack, @app_<name> → Mini App,
+     *  @emoji_<name> → emoji pack. */
     private static com.haligali.messenger.util.EntityLinks.Entity mentionEntity(String text) {
         if (text == null) return null;
         try {
@@ -2355,6 +2393,30 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             String firstUser = null;
             while (mt.find()) {
                 String name = mt.group(1).toLowerCase(Locale.ROOT);
+                // Special @sticker_<name> → sticker pack entity
+                if (name.startsWith("sticker_")) {
+                    String packName = name.substring("sticker_".length());
+                    if (!packName.isEmpty()) {
+                        return new com.haligali.messenger.util.EntityLinks.Entity(
+                                "s", packName, com.haligali.messenger.util.ChannelAddress.stickerDeeplink(packName), "");
+                    }
+                }
+                // Special @app_<name> → Mini App entity
+                if (name.startsWith("app_")) {
+                    String appId = name.substring("app_".length());
+                    if (!appId.isEmpty()) {
+                        return new com.haligali.messenger.util.EntityLinks.Entity(
+                                "a", appId, com.haligali.messenger.util.ChannelAddress.appDeeplink(appId), "");
+                    }
+                }
+                // Special @emoji_<name> → emoji pack entity
+                if (name.startsWith("emoji_")) {
+                    String packName = name.substring("emoji_".length());
+                    if (!packName.isEmpty()) {
+                        return new com.haligali.messenger.util.EntityLinks.Entity(
+                                "e", packName, com.haligali.messenger.util.ChannelAddress.emojiDeeplink(packName), "");
+                    }
+                }
                 String room = name + "@conference.localhost";
                 if (com.haligali.messenger.data.ChatStore.hasThread(room)) {
                     return new com.haligali.messenger.util.EntityLinks.Entity(
@@ -2403,6 +2465,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     : R.string.entity_community;
         } else if ("b".equals(ent.section) || com.haligali.messenger.util.Usernames.isBot(ent.jid)) {
             typeRes = R.string.entity_bot;
+        } else if ("s".equals(ent.section)) {
+            typeRes = R.string.entity_sticker;
+        } else if ("a".equals(ent.section)) {
+            typeRes = R.string.entity_app;
+        } else if ("e".equals(ent.section)) {
+            typeRes = R.string.entity_emoji;
         } else {
             typeRes = R.string.entity_user;
         }
@@ -2508,6 +2576,25 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         if (ent == null) ent = mentionEntity(m.text);
         if (ent != null) {
+            // Sticker pack entity (@sticker_<name>): show sticker pack card
+            if ("s".equals(ent.section)) {
+                com.haligali.messenger.util.StickerStore.Pack pack =
+                        com.haligali.messenger.util.StickerStore.findPackByName(h.itemView.getContext(), ent.name);
+                if (pack != null) {
+                    bindStickerPackCard(h, m, pack, ent.link);
+                    return;
+                }
+            }
+            // Mini App entity (@app_<name>): show app card (placeholder for now)
+            if ("a".equals(ent.section)) {
+                bindAppPreviewCard(h, m, ent);
+                return;
+            }
+            // Emoji pack entity (@emoji_<name>): show emoji pack card (placeholder)
+            if ("e".equals(ent.section)) {
+                bindEmojiPackPreviewCard(h, m, ent);
+                return;
+            }
             bindEntityPreview(h, m, ent);
             return;
         }
@@ -2737,6 +2824,84 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.getBindingAdapterPosition() != pos) return;
         h.linkImage.setImageBitmap(bmp);
         h.linkImage.setVisibility(View.VISIBLE);
+    }
+
+    /** Mini App preview card (@app_<name>). */
+    private void bindAppPreviewCard(H h, Msg m, com.haligali.messenger.util.EntityLinks.Entity ent) {
+        Context ctx = h.itemView.getContext();
+        h.linkPreview.setVisibility(View.VISIBLE);
+        h.linkPreview.setBackgroundResource(m.outgoing
+                ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
+        if (h.entityRow != null) h.entityRow.setVisibility(View.GONE);
+        if (h.linkTitle != null) {
+            h.linkTitle.setVisibility(View.VISIBLE);
+            h.linkTitle.setText("@" + ent.name);
+            h.linkTitle.setTextColor(ContextCompat.getColor(ctx,
+                    m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
+        }
+        if (h.linkDesc != null) {
+            h.linkDesc.setVisibility(View.VISIBLE);
+            h.linkDesc.setText(ctx.getString(R.string.entity_app));
+            h.linkDesc.setTextColor(ContextCompat.getColor(ctx,
+                    m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+        }
+        if (h.linkDomain != null) {
+            h.linkDomain.setVisibility(View.VISIBLE);
+            h.linkDomain.setText(ent.link);
+            h.linkDomain.setTextColor(ContextCompat.getColor(ctx,
+                    m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_primary_text));
+        }
+        if (h.linkImage != null) {
+            h.linkImage.setImageDrawable(null);
+            h.linkImage.setVisibility(View.GONE);
+        }
+        h.linkPreview.setOnClickListener(v -> {
+            try {
+                if (openInternalLink(v.getContext(), ent.link)) return;
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(ent.link));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                v.getContext().startActivity(i);
+            } catch (Throwable ignored) {}
+        });
+    }
+
+    /** Emoji pack preview card (@emoji_<name>). */
+    private void bindEmojiPackPreviewCard(H h, Msg m, com.haligali.messenger.util.EntityLinks.Entity ent) {
+        Context ctx = h.itemView.getContext();
+        h.linkPreview.setVisibility(View.VISIBLE);
+        h.linkPreview.setBackgroundResource(m.outgoing
+                ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
+        if (h.entityRow != null) h.entityRow.setVisibility(View.GONE);
+        if (h.linkTitle != null) {
+            h.linkTitle.setVisibility(View.VISIBLE);
+            h.linkTitle.setText("@" + ent.name);
+            h.linkTitle.setTextColor(ContextCompat.getColor(ctx,
+                    m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
+        }
+        if (h.linkDesc != null) {
+            h.linkDesc.setVisibility(View.VISIBLE);
+            h.linkDesc.setText(ctx.getString(R.string.entity_emoji));
+            h.linkDesc.setTextColor(ContextCompat.getColor(ctx,
+                    m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+        }
+        if (h.linkDomain != null) {
+            h.linkDomain.setVisibility(View.VISIBLE);
+            h.linkDomain.setText(ent.link);
+            h.linkDomain.setTextColor(ContextCompat.getColor(ctx,
+                    m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_primary_text));
+        }
+        if (h.linkImage != null) {
+            h.linkImage.setImageDrawable(null);
+            h.linkImage.setVisibility(View.GONE);
+        }
+        h.linkPreview.setOnClickListener(v -> {
+            try {
+                if (openInternalLink(v.getContext(), ent.link)) return;
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(ent.link));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                v.getContext().startActivity(i);
+            } catch (Throwable ignored) {}
+        });
     }
 
     private void installPackDirect(final View anchor, final String link) {

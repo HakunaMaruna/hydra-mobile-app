@@ -78,6 +78,24 @@ public final class ChannelAddress {
         return "hydra://join/" + u + "?t=" + token;
     }
 
+    /** In-app deeplink to a sticker pack by name: hydra://sticker/<name>. */
+    public static String stickerDeeplink(String name) {
+        if (name == null || name.isEmpty()) return "";
+        return "hydra://sticker/" + name;
+    }
+
+    /** In-app deeplink to a Mini App by ID: hydra://app/<app_id>. */
+    public static String appDeeplink(String appId) {
+        if (appId == null || appId.isEmpty()) return "";
+        return "hydra://app/" + appId;
+    }
+
+    /** In-app deeplink to an emoji pack by name: hydra://emoji/<pack_name>. */
+    public static String emojiDeeplink(String packName) {
+        if (packName == null || packName.isEmpty()) return "";
+        return "hydra://emoji/" + packName;
+    }
+
     /** Same rules as the account login: 5-32 chars, a-z 0-9 . _ - */
     public static boolean isValidUsername(String candidate) {
         if (candidate == null) return false;

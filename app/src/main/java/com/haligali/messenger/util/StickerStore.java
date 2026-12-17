@@ -207,6 +207,18 @@ public final class StickerStore {
         return out;
     }
 
+    /** Find a sticker pack by name (case-insensitive). Returns null if not found. */
+    public static Pack findPackByName(Context ctx, String name) {
+        if (name == null || name.isEmpty()) return null;
+        String target = name.trim().toLowerCase(java.util.Locale.ROOT);
+        for (Pack pk : packs(ctx)) {
+            if (pk.name != null && pk.name.toLowerCase(java.util.Locale.ROOT).equals(target)) {
+                return pk;
+            }
+        }
+        return null;
+    }
+
     private static String emptyToNull(String s) {
         return s == null || s.trim().isEmpty() ? null : s.trim();
     }

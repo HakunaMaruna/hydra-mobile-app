@@ -118,7 +118,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private final List<Integer> recordAmps = new ArrayList<>();
     private Msg replyTarget = null;
     private Msg editingMsg = null;
-    private final java.util.List<String> mentionCandidates = new java.util.ArrayList<>();
+    private final java.util.List<MentionCandidate> mentionCandidates = new java.util.ArrayList<>();
+
+    /** Candidate for @ autocomplete with type info. */
+    private static class MentionCandidate {
+        final String name;
+        final int type; // 0=USER, 1=CHANNEL, 2=GROUP, 3=BOT
+        MentionCandidate(String n, int t) { name = n; type = t; }
+    }
     /** Fingerprint of the rendered thread: store ticks that change nothing skip the diff. */
     private String lastRenderedSignature = null;
     private String lastRenderedLastId = null;
@@ -1304,35 +1311,67 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         private void loadMentionCandidates() {
             new Thread(() -> {
                 try {
-                    java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>();
+                    java.util.LinkedHashMap<String, Integer> map = new java.util.LinkedHashMap<>(); // name -> type
                     String own = "";
                     try { own = xmpp.ownLocalpart(); } catch (Throwable ignored) {}
                     if (XmppManager.isConferenceJid(peer)) {
+                        // In a room: occupants (users) + room itself if it's a channel/group
                         for (String u : xmpp.roomOccupants(peer)) {
-                            if (u != null && !u.isEmpty()) set.add(u);
+                            if (u != null && !u.isEmpty()) map.put(u, 0); // USER
+                        }
+                        // Add the room itself as channel/group
+                        com.haligali.messenger.model.ChatType rt = ChatStore.typeOf(peer);
+                        if (rt == com.haligali.messenger.model.ChatType.CHANNEL) {
+                            String rn = com.haligali.messenger.util.Usernames.localpart(peer);
+                            if (!rn.isEmpty()) map.put(rn, 1); // CHANNEL
+                        } else if (rt == com.haligali.messenger.model.ChatType.GROUP) {
+                            String rn = com.haligali.messenger.util.Usernames.localpart(peer);
+                            if (!rn.isEmpty()) map.put(rn, 2); // GROUP
                         }
                     } else {
+                        // Direct chat: peer + friends + direct conversations
                         String pl = com.haligali.messenger.util.Usernames.localpart(peer);
-                        if (!pl.isEmpty()) set.add(pl);
+                        if (!pl.isEmpty()) map.put(pl, 0);
                         try {
                             for (String fj : com.haligali.messenger.util.FriendsStore.list(this)) {
-                                set.add(com.haligali.messenger.util.Usernames.localpart(fj));
+                                String fn = com.haligali.messenger.util.Usernames.localpart(fj);
+                                if (!fn.isEmpty()) map.put(fn, 0);
                             }
                         } catch (Throwable ignored) {}
                         try {
                             for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {
                                 if (c.type == com.haligali.messenger.model.ChatType.DIRECT
                                         || c.type == com.haligali.messenger.model.ChatType.SHOP) {
-                                    set.add(com.haligali.messenger.util.Usernames.localpart(c.peer));
+                                    String fn = com.haligali.messenger.util.Usernames.localpart(c.peer);
+                                    if (!fn.isEmpty()) map.put(fn, 0);
+                                } else if (c.type == com.haligali.messenger.model.ChatType.CHANNEL) {
+                                    String fn = com.haligali.messenger.util.Usernames.localpart(c.peer);
+                                    if (!fn.isEmpty()) map.put(fn, 1);
+                                } else if (c.type == com.haligali.messenger.model.ChatType.GROUP) {
+                                    String fn = com.haligali.messenger.util.Usernames.localpart(c.peer);
+                                    if (!fn.isEmpty()) map.put(fn, 2);
+                                }
+                            }
+                        } catch (Throwable ignored) {}
+                        // Bots from conversations
+                        try {
+                            for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {
+                                if (c.peer != null && com.haligali.messenger.util.Usernames.isBot(c.peer)) {
+                                    String fn = com.haligali.messenger.util.Usernames.localpart(c.peer);
+                                    if (!fn.isEmpty()) map.put(fn, 3); // BOT
                                 }
                             }
                         } catch (Throwable ignored) {}
                     }
-                    set.remove("");
-                    if (own != null && !own.isEmpty()) set.remove(own.toLowerCase(java.util.Locale.ROOT));
+                    map.remove("");
+                    if (own != null && !own.isEmpty()) map.remove(own.toLowerCase(java.util.Locale.ROOT));
+                    java.util.List<MentionCandidate> list = new java.util.ArrayList<>();
+                    for (java.util.Map.Entry<String, Integer> e : map.entrySet()) {
+                        list.add(new MentionCandidate(e.getKey(), e.getValue()));
+                    }
                     synchronized (mentionCandidates) {
                         mentionCandidates.clear();
-                        mentionCandidates.addAll(set);
+                        mentionCandidates.addAll(list);
                     }
                 } catch (Throwable ignored) {}
             }, "mention-cands").start();
@@ -1363,25 +1402,56 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 bar.setVisibility(View.GONE);
                 return;
             }
-            java.util.List<String> matches = new java.util.ArrayList<>();
+            // Group matches by type
+            java.util.List<MentionCandidate> friends = new java.util.ArrayList<>();
+            java.util.List<MentionCandidate> channels = new java.util.ArrayList<>();
+            java.util.List<MentionCandidate> groups = new java.util.ArrayList<>();
+            java.util.List<MentionCandidate> bots = new java.util.ArrayList<>();
             synchronized (mentionCandidates) {
-                for (String cand : mentionCandidates) {
-                    if (cand.startsWith(q)) {
-                        matches.add(cand);
-                        if (matches.size() >= 8) break;
+                for (MentionCandidate cand : mentionCandidates) {
+                    if (cand.name.startsWith(q)) {
+                        switch (cand.type) {
+                            case 1: channels.add(cand); break;
+                            case 2: groups.add(cand); break;
+                            case 3: bots.add(cand); break;
+                            default: friends.add(cand); break;
+                        }
+                        if (friends.size() + channels.size() + groups.size() + bots.size() >= 8) break;
                     }
                 }
             }
-            if (matches.isEmpty()) {
+            if (friends.isEmpty() && channels.isEmpty() && groups.isEmpty() && bots.isEmpty()) {
                 bar.setVisibility(View.GONE);
                 return;
             }
             final int atPos = at;
             final int curPos = cursor;
+            final View mentionBar = bar;
             list.removeAllViews();
-            for (final String cand : matches) {
+            // Add sections in order: Friends → Channels → Groups → Bots
+            addMentionSection(list, "👤 Друзья", friends, atPos, curPos, " 👤", mentionBar);
+            addMentionSection(list, "📢 Каналы", channels, atPos, curPos, " 📢", mentionBar);
+            addMentionSection(list, "👥 Группы", groups, atPos, curPos, " 👥", mentionBar);
+            addMentionSection(list, "🤖 Боты", bots, atPos, curPos, " 🤖", mentionBar);
+            bar.setVisibility(View.VISIBLE);
+        }
+
+        private void addMentionSection(android.widget.LinearLayout list, String header,
+                                       java.util.List<MentionCandidate> items,
+                                       int atPos, int curPos, String typeIcon, View mentionBar) {
+            if (items.isEmpty()) return;
+            // Section header
+            TextView hdr = new TextView(this);
+            hdr.setText(header);
+            hdr.setTextColor(getColor(R.color.text_secondary));
+            hdr.setTextSize(13);
+            hdr.setPadding(dp(12), dp(8), dp(12), dp(4));
+            hdr.setTypeface(null, android.graphics.Typeface.BOLD);
+            list.addView(hdr);
+            // Chips
+            for (final MentionCandidate cand : items) {
                 TextView chip = new TextView(this);
-                chip.setText("@" + cand);
+                chip.setText("@" + cand.name + typeIcon);
                 chip.setTextColor(getColor(R.color.text_primary));
                 chip.setTextSize(15);
                 chip.setPadding(dp(12), dp(7), dp(12), dp(7));
@@ -1389,6 +1459,23 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
                         android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
                         android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.setMarginEnd(dp(6));
+                chip.setLayoutParams(lp);
+                chip.setOnClickListener(v -> {
+                    try {
+                        android.text.Editable et = input.getText();
+                        int st = Math.min(atPos, et.length());
+                        int en = Math.min(curPos, et.length());
+                        if (st <= en) {
+                            et.replace(st, en, "@" + cand.name + " ");
+                            input.setSelection(st + cand.name.length() + 2);
+                        }
+                    } catch (Throwable ignored) {}
+                    mentionBar.setVisibility(View.GONE);
+                });
+                list.addView(chip);
+            }
+        }
                 lp.setMarginEnd(dp(6));
                 chip.setLayoutParams(lp);
                 chip.setOnClickListener(v -> {
