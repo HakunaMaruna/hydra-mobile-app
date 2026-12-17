@@ -119,7 +119,7 @@ public class RoomMembersActivity extends AppCompatActivity {
                     for (String j : xmpp.roomOutcasts(roomJid)) banSet.add(j);
                 } catch (Throwable ignored) {}
                 try {
-                    List<String> m = xmpp.channelMembers(roomJid);
+                    List<String> m = xmpp.roomParticipantBareJids(roomJid);
                     if (m != null) partSet.addAll(m);
                 } catch (Throwable ignored) {}
                 try {

@@ -1317,7 +1317,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         new Thread(() -> {
             List<String> members = new ArrayList<>();
             List<String> admins = new ArrayList<>();
-            try { members = xmpp.channelMembers(roomJid); } catch (Throwable ignored) {}
+            try { members = xmpp.roomParticipantBareJids(roomJid); } catch (Throwable ignored) {}
             try { admins = xmpp.channelAdmins(roomJid); } catch (Throwable ignored) {}
             final List<String> list = members;
             final List<String> adminList = admins;

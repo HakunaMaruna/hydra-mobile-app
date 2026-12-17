@@ -94,16 +94,20 @@ public class ChannelInviteActivity extends AppCompatActivity {
     private void loadMembers() {
         new Thread(() -> {
             List<String> found = new ArrayList<>();
-            try { found = xmpp.channelMembers(roomJid); } catch (Throwable t) {
+            try { found = xmpp.roomParticipantBareJids(roomJid); } catch (Throwable t) {
                 DiagLog.w("CHANNEL", "members failed: " + t);
             }
             final List<String> result = found;
+            final boolean groupRoom = !com.haligali.messenger.data.ChatStore.isChannel(roomJid);
             runOnUiThread(() -> {
                 members.clear();
                 for (String jid : result) addUnique(members, jid);
-                // A sent mark ends when the person joins the channel.
+                // A sent mark ends when the person joins the room. In an open
+                // group it also ends when the person is no longer in the room:
+                // otherwise a leftover mark blocked inviting them again after
+                // they had left.
                 for (String jid : new ArrayList<>(invited)) {
-                    if (containsIgnoreCase(members, jid)) {
+                    if (containsIgnoreCase(members, jid) || groupRoom) {
                         invited.remove(jid);
                         ChannelInviteStore.removeSent(this, roomJid, jid);
                     }

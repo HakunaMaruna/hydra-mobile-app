@@ -1125,7 +1125,13 @@ public class XmppManager {
             if (!muc.isJoined()) joinChannel(roomJid);
             org.jxmpp.jid.EntityBareJid jid =
                     org.jxmpp.jid.impl.JidCreate.entityBareFrom(invitee);
-            try { muc.grantMembership(jid.asBareJid()); } catch (Throwable ignored) {}
+            // Membership is needed only in members-only rooms. In an open room
+            // the affiliation outlives leaving: the member list kept showing
+            // people who had left and blocked re-inviting them.
+            Boolean membersOnly = isRoomMembersOnly(roomJid);
+            if (membersOnly == null || membersOnly) {
+                try { muc.grantMembership(jid.asBareJid()); } catch (Throwable ignored) {}
+            }
             // Carry the room kind in the invite reason so the other device
             // does not have to guess channel vs group from occupant roles.
             String kind = ChatStore.typeOf(roomJid) == com.haligali.messenger.model.ChatType.GROUP
@@ -1213,6 +1219,67 @@ public class XmppManager {
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("MUC", "members failed " + roomJid + ": " + t);
         }
+        return out;
+    }
+
+    /** Whether a room is members-only (private). Null when the server does not tell. */
+    public Boolean isRoomMembersOnly(String roomJid) {
+        if (conn == null || roomJid == null) return null;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc != null) {
+                try {
+                    org.jivesoftware.smackx.xdata.form.FillableForm form =
+                            muc.getConfigurationForm().getFillableForm();
+                    org.jivesoftware.smackx.xdata.FormField field =
+                            form == null ? null : form.getField("muc#roomconfig_membersonly");
+                    if (field != null) {
+                        java.util.List<String> values = field.getValuesAsString();
+                        if (values != null && !values.isEmpty()) {
+                            Boolean flag = parseModeratedFlag(values.get(0));
+                            if (flag != null) return flag;
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {}
+        try {
+            org.jivesoftware.smackx.disco.ServiceDiscoveryManager sdm =
+                    org.jivesoftware.smackx.disco.ServiceDiscoveryManager.getInstanceFor(conn);
+            org.jivesoftware.smackx.disco.packet.DiscoverInfo info = sdm.discoverInfo(
+                    org.jxmpp.jid.impl.JidCreate.entityBareFrom(roomJid));
+            if (info != null) {
+                for (org.jivesoftware.smackx.xdata.packet.DataForm form :
+                        info.getExtensions(org.jivesoftware.smackx.xdata.packet.DataForm.class)) {
+                    String v = formFieldValue(form, "muc#roomconfig_membersonly");
+                    if (v != null) {
+                        Boolean flag = parseModeratedFlag(v);
+                        if (flag != null) return flag;
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC",
+                    "members-only probe failed " + roomJid + ": " + t);
+        }
+        return null;
+    }
+
+    /** Bare JIDs of the people in a room: member affiliates for channels and
+     *  members-only rooms, current occupants for open groups (there the member
+     *  affiliation lingers after leaving and is not a participant list). */
+    public java.util.List<String> roomParticipantBareJids(String roomJid) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (conn == null || roomJid == null) return out;
+        boolean channel = false;
+        try {
+            com.haligali.messenger.data.ChatStore.init(ctx);
+            channel = com.haligali.messenger.data.ChatStore.isChannel(roomJid);
+        } catch (Throwable ignored) {}
+        Boolean membersOnly = isRoomMembersOnly(roomJid);
+        boolean affiliates = channel || membersOnly == null || membersOnly;
+        if (affiliates) out.addAll(channelMembers(roomJid));
+        else out.addAll(roomOccupantBareJids(roomJid));
         return out;
     }
 
@@ -2494,9 +2561,30 @@ public class XmppManager {
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
             if (muc != null && muc.isJoined()) {
-                try { muc.leave(); } catch (Throwable t) {
-                    com.haligali.messenger.util.DiagLog.w("MUC", "leave failed " + roomJid + ": " + t);
-                    return false;
+                // A plain member in an open room keeps the member affiliation
+                // after leaving: cancel it so the room stops listing us and an
+                // admin can invite us again.
+                try {
+                    String own = ownBareJid();
+                    if (own != null && !own.isEmpty()) {
+                        org.jivesoftware.smackx.muc.Occupant me =
+                                com.haligali.messenger.util.ChannelRoles.ownOccupant(muc, own);
+                        if (me != null && me.getAffiliation()
+                                == org.jivesoftware.smackx.muc.MUCAffiliation.member) {
+                            muc.revokeMembership(org.jxmpp.jid.impl.JidCreate.entityBareFrom(own));
+                            com.haligali.messenger.util.DiagLog.i("MUC",
+                                    "membership revoked on leave room=" + roomJid + " jid=" + own);
+                        }
+                    }
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("MUC",
+                            "membership revoke on leave failed " + roomJid + ": " + t);
+                }
+                if (muc.isJoined()) {
+                    try { muc.leave(); } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("MUC", "leave failed " + roomJid + ": " + t);
+                        return false;
+                    }
                 }
             }
             mucRooms.remove(roomJid);
