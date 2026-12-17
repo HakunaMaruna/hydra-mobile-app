@@ -4189,78 +4189,39 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 h.voicePlay.setClipToOutline(false);
             }
         }
-        // In comments every message renders exactly like in a normal chat:
-        // a voice comment is a plain voice (its reply link to the post is
-        // not a quote), so no bubble plate around the capsule.
+        // Quoted replies put the quote card above the player. Standalone
+        // voice notes and audio tracks use the same inner player card, just
+        // without the quote card: the outer bubble stays as the coloured
+        // plate and the dark capsule lives inside it in both cases.
         boolean hasReply = showsQuote(m);
-        if (hasReply) {
-            // Quoted reply: keep the bubble plate so the quote block and the
-            // voice player sit in one tidy column. ONE inset model for every
-            // quoted bubble (same as text/photo): the bubble's own 8dp side
-            // padding is the gutter, the cards carry no side margins. The
-            // final normalization in bind() re-asserts widths/margins after
-            // this binder, so recycled holders cannot drift between models.
+        final boolean out = m.outgoing;
+        if (hasReply && h.replyBlock != null) {
             h.bubble.setPadding(dp(h, 8), 0, dp(h, 8), 0);
-            if (h.replyBlock != null) {
-                setChildMarginsDp(h, h.replyBlock, 0, 8, 0, 0);
-                ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
-                rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
-                h.replyBlock.setLayoutParams(rlp);
-                // 8dp bubble gutter + 12dp card padding (3dp stripe + 9dp gap)
-                // puts quote text on the 20dp message line.
-                h.replyBlock.setPadding(dp(h, 12), dp(h, 7), dp(h, 12), dp(h, 7));
-            }
-            if (h.voiceRow != null) {
-                // Quoted player uses the card-radius capsule (14dp, the bubble
-                // radius) instead of the standalone pill (28dp): with the
-                // pill corners the top/bottom edges curve away from the
-                // quote card's straight sides and the player reads narrower
-                // than the card even at identical bounds. The standalone
-                // branch below restores the pill after a quoted bind.
-                h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule_quoted);
-                h.voiceRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 10));
-                // Player shares the quote card's edges exactly: same gutter,
-                // 8dp gap below the quote, 2dp bottom margin (the meta row
-                // below carries the visible bottom inset).
-                setChildMarginsDp(h, h.voiceRow, 0, 8, 0, 2);
-                ViewGroup.LayoutParams rawVlp = h.voiceRow.getLayoutParams();
-                if (rawVlp instanceof LinearLayout.LayoutParams) {
-                    LinearLayout.LayoutParams vlp = (LinearLayout.LayoutParams) rawVlp;
-                    vlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
-                    vlp.height = LinearLayout.LayoutParams.WRAP_CONTENT;
-                    vlp.gravity = Gravity.START;
-                    h.voiceRow.setLayoutParams(vlp);
-                }
-            }
-            // Time and ticks on their own line under the player, on the same
-            // 20dp text column as the quote (8dp gutter + 12dp padding); the
-            // 8dp bottom padding matches every other side's gutter.
-            setChildMarginsDp(h, h.metaRow, 0, 0, 0, 0);
-            if (h.meta != null) h.meta.setPadding(dp(h, 12), 0, dp(h, 12), dp(h, 8));
-        } else {
-            // Dark capsule stays; the outer bubble plate under the player is removed.
-            h.bubble.setBackground(null);
-            h.bubble.setElevation(0f);
-            h.bubble.setPadding(0, 0, 0, 0);
-            if (h.voiceRow != null) {
-                // The capsule is the plate here, so restore it after a quoted
-                // voice row had removed it.
-                h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule);
-                h.voiceRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 10));
-            }
-            setChildMarginsDp(h, h.voiceRow, 0, 0, 0, 0);
-            // Meta line gets 4dp of air under the capsule so its glyph does
-            // not tuck under the capsule's rounded bottom-left corner.
-            setChildMarginsDp(h, h.metaRow, 0, 4, 0, 0);
-            if (h.voiceRow != null) {
-                ViewGroup.LayoutParams vlp = h.voiceRow.getLayoutParams();
-                if (vlp != null) {
-                    vlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
-                    h.voiceRow.setLayoutParams(vlp);
-                }
-            }
+            setChildMarginsDp(h, h.replyBlock, 0, 8, 0, 0);
+            ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
+            rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            h.replyBlock.setLayoutParams(rlp);
+            // 8dp bubble gutter + 12dp card padding (3dp stripe + 9dp gap)
+            // puts quote text on the 20dp message line.
+            h.replyBlock.setPadding(dp(h, 12), dp(h, 7), dp(h, 12), dp(h, 7));
         }
-        h.meta.setTextColor(ContextCompat.getColor(h.itemView.getContext(), R.color.hg_text_2));
+        // One inset player model for quoted and standalone voice/audio alike:
+        // tail side carries 8dp extra (tail + 8dp visible gutter) so the card
+        // sits a true 8dp inside the visible bubble contour on BOTH sides.
+        int side8 = dp(h, 8);
+        int tail16 = dp(h, 16);
+        h.bubble.setPadding(out ? side8 : tail16, 0, out ? tail16 : side8, 0);
+        if (h.voiceRow != null) {
+            h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule_quoted);
+            h.voiceRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 10));
+            setChildMarginsDp(h, h.voiceRow, 0, 8, 0, 2);
+            setCardMatchParent(h, h.voiceRow);
+        }
+        // Time/ticks sit on their own line inside the bubble under the player.
+        setChildMarginsDp(h, h.metaRow, 0, 0, 0, 0);
+        if (h.meta != null) h.meta.setPadding(dp(h, 12), 0, dp(h, 12), dp(h, 8));
+        h.meta.setTextColor(ContextCompat.getColor(h.itemView.getContext(),
+                m.outgoing ? R.color.hg_meta_on_primary : R.color.hg_text_2));
         h.voiceRow.setVisibility(View.VISIBLE);
         h.voiceSpeed.setVisibility(View.VISIBLE);
         float[] samples = WaveformView.parse(m.waveform);
