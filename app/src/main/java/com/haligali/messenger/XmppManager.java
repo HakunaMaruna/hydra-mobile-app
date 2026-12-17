@@ -386,7 +386,7 @@ public class XmppManager {
             synchronized (MUC_LISTENER_BOUND) { bindListener = MUC_LISTENER_BOUND.add(muc); }
             if (bindListener) {
             try {
-                muc.addPresenceListener(presence -> {
+                muc.addParticipantListener(presence -> {
                     try {
                         if (presence == null) return;
                         if (presence.getType() != org.jivesoftware.smack.packet.Presence.Type.unavailable) return;

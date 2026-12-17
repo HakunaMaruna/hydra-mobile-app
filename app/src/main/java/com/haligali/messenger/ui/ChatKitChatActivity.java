@@ -4036,7 +4036,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     // Fallback: room already exists in local chat list => treat as member
                     // (prevents false "Join" button for existing members when offline).
                     boolean inStore = false;
-                    try { inStore = com.haligali.messenger.data.ChatStore.has(peer); } catch (Throwable ignored) {}
+                    try { inStore = com.haligali.messenger.data.ChatStore.hasConversation(peer); } catch (Throwable ignored) {}
                     knownMember = joined
                             || "OWNER".equals(role) || "ADMIN".equals(role) || "SUBSCRIBER".equals(role)
                             || xm.isSelfOccupant(peer)
