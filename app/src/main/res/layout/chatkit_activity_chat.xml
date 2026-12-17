@@ -1,25 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/chatRoot"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@color/screen_bg">
+    android:orientation="vertical" android:background="@color/screen_bg">
 
-    <!-- Full-screen wallpaper sits behind the transparent header and the
-         message list, so the floating header islands have no solid backing. -->
-    <ImageView
-        android:id="@+id/chatWallpaper"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:scaleType="centerCrop"
-        android:contentDescription="@string/chat_wallpaper_title"
-        android:visibility="gone"/>
-
-    <LinearLayout
-        android:layout_width="match_parent" android:layout_height="match_parent"
-        android:orientation="vertical">
-
-    <!-- Floating chat header: back island on the left, centered title pill,
-         and one capsule island with mute + settings on the right. -->
+    <!-- Transparent chat header: bare back arrow, left-aligned chat name
+         starting right after it, and bare mute + settings controls on the right. -->
     <FrameLayout android:id="@+id/chatHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -35,58 +20,42 @@
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
-            <!-- Left column has the same width as the right one, so the title
-                 pill stays exactly centered on screen. -->
-            <FrameLayout
-                android:layout_width="88dp"
-                android:layout_height="48dp">
+            <ImageButton android:id="@+id/back"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:src="@drawable/ic_back"
+                android:tint="@color/chats_text_primary"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:contentDescription="@string/back"/>
 
-                <ImageButton android:id="@+id/back"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_gravity="start|center_vertical"
-                    android:src="@drawable/ic_back"
-                    android:tint="@color/chats_text_primary"
-                    android:background="@drawable/bg_chat_header_island_circle"
-                    android:padding="13dp"
-                    android:scaleType="centerInside"
-                    android:elevation="6dp"
-                    android:contentDescription="@string/back"/>
-            </FrameLayout>
-
+            <!-- Name starts right after the back button and takes all free space
+                 up to the right-hand controls, so long names never collide with them. -->
             <FrameLayout
                 android:layout_width="0dp"
                 android:layout_height="48dp"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="8dp"
                 android:layout_weight="1">
 
                 <LinearLayout android:id="@+id/headerProfile"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="48dp"
-                    android:layout_gravity="center"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:background="@drawable/bg_chat_title_island"
-                    android:paddingStart="13dp"
-                    android:paddingEnd="15dp"
                     android:clickable="true"
-                    android:focusable="true"
-                    android:elevation="6dp">
-                    <ImageView
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_marginEnd="8dp"
-                        android:src="@drawable/ic_chats"
-                        android:tint="@color/chats_accent"
-                        android:importantForAccessibility="no"/>
+                    android:focusable="true">
+
                     <TextView android:id="@+id/title"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:maxWidth="104dp"
                         android:fontFamily="@font/inter_semibold"
                         android:textColor="@color/chats_text_primary"
                         android:textSize="17sp"
                         android:singleLine="true"
-                        android:ellipsize="end"/>
+                        android:ellipsize="end"
+                        android:gravity="center_vertical|start"/>
                 </LinearLayout>
 
                 <ImageButton android:id="@+id/unreadJump"
@@ -104,39 +73,30 @@
                     android:visibility="gone"/>
             </FrameLayout>
 
-            <FrameLayout
-                android:layout_width="88dp"
-                android:layout_height="48dp">
-
-                <LinearLayout android:id="@+id/headerActions"
-                    android:layout_width="wrap_content"
-                    android:layout_height="48dp"
-                    android:layout_gravity="end|center_vertical"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:background="@drawable/bg_chat_header_island"
-                    android:padding="4dp"
-                    android:elevation="6dp">
-                    <ImageButton android:id="@+id/mute"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:src="@drawable/ic_volume_on"
-                        android:tint="@color/chats_text_primary"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        android:padding="9dp"
-                        android:scaleType="centerInside"
-                        android:contentDescription="@string/mute_chat"/>
-                    <ImageButton android:id="@+id/chatMenu"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:src="@drawable/ic_settings"
-                        android:tint="@color/chats_text_primary"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        android:padding="9dp"
-                        android:scaleType="centerInside"
-                        android:contentDescription="@string/chat_settings_title"/>
-                </LinearLayout>
-            </FrameLayout>
+            <LinearLayout android:id="@+id/headerActions"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+                <ImageButton android:id="@+id/mute"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:src="@drawable/ic_volume_on"
+                    android:tint="@color/chats_text_primary"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:padding="9dp"
+                    android:scaleType="centerInside"
+                    android:contentDescription="@string/mute_chat"/>
+                <ImageButton android:id="@+id/chatMenu"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:src="@drawable/ic_settings"
+                    android:tint="@color/chats_text_primary"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:padding="9dp"
+                    android:scaleType="centerInside"
+                    android:contentDescription="@string/chat_settings_title"/>
+            </LinearLayout>
         </LinearLayout>
 
         <LinearLayout android:id="@+id/selectionActions"
@@ -258,6 +218,14 @@
                 android:layout_height="0dp"
                 android:layout_weight="1">
                 
+                <ImageView
+                    android:id="@+id/chatWallpaper"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="centerCrop"
+                    android:contentDescription="@string/chat_wallpaper_title"
+                    android:visibility="gone"/>
+                    
                 <!-- Warning overlay: semi-transparent, does NOT shift messages below. -->
                 <FrameLayout android:id="@+id/warningOverlay"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -424,5 +392,4 @@
     <include android:id="@+id/pickerPanel" layout="@layout/emoji_picker"
         android:layout_width="match_parent" android:layout_height="416dp"
         android:visibility="gone"/>
-    </LinearLayout>
-</FrameLayout>
+</LinearLayout>
