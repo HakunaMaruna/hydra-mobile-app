@@ -689,6 +689,9 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 // Managers are still recognized reliably: ChannelRoles reads the
                 // own occupant affiliation from presence, which every joined
                 // owner/admin carries.
+                // Only the creator (owner) manages the room and its settings.
+                // Admins and moderators may post in the channel, but do not
+                // change settings or appoint other admins.
                 boolean owner = "OWNER".equals(r);
                 boolean admin = owner || "ADMIN".equals(r);
                 if (roleLabel != null) {
@@ -701,25 +704,24 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 if (privacyCard != null) {
                     privacyCard.setVisibility(owner ? View.VISIBLE : View.GONE);
                 }
-                managerRole = admin;
-                // Basic profile fields are editable by managers only; a plain
-                // subscriber sees the channel info read-only.
+                managerRole = owner;
+                // Basic profile fields are editable by the creator only; a plain
+                // member or admin sees the room info read-only.
                 if (channelNameField != null && !channelNameField.isEnabled()) channelNameField.setEnabled(false);
-                if (editNameBtn != null) editNameBtn.setVisibility(admin ? View.VISIBLE : View.GONE);
-                if (editAddressBtn != null) editAddressBtn.setVisibility(admin ? View.VISIBLE : View.GONE);
-                if (descriptionField != null) descriptionField.setEnabled(admin);
-                if (tagsField != null) tagsField.setEnabled(admin);
+                if (editNameBtn != null) editNameBtn.setVisibility(owner ? View.VISIBLE : View.GONE);
+                if (editAddressBtn != null) editAddressBtn.setVisibility(owner ? View.VISIBLE : View.GONE);
+                if (descriptionField != null) descriptionField.setEnabled(owner);
+                if (tagsField != null) tagsField.setEnabled(owner);
                 android.view.View saveBtn = findViewById(R.id.saveDescription);
-                if (saveBtn != null) saveBtn.setEnabled(admin);
+                if (saveBtn != null) saveBtn.setEnabled(owner);
                 roomOwner = owner;
-                // The server accepts room-photo changes from the owner only;
-                // admins keep every other manager control. No badge for
-                // non-owners (etalon: permission shown by absence).
+                // The server accepts room-photo changes from the owner only.
+                // No badge for non-owners (etalon: permission shown by absence).
                 android.view.View changePhotoView = findViewById(R.id.changePhoto);
                 if (changePhotoView != null) changePhotoView.setVisibility(owner ? View.VISIBLE : View.GONE);
                 bindAvatar();
-                if (omemoSwitch != null) omemoSwitch.setEnabled(admin);
-                if (autoDeleteLabel != null) autoDeleteLabel.setEnabled(admin);
+                if (omemoSwitch != null) omemoSwitch.setEnabled(owner);
+                if (autoDeleteLabel != null) autoDeleteLabel.setEnabled(owner);
                 if (publishedCard != null) {
                     publishedCard.setVisibility(owner ? View.VISIBLE : View.GONE);
                 }
@@ -730,19 +732,19 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                     addAdminButton.setVisibility(owner ? View.VISIBLE : View.GONE);
                 }
                 if (inviteLinksCard != null) {
-                    inviteLinksCard.setVisibility(admin ? View.VISIBLE : View.GONE);
+                    inviteLinksCard.setVisibility(owner ? View.VISIBLE : View.GONE);
                 }
-                if (signatureCard != null) signatureCard.setVisibility(admin && !isGroupRoom ? View.VISIBLE : View.GONE);
-                if (protectedCard != null) protectedCard.setVisibility(admin && !isGroupRoom ? View.VISIBLE : View.GONE);
-                if (commentsCard != null) commentsCard.setVisibility(admin && !isGroupRoom ? View.VISIBLE : View.GONE);
-                // A subscriber does not browse the subscriber list of a channel.
-                // In groups, invitations/management are also restricted to managers.
+                if (signatureCard != null) signatureCard.setVisibility(owner && !isGroupRoom ? View.VISIBLE : View.GONE);
+                if (protectedCard != null) protectedCard.setVisibility(owner && !isGroupRoom ? View.VISIBLE : View.GONE);
+                if (commentsCard != null) commentsCard.setVisibility(owner && !isGroupRoom ? View.VISIBLE : View.GONE);
+                // A plain member does not browse the member list of a channel.
+                // In groups every member sees the member list; management stays owner-only.
                 android.view.View membersRow = findViewById(R.id.membersOpenRow);
                 if (membersRow != null) {
                     membersRow.setVisibility((!isGroupRoom && !admin) ? View.GONE : View.VISIBLE);
                 }
                 android.view.View inviteBtn = findViewById(R.id.inviteButton);
-                if (inviteBtn != null) inviteBtn.setVisibility(admin ? View.VISIBLE : View.GONE);
+                if (inviteBtn != null) inviteBtn.setVisibility(owner ? View.VISIBLE : View.GONE);
                 renderAdmins(a, owner);
             });
         }, "channel-role").start();

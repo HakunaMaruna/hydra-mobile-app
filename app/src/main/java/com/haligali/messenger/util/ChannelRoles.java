@@ -120,6 +120,22 @@ public final class ChannelRoles {
         return false;
     }
 
+    /** Affiliation of the account in the room, or null when none/unknown. */
+    public static String affiliationOf(MultiUserChat muc, String bareJid) {
+        if (muc == null || bareJid == null || bareJid.isEmpty()) return null;
+        try {
+            Occupant me = ownOccupant(muc, bareJid);
+            if (me != null && me.getAffiliation() != null
+                    && me.getAffiliation() != org.jivesoftware.smackx.muc.MUCAffiliation.none) {
+                return me.getAffiliation().name();
+            }
+        } catch (Throwable ignored) {}
+        try { if (contains(muc.getOwners(), bareJid)) return "owner"; } catch (Throwable ignored) {}
+        try { if (contains(muc.getAdmins(), bareJid)) return "admin"; } catch (Throwable ignored) {}
+        try { if (contains(muc.getMembers(), bareJid)) return "member"; } catch (Throwable ignored) {}
+        return null;
+    }
+
     private static boolean contains(List<Affiliate> list, String ownBareJid) {
         if (list == null) return false;
         for (Affiliate a : list) {

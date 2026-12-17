@@ -128,7 +128,10 @@ public class RoomMembersActivity extends AppCompatActivity {
                 } catch (Throwable ignored) {}
                 List<String> p = ChannelInviteStore.sent(this, roomJid);
                 if (p != null) for (String j : p) pend.add(j.toLowerCase(Locale.ROOT));
-                mgr = xmpp.isRoomManager(roomJid, xmpp.ownBareJid());
+                String own = xmpp.ownBareJid();
+                // Management and admin appointment belong to the creator (owner) only.
+                mgr = (own != null && ownerSet.contains(own.toLowerCase(Locale.ROOT)))
+                        || "OWNER".equals(xmpp.channelRole(roomJid));
             } catch (Throwable ignored) {}
             // Banned, owners and admins are not participants even if an old
             // affiliation lingers. The admins section lists owners first

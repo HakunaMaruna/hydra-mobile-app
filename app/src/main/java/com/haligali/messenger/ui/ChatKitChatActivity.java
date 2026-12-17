@@ -472,12 +472,28 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             View channelMuteBtn = findViewById(R.id.channelMuteBtn);
             if (channelMuteBtn != null) channelMuteBtn.setOnClickListener(v -> toggleMute());
         }
+        View joinBar = findViewById(R.id.channelJoinBar);
+        if (joinBar != null) {
+            joinBar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListBottomPadding());
+        }
         View joinBtn = findViewById(R.id.joinChannelBtn);
         if (joinBtn != null) joinBtn.setOnClickListener(v -> {
-            // User tapped "Join" — attempt to join the channel/group MUC room.
+            // User tapped "Join": join the room and remember the membership.
+            joinBtn.setEnabled(false);
             new Thread(() -> {
-                try { XmppManager.get(this).joinChannel(peer); } catch (Throwable ignored) {}
-                runOnUiThread(() -> applyChannelPermissions());
+                boolean joined = false;
+                try { joined = XmppManager.get(this).joinRoomAsMember(peer); } catch (Throwable ignored) {}
+                final boolean ok = joined;
+                runOnUiThread(() -> {
+                    joinBtn.setEnabled(true);
+                    if (ok) {
+                        Toast.makeText(this, R.string.channel_joined, Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(this, R.string.deeplink_join_failed, Toast.LENGTH_SHORT).show();
+                    }
+                    applyChannelPermissions();
+                    refresh();
+                });
             }, "join-channel").start();
         });
         keyChangeBanner = findViewById(R.id.keyChangeBanner);
@@ -1606,10 +1622,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             View composer = findViewById(R.id.composerHost);
             View readOnly = findViewById(R.id.channelReadOnly);
             View muteBar = findViewById(R.id.channelMuteBar);
+            View joinBar = findViewById(R.id.channelJoinBar);
             int overlayH = 0;
             if (composer != null && composer.getVisibility() != View.GONE) overlayH = Math.max(overlayH, composer.getHeight());
             if (readOnly != null && readOnly.getVisibility() != View.GONE) overlayH = Math.max(overlayH, readOnly.getHeight());
             if (muteBar != null && muteBar.getVisibility() != View.GONE) overlayH = Math.max(overlayH, muteBar.getHeight());
+            if (joinBar != null && joinBar.getVisibility() != View.GONE) overlayH = Math.max(overlayH, joinBar.getHeight());
             list.setPadding(list.getPaddingStart(), list.getPaddingTop(), list.getPaddingEnd(), overlayH + dp(12));
             list.setClipToPadding(false);
         }
@@ -3962,76 +3980,63 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             final View muteBar = findViewById(R.id.channelMuteBar);
             final View joinBar = findViewById(R.id.channelJoinBar);
             if (host == null) return;
-            // Check if user is a member (participant) of the room.
-            boolean isMember = false;
-            try { isMember = XmppManager.get(this).isOwnParticipant(peer); } catch (Throwable ignored) {}
-            // Determine if the room allows open posting (groups without adminsOnly).
-            boolean openGroup = false;
-            try {
-                openGroup = com.haligali.messenger.data.ChatStore.typeOf(peer)
-                        == com.haligali.messenger.model.ChatType.GROUP
-                        && !com.haligali.messenger.util.ChannelSettings.adminsOnly(this, peer);
-            } catch (Throwable ignored) {}
-            // If user is not a member at all, show "Join" button instead of composer.
-            if (!isMember) {
-                host.setVisibility(View.GONE);
-                if (muteBar != null) muteBar.setVisibility(View.GONE);
-                if (joinBar != null) joinBar.setVisibility(View.VISIBLE);
-                if (readOnly != null) readOnly.setVisibility(View.GONE);
-                return;
-            }
-            // User is a member; now check publish permissions.
-            if (!openGroup) {
-                host.setVisibility(View.GONE);
-                if (muteBar != null) muteBar.setVisibility(View.GONE);
-                if (readOnly != null) {
-                    if (readOnly instanceof TextView) {
-                        boolean channelType = ChatStore.typeOf(peer)
-                                == com.haligali.messenger.model.ChatType.CHANNEL;
-                        ((TextView) readOnly).setText(channelType
-                                ? R.string.channel_read_only : R.string.group_admins_only_message);
-                    }
-                    readOnly.setVisibility(View.VISIBLE);
-                }
-            } else {
-                // Open group: composer visible for all members.
-                host.setVisibility(View.VISIBLE);
-                if (muteBar != null) muteBar.setVisibility(View.GONE);
-                if (readOnly != null) readOnly.setVisibility(View.GONE);
-            }
-            // Async check of publish permissions (canPost from server role + adminsOnly).
-            final boolean groupOpen = openGroup;
+            final String room = peer;
+            final boolean channelType = ChatStore.typeOf(room)
+                    == com.haligali.messenger.model.ChatType.CHANNEL;
+            final String joinTitle = getString(channelType ? R.string.join_channel : R.string.join_group);
+            final String joinHint = getString(channelType ? R.string.join_channel_hint : R.string.join_group_hint);
+            final int joinIcon = channelType ? R.drawable.ic_channel : R.drawable.ic_group;
+            // Resolve membership and posting rights off the UI thread.
             new Thread(() -> {
-                boolean canPost = groupOpen;
+                boolean member = false;
+                boolean canPost = false;
                 String role = "";
                 boolean banned = false;
                 try {
-                    canPost = XmppManager.get(this).canPublishInChannel(peer);
-                    role = XmppManager.get(this).channelRole(peer);
-                    banned = XmppManager.get(this).isBannedFromChannel(peer);
+                    XmppManager xm = XmppManager.get(this);
+                    member = xm.isRoomMember(room);
+                    if (member) {
+                        canPost = xm.canPublishInChannel(room);
+                        role = xm.channelRole(room);
+                        banned = xm.isBannedFromChannel(room);
+                    }
                 } catch (Throwable ignored) {}
+                final boolean isMember = member;
                 final boolean post = canPost;
                 final boolean isBanned = banned;
                 final String resolvedRole = role == null ? "" : role;
                 com.haligali.messenger.util.DiagLog.i("CHANNEL",
-                        "permissions peer=" + peer + " role=" + resolvedRole
+                        "permissions peer=" + room + " member=" + isMember + " role=" + resolvedRole
                                 + " canPost=" + post + " banned=" + isBanned);
                 ui.post(() -> {
-                    // The three-dot menu is built from this role when it opens.
+                    if (isFinishing()) return;
                     channelRole = resolvedRole;
                     updateRoomSecurityBanner();
-                    // If user was previously shown as non-member, they may now be joined.
-                    // This path assumes isMember=true from the initial check.
+                    if (!isMember) {
+                        host.setVisibility(View.GONE);
+                        if (muteBar != null) muteBar.setVisibility(View.GONE);
+                        if (readOnly != null) readOnly.setVisibility(View.GONE);
+                        if (joinBar != null) {
+                            View t = findViewById(R.id.joinChannelTitle);
+                            if (t instanceof TextView) ((TextView) t).setText(joinTitle);
+                            View h = findViewById(R.id.joinChannelHint);
+                            if (h instanceof TextView) ((TextView) h).setText(joinHint);
+                            View ic = findViewById(R.id.joinChannelIcon);
+                            if (ic instanceof ImageView) ((ImageView) ic).setImageResource(joinIcon);
+                            joinBar.setVisibility(View.VISIBLE);
+                        }
+                        refreshChatListBottomPadding();
+                        return;
+                    }
+                    if (joinBar != null) joinBar.setVisibility(View.GONE);
                     if (!post) {
                         host.setVisibility(View.GONE);
-                        // Channel subscribers get a mute/unmute bar; groups keep their hint.
-                        boolean channelType = ChatStore.typeOf(peer)
-                                == com.haligali.messenger.model.ChatType.CHANNEL;
-                        boolean subscriberBar = channelType && !post && !isBanned;
+                        // Channel subscribers get the mute/unmute button after joining.
+                        boolean subscriberBar = channelType && !isBanned;
                         if (muteBar != null) muteBar.setVisibility(subscriberBar ? View.VISIBLE : View.GONE);
                         if (subscriberBar) updateChannelMuteButton();
                         if (readOnly != null) {
-                            boolean showHint = !post && !subscriberBar;
+                            boolean showHint = !subscriberBar;
                             if (showHint && readOnly instanceof TextView) {
                                 ((TextView) readOnly).setText(isBanned
                                         ? R.string.channel_posting_banned
@@ -4129,7 +4134,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 // main thread in onResume (ANR / NetworkOnMainThreadException).
                 final String roomPeer = peer;
                 new Thread(() -> {
-                    try { xmpp.joinChannel(roomPeer); } catch (Throwable ignored) {}
+                    try {
+                        // Only members stay joined; a previewing non-member gets
+                        // the Join bar and must not silently join the room.
+                        if (xmpp.isRoomMember(roomPeer)) {
+                            xmpp.joinChannel(roomPeer);
+                            ui.post(() -> { if (!isFinishing()) applyChannelPermissions(); });
+                        }
+                    } catch (Throwable ignored) {}
                 }, "muc-join-ui").start();
             }
             refresh();
@@ -4710,10 +4722,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
          * is positively resolved.
          */
         private void addChannelItems(java.util.List<ChatMenu.Item> items) {
-            boolean manager = "OWNER".equals(channelRole) || "ADMIN".equals(channelRole);
+            // Only the creator (owner) manages the room and appoints admins.
+            boolean owner = "OWNER".equals(channelRole);
             com.haligali.messenger.util.DiagLog.i("MENU",
-                    "channel menu peer=" + peer + " role=" + channelRole + " manager=" + manager);
-            if (manager) {
+                    "channel menu peer=" + peer + " role=" + channelRole + " owner=" + owner);
+            if (owner) {
                 items.add(ChatMenu.Item.of(R.drawable.ic_settings, getString(ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP ? R.string.group_settings_title : R.string.channel_settings),
                         () -> openChannelSettings(false)));
                 items.add(ChatMenu.Item.of(R.drawable.ic_group, getString(ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP ? R.string.group_invite_members : R.string.channel_invite_subscribers),
@@ -4722,7 +4735,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }
             items.add(ChatMenu.Item.of(R.drawable.ic_jump_first,
                     getString(R.string.menu_channel_jump_first), this::jumpToFirstMessage));
-            if (!manager) {
+            if (!owner) {
                 items.add(ChatMenu.Item.of(R.drawable.ic_flag,
                         getString(R.string.menu_channel_report), this::showChannelReport));
             }

@@ -883,6 +883,8 @@
     <string name="join_channel">Вступить в канал</string>
     <string name="join_group">Вступить в группу</string>
     <string name="join_channel_btn">Вступить</string>
+    <string name="join_channel_hint">Подпишитесь, чтобы читать новые публикации</string>
+    <string name="join_group_hint">Вступите, чтобы читать и писать в группе</string>
     <string name="channel_address_section">Адрес канала</string>
     <string name="channel_address_username">Имя канала: @%1$s</string>
     <string name="channel_address_copy">Скопировать публичную ссылку</string>

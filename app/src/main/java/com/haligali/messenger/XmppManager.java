@@ -7,6 +7,8 @@ import com.haligali.messenger.data.ChatStore;
 import com.haligali.messenger.model.Channel;
 import com.haligali.messenger.model.ChatType;
 import com.haligali.messenger.model.Msg;
+import com.haligali.messenger.util.ChannelRoles;
+import com.haligali.messenger.util.ChannelSettings;
 import com.haligali.messenger.util.Crypto;
 import com.haligali.messenger.util.DiagLog;
 
@@ -141,6 +143,7 @@ public class XmppManager {
         this.resource = savedResource;
         loadOrCreateOwnKey();
         resetStaleContactKeysOnce();
+        migrateRoomMembership();
     }
 
     // ---------------- listeners ----------------
@@ -297,6 +300,71 @@ public class XmppManager {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    /** Explicit join by the user (Join button, deeplink, invite): join and remember membership. */
+    public boolean joinRoomAsMember(String roomJid) {
+        boolean ok = joinChannel(roomJid);
+        if (ok) {
+            markRoomMember(roomJid);
+            emitSocialChanged();
+        }
+        return ok;
+    }
+
+    private void markRoomMember(String roomJid) {
+        if (roomJid == null || ctx == null) return;
+        try {
+            ChatStore.init(ctx);
+            ChannelSettings.setMember(ctx, roomJid, true);
+        } catch (Throwable t) {
+            DiagLog.w("MUC", "mark member failed " + roomJid + ": " + t);
+        }
+    }
+
+    /**
+     * One-time migration: rooms already in this account's chat list were joined
+     * by older builds (which joined every opened room automatically). Mark them
+     * as members so existing chats keep working.
+     */
+    private void migrateRoomMembership() {
+        if (ctx == null || prefs == null) return;
+        try {
+            if (prefs.getBoolean("room_member_migrated_v1", false)) return;
+            prefs.edit().putBoolean("room_member_migrated_v1", true).apply();
+            ChatStore.init(ctx);
+            for (String p : ChatStore.roomPeers()) {
+                if (p == null || p.isEmpty()) continue;
+                if (com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, p)) continue;
+                ChannelSettings.setMember(ctx, p, true);
+            }
+            DiagLog.i("MUC", "room membership migrated");
+        } catch (Throwable t) {
+            DiagLog.w("MUC", "room membership migration failed: " + t);
+        }
+    }
+
+    /**
+     * True when this account is a member of the room: joined before (local
+     * flag), currently an occupant, or has a member/admin/owner affiliation.
+     * Used to show the Join button only to non-members.
+     */
+    public boolean isRoomMember(String roomJid) {
+        if (roomJid == null || roomJid.trim().isEmpty()) return false;
+        try { migrateRoomMembership(); } catch (Throwable ignored) {}
+        try {
+            if (ctx != null && ChannelSettings.isMember(ctx, roomJid)) return true;
+        } catch (Throwable ignored) {}
+        try {
+            if (ownOccupant(roomJid) != null) return true;
+        } catch (Throwable ignored) {}
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            String own = ownBareJid();
+            if (muc != null && own != null
+                    && ChannelRoles.affiliationOf(muc, own) != null) return true;
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     public boolean joinChannel(String roomJid) {
@@ -647,6 +715,7 @@ public class XmppManager {
                         for (String p : ChatStore.roomPeers()) if (p.equalsIgnoreCase(roomJid)) { known = true; break; }
                         if (known) continue;
                         ChatStore.ensureThread(roomJid, bc.getName());
+                        markRoomMember(roomJid);
                         joinChannel(roomJid);
                         com.haligali.messenger.util.DiagLog.i("BOOKMARK", "synced room=" + roomJid);
                     } catch (Throwable ignored) {}
@@ -671,6 +740,8 @@ public class XmppManager {
         if (ctx != null) {
             peers.removeIf(p -> com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, p));
         }
+        // A room the user only previews (not a member) is never joined on login.
+        peers.removeIf(p -> !isRoomMember(p));
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
         for (String peer : peers) {
             final String room = peer;
@@ -786,6 +857,7 @@ public class XmppManager {
                     : com.haligali.messenger.model.ChatType.CHANNEL;
             ChatStore.ensureThread(roomJid, name, type);
             ChatStore.setType(roomJid, type);
+            markRoomMember(roomJid);
             if (ctx != null) {
                 com.haligali.messenger.util.ChannelSettings.setPublished(ctx, roomJid, true);
                 com.haligali.messenger.util.ChannelSettings.setAdminsOnly(ctx, roomJid, false);
@@ -878,6 +950,7 @@ public class XmppManager {
                         java.util.List<String> lt = com.haligali.messenger.util.ChannelSettings.tags(ctx, ch.jid);
                         if (!lt.isEmpty()) ch.tags = lt;
                     } catch (Throwable ignored) {}
+                    try { if (isRoomMember(ch.jid)) ch.subscribed = true; } catch (Throwable ignored) {}
                     out.add(ch);
                 } catch (Throwable ignored) {}
             }
@@ -916,7 +989,7 @@ public class XmppManager {
                 String title = c.title == null ? "" : c.title.trim();
                 if (title.isEmpty()) title = displayName(c.peer);
                 ch.name = title;
-                ch.subscribed = true;
+                try { ch.subscribed = isRoomMember(c.peer); } catch (Throwable ignored) { ch.subscribed = false; }
                 String d = com.haligali.messenger.util.ChannelSettings.description(ctx, ch.jid);
                 if (d != null && !d.trim().isEmpty()) ch.description = d.trim();
                 try {
@@ -1313,6 +1386,7 @@ public class XmppManager {
         }
         ChatStore.ensureThread(room, XmppManager.displayName(room), kind);
         ChatStore.setType(room, kind);
+        markRoomMember(room);
         com.haligali.messenger.util.ChannelInviteStore.remove(ctx, room);
         emitSocialChanged();
         return true;
@@ -1545,25 +1619,39 @@ public class XmppManager {
      * stay open to every member.
      */
     public boolean canPublishInChannel(String roomJid) {
-        // 1. If this account is a participant in the room (occupant role = participant),
-        //    the server lets them speak regardless of moderation — show composer.
-        if (isOwnParticipant(roomJid)) return true;
-
-        // 2. Determine role from server data (affiliations + occupant roles via ChannelRoles).
+        if (roomJid == null) return false;
+        // Removed or banned users can never post.
+        if (isBannedFromChannel(roomJid)) return false;
         String role = channelRole(roomJid);
-        if ("OWNER".equals(role) || "ADMIN".equals(role)) return true;
-        // role == SUBSCRIBER or "": subscriber or unknown → cannot publish yet.
-
-        // 3. If we couldn't determine a server role (room not joined / occupants not loaded yet),
-        //    trust the stored type — open groups (not adminsOnly) let any member speak, admins-only groups don't.
+        boolean manager = "OWNER".equals(role) || "ADMIN".equals(role);
+        boolean isChannel;
         try {
-            if (ChatStore.typeOf(roomJid) == com.haligali.messenger.model.ChatType.GROUP
-                    && !com.haligali.messenger.util.ChannelSettings.adminsOnly(ctx, roomJid)) {
-                return true;
+            isChannel = ChatStore.typeOf(roomJid)
+                    == com.haligali.messenger.model.ChatType.CHANNEL;
+        } catch (Throwable t) {
+            isChannel = true;
+        }
+        if (isChannel) {
+            // Channel: only the creator (owner), an admin or a moderator may post.
+            return manager;
+        }
+        // Group: invited and joined members may write. Admins-only groups keep
+        // posting for managers. A removed/banned member is already rejected.
+        if (!isRoomMember(roomJid)) return false;
+        boolean adminsOnly = false;
+        try {
+            adminsOnly = ctx != null && ChannelSettings.adminsOnly(ctx, roomJid);
+        } catch (Throwable ignored) {}
+        if (adminsOnly) return manager;
+        try {
+            org.jivesoftware.smackx.muc.Occupant me = ownOccupant(roomJid);
+            if (me != null) {
+                // A muted visitor cannot speak even in an open group.
+                return me.getRole() != org.jivesoftware.smackx.muc.MUCRole.visitor || manager;
             }
         } catch (Throwable ignored) {}
-
-        return false;
+        // Known member not joined yet: allow, the send path joins the room.
+        return true;
     }
 
     /** True when this account is banned (outcast) in the room. */
@@ -1651,6 +1739,7 @@ public class XmppManager {
     public boolean setChannelAdmin(String roomJid, String jid, boolean admin) {
         if (roomJid == null || jid == null) return false;
         try {
+            if (!"OWNER".equals(channelRole(roomJid))) return false;
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
             if (muc == null) return false;
             org.jxmpp.jid.EntityBareJid bare = org.jxmpp.jid.impl.JidCreate
@@ -2170,6 +2259,7 @@ public class XmppManager {
     public boolean removeRoomMember(String roomJid, String jid) {
         if (roomJid == null || jid == null) return false;
         try {
+            if (!"OWNER".equals(channelRole(roomJid))) return false;
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
             if (muc == null) return false;
             org.jxmpp.jid.EntityBareJid bare = org.jxmpp.jid.impl.JidCreate
@@ -2191,6 +2281,7 @@ public class XmppManager {
     public boolean setRoomAdmin(String roomJid, String jid, boolean admin) {
         if (roomJid == null || jid == null) return false;
         try {
+            if (!"OWNER".equals(channelRole(roomJid))) return false;
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
             if (muc == null) return false;
             org.jxmpp.jid.EntityBareJid bare = org.jxmpp.jid.impl.JidCreate

@@ -144,7 +144,7 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
         }
         final String roomJid = jid;
         new Thread(() -> {
-            try { XmppManager.get(this).joinChannel(roomJid); } catch (Throwable ignored) {}
+            try { XmppManager.get(this).joinRoomAsMember(roomJid); } catch (Throwable ignored) {}
             DeletedChatsStore.forget(this, roomJid);
             String name = roomJid;
             int at = name.indexOf('@');
@@ -291,11 +291,10 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
         adapter.notifyDataSetChanged();
     }
 
+    /** Opens the room preview. Joining happens only from the explicit Join button. */
     private void openChannel(Channel ch) {
         String roomJid = ch.jid;
         new Thread(() -> {
-            try { XmppManager.get(this).joinChannel(roomJid); } catch (Throwable ignored) {}
-            DeletedChatsStore.forget(this, roomJid);
             com.haligali.messenger.model.ChatType storedType = ChatStore.typeOf(roomJid);
             com.haligali.messenger.model.ChatType detectedType =
                     (storedType == com.haligali.messenger.model.ChatType.CHANNEL
@@ -353,7 +352,10 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
             TextView join = v.findViewById(R.id.join);
             if (join != null) {
                 join.setText(ch.subscribed ? R.string.channel_open : R.string.channel_join);
-                join.setOnClickListener(b -> openChannel(ch));
+                join.setOnClickListener(b -> {
+                    if (ch.subscribed) openChannel(ch);
+                    else joinByAddress(ch.jid);
+                });
             }
 
             String title = (ch.name == null || ch.name.isEmpty()) ? ch.jid : ch.name;
