@@ -35,12 +35,11 @@ public final class ChatVisibility {
         }
         boolean isPublic = isPublic(ctx, peer);
         badge.setText(label(ctx, type, isPublic));
-        badge.setTextColor(ctx.getResources().getColor(isPublic
-                ? R.color.hg_chat_badge_public_text
-                : R.color.hg_chat_badge_private_text, null));
-        badge.setBackgroundResource(isPublic
-                ? R.drawable.bg_chat_badge_public
-                : R.drawable.bg_chat_badge_private);
+        // Private badge now uses the same neutral style as public (gray),
+        // only the text differs. Red was confusing and looked like an error.
+        badge.setTextColor(ctx.getResources().getColor(
+                R.color.hg_chat_badge_public_text, null));
+        badge.setBackgroundResource(R.drawable.bg_chat_badge_public);
         badge.setVisibility(android.view.View.VISIBLE);
     }
 }

@@ -113,8 +113,8 @@
     <string name="room_member_moderation_done">Готово</string>
     <string name="chat_visibility_public_channel">Публичный</string>
     <string name="chat_visibility_public_group">Публичная</string>
-    <string name="chat_visibility_private_channel">Закрытый</string>
-    <string name="chat_visibility_private_group">Закрытая</string>
+    <string name="chat_visibility_private_channel">Приватный</string>
+    <string name="chat_visibility_private_group">Приватная</string>
     <string name="back">Назад</string>
     <string name="settings_group_account">Аккаунт</string>
     <string name="settings_group_design">Внешний вид</string>
