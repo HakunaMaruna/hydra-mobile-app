@@ -357,10 +357,24 @@ public final class OmemoSupport {
         if (!available || m == null || conn == null || muc == null || text == null) return false;
         try {
             OmemoMessage.Sent sent = m.encrypt(muc, text);
+            // Do NOT use Sent.buildMessage() here: it forces Message.Type.chat
+            // and adds the plaintext "your client doesn't support OMEMO" hint
+            // body. A MUC room drops/echoes a chat-type stanza, and the hint
+            // body made receivers store a fake message instead of the
+            // encrypted post (which carries no <body> at all). Build the
+            // groupchat stanza manually with the same extensions.
             MessageBuilder mb = conn.getStanzaFactory().buildMessageStanza()
                     .to(muc.getRoom()).ofType(Message.Type.groupchat);
-            // Address the encrypted stanza to the room, not to our own JID.
-            Message msg = sent.buildMessage(mb, muc.getRoom());
+            mb.addExtension(sent.getElement());
+            try {
+                org.jivesoftware.smackx.hints.element.StoreHint.set(mb);
+            } catch (Throwable ignored) {}
+            try {
+                mb.addExtension(new org.jivesoftware.smackx.eme.element.ExplicitMessageEncryptionElement(
+                        org.jivesoftware.smackx.omemo.util.OmemoConstants.OMEMO_NAMESPACE_V_AXOLOTL,
+                        org.jivesoftware.smackx.omemo.util.OmemoConstants.OMEMO));
+            } catch (Throwable ignored) {}
+            Message msg = mb.build();
             if (stanzaId != null && !stanzaId.isEmpty()) msg.setStanzaId(stanzaId);
             conn.sendStanza(msg);
             return true;
