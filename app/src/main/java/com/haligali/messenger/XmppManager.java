@@ -524,6 +524,22 @@ public class XmppManager {
         final String room = roomJid;
         new Thread(() -> {
             try {
+                // Fetch and update the room's actual name (subject) instead of using the localpart.
+                String roomName = null;
+                try {
+                    org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(room);
+                    if (muc != null && muc.isJoined()) {
+                        String subject = muc.getSubject();
+                        if (subject != null && !subject.trim().isEmpty()) {
+                            roomName = subject.trim();
+                        }
+                    }
+                } catch (Throwable ignored) {}
+                if (roomName != null && !roomName.isEmpty()) {
+                    ChatStore.setTitle(room, roomName);
+                    com.haligali.messenger.util.DiagLog.i("MUC", "updated room title room=" + room + " title=" + roomName);
+                }
+
                 com.haligali.messenger.model.ChatType type = ChatStore.typeOf(room);
                 if (type != com.haligali.messenger.model.ChatType.GROUP
                         && type != com.haligali.messenger.model.ChatType.CHANNEL) {

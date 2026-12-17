@@ -1223,7 +1223,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 String letter;
                 if (c.isShop) {
                     letter = "🛍";
-                } else if (c.title.isEmpty()) {
+                } else if (c.title == null || c.title.isEmpty()) {
                     letter = "?";
                 } else {
                     String t = XmppManager.displayName(c.title).trim();
@@ -1263,10 +1263,18 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                     catch (Throwable ignored) {}
                 }
             }
-            String titleText = XmppManager.displayName(c.title.isEmpty()?c.peer:c.title);
-            if (!c.isShop && c.type != com.haligali.messenger.model.ChatType.FAVORITES) {
-                String at = com.haligali.messenger.util.Usernames.atName(c.peer);
-                if (!at.isEmpty()) titleText = at;
+            String titleText;
+            if (c.type == com.haligali.messenger.model.ChatType.CHANNEL
+                    || c.type == com.haligali.messenger.model.ChatType.GROUP) {
+                // Каналы и группы показывают своё название (subject), если есть;
+                // иначе — извлечённый из JID localpart.
+                titleText = (c.title != null && !c.title.isEmpty()) ? c.title : XmppManager.displayName(c.peer);
+            } else {
+                titleText = XmppManager.displayName(c.title != null && !c.title.isEmpty() ? c.title : c.peer);
+                if (!c.isShop && c.type != com.haligali.messenger.model.ChatType.FAVORITES) {
+                    String at = com.haligali.messenger.util.Usernames.atName(c.peer);
+                    if (!at.isEmpty()) titleText = at;
+                }
             }
             int audience = (c.type == com.haligali.messenger.model.ChatType.CHANNEL
                     || c.type == com.haligali.messenger.model.ChatType.GROUP)
