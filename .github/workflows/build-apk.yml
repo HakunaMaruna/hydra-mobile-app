@@ -2,7 +2,7 @@ name: build-apk
 
 on:
   push:
-    branches: [ main, master, voice-redesign, feature/channels-full, feature/channels-green, feature/remove-media-border, feature/unified-modals-menu, feat/comments-media ]
+    branches: [ main, master, voice-redesign, feature/channels-full, feature/channels-green, feature/remove-media-border, feature/unified-modals-menu, feat/comments-media, build/design-chats-reference ]
     tags: ['v*.*.*']
   pull_request:
   workflow_dispatch:
@@ -87,7 +87,7 @@ jobs:
           path: app/build/outputs/apk/**/*.apk
 
       - name: Publish direct APK download
-        if: github.event_name == 'push'
+        if: false # disabled for design test build; artifact only
         env:
           GH_TOKEN: ${{ github.token }}
           REF_NAME: ${{ github.ref_name }}
