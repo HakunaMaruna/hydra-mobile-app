@@ -12,7 +12,7 @@ import android.graphics.BitmapFactory;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
-import android.media.RingtoneManager;
+import android.net.Uri;
 import android.os.Build;
 
 import androidx.core.app.NotificationCompat;
@@ -36,10 +36,15 @@ import com.haligali.messenger.ui.ChatsActivity;
  * unread count for the launcher badge.</p>
  */
 public final class Notifier {
-    private static final String CHANNEL = "hg_messages_v2";
+    // v3: carries the app's own bundled sound (res/raw/hydra_notify). A fresh
+    // channel id is required because Android never re-applies sound/importance
+    // to an already-created channel — the old v2 froze whatever the system
+    // default sound (possibly none) was at first creation.
+    private static final String CHANNEL = "hg_messages_v3";
     /** Silent channel used by chats whose mute toggle is on. */
     private static final String CHANNEL_SILENT = "hg_messages_silent";
     private static final String LEGACY_CHANNEL = "hg_messages";
+    private static final String PREV_CHANNEL = "hg_messages_v2";
     private static final String GROUP = "hg_messages_group";
     private static final int SUMMARY_ID = 1000;
     private static final int ID_BASE = 2000;
@@ -61,6 +66,7 @@ public final class Notifier {
             // Older builds used a default-importance channel; remove it so users
             // get the new heads-up channel with sound/vibration/badge.
             try { nm.deleteNotificationChannel(LEGACY_CHANNEL); } catch (Throwable ignored) {}
+            try { nm.deleteNotificationChannel(PREV_CHANNEL); } catch (Throwable ignored) {}
             NotificationChannel ch = new NotificationChannel(CHANNEL,
                     ctx.getString(R.string.notify_channel_messages),
                     NotificationManager.IMPORTANCE_HIGH);
@@ -74,8 +80,19 @@ public final class Notifier {
                     .setUsage(AudioAttributes.USAGE_NOTIFICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build();
-            ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), attrs);
+            Uri soundUri = Uri.parse("android.resource://" + ctx.getPackageName() + "/" + R.raw.hydra_notify);
+            ch.setSound(soundUri, attrs);
             nm.createNotificationChannel(ch);
+            try {
+                NotificationChannel created = nm.getNotificationChannel(CHANNEL);
+                if (created != null) {
+                    DiagLog.i("NOTIFY", "channel " + CHANNEL + " sound=" + created.getSound()
+                            + " imp=" + created.getImportance());
+                    if (created.getSound() == null) {
+                        DiagLog.w("NOTIFY", "channel " + CHANNEL + " created WITHOUT sound");
+                    }
+                }
+            } catch (Throwable ignored) {}
 
             // Per-chat mute works through its own low-importance channel: Android 8+
             // takes the sound from the channel, so setSilent() alone would not
