@@ -7,7 +7,7 @@
     -->
 
     <!-- Surfaces -->
-    <color name="hg_bg">#0B0D12</color>
+    <color name="hg_bg">#1A1D23</color>
     <color name="hg_surface">#141821</color>
     <color name="hg_surface_2">#1B202B</color>
     <color name="hg_surface_3">#232A38</color>
@@ -41,10 +41,10 @@
     <color name="hg_chat_badge_private_stroke">#CCEF4444</color>
 
     <!-- Chat bubbles -->
-    <color name="hg_bubble_in">#1E2029</color>
-    <color name="hg_bubble_in_end">#191C24</color>
-    <color name="hg_bubble_out">#30326A</color>
-    <color name="hg_bubble_out_end">#272955</color>
+    <color name="hg_bubble_in">#1A1D23</color>
+    <color name="hg_bubble_in_end">#14161D</color>
+    <color name="hg_bubble_out">#0E1A26</color>
+    <color name="hg_bubble_out_end">#2E1B4A</color>
     <color name="hg_quote_in">#252E3D</color>
     <color name="hg_bubble_out_text">#FFFFFF</color>
     <color name="hg_meta_on_primary">#CCFFFFFF</color>

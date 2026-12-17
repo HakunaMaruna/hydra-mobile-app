@@ -192,9 +192,5 @@
         </LinearLayout>
     </LinearLayout>
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="0.5dp"
-        android:layout_marginStart="@dimen/hg_list_divider_inset"
-        android:background="@color/divider"/>
+
 </LinearLayout>
