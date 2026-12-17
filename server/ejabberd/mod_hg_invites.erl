@@ -218,6 +218,11 @@ approve_invite(Room0, User0) ->
                       [#hg_invite_redemption{status = pending} = R] ->
                           mnesia:write(R#hg_invite_redemption{status = approved}),
                           ok;
+                      [#hg_invite_redemption{status = approved}] ->
+                          %% Idempotent re-approve: lets callers retry the
+                          %% affiliation grant if it failed earlier (room
+                          %% was offline at first approval).
+                          ok;
                       [#hg_invite_redemption{}] -> {error, not_pending};
                       [] -> {error, not_found}
                   end
@@ -342,9 +347,11 @@ dispatch_op(IQ, From, Caller, <<"redeem">>, Attrs) ->
     Token = to_bin(get_attr(<<"token">>, Attrs)),
     case redeem_invite(Token, Caller, Room) of
         {ok, approved} ->
-            %% Direct link: the token itself admits the caller.
-            _ = grant_member(Room, Caller, From),
-            iq_result(IQ, el(<<"redeemed">>, [{<<"status">>, <<"approved">>}]));
+            %% Direct link: the token itself admits the caller. Never report
+            %% approved when the affiliation grant failed (room offline /
+            %% outcast): a repeated redeem is idempotent and retries the grant.
+            grant_or_iq_error(IQ, Room, Caller, From,
+                              el(<<"redeemed">>, [{<<"status">>, <<"approved">>}]));
         {ok, pending} ->
             iq_result(IQ, el(<<"redeemed">>, [{<<"status">>, <<"pending">>}]));
         {error, Reason} ->
@@ -406,8 +413,8 @@ dispatch_op(IQ, From, _Caller, <<"approve">>, Attrs) ->
         _ ->
             case approve_invite(Room, User) of
                 ok ->
-                    _ = grant_member(Room, User, bare_to_jid(User)),
-                    iq_result(IQ, el(<<"approved">>, [{<<"user">>, User}]));
+                    grant_or_iq_error(IQ, Room, User, bare_to_jid(User),
+                                      el(<<"approved">>, [{<<"user">>, User}]));
                 {error, Reason} ->
                     iq_error(IQ, <<"not-allowed">>, err_text(Reason))
             end
@@ -533,6 +540,17 @@ require_privileged(IQ, Room, From) ->
                 _ ->
                     iq_error(IQ, <<"forbidden">>, <<"forbidden">>)
             end
+    end.
+
+%% Reply approved only when the affiliation grant actually succeeded.
+%% room_offline / grant_failed are retryable (idempotent redeem/approve
+%% re-attempts the grant); outcast is terminal for this user.
+grant_or_iq_error(IQ, Room, UserBare, UserJid, OkEl) ->
+    case grant_member(Room, UserBare, UserJid) of
+        ok -> iq_result(IQ, OkEl);
+        {error, outcast} -> iq_error(IQ, <<"not-allowed">>, <<"outcast">>);
+        {error, room_offline} -> iq_error(IQ, <<"service-unavailable">>, <<"room_offline">>);
+        {error, _} -> iq_error(IQ, <<"service-unavailable">>, <<"grant_failed">>)
     end.
 
 %% Grant member affiliation unless the user already outranks it; an outcast
