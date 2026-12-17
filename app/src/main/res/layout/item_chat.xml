@@ -92,39 +92,52 @@
                     android:singleLine="true"
                     android:ellipsize="end"/>
 
-                <TextView
-                    android:id="@+id/unreadBadge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:minWidth="@dimen/hg_badge_min"
-                    android:minHeight="@dimen/hg_badge_min"
-                    android:gravity="center"
-                    android:textColor="@color/hg_on_primary"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:background="@drawable/bg_unread_badge"
-                    android:visibility="gone"/>
-
                 <ImageView
                     android:id="@+id/pinIcon"
                     android:layout_width="16dp"
                     android:layout_height="16dp"
                     android:layout_marginStart="6dp"
+                    android:layout_marginEnd="4dp"
                     android:src="@drawable/ic_pin"
                     android:tint="@color/chats_text_muted"
                     android:visibility="gone"
                     android:contentDescription="@string/chat_pinned"
                     android:importantForAccessibility="no"/>
 
-                <TextView
-                    android:id="@+id/time"
+                <!-- Time with the unread counter centered underneath it. -->
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:textColor="@color/chats_text_muted"
-                    android:textSize="12sp"
-                    android:singleLine="true"/>
+                    android:orientation="vertical"
+                    android:gravity="center_horizontal">
+
+                    <TextView
+                        android:id="@+id/time"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:gravity="center_horizontal"
+                        android:textColor="@color/chats_text_muted"
+                        android:textSize="12sp"
+                        android:singleLine="true"/>
+
+                    <TextView
+                        android:id="@+id/unreadBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="24dp"
+                        android:layout_marginTop="6dp"
+                        android:minWidth="26dp"
+                        android:minHeight="24dp"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:fontFamily="@font/inter_semibold"
+                        android:textColor="@color/chats_on_accent"
+                        android:textSize="13sp"
+                        android:background="@drawable/bg_unread_badge"
+                        android:visibility="gone"/>
+                </LinearLayout>
             </LinearLayout>
 
             <TextView
