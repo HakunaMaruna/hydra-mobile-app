@@ -170,6 +170,11 @@
         <item quantity="one">%1$d subscriber</item>
         <item quantity="other">%1$d subscribers</item>
     </plurals>
+    <string name="channel_catalog">Channel catalog</string>
+    <string name="channel_catalog_search_hint">Search by name or @address</string>
+    <string name="channel_catalog_empty">No channels found</string>
+    <string name="channel_join">Join</string>
+    <string name="channel_open">Open</string>
     <string name="channel_catalog_not_found">Nothing found</string>
     <string name="invite_channel_title">Channel invitation</string>
     <string name="invite_channel_subtitle">You were invited to «%1$s»</string>

@@ -206,7 +206,8 @@
     <string name="channel_catalog">Каталог каналов</string>
     <string name="channel_catalog_search_hint">Поиск по названию или @адресу</string>
     <string name="channel_catalog_empty">Каналы не найдены</string>
-    <string name="channel_join">Подписаться</string>
+    <string name="channel_join">Присоединиться</string>
+    <string name="channel_open">Открыть</string>
     <string name="channel_settings_title">Настройки канала</string>
     <string name="channel_menu_title">Канал</string>
     <string name="channel_status_plain">Канал · обычный текст</string>

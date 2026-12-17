@@ -330,6 +330,11 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
             TextView visibilityBadge = v.findViewById(R.id.visibilityBadge);
             TextView desc = v.findViewById(R.id.description);
             TextView members = v.findViewById(R.id.members);
+            TextView join = v.findViewById(R.id.join);
+            if (join != null) {
+                join.setText(ch.subscribed ? R.string.channel_open : R.string.channel_join);
+                join.setOnClickListener(b -> openChannel(ch));
+            }
 
             String title = (ch.name == null || ch.name.isEmpty()) ? ch.jid : ch.name;
             String letter = title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.getDefault());
