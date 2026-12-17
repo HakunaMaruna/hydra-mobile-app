@@ -70,6 +70,7 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
         if (initialQuery != null && !initialQuery.isEmpty()) {
             search.setText(initialQuery);
             search.setSelection(initialQuery.length());
+            // applyFilter will be called via TextWatcher
         }
 
         findViewById(R.id.back).setOnClickListener(v -> finish());

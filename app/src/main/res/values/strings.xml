@@ -510,6 +510,7 @@
     <string name="unread_none">Непрочитанных нет</string>
     <string name="yesterday">Вчера</string>
     <string name="search_hint">Поиск пользователей и чатов</string>
+    <string name="search_in_catalog">Поискать в каталоге каналов</string>
     <string name="search_found_user">Пользователь найден — нажмите, чтобы открыть чат</string>
     <string name="file_video">Видео</string>
     <string name="file_file">Файл</string>

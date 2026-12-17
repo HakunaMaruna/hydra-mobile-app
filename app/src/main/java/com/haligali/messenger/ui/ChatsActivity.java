@@ -40,6 +40,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     private final SimpleDateFormat dayFmt = new SimpleDateFormat("d MMM", Locale.getDefault());
     private final SimpleDateFormat shortDateFmt = new SimpleDateFormat("dd.MM.yy", Locale.getDefault());
     private String searchQuery = "";
+    private Button btnSearchInCatalog;
     private String selectedFolder = com.haligali.messenger.util.ChatFolders.ALL; // ALL or folder name or "__archived__"
     private static final String FOLDER_ARCHIVED = "__archived__";
     /** Signature of the rendered list, so presence/typing ticks don't rebuild it. */
@@ -108,6 +109,16 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                     refresh();
                 }
                 @Override public void afterTextChanged(android.text.Editable s) {}
+            });
+        }
+
+        // "Search in catalog" button for empty search results
+        btnSearchInCatalog = findViewById(R.id.btnSearchInCatalog);
+        if (btnSearchInCatalog != null) {
+            btnSearchInCatalog.setOnClickListener(v -> {
+                Intent i = new Intent(ChatsActivity.this, ChannelCatalogActivity.class);
+                i.putExtra(ChannelCatalogActivity.EXTRA_SEARCH_QUERY, searchQuery);
+                startActivity(i);
             });
         }
 
@@ -818,15 +829,24 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                     .append(com.haligali.messenger.util.DraftStore.get(this, c.peer)).append('\n');
         }
         String signature = sig.toString();
-        if (signature.equals(renderedSignature) && adapter.getCount() == filtered.size()) {
-            empty.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
+        boolean showEmpty = filtered.isEmpty();
+        boolean showSearchInCatalogBtn = showEmpty && !searchQuery.isEmpty();
+        if (signature.equals(renderedSignature) && adapter.getCount() == filtered.size()
+                && (btnSearchInCatalog == null || btnSearchInCatalog.getVisibility() == (showSearchInCatalogBtn ? View.VISIBLE : View.GONE))) {
+            empty.setVisibility(showEmpty ? View.VISIBLE : View.GONE);
+            if (btnSearchInCatalog != null) {
+                btnSearchInCatalog.setVisibility(showSearchInCatalogBtn ? View.VISIBLE : View.GONE);
+            }
             return;
         }
         renderedSignature = signature;
         adapter.clear();
         adapter.addAll(filtered);
         adapter.notifyDataSetChanged();
-        empty.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
+        empty.setVisibility(showEmpty ? View.VISIBLE : View.GONE);
+        if (btnSearchInCatalog != null) {
+            btnSearchInCatalog.setVisibility(showSearchInCatalogBtn ? View.VISIBLE : View.GONE);
+        }
     }
 
     /**
