@@ -6428,6 +6428,16 @@ public class XmppManager {
             return;
         }
 
+        // Room config controls (MUC): never show as chat messages.
+        // Live MUC listener handles them with manager checks; MAM/history
+        // replay may deliver them here, so swallow to avoid leaking raw
+        // control strings into the chat.
+        if (body.startsWith(COMMENTCFG_PREFIX) || body.startsWith(OMEMOCFG_PREFIX)) {
+            com.haligali.messenger.util.DiagLog.i("MUC", "room config control swallowed peer=" + peer
+                    + " type=" + (body.startsWith(OMEMOCFG_PREFIX) ? "omemo" : "comment"));
+            return;
+        }
+
         // Shared encryption on/off control from the other participant.
         // Encrypted TEXT bodies share the same wire prefix followed by
         // ciphertext, so only an exact on/off suffix is a control message;
