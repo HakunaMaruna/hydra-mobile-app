@@ -161,30 +161,102 @@ jobs:
           TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
           RELEASE_VERSION: ${{ github.ref_name }}
           REPO_URL: https://github.com/${{ github.repository }}
-          APK_URL: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/hydra-${{ github.ref_name }}.apk
         shell: bash
         run: |
           set -euo pipefail
-          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHANNEL_ID" ]; then
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHANNEL_ID:-}" ]; then
             echo "Telegram secrets not configured, skipping"
             exit 0
           fi
-          TAG="${RELEASE_VERSION#v}"
-          VERSION="$TAG"
-          NOTES="Публичный релиз Hydra. Приложение ставится отдельно от тестовых HG Alice и HG Bob (свой пакет com.haligali.messenger.hydra) и называется просто Hydra. Регистрация аккаунта — на экране входа, вкладка «Регистрация», с кодом с картинки."
-          SHORT_NOTES=$(echo "$NOTES" | head -c 400)
-          
-          # Try to use release-specific cover image, fallback to default
-          COVER_URL="https://github.com/${{ github.repository }}/releases/download/${RELEASE_VERSION}/hydra-${VERSION}.jpg"
-          # Check if cover exists with HEAD request
-          if curl -s -I --max-time 5 "$COVER_URL" | grep -q "^HTTP/.* 200"; then
-            PHOTO_URL="$COVER_URL"
-          else
-            PHOTO_URL="https://panel.hydrachat.online/uploads/1797426595720.jpg"
-          fi
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error, uuid
 
-          TEXT="<b>🚀 Hydra ${VERSION} уже доступна</b>%0A%0A<b>Что нового:</b>%0A${SHORT_NOTES}%0A%0A<a href="${APK_URL}">Скачать последнюю версию</a>%0A<a href="https://t.me/hydrachat_online">Канал Hydra в Telegram</a>%0A<a href="https://hydrachat.online">Сайт hydrachat.online</a>"
+          token = os.environ["TELEGRAM_BOT_TOKEN"]
+          chat_id = os.environ["TELEGRAM_CHANNEL_ID"]
+          tag = os.environ["RELEASE_VERSION"]
+          version = tag.lstrip("v")
+          repo = os.environ["REPO_URL"]
+          apk_url = f"{repo}/releases/download/{tag}/hydra-{version}.apk"
+          default_cover = "https://panel.hydrachat.online/uploads/1797426595720.jpg"
+          cover_candidate = f"{repo}/releases/download/{tag}/hydra-{version}.jpg"
+          notes = "Публичный релиз Hydra. Приложение ставится отдельно от тестовых HG Alice и HG Bob (свой пакет com.haligali.messenger.hydra) и называется просто Hydra. Регистрация аккаунта — на экране входа, вкладка «Регистрация», с кодом с картинки."
 
-          KEYBOARD='{"inline_keyboard":[[{"text":"⬇ Скачать APK","url":"'"${APK_URL}"'"},{"text":"📢 Канал Hydra","url":"https://t.me/hydrachat_online"}],[{"text":"🌐 Сайт hydrachat.online","url":"https://hydrachat.online"}]]}'
+          text = (
+              f"<b>🚀 Hydra {version} уже доступна</b>\n\n"
+              f"<b>Что нового:</b>\n{notes}\n\n"
+              f"<a href=\"{apk_url}\">Скачать последнюю версию</a>\n"
+              f"<a href=\"https://t.me/hydrachat_online\">Канал Hydra в Telegram</a>\n"
+              f"<a href=\"https://hydrachat.online\">Сайт hydrachat.online</a>"
+          )
+          keyboard = {
+              "inline_keyboard": [
+                  [{"text": "⬇ Скачать APK", "url": apk_url},
+                   {"text": "📢 Канал Hydra", "url": "https://t.me/hydrachat_online"}],
+                  [{"text": "🌐 Сайт hydrachat.online", "url": "https://hydrachat.online"}],
+              ]
+          }
 
-          curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendPhoto"             -d chat_id="${TELEGRAM_CHANNEL_ID}"             -d photo="${PHOTO_URL}"             -d caption="${TEXT}"             -d parse_mode="HTML"             -d reply_markup="${KEYBOARD}"             --max-time 30
+          def send_photo_multipart(photo_bytes):
+              boundary = uuid.uuid4().hex
+              def field(name, value):
+                  return (f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n').encode('utf-8')
+              body = b''
+              body += field('chat_id', chat_id)
+              body += field('caption', text)
+              body += field('parse_mode', 'HTML')
+              body += field('reply_markup', json.dumps(keyboard, ensure_ascii=False))
+              body += (f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="cover.jpg"\r\nContent-Type: image/jpeg\r\n\r\n').encode('utf-8')
+              body += photo_bytes
+              body += f'\r\n--{boundary}--\r\n'.encode('utf-8')
+              req = urllib.request.Request(
+                  f"https://api.telegram.org/bot{token}/sendPhoto",
+                  data=body,
+                  headers={"Content-Type": f"multipart/form-data; boundary={boundary}", "User-Agent": "hydra-release-bot/1.0"},
+              )
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  return json.loads(resp.read().decode('utf-8'))
+
+          def send_message():
+              payload = {"chat_id": chat_id, "text": text, "parse_mode": "HTML", "disable_web_page_preview": False, "reply_markup": keyboard}
+              data = json.dumps(payload).encode('utf-8')
+              req = urllib.request.Request(
+                  f"https://api.telegram.org/bot{token}/sendMessage",
+                  data=data,
+                  headers={"Content-Type": "application/json", "User-Agent": "hydra-release-bot/1.0"},
+              )
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  return json.loads(resp.read().decode('utf-8'))
+
+          # Download cover (Telegram may fail to fetch some URLs itself)
+          photo_bytes = None
+          for url in [cover_candidate, default_cover]:
+              try:
+                  req = urllib.request.Request(url, headers={"User-Agent": "hydra-release-bot/1.0"})
+                  with urllib.request.urlopen(req, timeout=15) as resp:
+                      photo_bytes = resp.read()
+                  if photo_bytes:
+                      break
+              except Exception as e:
+                  print("cover download failed:", e)
+
+          try:
+              if photo_bytes:
+                  res = send_photo_multipart(photo_bytes)
+              else:
+                  res = send_message()
+              print("telegram ok:", res.get("ok"))
+              if not res.get("ok"):
+                  print(res)
+                  raise SystemExit(1)
+          except Exception as e:
+              print("telegram photo send failed:", e)
+              try:
+                  res = send_message()
+                  print("telegram fallback ok:", res.get("ok"))
+                  if not res.get("ok"):
+                      print(res)
+                      raise SystemExit(1)
+              except Exception as e2:
+                  print("telegram fallback failed:", e2)
+                  raise
+          PY
