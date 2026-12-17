@@ -117,6 +117,25 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
         if (adapter != null) adapter.notifyDataSetChanged();
     }
 
+    /** Prefetch room avatars for catalog items so photos appear without manual scrolling/binding quirks. */
+    private void prefetchAvatars() {
+        final List<String> jids = new ArrayList<>();
+        for (Channel ch : all) {
+            if (ch == null || ch.jid == null) continue;
+            if (AvatarStore.load(this, ch.jid) != null) continue;
+            jids.add(ch.jid);
+        }
+        if (jids.isEmpty()) return;
+        new Thread(() -> {
+            XmppManager xm = XmppManager.get(this);
+            for (String jid : jids) {
+                try {
+                    if (AvatarStore.load(this, jid) == null) xm.fetchRoomAvatar(jid);
+                } catch (Throwable ignored) {}
+            }
+        }, "catalog-avatar-prefetch").start();
+    }
+
     private void joinByAddress(String addr) {
         String jid = XmppManager.get(this).normalizeJid(addr.trim());
         if (!jid.contains("@conference.")) {
@@ -173,6 +192,7 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
                 all.clear();
                 all.addAll(r);
                 applyFilter(search.getText() == null ? "" : search.getText().toString());
+                prefetchAvatars();
             });
         }, "channel-catalog-load").start();
     }
