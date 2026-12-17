@@ -4215,7 +4215,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule_quoted);
             h.voiceRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 10));
             setChildMarginsDp(h, h.voiceRow, 0, 8, 0, 2);
-            setCardMatchParent(h, h.voiceRow);
+            setCardMatchParent(h.voiceRow);
         }
         // Time/ticks sit on their own line inside the bubble under the player.
         setChildMarginsDp(h, h.metaRow, 0, 0, 0, 0);
