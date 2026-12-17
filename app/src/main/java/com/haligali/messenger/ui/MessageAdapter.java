@@ -225,9 +225,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // Swap only now: the adapter data must still be the old list while
         // DiffUtil ops dispatch, otherwise RecyclerView applies old->new ops
         // to an already-new list and crashes during layout.
+        diff.dispatchUpdatesTo(this);
+        // Now swap to the new list after dispatch completes.
         items.clear();
         items.addAll(next);
-        diff.dispatchUpdatesTo(this);
         // Refresh snapshots so the NEXT diff compares against these values.
         contentSnapshots.clear();
         for (Msg nm : next) contentSnapshots.add(snapshotOf(nm));
