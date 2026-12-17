@@ -51,6 +51,24 @@
             android:orientation="vertical"
             android:layout_marginStart="14dp">
 
+            <!-- Visibility pill sits above the title so the preview keeps full width. -->
+            <TextView
+                android:id="@+id/visibilityBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
+                android:background="@drawable/bg_chat_badge_public"
+                android:fontFamily="@font/rubik"
+                android:includeFontPadding="false"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:singleLine="true"
+                android:textColor="@color/hg_chat_badge_public_text"
+                android:textSize="11sp"
+                android:visibility="gone"/>
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -123,44 +141,16 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Visibility pill sits with the audience/message line, next to the subscriber count. -->
-            <LinearLayout
+            <TextView
+                android:id="@+id/preview"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
-                android:orientation="horizontal"
-                android:gravity="top">
-
-                <TextView
-                    android:id="@+id/visibilityBadge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="6dp"
-                    android:layout_marginTop="1dp"
-                    android:layout_gravity="top"
-                    android:background="@drawable/bg_chat_badge_public"
-                    android:fontFamily="@font/rubik"
-                    android:includeFontPadding="false"
-                    android:paddingStart="8dp"
-                    android:paddingEnd="8dp"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="2dp"
-                    android:singleLine="true"
-                    android:textColor="@color/hg_chat_badge_public_text"
-                    android:textSize="11sp"
-                    android:visibility="gone"/>
-
-                <TextView
-                    android:id="@+id/preview"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:textColor="@color/chats_text_secondary"
-                    android:textSize="14sp"
-                    android:lineSpacingExtra="2sp"
-                    android:maxLines="2"
-                    android:ellipsize="end"/>
-            </LinearLayout>
+                android:textColor="@color/chats_text_secondary"
+                android:textSize="14sp"
+                android:lineSpacingExtra="2sp"
+                android:maxLines="2"
+                android:ellipsize="end"/>
         </LinearLayout>
     </LinearLayout>
 
