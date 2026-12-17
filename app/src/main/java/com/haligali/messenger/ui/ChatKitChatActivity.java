@@ -1476,24 +1476,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 list.addView(chip);
             }
         }
-                lp.setMarginEnd(dp(6));
-                chip.setLayoutParams(lp);
-                chip.setOnClickListener(v -> {
-                    try {
-                        android.text.Editable et = input.getText();
-                        int st = Math.min(atPos, et.length());
-                        int en = Math.min(curPos, et.length());
-                        if (st <= en) {
-                            et.replace(st, en, "@" + cand + " ");
-                            input.setSelection(st + cand.length() + 2);
-                        }
-                    } catch (Throwable ignored) {}
-                    bar.setVisibility(View.GONE);
-                });
-                list.addView(chip);
-            }
-            bar.setVisibility(View.VISIBLE);
-        }
 
         private void startEdit(Msg msg) {
             editingMsg = msg;
