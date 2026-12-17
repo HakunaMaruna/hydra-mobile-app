@@ -794,7 +794,7 @@ public final class ChatStore {
             if (com.haligali.messenger.util.ChannelSettings.isDiscussionJid(peer)) continue;
             List<Msg> list = e.getValue();
             Msg last = list.isEmpty() ? null : list.get(list.size() - 1);
-            String title = titles.getOrDefault(peer, peer);
+            String title = titles.getOrDefault(peer, "");
             boolean isShop = peer.toLowerCase().startsWith("shop") || peer.contains("shop");
             ChatType type = types.get(peer);
             if (type == null) type = isShop ? ChatType.SHOP : ChatType.DIRECT;
