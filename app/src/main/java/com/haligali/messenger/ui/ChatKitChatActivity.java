@@ -444,7 +444,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (chatHeader != null) {
             androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(chatHeader, (v, insets) -> {
                 androidx.core.graphics.Insets status = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars());
-                v.setPadding(v.getPaddingStart(), status.top, v.getPaddingEnd(), v.getPaddingBottom());
+                v.setPadding(v.getPaddingStart(), status.top + dp(8), v.getPaddingEnd(), v.getPaddingBottom());
                 return insets;
             });
             androidx.core.view.ViewCompat.requestApplyInsets(chatHeader);
@@ -3552,6 +3552,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (menuButton != null) menuButton.setVisibility(on ? View.GONE : View.VISIBLE);
             View muteBtn = findViewById(R.id.mute);
             if (muteBtn != null) muteBtn.setVisibility(on ? View.GONE : View.VISIBLE);
+            // Keep the capsule island itself hidden in multi-select: selectionActions overlays it.
+            View headerActions = findViewById(R.id.headerActions);
+            if (headerActions != null) headerActions.setVisibility(on ? View.GONE : View.VISIBLE);
             if (encLockButton != null && !ChatStore.isChannel(peer)
                     && ChatStore.typeOf(peer) != com.haligali.messenger.model.ChatType.GROUP) {
                 encLockButton.setVisibility(on ? View.GONE : View.VISIBLE);
@@ -4606,7 +4609,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 boolean muted = com.haligali.messenger.util.MuteStore.isMuted(this, peer);
                 muteButton.setImageResource(muted ? R.drawable.ic_volume_off : R.drawable.ic_volume_on);
                 muteButton.setContentDescription(getString(muted ? R.string.unmute_chat : R.string.mute_chat));
-                muteButton.setAlpha(muted ? 0.6f : 1f);
+                muteButton.setImageTintList(android.content.res.ColorStateList.valueOf(
+                        androidx.core.content.ContextCompat.getColor(this,
+                                muted ? R.color.chats_accent : R.color.chats_text_primary)));
+                muteButton.setAlpha(1f);
             }
             updateChannelMuteButton();
         }

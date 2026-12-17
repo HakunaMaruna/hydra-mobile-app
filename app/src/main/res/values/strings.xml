@@ -678,6 +678,7 @@
     <string name="close">Закрыть</string>
     <string name="jump_to_unread">К первому непрочитанному</string>
     <string name="mute_chat">Выключить звук</string>
+    <string name="chat_settings_title">Настройки чата</string>
     <string name="unmute_chat">Включить звук</string>
     <string name="chat_muted">Уведомления без звука</string>
     <string name="chat_encryption_on">Шифрование включено</string>
