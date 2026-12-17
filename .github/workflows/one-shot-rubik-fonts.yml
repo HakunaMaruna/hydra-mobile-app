@@ -1,0 +1,33 @@
+name: one-shot-rubik-fonts
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  add-fonts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download Rubik fonts
+        run: |
+          set -e
+          mkdir -p app/src/main/res/font
+          curl -fsSL -o app/src/main/res/font/rubik_regular.ttf https://fonts.gstatic.com/s/rubik/v31/iJWZBXyIfDnIV5PNhY1KTN7Z-Yh-B4i1UA.ttf
+          curl -fsSL -o app/src/main/res/font/rubik_medium.ttf https://fonts.gstatic.com/s/rubik/v31/iJWZBXyIfDnIV5PNhY1KTN7Z-Yh-NYi1UA.ttf
+          curl -fsSL -o app/src/main/res/font/rubik_semibold.ttf https://fonts.gstatic.com/s/rubik/v31/iJWZBXyIfDnIV5PNhY1KTN7Z-Yh-2Y-1UA.ttf
+          curl -fsSL -o app/src/main/res/font/rubik_bold.ttf https://fonts.gstatic.com/s/rubik/v31/iJWZBXyIfDnIV5PNhY1KTN7Z-Yh-4I-1UA.ttf
+      - name: Commit fonts
+        run: |
+          set -e
+          git config user.name "font-bot"
+          git config user.email "font-bot@users.noreply.github.com"
+          git add app/src/main/res/font/rubik_*.ttf
+          git commit -m "chore(font): add Rubik font files"
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main
