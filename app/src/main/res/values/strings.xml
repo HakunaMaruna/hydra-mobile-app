@@ -839,6 +839,7 @@
     <string name="channel_private_on">Канал теперь приватный</string>
     <string name="channel_private_off">Канал теперь публичный</string>
     <string name="channel_private_failed">Не удалось изменить тип канала</string>
+    <string name="channel_privacy_toggle">Переключить приватность канала</string>
     <string name="channel_encryption_off_public">Канал снова публичный. Шифрование OMEMO выключено: оно работает только в закрытом канале.</string>
     <string name="channel_admin_section">Администраторы</string>
     <string name="channel_admin_pick">Назначить администратора</string>

@@ -56,22 +56,42 @@
                 android:maxLines="1"
                 android:ellipsize="end" />
 
-            <TextView
-                android:id="@+id/visibilityBadge"
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/bg_chat_badge_public"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
-                android:paddingTop="2dp"
-                android:paddingBottom="2dp"
-                android:singleLine="true"
-                android:textColor="@color/hg_chat_badge_public_text"
-                android:textSize="12sp"
-                android:visibility="gone" />
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <TextView
+                    android:id="@+id/visibilityBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_chat_badge_public"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:singleLine="true"
+                    android:textColor="@color/hg_chat_badge_public_text"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
+                <ImageButton
+                    android:id="@+id/privacyToggleBtn"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_marginStart="4dp"
+                    android:src="@drawable/ic_lock"
+                    android:tint="@color/text_tertiary"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/channel_privacy_toggle"
+                    android:scaleType="centerInside"
+                    android:padding="4dp"
+                    android:visibility="gone" />
+            </LinearLayout>
         </LinearLayout>
 
         <TextView
