@@ -212,6 +212,7 @@
     <string name="channel_autodelete_week">After 1 week</string>
     <string name="channel_silent_post">Quiet post</string>
     <string name="channel_admin_failed">Could not change the permissions</string>
+    <string name="channel_admins_only">Only the owner and admins can manage this</string>
     <string name="channel_admin_revoke">Remove</string>
     <string name="channel_admin_revoke_title">Remove admin</string>
     <string name="channel_admin_revoke_confirm">Remove %1$s from channel admins?</string>

@@ -872,6 +872,7 @@
     <string name="channel_autodelete_week">Через 1 неделю</string>
     <string name="channel_silent_post">Тихая публикация</string>
     <string name="channel_admin_failed">Не удалось изменить права</string>
+    <string name="channel_admins_only">Управлять могут только создатель и администраторы</string>
     <string name="channel_admin_revoke">Снять</string>
     <string name="channel_admin_revoke_title">Снять администратора</string>
     <string name="channel_admin_revoke_confirm">Снять %1$s с роли администратора?</string>
