@@ -133,6 +133,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
+                    android:layout_marginEnd="2dp"
                     android:gravity="center_horizontal">
 
                     <TextView
@@ -140,6 +141,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
+                        android:paddingEnd="6dp"
                         android:gravity="center_horizontal"
                         android:textColor="@color/chats_text_muted"
                         android:textSize="12sp"
