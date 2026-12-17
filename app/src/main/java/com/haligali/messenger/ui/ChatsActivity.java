@@ -1263,10 +1263,17 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                     catch (Throwable ignored) {}
                 }
             }
-            String titleText = XmppManager.displayName(c.title.isEmpty()?c.peer:c.title);
-            if (!c.isShop && c.type != com.haligali.messenger.model.ChatType.FAVORITES) {
-                String at = com.haligali.messenger.util.Usernames.atName(c.peer);
-                if (!at.isEmpty()) titleText = at;
+            String titleText;
+            if (c.type == com.haligali.messenger.model.ChatType.CHANNEL
+                    || c.type == com.haligali.messenger.model.ChatType.GROUP) {
+                // Каналы и группы показывают своё название (subject), никогда @username.
+                titleText = c.title != null && !c.title.isEmpty() ? c.title : "";
+            } else {
+                titleText = XmppManager.displayName(c.title.isEmpty() ? c.peer : c.title);
+                if (!c.isShop && c.type != com.haligali.messenger.model.ChatType.FAVORITES) {
+                    String at = com.haligali.messenger.util.Usernames.atName(c.peer);
+                    if (!at.isEmpty()) titleText = at;
+                }
             }
             int audience = (c.type == com.haligali.messenger.model.ChatType.CHANNEL
                     || c.type == com.haligali.messenger.model.ChatType.GROUP)
