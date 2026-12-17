@@ -17,7 +17,7 @@ jobs:
       - name: Apply MUC patch to redesign-1.001
         run: |
           set -e
-          cp muc-fix.patch /tmp/muc-fix.patch
+          base64 -d muc-fix.b64.txt | gunzip > /tmp/muc-fix.patch
           git fetch origin redesign-1.001
           git checkout -B redesign-1.001 origin/redesign-1.001
           git apply --check /tmp/muc-fix.patch
