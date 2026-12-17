@@ -157,7 +157,7 @@ def post_to_telegram(token, chat_id, text, photo_path=None, photo_url=None, repl
     if photo_path:
         url = "https://api.telegram.org/bot%s/sendPhoto" % token
         # Build multipart/form-data manually (no external deps)
-        boundary = "----HydraBoundary%s" % abs(hash((token, chat_id, text))) % (10 ** 8)
+        boundary = "----HydraBoundary%s" % (abs(hash((token, chat_id, text))) % (10 ** 8))
         parts = []
 
         def add_field(name, value):
@@ -596,9 +596,18 @@ def main():
         # Also post to Telegram channel if configured (official releases only)
         if telegram_token and telegram_channel:
             tg_text, tg_keyboard = build_telegram_post(rel, args.repo)
-            post_to_telegram(telegram_token, telegram_channel, tg_text,
-                             photo_url=args.cover,
-                             reply_markup=tg_keyboard)
+            # Use local cover path for Telegram (photo_url branch may fail
+            # if Telegram can't fetch the remote HTTP URL). Fall back to
+            # URL only if local file doesn't exist.
+            cover_path = args.cover
+            if not cover_path.startswith("http") and Path(cover_path).exists():
+                post_to_telegram(telegram_token, telegram_channel, tg_text,
+                                 photo_path=cover_path,
+                                 reply_markup=tg_keyboard)
+            else:
+                post_to_telegram(telegram_token, telegram_channel, tg_text,
+                                 photo_url=args.cover,
+                                 reply_markup=tg_keyboard)
 
         return 0
     finally:
