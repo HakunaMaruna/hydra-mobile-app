@@ -35,12 +35,10 @@ public final class ChatVisibility {
         }
         boolean isPublic = isPublic(ctx, peer);
         badge.setText(label(ctx, type, isPublic));
-        badge.setTextColor(ctx.getResources().getColor(isPublic
-                ? R.color.hg_chat_badge_public_text
-                : R.color.hg_chat_badge_private_text, null));
-        badge.setBackgroundResource(isPublic
-                ? R.drawable.bg_chat_badge_public
-                : R.drawable.bg_chat_badge_private);
+        // Same neutral style for public and private: gray; only the text differs.
+        badge.setTextColor(ctx.getResources().getColor(
+                R.color.hg_chat_badge_public_text, null));
+        badge.setBackgroundResource(R.drawable.bg_chat_badge_public);
         badge.setVisibility(android.view.View.VISIBLE);
     }
 }
