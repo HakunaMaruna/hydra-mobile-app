@@ -13,7 +13,7 @@ jobs:
           fetch-depth: 0
       - name: apply
         run: |
-          base64 -d muc-fix4.b64.txt | gunzip > /tmp/fix.patch
+          gunzip -c muc-fix4.b64.txt > /tmp/fix.patch
           git apply /tmp/fix.patch
           git config user.name "CI"
           git config user.email "ci@hydra.local"
