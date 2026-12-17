@@ -297,14 +297,12 @@
                 android:orientation="vertical">
                 <TextView android:id="@+id/joinChannelTitle"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:fontFamily="@font/rubik"
                     android:text="@string/join_channel"
                     android:textColor="@color/text_primary" android:textSize="15sp"
                     android:textStyle="bold" android:singleLine="true" android:ellipsize="end"/>
                 <TextView android:id="@+id/joinChannelHint"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:fontFamily="@font/rubik"
                     android:text="@string/join_channel_hint"
                     android:textColor="@color/text_secondary" android:textSize="12sp"
                     android:maxLines="2" android:ellipsize="end"/>
@@ -316,7 +314,6 @@
                 android:gravity="center"
                 android:paddingStart="14dp" android:paddingEnd="14dp"
                 android:background="@drawable/bg_btn_primary"
-                android:fontFamily="@font/rubik"
                 android:text="@string/join_channel_btn"
                 android:textColor="@color/hg_on_primary" android:textSize="14sp"
                 android:textStyle="bold" android:singleLine="true"

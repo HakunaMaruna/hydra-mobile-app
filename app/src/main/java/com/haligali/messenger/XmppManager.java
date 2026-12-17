@@ -2389,6 +2389,25 @@ public class XmppManager {
         }
     }
 
+    /** True when this account is currently joined to the MUC room. */
+    public boolean isJoinedToRoom(String roomJid) {
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            return muc != null && muc.isJoined();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** True when this account is present in the room as any occupant (any role). */
+    public boolean isSelfOccupant(String roomJid) {
+        try {
+            return ownOccupant(roomJid) != null;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     /**
      * One-time repair for rooms that the old "participant means GROUP"
      * heuristic retyped from CHANNEL to GROUP. A channel the server still
