@@ -1,88 +1,95 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--
-      HG Aurora design tokens (light theme).
+      Hydra × Discord mobile design tokens (light theme).
       Everything below hg_* is semantic: screens, text, controls, bubbles, commerce.
       Legacy Messenger names are kept as aliases so older layouts keep compiling,
-      but they now resolve to the Aurora palette.
+      but they now resolve to the Discord-inspired palette.
     -->
 
     <!-- Surfaces -->
-    <color name="hg_bg">#F6F7FB</color>
+    <color name="hg_bg">#F2F3F5</color>
     <color name="hg_surface">#FFFFFF</color>
-    <color name="hg_surface_2">#EEF1F7</color>
-    <color name="hg_surface_3">#E4E9F2</color>
-    <color name="hg_outline">#D8DEEA</color>
+    <color name="hg_surface_2">#E3E5E8</color>
+    <color name="hg_surface_3">#D7DAE0</color>
+    <color name="hg_outline">#D4D7DC</color>
 
     <!-- Text -->
-    <color name="hg_text">#0E1116</color>
-    <color name="hg_text_2">#5B6474</color>
-    <color name="hg_text_3">#6E7789</color>
-    <color name="hg_text_disabled">#9AA3B2</color>
+    <color name="hg_text">#060607</color>
+    <color name="hg_text_2">#4E5058</color>
+    <color name="hg_text_3">#6D6F78</color>
+    <color name="hg_text_disabled">#A3A6AA</color>
 
-    <!-- Brand / actions — NEUTRAL slate gray instead of indigo blue -->
-    <color name="hg_primary">#5A6270</color>
-    <color name="hg_primary_pressed">#48505C</color>
-    <color name="hg_primary_text">#5A6270</color>
+    <!-- Brand / actions — Discord blurple -->
+    <color name="hg_primary">#5865F2</color>
+    <color name="hg_primary_pressed">#4752C4</color>
+    <color name="hg_primary_text">#4752C4</color>
     <color name="hg_on_primary">#FFFFFF</color>
-    <color name="hg_primary_container">#E4E6EA</color>
-    <color name="hg_on_primary_container">#1A1D23</color>
+    <color name="hg_primary_container">#EBEDFF</color>
+    <color name="hg_on_primary_container">#2B2D6E</color>
 
     <!-- Semantic accents -->
-    <color name="hg_accent">#18C7A6</color>
-    <color name="hg_success">#2ECC71</color>
-    <color name="hg_shop">#FF9F43</color>
-    <color name="hg_shop_container">#FFF1E0</color>
-    <color name="hg_danger">#FF4757</color>
-    <color name="hg_danger_container">#FFE8EA</color>
-    <color name="hg_tag_group">#845EF7</color>
-    <color name="hg_tag_channel">#18C7A6</color>
-    <color name="hg_chat_badge_public_text">#9CA3AF</color>
-    <color name="hg_chat_badge_public_stroke">#599CA3AF</color>
-    <color name="hg_chat_badge_private_text">#F87171</color>
-    <color name="hg_chat_badge_private_stroke">#CCEF4444</color>
+    <color name="hg_accent">#23A55A</color>
+    <color name="hg_success">#23A55A</color>
+    <color name="hg_shop">#F0B232</color>
+    <color name="hg_shop_container">#FFF4DB</color>
+    <color name="hg_danger">#DA373C</color>
+    <color name="hg_danger_container">#FFE7E8</color>
+    <color name="hg_tag_group">#5865F2</color>
+    <color name="hg_tag_channel">#23A55A</color>
+    <color name="hg_chat_badge_public_text">#6D6F78</color>
+    <color name="hg_chat_badge_public_stroke">#996D6F78</color>
+    <color name="hg_chat_badge_private_text">#B93B3F</color>
+    <color name="hg_chat_badge_private_stroke">#CCDA373C</color>
+
+    <!-- Mention chips / highlighted rows -->
+    <color name="hg_mention_bg">#EBEDFF</color>
+    <color name="hg_mention_text">#4752C4</color>
+    <!-- Composer format panel text (legacy alias, missing in base) -->
+    <color name="fmt_button_text">@color/hg_text</color>
 
     <!-- Chat bubbles -->
-    <color name="hg_bubble_in">#F1F4FA</color>
-    <color name="hg_bubble_in_end">#E7ECF4</color>
-    <color name="hg_bubble_out">#5A6270</color>
-    <color name="hg_bubble_out_end">#48505C</color>
-    <color name="hg_quote_in">#DDE4F0</color>
+    <color name="hg_bubble_in">#E3E5E8</color>
+    <color name="hg_bubble_in_end">#D7DAE0</color>
+    <color name="hg_bubble_out">#5865F2</color>
+    <color name="hg_bubble_out_end">#4752C4</color>
+    <color name="hg_quote_in">#D0D3D9</color>
     <color name="hg_bubble_out_text">#FFFFFF</color>
     <color name="hg_meta_on_primary">#CCFFFFFF</color>
     <color name="hg_tick_on_primary">#FFFFFF</color>
     <color name="hg_tick_on_primary_dim">#CCFFFFFF</color>
     <color name="hg_tick_error_on_primary">#FFC2C9</color>
-    <color name="hg_tick_read">#34D399</color>
-    <color name="hg_tick_read_on_primary">#7CFFCB</color>
-    <color name="hg_wave_in_played">#5A6270</color>
-    <color name="hg_wave_in_unplayed">#665A6270</color>
+    <color name="hg_tick_read">#23A55A</color>
+    <color name="hg_tick_read_on_primary">#A6F0B4</color>
+    <color name="hg_wave_in_played">#5865F2</color>
+    <color name="hg_wave_in_unplayed">#665865F2</color>
     <color name="hg_wave_out_played">#FFFFFF</color>
     <color name="hg_wave_out_unplayed">#B3FFFFFF</color>
     <color name="hg_voice_out_circle">#33FFFFFF</color>
 
     <!-- Shared three-dot menu (one surface for chats and channels, both themes) -->
-    <color name="hg_menu_surface">#26242E</color>
-    <color name="hg_menu_text">#F0F0F5</color>
-    <color name="hg_menu_icon">#D5D5DE</color>
+    <color name="hg_menu_surface">#111214</color>
+    <color name="hg_menu_text">#F2F3F5</color>
+    <color name="hg_menu_icon">#B5BAC1</color>
     <color name="hg_menu_ripple">#26FFFFFF</color>
 
     <!-- Neon rim for popup menus -->
-    <color name="hg_neon_a">#35D6FF</color>
-    <color name="hg_neon_b">#8A6BFF</color>
+    <color name="hg_neon_a">#00A8FC</color>
+    <color name="hg_neon_b">#5865F2</color>
 
     <!-- Channel invite preview: dark card with a neon rim -->
-    <color name="hg_invite_card">#10162B</color>
-    <color name="hg_invite_text">#F2F5FF</color>
-    <color name="hg_invite_text_dim">#9AA6C4</color>
+    <color name="hg_invite_card">#111214</color>
+    <color name="hg_invite_text">#F2F3F5</color>
+    <color name="hg_invite_text_dim">#949BA4</color>
 
-    <!-- Hydra brand artwork -->
-    <color name="hydra_navy">#0D111D</color>
+    <!-- Hydra brand artwork / login card -->
+    <color name="hydra_navy">#2B2D31</color>
+    <color name="hydra_card_stroke">#3F4147</color>
 
     <!-- Presence -->
-    <color name="hg_status_online">#18C7A6</color>
-    <color name="hg_status_away">#FF9F43</color>
-    <color name="hg_status_offline">#98A1B3</color>
+    <color name="hg_status_online">#23A55A</color>
+    <color name="hg_status_away">#F0B232</color>
+    <color name="hg_status_offline">#80848E</color>
 
     <!-- Media / progress -->
     <color name="hg_image_scrim">#66000000</color>
@@ -95,8 +102,8 @@
     <color name="hg_transparent">#00000000</color>
 
     <!-- Semi-transparent composer island over chat wallpaper -->
-    <color name="hg_composer_island_bg">#CCEEF1F7</color>
-    <color name="hg_composer_island_stroke">#80D8DEEA</color>
+    <color name="hg_composer_island_bg">#F2FFFFFF</color>
+    <color name="hg_composer_island_stroke">#D4D7DC</color>
 
     <!-- Legacy aliases (Messenger UI Kit names) -->
     <color name="messenger_blue">@color/hg_primary</color>
@@ -122,7 +129,7 @@
     <color name="tag_shop">@color/hg_shop</color>
     <color name="tag_group">@color/hg_tag_group</color>
     <color name="tag_channel">@color/hg_tag_channel</color>
-    <color name="tag_bot">#3D6B8F</color>
+    <color name="tag_bot">#5865F2</color>
     <color name="status_bar">@color/hg_bg</color>
     <color name="island_surface">@color/hg_surface</color>
     <color name="bubble_outgoing">@color/hg_bubble_out</color>
