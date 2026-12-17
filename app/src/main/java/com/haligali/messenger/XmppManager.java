@@ -4170,6 +4170,8 @@ public class XmppManager {
         com.haligali.messenger.util.FriendsStore.add(ctx, to.toString());
         com.haligali.messenger.util.FriendsStore.removeIncoming(ctx, to.toString());
         com.haligali.messenger.util.FriendsStore.removeOutgoing(ctx, to.toString());
+        // Announce our key so the new friend can immediately send encrypted messages.
+        announceKey(to.toString(), true);
         com.haligali.messenger.util.DiagLog.i("FRIEND", "accepted request from " + to);
         emitSocialChanged();
         return true;

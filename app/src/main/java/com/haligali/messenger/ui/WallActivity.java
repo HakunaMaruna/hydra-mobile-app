@@ -209,7 +209,9 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
     @Override public void onError(String message) {}
     @Override public void onMessage(Msg msg) {
         if (msg == null || msg.peer == null) return;
-        if (!ChatStore.isChannel(msg.peer) && !ChannelSettings.isDiscussionJid(msg.peer)) return;
+        // Wall shows ONLY channels (type == CHANNEL) and their discussion threads.
+        if (ChatStore.typeOf(msg.peer) != com.haligali.messenger.model.ChatType.CHANNEL
+                && !ChannelSettings.isDiscussionJid(msg.peer)) return;
         runOnUiThread(() -> {
             // Follow the tail only when the reader is already there; someone
             // reading older posts must not be yanked down by a new post.
@@ -244,7 +246,8 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         List<Msg> posts = new ArrayList<>();
         for (Conversation c : ChatStore.conversations()) {
             if (c == null || c.peer == null) continue;
-            if (!ChatStore.isChannel(c.peer)) continue;
+            // Wall shows ONLY channels (type == CHANNEL), not groups, private chats, or bots.
+            if (ChatStore.typeOf(c.peer) != com.haligali.messenger.model.ChatType.CHANNEL) continue;
             if (hidden.contains(c.peer)) continue;
             List<Msg> msgs = ChatStore.messagesFor(c.peer);
             if (msgs == null) continue;
@@ -452,7 +455,8 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
 
         Set<String> hidden = WallPrefs.hiddenChannels(this);
         for (Conversation c : ChatStore.conversations()) {
-            if (c == null || c.peer == null || !ChatStore.isChannel(c.peer)) continue;
+            if (c == null || c.peer == null
+                    || ChatStore.typeOf(c.peer) != com.haligali.messenger.model.ChatType.CHANNEL) continue;
             String name = c.title;
             if (name == null || name.trim().isEmpty()) name = XmppManager.displayName(c.peer);
             addChannelRow(body, name, !hidden.contains(c.peer),
