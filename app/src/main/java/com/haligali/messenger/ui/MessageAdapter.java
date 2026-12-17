@@ -1977,16 +1977,17 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 tv.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
                 tv.setMaxLines(2);
                 tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                int bg;
-                try { bg = Color.parseColor(btn.color); } catch (Throwable t) { bg = 0xFF5A6270; }
-                int fg = (bg == Color.WHITE) ? 0xFF0E1116 : 0xFFFFFFFF;
-                tv.setTextColor(fg);
-                android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
-                gd.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
-                gd.setColor(bg);
-                gd.setCornerRadius(dp(h, 12));
-                tv.setBackground(gd);
-                tv.setPadding(dp(h, 14), dp(h, 11), dp(h, 14), dp(h, 11));
+                // Project redesign: dark capsule with a subtle outline instead of
+                // the bright article-supplied fill colour.
+                tv.setTextColor(ContextCompat.getColor(ctx, R.color.chats_text_primary));
+                android.graphics.Typeface interFont = null;
+                try {
+                    interFont = androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.inter_semibold);
+                } catch (Throwable ignored) {}
+                if (interFont != null) tv.setTypeface(interFont);
+                tv.setBackgroundResource(R.drawable.bg_chats_action_pill);
+                tv.setElevation(dp(h, 2));
+                tv.setPadding(dp(h, 16), dp(h, 11), dp(h, 16), dp(h, 11));
                 tv.setClickable(true);
                 tv.setFocusable(true);
                 LinearLayout.LayoutParams lp;
