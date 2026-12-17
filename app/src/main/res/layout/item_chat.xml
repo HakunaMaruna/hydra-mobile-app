@@ -44,13 +44,6 @@
                 android:importantForAccessibility="no"/>
         </FrameLayout>
 
-        <View
-            android:id="@+id/statusDot"
-            android:layout_width="@dimen/hg_presence_dot"
-            android:layout_height="@dimen/hg_presence_dot"
-            android:layout_marginStart="4dp"
-            android:background="@drawable/status_offline"/>
-
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"

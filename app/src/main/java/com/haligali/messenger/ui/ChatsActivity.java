@@ -1174,7 +1174,6 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             TextView mentionBadge = convertView.findViewById(R.id.mentionBadge);
             TextView memberCountView = convertView.findViewById(R.id.memberCount);
             TextView visibilityBadge = convertView.findViewById(R.id.visibilityBadge);
-            View statusDot = convertView.findViewById(R.id.statusDot);
             ImageView muteIcon = convertView.findViewById(R.id.muteIcon);
             boolean muted = com.haligali.messenger.util.MuteStore.isMuted(getContext(), c.peer);
             if (muteIcon != null) muteIcon.setVisibility(muted ? View.VISIBLE : View.GONE);
@@ -1273,20 +1272,6 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             time.setText(timeText);
             applyTag(tag, c.type, c.peer);
             com.haligali.messenger.util.ChatVisibility.bind(visibilityBadge, getContext(), c.peer, c.type);
-            if (statusDot != null) {
-                // Presence dots are for people only: rooms are always "online".
-                boolean room = c.type == com.haligali.messenger.model.ChatType.CHANNEL
-                        || c.type == com.haligali.messenger.model.ChatType.GROUP;
-                statusDot.setVisibility(room ? View.GONE : View.VISIBLE);
-                if (!room) {
-                    String st = com.haligali.messenger.data.ChatStore.getStatus(c.peer);
-                    int dot = com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(st) ? R.drawable.status_online
-                            : com.haligali.messenger.data.ChatStore.STATUS_AWAY.equals(st) ? R.drawable.status_away
-                            : R.drawable.status_offline;
-                    statusDot.setBackgroundResource(dot);
-                }
-            }
-
             int unread = com.haligali.messenger.data.ChatStore.unreadCount(c.peer);
             int mentionCount = com.haligali.messenger.data.ChatStore.mentionCount(c.peer);
             if (unread > 0) {
