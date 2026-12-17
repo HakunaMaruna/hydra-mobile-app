@@ -291,7 +291,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         xmpp = XmppManager.get(this);
         list = findViewById(R.id.messagesList);
-        View wallpaperTarget = findViewById(R.id.chatContent);
+        View wallpaperTarget = findViewById(R.id.chatRoot);
         View chatWallpaper = findViewById(R.id.chatWallpaper);
         com.haligali.messenger.util.WallpaperStore.apply(this, peer, wallpaperTarget,
                 (android.widget.ImageView) chatWallpaper);
@@ -4025,7 +4025,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             // the first 800ms any action-menu request is treated as a stray
             // touch from the previous screen and dropped.
             menuBlockUntilUptime = android.os.SystemClock.uptimeMillis() + 800;
-            View wallpaperTarget = findViewById(R.id.chatContent);
+            View wallpaperTarget = findViewById(R.id.chatRoot);
             View chatWallpaper = findViewById(R.id.chatWallpaper);
             com.haligali.messenger.util.WallpaperStore.apply(this, peer, wallpaperTarget,
                     (android.widget.ImageView) chatWallpaper);

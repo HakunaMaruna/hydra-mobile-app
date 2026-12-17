@@ -1,7 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/chatRoot"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:background="@color/screen_bg">
+    android:background="@color/screen_bg">
+
+    <!-- Full-screen wallpaper sits behind the transparent header and the
+         message list, so the floating header islands have no solid backing. -->
+    <ImageView
+        android:id="@+id/chatWallpaper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:contentDescription="@string/chat_wallpaper_title"
+        android:visibility="gone"/>
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical">
 
     <!-- Floating chat header: back island on the left, centered title pill,
          and one capsule island with mute + settings on the right. -->
@@ -243,14 +258,6 @@
                 android:layout_height="0dp"
                 android:layout_weight="1">
                 
-                <ImageView
-                    android:id="@+id/chatWallpaper"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:scaleType="centerCrop"
-                    android:contentDescription="@string/chat_wallpaper_title"
-                    android:visibility="gone"/>
-                    
                 <!-- Warning overlay: semi-transparent, does NOT shift messages below. -->
                 <FrameLayout android:id="@+id/warningOverlay"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -417,4 +424,5 @@
     <include android:id="@+id/pickerPanel" layout="@layout/emoji_picker"
         android:layout_width="match_parent" android:layout_height="416dp"
         android:visibility="gone"/>
-</LinearLayout>
+    </LinearLayout>
+</FrameLayout>
