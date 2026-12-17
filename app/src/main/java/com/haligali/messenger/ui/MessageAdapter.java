@@ -4955,6 +4955,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
         }
         if (h.authorPhoto != null) {
+            if (h.authorPhoto instanceof RoundImageView) {
+                ((RoundImageView) h.authorPhoto).setCornerRadiusPx(dp(h, 14));
+            }
             int sysRes = authorBmp == null
                     ? com.haligali.messenger.util.AvatarStore.systemBotAvatarRes(authorJid) : 0;
             if (authorBmp != null || sysRes != 0) {
