@@ -33,6 +33,26 @@ DEFAULT_MANIFESTS = [
 DEFAULT_REPO = "https://github.com/HakunaMaruna/hydra-mobile-app"
 DEFAULT_COVER = "https://panel.hydrachat.online/uploads/1797426595720.jpg"
 
+def cover_url_for_release(rel):
+    """Derive the cover image URL for a release from its APK URL.
+
+    Tries the derived .jpg URL; if it doesn't exist (HTTP 404/HEAD fails),
+    falls back to DEFAULT_COVER.
+    """
+    import urllib.request
+    apk_url = str(rel.get("apkUrl") or "")
+    if apk_url.endswith(".apk"):
+        candidate = apk_url[:-4] + ".jpg"
+        try:
+            req = urllib.request.Request(candidate, method="HEAD")
+            req.add_header("User-Agent", "hydra-release-bot/1.0")
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                if 200 <= resp.status < 300:
+                    return candidate
+        except Exception:
+            pass
+    return DEFAULT_COVER
+
 
 def log(*args):
     print("[release-bot]", *args, flush=True)
@@ -523,7 +543,8 @@ def main():
     }
     from_backup = False
     code = 0
-    title, article = build_post(manifest, from_backup, args.cover, args.repo)
+    cover = cover_url_for_release(rel)
+    title, article = build_post(manifest, from_backup, cover, args.repo)
 
     state_path = Path(args.state)
     state = {}
@@ -599,14 +620,14 @@ def main():
             # Use local cover path for Telegram (photo_url branch may fail
             # if Telegram can't fetch the remote HTTP URL). Fall back to
             # URL only if local file doesn't exist.
-            cover_path = args.cover
+            cover_path = cover
             if not cover_path.startswith("http") and Path(cover_path).exists():
                 post_to_telegram(telegram_token, telegram_channel, tg_text,
                                  photo_path=cover_path,
                                  reply_markup=tg_keyboard)
             else:
                 post_to_telegram(telegram_token, telegram_channel, tg_text,
-                                 photo_url=args.cover,
+                                 photo_url=cover,
                                  reply_markup=tg_keyboard)
 
         return 0
