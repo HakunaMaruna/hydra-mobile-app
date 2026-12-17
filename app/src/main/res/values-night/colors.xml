@@ -7,34 +7,34 @@
     -->
 
     <!-- Surfaces -->
-    <color name="hg_bg">#1A1D23</color>
-    <color name="hg_surface">#141821</color>
-    <color name="hg_surface_2">#1B202B</color>
-    <color name="hg_surface_3">#232A38</color>
-    <color name="hg_outline">#2C3444</color>
+    <color name="hg_bg">#111111</color>
+    <color name="hg_surface">#1B1B1E</color>
+    <color name="hg_surface_2">#232326</color>
+    <color name="hg_surface_3">#2A2A2D</color>
+    <color name="hg_outline">#28282B</color>
 
     <!-- Text -->
-    <color name="hg_text">#F2F5FA</color>
-    <color name="hg_text_2">#A6B0C2</color>
-    <color name="hg_text_3">#7C879C</color>
-    <color name="hg_text_disabled">#5F697B</color>
+    <color name="hg_text">#F3F3F4</color>
+    <color name="hg_text_2">#A7A8AC</color>
+    <color name="hg_text_3">#85868A</color>
+    <color name="hg_text_disabled">#5A5B5F</color>
 
     <!-- Brand / actions -->
-    <color name="hg_primary">#3A5BFF</color>
-    <color name="hg_primary_pressed">#2A46D9</color>
-    <color name="hg_primary_text">#8FA6FF</color>
-    <color name="hg_on_primary">#FFFFFF</color>
-    <color name="hg_primary_container">#1D2748</color>
-    <color name="hg_on_primary_container">#CAD5FF</color>
+    <color name="hg_primary">#5ED98A</color>
+    <color name="hg_primary_pressed">#49C476</color>
+    <color name="hg_primary_text">#5ED98A</color>
+    <color name="hg_on_primary">#0C1A12</color>
+    <color name="hg_primary_container">#1C2A22</color>
+    <color name="hg_on_primary_container">#BDEFD0</color>
 
     <!-- Semantic accents -->
-    <color name="hg_accent">#2EE0BE</color>
+    <color name="hg_accent">#5ED98A</color>
     <color name="hg_shop">#FFB35C</color>
     <color name="hg_shop_container">#3A2A17</color>
     <color name="hg_danger">#FF6B78</color>
     <color name="hg_danger_container">#3D1B20</color>
     <color name="hg_tag_group">#A78BFA</color>
-    <color name="hg_tag_channel">#2EE0BE</color>
+    <color name="hg_tag_channel">#5ED98A</color>
     <color name="hg_chat_badge_public_text">#9CA3AF</color>
     <color name="hg_chat_badge_public_stroke">#599CA3AF</color>
     <color name="hg_chat_badge_private_text">#F87171</color>
@@ -60,13 +60,13 @@
     <color name="hg_voice_out_circle">#33FFFFFF</color>
 
     <!-- Neon rim for popup menus -->
-    <color name="hg_neon_a">#35D6FF</color>
-    <color name="hg_neon_b">#8A6BFF</color>
+    <color name="hg_neon_a">#5ED98A</color>
+    <color name="hg_neon_b">#2F7A55</color>
 
     <!-- Presence -->
-    <color name="hg_status_online">#2EE0BE</color>
+    <color name="hg_status_online">#5ED98A</color>
     <color name="hg_status_away">#FFB35C</color>
-    <color name="hg_status_offline">#5F697B</color>
+    <color name="hg_status_offline">#5A5B5F</color>
 
     <!-- Media / progress -->
     <color name="hg_image_scrim">#66000000</color>
@@ -78,8 +78,8 @@
     <color name="hg_transparent">#00000000</color>
 
     <!-- Semi-transparent composer island over chat wallpaper -->
-    <color name="hg_composer_island_bg">#CC1B202B</color>
-    <color name="hg_composer_island_stroke">#802C3444</color>
+    <color name="hg_composer_island_bg">#CC1B1B1E</color>
+    <color name="hg_composer_island_stroke">#8028282B</color>
 
     <!-- Chats list (reference dark-neutral redesign) -->
     <color name="chats_bg">#111111</color>

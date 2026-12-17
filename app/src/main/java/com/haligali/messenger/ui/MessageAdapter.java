@@ -2174,7 +2174,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             btn.setText(label);
             btn.setTextSize(13f);
             btn.setTypeface(null, android.graphics.Typeface.BOLD);
-            btn.setTextColor(ContextCompat.getColor(ctx, R.color.hg_on_primary));
+            btn.setTextColor(ContextCompat.getColor(ctx, R.color.hg_bubble_out_text));
             btn.setPadding(dp(h, 12), dp(h, 6), dp(h, 12), dp(h, 6));
             btn.setBackgroundResource(R.drawable.bg_chip_stroke);
             btn.setOnClickListener(v -> {

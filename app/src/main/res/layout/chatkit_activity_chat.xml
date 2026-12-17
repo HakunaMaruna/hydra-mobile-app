@@ -226,7 +226,7 @@
                             android:layout_width="0dp" android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:text="@string/warning_overlay_text"
-                            android:textColor="#FFFFFF" android:textSize="11sp"
+                            android:textColor="@color/hg_on_primary" android:textSize="11sp"
                             android:maxLines="2" android:ellipsize="end"/>
                         <Button android:id="@+id/warningBtn"
                             android:layout_width="wrap_content"
@@ -236,7 +236,7 @@
                             android:paddingEnd="10dp"
                             android:text="@string/warning_overlay_btn"
                             android:textAllCaps="false"
-                            android:textColor="#FFFFFF"
+                            android:textColor="@color/hg_on_primary"
                             android:textSize="11sp"
                             android:textStyle="bold"
                             android:background="@drawable/bg_btn_primary"
