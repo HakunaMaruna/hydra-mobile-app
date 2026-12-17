@@ -38,6 +38,8 @@ import java.util.Locale;
 
 public class ChannelCatalogActivity extends AppCompatActivity implements ChatStore.StoreListener {
 
+    public static final String EXTRA_SEARCH_QUERY = "search_query";
+
     private EditText search;
     private View clearBtn;
     private ProgressBar progress;
@@ -62,6 +64,13 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
 
         adapter = new ChannelAdapter();
         list.setAdapter(adapter);
+
+        // Pre-fill search query from intent (e.g., from ChatsActivity "Search in catalog" button)
+        String initialQuery = getIntent() != null ? getIntent().getStringExtra(EXTRA_SEARCH_QUERY) : null;
+        if (initialQuery != null && !initialQuery.isEmpty()) {
+            search.setText(initialQuery);
+            search.setSelection(initialQuery.length());
+        }
 
         findViewById(R.id.back).setOnClickListener(v -> finish());
         if (clearBtn != null) clearBtn.setOnClickListener(v -> {
@@ -331,7 +340,6 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
             ImageView avatarPhoto = v.findViewById(R.id.avatarPhoto);
             TextView name = v.findViewById(R.id.name);
             TextView visibilityBadge = v.findViewById(R.id.visibilityBadge);
-            ImageButton privacyToggleBtn = v.findViewById(R.id.privacyToggleBtn);
             TextView desc = v.findViewById(R.id.description);
             TextView members = v.findViewById(R.id.members);
 
@@ -352,30 +360,6 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
             name.setText(title);
             com.haligali.messenger.util.ChatVisibility.bind(visibilityBadge,
                     ChannelCatalogActivity.this, ch.jid, ChatStore.typeOf(ch.jid));
-
-            // Privacy toggle button: show only for owner/admin of this channel.
-            final String roomJid = ch.jid;
-            new Thread(() -> {
-                try {
-                    List<String> admins = XmppManager.get(ChannelCatalogActivity.this).channelAdmins(roomJid);
-                    String own = XmppManager.get(ChannelCatalogActivity.this).ownBareJid();
-                    boolean isManager = own != null && admins.stream().anyMatch(a -> a.equalsIgnoreCase(own));
-                    runOnUiThread(() -> {
-                        if (privacyToggleBtn != null) {
-                            privacyToggleBtn.setVisibility(isManager ? View.VISIBLE : View.GONE);
-                            if (isManager) {
-                                boolean isPrivate = ChannelSettings.inviteOnly(ChannelCatalogActivity.this, roomJid);
-                                privacyToggleBtn.setImageResource(isPrivate ? R.drawable.ic_lock : R.drawable.ic_lock_off);
-                                privacyToggleBtn.setOnClickListener(btn -> {
-                                    boolean newPrivate = !isPrivate;
-                                    applyPrivacyQuick(roomJid, newPrivate);
-                                });
-                            }
-                        }
-                    });
-                } catch (Throwable ignored) {}
-            }, "catalog-privacy-check").start();
-
             String d = ch.description == null ? "" : ch.description.trim();
             String at = com.haligali.messenger.util.Usernames.atName(ch.jid);
             String tagsLine = "";
@@ -399,27 +383,6 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
             members.setText(getResources().getQuantityString(
                     R.plurals.channel_subscribers_count, cnt, cnt));
             return v;
-        }
-
-        private void applyPrivacyQuick(String roomJid, boolean isPrivate) {
-            new Thread(() -> {
-                boolean ok = false;
-                try { ok = XmppManager.get(ChannelCatalogActivity.this).setChannelPrivate(roomJid, isPrivate); }
-                catch (Throwable t) { DiagLog.w("CATALOG", "privacy quick toggle failed: " + t); }
-                runOnUiThread(() -> {
-                    if (ok) {
-                        ChannelSettings.setInviteOnly(ChannelCatalogActivity.this, roomJid, isPrivate);
-                        Toast.makeText(ChannelCatalogActivity.this,
-                                isPrivate ? R.string.channel_private_on : R.string.channel_private_off,
-                                Toast.LENGTH_SHORT).show();
-                        // Refresh the badge in the list
-                        adapter.notifyDataSetChanged();
-                    } else {
-                        Toast.makeText(ChannelCatalogActivity.this,
-                                R.string.channel_private_failed, Toast.LENGTH_SHORT).show();
-                    }
-                });
-            }, "catalog-privacy-toggle").start();
         }
     }
 }
