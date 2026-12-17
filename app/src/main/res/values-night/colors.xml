@@ -20,6 +20,9 @@
     <color name="hg_text_disabled">#5F697B</color>
 
     <!-- Brand / actions -->
+    <!-- Chat send button stays saturated blue in both themes. -->
+    <color name="hg_send_blue">#3A5BFF</color>
+    <color name="hg_send_blue_pressed">#2A46D9</color>
     <color name="hg_primary">#3A5BFF</color>
     <color name="hg_primary_pressed">#2A46D9</color>
     <color name="hg_primary_text">#8FA6FF</color>

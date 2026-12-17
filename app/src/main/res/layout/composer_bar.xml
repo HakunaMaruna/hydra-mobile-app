@@ -117,7 +117,7 @@
 
             <ImageButton android:id="@+id/send" android:layout_width="48dp" android:layout_height="48dp"
                 android:layout_marginStart="4dp"
-                android:src="@drawable/ic_mic" android:background="@drawable/bg_circle_blue"
+                android:src="@drawable/ic_mic" android:background="@drawable/bg_send_circle_blue"
                 android:tint="@color/hg_on_primary"
                 android:contentDescription="@string/voice_message" android:padding="11dp" android:scaleType="centerInside"/>
         </LinearLayout>
