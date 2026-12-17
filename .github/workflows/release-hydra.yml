@@ -97,8 +97,14 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$OUT" --clobber
           else
-            gh release create "$TAG" "$OUT" --title "Hydra ${TAG#v}" \
-              --notes "Публичный релиз Hydra. Приложение ставится отдельно от тестовых HG Alice и HG Bob (свой пакет com.haligali.messenger.hydra) и называется просто Hydra. Регистрация аккаунта — на экране входа, вкладка «Регистрация», с кодом с картинки."
+            PREV_TAG=$(git tag --list 'v*' --sort=-version:refname | grep -v "^${TAG}$" | head -1 || true)
+            if [ -n "$PREV_TAG" ]; then
+              NOTES=$(git log --pretty=format:"- %s" "${PREV_TAG}..${TAG}" --no-merges | head -20)
+            else
+              NOTES=$(git log --pretty=format:"- %s" -10 --no-merges)
+            fi
+            [ -n "$NOTES" ] || NOTES="- Обновление Hydra ${TAG#v}"
+            gh release create "$TAG" "$OUT" --title "Hydra ${TAG#v}" --notes "$NOTES"
           fi
           # Public-flavor update manifest. Installed Hydra builds look for
           # flavor "hydra" in latest.json manifests: the backup mirror
@@ -169,7 +175,7 @@ jobs:
             exit 0
           fi
           python3 - <<'PY'
-          import json, os, urllib.request, urllib.error, uuid
+          import json, os, urllib.request, urllib.error, uuid, subprocess, re
 
           token = os.environ["TELEGRAM_BOT_TOKEN"]
           chat_id = os.environ["TELEGRAM_CHANNEL_ID"]
@@ -179,7 +185,26 @@ jobs:
           apk_url = f"{repo}/releases/download/{tag}/hydra-{version}.apk"
           default_cover = "https://panel.hydrachat.online/uploads/1797426595720.jpg"
           cover_candidate = f"{repo}/releases/download/{tag}/hydra-{version}.jpg"
-          notes = "Публичный релиз Hydra. Приложение ставится отдельно от тестовых HG Alice и HG Bob (свой пакет com.haligali.messenger.hydra) и называется просто Hydra. Регистрация аккаунта — на экране входа, вкладка «Регистрация», с кодом с картинки."
+
+          # Fetch release notes from GitHub API
+          notes = ""
+          try:
+              api = f"https://api.github.com/repos/{repo.replace('https://github.com/','')}/releases/tags/{tag}"
+              req = urllib.request.Request(api, headers={"User-Agent":"hydra-release-bot/1.0","Accept":"application/vnd.github+json"})
+              with urllib.request.urlopen(req, timeout=15) as resp:
+                  data = json.loads(resp.read().decode("utf-8"))
+              notes = (data.get("body") or "").strip()
+          except Exception as e:
+              print("notes fetch failed:", e)
+
+          # Clean notes: strip markdown noise, keep plain text
+          notes = re.sub(r"```.*?```", "", notes, flags=re.S)
+          notes = re.sub(r"`([^`]+)`", r"\1", notes)
+          notes = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r"\1", notes)
+          notes = re.sub(r"^#{1,6}\s*", "", notes, flags=re.M)
+          notes = re.sub(r"[*_~]+", "", notes)
+          notes = re.sub(r"\n{3,}", "\n\n", notes).strip()
+          notes = notes[:700] if notes else "Обновление Hydra."
 
           text = (
               f"<b>🚀 Hydra {version} уже доступна</b>\n\n"
