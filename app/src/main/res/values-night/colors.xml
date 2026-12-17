@@ -106,4 +106,12 @@
     <color name="chats_compose_bg">#1B1B1E</color>
     <color name="chats_compose_stroke">#2A2A2D</color>
     <color name="chats_compose_icon">#A5A6AA</color>
+    <!-- Channel screen action buttons (redesign style) -->
+    <color name="chats_action_pressed_bg">#FF2A2B2E</color>
+    <color name="chats_action_pressed_stroke">#FF3A3B40</color>
+    <color name="chats_action_selected_bg">#FF1C2A22</color>
+    <color name="chats_action_selected_stroke">#FF2F5B43</color>
+    <color name="chats_action_icon_bg">#FF1B2A21</color>
+    <color name="chats_accent_pressed">#FF49C476</color>
+    <color name="chats_on_accent">#FF0C1A12</color>
 </resources>
