@@ -404,6 +404,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
 
     /** Remove the room photo everywhere: server copy first (owner only), then local cache. */
     private void removePhoto() {
+        if (!roomOwner) return;
         new Thread(() -> {
             boolean ok = false;
             try { ok = xmpp.removeRoomAvatar(roomJid); } catch (Throwable t) {
@@ -428,6 +429,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     }
 
     private void savePhoto(Uri uri) {
+        if (!roomOwner) return;
         new Thread(() -> {
             boolean ok = false;
             try {
@@ -508,6 +510,10 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     }
 
     private void saveDescription() {
+        if (!managerRole) {
+            Toast.makeText(this, R.string.channel_admins_only, Toast.LENGTH_SHORT).show();
+            return;
+        }
         String name = title;
         if (channelNameField != null) {
             name = channelNameField.getText().toString().trim();
@@ -596,6 +602,12 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     }
 
     private void setEncryption(boolean enabled) {
+        if (!managerRole) {
+            if (omemoSwitch != null) {
+                omemoSwitch.setChecked(ChannelSettings.encrypted(this, roomJid));
+            }
+            return;
+        }
         if (!enabled) {
             ChannelSettings.setEncrypted(this, roomJid, false);
             try { xmpp.sendRoomEncryptionConfig(roomJid, false); } catch (Throwable ignored) {}
@@ -630,6 +642,10 @@ public class ChannelSettingsActivity extends AppCompatActivity {
 
     /** Open the full-screen invite list: invitations only, never a direct add. */
     private void openInviteScreen() {
+        if (!managerRole) {
+            Toast.makeText(this, R.string.channel_admins_only, Toast.LENGTH_SHORT).show();
+            return;
+        }
         android.content.Intent i = new android.content.Intent(this, ChannelInviteActivity.class);
         i.putExtra(ChannelInviteActivity.EXTRA_JID, roomJid);
         i.putExtra(ChannelInviteActivity.EXTRA_TITLE, title);
@@ -720,12 +736,13 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 if (protectedCard != null) protectedCard.setVisibility(admin && !isGroupRoom ? View.VISIBLE : View.GONE);
                 if (commentsCard != null) commentsCard.setVisibility(admin && !isGroupRoom ? View.VISIBLE : View.GONE);
                 // A subscriber does not browse the subscriber list of a channel.
-                if (!isGroupRoom) {
-                    android.view.View membersRow = findViewById(R.id.membersOpenRow);
-                    if (membersRow != null) membersRow.setVisibility(admin ? View.VISIBLE : View.GONE);
-                    android.view.View inviteBtn = findViewById(R.id.inviteButton);
-                    if (inviteBtn != null) inviteBtn.setVisibility(admin ? View.VISIBLE : View.GONE);
+                // In groups, invitations/management are also restricted to managers.
+                android.view.View membersRow = findViewById(R.id.membersOpenRow);
+                if (membersRow != null) {
+                    membersRow.setVisibility((!isGroupRoom && !admin) ? View.GONE : View.VISIBLE);
                 }
+                android.view.View inviteBtn = findViewById(R.id.inviteButton);
+                if (inviteBtn != null) inviteBtn.setVisibility(admin ? View.VISIBLE : View.GONE);
                 renderAdmins(a, owner);
             });
         }, "channel-role").start();
@@ -762,6 +779,10 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     }
 
     private void showAddAdminDialog() {
+        if (!roomOwner) {
+            Toast.makeText(this, R.string.channel_admins_only, Toast.LENGTH_SHORT).show();
+            return;
+        }
         new Thread(() -> {
             List<String> members = new ArrayList<>();
             List<String> admins = new ArrayList<>();
@@ -792,6 +813,10 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     }
 
     private void changeAdmin(String jid, boolean admin) {
+        if (!roomOwner) {
+            Toast.makeText(this, R.string.channel_admins_only, Toast.LENGTH_SHORT).show();
+            return;
+        }
         new Thread(() -> {
             boolean ok = false;
             try { ok = xmpp.setChannelAdmin(roomJid, jid, admin); } catch (Throwable ignored) {}
@@ -856,6 +881,13 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     }
 
     private void applyPrivacy(boolean isPrivate) {
+        if (!roomOwner) {
+            bindingPrivate = true;
+            if (privateSwitch != null) privateSwitch.setChecked(!isPrivate);
+            bindingPrivate = false;
+            Toast.makeText(this, R.string.channel_admins_only, Toast.LENGTH_SHORT).show();
+            return;
+        }
         privateSwitch.setEnabled(false);
         new Thread(() -> {
             boolean ok = false;
@@ -913,6 +945,10 @@ public class ChannelSettingsActivity extends AppCompatActivity {
 
     /** Pencil-editable channel name: save goes through the MUC room config. */
     private void saveName() {
+        if (!managerRole) {
+            Toast.makeText(this, R.string.channel_admins_only, Toast.LENGTH_SHORT).show();
+            return;
+        }
         String name = channelNameField == null ? "" : channelNameField.getText().toString().trim();
         if (name.isEmpty()) {
             channelNameField.setText(title);
@@ -934,6 +970,10 @@ public class ChannelSettingsActivity extends AppCompatActivity {
 
     /** Deeplink alias change: validated, availability-checked, once per 30 days (local policy). */
     private void showAddressDialog() {
+        if (!managerRole) {
+            Toast.makeText(this, R.string.channel_admins_only, Toast.LENGTH_SHORT).show();
+            return;
+        }
         // House modal style (dialog_input_name + ModalUi), same as the
         // folder-name prompt: themed card, borderless cancel/save actions.
         try {
