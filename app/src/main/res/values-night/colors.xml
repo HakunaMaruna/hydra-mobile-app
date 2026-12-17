@@ -41,10 +41,10 @@
     <color name="hg_chat_badge_private_stroke">#CCEF4444</color>
 
     <!-- Chat bubbles -->
-    <color name="hg_bubble_in">#1F2531</color>
-    <color name="hg_bubble_in_end">#181D27</color>
-    <color name="hg_bubble_out">#2C3A66</color>
-    <color name="hg_bubble_out_end">#242F52</color>
+    <color name="hg_bubble_in">#1E2029</color>
+    <color name="hg_bubble_in_end">#191C24</color>
+    <color name="hg_bubble_out">#30326A</color>
+    <color name="hg_bubble_out_end">#272955</color>
     <color name="hg_quote_in">#252E3D</color>
     <color name="hg_bubble_out_text">#FFFFFF</color>
     <color name="hg_meta_on_primary">#CCFFFFFF</color>

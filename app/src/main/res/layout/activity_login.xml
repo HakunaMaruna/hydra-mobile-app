@@ -95,7 +95,7 @@
                     android:inputType="textCapCharacters|textNoSuggestions" android:maxLength="5"
                     android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="14dp" android:paddingBottom="14dp"
                     android:singleLine="true" android:imeOptions="actionDone"
-                    android:fontFamily="sans-serif-medium" android:letterSpacing="0.16"
+                    android:fontFamily="@font/rubik" android:letterSpacing="0.16"
                     android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
                     android:textSize="16sp" android:autofillHints=""/>
             </LinearLayout>

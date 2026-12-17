@@ -356,6 +356,32 @@ public final class OmemoSupport {
         OmemoManager m = omemoManager;
         if (!available || m == null || conn == null || muc == null || text == null) return false;
         try {
+            // Smack's encrypt(MultiUserChat) encrypts only for devices that are
+            // already in the local device-list cache. Nothing filled that cache
+            // for room occupants who were never in a direct OMEMO chat (or whose
+            // device changed since), so the post was encrypted for our own device
+            // only and every other member got "не удалось расшифровать".
+            // Refresh our own list and every occupant's list before encrypting.
+            try { m.contactSupportsOmemo(m.getOwnJid()); }
+            catch (Throwable t) { DiagLog.w("Omemo", "own device list refresh failed: " + t); }
+            for (org.jxmpp.jid.EntityFullJid e : muc.getOccupants()) {
+                try {
+                    org.jivesoftware.smackx.muc.Occupant occ = muc.getOccupant(e);
+                    org.jxmpp.jid.Jid real = occ != null ? occ.getJid() : null;
+                    if (real == null || real.asBareJid() == null) {
+                        // Anonymous room or stale occupant entry: we cannot add
+                        // this member's devices, so the post would be unreadable
+                        // for them. Do not send a half-encrypted group message.
+                        DiagLog.w("Omemo", "sendOmemoToMuc: no real JID for occupant " + e
+                                + " room=" + muc.getRoom());
+                        return false;
+                    }
+                    m.contactSupportsOmemo(real.asBareJid());
+                } catch (Throwable t) {
+                    DiagLog.w("Omemo", "device list refresh failed occupant=" + e
+                            + " room=" + muc.getRoom() + ": " + t);
+                }
+            }
             OmemoMessage.Sent sent = m.encrypt(muc, text);
             // Do NOT use Sent.buildMessage() here: it forces Message.Type.chat
             // and adds the plaintext "your client doesn't support OMEMO" hint

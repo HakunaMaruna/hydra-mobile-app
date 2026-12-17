@@ -18,7 +18,7 @@
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:layout_marginStart="4dp"
             android:text="@string/tab_wall" android:textColor="@color/text_primary"
-            android:textSize="20sp" android:fontFamily="sans-serif-medium"/>
+            android:textSize="20sp" android:fontFamily="@font/rubik"/>
         <ImageButton android:id="@+id/wallSettings"
             android:layout_width="@dimen/hg_touch_target" android:layout_height="@dimen/hg_touch_target"
             android:src="@drawable/ic_settings" android:background="?attr/selectableItemBackgroundBorderless"

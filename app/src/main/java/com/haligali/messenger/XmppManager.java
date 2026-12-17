@@ -3658,6 +3658,47 @@ public class XmppManager {
         }
     }
 
+    /**
+     * Decrypt an archived (MAM) OMEMO post of a group/channel room. The sender's
+     * bare JID is taken from the room occupant list (the room must be
+     * non-anonymous), exactly like Smack's live OMEMO listener does.
+     * Returns null when decryption is not possible right now.
+     */
+    private String decryptArchivedMucOmemo(String roomJid, Message stanza) {
+        try {
+            com.haligali.messenger.util.OmemoSupport omemo = com.haligali.messenger.util.OmemoSupport.get();
+            org.jivesoftware.smackx.omemo.OmemoManager mgr = omemo.manager();
+            if (mgr == null) return null;
+            org.jivesoftware.smackx.omemo.element.OmemoElement el =
+                    stanza.getExtension(org.jivesoftware.smackx.omemo.element.OmemoElement.class);
+            if (el == null) return null;
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucRooms.get(roomJid);
+            if (muc == null) muc = mucFor(roomJid);
+            if (muc == null) return null;
+            org.jxmpp.jid.EntityFullJid occJid = stanza.getFrom() != null
+                    ? stanza.getFrom().asEntityFullJidIfPossible() : null;
+            org.jivesoftware.smackx.muc.Occupant occ = occJid != null ? muc.getOccupant(occJid) : null;
+            org.jxmpp.jid.Jid real = occ != null ? occ.getJid() : null;
+            if (real == null || real.asBareJid() == null) {
+                com.haligali.messenger.util.DiagLog.w("Omemo",
+                        "archived muc decrypt: no real sender JID room=" + roomJid
+                                + " from=" + stanza.getFrom());
+                return null;
+            }
+            org.jivesoftware.smackx.omemo.OmemoMessage.Received r;
+            synchronized (mgr) {
+                r = mgr.decrypt(real.asBareJid(), el);
+            }
+            if (r == null || r.isKeyTransportMessage()) return null;
+            String text = r.getBody();
+            return (text == null || text.isEmpty()) ? null : text;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("Omemo",
+                    "archived muc decrypt failed room=" + roomJid + ": " + t);
+            return null;
+        }
+    }
+
     /** Decrypted OMEMO post arriving through a channel (MUC) room. */
     private void handleChannelOmemoReceived(org.jivesoftware.smackx.muc.MultiUserChat muc,
                                             org.jivesoftware.smack.packet.Stanza stanza, String body) {
@@ -6324,6 +6365,17 @@ public class XmppManager {
         // list), it used to vanish without a trace. Store a visible placeholder
         // so the user sees that a message arrived; the listener heals it in place
         // if decryption succeeds later.
+        if ((body == null || body.isEmpty()) && isConferenceJid(peer)
+                && com.haligali.messenger.util.OmemoSupport.hasOmemoElement(m)) {
+            // Archived (MAM) room OMEMO posts never pass Smack's live OMEMO
+            // listener, so decrypt them here directly. Without this every
+            // archived encrypted group post stayed as the "не удалось
+            // расшифровать" placeholder forever.
+            if (archived || fromArchive) {
+                String decrypted = decryptArchivedMucOmemo(peer, m);
+                if (decrypted != null) body = decrypted;
+            }
+        }
         if ((body == null || body.isEmpty()) && isConferenceJid(peer)
                 && com.haligali.messenger.util.OmemoSupport.hasOmemoElement(m)) {
             String sid = stableId != null ? stableId : m.getStanzaId();

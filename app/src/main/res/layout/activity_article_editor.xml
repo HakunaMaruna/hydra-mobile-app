@@ -18,7 +18,7 @@
             android:layout_weight="1" android:layout_marginStart="4dp"
             android:text="@string/article_editor_title"
             android:textColor="@color/text_primary" android:textSize="16sp"
-            android:fontFamily="sans-serif-medium"/>
+            android:fontFamily="@font/rubik"/>
         <ImageButton android:id="@+id/articleCollapse"
             android:layout_width="@dimen/hg_touch_target" android:layout_height="@dimen/hg_touch_target"
             android:src="@drawable/ic_arrow_down" android:tint="@color/text_primary"

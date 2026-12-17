@@ -18,7 +18,7 @@
             android:layout_weight="1" android:layout_marginStart="4dp"
             android:text="@string/channel_invite"
             android:textColor="@color/text_primary" android:textSize="20sp"
-            android:fontFamily="sans-serif-medium"/>
+            android:fontFamily="@font/rubik"/>
     </LinearLayout>
 
     <EditText android:id="@+id/inviteSearch"

@@ -62,7 +62,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:background="@drawable/bg_chat_badge_public"
-                android:fontFamily="sans-serif-medium"
+                android:fontFamily="@font/rubik"
                 android:includeFontPadding="false"
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"

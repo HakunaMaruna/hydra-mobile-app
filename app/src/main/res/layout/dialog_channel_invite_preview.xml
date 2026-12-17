@@ -34,7 +34,7 @@
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
         android:textColor="@color/hg_invite_text" android:textSize="21sp"
-        android:fontFamily="sans-serif-medium"/>
+        android:fontFamily="@font/rubik"/>
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="8dp" android:orientation="horizontal"
