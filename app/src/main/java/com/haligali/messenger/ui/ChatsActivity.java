@@ -1269,7 +1269,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 // Каналы и группы показывают своё название (subject), никогда @username.
                 titleText = c.title != null && !c.title.isEmpty() ? c.title : "";
             } else {
-                titleText = XmppManager.displayName(c.title.isEmpty() ? c.peer : c.title);
+                titleText = XmppManager.displayName(c.title != null && !c.title.isEmpty() ? c.title : c.peer);
                 if (!c.isShop && c.type != com.haligali.messenger.model.ChatType.FAVORITES) {
                     String at = com.haligali.messenger.util.Usernames.atName(c.peer);
                     if (!at.isEmpty()) titleText = at;
