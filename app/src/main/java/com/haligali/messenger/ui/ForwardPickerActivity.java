@@ -119,7 +119,7 @@ public class ForwardPickerActivity extends AppCompatActivity {
     private void styleChip(TextView chip, boolean sel) {
         chip.setSelected(sel);
         chip.setTextColor(ContextCompat.getColor(this,
-                sel ? R.color.hg_on_primary : R.color.text_secondary));
+                sel ? R.color.hg_primary_text : R.color.text_secondary));
     }
 
     private List<Item> itemsForTab() {

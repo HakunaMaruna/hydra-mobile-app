@@ -452,7 +452,7 @@ public class SettingsActivity extends AppCompatActivity {
             boolean sel = sizes[i] == cur;
             chip.setSelected(sel);
             chip.setTextColor(ContextCompat.getColor(this,
-                    sel ? R.color.hg_on_primary : R.color.text_secondary));
+                    sel ? R.color.hg_primary_text : R.color.text_secondary));
         }
     }
 

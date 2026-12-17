@@ -74,13 +74,13 @@
         <TextView android:id="@+id/btnCancel"
             android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1"
             android:gravity="center" android:text="@string/cancel"
-            android:textColor="@color/text_secondary" android:textSize="15sp"
+            android:textColor="@color/text_primary" android:textSize="15sp"
             android:textStyle="bold" android:background="@drawable/bg_btn_secondary"/>
         <View android:layout_width="10dp" android:layout_height="1dp"/>
         <TextView android:id="@+id/btnInvite"
             android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1.4"
             android:gravity="center" android:text="@string/channel_invite_action"
-            android:textColor="@color/hg_on_primary" android:textSize="15sp"
+            android:textColor="@color/text_primary" android:textSize="15sp"
             android:textStyle="bold" android:background="@drawable/bg_button"/>
     </LinearLayout>
 </LinearLayout>

@@ -87,7 +87,7 @@
             android:paddingEnd="18dp"
             android:background="@drawable/bg_invite_accept"
             android:text="@string/invite_accept"
-            android:textColor="@color/hg_on_primary"
+            android:textColor="@color/text_primary"
             android:textSize="13sp"
             android:textStyle="bold"/>
 

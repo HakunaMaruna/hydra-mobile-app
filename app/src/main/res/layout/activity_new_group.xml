@@ -148,7 +148,7 @@
         android:focusable="true"
         android:gravity="center"
         android:text="@string/group_create_btn"
-        android:textColor="@color/hg_on_primary"
+        android:textColor="@color/text_primary"
         android:textSize="16sp"
         android:textStyle="bold" />
 </LinearLayout>

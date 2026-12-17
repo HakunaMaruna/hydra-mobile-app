@@ -67,7 +67,7 @@
                 <Button android:id="@+id/saveName" android:layout_width="match_parent"
                     android:layout_height="44dp" android:layout_marginTop="8dp" android:visibility="gone"
                     android:text="@string/channel_save" android:textAllCaps="false"
-                    android:textColor="@color/hg_on_primary" android:textSize="15sp"
+                    android:textColor="@color/text_primary" android:textSize="15sp"
                     android:textStyle="bold" android:background="@drawable/bg_button"/>
                 <!-- Public address lives in the same card as the name. -->
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -114,7 +114,7 @@
                 <Button android:id="@+id/saveDescription" android:layout_width="match_parent"
                     android:layout_height="44dp" android:layout_marginTop="10dp"
                     android:text="@string/channel_save" android:textAllCaps="false"
-                    android:textColor="@color/hg_on_primary" android:textSize="15sp"
+                    android:textColor="@color/text_primary" android:textSize="15sp"
                     android:textStyle="bold" android:background="@drawable/bg_button"/>
             </LinearLayout>
 
@@ -314,7 +314,7 @@
                     android:orientation="vertical"/>
                 <TextView android:id="@+id/addAdminButton" android:layout_width="match_parent"
                     android:layout_height="40dp" android:layout_marginTop="8dp" android:gravity="center"
-                    android:text="@string/channel_admin_pick" android:textColor="@color/hg_primary_text"
+                    android:text="@string/channel_admin_pick" android:textColor="@color/text_primary"
                     android:textSize="15sp" android:textStyle="bold"
                     android:background="@drawable/bg_btn_secondary" android:visibility="gone"/>
             </LinearLayout>
@@ -400,7 +400,7 @@
                 </LinearLayout>
                 <TextView android:id="@+id/inviteButton" android:layout_width="match_parent"
                     android:layout_height="44dp" android:layout_marginTop="10dp" android:gravity="center"
-                    android:text="@string/channel_invite_subscribers" android:textColor="@color/hg_on_primary"
+                    android:text="@string/channel_invite_subscribers" android:textColor="@color/text_primary"
                     android:textSize="15sp" android:textStyle="bold"
                     android:background="@drawable/bg_btn_secondary"/>
             </LinearLayout>
@@ -418,7 +418,7 @@
                     android:textColor="@color/text_secondary" android:textSize="13sp"/>
                 <TextView android:id="@+id/createInviteLink" android:layout_width="match_parent"
                     android:layout_height="44dp" android:layout_marginTop="10dp" android:gravity="center"
-                    android:text="@string/channel_link_create" android:textColor="@color/hg_on_primary"
+                    android:text="@string/channel_link_create" android:textColor="@color/text_primary"
                     android:textSize="15sp" android:textStyle="bold"
                     android:background="@drawable/bg_btn_secondary"/>
                 <LinearLayout android:id="@+id/inviteLinkList" android:layout_width="match_parent"

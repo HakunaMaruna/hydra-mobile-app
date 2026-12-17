@@ -110,7 +110,7 @@
 
                 <Button android:id="@+id/botSaveButton" android:layout_width="match_parent" android:layout_height="44dp"
                     android:layout_marginTop="16dp" android:text="@string/bot_save_bot" android:textAllCaps="false"
-                    android:textColor="@color/hg_on_primary" android:textSize="15sp" android:textStyle="bold"
+                    android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold"
                     android:background="@drawable/bg_btn_secondary" android:visibility="gone"/>
             </LinearLayout>
 
@@ -138,7 +138,7 @@
 
             <Button android:id="@+id/botOpenChatButton" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="16dp" android:text="@string/bot_open_chat" android:textAllCaps="false"
-                android:textColor="@color/hg_on_primary" android:textSize="15sp" android:textStyle="bold"
+                android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold"
                 android:background="@drawable/bg_btn_secondary"/>
             <Button android:id="@+id/botFavButton" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="10dp" android:text="@string/bot_fav_add" android:textAllCaps="false"
@@ -158,7 +158,7 @@
                 android:background="@drawable/bg_btn_secondary" android:visibility="gone"/>
             <Button android:id="@+id/botDeleteButton" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="10dp" android:text="@string/bot_delete_bot" android:textAllCaps="false"
-                android:textColor="@color/hg_danger" android:textSize="15sp"
+                android:textColor="@color/hg_danger_text" android:textSize="15sp"
                 android:background="@drawable/bg_btn_secondary" android:visibility="gone"/>
         </LinearLayout>
     </ScrollView>

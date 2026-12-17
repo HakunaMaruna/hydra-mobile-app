@@ -92,20 +92,20 @@
             <TextView android:id="@+id/openChat" android:layout_width="match_parent" android:layout_height="52dp"
                 android:layout_marginTop="24dp" android:gravity="center"
                 android:background="@drawable/bg_button" android:text="@string/profile_open_chat"
-                android:textColor="@color/hg_on_primary" android:textSize="16sp" android:textStyle="bold"
+                android:textColor="@color/text_primary" android:textSize="16sp" android:textStyle="bold"
                 android:paddingStart="16dp" android:paddingEnd="16dp"/>
 
             <TextView android:id="@+id/blockButton" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="12dp" android:gravity="center"
-                android:background="@drawable/bg_input" android:text="@string/block_user"
-                android:textColor="@color/hg_danger" android:textSize="15sp"
+                android:background="@drawable/bg_btn_secondary" android:text="@string/block_user"
+                android:textColor="@color/hg_danger_text" android:textSize="15sp"
                 android:paddingStart="16dp" android:paddingEnd="16dp"
                 android:visibility="gone"/>
 
             <TextView android:id="@+id/reportButton" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="12dp" android:gravity="center"
-                android:background="@drawable/bg_input" android:text="@string/msg_report"
-                android:textColor="@color/hg_danger" android:textSize="15sp"
+                android:background="@drawable/bg_btn_secondary" android:text="@string/msg_report"
+                android:textColor="@color/hg_danger_text" android:textSize="15sp"
                 android:paddingStart="16dp" android:paddingEnd="16dp"/>
 
             <TextView android:id="@+id/phoneBook" android:layout_width="match_parent" android:layout_height="48dp"

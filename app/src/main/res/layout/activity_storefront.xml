@@ -24,10 +24,10 @@
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:layout_marginTop="12dp">
             <Button android:id="@+id/chatWithShop" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1"
-                android:text="@string/storefront_write" android:textAllCaps="false" android:textColor="@color/hg_primary_text"
-                android:background="@drawable/chip_bg" android:layout_marginEnd="8dp"/>
+                android:text="@string/storefront_write" android:textAllCaps="false" android:textColor="@color/text_primary"
+                android:background="@drawable/bg_btn_secondary" android:layout_marginEnd="8dp"/>
             <Button android:id="@+id/openCart2" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1"
-                android:text="@string/cart_title" android:textAllCaps="false" android:textColor="@color/white"
+                android:text="@string/cart_title" android:textAllCaps="false" android:textColor="@color/text_primary"
                 android:background="@drawable/bg_button"/>
         </LinearLayout>
     </LinearLayout>

@@ -94,6 +94,6 @@
         android:layout_height="48dp"
         android:layout_margin="12dp"
         android:text="@string/contacts_invite"
-        android:textColor="@color/hg_on_primary"
+        android:textColor="@color/text_primary"
         android:background="@drawable/bg_button" />
 </LinearLayout>

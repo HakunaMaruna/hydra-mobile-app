@@ -58,17 +58,17 @@
                 android:orientation="horizontal" android:layout_marginTop="12dp">
                 <TextView android:id="@+id/pickWallpaper" android:layout_width="0dp" android:layout_height="40dp"
                     android:layout_weight="1" android:gravity="center" android:text="Выбрать из галереи"
-                    android:textColor="@color/hg_on_primary" android:textSize="15sp" android:textStyle="bold"
+                    android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold"
                     android:background="@drawable/bg_send_pill"/>
                 <TextView android:id="@+id/resetWallpaper" android:layout_width="0dp" android:layout_height="40dp"
                     android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="center"
-                    android:text="Сбросить" android:textColor="@color/text_secondary" android:textSize="15sp"
-                    android:background="@drawable/tab_ripple"/>
+                    android:text="Сбросить" android:textColor="@color/text_primary" android:textSize="15sp"
+                    android:background="@drawable/bg_btn_secondary"/>
             </LinearLayout>
 
             <TextView android:id="@+id/saveWallpaper" android:layout_width="match_parent" android:layout_height="44dp"
                 android:layout_marginTop="16dp" android:gravity="center"
-                android:text="Сохранить" android:textColor="@color/hg_on_primary" android:textSize="15sp" android:textStyle="bold"
+                android:text="Сохранить" android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold"
                 android:background="@drawable/bg_send_pill"/>
         </LinearLayout>
     </ScrollView>

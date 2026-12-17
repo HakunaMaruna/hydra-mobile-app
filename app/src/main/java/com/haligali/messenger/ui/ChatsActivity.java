@@ -596,11 +596,11 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             boolean g = groupSel[0];
             if (typeGroup != null) {
                 typeGroup.setSelected(g);
-                typeGroup.setTextColor(getColor(g ? R.color.hg_on_primary : R.color.text_primary));
+                typeGroup.setTextColor(getColor(g ? R.color.hg_primary_text : R.color.text_primary));
             }
             if (typeChannel != null) {
                 typeChannel.setSelected(!g);
-                typeChannel.setTextColor(getColor(!g ? R.color.hg_on_primary : R.color.text_primary));
+                typeChannel.setTextColor(getColor(!g ? R.color.hg_primary_text : R.color.text_primary));
             }
             if (titleTv != null) titleTv.setText(g ? R.string.new_group : R.string.new_channel);
             input.setHint(g ? R.string.group_name_hint : R.string.channel_name_hint);

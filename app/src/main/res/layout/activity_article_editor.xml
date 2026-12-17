@@ -238,7 +238,7 @@
         <ImageButton android:id="@+id/articleSend"
                 android:layout_width="48dp" android:layout_height="48dp"
                 android:src="@drawable/ic_send" android:background="@drawable/bg_circle_blue"
-                android:tint="@color/hg_on_primary"
+                android:tint="@color/text_primary"
                 android:padding="12dp" android:scaleType="centerInside"
                 android:contentDescription="@string/article_send"/>
     </LinearLayout>

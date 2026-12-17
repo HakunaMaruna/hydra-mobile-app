@@ -3297,8 +3297,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             b.setAllCaps(false);
             b.setTextSize(15f);
             b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            b.setTextColor(ContextCompat.getColor(this, primary ? R.color.hg_on_primary : R.color.text_primary));
-            b.setBackgroundResource(R.drawable.bg_btn_secondary);
+            b.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+            b.setBackgroundResource(primary ? R.drawable.bg_btn_primary : R.drawable.bg_btn_secondary);
             android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
             lp.topMargin = dp(10);

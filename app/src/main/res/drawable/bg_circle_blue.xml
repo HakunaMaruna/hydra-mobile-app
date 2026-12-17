@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-    <solid android:color="@color/hg_primary"/>
-</shape>
+<!-- Unified round icon button: dark surface with hairline outline. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <shape android:shape="oval">
+            <solid android:color="@color/hg_surface_3"/>
+            <stroke android:width="1dp" android:color="@color/hg_outline"/>
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="@color/hg_surface_2"/>
+            <stroke android:width="1dp" android:color="@color/hg_outline"/>
+        </shape>
+    </item>
+</selector>
