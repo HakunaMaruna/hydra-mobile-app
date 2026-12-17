@@ -320,6 +320,12 @@ public class XmppManager {
             muc.addMessageListener(msg -> {
                 try {
                     if (msg == null) return;
+                    if (msg.getType() == org.jivesoftware.smack.packet.Message.Type.error) {
+                        com.haligali.messenger.util.DiagLog.w("MUC", "room send error room=" + roomJid
+                                + " from=" + msg.getFrom() + " id=" + msg.getStanzaId()
+                                + " err=" + msg.getError() + " body=" + msg.getBody());
+                        return;
+                    }
                     // Standard retraction has no body: handle it before the
                     // body checks (same gate as HGDEL1: author or manager).
                     {
@@ -981,10 +987,14 @@ public class XmppManager {
                         .mucSupportsOmemo(muc);
                 if (!omemoOk) {
                     com.haligali.messenger.util.DiagLog.w("MUC",
-                            "OMEMO probe negative for " + roomJid + ", trying send anyway");
+                            "OMEMO probe negative for " + roomJid
+                                    + (groupRoom ? ", group falls back to plaintext" : ", trying send anyway"));
                 }
+                // Group: never send OMEMO into a room that is not configured
+                // for it. Other clients cannot decrypt such a post, while the
+                // sender still stores it locally and sees it as delivered.
                 try {
-                    if (com.haligali.messenger.util.OmemoSupport.get()
+                    if ((omemoOk || !groupRoom) && com.haligali.messenger.util.OmemoSupport.get()
                             .sendOmemoToMuc(conn, muc, text, stanzaId)) {
                         com.haligali.messenger.model.Msg m =
                                 new com.haligali.messenger.model.Msg(roomJid, true, text, true);
@@ -5030,10 +5040,12 @@ public class XmppManager {
                 boolean omemoOk = com.haligali.messenger.util.OmemoSupport.get().mucSupportsOmemo(muc);
                 if (!omemoOk) {
                     com.haligali.messenger.util.DiagLog.w("MUC",
-                            "OMEMO probe negative for " + peer + ", trying media send anyway");
+                            "OMEMO probe negative for " + peer
+                                    + (groupRoom ? ", group media falls back to plaintext" : ", trying media send anyway"));
                 }
                 try {
-                    if (com.haligali.messenger.util.OmemoSupport.get().sendOmemoToMuc(conn, muc, body, stanzaId)) {
+                    if ((omemoOk || !groupRoom)
+                            && com.haligali.messenger.util.OmemoSupport.get().sendOmemoToMuc(conn, muc, body, stanzaId)) {
                         out.encrypted = true;
                         out.status = 1;
                         com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, 1);
@@ -5201,8 +5213,15 @@ public class XmppManager {
                     out.id = sid;
                     boolean roomEnc = com.haligali.messenger.util.ChannelSettings.encrypted(ctx, peer);
                     if (roomEnc) {
+                        boolean groupRoom = !com.haligali.messenger.data.ChatStore.isChannel(peer);
+                        boolean omemoOk = com.haligali.messenger.util.OmemoSupport.get().mucSupportsOmemo(muc);
+                        if (!omemoOk) {
+                            com.haligali.messenger.util.DiagLog.w("MUC",
+                                    "OMEMO probe negative for album room " + peer
+                                            + (groupRoom ? ", group falls back to plaintext" : ", trying send anyway"));
+                        }
                         try {
-                            if (com.haligali.messenger.util.OmemoSupport.get()
+                            if ((omemoOk || !groupRoom) && com.haligali.messenger.util.OmemoSupport.get()
                                     .sendOmemoToMuc(conn, muc, body, sid)) {
                                 out.encrypted = true;
                                 out.status = 1;
@@ -5826,6 +5845,9 @@ public class XmppManager {
     public boolean sendEncryptionState(String peerBareJid, boolean on) {
         String peer = peerBareJid == null ? "" : bare(peerBareJid).trim();
         if (peer.isEmpty()) return false;
+        // Rooms use their own OMEMO config; a direct-chat control stanza sent
+        // to a room bare JID is rejected by the server with an error stanza.
+        if (isConferenceJid(peer)) return false;
         try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
         // Wait briefly for an in-progress connect/reconnect instead of dropping
         // the state update (which left the peer stuck on the old value).
@@ -6150,6 +6172,14 @@ public class XmppManager {
                                 boolean fromArchive) {
         if (!(stanza instanceof Message)) return;
         Message m = (Message) stanza;
+        // A stanza error echoes the original body. It is a delivery failure,
+        // not an incoming message: storing its body polluted chats and made
+        // room control bodies (HGENC1:on) look like new events.
+        if (m.getType() == Message.Type.error) {
+            com.haligali.messenger.util.DiagLog.w("SEND", "stanza error from=" + m.getFrom()
+                    + " id=" + m.getStanzaId() + " err=" + m.getError() + " body=" + m.getBody());
+            return;
+        }
         // Chat markers: <displayed xmlns='urn:xmpp:chat-markers:0' id='...'/>
         try {
             org.jivesoftware.smack.packet.XmlElement de = m.getExtensionElement("displayed", "urn:xmpp:chat-markers:0");

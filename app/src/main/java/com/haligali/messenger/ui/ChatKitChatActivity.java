@@ -4545,7 +4545,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         /** Reflect the saved per-chat state when the chat screen opens. */
         private void bindEncryptionUi() {
             updateEncryptionIcon();
-            if (peer == null || ChatStore.isChannel(peer)) { hideEncryptionBanner(); return; }
+            if (peer == null || isRoomChat() || ChatStore.isChannel(peer)
+                    || XmppManager.isConferenceJid(peer)) { hideEncryptionBanner(); return; }
             if (com.haligali.messenger.util.ChannelSettings.chatEncryption(this, peer)) {
                 hideEncryptionBanner();
             } else {
@@ -5240,6 +5241,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         @Override public void onKeyUpdate(String p) { scheduleRefresh(); }
         @Override public void onEncryptionChanged(String p, boolean on) {
             if (peer == null || p == null || !peer.equalsIgnoreCase(p)) return;
+            if (isRoomChat() || XmppManager.isConferenceJid(peer)) return;
             // Encryption is always on; ignore any "turned off" notification.
             if (!on) return;
             try { xmpp.announceKeyTo(peer); } catch (Throwable ignored) {}
