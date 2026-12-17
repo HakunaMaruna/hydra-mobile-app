@@ -11,6 +11,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.ListView;
 import android.widget.ProgressBar;
@@ -25,7 +26,9 @@ import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.data.ChatStore;
 import com.haligali.messenger.model.Channel;
 import com.haligali.messenger.util.AvatarStore;
+import com.haligali.messenger.util.ChannelSettings;
 import com.haligali.messenger.util.DeletedChatsStore;
+import com.haligali.messenger.util.DiagLog;
 import com.haligali.messenger.util.SearchTokens;
 import com.haligali.messenger.util.Usernames;
 
@@ -363,7 +366,7 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
                             if (isManager) {
                                 boolean isPrivate = ChannelSettings.inviteOnly(ChannelCatalogActivity.this, roomJid);
                                 privacyToggleBtn.setImageResource(isPrivate ? R.drawable.ic_lock : R.drawable.ic_lock_off);
-                                privacyToggleBtn.setOnClickListener(v -> {
+                                privacyToggleBtn.setOnClickListener(btn -> {
                                     boolean newPrivate = !isPrivate;
                                     applyPrivacyQuick(roomJid, newPrivate);
                                 });
