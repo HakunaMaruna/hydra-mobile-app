@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:background="@color/screen_bg">
+    android:background="@color/chats_bg">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -12,10 +12,10 @@
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:background="?attr/selectableItemBackground"
-        android:paddingStart="@dimen/hg_space_4"
-        android:paddingEnd="@dimen/hg_space_4"
-        android:paddingTop="@dimen/hg_space_2"
-        android:paddingBottom="@dimen/hg_space_2">
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="12dp">
 
         <FrameLayout
             android:layout_width="@dimen/hg_chat_avatar"
@@ -49,7 +49,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:layout_marginStart="@dimen/hg_space_3">
+            android:layout_marginStart="14dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -61,25 +61,19 @@
                     android:id="@+id/tag"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="6dp"
-                    android:paddingStart="5dp"
-                    android:paddingEnd="5dp"
-                    android:paddingTop="1dp"
-                    android:paddingBottom="1dp"
-                    android:textColor="@color/white"
-                    android:textSize="11sp"
-                    android:textStyle="bold"
-                    android:singleLine="true"
-                    android:visibility="gone"/>
+                    android:visibility="gone"
+                    android:importantForAccessibility="no"/>
 
                 <TextView
                     android:id="@+id/title"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:textAppearance="@style/TextAppearance.HG.Title"
-                    android:textColor="@color/text_primary"
-                    android:singleLine="true"/>
+                    android:textColor="@color/chats_text_primary"
+                    android:textSize="19sp"
+                    android:textStyle="bold"
+                    android:singleLine="true"
+                    android:ellipsize="end"/>
 
                 <TextView
                     android:id="@+id/unreadBadge"
@@ -97,100 +91,102 @@
 
                 <ImageView
                     android:id="@+id/pinIcon"
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:layout_marginStart="4dp"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_marginStart="6dp"
                     android:src="@drawable/ic_pin"
-                    android:tint="@color/text_secondary"
+                    android:tint="@color/chats_text_muted"
                     android:visibility="gone"
                     android:contentDescription="@string/chat_pinned"
                     android:importantForAccessibility="no"/>
+
+                <TextView
+                    android:id="@+id/time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:textColor="@color/chats_text_muted"
+                    android:textSize="12sp"
+                    android:singleLine="true"/>
             </LinearLayout>
 
             <TextView
                 android:id="@+id/preview"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:textAppearance="@style/TextAppearance.HG.BodySmall"
-                android:textColor="@color/text_secondary"
-                android:singleLine="true"
+                android:layout_marginTop="3dp"
+                android:textColor="@color/chats_text_secondary"
+                android:textSize="14sp"
+                android:lineSpacingExtra="2sp"
+                android:maxLines="2"
                 android:ellipsize="end"/>
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:gravity="end"
-            android:layout_marginStart="@dimen/hg_space_2">
-
-            <TextView
-                android:id="@+id/time"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textAppearance="@style/TextAppearance.HG.Time"
-                android:textColor="@color/text_secondary"/>
-
-            <TextView
-                android:id="@+id/visibilityBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:background="@drawable/bg_chat_badge_public"
-                android:fontFamily="@font/rubik"
-                android:includeFontPadding="false"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
-                android:paddingTop="2dp"
-                android:paddingBottom="2dp"
-                android:singleLine="true"
-                android:textColor="@color/hg_chat_badge_public_text"
-                android:textSize="12sp"
-                android:visibility="gone"/>
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:layout_marginTop="6dp">
-
-                <ImageView
-                    android:id="@+id/muteIcon"
-                    android:layout_width="14dp"
-                    android:layout_height="14dp"
-                    android:layout_marginEnd="4dp"
-                    android:src="@drawable/ic_volume_off"
-                    android:tint="@color/text_secondary"
-                    android:visibility="gone"
-                    android:contentDescription="@string/muted_chat"
-                    android:importantForAccessibility="no"/>
-
-                <TextView
-                    android:id="@+id/mentionBadge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/mention_badge"
-                    android:textColor="@color/hg_primary_text"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:background="@drawable/bg_mention_badge"
-                    android:visibility="gone"
-                    android:layout_marginEnd="4dp"/>
-
-                <TextView
-                    android:id="@+id/memberCount"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="6dp"
-                    android:singleLine="true"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp"
-                    android:visibility="gone"/>
-            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Secondary markers: muted / mention / visibility. Kept compact and quiet. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="88dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="6dp">
 
+        <ImageView
+            android:id="@+id/muteIcon"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="4dp"
+            android:src="@drawable/ic_volume_off"
+            android:tint="@color/chats_text_muted"
+            android:visibility="gone"
+            android:contentDescription="@string/muted_chat"
+            android:importantForAccessibility="no"/>
+
+        <TextView
+            android:id="@+id/mentionBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/mention_badge"
+            android:textColor="@color/hg_primary_text"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:background="@drawable/bg_mention_badge"
+            android:visibility="gone"
+            android:layout_marginEnd="4dp"/>
+
+        <TextView
+            android:id="@+id/memberCount"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:singleLine="true"
+            android:textColor="@color/chats_text_muted"
+            android:textSize="12sp"
+            android:visibility="gone"/>
+
+        <TextView
+            android:id="@+id/visibilityBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_chat_badge_public"
+            android:fontFamily="@font/rubik"
+            android:includeFontPadding="false"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:singleLine="true"
+            android:textColor="@color/hg_chat_badge_public_text"
+            android:textSize="11sp"
+            android:visibility="gone"/>
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginStart="88dp"
+        android:layout_marginEnd="18dp"
+        android:background="@color/chats_divider"/>
 </LinearLayout>
