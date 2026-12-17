@@ -472,6 +472,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             View channelMuteBtn = findViewById(R.id.channelMuteBtn);
             if (channelMuteBtn != null) channelMuteBtn.setOnClickListener(v -> toggleMute());
         }
+        View joinBtn = findViewById(R.id.joinChannelBtn);
+        if (joinBtn != null) joinBtn.setOnClickListener(v -> {
+            // User tapped "Join" — attempt to join the channel/group MUC room.
+            new Thread(() -> {
+                try { XmppManager.get(this).joinChannel(peer); } catch (Throwable ignored) {}
+                runOnUiThread(() -> applyChannelPermissions());
+            }, "join-channel").start();
+        });
         keyChangeBanner = findViewById(R.id.keyChangeBanner);
         View keyChangeBtn = findViewById(R.id.keyChangeBtn);
         if (keyChangeBtn != null) keyChangeBtn.setOnClickListener(v -> openKeyVerification());
@@ -3944,31 +3952,37 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
          * composer appears only after an OWNER/ADMIN role is positively
          * resolved; banned (outcast) accounts get a "posting forbidden" hint
          * instead of the plain "admins only" one. Open groups are unaffected.
+         * For non-members a "Join" button is shown instead of the composer.
          */
         private void applyChannelPermissions() {
             if (peer == null || !(com.haligali.messenger.data.ChatStore.isChannel(peer)
                     || com.haligali.messenger.data.ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP)) return;
             final View host = findViewById(R.id.composerHost);
             final View readOnly = findViewById(R.id.channelReadOnly);
+            final View muteBar = findViewById(R.id.channelMuteBar);
+            final View joinBar = findViewById(R.id.channelJoinBar);
             if (host == null) return;
-            // No composer flash for non-posters: hide the input right away and
-            // show the read-only hint until the role resolves. Only an open
-            // group (posting unrestricted) keeps its composer immediately.
+            // Check if user is a member (participant) of the room.
+            boolean isMember = false;
+            try { isMember = XmppManager.get(this).isOwnParticipant(peer); } catch (Throwable ignored) {}
+            // Determine if the room allows open posting (groups without adminsOnly).
             boolean openGroup = false;
             try {
                 openGroup = com.haligali.messenger.data.ChatStore.typeOf(peer)
                         == com.haligali.messenger.model.ChatType.GROUP
                         && !com.haligali.messenger.util.ChannelSettings.adminsOnly(this, peer);
             } catch (Throwable ignored) {}
-            // Type may have been repaired (CHANNEL -> GROUP) after the adapter
-            // was created; keep sender headers in sync with the stored type.
-            if (adapter != null) {
-                adapter.setGroupMode(ChatStore.typeOf(peer)
-                        == com.haligali.messenger.model.ChatType.GROUP);
+            // If user is not a member at all, show "Join" button instead of composer.
+            if (!isMember) {
+                host.setVisibility(View.GONE);
+                if (muteBar != null) muteBar.setVisibility(View.GONE);
+                if (joinBar != null) joinBar.setVisibility(View.VISIBLE);
+                if (readOnly != null) readOnly.setVisibility(View.GONE);
+                return;
             }
+            // User is a member; now check publish permissions.
             if (!openGroup) {
                 host.setVisibility(View.GONE);
-                View muteBar = findViewById(R.id.channelMuteBar);
                 if (muteBar != null) muteBar.setVisibility(View.GONE);
                 if (readOnly != null) {
                     if (readOnly instanceof TextView) {
@@ -3979,7 +3993,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     }
                     readOnly.setVisibility(View.VISIBLE);
                 }
+            } else {
+                // Open group: composer visible for all members.
+                host.setVisibility(View.VISIBLE);
+                if (muteBar != null) muteBar.setVisibility(View.GONE);
+                if (readOnly != null) readOnly.setVisibility(View.GONE);
             }
+            // Async check of publish permissions (canPost from server role + adminsOnly).
             final boolean groupOpen = openGroup;
             new Thread(() -> {
                 boolean canPost = groupOpen;
@@ -4000,24 +4020,30 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     // The three-dot menu is built from this role when it opens.
                     channelRole = resolvedRole;
                     updateRoomSecurityBanner();
-                    host.setVisibility(post ? View.VISIBLE : View.GONE);
-                    boolean channelType = ChatStore.typeOf(peer)
-                            == com.haligali.messenger.model.ChatType.CHANNEL;
-                    // Channel subscribers get a real mute/unmute bar at the bottom.
-                    // Banned users still see the reason text; groups keep their hint.
-                    boolean subscriberBar = channelType && !post && !isBanned;
-                    View muteBar = findViewById(R.id.channelMuteBar);
-                    if (muteBar != null) muteBar.setVisibility(subscriberBar ? View.VISIBLE : View.GONE);
-                    if (subscriberBar) updateChannelMuteButton();
-                    if (readOnly != null) {
-                        boolean showHint = !post && !subscriberBar;
-                        if (showHint && readOnly instanceof TextView) {
-                            ((TextView) readOnly).setText(isBanned
-                                    ? R.string.channel_posting_banned
-                                    : (channelType ? R.string.channel_read_only
-                                            : R.string.group_admins_only_message));
+                    // If user was previously shown as non-member, they may now be joined.
+                    // This path assumes isMember=true from the initial check.
+                    if (!post) {
+                        host.setVisibility(View.GONE);
+                        // Channel subscribers get a mute/unmute bar; groups keep their hint.
+                        boolean channelType = ChatStore.typeOf(peer)
+                                == com.haligali.messenger.model.ChatType.CHANNEL;
+                        boolean subscriberBar = channelType && !post && !isBanned;
+                        if (muteBar != null) muteBar.setVisibility(subscriberBar ? View.VISIBLE : View.GONE);
+                        if (subscriberBar) updateChannelMuteButton();
+                        if (readOnly != null) {
+                            boolean showHint = !post && !subscriberBar;
+                            if (showHint && readOnly instanceof TextView) {
+                                ((TextView) readOnly).setText(isBanned
+                                        ? R.string.channel_posting_banned
+                                        : (channelType ? R.string.channel_read_only
+                                                : R.string.group_admins_only_message));
+                            }
+                            readOnly.setVisibility(showHint ? View.VISIBLE : View.GONE);
                         }
-                        readOnly.setVisibility(showHint ? View.VISIBLE : View.GONE);
+                    } else {
+                        host.setVisibility(View.VISIBLE);
+                        if (muteBar != null) muteBar.setVisibility(View.GONE);
+                        if (readOnly != null) readOnly.setVisibility(View.GONE);
                     }
                     refreshChatListBottomPadding();
                 });

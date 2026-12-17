@@ -272,6 +272,28 @@
             android:background="@android:color/transparent"
             android:visibility="gone"/>
 
+        <!-- Shown when user is not a member of a channel/group and cannot write -->
+        <LinearLayout android:id="@+id/channelJoinBar"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="bottom" android:orientation="vertical"
+            android:paddingStart="12dp" android:paddingEnd="12dp"
+            android:paddingTop="8dp" android:paddingBottom="8dp"
+            android:background="@android:color/transparent"
+            android:visibility="gone">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/join_channel"
+                android:textColor="@color/hg_primary_text" android:textSize="15sp"
+                android:textStyle="bold"/>
+            <Button android:id="@+id/joinChannelBtn"
+                android:layout_width="match_parent" android:layout_height="46dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_btn_secondary"
+                android:text="@string/join_channel_btn"
+                android:textColor="@color/hg_primary_text" android:textSize="15sp"
+                android:textStyle="bold" android:singleLine="true"
+                android:clickable="true" android:focusable="true"/>
+        </LinearLayout>
+
         <!-- Subscriber of a channel: main action is mute/unmute, not a dead hint. -->
         <LinearLayout android:id="@+id/channelMuteBar"
             android:layout_width="match_parent" android:layout_height="wrap_content"

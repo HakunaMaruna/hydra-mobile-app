@@ -2287,7 +2287,7 @@ public class XmppManager {
     }
 
     /** True when this account currently speaks in the room as a participant. */
-    private boolean isOwnParticipant(String roomJid) {
+    public boolean isOwnParticipant(String roomJid) {
         try {
             org.jivesoftware.smackx.muc.Occupant me = ownOccupant(roomJid);
             return me != null
