@@ -1100,14 +1100,15 @@ public class XmppManager {
                     }
                     return false;
                 }
-                // Group chat: group OMEMO is unusable here (older clients in the
-                // room cannot decrypt it either). Blocking the whole group left
-                // everyone but the admin unable to write, so turn the room
-                // encryption off and deliver the message in plaintext instead.
+                // Group chat: fail closed. Do not downgrade to plaintext and do
+                // not clear the room flag: a negative disco probe is often stale
+                // after reconnect and clearing it kept the room unencrypted forever.
                 com.haligali.messenger.util.DiagLog.w("MUC",
-                        "OMEMO unavailable for group " + roomJid + ", falling back to plaintext and disabling room encryption");
-                com.haligali.messenger.util.ChannelSettings.setEncrypted(ctx, roomJid, false);
-                emitError("Шифрование группы недоступно — сообщение отправлено без шифрования");
+                        "OMEMO unavailable for group " + roomJid + ", text not sent");
+                if (errorOut != null && errorOut.length > 0) {
+                    errorOut[0] = "Шифрование группы недоступно, сообщение не отправлено";
+                }
+                return false;
             }
             org.jivesoftware.smack.packet.MessageBuilder mb =
                     org.jivesoftware.smack.packet.StanzaBuilder.buildMessage(stanzaId)
@@ -5187,15 +5188,13 @@ public class XmppManager {
                 } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.w("MUC", "OMEMO MUC media send threw " + peer + ": " + t);
                 }
-                if (!groupRoom) {
-                    com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
-                    emitError("Шифрование канала недоступно — вложение не отправлено");
-                    return out;
-                }
+                // Group probe negative: fail closed instead of dropping the
+                // room flag and leaking the media as plaintext.
+                com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
                 com.haligali.messenger.util.DiagLog.w("MUC",
-                        "OMEMO unavailable for group " + peer + ", falling back to plaintext media and disabling room encryption");
-                com.haligali.messenger.util.ChannelSettings.setEncrypted(ctx, peer, false);
-                emitError("Шифрование группы недоступно — вложение отправлено без шифрования");
+                        "OMEMO unavailable for group " + peer + ", media not sent");
+                emitError("Шифрование группы недоступно — вложение не отправлено");
+                return out;
             }
 
             org.jivesoftware.smack.packet.MessageBuilder mb =
@@ -5363,13 +5362,12 @@ public class XmppManager {
                         } catch (Throwable t) {
                             com.haligali.messenger.util.DiagLog.w("MUC", "OMEMO MUC album send threw " + peer + ": " + t);
                         }
-                        if (com.haligali.messenger.data.ChatStore.isChannel(peer)) {
-                            com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, sid, -1);
-                            emitError("Шифрование канала недоступно — альбом не отправлен");
-                            return out;
-                        }
-                        com.haligali.messenger.util.ChannelSettings.setEncrypted(ctx, peer, false);
-                        emitError("Шифрование группы недоступно — альбом отправлен без шифрования");
+                        // Group probe negative: do not silently drop encryption.
+                        // Leave the room flag as-is and tell the user instead of
+                        // sending plaintext and disabling the setting forever.
+                        com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, sid, -1);
+                        emitError("Шифрование группы недоступно — альбом не отправлен");
+                        return out;
                     }
                     org.jivesoftware.smack.packet.MessageBuilder mb =
                             org.jivesoftware.smack.packet.StanzaBuilder.buildMessage(sid)
