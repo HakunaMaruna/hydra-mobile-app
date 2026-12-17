@@ -57,6 +57,8 @@ public class XmppManager {
             "⚠️ [зашифрованное сообщение — не удалось расшифровать]";
     /** Control body: "HGCHANCFG1:comments=1|0;discussion=<jid>" toggles channel comments. */
     public static final String COMMENTCFG_PREFIX = "HGCHANCFG1:";
+    /** Control body: "HGOMEMOCFG1:encrypted=1|0" toggles room encryption for all members. */
+    public static final String OMEMOCFG_PREFIX = "HGOMEMOCFG1:";
     private static final String CHANNEL_NS = "urn:haligali:channel:0";
 
     public interface XmppListener {
@@ -94,6 +96,11 @@ public class XmppManager {
     private final CopyOnWriteArrayList<XmppListener> listeners = new CopyOnWriteArrayList<>();
 
     private AbstractXMPPConnection conn;
+    /** MultiUserChat instances that already carry our message listener. */
+    private static final java.util.Set<org.jivesoftware.smackx.muc.MultiUserChat> MUC_LISTENER_BOUND =
+            java.util.Collections.synchronizedSet(
+                    java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()));
+
     private final java.util.concurrent.ConcurrentHashMap<String, org.jivesoftware.smackx.muc.MultiUserChat> mucRooms =
             new java.util.concurrent.ConcurrentHashMap<>();
     private Crypto crypto = new Crypto();
@@ -265,6 +272,30 @@ public class XmppManager {
         return muc;
     }
 
+    /** True when a MUC stanza was sent by us (own reflection): occupant JID
+     *  is ours, or the sender nick equals our room nickname. */
+    private boolean isOwnMucMessage(org.jivesoftware.smackx.muc.MultiUserChat muc,
+                                    org.jivesoftware.smack.packet.Message msg) {
+        try {
+            if (msg == null || msg.getFrom() == null) return false;
+            String own = ownBareJid();
+            try {
+                org.jivesoftware.smackx.muc.Occupant occ =
+                        muc.getOccupant((org.jxmpp.jid.EntityFullJid) msg.getFrom());
+                if (occ != null && occ.getJid() != null && own != null
+                        && bare(occ.getJid().toString()).equalsIgnoreCase(bare(own))) return true;
+            } catch (Throwable ignored) {}
+            try {
+                String nick = muc.getNickname();
+                if (nick != null && msg.getFrom().getResource() != null
+                        && nick.equals(msg.getFrom().getResource().toString())) return true;
+            } catch (Throwable ignored) {}
+            return own != null && bare(msg.getFrom().toString()).equalsIgnoreCase(bare(own));
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     public boolean joinChannel(String roomJid) {
         if (conn == null || roomJid == null) return false;
         ChatStore.init(ctx);
@@ -276,7 +307,13 @@ public class XmppManager {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
             if (muc == null) return false;
             String resource = (username == null || username.trim().isEmpty()) ? "user" : username;
-            if (!muc.isJoined()) muc.join(org.jxmpp.jid.parts.Resourcepart.from(resource));
+            // Bind the message listener exactly once per MultiUserChat instance:
+            // re-adding on every joinChannel call multiplied handling of every
+            // stanza. Binding before join also keeps the listener if this join
+            // attempt fails (a later successful join then delivers through it).
+            boolean bindListener;
+            synchronized (MUC_LISTENER_BOUND) { bindListener = MUC_LISTENER_BOUND.add(muc); }
+            if (bindListener) {
             muc.addMessageListener(msg -> {
                 try {
                     if (msg == null) return;
@@ -354,13 +391,23 @@ public class XmppManager {
                         }
                         return;
                     }
+                    if (mucBody != null && mucBody.startsWith(OMEMOCFG_PREFIX)) {
+                        boolean enabled = mucBody.contains("encrypted=1");
+                        boolean mgr = isMucManagerSender(roomJid, msg);
+                        com.haligali.messenger.util.DiagLog.i("OMEMO", "MUC omemo config room=" + roomJid
+                                + " enabled=" + enabled + " manager=" + mgr);
+                        if (mgr && ctx != null) {
+                            com.haligali.messenger.util.ChannelSettings.setEncrypted(ctx, roomJid, enabled);
+                        }
+                        return;
+                    }
                     if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, roomJid)) return;
                     if (sid != null && !sid.isEmpty() && ChatStore.isDeletedId(sid)) return;
                     if (sid != null && !sid.isEmpty()
                             && ChatStore.hasMessage(roomJid, sid)) return;
                     com.haligali.messenger.model.Msg m = new com.haligali.messenger.model.Msg();
                     m.peer = roomJid;
-                    m.outgoing = false;
+                    m.outgoing = isOwnMucMessage(muc, msg);
                     m.text = msg.getBody();
                     boolean mucMedia = com.haligali.messenger.util.MediaStore.isMediaBody(mucBody);
                     if (mucMedia) {
@@ -411,6 +458,8 @@ public class XmppManager {
                     com.haligali.messenger.util.DiagLog.w("MUC", "muc message handling failed room=" + roomJid + ": " + t);
                 }
             });
+            }
+            if (!muc.isJoined()) muc.join(org.jxmpp.jid.parts.Resourcepart.from(resource));
         } catch (Throwable t) {
             lastMucJoinError = String.valueOf(t);
             com.haligali.messenger.util.DiagLog.w("MUC", "join failed " + roomJid + ": " + t);
@@ -572,7 +621,7 @@ public class XmppManager {
                             continue;
                         }
                         boolean known = false;
-                        for (String p : ChatStore.channelPeers()) if (p.equalsIgnoreCase(roomJid)) { known = true; break; }
+                        for (String p : ChatStore.roomPeers()) if (p.equalsIgnoreCase(roomJid)) { known = true; break; }
                         if (known) continue;
                         ChatStore.ensureThread(roomJid, bc.getName());
                         joinChannel(roomJid);
@@ -588,6 +637,7 @@ public class XmppManager {
     public void joinChannels() {
         ChatStore.init(ctx);
         repairLegacyRoomKinds();
+        repairRoomKindsV2();
         // Rejoin every MUC room: channels AND groups. Without the join the
         // room has no MUC listener, so messages neither arrive nor can be
         // sent (sendChannelMessage requires muc.isJoined()).
@@ -680,6 +730,11 @@ public class XmppManager {
                 form.setAnswer("muc#roomconfig_publicroom", Boolean.TRUE);
                 form.setAnswer("muc#roomconfig_membersonly", Boolean.FALSE);
                 form.setAnswer("muc#roomconfig_roomname", name.trim());
+                if (group) {
+                    // Groups must expose real JIDs or membership/OMEMO role
+                    // checks for occupants cannot work.
+                    try { form.setAnswer("muc#roomconfig_whois", "anyone"); } catch (Throwable ignored) {}
+                }
                 muc.sendConfigurationForm(form);
                 com.haligali.messenger.util.DiagLog.i("MUC",
                         "room configured group=" + group + " room=" + roomJid);
@@ -821,7 +876,9 @@ public class XmppManager {
                     }
                 }
                 if (known) continue;
-                try { ChatStore.setType(c.peer, com.haligali.messenger.model.ChatType.CHANNEL); } catch (Throwable ignored) {}
+                // Never force CHANNEL here: private/hidden groups are absent
+                // from the server list and were re-poisoned on every catalog
+                // open. Kind comes from detectRoomType/invite data only.
                 Channel ch = new Channel();
                 ch.jid = c.peer;
                 String title = c.title == null ? "" : c.title.trim();
@@ -917,8 +974,8 @@ public class XmppManager {
                             m.author = username;
                         int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, roomJid);
                         if (ad > 0) m.expiresAt = m.timestamp + ad * 1000L;
-                        ChatStore.addMessage(m);
-                        emitMessage(m);
+                        boolean addedLocal = ChatStore.addMessage(m);
+                        if (addedLocal) emitMessage(m);
                         scheduleAutoDelete(roomJid, m.id, m.expiresAt);
                         return true;
                     }
@@ -991,8 +1048,8 @@ public class XmppManager {
                 m.author = username;
             int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, roomJid);
             if (ad > 0) m.expiresAt = m.timestamp + ad * 1000L;
-            ChatStore.addMessage(m);
-            emitMessage(m);
+            boolean addedLocal = ChatStore.addMessage(m);
+            if (addedLocal) emitMessage(m);
             scheduleAutoDelete(roomJid, m.id, m.expiresAt);
             return true;
         } catch (Throwable t) {
@@ -2246,6 +2303,41 @@ public class XmppManager {
     }
 
     /**
+     * One-time repair for rooms poisoned to CHANNEL by the old ensureThread
+     * default. A stored CHANNEL whose server config is explicitly
+     * unmoderated (owner disco / config form answered FALSE, not merely
+     * unknown) and which is not an admins-only room is a group: channels
+     * are created moderated, so an authoritatively unmoderated room can
+     * never be a channel. Hydra News is always kept a channel.
+     */
+    private void repairRoomKindsV2() {
+        if (ctx == null || prefs == null) return;
+        if (prefs.getBoolean("room_kind_repair_v2", false)) return;
+        prefs.edit().putBoolean("room_kind_repair_v2", true).apply();
+        final Context appCtx = ctx;
+        final String newsJid = "hydranews@conference." + domain;
+        new Thread(() -> {
+            try {
+                for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {
+                    if (c == null || c.peer == null || !isConferenceJid(c.peer)) continue;
+                    if (c.type != com.haligali.messenger.model.ChatType.CHANNEL) continue;
+                    if (c.peer.equalsIgnoreCase(newsJid)
+                            || c.peer.equalsIgnoreCase("hydranews@conference.localhost")) continue;
+                    if (com.haligali.messenger.util.ChannelSettings.adminsOnly(appCtx, c.peer)) continue;
+                    Boolean moderated = roomModeratedFlag(c.peer);
+                    if (moderated != null && !moderated.booleanValue()) {
+                        ChatStore.setType(c.peer, com.haligali.messenger.model.ChatType.GROUP);
+                        com.haligali.messenger.util.DiagLog.i("MUC",
+                                "room kind repaired v2 to group room=" + c.peer);
+                    }
+                }
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("MUC", "room kind repair v2 failed: " + t);
+            }
+        }, "room-kind-repair-v2").start();
+    }
+
+    /**
      * Best-effort room kind for a room with no stored kind yet. An open room
      * (own occupant role participant) is a group chat; a moderated one
      * (visitor/moderator) is a channel. A stored CHANNEL/GROUP is authoritative
@@ -2422,6 +2514,23 @@ public class XmppManager {
      * Make the room ready for OMEMO group chat (XEP-0384): members-only and
      * non-anonymous, so every occupant's real JID and device list is visible.
      */
+    /** Tell room members that a manager toggled room encryption. Best
+     *  effort: members offline right now pick the flag up from the next
+     *  received OMEMO post instead. */
+    public void sendRoomEncryptionConfig(String roomJid, boolean encrypted) {
+        if (conn == null || roomJid == null) return;
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return;
+            if (!muc.isJoined()) joinChannel(roomJid);
+            if (muc.isJoined()) {
+                muc.sendMessage(OMEMOCFG_PREFIX + "encrypted=" + (encrypted ? "1" : "0"));
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "room omemo config send failed " + roomJid + ": " + t);
+        }
+    }
+
     public boolean prepareChannelForOmemo(String roomJid) {
         if (conn == null || roomJid == null) return false;
         try {
@@ -2442,6 +2551,21 @@ public class XmppManager {
             try { form.setAnswer("muc#roomconfig_membersonly", Boolean.TRUE); } catch (Throwable ignored) {}
             try { form.setAnswer("muc#roomconfig_publicroom", Boolean.FALSE); } catch (Throwable ignored) {}
             try { form.setAnswer("muc#roomconfig_whois", "anyone"); } catch (Throwable ignored) {}
+            // Members-only would lock out everyone not yet affiliated: grant
+            // membership to current occupants first (owner/admins already
+            // outrank it, so the grant is a no-op for them).
+            try {
+                String own = ownBareJid();
+                for (org.jxmpp.jid.EntityFullJid full : muc.getOccupants()) {
+                    try {
+                        org.jxmpp.jid.BareJid bareJid = full.asBareJid();
+                        if (bareJid == null || bareJid.toString().equalsIgnoreCase(own)) continue;
+                        muc.grantMembership(bareJid);
+                    } catch (Throwable ignored) {}
+                }
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("MUC", "grant occupants for omemo failed " + roomJid + ": " + t);
+            }
             muc.sendConfigurationForm(form);
             com.haligali.messenger.util.OmemoSupport omemo =
                     com.haligali.messenger.util.OmemoSupport.get();
@@ -3507,11 +3631,11 @@ public class XmppManager {
                 // before this OMEMO listener fired. Replace it with the real text
                 // instead of dropping the decrypted copy as a duplicate id.
                 Msg existing = ChatStore.getMessage(room, sid);
-                if (existing != null && existing.text != null
-                        && existing.text.startsWith(OMEMO_PLACEHOLDER)) {
+                if (existing != null && isHealableOmemoPlaceholder(existing.text)) {
                     ChatStore.healMessageText(room, sid, body);
                     com.haligali.messenger.util.DiagLog.i("OMEMO",
                             "healed room omemo placeholder room=" + room + " id=" + sid);
+                    if (ctx != null) com.haligali.messenger.util.ChannelSettings.setEncrypted(ctx, room, true);
                 }
                 return;
             }
@@ -3523,7 +3647,8 @@ public class XmppManager {
                 com.haligali.messenger.util.DiagLog.i("OMEMO", "swallowed room control via omemo room=" + room);
                 return;
             }
-            Msg m = new Msg(room, false, body, true);
+            Msg m = new Msg(room, stanza instanceof Message
+                    && isOwnMucMessage(muc, (Message) stanza), body, true);
             m.id = sid;
             m.timestamp = System.currentTimeMillis();
             try {
@@ -3550,6 +3675,7 @@ public class XmppManager {
             }
             boolean added = ChatStore.addMessage(m);
             if (added) {
+                if (ctx != null) com.haligali.messenger.util.ChannelSettings.setEncrypted(ctx, room, true);
                 if (mucMedia && m.mediaUrl != null && m.mediaKey != null) {
                     final Msg mediaMsg = m;
                     new Thread(() -> {

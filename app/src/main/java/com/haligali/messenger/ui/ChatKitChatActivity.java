@@ -4030,7 +4030,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             // posts can be delivered (sendChannelMessage requires muc.isJoined()).
             if (ChatStore.isChannel(peer)
                     || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP) {
-                try { xmpp.joinChannel(peer); } catch (Throwable ignored) {}
+                // muc.join() is a blocking network round-trip: never on the
+                // main thread in onResume (ANR / NetworkOnMainThreadException).
+                final String roomPeer = peer;
+                new Thread(() -> {
+                    try { xmpp.joinChannel(roomPeer); } catch (Throwable ignored) {}
+                }, "muc-join-ui").start();
             }
             refresh();
             // Long-press in the fullscreen video viewer returns here with the menu.
@@ -4447,6 +4452,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     if (ready) {
                         com.haligali.messenger.util.ChannelSettings.setEncrypted(app, room, true);
                         com.haligali.messenger.util.ChannelSettings.setInviteOnly(app, room, true);
+                        try { XmppManager.get(app).sendRoomEncryptionConfig(room, true); } catch (Throwable ignored) {}
                     }
                 } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.w("CHANNEL", "quick omemo failed: " + t);

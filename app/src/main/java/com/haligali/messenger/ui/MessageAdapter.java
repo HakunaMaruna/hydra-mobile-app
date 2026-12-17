@@ -197,9 +197,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final java.util.List<Msg> old = new java.util.ArrayList<>(items);
         final java.util.List<Object[]> oldSnap = new java.util.ArrayList<>(contentSnapshots);
         final java.util.List<Msg> next = msgs != null ? new java.util.ArrayList<>(msgs) : new java.util.ArrayList<Msg>();
-        items.clear();
-        items.addAll(next);
         // Diff instead of full rebuild to avoid scroll jumps / history reload flicker.
+        // NOTE: items must stay the OLD list until dispatch (below).
         androidx.recyclerview.widget.DiffUtil.DiffResult diff = androidx.recyclerview.widget.DiffUtil.calculateDiff(new androidx.recyclerview.widget.DiffUtil.Callback() {
             @Override public int getOldListSize() { return old.size(); }
             @Override public int getNewListSize() { return next.size(); }
@@ -223,6 +222,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         && groupedWith(old, o, -1) == groupedWith(next, n, -1);
             }
         });
+        // Swap only now: the adapter data must still be the old list while
+        // DiffUtil ops dispatch, otherwise RecyclerView applies old->new ops
+        // to an already-new list and crashes during layout.
+        items.clear();
+        items.addAll(next);
         diff.dispatchUpdatesTo(this);
         // Refresh snapshots so the NEXT diff compares against these values.
         contentSnapshots.clear();
