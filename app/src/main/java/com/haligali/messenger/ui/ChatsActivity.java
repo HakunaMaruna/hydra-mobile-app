@@ -56,6 +56,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         super.onCreate(savedInstanceState);
         com.haligali.messenger.data.ChatStore.init(this);
         setContentView(R.layout.activity_chats);
+        setupChatsTopBar();
 
         // Keep the XMPP connection alive in the background so notifications
         // actually arrive when the app is not in the foreground.
@@ -90,13 +91,10 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             return true;
         });
 
-        findViewById(R.id.newChat).setOnClickListener(v -> showNewChatMenu(v));
+        View compose = findViewById(R.id.newChat);
+        if (compose != null) compose.setOnClickListener(v -> showNewChatMenu(v));
         View addFolder = findViewById(R.id.btnAddFolder);
         if (addFolder != null) addFolder.setOnClickListener(v -> promptCreateFolder(null));
-        View fav = findViewById(R.id.btnFavorites);
-        if (fav != null) fav.setOnClickListener(v -> openFavoritesChat());
-        View dl = findViewById(R.id.btnDownloads);
-        if (dl != null) dl.setOnClickListener(v -> openDownloads());
 
         com.haligali.messenger.data.ChatStore.setOwnLocal(XmppManager.get(this).ownBareJid() != null ? XmppManager.get(this).ownBareJid().split("@")[0] : null);
         android.widget.EditText searchBox = findViewById(R.id.search);
@@ -123,6 +121,22 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         i.putExtra(ChatActivity.EXTRA_PEER, ShopSampleData.DEMO_SHOP_JID);
         i.putExtra(ChatActivity.EXTRA_TITLE, ShopSampleData.DEMO_SHOP_NAME);
         startActivity(i);
+    }
+
+    /** Reference header: avatar profile button, title and favorites/downloads shortcuts. */
+    private void setupChatsTopBar() {
+        try {
+            int canvas = androidx.core.content.ContextCompat.getColor(this, R.color.chats_bg);
+            getWindow().setStatusBarColor(canvas);
+            getWindow().setNavigationBarColor(canvas);
+        } catch (Throwable ignored) {}
+
+        View avatar = findViewById(R.id.headerProfileAvatar);
+        if (avatar != null) avatar.setOnClickListener(v -> BottomIsland.openProfile(this));
+        View fav = findViewById(R.id.btnFavorites);
+        if (fav != null) fav.setOnClickListener(v -> openFavoritesChat());
+        View dl = findViewById(R.id.btnDownloads);
+        if (dl != null) dl.setOnClickListener(v -> openDownloads());
     }
 
     private void renderFolderStrip() {
@@ -1266,11 +1280,14 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                                 : R.plurals.channel_members_count, audience, audience);
                 previewText = previewText.isEmpty() ? countText : countText + " · " + previewText;
             }
+            // Keep list previews calm: drop the loud warning glyph, keep the text.
+            previewText = previewText.replaceFirst("^[\\s\\u26A0\\uFE0F\\u2757]+", "").trim();
             String timeText = formatListTime(c.lastTimestamp);
             title.setText(titleText);
             preview.setText(previewText);
             time.setText(timeText);
             applyTag(tag, c.type, c.peer);
+            tag.setVisibility(View.GONE);
             com.haligali.messenger.util.ChatVisibility.bind(visibilityBadge, getContext(), c.peer, c.type);
             int unread = com.haligali.messenger.data.ChatStore.unreadCount(c.peer);
             int mentionCount = com.haligali.messenger.data.ChatStore.mentionCount(c.peer);

@@ -24,10 +24,10 @@ public final class BottomIsland {
     public static final int TAB_SETTINGS = 3;
     public static final int TAB_PROFILE = 4;
 
-    private static final int[] TABS = {R.id.tabWall, R.id.tabChats, R.id.tabBots, R.id.tabSettings, R.id.tabProfile};
-    private static final int[] ICONS = {R.id.icWall, R.id.icChats, R.id.icBots, R.id.icSettings, R.id.icProfileTab};
-    private static final int[] LABELS = {R.id.labelWall, R.id.labelChats, R.id.labelBots, R.id.labelSettings, R.id.labelProfile};
-    private static final int[] INDICATORS = {R.id.indWall, R.id.indChats, R.id.indBots, R.id.indSettings, R.id.indProfile};
+    private static final int[] TABS = {R.id.tabWall, R.id.tabChats, R.id.tabBots, R.id.tabSettings};
+    private static final int[] ICONS = {R.id.icWall, R.id.icChats, R.id.icBots, R.id.icSettings};
+    private static final int[] LABELS = {R.id.labelWall, R.id.labelChats, R.id.labelBots, R.id.labelSettings};
+    private static final int[] INDICATORS = {R.id.indWall, R.id.indChats, R.id.indBots, R.id.indSettings};
 
     private BottomIsland() {}
 
@@ -44,6 +44,11 @@ public final class BottomIsland {
         View root = a.findViewById(android.R.id.content);
         if (root == null) return;
 
+        // Compose button belongs to the Chats screen only; other tabs keep the
+        // capsule full-width.
+        View compose = root.findViewById(R.id.newChat);
+        if (compose != null) compose.setVisibility(a instanceof ChatsActivity ? View.VISIBLE : View.GONE);
+
         // Apply the selected icon pack to nav icons.
         setIcon(root, R.id.icWall, com.haligali.messenger.util.IconPack.navWall(a));
         setIcon(root, R.id.icChats, com.haligali.messenger.util.IconPack.navChats(a));
@@ -54,7 +59,6 @@ public final class BottomIsland {
         set(root, R.id.tabWall, () -> open(a, WallActivity.class));
         set(root, R.id.tabChats, () -> open(a, ChatsActivity.class));
         set(root, R.id.tabBots, () -> open(a, BotsActivity.class));
-        set(root, R.id.tabProfile, () -> openProfile(a));
         set(root, R.id.tabSettings, () -> open(a, SettingsActivity.class));
 
         applyBadges(root);
@@ -88,9 +92,9 @@ public final class BottomIsland {
 
     /** Selected state: tint, bold label, small pill and a subtle pulse on the icon. */
     private static void applySelection(Activity a, View root, int selectedTab) {
-        // Active tab icon = channel tag color (teal #18C7A6); idle icons = gray.
-        int active = ContextCompat.getColor(a, R.color.hg_tag_channel);
-        int idle = ContextCompat.getColor(a, R.color.hg_text_2);
+        // Reference palette: teal-green active icon, muted gray idle icons.
+        int active = ContextCompat.getColor(a, R.color.chats_accent);
+        int idle = ContextCompat.getColor(a, R.color.chats_icon_muted);
 
         for (int i = 0; i < TABS.length; i++) {
             boolean selected = i == selectedTab;
@@ -115,11 +119,14 @@ public final class BottomIsland {
                 label.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
                 label.setAlpha(selected ? 1f : 0.8f);
             }
-            if (indicator != null) indicator.setVisibility(selected ? View.VISIBLE : View.GONE);
+            // Active tab is expressed by the rounded capsule + accent icon; keep
+            // legacy underline indicators out of the reference layout.
+            if (indicator != null) indicator.setVisibility(View.GONE);
         }
-        // Restore the subtle pulse on the selected icon. Cancel any previous
-        // animator first so switching tabs never leaves two running at once.
-        if (selectedTab >= 0 && selectedTab < ICONS.length) pulse(root, ICONS[selectedTab]);
+        if (pulseAnim != null) {
+            pulseAnim.cancel();
+            pulseAnim = null;
+        }
         applyDescriptions(a, root);
     }
 
@@ -160,27 +167,29 @@ public final class BottomIsland {
      * a new photo picked in profile settings appears as soon as the user returns.
      */
     private static void applyProfileIcon(View root) {
-        View v = root.findViewById(R.id.icProfileTab);
-        if (!(v instanceof ImageView)) return;
-        ImageView icon = (ImageView) v;
+        ImageView icon = root.findViewById(R.id.headerProfileAvatar);
+        if (icon == null) return;
         android.graphics.Bitmap photo = com.haligali.messenger.util.ProfilePhoto.load(root.getContext());
-        View wrap = root.findViewById(R.id.profileAvatarWrap);
         if (photo != null) {
-            // Accent rim in the icon colour so the photo is not lost among nav icons.
-            if (wrap != null) wrap.setBackgroundResource(R.drawable.bg_avatar_ring_island);
-            icon.setBackgroundResource(R.drawable.avatar_bg);
+            icon.setBackgroundResource(R.drawable.bg_chats_avatar_button);
+            icon.setPadding(0, 0, 0, 0);
             icon.setImageBitmap(photo);
             icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
             icon.setClipToOutline(true);
             icon.clearColorFilter();
         } else {
-            if (wrap != null) wrap.setBackground(null);
-            icon.setBackground(null);
+            int pad = (int) (12 * root.getResources().getDisplayMetrics().density);
+            icon.setBackgroundResource(R.drawable.bg_chats_avatar_button);
+            icon.setPadding(pad, pad, pad, pad);
+            icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             icon.setImageResource(com.haligali.messenger.util.IconPack.navProfile(root.getContext()));
+            icon.setColorFilter(ContextCompat.getColor(root.getContext(),
+                    R.color.chats_text_primary), PorterDuff.Mode.SRC_IN);
+            icon.setAlpha(1f);
         }
     }
 
-    private static void openProfile(Activity a) {
+    public static void openProfile(Activity a) {
         String jid = com.haligali.messenger.XmppManager.get(a).ownBareJid();
         Intent i = new Intent(a, ProfileActivity.class);
         i.putExtra(ProfileActivity.EXTRA_JID, jid);
@@ -230,6 +239,7 @@ public final class BottomIsland {
         island.setOnApplyWindowInsetsListener((v, insets) -> {
             int bottom = insets.getSystemWindowInsetBottom();
             int pad = bottom > 0 ? dp(a, 8) + bottom : fallback;
+            v.setPaddingRelative(start, top, end, pad);
             return insets;
         });
         island.requestApplyInsets();
