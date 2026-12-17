@@ -1223,7 +1223,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 String letter;
                 if (c.isShop) {
                     letter = "🛍";
-                } else if (c.title.isEmpty()) {
+                } else if (c.title == null || c.title.isEmpty()) {
                     letter = "?";
                 } else {
                     String t = XmppManager.displayName(c.title).trim();
