@@ -286,9 +286,12 @@ public class XmppManager {
                         && bare(occ.getJid().toString()).equalsIgnoreCase(bare(own))) return true;
             } catch (Throwable ignored) {}
             try {
-                String nick = muc.getNickname();
-                if (nick != null && msg.getFrom().getResource() != null
-                        && nick.equals(msg.getFrom().getResource().toString())) return true;
+                org.jxmpp.jid.parts.Resourcepart nickPart = muc.getNickname();
+                String res = null;
+                String fromStr = msg.getFrom().toString();
+                int slash = fromStr.indexOf('/');
+                if (slash >= 0 && slash + 1 < fromStr.length()) res = fromStr.substring(slash + 1);
+                if (nickPart != null && res != null && nickPart.toString().equalsIgnoreCase(res)) return true;
             } catch (Throwable ignored) {}
             return own != null && bare(msg.getFrom().toString()).equalsIgnoreCase(bare(own));
         } catch (Throwable t) {
