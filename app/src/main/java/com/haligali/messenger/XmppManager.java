@@ -286,9 +286,16 @@ public class XmppManager {
                         && bare(occ.getJid().toString()).equalsIgnoreCase(bare(own))) return true;
             } catch (Throwable ignored) {}
             try {
-                String nick = muc.getNickname();
-                if (nick != null && msg.getFrom().getResource() != null
-                        && nick.equals(msg.getFrom().getResource().toString())) return true;
+                Object nickObj = muc.getNickname();
+                String nick = nickObj != null ? nickObj.toString() : null;
+                if (nick != null) {
+                    Object from = msg.getFrom();
+                    if (from instanceof org.jxmpp.jid.EntityFullJid) {
+                        String nickFrom = ((org.jxmpp.jid.EntityFullJid) from).getResourcepart() != null
+                                ? ((org.jxmpp.jid.EntityFullJid) from).getResourcepart().toString() : null;
+                        if (nickFrom != null && nick.equals(nickFrom)) return true;
+                    }
+                }
             } catch (Throwable ignored) {}
             return own != null && bare(msg.getFrom().toString()).equalsIgnoreCase(bare(own));
         } catch (Throwable t) {
