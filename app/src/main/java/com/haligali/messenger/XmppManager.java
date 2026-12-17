@@ -4239,6 +4239,8 @@ public class XmppManager {
                     com.haligali.messenger.util.FriendsStore.removeOutgoing(ctx, fromBare);
                     com.haligali.messenger.util.FriendsStore.removeIncoming(ctx, fromBare);
                     com.haligali.messenger.util.DiagLog.i("FRIEND", "mutual subscription with " + fromBare);
+                    // Announce our key so the peer (who initiated) can send encrypted messages immediately.
+                    announceKey(fromBare, true);
                 } else {
                     com.haligali.messenger.util.FriendsStore.addIncoming(ctx, fromBare);
                     com.haligali.messenger.util.DiagLog.i("FRIEND", "request received from " + fromBare);
@@ -4249,6 +4251,9 @@ public class XmppManager {
                 // The other side approved the request we sent.
                 com.haligali.messenger.util.FriendsStore.add(ctx, fromBare);
                 com.haligali.messenger.util.FriendsStore.removeOutgoing(ctx, fromBare);
+                // Announce our key so the new friend can immediately send encrypted messages.
+                // Without this, their first message would fail with "no key" error.
+                announceKey(fromBare, true);
                 emitSocialChanged();
                 return;
             } else if (p.getType() == org.jivesoftware.smack.packet.Presence.Type.unsubscribed) {
