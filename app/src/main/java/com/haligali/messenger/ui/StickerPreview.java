@@ -241,7 +241,7 @@ public final class StickerPreview {
         box.setGravity(Gravity.CENTER);
         int pad = dp(activity, 22);
         box.setPadding(pad, pad, pad, pad);
-        box.setBackgroundResource(R.drawable.bg_card);
+        box.setBackgroundResource(R.drawable.bg_app_modal);
 
         ProgressBar bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
         bar.setIndeterminate(true);
@@ -260,7 +260,7 @@ public final class StickerPreview {
         lp.topMargin = dp(activity, 12);
         box.addView(tv, lp);
 
-        AlertDialog dlg = new AlertDialog.Builder(activity).setView(box).create();
+        AlertDialog dlg = new AlertDialog.Builder(activity, R.style.ThemeOverlay_HG_AppDialog).setView(box).create();
         if (dlg.getWindow() != null) {
             dlg.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         }

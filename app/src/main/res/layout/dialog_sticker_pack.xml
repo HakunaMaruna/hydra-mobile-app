@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:background="@drawable/bg_card"
+    android:background="@drawable/bg_app_modal"
     android:padding="20dp">
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -87,7 +87,7 @@
         android:layout_width="match_parent"
         android:layout_height="52dp"
         android:layout_marginTop="12dp"
-        android:background="@drawable/bg_btn_outline"
+        android:background="@drawable/bg_modal_button"
         android:focusable="true"
         android:gravity="center"
         android:orientation="horizontal">
@@ -137,10 +137,12 @@
             android:id="@+id/packCancelBtn"
             android:layout_width="wrap_content"
             android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:background="@drawable/bg_modal_button"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
             android:text="@string/sticker_pack_cancel"
             android:textAllCaps="false"
-            android:textColor="@color/text_secondary"
+            android:textColor="@color/text_primary"
             android:textSize="15sp"/>
 
         <Button
@@ -148,12 +150,12 @@
             android:layout_width="wrap_content"
             android:layout_height="48dp"
             android:layout_marginStart="8dp"
-            android:background="@drawable/bg_button"
+            android:background="@drawable/bg_modal_button_primary"
             android:paddingStart="20dp"
             android:paddingEnd="20dp"
             android:text="@string/sticker_pack_create_btn"
             android:textAllCaps="false"
-            android:textColor="@color/white"
+            android:textColor="@color/hg_primary_text"
             android:textSize="15sp"
             android:textStyle="bold"/>
     </LinearLayout>

@@ -34,6 +34,7 @@
     <color name="hg_shop">#FF9F43</color>
     <color name="hg_shop_container">#FFF1E0</color>
     <color name="hg_danger">#FF4757</color>
+    <color name="hg_danger_text">#C92F3D</color>
     <color name="hg_danger_container">#FFE8EA</color>
     <color name="hg_tag_group">#845EF7</color>
     <color name="hg_tag_channel">#20A56A</color>

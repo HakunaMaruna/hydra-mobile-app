@@ -244,7 +244,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             TextView row = new TextView(this);
             row.setText(label);
             row.setTextSize(15f);
-            row.setTextColor(getResources().getColor(R.color.hg_primary_text));
+            row.setTextColor(getResources().getColor(R.color.text_primary));
             row.setPadding(dp(12), dp(12), dp(12), dp(12));
             row.setBackgroundResource(R.drawable.tab_ripple);
             row.setOnClickListener(v -> {

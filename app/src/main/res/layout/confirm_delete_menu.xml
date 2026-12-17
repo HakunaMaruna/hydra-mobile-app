@@ -25,13 +25,13 @@
         android:orientation="horizontal">
         <TextView android:id="@+id/confirmCancel" android:layout_width="0dp"
             android:layout_height="44dp" android:layout_weight="1" android:gravity="center"
-            android:text="@string/cancel" android:textColor="@color/text_secondary"
+            android:text="@string/cancel" android:textColor="@color/text_primary"
             android:textSize="15sp" android:textStyle="bold"
-            android:background="@drawable/bg_btn_secondary"/>
+            android:background="@drawable/bg_modal_button"/>
         <View android:layout_width="10dp" android:layout_height="1dp"/>
         <TextView android:id="@+id/confirmOk" android:layout_width="0dp"
             android:layout_height="44dp" android:layout_weight="1" android:gravity="center"
-            android:textColor="@color/hg_danger" android:textSize="15sp" android:textStyle="bold"
-            android:background="@drawable/bg_btn_danger"/>
+            android:textColor="@color/hg_danger_text" android:textSize="15sp" android:textStyle="bold"
+            android:background="@drawable/bg_modal_button_danger"/>
     </LinearLayout>
 </LinearLayout>
