@@ -385,6 +385,20 @@ public class XmppManager {
             boolean bindListener;
             synchronized (MUC_LISTENER_BOUND) { bindListener = MUC_LISTENER_BOUND.add(muc); }
             if (bindListener) {
+            try {
+                muc.addPresenceListener(presence -> {
+                    try {
+                        if (presence == null) return;
+                        if (presence.getType() != org.jivesoftware.smack.packet.Presence.Type.unavailable) return;
+                        String nick = presence.getFrom() != null && presence.getFrom().getResourceOrEmpty() != null
+                                ? presence.getFrom().getResourceOrEmpty().toString() : "";
+                        if (nick.isEmpty()) return;
+                        fireRoomOccupantLeft(roomJid, nick);
+                    } catch (Throwable ignored) {}
+                });
+            } catch (Throwable t) {
+                DiagLog.w("MUC", "presence listener bind failed " + roomJid + ": " + t);
+            }
             muc.addMessageListener(msg -> {
                 try {
                     if (msg == null) return;
@@ -1260,9 +1274,8 @@ public class XmppManager {
                         String js = occ.getJid().toString();
                         if (!js.startsWith(roomJid)) bare = occ.getJid().asBareJid().toString();
                     }
-                    if (bare == null && occ != null && occ.getNick() != null) {
-                        bare = occ.getNick().toString() + "@" + domain;
-                    }
+                    // Never synthesise nick@domain: an anonymous/stale occupant
+                    // would show up as a real participant forever.
                     if (bare != null && !out.contains(bare)) out.add(bare);
                 } catch (Throwable ignored) {}
             }
@@ -4379,6 +4392,28 @@ public class XmppManager {
     }
 
     // ---------------- messaging ----------------
+
+    /** Listener for room occupancy changes (someone joined/left a MUC). */
+    public interface RoomOccupantListener {
+        void onRoomOccupantLeft(String roomJid, String nick);
+    }
+
+    private final java.util.Set<RoomOccupantListener> roomOccupantListeners =
+            java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+
+    public void addRoomOccupantListener(RoomOccupantListener l) {
+        if (l != null) roomOccupantListeners.add(l);
+    }
+
+    public void removeRoomOccupantListener(RoomOccupantListener l) {
+        if (l != null) roomOccupantListeners.remove(l);
+    }
+
+    private void fireRoomOccupantLeft(String roomJid, String nick) {
+        for (RoomOccupantListener l : roomOccupantListeners) {
+            try { l.onRoomOccupantLeft(roomJid, nick); } catch (Throwable ignored) {}
+        }
+    }
 
     private final StanzaListener presenceListener = stanza -> {
         try {

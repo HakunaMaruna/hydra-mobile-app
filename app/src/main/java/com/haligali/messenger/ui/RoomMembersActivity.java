@@ -61,6 +61,7 @@ public class RoomMembersActivity extends AppCompatActivity {
     private MembersAdapter adapter;
     private TextView emptyView;
     private String query = "";
+    private XmppManager.RoomOccupantListener occupantListener;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -101,6 +102,30 @@ public class RoomMembersActivity extends AppCompatActivity {
         load();
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        try {
+            XmppManager xm = XmppManager.get(this);
+            if (occupantListener == null) {
+                occupantListener = (room, nick) -> {
+                    if (room != null && roomJid != null && room.equalsIgnoreCase(roomJid)) {
+                        runOnUiThread(this::load);
+                    }
+                };
+            }
+            xm.addRoomOccupantListener(occupantListener);
+        } catch (Throwable ignored) {}
+        load();
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        try {
+            XmppManager xm = XmppManager.get(this);
+            if (occupantListener != null) xm.removeRoomOccupantListener(occupantListener);
+        } catch (Throwable ignored) {}
+    }
+
     private void load() {
         new Thread(() -> {
             List<String> adminList = new ArrayList<>();
@@ -118,14 +143,24 @@ public class RoomMembersActivity extends AppCompatActivity {
                 try {
                     for (String j : xmpp.roomOutcasts(roomJid)) banSet.add(j);
                 } catch (Throwable ignored) {}
-                try {
-                    List<String> m = xmpp.channelMembers(roomJid);
-                    if (m != null) partSet.addAll(m);
-                } catch (Throwable ignored) {}
+                Set<String> present = new HashSet<>();
                 try {
                     List<String> occ = xmpp.roomOccupantBareJids(roomJid);
-                    if (occ != null) partSet.addAll(occ);
+                    if (occ != null) for (String j : occ) present.add(j.toLowerCase(Locale.ROOT));
                 } catch (Throwable ignored) {}
+                // Membership affiliation (getMembers) survives leaving: keep it
+                // only as a fallback when the room reports no occupants at all
+                // (e.g. a moderated channel where presence is not visible), and
+                // always show whoever is actually present right now.
+                try {
+                    List<String> m = xmpp.channelMembers(roomJid);
+                    if (m != null) {
+                        if (present.isEmpty()) partSet.addAll(m);
+                        else for (String j : m)
+                            if (present.contains(j.toLowerCase(Locale.ROOT))) partSet.add(j);
+                    }
+                } catch (Throwable ignored) {}
+                partSet.addAll(present);
                 List<String> p = ChannelInviteStore.sent(this, roomJid);
                 if (p != null) for (String j : p) pend.add(j.toLowerCase(Locale.ROOT));
                 String own = xmpp.ownBareJid();
