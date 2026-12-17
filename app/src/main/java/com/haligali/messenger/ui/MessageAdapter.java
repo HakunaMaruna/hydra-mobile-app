@@ -743,12 +743,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 }
             } catch (Throwable ignored) {}
 
-            // Helper class for mention type icon insertion
-            private static class MentionInfo {
-                final int start, end;
-                final String typeIcon;
-                MentionInfo(int s, int e, String icon) { start = s; end = e; typeIcon = icon; }
-            }
             // Monospace runs (<code>/<tt>) copy themselves on tap. A link or
             // mention span inside would win the tap, so those are dropped there.
             try {
@@ -1007,6 +1001,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             ds.setColor(0xFF7FC4FF);
             ds.setUnderlineText(false);
         }
+    }
+
+    /** Helper class for mention type icon insertion. */
+    private static class MentionInfo {
+        final int start, end;
+        final String typeIcon;
+        MentionInfo(int s, int e, String icon) { start = s; end = e; typeIcon = icon; }
     }
 
     private void bind(H h, Msg m, int pos) {
