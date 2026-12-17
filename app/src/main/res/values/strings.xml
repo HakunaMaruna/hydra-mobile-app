@@ -86,7 +86,7 @@
     <string name="bot_stats_label">Статистика</string>
     <string name="bot_users_label">Пользователей: %1$d</string>
     <string name="bot_last_active_label">Последняя активность: %1$s</string>
-    <string name="tag_chat">чат</string>
+    <string name="tag_chat">Чат</string>
     <string name="tag_shop">магазин</string>
     <string name="tag_group">группа</string>
     <string name="tag_channel">канал</string>

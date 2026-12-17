@@ -37,6 +37,12 @@
     <color name="hg_danger_text">#C92F3D</color>
     <color name="hg_danger_container">#FFE8EA</color>
     <color name="hg_tag_group">#845EF7</color>
+    <color name="hg_tag_chat_text">#178554</color>
+    <color name="hg_tag_chat_bg">#1A20A56A</color>
+    <color name="hg_tag_chat_stroke">#6620A56A</color>
+    <color name="hg_tag_bot_text">#2B5BD7</color>
+    <color name="hg_tag_bot_bg">#1A2B5BD7</color>
+    <color name="hg_tag_bot_stroke">#662B5BD7</color>
     <color name="hg_tag_channel">#20A56A</color>
     <color name="hg_chat_badge_public_text">#9CA3AF</color>
     <color name="hg_chat_badge_public_stroke">#599CA3AF</color>

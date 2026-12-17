@@ -51,36 +51,55 @@
             android:orientation="vertical"
             android:layout_marginStart="14dp">
 
-            <!-- Visibility pill sits above the title so the preview keeps full width. -->
-            <TextView
-                android:id="@+id/visibilityBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="4dp"
-                android:background="@drawable/bg_chat_badge_public"
-                android:fontFamily="@font/rubik"
-                android:includeFontPadding="false"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
-                android:paddingTop="2dp"
-                android:paddingBottom="2dp"
-                android:singleLine="true"
-                android:textColor="@color/hg_chat_badge_public_text"
-                android:textSize="11sp"
-                android:visibility="gone"/>
-
+            <!-- Badges sit above the title: visibility pill for channels/groups,
+                 and Chat/Bot label in the same spot for direct chats and bots. -->
             <LinearLayout
+                android:id="@+id/badgeRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical">
 
                 <TextView
+                    android:id="@+id/visibilityBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"
+                    android:layout_marginBottom="4dp"
+                    android:background="@drawable/bg_chat_badge_public"
+                    android:fontFamily="@font/rubik"
+                    android:includeFontPadding="false"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:singleLine="true"
+                    android:textColor="@color/hg_chat_badge_public_text"
+                    android:textSize="11sp"
+                    android:visibility="gone"/>
+
+                <TextView
                     android:id="@+id/tag"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginBottom="4dp"
+                    android:fontFamily="@font/rubik"
+                    android:includeFontPadding="false"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:singleLine="true"
+                    android:textSize="11sp"
                     android:visibility="gone"
                     android:importantForAccessibility="no"/>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
 
                 <TextView
                     android:id="@+id/title"

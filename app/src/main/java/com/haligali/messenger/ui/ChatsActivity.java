@@ -1287,7 +1287,6 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             preview.setText(previewText);
             time.setText(timeText);
             applyTag(tag, c.type, c.peer);
-            tag.setVisibility(View.GONE);
             com.haligali.messenger.util.ChatVisibility.bind(visibilityBadge, getContext(), c.peer, c.type);
             int unread = com.haligali.messenger.data.ChatStore.unreadCount(c.peer);
             int mentionCount = com.haligali.messenger.data.ChatStore.mentionCount(c.peer);
@@ -1322,38 +1321,24 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
         private void applyTag(TextView tag, com.haligali.messenger.model.ChatType type, String peer) {
             if (tag == null) return;
-        String lp = peer == null ? "" : peer.toLowerCase(Locale.getDefault());
-        int at = lp.indexOf('@');
-        if (at > 0) lp = lp.substring(0, at);
-        if (com.haligali.messenger.util.Usernames.isBot(peer)) {
-            tag.setText(getString(R.string.tag_bot));
-            tag.setTextColor(getResources().getColor(R.color.white, null));
-            tag.setBackgroundResource(R.drawable.tag_bot);
-            tag.setVisibility(View.VISIBLE);
-            return;
-        }
-        if (com.haligali.messenger.util.RoleStore.isModerator(getContext(), peer)) {
-            tag.setText(getString(R.string.tag_moderator));
-            tag.setTextColor(getResources().getColor(R.color.white, null));
-            tag.setBackgroundResource(R.drawable.tag_moderator);
-            tag.setVisibility(View.VISIBLE);
-            return;
-        }
-            com.haligali.messenger.model.ChatType t = type != null ? type : com.haligali.messenger.model.ChatType.DIRECT;
-            String label;
-            int bg;
-            switch (t) {
-                case SHOP:    label = getString(R.string.tag_shop);    bg = R.drawable.tag_shop;    break;
-                case GROUP:   label = getString(R.string.tag_group);   bg = R.drawable.tag_group;   break;
-                case CHANNEL: label = getString(R.string.tag_channel); bg = R.drawable.tag_channel; break;
-                case FAVORITES: label = getString(R.string.favorites_title); bg = R.drawable.tag_chat; break;
-                case DIRECT:
-                default:      label = getString(R.string.tag_chat);    bg = R.drawable.tag_chat;    break;
+            if (com.haligali.messenger.util.Usernames.isBot(peer)) {
+                tag.setText(getString(R.string.tag_bot));
+                tag.setTextColor(getResources().getColor(R.color.hg_tag_bot_text, null));
+                tag.setBackgroundResource(R.drawable.bg_chat_tag_bot);
+                tag.setVisibility(View.VISIBLE);
+                return;
             }
-            tag.setText(label);
-            tag.setTextColor(getResources().getColor(R.color.white, null));
-            tag.setBackgroundResource(bg);
-            tag.setVisibility(View.VISIBLE);
+            com.haligali.messenger.model.ChatType t = type != null
+                    ? type : com.haligali.messenger.model.ChatType.DIRECT;
+            if (t == com.haligali.messenger.model.ChatType.DIRECT) {
+                tag.setText(getString(R.string.tag_chat));
+                tag.setTextColor(getResources().getColor(R.color.hg_tag_chat_text, null));
+                tag.setBackgroundResource(R.drawable.bg_chat_tag_chat);
+                tag.setVisibility(View.VISIBLE);
+                return;
+            }
+            // Groups/channels keep the visibility pill; other types have no tag.
+            tag.setVisibility(View.GONE);
         }
     }
 
