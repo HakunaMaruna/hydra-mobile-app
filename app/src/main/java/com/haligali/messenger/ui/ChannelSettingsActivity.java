@@ -598,6 +598,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     private void setEncryption(boolean enabled) {
         if (!enabled) {
             ChannelSettings.setEncrypted(this, roomJid, false);
+            try { xmpp.sendRoomEncryptionConfig(roomJid, false); } catch (Throwable ignored) {}
             return;
         }
         omemoSwitch.setEnabled(false);
@@ -611,6 +612,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 omemoSwitch.setEnabled(true);
                 if (ready) {
                     ChannelSettings.setEncrypted(this, roomJid, true);
+                    try { xmpp.sendRoomEncryptionConfig(roomJid, true); } catch (Throwable ignored) {}
                     Toast.makeText(this, named(R.string.channel_encryption_enabled, R.string.group_encryption_enabled), Toast.LENGTH_SHORT).show();
                 } else {
                     omemoSwitch.setChecked(false);

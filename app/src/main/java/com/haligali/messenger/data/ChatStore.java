@@ -157,8 +157,8 @@ public final class ChatStore {
         if (m.id != null) {
             for (Msg e : list) {
                 if (m.id.equals(e.id)) {
-                    boolean ePlaceholder = e.text != null && e.text.startsWith("\u26a0\ufe0f");
-                    boolean mPlaceholder = m.text != null && m.text.startsWith("\u26a0\ufe0f");
+                    boolean ePlaceholder = e.text != null && (e.text.startsWith("\u26a0\ufe0f") || e.text.contains("conversations.im/omemo"));
+                    boolean mPlaceholder = m.text != null && (m.text.startsWith("\u26a0\ufe0f") || m.text.contains("conversations.im/omemo"));
                     if (ePlaceholder && !mPlaceholder) {
                         // Stored earlier as "no key yet"/decrypt-failed placeholder:
                         // replace it with the real text now that decryption worked.
@@ -839,9 +839,10 @@ public final class ChatStore {
         }
         if (!threads.containsKey(peer)) threads.put(peer, new ArrayList<Msg>());
         if (title != null) titles.put(peer, title);
-        if (peer != null && peer.toLowerCase().contains("conference") && types.get(peer) == null) {
-            types.put(peer, ChatType.CHANNEL);
-        }
+        // Room kind is deliberately NOT guessed here: defaulting every
+        // conference peer to CHANNEL poisoned groups. The type is set
+        // explicitly via ensureThread(peer,title,type)/setType or
+        // detectRoomType on join/invite.
         upsertConversationFor(peer);
         notifyChanged();
     }
@@ -892,6 +893,12 @@ public final class ChatStore {
         for (java.util.Map.Entry<String, com.haligali.messenger.model.ChatType> e : types.entrySet()) {
             if (e.getValue() == com.haligali.messenger.model.ChatType.CHANNEL
                     || e.getValue() == com.haligali.messenger.model.ChatType.GROUP) out.add(e.getKey());
+        }
+        // Threads created by the receive path may have no stored type yet;
+        // a conference peer must still be rejoined at every login.
+        for (String peer : threads.keySet()) {
+            if (peer != null && peer.toLowerCase(java.util.Locale.ROOT).contains("conference")
+                    && !out.contains(peer)) out.add(peer);
         }
         return out;
     }
