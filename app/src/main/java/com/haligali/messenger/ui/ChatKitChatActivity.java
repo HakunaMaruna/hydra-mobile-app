@@ -291,7 +291,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         xmpp = XmppManager.get(this);
         list = findViewById(R.id.messagesList);
-        View wallpaperTarget = findViewById(R.id.chatContent);
+        View wallpaperTarget = findViewById(R.id.chatRoot);
         View chatWallpaper = findViewById(R.id.chatWallpaper);
         com.haligali.messenger.util.WallpaperStore.apply(this, peer, wallpaperTarget,
                 (android.widget.ImageView) chatWallpaper);
@@ -439,10 +439,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(chatHeader, (v, insets) -> {
                 androidx.core.graphics.Insets status = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars());
                 v.setPadding(v.getPaddingStart(), status.top + dp(8), v.getPaddingEnd(), v.getPaddingBottom());
+                refreshChatListTopPadding();
+                v.post(this::refreshChatListTopPadding);
                 return insets;
             });
+            chatHeader.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListTopPadding());
             androidx.core.view.ViewCompat.requestApplyInsets(chatHeader);
         }
+        refreshChatListTopPadding();
         View composerHost = findViewById(R.id.composerHost);
         if (composerHost != null) {
             androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(composerHost, (v, insets) -> {
@@ -1609,6 +1613,20 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
 
         private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
+
+        /**
+         * The message list starts at the very top of the screen; its first item is
+         * inset by the full header height (status bar safe inset + header controls),
+         * then scrolls underneath the transparent overlay header.
+         */
+        private void refreshChatListTopPadding() {
+            if (list == null) return;
+            View header = findViewById(R.id.chatHeader);
+            int top = getResources().getDimensionPixelSize(R.dimen.hg_chat_header_height);
+            if (header != null && header.getHeight() > 0) top = header.getHeight();
+            list.setPadding(list.getPaddingStart(), top, list.getPaddingEnd(), list.getPaddingBottom());
+            list.setClipToPadding(false);
+        }
 
         /** Keeps the last message visible above the floating composer/island. */
         private void refreshChatListBottomPadding() {
@@ -4025,7 +4043,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             // the first 800ms any action-menu request is treated as a stray
             // touch from the previous screen and dropped.
             menuBlockUntilUptime = android.os.SystemClock.uptimeMillis() + 800;
-            View wallpaperTarget = findViewById(R.id.chatContent);
+            View wallpaperTarget = findViewById(R.id.chatRoot);
             View chatWallpaper = findViewById(R.id.chatWallpaper);
             com.haligali.messenger.util.WallpaperStore.apply(this, peer, wallpaperTarget,
                     (android.widget.ImageView) chatWallpaper);

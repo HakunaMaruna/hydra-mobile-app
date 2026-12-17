@@ -1,19 +1,298 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/chatRoot"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:background="@color/screen_bg">
+    android:background="@color/screen_bg">
 
-    <!-- Transparent chat header: back island, centered name pill without an
-         icon, and the mute + settings island on the right. All island fills use
-         the same translucent glass style as the bottom composer island. -->
+    <!-- Full-screen chat wallpaper: runs from the very top (under the status bar)
+         behind the transparent header and the scrollable messages. -->
+    <ImageView
+        android:id="@+id/chatWallpaper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:contentDescription="@string/chat_wallpaper_title"
+        android:visibility="gone"/>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:background="@android:color/transparent">
+
+    <!-- Direct chat: the peer's OMEMO key changed since the last check. -->
+    <LinearLayout android:id="@+id/keyChangeBanner"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginStart="10dp" android:layout_marginEnd="10dp"
+        android:layout_marginTop="2dp" android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/bg_card" android:paddingStart="10dp"
+        android:paddingEnd="10dp" android:paddingTop="8dp" android:paddingBottom="8dp"
+        android:visibility="gone">
+        <ImageView android:layout_width="16dp" android:layout_height="16dp"
+            android:src="@drawable/ic_shield" android:tint="@color/hg_danger"
+            android:importantForAccessibility="no"/>
+        <TextView android:id="@+id/keyChangeText"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="8dp"
+            android:text="@string/key_change_banner"
+            android:textColor="@color/text_primary" android:textSize="13sp"/>
+        <TextView android:id="@+id/keyChangeBtn"
+            android:layout_width="wrap_content" android:layout_height="34dp"
+            android:layout_marginStart="8dp" android:gravity="center"
+            android:background="@drawable/bg_btn_secondary"
+            android:paddingStart="12dp" android:paddingEnd="12dp"
+            android:text="@string/key_change_check"
+            android:textColor="@color/text_primary" android:textSize="13sp"
+            android:textStyle="bold" android:singleLine="true"
+            android:clickable="true" android:focusable="true"/>
+    </LinearLayout>
+
+    <!-- Shown when the other side turns end-to-end encryption off. -->
+    <LinearLayout android:id="@+id/encBanner"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginStart="10dp" android:layout_marginEnd="10dp"
+        android:layout_marginTop="2dp" android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/bg_card" android:paddingStart="10dp"
+        android:paddingEnd="4dp" android:paddingTop="6dp" android:paddingBottom="6dp"
+        android:visibility="gone">
+        <ImageView android:layout_width="14dp" android:layout_height="14dp"
+            android:src="@drawable/ic_lock_off" android:tint="@color/text_secondary"
+            android:importantForAccessibility="no"/>
+        <TextView android:id="@+id/encBannerText"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="8dp"
+            android:text="@string/chat_encryption_off_banner"
+            android:textColor="@color/text_primary" android:textSize="13sp"/>
+        <ImageButton android:id="@+id/encBannerClose"
+            android:layout_width="28dp" android:layout_height="28dp"
+            android:src="@drawable/ic_close" android:tint="@color/text_secondary"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="6dp" android:scaleType="centerInside"
+            android:contentDescription="@string/close"/>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/pinnedBar"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:layout_marginStart="10dp" android:layout_marginEnd="10dp"
+        android:layout_marginTop="2dp" android:layout_marginBottom="2dp"
+        android:background="@drawable/bg_pinned_bar"
+        android:paddingStart="6dp" android:paddingEnd="6dp"
+        android:paddingTop="4dp" android:paddingBottom="4dp"
+        android:visibility="gone">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical"
+            android:paddingStart="4dp" android:paddingEnd="2dp">
+            <ImageView android:layout_width="11dp" android:layout_height="11dp"
+                android:src="@drawable/ic_pin" android:tint="@color/hg_primary_text"
+                android:importantForAccessibility="no"/>
+            <TextView android:id="@+id/pinnedCounter" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_marginStart="4dp"
+                android:textColor="@color/text_secondary" android:textSize="11sp"
+                android:fontFeatureSettings="tnum"/>
+        </LinearLayout>
+
+        <ScrollView android:id="@+id/pinnedScroll"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:scrollbars="none" android:fillViewport="false"
+            android:paddingTop="2dp">
+            <LinearLayout android:id="@+id/pinnedCards"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical"/>
+        </ScrollView>
+    </LinearLayout>
+
+    <FrameLayout android:id="@+id/chatContent"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+                
+                <!-- Warning overlay: semi-transparent, does NOT shift messages below. -->
+                <FrameLayout android:id="@+id/warningOverlay"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp" android:layout_marginEnd="14dp"
+                    android:layout_marginTop="4dp"
+                    android:layout_gravity="top"
+                    android:background="@drawable/warning_bg"
+                    android:elevation="6dp"
+                    android:clipToPadding="false"
+                    android:visibility="gone">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="horizontal" android:gravity="center_vertical"
+                        android:paddingStart="8dp" android:paddingEnd="6dp"
+                        android:paddingTop="6dp" android:paddingBottom="6dp">
+                        <ImageView android:layout_width="14dp" android:layout_height="14dp"
+                            android:src="@drawable/ic_lock_off" android:tint="#F2F2F2"
+                            android:layout_marginEnd="6dp" android:importantForAccessibility="no"/>
+                        <TextView android:id="@+id/warningText"
+                            android:layout_width="0dp" android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/warning_overlay_text"
+                            android:textColor="@color/hg_on_primary" android:textSize="11sp"
+                            android:maxLines="2" android:ellipsize="end"/>
+                        <Button android:id="@+id/warningBtn"
+                            android:layout_width="wrap_content"
+                            android:layout_height="28dp"
+                            android:layout_marginStart="6dp"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
+                            android:text="@string/warning_overlay_btn"
+                            android:textAllCaps="false"
+                            android:textColor="@color/text_primary"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:background="@drawable/bg_btn_primary"
+                            android:elevation="2dp"
+                            android:visibility="gone"/>
+                        <ImageButton android:id="@+id/warningCloseBtn"
+                            android:layout_width="20dp" android:layout_height="20dp"
+                            android:layout_marginStart="4dp"
+                            android:src="@drawable/ic_close" android:tint="#FFFFFF"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:scaleType="centerInside"
+                            android:contentDescription="@string/close"/>
+                    </LinearLayout>
+                </FrameLayout>
+                    
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/messagesList"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@color/hg_transparent"
+                    android:clipToPadding="false"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:paddingTop="@dimen/hg_chat_header_height"
+                    android:paddingBottom="8dp"/>
+
+        <TextView android:id="@+id/channelReadOnly"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:padding="14dp" android:gravity="center"
+            android:text="@string/channel_read_only"
+            android:textColor="@color/text_secondary" android:textSize="13sp"
+            android:background="@android:color/transparent"
+            android:visibility="gone"/>
+
+        <!-- Shown only when the user is not a member of a channel/group. -->
+        <LinearLayout android:id="@+id/channelJoinBar"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="bottom" android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginStart="16dp" android:layout_marginEnd="16dp"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_chats_action_pill"
+            android:elevation="10dp"
+            android:paddingStart="12dp" android:paddingEnd="12dp"
+            android:paddingTop="12dp" android:paddingBottom="12dp"
+            android:visibility="gone">
+            <ImageView android:id="@+id/joinChannelIcon"
+                android:layout_width="44dp" android:layout_height="44dp"
+                android:background="@drawable/bg_chats_action_icon"
+                android:padding="11dp"
+                android:src="@drawable/ic_channel"
+                android:tint="@color/chats_accent"
+                android:scaleType="centerInside"
+                android:importantForAccessibility="no"/>
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:layout_marginStart="12dp"
+                android:orientation="vertical">
+                <TextView android:id="@+id/joinChannelTitle"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:fontFamily="@font/inter_semibold"
+                    android:text="@string/join_channel"
+                    android:textColor="@color/chats_text_primary" android:textSize="15sp"
+                    android:singleLine="true" android:ellipsize="end"/>
+                <TextView android:id="@+id/joinChannelHint"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:fontFamily="@font/inter_regular"
+                    android:text="@string/join_channel_hint"
+                    android:textColor="@color/chats_text_secondary" android:textSize="12sp"
+                    android:maxLines="2" android:ellipsize="end"/>
+            </LinearLayout>
+            <TextView android:id="@+id/joinChannelBtn"
+                android:layout_width="wrap_content" android:layout_height="42dp"
+                android:layout_marginStart="10dp"
+                android:minWidth="96dp"
+                android:gravity="center"
+                android:paddingStart="16dp" android:paddingEnd="16dp"
+                android:background="@drawable/bg_chats_action_pill"
+                android:fontFamily="@font/inter_semibold"
+                android:text="@string/join_channel_btn"
+                android:textColor="@color/chats_text_primary" android:textSize="14sp"
+                android:singleLine="true"
+                android:clickable="true" android:focusable="true"/>
+        </LinearLayout>
+
+        <!-- Subscriber of a channel: main action is mute/unmute, not a dead hint. -->
+        <LinearLayout android:id="@+id/channelMuteBar"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="bottom" android:orientation="vertical"
+            android:paddingStart="16dp" android:paddingEnd="16dp"
+            android:paddingTop="6dp" android:paddingBottom="14dp"
+            android:background="@android:color/transparent"
+            android:visibility="gone">
+            <TextView android:id="@+id/channelMuteBtn"
+                android:layout_width="match_parent" android:layout_height="56dp"
+                android:gravity="center"
+                android:background="@drawable/bg_chats_action_pill"
+                android:drawableStart="@drawable/ic_volume_on"
+                android:drawablePadding="10dp"
+                android:drawableTint="@color/chats_accent"
+                android:fontFamily="@font/inter_semibold"
+                android:paddingStart="18dp" android:paddingEnd="18dp"
+                android:elevation="8dp"
+                android:text="@string/mute_chat"
+                android:textColor="@color/chats_text_primary" android:textSize="15sp"
+                android:singleLine="true"
+                android:clickable="true" android:focusable="true"/>
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/composerHost"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:orientation="vertical"
+            android:background="@android:color/transparent">
+            <include layout="@layout/composer_bar"/>
+        </LinearLayout>
+
+        <ImageButton android:id="@+id/jumpBottom"
+            android:layout_width="40dp" android:layout_height="40dp"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="10dp" android:layout_marginBottom="96dp"
+            android:src="@drawable/ic_arrow_down"
+            android:background="@drawable/bg_mute_button"
+            android:padding="10dp" android:scaleType="centerInside"
+            android:elevation="4dp"
+            android:visibility="gone"
+            android:contentDescription="@string/jump_to_latest"/>
+    </FrameLayout>
+
+    <!-- Telegram-style emoji/sticker/video panel: slides up under the composer. -->
+    <include android:id="@+id/pickerPanel" layout="@layout/emoji_picker"
+        android:layout_width="match_parent" android:layout_height="416dp"
+        android:visibility="gone"/>
+    </LinearLayout>
+
+    <!-- Transparent overlay header: floats above the message list (which extends
+         from the very top) with a fully transparent container background so the
+         wallpaper stays visible behind the glass islands. -->
     <FrameLayout android:id="@+id/chatHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:minHeight="@dimen/hg_chat_header_height"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
+        android:layout_gravity="top"
         android:paddingBottom="8dp"
-        android:background="@android:color/transparent">
+        android:background="@android:color/transparent"
+        android:elevation="12dp"
+        android:clipToPadding="false">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -142,269 +421,4 @@
         </LinearLayout>
     </FrameLayout>
 
-    <!-- Direct chat: the peer's OMEMO key changed since the last check. -->
-    <LinearLayout android:id="@+id/keyChangeBanner"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginStart="10dp" android:layout_marginEnd="10dp"
-        android:layout_marginTop="2dp" android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="@drawable/bg_card" android:paddingStart="10dp"
-        android:paddingEnd="10dp" android:paddingTop="8dp" android:paddingBottom="8dp"
-        android:visibility="gone">
-        <ImageView android:layout_width="16dp" android:layout_height="16dp"
-            android:src="@drawable/ic_shield" android:tint="@color/hg_danger"
-            android:importantForAccessibility="no"/>
-        <TextView android:id="@+id/keyChangeText"
-            android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:layout_marginStart="8dp"
-            android:text="@string/key_change_banner"
-            android:textColor="@color/text_primary" android:textSize="13sp"/>
-        <TextView android:id="@+id/keyChangeBtn"
-            android:layout_width="wrap_content" android:layout_height="34dp"
-            android:layout_marginStart="8dp" android:gravity="center"
-            android:background="@drawable/bg_btn_secondary"
-            android:paddingStart="12dp" android:paddingEnd="12dp"
-            android:text="@string/key_change_check"
-            android:textColor="@color/text_primary" android:textSize="13sp"
-            android:textStyle="bold" android:singleLine="true"
-            android:clickable="true" android:focusable="true"/>
-    </LinearLayout>
-
-    <!-- Shown when the other side turns end-to-end encryption off. -->
-    <LinearLayout android:id="@+id/encBanner"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginStart="10dp" android:layout_marginEnd="10dp"
-        android:layout_marginTop="2dp" android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="@drawable/bg_card" android:paddingStart="10dp"
-        android:paddingEnd="4dp" android:paddingTop="6dp" android:paddingBottom="6dp"
-        android:visibility="gone">
-        <ImageView android:layout_width="14dp" android:layout_height="14dp"
-            android:src="@drawable/ic_lock_off" android:tint="@color/text_secondary"
-            android:importantForAccessibility="no"/>
-        <TextView android:id="@+id/encBannerText"
-            android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:layout_marginStart="8dp"
-            android:text="@string/chat_encryption_off_banner"
-            android:textColor="@color/text_primary" android:textSize="13sp"/>
-        <ImageButton android:id="@+id/encBannerClose"
-            android:layout_width="28dp" android:layout_height="28dp"
-            android:src="@drawable/ic_close" android:tint="@color/text_secondary"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:padding="6dp" android:scaleType="centerInside"
-            android:contentDescription="@string/close"/>
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/pinnedBar"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:layout_marginStart="10dp" android:layout_marginEnd="10dp"
-        android:layout_marginTop="2dp" android:layout_marginBottom="2dp"
-        android:background="@drawable/bg_pinned_bar"
-        android:paddingStart="6dp" android:paddingEnd="6dp"
-        android:paddingTop="4dp" android:paddingBottom="4dp"
-        android:visibility="gone">
-
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="horizontal" android:gravity="center_vertical"
-            android:paddingStart="4dp" android:paddingEnd="2dp">
-            <ImageView android:layout_width="11dp" android:layout_height="11dp"
-                android:src="@drawable/ic_pin" android:tint="@color/hg_primary_text"
-                android:importantForAccessibility="no"/>
-            <TextView android:id="@+id/pinnedCounter" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:layout_marginStart="4dp"
-                android:textColor="@color/text_secondary" android:textSize="11sp"
-                android:fontFeatureSettings="tnum"/>
-        </LinearLayout>
-
-        <ScrollView android:id="@+id/pinnedScroll"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:scrollbars="none" android:fillViewport="false"
-            android:paddingTop="2dp">
-            <LinearLayout android:id="@+id/pinnedCards"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical"/>
-        </ScrollView>
-    </LinearLayout>
-
-    <FrameLayout android:id="@+id/chatContent"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1">
-                
-                <ImageView
-                    android:id="@+id/chatWallpaper"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:scaleType="centerCrop"
-                    android:contentDescription="@string/chat_wallpaper_title"
-                    android:visibility="gone"/>
-                    
-                <!-- Warning overlay: semi-transparent, does NOT shift messages below. -->
-                <FrameLayout android:id="@+id/warningOverlay"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginStart="14dp" android:layout_marginEnd="14dp"
-                    android:layout_marginTop="4dp"
-                    android:layout_gravity="top"
-                    android:background="@drawable/warning_bg"
-                    android:elevation="6dp"
-                    android:clipToPadding="false"
-                    android:visibility="gone">
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:orientation="horizontal" android:gravity="center_vertical"
-                        android:paddingStart="8dp" android:paddingEnd="6dp"
-                        android:paddingTop="6dp" android:paddingBottom="6dp">
-                        <ImageView android:layout_width="14dp" android:layout_height="14dp"
-                            android:src="@drawable/ic_lock_off" android:tint="#F2F2F2"
-                            android:layout_marginEnd="6dp" android:importantForAccessibility="no"/>
-                        <TextView android:id="@+id/warningText"
-                            android:layout_width="0dp" android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="@string/warning_overlay_text"
-                            android:textColor="@color/hg_on_primary" android:textSize="11sp"
-                            android:maxLines="2" android:ellipsize="end"/>
-                        <Button android:id="@+id/warningBtn"
-                            android:layout_width="wrap_content"
-                            android:layout_height="28dp"
-                            android:layout_marginStart="6dp"
-                            android:paddingStart="10dp"
-                            android:paddingEnd="10dp"
-                            android:text="@string/warning_overlay_btn"
-                            android:textAllCaps="false"
-                            android:textColor="@color/text_primary"
-                            android:textSize="11sp"
-                            android:textStyle="bold"
-                            android:background="@drawable/bg_btn_primary"
-                            android:elevation="2dp"
-                            android:visibility="gone"/>
-                        <ImageButton android:id="@+id/warningCloseBtn"
-                            android:layout_width="20dp" android:layout_height="20dp"
-                            android:layout_marginStart="4dp"
-                            android:src="@drawable/ic_close" android:tint="#FFFFFF"
-                            android:background="?attr/selectableItemBackgroundBorderless"
-                            android:scaleType="centerInside"
-                            android:contentDescription="@string/close"/>
-                    </LinearLayout>
-                </FrameLayout>
-                    
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/messagesList"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:background="@color/hg_transparent"
-                    android:clipToPadding="false"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="12dp"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp"/>
-
-        <TextView android:id="@+id/channelReadOnly"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
-            android:padding="14dp" android:gravity="center"
-            android:text="@string/channel_read_only"
-            android:textColor="@color/text_secondary" android:textSize="13sp"
-            android:background="@android:color/transparent"
-            android:visibility="gone"/>
-
-        <!-- Shown only when the user is not a member of a channel/group. -->
-        <LinearLayout android:id="@+id/channelJoinBar"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_gravity="bottom" android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:layout_marginStart="16dp" android:layout_marginEnd="16dp"
-            android:layout_marginBottom="14dp"
-            android:background="@drawable/bg_chats_action_pill"
-            android:elevation="10dp"
-            android:paddingStart="12dp" android:paddingEnd="12dp"
-            android:paddingTop="12dp" android:paddingBottom="12dp"
-            android:visibility="gone">
-            <ImageView android:id="@+id/joinChannelIcon"
-                android:layout_width="44dp" android:layout_height="44dp"
-                android:background="@drawable/bg_chats_action_icon"
-                android:padding="11dp"
-                android:src="@drawable/ic_channel"
-                android:tint="@color/chats_accent"
-                android:scaleType="centerInside"
-                android:importantForAccessibility="no"/>
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:layout_marginStart="12dp"
-                android:orientation="vertical">
-                <TextView android:id="@+id/joinChannelTitle"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:fontFamily="@font/inter_semibold"
-                    android:text="@string/join_channel"
-                    android:textColor="@color/chats_text_primary" android:textSize="15sp"
-                    android:singleLine="true" android:ellipsize="end"/>
-                <TextView android:id="@+id/joinChannelHint"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    android:fontFamily="@font/inter_regular"
-                    android:text="@string/join_channel_hint"
-                    android:textColor="@color/chats_text_secondary" android:textSize="12sp"
-                    android:maxLines="2" android:ellipsize="end"/>
-            </LinearLayout>
-            <TextView android:id="@+id/joinChannelBtn"
-                android:layout_width="wrap_content" android:layout_height="42dp"
-                android:layout_marginStart="10dp"
-                android:minWidth="96dp"
-                android:gravity="center"
-                android:paddingStart="16dp" android:paddingEnd="16dp"
-                android:background="@drawable/bg_chats_action_pill"
-                android:fontFamily="@font/inter_semibold"
-                android:text="@string/join_channel_btn"
-                android:textColor="@color/chats_text_primary" android:textSize="14sp"
-                android:singleLine="true"
-                android:clickable="true" android:focusable="true"/>
-        </LinearLayout>
-
-        <!-- Subscriber of a channel: main action is mute/unmute, not a dead hint. -->
-        <LinearLayout android:id="@+id/channelMuteBar"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_gravity="bottom" android:orientation="vertical"
-            android:paddingStart="16dp" android:paddingEnd="16dp"
-            android:paddingTop="6dp" android:paddingBottom="14dp"
-            android:background="@android:color/transparent"
-            android:visibility="gone">
-            <TextView android:id="@+id/channelMuteBtn"
-                android:layout_width="match_parent" android:layout_height="56dp"
-                android:gravity="center"
-                android:background="@drawable/bg_chats_action_pill"
-                android:drawableStart="@drawable/ic_volume_on"
-                android:drawablePadding="10dp"
-                android:drawableTint="@color/chats_accent"
-                android:fontFamily="@font/inter_semibold"
-                android:paddingStart="18dp" android:paddingEnd="18dp"
-                android:elevation="8dp"
-                android:text="@string/mute_chat"
-                android:textColor="@color/chats_text_primary" android:textSize="15sp"
-                android:singleLine="true"
-                android:clickable="true" android:focusable="true"/>
-        </LinearLayout>
-
-        <LinearLayout android:id="@+id/composerHost"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
-            android:orientation="vertical"
-            android:background="@android:color/transparent">
-            <include layout="@layout/composer_bar"/>
-        </LinearLayout>
-
-        <ImageButton android:id="@+id/jumpBottom"
-            android:layout_width="40dp" android:layout_height="40dp"
-            android:layout_gravity="bottom|end"
-            android:layout_marginEnd="10dp" android:layout_marginBottom="96dp"
-            android:src="@drawable/ic_arrow_down"
-            android:background="@drawable/bg_mute_button"
-            android:padding="10dp" android:scaleType="centerInside"
-            android:elevation="4dp"
-            android:visibility="gone"
-            android:contentDescription="@string/jump_to_latest"/>
-    </FrameLayout>
-
-    <!-- Telegram-style emoji/sticker/video panel: slides up under the composer. -->
-    <include android:id="@+id/pickerPanel" layout="@layout/emoji_picker"
-        android:layout_width="match_parent" android:layout_height="416dp"
-        android:visibility="gone"/>
-</LinearLayout>
+</FrameLayout>
