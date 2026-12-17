@@ -658,11 +658,21 @@ public class XmppManager {
         // Rejoin every MUC room: channels AND groups. Without the join the
         // room has no MUC listener, so messages neither arrive nor can be
         // sent (sendChannelMessage requires muc.isJoined()).
-        for (String peer : ChatStore.roomPeers()) {
-            // A channel the user deleted/left must never be rejoined at startup.
-            if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, peer)) continue;
-            try { joinChannel(peer); } catch (Throwable ignored) {}
+        // PERF: Run joins in parallel with a small thread pool instead of
+        // sequentially blocking on each MUC round-trip (which could take
+        // seconds per room on slow connections).
+        java.util.List<String> peers = new java.util.ArrayList<>(ChatStore.roomPeers());
+        if (ctx != null) {
+            peers.removeIf(p -> com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, p));
         }
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+        for (String peer : peers) {
+            final String room = peer;
+            pool.submit(() -> {
+                try { joinChannel(room); } catch (Throwable ignored) {}
+            });
+        }
+        pool.shutdown();
         // Rejoin discussion rooms for channels whose comments are enabled here.
         // Never create one at login: a subscriber must not become owner of a
         // discussion room the channel owner has not created yet.
@@ -820,6 +830,12 @@ public class XmppManager {
                     org.jivesoftware.smackx.muc.MultiUserChatManager.getInstanceFor(conn);
             org.jxmpp.jid.DomainBareJid service =
                     org.jxmpp.jid.impl.JidCreate.domainBareFrom("conference." + domain);
+            // PERF: getRoomsHostedBy() is fast (one disco#items query).
+            // DO NOT call getRoomInfo() per room here — that causes N+1
+            // network round-trips (one per room) and makes the catalog
+            // painfully slow when there are many public rooms.
+            // Room details (description, subscriber count) are fetched
+            // lazily when the user opens the channel settings or taps a card.
             for (org.jivesoftware.smackx.muc.HostedRoom r : mgr.getRoomsHostedBy(service).values()) {
                 try {
                     if (r == null || r.getJid() == null) continue;
@@ -844,18 +860,8 @@ public class XmppManager {
                             }
                         }
                     } catch (Throwable ignored) {}
-                    try {
-                        org.jivesoftware.smackx.muc.RoomInfo info = mgr.getRoomInfo(r.getJid());
-                        if (info != null) {
-                            // Roomconfig name is authoritative (disco#items names
-                            // carry ejabberd's occupant-count suffix).
-                            if (info.getName() != null && !info.getName().trim().isEmpty())
-                                ch.name = cleanRoomDisplayName(info.getName());
-                            if (info.getDescription() != null && !info.getDescription().trim().isEmpty())
-                                ch.description = info.getDescription().trim();
-                            ch.subscriberCount = info.getOccupantsCount();
-                        }
-                    } catch (Throwable ignored) {}
+                    // Skip per-room getRoomInfo() — causes N+1 round-trips.
+                    // subscriberCount and description will be populated when user opens the room.
                     if (ch.description == null || ch.description.isEmpty()) {
                         String d = com.haligali.messenger.util.ChannelSettings.description(ctx, ch.jid);
                         if (d != null && !d.isEmpty()) ch.description = d;
