@@ -167,4 +167,6 @@
     <color name="chats_action_icon_bg">#FFE3F3EA</color>
     <color name="chats_accent_pressed">#FF178554</color>
     <color name="chats_on_accent">#FF07130D</color>
+    <color name="chats_unread_bg">#FF6E6E6E</color>
+    <color name="chats_unread_text">#FFFFFFFF</color>
 </resources>
