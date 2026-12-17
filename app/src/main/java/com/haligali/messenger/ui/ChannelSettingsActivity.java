@@ -928,15 +928,23 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     /** @username is the room localpart unless an alias override is set. */
     private void bindAddress() {
         String username = ChannelAddress.username(this, roomJid);
+        // The copied/displayed address must be @localpart, never the raw JID
+        // (my@localhost). When no username override exists, take the local
+        // part from the JID.
+        String address;
+        if (!username.isEmpty()) {
+            address = "@" + username;
+        } else {
+            String[] parts = roomJid.split("@");
+            address = (parts.length > 0) ? ("@" + parts[0]) : "@" + roomJid;
+        }
         if (channelUsername != null) {
-            final String at = username.isEmpty() ? roomJid : "@" + username;
-            channelUsername.setText(at);
-            channelUsername.setOnClickListener(v -> copyText(at));
+            channelUsername.setText(address);
+            channelUsername.setOnClickListener(v -> copyText(address));
         }
         if (channelAddressValue != null) {
-            final String at = username.isEmpty() ? roomJid : "@" + username;
-            channelAddressValue.setText(at);
-            channelAddressValue.setOnClickListener(v -> copyText(at));
+            channelAddressValue.setText(address);
+            channelAddressValue.setOnClickListener(v -> copyText(address));
         }
         if (channelPublicLink != null) {
             channelPublicLink.setText(ChannelAddress.publicLink(this, roomJid));
