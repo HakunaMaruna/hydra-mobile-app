@@ -111,7 +111,7 @@ public final class RichText {
         /** Plate colour, translucent so it reads on light and dark bubbles. */
         private static final int PLATE = 0x2E808A99;
         /** Bar gradient: mint, brand blue, violet. */
-        private static final int[] BAR_COLORS = {0xFF2EE0BE, 0xFF3A5BFF, 0xFFA78BFA};
+        private static final int[] BAR_COLORS = {0xFF2EE0BE, 0xFF5A6270, 0xFFA78BFA};
 
         private final boolean fold;
         /** Editor mode: draw only the accent bar, no filled plate (avoids
@@ -880,7 +880,7 @@ public final class RichText {
                     java.util.regex.Matcher sm2 = java.util.regex.Pattern.compile("background\\s*:\\s*(#[0-9a-fA-F]{3,8})").matcher(attrs);
                     if (sm2.find()) color = sm2.group(1);
                 }
-                group.add(new ArticleButton(label, href, color.isEmpty() ? "#3A5BFF" : color));
+                group.add(new ArticleButton(label, href, color.isEmpty() ? "#5A6270" : color));
                 cleaned.append(inner, ilast, am.start());
                 ilast = am.end();
             }
@@ -933,7 +933,7 @@ public final class RichText {
                 if (!isBtn && color.isEmpty()) continue;
                 if (label.isEmpty()) label = href;
                 int idx = buttons.size();
-                buttons.add(new ArticleButton(label, href, color.isEmpty() ? "#3A5BFF" : color));
+                buttons.add(new ArticleButton(label, href, color.isEmpty() ? "#5A6270" : color));
                 tokens.add("\uFFFCBTN" + idx + "\uFFFC");
                 touched = true;
             }
@@ -968,7 +968,7 @@ public final class RichText {
             out.replace(at, at + token.length(), label);
             int bg;
             try { bg = android.graphics.Color.parseColor(b.color); }
-            catch (Throwable t) { bg = 0xFF3A5BFF; }
+            catch (Throwable t) { bg = 0xFF5A6270; }
             int fg = (bg == android.graphics.Color.WHITE) ? 0xFF0E1116 : 0xFFFFFFFF;
             out.setSpan(new android.text.style.BackgroundColorSpan(bg), at, at + label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             out.setSpan(new ForegroundColorSpan(fg), at, at + label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);

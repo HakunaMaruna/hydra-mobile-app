@@ -74,7 +74,7 @@ public class ArticleEditorActivity extends AppCompatActivity {
             + "<ol><li>Откройте статью</li><li>Нажмите кнопки внизу</li><li>Отправьте статью в канал</li></ol>"
             + "<h2>Таблица и кнопки</h2>"
             + "<table class=\"hg-table\"><tr><th>День</th><th>Время</th></tr><tr><td>Пн</td><td>12:00</td></tr><tr><td>Вт</td><td>13:00</td></tr></table>"
-            + "<p><a class=\"hg-btn\" href=\"https://hydrachat.online\" data-color=\"#3A5BFF\">Скачать</a>  <a class=\"hg-btn\" href=\"https://github.com/HakunaMaruna/hydra-mobile-app\" data-color=\"#2E9B5F\">GitHub</a></p>"
+            + "<p><a class=\"hg-btn\" href=\"https://hydrachat.online\" data-color=\"#5A6270\">Скачать</a>  <a class=\"hg-btn\" href=\"https://github.com/HakunaMaruna/hydra-mobile-app\" data-color=\"#2E9B5F\">GitHub</a></p>"
             + "<h2>Форма заявки</h2>"
             + "<p>☐ Имя<br>☐ Почта<br>☐ Комментарий</p>"
             + "<p><strong>Проверьте:</strong> статья должна читаться с телефона без прокрутки вбок.</p>";
@@ -552,7 +552,7 @@ public class ArticleEditorActivity extends AppCompatActivity {
         root.addView(layoutSpinner);
 
         final String[] colorNames = {"Синий", "Зелёный", "Тёмный", "Красный", "Белый"};
-        final String[] colorValues = {"#3A5BFF", "#2E9B5F", "#1C2230", "#E35D5D", "#FFFFFF"};
+        final String[] colorValues = {"#5A6270", "#2E9B5F", "#1C2230", "#E35D5D", "#FFFFFF"};
 
         final EditText[] texts = new EditText[3];
         final EditText[] links = new EditText[3];

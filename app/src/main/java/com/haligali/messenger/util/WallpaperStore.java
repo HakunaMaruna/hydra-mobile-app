@@ -155,6 +155,7 @@ public final class WallpaperStore {
                     photoView.setVisibility(View.VISIBLE);
                 } else {
                     photoView.setVisibility(View.GONE);
+                    photoView.setImageBitmap(null);
                 }
             }
             target.setBackgroundColor(Color.TRANSPARENT);
@@ -174,7 +175,6 @@ public final class WallpaperStore {
             photoView.setImageResource(imageRes);
             photoView.setScaleType(ImageView.ScaleType.CENTER_CROP);
             photoView.setVisibility(View.VISIBLE);
-            target.setBackground(null);
             target.setBackgroundColor(Color.TRANSPARENT);
             return;
         }
@@ -216,11 +216,13 @@ public final class WallpaperStore {
             case PRESET_OCEAN: {
                 GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                         new int[]{Color.parseColor("#0F2A3D"), Color.parseColor("#1E4F6B")});
+                g.setCornerRadius(0f);
                 return g;
             }
             case PRESET_EMERALD: {
                 GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                         new int[]{Color.parseColor("#0F2E24"), Color.parseColor("#1E5F4B")});
+                g.setCornerRadius(0f);
                 return g;
             }
             case PRESET_DEFAULT:

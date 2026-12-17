@@ -199,7 +199,7 @@ public final class AvatarStore {
         try {
             color = androidx.core.content.ContextCompat.getColor(ctx, com.haligali.messenger.R.color.hg_primary);
         } catch (Throwable t) {
-            color = 0xFF3A5BFF;
+            color = 0xFF5A6270;
         }
         paint.setColor(color);
         canvas.drawOval(0, 0, size, size, paint);
