@@ -524,21 +524,25 @@ public class XmppManager {
         final String room = roomJid;
         new Thread(() -> {
             try {
+                // Fetch and update the room's actual name (subject) instead of using the localpart.
+                String roomName = null;
+                try {
+                    org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(room);
+                    if (muc != null && muc.isJoined()) {
+                        String subject = muc.getSubject();
+                        if (subject != null && !subject.trim().isEmpty()) {
+                            roomName = subject.trim();
+                        }
+                    }
+                } catch (Throwable ignored) {}
+                if (roomName != null && !roomName.isEmpty()) {
+                    ChatStore.setTitle(room, roomName);
+                    com.haligali.messenger.util.DiagLog.i("MUC", "updated room title room=" + room + " title=" + roomName);
+                }
+
                 com.haligali.messenger.model.ChatType type = ChatStore.typeOf(room);
                 if (type != com.haligali.messenger.model.ChatType.GROUP
                         && type != com.haligali.messenger.model.ChatType.CHANNEL) {
-                    // Rooms synced from bookmarks / first join have no stored kind
-                    // yet: without this they stayed DIRECT (no sender headers, no
-                    // group permissions) until the user opened room settings.
-                    com.haligali.messenger.model.ChatType detected = detectRoomType(room);
-                    if (detected == com.haligali.messenger.model.ChatType.GROUP
-                            || detected == com.haligali.messenger.model.ChatType.CHANNEL) {
-                        ChatStore.setType(room, detected);
-                        type = detected;
-                        com.haligali.messenger.util.DiagLog.i("MUC",
-                                "room kind detected room=" + room + " type=" + detected);
-                    }
-                }
                 if (type == com.haligali.messenger.model.ChatType.GROUP) {
                     boolean adminsOnly = ctx != null
                             && com.haligali.messenger.util.ChannelSettings.adminsOnly(ctx, room);
@@ -1378,7 +1382,9 @@ public class XmppManager {
                 && kind != com.haligali.messenger.model.ChatType.GROUP) {
             kind = detectRoomType(room);
         }
-        ChatStore.ensureThread(room, XmppManager.displayName(room), kind);
+        // Title will be fetched from the room subject in onRoomJoined after joining.
+        // Pass null to avoid setting the localpart as the title.
+        ChatStore.ensureThread(room, null, kind);
         ChatStore.setType(room, kind);
         com.haligali.messenger.util.ChannelInviteStore.remove(ctx, room);
         emitSocialChanged();
