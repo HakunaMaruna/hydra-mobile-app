@@ -541,8 +541,6 @@ public class XmppManager {
                 }
 
                 com.haligali.messenger.model.ChatType type = ChatStore.typeOf(room);
-                if (type != com.haligali.messenger.model.ChatType.GROUP
-                        && type != com.haligali.messenger.model.ChatType.CHANNEL) {
                 if (type == com.haligali.messenger.model.ChatType.GROUP) {
                     boolean adminsOnly = ctx != null
                             && com.haligali.messenger.util.ChannelSettings.adminsOnly(ctx, room);
