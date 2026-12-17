@@ -286,16 +286,12 @@ public class XmppManager {
                         && bare(occ.getJid().toString()).equalsIgnoreCase(bare(own))) return true;
             } catch (Throwable ignored) {}
             try {
-                Object nickObj = muc.getNickname();
-                String nick = nickObj != null ? nickObj.toString() : null;
-                if (nick != null) {
-                    Object from = msg.getFrom();
-                    if (from instanceof org.jxmpp.jid.EntityFullJid) {
-                        String nickFrom = ((org.jxmpp.jid.EntityFullJid) from).getResourcepart() != null
-                                ? ((org.jxmpp.jid.EntityFullJid) from).getResourcepart().toString() : null;
-                        if (nickFrom != null && nick.equals(nickFrom)) return true;
-                    }
-                }
+                org.jxmpp.jid.parts.Resourcepart nickPart = muc.getNickname();
+                String res = null;
+                String fromStr = msg.getFrom().toString();
+                int slash = fromStr.indexOf('/');
+                if (slash >= 0 && slash + 1 < fromStr.length()) res = fromStr.substring(slash + 1);
+                if (nickPart != null && res != null && nickPart.toString().equalsIgnoreCase(res)) return true;
             } catch (Throwable ignored) {}
             return own != null && bare(msg.getFrom().toString()).equalsIgnoreCase(bare(own));
         } catch (Throwable t) {
@@ -523,6 +519,20 @@ public class XmppManager {
         new Thread(() -> {
             try {
                 com.haligali.messenger.model.ChatType type = ChatStore.typeOf(room);
+                if (type != com.haligali.messenger.model.ChatType.GROUP
+                        && type != com.haligali.messenger.model.ChatType.CHANNEL) {
+                    // Rooms synced from bookmarks / first join have no stored kind
+                    // yet: without this they stayed DIRECT (no sender headers, no
+                    // group permissions) until the user opened room settings.
+                    com.haligali.messenger.model.ChatType detected = detectRoomType(room);
+                    if (detected == com.haligali.messenger.model.ChatType.GROUP
+                            || detected == com.haligali.messenger.model.ChatType.CHANNEL) {
+                        ChatStore.setType(room, detected);
+                        type = detected;
+                        com.haligali.messenger.util.DiagLog.i("MUC",
+                                "room kind detected room=" + room + " type=" + detected);
+                    }
+                }
                 if (type == com.haligali.messenger.model.ChatType.GROUP) {
                     boolean adminsOnly = ctx != null
                             && com.haligali.messenger.util.ChannelSettings.adminsOnly(ctx, room);
@@ -2561,22 +2571,30 @@ public class XmppManager {
             try { form.setAnswer("muc#roomconfig_membersonly", Boolean.TRUE); } catch (Throwable ignored) {}
             try { form.setAnswer("muc#roomconfig_publicroom", Boolean.FALSE); } catch (Throwable ignored) {}
             try { form.setAnswer("muc#roomconfig_whois", "anyone"); } catch (Throwable ignored) {}
-            // Members-only would lock out everyone not yet affiliated: grant
-            // membership to current occupants first (owner/admins already
-            // outrank it, so the grant is a no-op for them).
+            muc.sendConfigurationForm(form);
+            // Members-only is active now. Wait for the room to apply
+            // whois=anyone, then grant membership to the occupants whose real
+            // addresses the non-anonymous room exposes. Without this they are
+            // locked out on the next reconnect (full.asBareJid() is the room
+            // address, not the occupant's real address).
+            try { Thread.sleep(250); } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+            }
             try {
                 String own = ownBareJid();
                 for (org.jxmpp.jid.EntityFullJid full : muc.getOccupants()) {
                     try {
-                        org.jxmpp.jid.BareJid bareJid = full.asBareJid();
-                        if (bareJid == null || bareJid.toString().equalsIgnoreCase(own)) continue;
+                        org.jivesoftware.smackx.muc.Occupant occ = muc.getOccupant(full);
+                        org.jxmpp.jid.Jid real = occ != null ? occ.getJid() : null;
+                        if (real == null) continue;
+                        org.jxmpp.jid.BareJid bareJid = real.asBareJid();
+                        if (bareJid == null || (own != null && bareJid.toString().equalsIgnoreCase(own))) continue;
                         muc.grantMembership(bareJid);
                     } catch (Throwable ignored) {}
                 }
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.w("MUC", "grant occupants for omemo failed " + roomJid + ": " + t);
             }
-            muc.sendConfigurationForm(form);
             com.haligali.messenger.util.OmemoSupport omemo =
                     com.haligali.messenger.util.OmemoSupport.get();
             boolean ok = omemo.mucSupportsOmemo(muc);
@@ -6170,6 +6188,15 @@ public class XmppManager {
         String self = ownBareJid();
         boolean outgoing = fromBare.equalsIgnoreCase(self);
         String peer = normalizeJid(outgoing ? toBare : fromBare);
+        boolean conference = isConferenceJid(peer);
+        String mucNick = null;
+        if (conference && from != null) {
+            try {
+                String fs = from.toString();
+                int slash = fs.indexOf('/');
+                if (slash >= 0 && slash + 1 < fs.length()) mucNick = fs.substring(slash + 1);
+            } catch (Throwable ignored) {}
+        }
         // Carbon copies of our own stanzas (XEP-0280) must never be processed
         // or answered: they are echoes, not new messages. MAM copies are a
         // different thing and must be processed (see fromArchive).
@@ -6180,6 +6207,16 @@ public class XmppManager {
         // stanzas with an empty/to-self recipient) — they must never create a
         // "chat with alice" inside alice's app.
         if (peer.isEmpty() || peer.equalsIgnoreCase(self) || fromBare.equalsIgnoreCase(toBare)) return;
+        if (conference) {
+            // A room stanza always comes from the room occupant JID, so the
+            // direct from==self test above is false. The sender is us when the
+            // occupant nick is our room nickname; otherwise our own posts read
+            // as incoming unread messages (and carry no author on replay).
+            try {
+                String ownNick = (username == null || username.trim().isEmpty()) ? "user" : username.trim();
+                if (mucNick != null && mucNick.equalsIgnoreCase(ownNick)) outgoing = true;
+            } catch (Throwable ignored) {}
+        }
         // A chat the user explicitly deleted must never be recreated by an
         // archive replay. A LIVE message from that peer, however, is a new
         // conversation start: resurrect the chat instead of silently eating
@@ -6648,6 +6685,7 @@ public class XmppManager {
         Msg msgObj = new Msg(peer, outgoing, text, encrypted);
         msgObj.outgoing = outgoing;
         msgObj.archived = archived;
+        if (conference && mucNick != null) msgObj.author = mucNick;
         // Restored from the archive: the server already accepted this stanza, so
         // it must not sit in the "pending" queue waiting for a receipt that will
         // never arrive.
