@@ -210,13 +210,11 @@ public final class OmemoSupport {
     public static OmemoElement omemoElement(org.jivesoftware.smack.packet.Stanza stanza) {
         if (stanza == null) return null;
         try {
-            org.jivesoftware.smack.packet.ExtensionElement el =
-                    stanza.getExtensionElement("encrypted", "eu.siacs.conversations.axolotl");
+            Object el = stanza.getExtensionElement("encrypted", "eu.siacs.conversations.axolotl");
             if (el instanceof OmemoElement) return (OmemoElement) el;
         } catch (Throwable ignored) {}
         try {
-            org.jivesoftware.smack.packet.ExtensionElement el =
-                    stanza.getExtensionElement("encrypted", "urn:xmpp:omemo:2");
+            Object el = stanza.getExtensionElement("encrypted", "urn:xmpp:omemo:2");
             if (el instanceof OmemoElement) return (OmemoElement) el;
         } catch (Throwable ignored) {}
         return null;

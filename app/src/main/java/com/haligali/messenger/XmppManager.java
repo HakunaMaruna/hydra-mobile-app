@@ -1457,7 +1457,7 @@ public class XmppManager {
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(room);
             if (muc != null && muc.isJoined()) {
-                try { muc.exit(); } catch (Throwable ignored) {}
+                try { muc.leave(); } catch (Throwable ignored) {}
             }
         } catch (Throwable ignored) {}
         com.haligali.messenger.util.ChannelInviteStore.remove(ctx, room);

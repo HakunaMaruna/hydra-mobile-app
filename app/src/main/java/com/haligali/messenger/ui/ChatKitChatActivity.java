@@ -4024,7 +4024,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 if (readOnly != null) {
                     if (readOnly instanceof TextView) {
                         boolean channelType = com.haligali.messenger.data.ChatStore.typeOf(peer)
-                                == com.haligali.messenger.data.ChatType.CHANNEL;
+                                == com.haligali.messenger.model.ChatType.CHANNEL;
                         ((TextView) readOnly).setText(channelType
                                 ? R.string.declined_channel_read_only
                                 : R.string.declined_group_read_only);
