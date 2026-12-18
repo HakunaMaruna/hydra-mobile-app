@@ -2423,9 +2423,14 @@ public class XmppManager {
 
     /**
      * One-time repair for rooms that the old "participant means GROUP"
-     * heuristic retyped from CHANNEL to GROUP. A channel the server still
-     * marks as moderated is restored to CHANNEL. The seeded Hydra News
-     * channel is always a channel. Runs once per install, background only.
+     * heuristic retyped from CHANNEL to GROUP. Only the seeded Hydra News
+     * channel is forced back to CHANNEL.
+     *
+     * IMPORTANT: do NOT flip GROUP->CHANNEL based on "moderated on server".
+     * A group can be moderated on the server because of legacy broken config
+     * or because admins-only mode is enabled (adminsOnly). Flipping it here
+     * poisons real groups into read-only channels for non-manager members.
+     * Runs once per install, background only.
      */
     private void repairLegacyRoomKinds() {
         if (ctx == null || prefs == null) return;
@@ -2440,16 +2445,9 @@ public class XmppManager {
                     if (c.type == com.haligali.messenger.model.ChatType.CHANNEL) continue;
                     boolean forceNews = c.peer.equalsIgnoreCase(newsJid)
                             || c.peer.equalsIgnoreCase("hydranews@conference.localhost");
-                    boolean moderatedChannel = false;
-                    if (!forceNews && c.type == com.haligali.messenger.model.ChatType.GROUP
-                            && !com.haligali.messenger.util.ChannelSettings.adminsOnly(appCtx, c.peer)) {
-                        Boolean moderated = roomModeratedFlag(c.peer);
-                        // Genuine groups are open; an owner/admin still sees a
-                        // temporarily moderated group and repairs it on join.
-                        moderatedChannel = moderated != null && moderated.booleanValue()
-                                && !isRoomManager(c.peer, ownBareJid());
-                    }
-                    if (forceNews || moderatedChannel) {
+                    // Do not auto-convert moderated groups to channels: moderated
+                    // may mean admins-only group or a misconfigured legacy group.
+                    if (forceNews) {
                         ChatStore.setType(c.peer, com.haligali.messenger.model.ChatType.CHANNEL);
                         try { joinChannel(c.peer); } catch (Throwable ignored) {}
                         com.haligali.messenger.util.DiagLog.i("MUC",
@@ -2469,11 +2467,14 @@ public class XmppManager {
      * unknown) and which is not an admins-only room is a group: channels
      * are created moderated, so an authoritatively unmoderated room can
      * never be a channel. Hydra News is always kept a channel.
+     *
+     * v3: rerun once after detect/repair heuristics fix (v1/v2 may have missed
+     * poisoned groups when disco was unavailable at the time).
      */
     private void repairRoomKindsV2() {
         if (ctx == null || prefs == null) return;
-        if (prefs.getBoolean("room_kind_repair_v2", false)) return;
-        prefs.edit().putBoolean("room_kind_repair_v2", true).apply();
+        if (prefs.getBoolean("room_kind_repair_v3", false)) return;
+        prefs.edit().putBoolean("room_kind_repair_v3", true).apply();
         final Context appCtx = ctx;
         final String newsJid = "hydranews@conference." + domain;
         new Thread(() -> {
@@ -2484,11 +2485,20 @@ public class XmppManager {
                     if (c.peer.equalsIgnoreCase(newsJid)
                             || c.peer.equalsIgnoreCase("hydranews@conference.localhost")) continue;
                     if (com.haligali.messenger.util.ChannelSettings.adminsOnly(appCtx, c.peer)) continue;
+                    // Invite kind is explicit evidence from the inviter.
+                    String invitedKind = "";
+                    try { invitedKind = com.haligali.messenger.util.ChannelInviteStore.kind(appCtx, c.peer); } catch (Throwable ignored) {}
+                    if ("group".equalsIgnoreCase(invitedKind)) {
+                        ChatStore.setType(c.peer, com.haligali.messenger.model.ChatType.GROUP);
+                        com.haligali.messenger.util.DiagLog.i("MUC",
+                                "room kind repaired v3 to group (invite kind) room=" + c.peer);
+                        continue;
+                    }
                     Boolean moderated = roomModeratedFlag(c.peer);
                     if (moderated != null && !moderated.booleanValue()) {
                         ChatStore.setType(c.peer, com.haligali.messenger.model.ChatType.GROUP);
                         com.haligali.messenger.util.DiagLog.i("MUC",
-                                "room kind repaired v2 to group room=" + c.peer);
+                                "room kind repaired v3 to group (unmoderated) room=" + c.peer);
                     }
                 }
             } catch (Throwable t) {
@@ -2498,10 +2508,19 @@ public class XmppManager {
     }
 
     /**
-     * Best-effort room kind for a room with no stored kind yet. An open room
-     * (own occupant role participant) is a group chat; a moderated one
-     * (visitor/moderator) is a channel. A stored CHANNEL/GROUP is authoritative
-     * and is never overwritten by heuristics. Defaults to CHANNEL when unknown.
+     * Best-effort room kind for a room with no stored kind yet.
+     * A stored CHANNEL/GROUP is authoritative and is never overwritten by heuristics.
+     *
+     * Signals:
+     * - moderated=false => GROUP
+     * - participant role => GROUP
+     * - discussion room (*_comments@conference.*) => GROUP
+     * - local adminsOnly flag => GROUP (admins-only group, still a group)
+     * - invite kind "group" => GROUP
+     * - moderated=true + visitor/moderator without group evidence => CHANNEL
+     *
+     * Unknown defaults to CHANNEL only as last resort (legacy compat), but callers
+     * should avoid poisoning stored type when evidence is weak.
      */
     public com.haligali.messenger.model.ChatType detectRoomType(String roomJid) {
         com.haligali.messenger.model.ChatType stored = ChatStore.typeOf(roomJid);
@@ -2509,6 +2528,27 @@ public class XmppManager {
                 || stored == com.haligali.messenger.model.ChatType.GROUP) {
             return stored;
         }
+        // Discussion rooms are always group chats.
+        try {
+            if (com.haligali.messenger.util.ChannelSettings.isDiscussionJid(roomJid)) {
+                return com.haligali.messenger.model.ChatType.GROUP;
+            }
+        } catch (Throwable ignored) {}
+        // Local explicit group mode (admins-only group) is still a group.
+        try {
+            if (ctx != null && com.haligali.messenger.util.ChannelSettings.adminsOnly(ctx, roomJid)) {
+                return com.haligali.messenger.model.ChatType.GROUP;
+            }
+        } catch (Throwable ignored) {}
+        // Invite kind is an explicit signal from sender.
+        try {
+            if (ctx != null) {
+                String invitedKind = com.haligali.messenger.util.ChannelInviteStore.kind(ctx, roomJid);
+                if ("group".equalsIgnoreCase(invitedKind)) return com.haligali.messenger.model.ChatType.GROUP;
+                if ("channel".equalsIgnoreCase(invitedKind)) return com.haligali.messenger.model.ChatType.CHANNEL;
+            }
+        } catch (Throwable ignored) {}
+
         org.jivesoftware.smackx.muc.Occupant me = null;
         for (int attempt = 0; attempt < 12 && me == null; attempt++) {
             me = ownOccupant(roomJid);
@@ -2522,40 +2562,38 @@ public class XmppManager {
         if (me == null) {
             Boolean moderated = roomModeratedFlag(roomJid);
             if (moderated != null) {
-                return moderated.booleanValue()
-                        ? com.haligali.messenger.model.ChatType.CHANNEL
-                        : com.haligali.messenger.model.ChatType.GROUP;
+                if (!moderated.booleanValue()) return com.haligali.messenger.model.ChatType.GROUP;
+                // moderated=true is ambiguous (channel or admins-only group).
+                // Without group evidence, keep legacy default.
+                return com.haligali.messenger.model.ChatType.CHANNEL;
             }
-            // Unknown is not CHANNEL: keep a previously detected/stored
-            // group instead of re-poisoning it as a read-only channel.
-            if (ChatStore.typeOf(roomJid) == com.haligali.messenger.model.ChatType.GROUP) {
-                return com.haligali.messenger.model.ChatType.GROUP;
-            }
-            return com.haligali.messenger.model.ChatType.CHANNEL;
+            // Unknown: do not guess channel; safest fallback is GROUP to avoid
+            // locking users out of a misconfigured group.
+            return com.haligali.messenger.model.ChatType.GROUP;
         }
         try {
             if (me.getRole() == org.jivesoftware.smackx.muc.MUCRole.participant) {
                 return com.haligali.messenger.model.ChatType.GROUP;
             }
-            if (me.getRole() == org.jivesoftware.smackx.muc.MUCRole.visitor) {
-                return com.haligali.messenger.model.ChatType.CHANNEL;
-            }
-            // Moderator: owner/admin presence role says nothing about type.
-            // Trust the creation-time invariant instead: Hydra creates groups
-            // unmoderated and channels moderated (muc#roomconfig_moderatedroom).
-            // Falling back to CHANNEL here flipped group owners/admins on
-            // fresh installs, and the wrong type then stuck in the store.
             Boolean moderated = roomModeratedFlag(roomJid);
             if (moderated != null) {
-                return moderated.booleanValue()
-                        ? com.haligali.messenger.model.ChatType.CHANNEL
-                        : com.haligali.messenger.model.ChatType.GROUP;
+                if (!moderated.booleanValue()) return com.haligali.messenger.model.ChatType.GROUP;
+                // moderated=true: channel or admins-only group.
+                if (ctx != null && com.haligali.messenger.util.ChannelSettings.adminsOnly(ctx, roomJid)) {
+                    return com.haligali.messenger.model.ChatType.GROUP;
+                }
+                return com.haligali.messenger.model.ChatType.CHANNEL;
             }
-            if (ChatStore.typeOf(roomJid) == com.haligali.messenger.model.ChatType.GROUP) {
+            // Visitor/moderator but no moderated flag available.
+            // For visitors in moderated rooms this is usually a channel subscriber,
+            // but we cannot be sure; prefer GROUP to avoid false read-only lockout.
+            if (me.getRole() == org.jivesoftware.smackx.muc.MUCRole.visitor
+                    || me.getRole() == org.jivesoftware.smackx.muc.MUCRole.moderator) {
                 return com.haligali.messenger.model.ChatType.GROUP;
             }
         } catch (Throwable ignored) {}
-        return com.haligali.messenger.model.ChatType.CHANNEL;
+        // Last resort: avoid poisoning as channel.
+        return com.haligali.messenger.model.ChatType.GROUP;
     }
 
     /**
@@ -4523,8 +4561,8 @@ public class XmppManager {
                                 ctx, roomJid, from, channelName, kind);
                         // The invitee sees an invitation notification, not a new post.
                         try {
-                            com.haligali.messenger.util.Notifier.showChannelInvite(
-                                    ctx, roomJid, from, channelName);
+                            com.haligali.messenger.util.Notifier.showRoomInvite(
+                                    ctx, roomJid, from, channelName, kind);
                         } catch (Throwable ignored) {}
                         com.haligali.messenger.util.DiagLog.i("MUC",
                                 "invitation from " + from + " to " + roomJid);

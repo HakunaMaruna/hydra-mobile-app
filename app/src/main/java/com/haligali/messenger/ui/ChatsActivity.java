@@ -980,15 +980,17 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
     private View channelInviteCard(final com.haligali.messenger.util.ChannelInviteStore.Invite inv) {
         View card = getLayoutInflater().inflate(R.layout.item_social_invite, null, false);
-        String channelName = inv.name != null && !inv.name.isEmpty()
+        String roomName = inv.name != null && !inv.name.isEmpty()
                 ? inv.name : XmppManager.displayName(inv.room);
-        ((TextView) card.findViewById(R.id.invTitle)).setText(R.string.invite_channel_title);
+        boolean group = "group".equalsIgnoreCase(inv.kind);
+        ((TextView) card.findViewById(R.id.invTitle)).setText(group
+                ? R.string.invite_group_title : R.string.invite_channel_title);
         ((TextView) card.findViewById(R.id.invSubtitle))
-                .setText(getString(R.string.invite_channel_subtitle, channelName));
-        bindInviteAvatar(card, inv.room, channelName);
+                .setText(getString(group ? R.string.invite_group_subtitle : R.string.invite_channel_subtitle, roomName));
+        bindInviteAvatar(card, inv.room, roomName);
         card.findViewById(R.id.invAccept).setOnClickListener(v -> acceptChannelInvite(inv));
         card.findViewById(R.id.invDecline).setOnClickListener(v -> declineChannelInvite(inv));
-        // A tap on the card itself shows what the channel is before a decision.
+        // A tap on the card itself shows what the room is before a decision.
         card.setOnClickListener(v -> showChannelInvitePreview(inv));
         return card;
     }

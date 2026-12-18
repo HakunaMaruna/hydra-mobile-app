@@ -236,20 +236,28 @@ public final class Notifier {
     }
 
     /**
-     * A channel invitation: its own notification, so an invite is never mixed
-     * with a new post of that channel. A tap opens the chat list, where the
+     * A room invitation: its own notification, so an invite is never mixed
+     * with a new post of that room. A tap opens the chat list, where the
      * invitation card waits with Accept and Decline.
      */
     public static void showChannelInvite(Context ctx, String room, String inviterJid,
                                          String channelName) {
+        showRoomInvite(ctx, room, inviterJid, channelName, "channel");
+    }
+
+    public static void showRoomInvite(Context ctx, String room, String inviterJid,
+                                      String roomName, String kind) {
         try {
             init(ctx);
             if (!canNotify(ctx)) return;
             String inviter = XmppManager.displayName(inviterJid);
             if (inviter == null || inviter.trim().isEmpty()) inviter = inviterJid == null ? "" : inviterJid;
-            String name = channelName == null || channelName.trim().isEmpty()
-                    ? XmppManager.displayName(room) : channelName;
-            String body = ctx.getString(R.string.notify_channel_invite_body, inviter, name);
+            String name = roomName == null || roomName.trim().isEmpty()
+                    ? XmppManager.displayName(room) : roomName;
+            boolean group = "group".equalsIgnoreCase(kind);
+            String body = ctx.getString(group
+                    ? R.string.notify_group_invite_body
+                    : R.string.notify_channel_invite_body, inviter, name);
 
             int id = idFor("invite:" + room);
             Intent intent = new Intent(ctx, ChatsActivity.class);
@@ -263,7 +271,9 @@ public final class Notifier {
                     .setColor(ContextCompat.getColor(ctx, R.color.hg_primary))
                     .setLargeIcon(senderLargeIcon(ctx,
                             inviterJid != null && !inviterJid.isEmpty() ? inviterJid : room))
-                    .setContentTitle(ctx.getString(R.string.notify_channel_invite_title))
+                    .setContentTitle(ctx.getString(group
+                            ? R.string.notify_group_invite_title
+                            : R.string.notify_channel_invite_title))
                     .setContentText(body)
                     .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                     .setAutoCancel(true)
