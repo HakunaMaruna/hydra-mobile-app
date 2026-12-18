@@ -457,6 +457,7 @@
     <string name="video_forward_10">Forward 10 seconds</string>
     <string name="video_close">Close video</string>
     <string name="video_seek">Seek</string>
+    <string name="menu_more">More</string>
     <string name="selection_header_count">Selected %1$d</string>
     <string name="selection_download">Download selected</string>
     <string name="selection_no_media">The selected messages contain no files to download</string>

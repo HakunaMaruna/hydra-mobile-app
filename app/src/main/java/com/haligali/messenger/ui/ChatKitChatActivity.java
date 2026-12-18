@@ -303,6 +303,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (selShare != null) selShare.setOnClickListener(v -> shareSelectedMessages());
         View selDelete = findViewById(R.id.selDelete);
         if (selDelete != null) selDelete.setOnClickListener(v -> deleteSelectedMessages());
+        View selMore = findViewById(R.id.selMore);
+        if (selMore != null) selMore.setOnClickListener(v -> showSelectionMoreMenu(v));
         // Multi-select bottom bar: reply / forward.
         View selReply = findViewById(R.id.selReply);
         if (selReply != null) selReply.setOnClickListener(v -> replyToSelectedMessage());
@@ -3613,9 +3615,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             // Keep the capsule island itself hidden in multi-select: selectionActions overlays it.
             View headerActions = findViewById(R.id.headerActions);
             if (headerActions != null) headerActions.setVisibility(on ? View.GONE : View.VISIBLE);
-            // Telegram-style header: X on the left, "Выбрано N" as the title.
+            // Telegram-style header: X on the left, compact count next to it.
             ImageButton backBtn = findViewById(R.id.back);
             if (backBtn != null) backBtn.setImageResource(on ? R.drawable.ic_close : R.drawable.ic_back);
+            TextView selCountCompact = findViewById(R.id.selCountCompact);
+            if (selCountCompact != null) {
+                selCountCompact.setVisibility(on ? View.VISIBLE : View.GONE);
+                selCountCompact.setText(on ? String.valueOf(count) : "");
+            }
+            View headerProfile = findViewById(R.id.headerProfile);
+            if (headerProfile != null) headerProfile.setVisibility(on ? View.INVISIBLE : View.VISIBLE);
             // Composer and the bottom selection bar never show together.
             View composerBar = findViewById(R.id.composerBar);
             if (composerBar != null) composerBar.setVisibility(on ? View.GONE : View.VISIBLE);
@@ -3634,7 +3643,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 if (jump != null) jump.setVisibility(View.GONE);
                 View jumpBottomBtn = findViewById(R.id.jumpBottom);
                 if (jumpBottomBtn != null) jumpBottomBtn.setVisibility(View.GONE);
-                if (title != null) title.setText(getString(R.string.selection_header_count, count));
+                // Keep title text stable (hidden behind INVISIBLE profile pill) to avoid layout jumps.
+                if (title != null) title.setText(titleBase);
             } else {
                 if (title != null) title.setText(titleBase);
                 bindHeaderStatus();
@@ -3643,6 +3653,15 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }
             refreshChatListBottomPadding();
             if (list != null) list.post(this::refreshChatListBottomPadding);
+        }
+
+        private void showSelectionMoreMenu(View anchor) {
+            int count = (adapter != null) ? adapter.getSelected().size() : 0;
+            android.widget.PopupMenu pm = new android.widget.PopupMenu(this, anchor);
+            android.view.Menu menu = pm.getMenu();
+            android.view.MenuItem info = menu.add(0, 1, 0, getString(R.string.selection_header_count, count));
+            info.setEnabled(false);
+            pm.show();
         }
 
         private void deleteSelectedMessages() {

@@ -325,6 +325,22 @@
                     android:contentDescription="@string/back"/>
             </FrameLayout>
 
+            <!-- Compact selection counter: visible only in multi-select mode. -->
+            <TextView android:id="@+id/selCountCompact"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:minWidth="20dp"
+                android:gravity="center"
+                android:singleLine="true"
+                android:maxLines="1"
+                android:ellipsize="none"
+                android:includeFontPadding="false"
+                android:fontFamily="@font/inter_semibold"
+                android:textColor="@color/chats_text_primary"
+                android:textSize="17sp"
+                android:visibility="gone"/>
+
             <FrameLayout
                 android:layout_width="0dp"
                 android:layout_height="48dp"
@@ -444,6 +460,14 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:scaleType="centerInside"
                 android:contentDescription="@string/msg_delete"/>
+            <ImageButton android:id="@+id/selMore"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:src="@drawable/ic_more_vert"
+                android:tint="@color/chats_text_primary"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:scaleType="centerInside"
+                android:contentDescription="@string/menu_more"/>
         </LinearLayout>
     </FrameLayout>
 
