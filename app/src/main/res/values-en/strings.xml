@@ -124,7 +124,6 @@
     <string name="channel_invite_selected">Invite selected (%1$d)</string>
     <string name="channel_invite_picked_count">Selected: %1$d</string>
 
-    <string name="selected_count_with_num">Selected: %1$d</string>
     <string name="channel_invite_sending">Sending…</string>
     <string name="channel_invited">Invited</string>
     <string name="channel_invite_cancel">Cancel</string>
@@ -458,4 +457,11 @@
     <string name="video_forward_10">Forward 10 seconds</string>
     <string name="video_close">Close video</string>
     <string name="video_seek">Seek</string>
+    <string name="selection_header_count">Selected %1$d</string>
+    <string name="selection_download">Download selected</string>
+    <string name="selection_no_media">The selected messages contain no files to download</string>
+    <string name="selection_share">Share selected</string>
+    <string name="reactions_close">Hide more reactions</string>
+    <string name="reaction_pick">React with %1$s</string>
+    <string name="msg_jump_first">Jump to first message</string>
 </resources>

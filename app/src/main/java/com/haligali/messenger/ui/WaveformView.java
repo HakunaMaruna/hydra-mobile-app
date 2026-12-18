@@ -17,7 +17,14 @@ import com.haligali.messenger.R;
 public class WaveformView extends View {
 
     public interface OnSeekListener { void onSeek(float fraction); }
+    /** Fired when the user holds the waveform without dragging (message menu). */
+    public interface OnLongPressListener { void onLongPress(); }
 
+    private OnSeekListener seekListener;
+    private OnLongPressListener longPressListener;
+    private Runnable longPressRunnable;
+    private boolean longPressFired = false;
+    private float downX, downY;
     private float[] samples = new float[0];
     private float progress = 0f;
     private final Paint played = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -26,7 +33,6 @@ public class WaveformView extends View {
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int playedColor = 0xFFFFFFFF;
     private int unplayedColor = 0x80FFFFFF;
-    private OnSeekListener seekListener;
     private boolean playingAnim = false;
     private float animPhase = 0f;
     private ValueAnimator waveAnimator;
@@ -108,11 +114,20 @@ public class WaveformView extends View {
 
     @Override protected void onDetachedFromWindow() {
         playingAnim = false;
+        cancelLongPressRunnable();
         if (waveAnimator != null) waveAnimator.cancel();
         super.onDetachedFromWindow();
     }
 
     public void setOnSeekListener(OnSeekListener l) { seekListener = l; }
+    public void setOnLongPressListener(OnLongPressListener l) { longPressListener = l; }
+
+    private void cancelLongPressRunnable() {
+        if (longPressRunnable != null) {
+            removeCallbacks(longPressRunnable);
+            longPressRunnable = null;
+        }
+    }
 
     private float dp(float v) { return v * getResources().getDisplayMetrics().density; }
 
@@ -291,22 +306,63 @@ public class WaveformView extends View {
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
-        if (seekListener == null) return super.onTouchEvent(e);
-        int act = e.getAction();
-        if (act == MotionEvent.ACTION_DOWN
-                || act == MotionEvent.ACTION_MOVE
-                || act == MotionEvent.ACTION_UP
-                || act == MotionEvent.ACTION_CANCEL) {
-            touching = act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_MOVE;
+        if (seekListener == null && longPressListener == null) return super.onTouchEvent(e);
+        int act = e.getActionMasked();
+        if (act == MotionEvent.ACTION_DOWN) {
+            longPressFired = false;
+            downX = e.getX();
+            downY = e.getY();
+            cancelLongPressRunnable();
+            if (longPressListener != null) {
+                longPressRunnable = () -> {
+                    longPressRunnable = null;
+                    if (!isAttachedToWindow()) return;
+                    longPressFired = true;
+                    touching = false;
+                    invalidate();
+                    longPressListener.onLongPress();
+                };
+                postDelayed(longPressRunnable, android.view.ViewConfiguration.getLongPressTimeout());
+            }
+            touching = true;
             invalidate();
-            if (act != MotionEvent.ACTION_CANCEL) {
+            return true;
+        }
+        if (act == MotionEvent.ACTION_MOVE) {
+            // Dragging the finger scrubs the position and cancels the hold.
+            if (!longPressFired && longPressRunnable != null) {
+                float dx = e.getX() - downX;
+                float dy = e.getY() - downY;
+                int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if (dx * dx + dy * dy > slop * slop) cancelLongPressRunnable();
+            }
+            touching = !longPressFired;
+            invalidate();
+            return true;
+        }
+        if (act == MotionEvent.ACTION_UP) {
+            cancelLongPressRunnable();
+            touching = false;
+            invalidate();
+            if (longPressFired) {
+                longPressFired = false;
+                return true;
+            }
+            if (seekListener != null) {
                 float inset = dp(6);
                 float usableW = Math.max(1f, getWidth() - 2 * inset);
                 float f = (e.getX() - inset) / usableW;
                 if (f < 0f) f = 0f;
                 if (f > 1f) f = 1f;
-                if (act == MotionEvent.ACTION_UP) seekListener.onSeek(f);
+                seekListener.onSeek(f);
             }
+            return true;
+        }
+        if (act == MotionEvent.ACTION_CANCEL) {
+            cancelLongPressRunnable();
+            longPressFired = false;
+            touching = false;
+            invalidate();
             return true;
         }
         return super.onTouchEvent(e);

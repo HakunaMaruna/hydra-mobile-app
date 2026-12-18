@@ -1,21 +1,23 @@
 package com.haligali.messenger.ui;
 
 import android.content.Context;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.GridLayout;
-import android.widget.PopupWindow;
+import android.widget.ImageButton;
+import android.widget.LinearLayout;
 import android.widget.TextView;
-
-import androidx.core.content.ContextCompat;
 
 import com.haligali.messenger.R;
 import com.haligali.messenger.model.Msg;
 
 /**
- * Telegram-style reaction bar on top of the long-press message menu:
- * a row of popular emojis plus an expand button that opens the full
- * emoji grid page inside the same popup.
+ * Telegram-style reaction block inside the long-press message action sheet:
+ * a tray with seven large quick emojis and a circular chevron that swaps the
+ * action list for the full emoji grid. Picking any emoji reports through
+ * {@link Pick}; the sheet itself dismisses after the callback.
  */
 public final class ReactionPanel {
 
@@ -23,11 +25,12 @@ public final class ReactionPanel {
         void onPick(String emoji);
     }
 
+    /** Quick reactions, in the order of the reference (heart first). */
     static final String[] POPULAR = {
-            "\uD83D\uDD25", // 🔥
+            "\u2764\uFE0F", // ❤️
             "\uD83D\uDC4D", // 👍
             "\uD83D\uDC4E", // 👎
-            "\u2764\uFE0F", // ❤️
+            "\uD83D\uDD25", // 🔥
             "\uD83E\uDD70", // 🥰
             "\uD83D\uDC4F", // 👏
             "\uD83D\uDE01", // 😁
@@ -56,10 +59,10 @@ public final class ReactionPanel {
         return (int) (v * c.getResources().getDisplayMetrics().density);
     }
 
-    /** Populate the reaction bar + full grid inside an already-inflated menu popup. */
-    public static void attach(View menuRoot, final PopupWindow popup, Msg msg, final Pick pick) {
-        if (menuRoot == null || popup == null || msg == null || pick == null) return;
-        final ViewGroup bar = menuRoot.findViewById(R.id.reactionBar);
+    /** Populate the reaction tray and full grid in an inflated action sheet. */
+    public static void attach(View root, Msg msg, final Pick pick) {
+        if (root == null || msg == null || pick == null) return;
+        final LinearLayout bar = root.findViewById(R.id.reactionBar);
         if (bar == null) return;
         final Context ctx = bar.getContext();
         final String mine = msg.myReaction == null ? "" : msg.myReaction;
@@ -68,66 +71,60 @@ public final class ReactionPanel {
         for (final String emoji : POPULAR) {
             TextView tv = new TextView(ctx);
             tv.setText(emoji);
-            tv.setTextSize(24f);
-            tv.setGravity(android.view.Gravity.CENTER);
-            tv.setPadding(dp(ctx, 4), dp(ctx, 5), dp(ctx, 4), dp(ctx, 5));
-            if (emoji.equals(mine)) {
-                tv.setBackgroundResource(R.drawable.bg_reaction_chip_on);
-            }
-            ViewGroup.MarginLayoutParams lp = new ViewGroup.MarginLayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMarginEnd(dp(ctx, 1));
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 25f);
+            tv.setGravity(Gravity.CENTER);
+            tv.setIncludeFontPadding(false);
+            tv.setSingleLine(true);
+            tv.setPadding(0, 0, 0, 0);
+            tv.setBackgroundResource(emoji.equals(mine)
+                    ? R.drawable.bg_reaction_emoji_selected
+                    : R.drawable.bg_reaction_emoji);
+            tv.setContentDescription(ctx.getString(R.string.reaction_pick, emoji));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
             tv.setLayoutParams(lp);
-            tv.setOnClickListener(v -> {
-                pick.onPick(emoji);
-                popup.dismiss();
-            });
+            tv.setOnClickListener(v -> pick.onPick(emoji));
             bar.addView(tv);
         }
 
-        // Expand button: opens/closes the full emoji grid page in the same popup.
-        final View gridPage = menuRoot.findViewById(R.id.reactionGridPage);
-        final GridLayout grid = menuRoot.findViewById(R.id.reactionGrid);
-        TextView expand = new TextView(ctx);
-        expand.setText("\u203A"); // ›
-        expand.setTextSize(28f);
-        expand.setGravity(android.view.Gravity.CENTER);
-        expand.setTextColor(ContextCompat.getColor(ctx, R.color.hg_text_3));
-        expand.setBackgroundResource(R.drawable.bg_reaction_chip);
-        expand.setContentDescription(ctx.getString(R.string.reactions_all));
-        expand.setPadding(dp(ctx, 8), dp(ctx, 2), dp(ctx, 8), dp(ctx, 2));
-        ViewGroup.MarginLayoutParams elp = new ViewGroup.MarginLayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        elp.setMarginStart(dp(ctx, 2));
-        expand.setLayoutParams(elp);
-        expand.setOnClickListener(v -> {
-            if (gridPage == null) return;
-            boolean opening = gridPage.getVisibility() != View.VISIBLE;
-            gridPage.setVisibility(opening ? View.VISIBLE : View.GONE);
-            expand.setText(opening ? "\u2039" : "\u203A"); // ‹ / ›
-            try { popup.update(); } catch (Throwable ignored) {}
-        });
-        bar.addView(expand);
+        final ImageButton expand = root.findViewById(R.id.reactionExpand);
+        final View gridPage = root.findViewById(R.id.reactionGridPage);
+        final View actionsScroll = root.findViewById(R.id.actionScroll);
+        final GridLayout grid = root.findViewById(R.id.reactionGrid);
+
+        if (expand != null && gridPage != null) {
+            expand.setOnClickListener(v -> {
+                boolean showGrid = gridPage.getVisibility() != View.VISIBLE;
+                gridPage.setVisibility(showGrid ? View.VISIBLE : View.GONE);
+                if (actionsScroll != null) {
+                    actionsScroll.setVisibility(showGrid ? View.GONE : View.VISIBLE);
+                }
+                expand.animate().rotation(showGrid ? 180f : 0f).setDuration(180).start();
+                expand.setContentDescription(ctx.getString(
+                        showGrid ? R.string.reactions_close : R.string.reactions_all));
+            });
+        }
 
         if (grid != null && grid.getChildCount() == 0) {
             for (final String emoji : ALL) {
                 TextView tv = new TextView(ctx);
                 tv.setText(emoji);
-                tv.setTextSize(23f);
-                tv.setGravity(android.view.Gravity.CENTER);
-                if (emoji.equals(mine)) {
-                    tv.setBackgroundResource(R.drawable.bg_reaction_chip_on);
-                }
-                GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
-                        GridLayout.spec(GridLayout.UNDEFINED, GridLayout.CENTER),
-                        GridLayout.spec(GridLayout.UNDEFINED, GridLayout.CENTER));
-                lp.width = dp(ctx, 34);
-                lp.height = dp(ctx, 42);
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 23f);
+                tv.setGravity(Gravity.CENTER);
+                tv.setIncludeFontPadding(false);
+                tv.setSingleLine(true);
+                tv.setPadding(0, 0, 0, 0);
+                tv.setBackgroundResource(emoji.equals(mine)
+                        ? R.drawable.bg_reaction_emoji_selected
+                        : R.drawable.bg_reaction_emoji);
+                tv.setContentDescription(ctx.getString(R.string.reaction_pick, emoji));
+                GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+                lp.width = 0;
+                lp.height = dp(ctx, 44);
+                lp.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
+                lp.setGravity(Gravity.FILL);
                 tv.setLayoutParams(lp);
-                tv.setOnClickListener(v -> {
-                    pick.onPick(emoji);
-                    popup.dismiss();
-                });
+                tv.setOnClickListener(v -> pick.onPick(emoji));
                 grid.addView(tv);
             }
         }

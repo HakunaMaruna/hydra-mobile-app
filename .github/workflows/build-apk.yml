@@ -2,7 +2,7 @@ name: build-apk
 
 on:
   push:
-    branches: [ main, master, voice-redesign, design/chats-reference, feature/channels-full, feature/channels-green, feature/remove-media-border, feature/unified-modals-menu, feat/comments-media ]
+    branches: [ main, master, voice-redesign, design/chats-reference, feature/channels-full, feature/channels-green, feature/remove-media-border, feature/unified-modals-menu, feat/comments-media, feature/telegram-message-menu ]
     tags: ['v*.*.*']
   pull_request:
   workflow_dispatch:

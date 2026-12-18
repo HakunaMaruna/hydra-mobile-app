@@ -385,10 +385,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final android.view.GestureDetector photoGesture = new android.view.GestureDetector(v.getContext(),
                 new android.view.GestureDetector.SimpleOnGestureListener() {
                     @Override public boolean onDoubleTap(android.view.MotionEvent e) {
+                        if (selectionMode && h.currentMsg != null) { toggleSelection(h.currentMsg); return true; }
                         if (actionListener != null && h.currentMsg != null) actionListener.onLike(h.currentMsg, h.bubble);
                         return true;
                     }
                     @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e) {
+                        if (selectionMode && h.currentMsg != null) { toggleSelection(h.currentMsg); return true; }
                         if (h.currentMsg != null) open(h, h.currentMsg);
                         return true;
                     }
@@ -428,6 +430,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final android.view.GestureDetector articlePhotoGesture = new android.view.GestureDetector(v.getContext(),
                 new android.view.GestureDetector.SimpleOnGestureListener() {
                     @Override public boolean onDoubleTap(android.view.MotionEvent e) {
+                        if (selectionMode && h.currentMsg != null) { toggleSelection(h.currentMsg); return true; }
                         if (actionListener != null && h.currentMsg != null) {
                             android.view.View anchor = (h.articleCard != null && h.articleCard.getVisibility() == android.view.View.VISIBLE)
                                     ? h.articleCard : h.bubble;
@@ -436,6 +439,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         return true;
                     }
                     @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e) {
+                        if (selectionMode && h.currentMsg != null) { toggleSelection(h.currentMsg); return true; }
                         Object tag = h.articleImage != null ? h.articleImage.getTag() : null;
                         if (tag instanceof String && !((String) tag).isEmpty()) {
                             openArticlePhoto(h.articleImage, (String) tag);
@@ -1095,9 +1099,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.selectCheck.setVisibility(selectionMode ? View.VISIBLE : View.GONE);
             h.selectCheck.setImageResource(selected ? R.drawable.ic_check_circle_on : R.drawable.ic_check_circle_off);
         }
-        // Highlight row so selected message is obvious.
-        // No tinted row background: selected and playing rows pulse instead.
-        h.itemView.setBackgroundColor(0x00000000);
+        // Multi-select: translucent blue highlight behind the whole message row.
+        if (selectionMode && selected) {
+            h.itemView.setBackgroundResource(R.drawable.bg_message_selected);
+        } else {
+            h.itemView.setBackgroundColor(0x00000000);
+        }
         stopPulse(h);
         h.bubble.setAlpha(1f);
         h.bubble.setScaleX(1f);
@@ -1481,11 +1488,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.mediaReactionsRow != null) h.mediaReactionsRow.setVisibility(View.GONE);
         }
         bindCommentAction(h, m, h.commentActionRow, h.commentActionText, h.commentDivider);
-        // The playing voice bubble and every selected row breathe instead of
-        // carrying a blue outline or a blue tint.
+        // Only the playing voice bubble breathes. Selected rows stay still and
+        // use the translucent blue highlight instead (Telegram multi-select).
         boolean voicePlaying = m.id != null && m.id.equals(playingId)
                 && VoicePlayer.get().isPlaying(m.id);
-        if (selected || voicePlaying) startPulse(h);
+        if (voicePlaying) startPulse(h);
         if (h.likeHeart != null) {
             h.likeHeart.animate().cancel();
             // Heart reaction chip (685) replaces the legacy like heart:
@@ -1527,9 +1534,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 int ap = h.getBindingAdapterPosition();
                 if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
                 if (m.outgoing && m.status < 0) actionListener.onRetry(m);
-                else {
-                    actionListener.onMessageAction(m, v);
-                }
+                else actionListener.onMessageAction(m, v);
                 return true;
             };
             // The body, meta line and reply card are clickable, so they swallow
@@ -1555,16 +1560,29 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.buttonsContainer != null) h.buttonsContainer.setOnLongClickListener(actions);
             if (h.reactionsRow != null) h.reactionsRow.setOnLongClickListener(actions);
             if (h.articleReactionsRow != null) h.articleReactionsRow.setOnLongClickListener(null);
+            // Interactive children of an audio bubble (play, waveform, speed)
+            // would otherwise swallow the press and never open the menu.
+            if (h.voicePlay != null) h.voicePlay.setOnLongClickListener(actions);
+            if (h.voiceSpeed != null) h.voiceSpeed.setOnLongClickListener(actions);
+            if (h.voiceWave != null) h.voiceWave.setOnLongPressListener(() -> actions.onLongClick(h.voiceWave));
+            if (h.metaForward != null) h.metaForward.setOnLongClickListener(actions);
+            if (h.imageMetaForward != null) h.imageMetaForward.setOnLongClickListener(actions);
+            if (h.imageAction != null) h.imageAction.setOnLongClickListener(actions);
+            if (h.fileAction != null) h.fileAction.setOnLongClickListener(actions);
+            // A long press on the row itself opens the same action sheet as a
+            // press on the bubble. Multi-select starts only via "Выбрать".
             h.itemView.setOnLongClickListener(v -> {
                 if (com.haligali.messenger.util.Article.isArticle(m.text)) return false;
                 if (suppressSpuriousLongPress()) return true;
                 if (isListScrolling(v)) return true;
-                if (!selectionMode) {
-                    com.haligali.messenger.util.UiHaptics.longPress(v);
-                    startSelection(m);
-                    return true;
-                }
-                return false;
+                com.haligali.messenger.util.UiHaptics.longPress(v);
+                if (selectionMode) { toggleSelection(m); return true; }
+                pulseId = m.id;
+                int ap = h.getBindingAdapterPosition();
+                if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
+                if (m.outgoing && m.status < 0) actionListener.onRetry(m);
+                else actionListener.onMessageAction(m, h.bubble);
+                return true;
             });
         } else {
             h.bubble.setOnLongClickListener(null);
@@ -1584,6 +1602,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.buttonsContainer != null) h.buttonsContainer.setOnLongClickListener(null);
             if (h.reactionsRow != null) h.reactionsRow.setOnLongClickListener(null);
             if (h.articleReactionsRow != null) h.articleReactionsRow.setOnLongClickListener(null);
+            if (h.voicePlay != null) h.voicePlay.setOnLongClickListener(null);
+            if (h.voiceSpeed != null) h.voiceSpeed.setOnLongClickListener(null);
+            if (h.voiceWave != null) h.voiceWave.setOnLongPressListener(null);
+            if (h.metaForward != null) h.metaForward.setOnLongClickListener(null);
+            if (h.imageMetaForward != null) h.imageMetaForward.setOnLongClickListener(null);
+            if (h.imageAction != null) h.imageAction.setOnLongClickListener(null);
+            if (h.fileAction != null) h.fileAction.setOnLongClickListener(null);
             h.itemView.setOnLongClickListener(null);
         }
         attachMessageGestures(h.itemView, h, false);
@@ -4249,6 +4274,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.voiceSpeed.setText(speedLabel(vp.speed()));
 
         h.voicePlay.setOnClickListener(v -> {
+            if (selectionMode) { toggleSelection(m); return; }
             String path = resolvePath(m);
             if (path != null) {
                 startVoice(h, m, path);
@@ -4262,12 +4288,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         });
 
         h.voiceWave.setOnSeekListener(fraction -> {
+            if (selectionMode) { toggleSelection(m); return; }
             String path = resolvePath(m);
             if (path == null) return;
             if (!vp.isPlaying(m.id) && !m.id.equals(vp.currentId())) vp.play(m.id, path, null);
             vp.seekTo(m.id, fraction);
         });
         h.voiceSpeed.setOnClickListener(v -> {
+            if (selectionMode) { toggleSelection(m); return; }
             vp.cycleSpeed(m.id);
             h.voiceSpeed.setText(speedLabel(vp.speed()));
         });
@@ -5058,6 +5086,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             lp.setMarginEnd(dp(h, 6));
             chip.setLayoutParams(lp);
             chip.setOnClickListener(v -> {
+                if (selectionMode) { toggleSelection(m); return; }
                 String cur = m.myReaction == null ? "" : m.myReaction;
                 com.haligali.messenger.XmppManager.get(ctx).setMyReaction(
                         m.peer, m.id, emoji.equals(cur) ? "" : emoji);
@@ -5102,7 +5131,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         else if (tid == R.id.imageMeta) { qbForward = h.imageMetaForward; }
         if (qbForward != null) {
             final Msg qm = m;
-            qbForward.setOnClickListener(v -> { if (actionListener != null) actionListener.onQuickForward(qm); });
+            qbForward.setOnClickListener(v -> {
+                if (selectionMode) { toggleSelection(qm); return; }
+                if (actionListener != null) actionListener.onQuickForward(qm);
+            });
         }
     }
 }
