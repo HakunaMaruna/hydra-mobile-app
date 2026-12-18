@@ -1,0 +1,26 @@
+name: apply-p0-temp
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Apply patch
+        run: |
+          set -e
+          git config user.name "hydra-bot"
+          git config user.email "hydra-bot@users.noreply.github.com"
+          git pull --ff-only origin main
+          git apply --check .github/p0.patch
+          git apply .github/p0.patch
+          git rm -q .github/workflows/apply-p0-temp.yml .github/p0.patch
+          git add -A
+          printf '%s\n' 'fix(build): compile errors after P0 log fixes' '' 'Use MultiUserChat.leave(), the model ChatType in the declined-room hint, and Object for getExtensionElement result so the OMEMO element check compiles on Smack 4.5.' '' 'Generated with Codebuff' 'Co-Authored-By: Codebuff <noreply@codebuff.com>' > /tmp/commitmsg.txt
+          git commit -q -F /tmp/commitmsg.txt
+          git push origin main
