@@ -123,6 +123,8 @@
     <string name="channel_invite_jid_hint">jid@server</string>
     <string name="channel_invite_selected">Invite selected (%1$d)</string>
     <string name="channel_invite_picked_count">Selected: %1$d</string>
+
+    <string name="selected_count_with_num">Selected: %1$d</string>
     <string name="channel_invite_sending">Sending…</string>
     <string name="channel_invited">Invited</string>
     <string name="channel_invite_cancel">Cancel</string>

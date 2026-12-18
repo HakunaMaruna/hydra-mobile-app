@@ -315,6 +315,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (selCloseBtn != null) selCloseBtn.setOnClickListener(v -> {
             if (adapter != null) { adapter.clearSelection(); updateSelectionUi(0); }
         });
+        View selReplyBtn = findViewById(R.id.selReplyBtn);
+        if (selReplyBtn != null) selReplyBtn.setOnClickListener(v -> {
+            java.util.List<Msg> sel = adapter != null ? adapter.getSelected() : java.util.Collections.emptyList();
+            if (sel.size() == 1) { setReply(sel.get(0)); adapter.clearSelection(); updateSelectionUi(0); }
+        });
+        View selForwardBottom = findViewById(R.id.selForwardBtn);
+        if (selForwardBottom != null) selForwardBottom.setOnClickListener(v -> exportSelectedMessages());
 
         xmpp = XmppManager.get(this);
         list = findViewById(R.id.messagesList);
@@ -1257,8 +1264,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         private void showMessageActions(Msg msg) { showMessageActions(msg, null); }
         private void showMessageActions(Msg msg, View anchor) {
             if (msg == null) return;
-            com.haligali.messenger.util.DiagLog.i("MENU", "showMessageActions called id=" + msg.id + " anchor=" + (anchor != null ? "present" : "null"));
-            android.widget.Toast.makeText(this, "MENU DEBUG: showMessageActions id=" + msg.id, android.widget.Toast.LENGTH_SHORT).show();
             if (android.os.SystemClock.uptimeMillis() < menuBlockUntilUptime) {
                 com.haligali.messenger.util.DiagLog.i("MENU",
                         "suppressed action menu right after open id=" + msg.id);
@@ -1283,15 +1288,18 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 if (imm != null) imm.hideSoftInputFromWindow(list.getWindowToken(), 0);
             } catch (Throwable ignored) {}
             // Set explicit popup size so it shows even when inflated without a parent.
-            int fixedW = dp(280);
+            int fixedW = dp(300);
             int maxW = getResources().getDisplayMetrics().widthPixels - dp(24);
             int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.72f);
-            int popupW = Math.min(fixedW, maxW);
-            int popupH = Math.min(dp(420), maxH);
+            int measureW = Math.min(fixedW, maxW);
+            menu.measure(android.view.View.MeasureSpec.makeMeasureSpec(measureW, android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(maxH, android.view.View.MeasureSpec.AT_MOST));
+            int popupW = menu.getMeasuredWidth();
+            int popupH = Math.min(menu.getMeasuredHeight(), maxH);
+            if (popupW <= 0) popupW = fixedW;
+            if (popupH <= 0) popupH = dp(200);
             popup.setWidth(popupW);
             popup.setHeight(popupH);
-            com.haligali.messenger.util.DiagLog.i("MENU", "show peer=" + peer + " outgoing=" + msg.outgoing + " id=" + msg.id +
-                    " popupW=" + popupW + " popupH=" + popupH);
             // Position near tapped message (popover). Fallback to center.
             int[] loc = new int[2];
             if (anchor != null && anchor.isAttachedToWindow()) {
@@ -1306,8 +1314,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             } else {
                 popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
             }
-            com.haligali.messenger.util.DiagLog.i("MENU", "popup showing id=" + msg.id + " isShowing=" + popup.isShowing());
-            android.widget.Toast.makeText(this, "MENU DEBUG: popup showing id=" + msg.id + " showing=" + popup.isShowing(), android.widget.Toast.LENGTH_SHORT).show();
 
             View save = menu.findViewById(R.id.actionSave);
             boolean hasMedia = msg.mediaLocalPath != null || msg.imageUri != null || msg.mediaUrl != null;
@@ -3650,10 +3656,28 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 if (jump != null) jump.setVisibility(View.GONE);
                 if (title != null) title.setText(String.valueOf(count));
                 if (sub != null) sub.setText(getString(R.string.selected_count));
+                // Selection header: left "close", center "Выбрано N", right action icons.
+                TextView selCount = findViewById(R.id.selCount);
+                if (selCount != null) selCount.setText(getString(R.string.selected_count_with_num, count));
+                for (int id : new int[]{R.id.selClose, R.id.selCopy, R.id.selForward, R.id.selDelete}) {
+                    View v = findViewById(id);
+                    if (v != null) v.setVisibility(View.VISIBLE);
+                }
+                // Bottom bar with large Reply / Forward buttons.
+                View bottomBar = findViewById(R.id.selectionBottomBar);
+                if (bottomBar != null) bottomBar.setVisibility(View.VISIBLE);
             } else {
                 if (title != null) title.setText(titleBase);
                 bindHeaderStatus();
                 updateUnreadJump();
+                TextView selCount = findViewById(R.id.selCount);
+                if (selCount != null) selCount.setText("");
+                for (int id : new int[]{R.id.selClose, R.id.selCopy, R.id.selForward, R.id.selDelete}) {
+                    View v = findViewById(id);
+                    if (v != null) v.setVisibility(View.GONE);
+                }
+                View bottomBar = findViewById(R.id.selectionBottomBar);
+                if (bottomBar != null) bottomBar.setVisibility(View.GONE);
             }
         }
 

@@ -206,6 +206,51 @@
                 android:clickable="true" android:focusable="true"/>
         </LinearLayout>
 
+        <!-- Bottom action bar for multi-select: large Reply / Forward buttons. -->
+        <LinearLayout android:id="@+id/selectionBottomBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:visibility="gone">
+            <TextView android:id="@+id/selReplyBtn"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:background="@drawable/bg_chats_action_pill"
+                android:drawableStart="@drawable/ic_reply"
+                android:drawablePadding="10dp"
+                android:drawableTint="@color/chats_text_primary"
+                android:fontFamily="@font/inter_semibold"
+                android:paddingStart="18dp"
+                android:paddingEnd="18dp"
+                android:text="@string/msg_reply"
+                android:textColor="@color/chats_text_primary"
+                android:textSize="15sp"
+                android:singleLine="true"
+                android:clickable="true"
+                android:focusable="true"/>
+            <TextView android:id="@+id/selForwardBtn"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:background="@drawable/bg_chats_action_pill"
+                android:drawableStart="@drawable/ic_forward"
+                android:drawablePadding="10dp"
+                android:drawableTint="@color/chats_text_primary"
+                android:fontFamily="@font/inter_semibold"
+                android:paddingStart="18dp"
+                android:paddingEnd="18dp"
+                android:text="@string/msg_forward"
+                android:textColor="@color/chats_text_primary"
+                android:textSize="15sp"
+                android:singleLine="true"
+                android:clickable="true"
+                android:focusable="true"/>
+        </LinearLayout>
+
         <LinearLayout android:id="@+id/composerHost"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_gravity="bottom"
@@ -356,6 +401,22 @@
             android:background="@drawable/bg_chat_header_island"
             android:padding="4dp"
             android:visibility="gone">
+            <ImageButton android:id="@+id/selClose"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:src="@drawable/ic_close"
+                android:tint="@color/chats_text_primary"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:scaleType="centerInside"
+                android:contentDescription="@string/close"/>
+            <TextView android:id="@+id/selCount"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:textAlignment="center"
+                android:textColor="@color/chats_text_primary"
+                android:textSize="14sp"/>
             <ImageButton android:id="@+id/selCopy"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
@@ -380,14 +441,6 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:scaleType="centerInside"
                 android:contentDescription="@string/msg_delete"/>
-            <ImageButton android:id="@+id/selClose"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:src="@drawable/ic_close"
-                android:tint="@color/chats_text_primary"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:scaleType="centerInside"
-                android:contentDescription="@string/close"/>
         </LinearLayout>
     </FrameLayout>
 

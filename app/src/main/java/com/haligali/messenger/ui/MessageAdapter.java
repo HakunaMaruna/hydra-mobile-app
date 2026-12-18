@@ -1528,7 +1528,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
                 if (m.outgoing && m.status < 0) actionListener.onRetry(m);
                 else {
-                    android.widget.Toast.makeText(v.getContext(), "LONG PRESS DEBUG: onMessageAction id=" + m.id, android.widget.Toast.LENGTH_SHORT).show();
                     actionListener.onMessageAction(m, v);
                 }
                 return true;

@@ -213,7 +213,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                 // Failed comments are resent from the composer; nothing to retry here.
             }
             @Override public void onMessageAction(Msg msg, View anchor) {
-                showCommentActions(msg);
+                showCommentActions(msg, anchor);
             }
             @Override public void onReplyJump(String replyToId) {
                 if (replyToId == null || adapter == null || list == null) return;
@@ -1843,7 +1843,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         }
     }
 
-    private void showCommentActions(Msg msg) {
+    private void showCommentActions(Msg msg, View anchor) {
         if (msg == null) return;
         View menu = getLayoutInflater().inflate(R.layout.msg_context_menu, null, false);
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
@@ -1855,7 +1855,6 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         PopupKit.close(menu, popup::dismiss);
         ReactionPanel.attach(menu, popup, msg,
                 emoji -> XmppManager.get(this).setMyReaction(msg.peer, msg.id, emoji));
-        com.haligali.messenger.util.DiagLog.i("MENU", "comments show id=" + msg.id);
 
         // Rows that make no sense for a comment stay hidden.
         int[] hideIds = {R.id.actionEdit,
@@ -1917,7 +1916,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             if (imm != null && list != null) imm.hideSoftInputFromWindow(list.getWindowToken(), 0);
         } catch (Throwable ignored) {}
         // Measure with fixed width so popup knows its size (inflated without parent -> WRAP_CONTENT = 0).
-        int fixedW = dp(280);
+        int fixedW = dp(300);
         int maxW = getResources().getDisplayMetrics().widthPixels - dp(24);
         int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.72f);
         int measureW = Math.min(fixedW, maxW);
@@ -1927,9 +1926,23 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         int mh = Math.min(menu.getMeasuredHeight(), maxH);
         popup.setWidth(mw > 0 ? mw : fixedW);
         popup.setHeight(mh > 0 ? mh : dp(200));
-        DiagLog.i("MENU", "comments peer=" + msg.peer + " id=" + msg.id +
-                " measuredW=" + mw + " measuredH=" + mh);
-        popup.showAtLocation(list != null ? list : findViewById(android.R.id.content), Gravity.CENTER, 0, 0);
+        // Position near the tapped message (popover), like the chat menu.
+        // Fallback to center when no anchor view is available.
+        int[] loc = new int[2];
+        if (anchor != null && anchor.isAttachedToWindow()) {
+            anchor.getLocationOnScreen(loc);
+            int screenW = getResources().getDisplayMetrics().widthPixels;
+            int screenH = getResources().getDisplayMetrics().heightPixels;
+            int x = msg.outgoing ? (screenW - mw - dp(12)) : dp(12);
+            int y = loc[1] - mh - dp(8);
+            if (y < dp(56)) y = loc[1] + anchor.getHeight() + dp(8);
+            if (y + mh > screenH - dp(96)) y = Math.max(dp(56), screenH - mh - dp(96));
+            popup.showAtLocation(list != null ? list : findViewById(android.R.id.content),
+                    Gravity.TOP | Gravity.START, x, y);
+        } else {
+            popup.showAtLocation(list != null ? list : findViewById(android.R.id.content),
+                    Gravity.CENTER, 0, 0);
+        }
     }
 
     private void toggleCommentFavorite(Msg msg) {

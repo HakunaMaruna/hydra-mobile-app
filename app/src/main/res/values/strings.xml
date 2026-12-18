@@ -442,6 +442,7 @@
     <string name="downloads_gallery">Галерея</string>
     <string name="favorites_empty">Избранных сообщений пока нет</string>
     <string name="selected_count">Выбрано</string>
+    <string name="selected_count_with_num">Выбрано %1$d</string>
     <string name="delete_selected_confirm">Удалить выбранные сообщения: %1$d?</string>
     <string name="export_chat">Экспорт</string>
     <string name="new_chat_hint">Логин собеседника (например, bob)</string>
