@@ -889,6 +889,8 @@
     <string name="channel_read_only">В этом канале писать сообщения могут только администратор или модератор</string>
     <string name="group_admins_only_message">В этой группе писать сообщения могут только администраторы</string>
     <string name="channel_posting_banned">Администраторы запретили вам писать здесь</string>
+    <string name="declined_group_read_only">Вы отклонили приглашение в эту группу. Доступ к написанию сообщений закрыт.</string>
+    <string name="declined_channel_read_only">Вы отклонили приглашение в этот канал. Читать и комментировать публикации можно только после подписки.</string>
     <string name="join_channel">Вступить в канал</string>
     <string name="join_group">Вступить в группу</string>
     <string name="join_channel_btn">Вступить</string>

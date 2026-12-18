@@ -364,6 +364,12 @@ public class XmppManager {
     public boolean joinChannel(String roomJid) {
         if (conn == null || roomJid == null) return false;
         ChatStore.init(ctx);
+        // A declined invitation means the user explicitly refused access;
+        // never (re)join a declined room, even on login re-sync.
+        if (ctx != null && com.haligali.messenger.util.ChannelInviteStore.isDeclined(ctx, roomJid)) {
+            com.haligali.messenger.util.DiagLog.i("MUC", "join skipped, declined room=" + roomJid);
+            return false;
+        }
         if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, roomJid)) {
             com.haligali.messenger.util.DiagLog.i("MUC", "join skipped, chat deleted room=" + roomJid);
             return false;
@@ -1423,14 +1429,28 @@ public class XmppManager {
         ChatStore.setType(room, kind);
         markRoomMember(room);
         com.haligali.messenger.util.ChannelInviteStore.remove(ctx, room);
+        com.haligali.messenger.util.ChannelInviteStore.clearDeclined(ctx, room);
         emitSocialChanged();
         return true;
     }
 
-    /** Forget an invitation without joining the channel. */
+    /** Forget an invitation without joining the channel. The user explicitly
+     *  declined: mark the room as declined and leave it if we are joined, so
+     *  the declined room cannot be accessed or written to anymore. */
     public void declineChannelInvite(String roomJid) {
         if (roomJid == null) return;
-        com.haligali.messenger.util.ChannelInviteStore.remove(ctx, roomJid.trim());
+        String room = roomJid.trim();
+        // Leave the room if we are currently an occupant (declined = no access).
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(room);
+            if (muc != null && muc.isJoined()) {
+                try { muc.exit(); } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {}
+        com.haligali.messenger.util.ChannelInviteStore.remove(ctx, room);
+        com.haligali.messenger.util.ChannelInviteStore.addDeclined(ctx, room);
+        // Drop any local membership flag for a declined room.
+        try { com.haligali.messenger.util.ChannelSettings.setMember(ctx, room, false); } catch (Throwable ignored) {}
         emitSocialChanged();
     }
 
@@ -4580,6 +4600,8 @@ public class XmppManager {
                         }
                         com.haligali.messenger.util.ChannelInviteStore.add(
                                 ctx, roomJid, from, channelName, kind);
+                        // A new invitation clears any previous decline for this room.
+                        com.haligali.messenger.util.ChannelInviteStore.clearDeclined(ctx, roomJid);
                         // The invitee sees an invitation notification, not a new post.
                         try {
                             com.haligali.messenger.util.Notifier.showRoomInvite(

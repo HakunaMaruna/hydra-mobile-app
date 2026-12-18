@@ -17,6 +17,7 @@ public final class ChannelInviteStore {
     private static final String PREFS = "channel_invites";
     private static final String KEY = "list";
     private static final String KEY_SENT = "sent";
+    private static final String KEY_DECLINED = "declined";
 
     /** One pending invitation. */
     public static final class Invite {
@@ -106,6 +107,52 @@ public final class ChannelInviteStore {
             put(a, x);
         }
         sp(ctx).edit().putString(KEY, a.toString()).apply();
+    }
+
+    /** Mark a room invitation as explicitly declined by the user. */
+    public static void addDeclined(Context ctx, String room) {
+        if (room == null || room.trim().isEmpty()) return;
+        String r = room.trim();
+        JSONArray a = new JSONArray();
+        try {
+            JSONArray old = new JSONArray(sp(ctx).getString(KEY_DECLINED, "[]"));
+            boolean already = false;
+            for (int i = 0; i < old.length(); i++) {
+                try {
+                    if (r.equalsIgnoreCase(old.optString(i, ""))) { already = true; break; }
+                } catch (Throwable ignored) {}
+                a.put(old.optString(i, ""));
+            }
+            if (!already) a.put(r);
+        } catch (Throwable ignored) {}
+        sp(ctx).edit().putString(KEY_DECLINED, a.toString()).apply();
+    }
+
+    /** True when the user explicitly declined this room's invitation. */
+    public static boolean isDeclined(Context ctx, String room) {
+        if (ctx == null || room == null) return false;
+        try {
+            JSONArray a = new JSONArray(sp(ctx).getString(KEY_DECLINED, "[]"));
+            String r = room.trim();
+            for (int i = 0; i < a.length(); i++) {
+                try { if (r.equalsIgnoreCase(a.optString(i, ""))) return true; } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    /** Clear the declined mark, e.g. when a new invitation arrives or the user accepts. */
+    public static void clearDeclined(Context ctx, String room) {
+        if (room == null) return;
+        String r = room.trim();
+        JSONArray a = new JSONArray();
+        try {
+            JSONArray old = new JSONArray(sp(ctx).getString(KEY_DECLINED, "[]"));
+            for (int i = 0; i < old.length(); i++) {
+                try { String v = old.optString(i, ""); if (!r.equalsIgnoreCase(v)) a.put(v); } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {}
+        sp(ctx).edit().putString(KEY_DECLINED, a.toString()).apply();
     }
 
     // ---- invitations this device sent, so the invite screen can mark them ----

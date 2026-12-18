@@ -4013,6 +4013,28 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             // Don't flash the Join button; only show it when we positively know the user is not a member.
             if (joinBar != null) joinBar.setVisibility(View.GONE);
 
+            // The user explicitly declined this invitation: no composer, no Join button.
+            boolean declined = false;
+            try {
+                declined = com.haligali.messenger.util.ChannelInviteStore.isDeclined(this, peer);
+            } catch (Throwable ignored) {}
+            if (declined) {
+                host.setVisibility(View.GONE);
+                if (muteBar != null) muteBar.setVisibility(View.GONE);
+                if (readOnly != null) {
+                    if (readOnly instanceof TextView) {
+                        boolean channelType = com.haligali.messenger.data.ChatStore.typeOf(peer)
+                                == com.haligali.messenger.data.ChatType.CHANNEL;
+                        ((TextView) readOnly).setText(channelType
+                                ? R.string.declined_channel_read_only
+                                : R.string.declined_group_read_only);
+                    }
+                    readOnly.setVisibility(View.VISIBLE);
+                }
+                refreshChatListBottomPadding();
+                return;
+            }
+
             if (!openGroup) {
                 host.setVisibility(View.GONE);
                 if (muteBar != null) muteBar.setVisibility(View.GONE);
