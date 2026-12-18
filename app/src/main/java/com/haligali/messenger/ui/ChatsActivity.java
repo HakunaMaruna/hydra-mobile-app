@@ -1110,7 +1110,10 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         new Thread(() -> {
             boolean joined = false;
             try {
-                joined = XmppManager.get(this).acceptChannelInvite(inv.room);
+                com.haligali.messenger.model.ChatType kindHint = "group".equalsIgnoreCase(inv.kind)
+                        ? com.haligali.messenger.model.ChatType.GROUP
+                        : ("channel".equalsIgnoreCase(inv.kind) ? com.haligali.messenger.model.ChatType.CHANNEL : null);
+                joined = XmppManager.get(this).acceptChannelInvite(inv.room, kindHint);
             } catch (Throwable t) {
                 android.util.Log.e("HG", "acceptChannelInvite", t);
             }
@@ -1123,7 +1126,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 SuccessCheckView.show(this);
                 Toast.makeText(this, R.string.channel_joined, Toast.LENGTH_SHORT).show();
                 refresh();
-                // The invitation is accepted: the channel is a normal chat now.
+                // The invitation is accepted: open the room.
                 android.content.Intent open = new android.content.Intent(this, ChatKitChatActivity.class);
                 open.putExtra(ChatKitChatActivity.EXTRA_PEER, inv.room);
                 open.putExtra(ChatKitChatActivity.EXTRA_TITLE,

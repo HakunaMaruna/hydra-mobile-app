@@ -620,6 +620,25 @@ public class XmppManager {
                         com.haligali.messenger.util.DiagLog.i("MUC",
                                 "room kind detected room=" + room + " type=" + detected);
                     }
+                } else if (type == com.haligali.messenger.model.ChatType.CHANNEL) {
+                    // Repair poisoned CHANNEL records: explicit group invite or
+                    // clearly unmoderated room (and not admins-only mode) means GROUP.
+                    String invitedKind = "";
+                    try { invitedKind = ctx == null ? "" : com.haligali.messenger.util.ChannelInviteStore.kind(ctx, room); } catch (Throwable ignored) {}
+                    boolean adminsOnly = ctx != null
+                            && com.haligali.messenger.util.ChannelSettings.adminsOnly(ctx, room);
+                    if ("group".equalsIgnoreCase(invitedKind)) {
+                        ChatStore.setType(room, com.haligali.messenger.model.ChatType.GROUP);
+                        type = com.haligali.messenger.model.ChatType.GROUP;
+                        com.haligali.messenger.util.DiagLog.i("MUC", "room kind repaired on join (invite=group) room=" + room);
+                    } else if (!adminsOnly) {
+                        Boolean moderated = roomModeratedFlag(room);
+                        if (moderated != null && !moderated.booleanValue()) {
+                            ChatStore.setType(room, com.haligali.messenger.model.ChatType.GROUP);
+                            type = com.haligali.messenger.model.ChatType.GROUP;
+                            com.haligali.messenger.util.DiagLog.i("MUC", "room kind repaired on join (unmoderated) room=" + room);
+                        }
+                    }
                 }
                 if (type == com.haligali.messenger.model.ChatType.GROUP) {
                     boolean adminsOnly = ctx != null
