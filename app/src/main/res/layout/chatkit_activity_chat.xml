@@ -257,7 +257,7 @@
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_gravity="bottom"
             android:orientation="vertical"
-            android:background="@android:color/transparent">
+            android:background="@color/hg_bg">
             <include layout="@layout/composer_bar"/>
         </LinearLayout>
 
@@ -279,9 +279,8 @@
         android:visibility="gone"/>
     </LinearLayout>
 
-    <!-- Transparent overlay header: floats above the message list (which extends
-         from the very top) with a fully transparent container background so the
-         wallpaper stays visible behind the glass islands. -->
+    <!-- Opaque header: solid dark background matching the main screen,
+         no transparency so content never shows through. -->
     <FrameLayout android:id="@+id/chatHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -290,7 +289,7 @@
         android:paddingEnd="12dp"
         android:layout_gravity="top"
         android:paddingBottom="8dp"
-        android:background="@android:color/transparent"
+        android:background="@color/hg_bg"
         android:elevation="12dp"
         android:clipToPadding="false">
 

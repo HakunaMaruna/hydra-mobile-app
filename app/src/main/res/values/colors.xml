@@ -101,10 +101,10 @@
     <!-- Transparent helpers -->
     <color name="hg_transparent">#00000000</color>
 
-    <!-- Semi-transparent composer island over chat wallpaper -->
-    <color name="hg_composer_island_bg">#CCFFFFFF</color>
-    <color name="hg_composer_island_stroke">#80DEDEE2</color>
-    <color name="hg_composer_input_bg">#E6E7E7EA</color>
+    <!-- Opaque composer island (no transparency) -->
+    <color name="hg_composer_island_bg">@color/hg_surface</color>
+    <color name="hg_composer_island_stroke">@color/hg_outline</color>
+    <color name="hg_composer_input_bg">@color/hg_surface</color>
 
     <!-- Legacy aliases (Messenger UI Kit names) -->
     <color name="messenger_blue">@color/hg_primary</color>
