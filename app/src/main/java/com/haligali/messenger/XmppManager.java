@@ -2718,7 +2718,8 @@ public class XmppManager {
         if (roomJid == null) return false;
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
-            if (muc != null && muc.isJoined()) {
+            boolean wasJoined = muc != null && muc.isJoined();
+            if (wasJoined) {
                 try { muc.leave(); } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.w("MUC", "leave failed " + roomJid + ": " + t);
                     return false;
@@ -2726,6 +2727,10 @@ public class XmppManager {
             }
             mucRooms.remove(roomJid);
             removeBookmarkAsync(roomJid);
+            // Clear local membership flag so the room shows "Join" again instead of composer.
+            if (ctx != null) {
+                try { com.haligali.messenger.util.ChannelSettings.setMember(ctx, roomJid, false); } catch (Throwable ignored) {}
+            }
             return true;
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("MUC", "leave failed " + roomJid + ": " + t);
