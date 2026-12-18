@@ -232,8 +232,7 @@
         android:visibility="gone"/>
     </LinearLayout>
 
-    <!-- Opaque header: solid dark background matching the main screen,
-         no transparency so content never shows through. -->
+    <!-- Transparent header: floats over messages; buttons stay dark/opaque for readability. -->
     <FrameLayout android:id="@+id/chatHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -242,7 +241,7 @@
         android:paddingEnd="12dp"
         android:layout_gravity="top"
         android:paddingBottom="8dp"
-        android:background="@color/hg_bg"
+        android:background="@android:color/transparent"
         android:elevation="12dp"
         android:clipToPadding="false">
 
