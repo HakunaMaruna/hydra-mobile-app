@@ -2,8 +2,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/black"
-    android:fitsSystemWindows="true">
+    android:background="@android:color/black">
 
     <VideoView
         android:id="@+id/videoPlayer"
@@ -20,4 +19,92 @@
         android:textSize="96sp"
         android:visibility="gone"
         android:importantForAccessibility="no"/>
+
+    <!-- Full-screen chrome: fades in/out over the video. Controls keep the
+         glass-island style of the rest of the app and stay inside safe insets. -->
+    <FrameLayout android:id="@+id/videoChrome"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:clipChildren="false" android:clipToPadding="false">
+
+        <LinearLayout android:id="@+id/videoBottomBar"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:orientation="vertical" android:clickable="true" android:focusable="false"
+            android:background="@drawable/bg_video_scrim"
+            android:paddingStart="12dp" android:paddingEnd="12dp"
+            android:paddingTop="24dp" android:paddingBottom="12dp">
+
+            <LinearLayout
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_horizontal|center_vertical">
+
+                <ImageButton android:id="@+id/videoRewind"
+                    android:layout_width="48dp" android:layout_height="48dp"
+                    android:src="@drawable/ic_video_rewind"
+                    android:background="@drawable/bg_chat_header_island_circle"
+                    android:padding="13dp" android:tint="@color/chats_text_primary"
+                    android:scaleType="centerInside" android:elevation="6dp"
+                    android:contentDescription="@string/video_rewind_10"/>
+
+                <ImageButton android:id="@+id/videoPlayPause"
+                    android:layout_width="56dp" android:layout_height="56dp"
+                    android:layout_marginStart="20dp" android:layout_marginEnd="20dp"
+                    android:src="@drawable/ic_pause"
+                    android:background="@drawable/bg_video_play_button"
+                    android:padding="16dp" android:tint="@color/hg_on_primary"
+                    android:scaleType="centerInside" android:elevation="6dp"
+                    android:contentDescription="@string/pause"/>
+
+                <ImageButton android:id="@+id/videoForward"
+                    android:layout_width="48dp" android:layout_height="48dp"
+                    android:src="@drawable/ic_video_forward"
+                    android:background="@drawable/bg_chat_header_island_circle"
+                    android:padding="13dp" android:tint="@color/chats_text_primary"
+                    android:scaleType="centerInside" android:elevation="6dp"
+                    android:contentDescription="@string/video_forward_10"/>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal" android:gravity="center_vertical">
+
+                <TextView android:id="@+id/videoPosition"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:minWidth="42dp" android:gravity="start"
+                    android:text="00:00" android:textColor="@color/white"
+                    android:textSize="12sp" android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"/>
+
+                <SeekBar android:id="@+id/videoSeek"
+                    android:layout_width="0dp" android:layout_height="36dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="6dp" android:layout_marginEnd="6dp"
+                    android:max="1000" android:progress="0"
+                    android:progressDrawable="@drawable/bg_video_seekbar"
+                    android:thumb="@drawable/bg_video_seek_thumb"
+                    android:splitTrack="false"
+                    android:paddingStart="4dp" android:paddingEnd="4dp"
+                    android:contentDescription="@string/video_seek"/>
+
+                <TextView android:id="@+id/videoDuration"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:minWidth="42dp" android:gravity="end"
+                    android:text="00:00" android:textColor="@color/white"
+                    android:textSize="12sp" android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"/>
+            </LinearLayout>
+        </LinearLayout>
+
+        <ImageButton android:id="@+id/videoClose"
+            android:layout_width="48dp" android:layout_height="48dp"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="12dp" android:layout_marginTop="12dp"
+            android:src="@drawable/ic_close"
+            android:background="@drawable/bg_chat_header_island_circle"
+            android:padding="13dp" android:tint="@color/chats_text_primary"
+            android:scaleType="centerInside" android:elevation="6dp"
+            android:contentDescription="@string/video_close"/>
+    </FrameLayout>
 </FrameLayout>

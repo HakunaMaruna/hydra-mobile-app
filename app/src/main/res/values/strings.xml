@@ -460,6 +460,10 @@
     <string name="attach">Вложение</string>
     <string name="play">Воспроизвести</string>
     <string name="pause">Пауза</string>
+    <string name="video_rewind_10">Назад на 10 секунд</string>
+    <string name="video_forward_10">Вперёд на 10 секунд</string>
+    <string name="video_close">Закрыть видео</string>
+    <string name="video_seek">Перемотка</string>
     <string name="recording">Запись…</string>
     <string name="record_cancel">Отмена</string>
     <string name="record_cancel_confirm">Отменить запись?</string>
