@@ -1220,6 +1220,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         private void showMessageActions(Msg msg) { showMessageActions(msg, null); }
         private void showMessageActions(Msg msg, View anchor) {
             if (msg == null) return;
+            com.haligali.messenger.util.DiagLog.i("MENU", "showMessageActions called id=" + msg.id + " anchor=" + (anchor != null ? "present" : "null"));
             if (android.os.SystemClock.uptimeMillis() < menuBlockUntilUptime) {
                 com.haligali.messenger.util.DiagLog.i("MENU",
                         "suppressed action menu right after open id=" + msg.id);
