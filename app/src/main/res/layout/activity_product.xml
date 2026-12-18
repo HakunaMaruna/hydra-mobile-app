@@ -2,14 +2,14 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="@color/screen_bg">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="56dp"
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical"
-        android:paddingStart="4dp" android:paddingEnd="12dp" android:background="@color/screen_bg">
-        <ImageButton android:id="@+id/back" android:layout_width="44dp" android:layout_height="44dp"
-            android:src="@drawable/ic_back" android:background="@null"/>
+        android:paddingStart="12dp" android:paddingEnd="12dp" android:background="@android:color/transparent" android:minHeight="64dp" android:paddingTop="8dp" android:paddingBottom="8dp">
+        <ImageButton android:id="@+id/back" android:layout_width="48dp" android:layout_height="48dp"
+            android:src="@drawable/ic_back" android:background="@drawable/bg_chat_header_island_circle" android:padding="13dp" android:tint="@color/chats_text_primary" android:scaleType="centerInside" android:elevation="6dp"/>
         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:text="@string/product_title" android:textColor="@color/text_primary"
-            android:textSize="18sp" android:textStyle="bold"/>
+            android:textSize="18sp" android:textStyle="bold" android:layout_marginStart="8dp"/>
     </LinearLayout>
     <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
@@ -31,9 +31,9 @@
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:padding="12dp" android:gravity="center_vertical" android:background="@color/screen_bg">
         <Button android:id="@+id/addToCart" android:layout_width="0dp" android:layout_height="50dp" android:layout_weight="1"
-            android:text="@string/add_to_cart" android:textAllCaps="false" android:textColor="@color/hg_primary_text"
-            android:background="@drawable/chip_bg" android:layout_marginEnd="8dp"/>
+            android:text="@string/add_to_cart" android:textAllCaps="false" android:textColor="@color/text_primary"
+            android:background="@drawable/bg_btn_secondary" android:layout_marginEnd="8dp"/>
         <Button android:id="@+id/orderNow" android:layout_width="0dp" android:layout_height="50dp" android:layout_weight="1"
-            android:text="@string/order_now" android:textAllCaps="false" android:textColor="@color/white" android:background="@drawable/bg_button"/>
+            android:text="@string/order_now" android:textAllCaps="false" android:textColor="@color/text_primary" android:background="@drawable/bg_button"/>
     </LinearLayout>
 </LinearLayout>

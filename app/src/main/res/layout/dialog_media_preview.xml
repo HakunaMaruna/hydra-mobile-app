@@ -56,7 +56,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:background="@drawable/bg_card"
+            android:background="@drawable/bg_modal_item"
             android:clipToOutline="true">
 
             <ImageView
@@ -180,30 +180,30 @@
             <TextView
                 android:id="@+id/mediaCancel"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
+                android:layout_height="44dp"
                 android:gravity="center"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
                 android:text="@android:string/cancel"
-                android:textColor="@color/text_secondary"
+                android:textColor="@color/text_primary"
                 android:textSize="15sp"
-                android:background="@drawable/tab_ripple"/>
+                android:background="@drawable/bg_modal_button"/>
 
             <TextView
                 android:id="@+id/mediaSend"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
+                android:layout_height="44dp"
                 android:layout_marginStart="6dp"
                 android:gravity="center"
                 android:minWidth="88dp"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
                 android:text="@string/send"
-                android:textColor="@color/hg_on_primary"
+                android:textColor="@color/hg_primary_text"
                 android:textSize="15sp"
                 android:textStyle="bold"
                 android:singleLine="true"
-                android:background="@drawable/bg_send_pill"/>
+                android:background="@drawable/bg_modal_button_primary"/>
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

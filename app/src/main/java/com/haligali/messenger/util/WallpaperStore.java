@@ -204,9 +204,9 @@ public final class WallpaperStore {
         }
         switch (preset) {
             case PRESET_NOIR:
-                return new ColorDrawable(Color.parseColor("#141821"));
+                return new ColorDrawable(Color.parseColor("#111111"));
             case PRESET_LIGHT:
-                return new ColorDrawable(Color.parseColor("#F2F4F8"));
+                return new ColorDrawable(Color.parseColor("#F7F7F8"));
             case PRESET_DUSK: {
                 GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                         new int[]{Color.parseColor("#1E1B2E"), Color.parseColor("#3B2F5E")});

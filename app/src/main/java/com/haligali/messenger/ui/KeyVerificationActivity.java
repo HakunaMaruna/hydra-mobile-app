@@ -225,7 +225,7 @@ public class KeyVerificationActivity extends AppCompatActivity {
         if (!OmemoTrustStore.STATE_VERIFIED.equals(key.state)) {
             TextView confirm = new TextView(this);
             confirm.setText(R.string.key_verification_match);
-            confirm.setTextColor(ContextCompat.getColor(this, R.color.hg_primary_text));
+            confirm.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
             confirm.setTextSize(14);
             confirm.setTypeface(Typeface.DEFAULT_BOLD);
             confirm.setGravity(Gravity.CENTER);

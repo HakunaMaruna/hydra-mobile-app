@@ -86,7 +86,7 @@
     <string name="bot_stats_label">Статистика</string>
     <string name="bot_users_label">Пользователей: %1$d</string>
     <string name="bot_last_active_label">Последняя активность: %1$s</string>
-    <string name="tag_chat">чат</string>
+    <string name="tag_chat">Чат</string>
     <string name="tag_shop">магазин</string>
     <string name="tag_group">группа</string>
     <string name="tag_channel">канал</string>
@@ -460,6 +460,10 @@
     <string name="attach">Вложение</string>
     <string name="play">Воспроизвести</string>
     <string name="pause">Пауза</string>
+    <string name="video_rewind_10">Назад на 10 секунд</string>
+    <string name="video_forward_10">Вперёд на 10 секунд</string>
+    <string name="video_close">Закрыть видео</string>
+    <string name="video_seek">Перемотка</string>
     <string name="recording">Запись…</string>
     <string name="record_cancel">Отмена</string>
     <string name="record_cancel_confirm">Отменить запись?</string>
@@ -678,6 +682,7 @@
     <string name="close">Закрыть</string>
     <string name="jump_to_unread">К первому непрочитанному</string>
     <string name="mute_chat">Выключить звук</string>
+    <string name="chat_settings_title">Настройки чата</string>
     <string name="unmute_chat">Включить звук</string>
     <string name="chat_muted">Уведомления без звука</string>
     <string name="chat_encryption_on">Шифрование включено</string>
@@ -1025,6 +1030,7 @@
     <string name="wall_empty">На стене пока пусто</string>
     <string name="wall_empty_hint">Подпишитесь на каналы, и их посты появятся здесь.</string>
     <string name="wall_open_catalog">Открыть каталог каналов</string>
+    <string name="wall_catalog_short">Каталог</string>
     <string name="contacts_title">Телефонная книга</string>
     <string name="contacts_search_hint">Поиск по имени или JID</string>
     <string name="contacts_empty">Контактов пока нет</string>

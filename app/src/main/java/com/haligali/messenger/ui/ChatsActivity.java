@@ -69,6 +69,26 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         empty = findViewById(R.id.empty);
         me = null; // the "Вы alice / E2E" row was removed from the header
 
+        // Edge-to-edge list: keep it scrollable behind floating top/bottom islands.
+        final View topOverlay = findViewById(R.id.chatsTopOverlay);
+        final View bottomIsland = findViewById(R.id.islandRoot);
+        if (topOverlay != null && bottomIsland != null && list != null) {
+            final Runnable adjustListInsets = () -> {
+                int top = topOverlay.getHeight();
+                int bottom = bottomIsland.getHeight();
+                if (top <= 0 && bottom <= 0) return;
+                int padTop = top > 0 ? top : list.getPaddingTop();
+                int padBottom = bottom > 0 ? bottom : list.getPaddingBottom();
+                if (list.getPaddingTop() != padTop || list.getPaddingBottom() != padBottom) {
+                    list.setPadding(list.getPaddingLeft(), padTop, list.getPaddingRight(), padBottom);
+                }
+            };
+            topOverlay.post(adjustListInsets);
+            bottomIsland.post(adjustListInsets);
+            topOverlay.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> adjustListInsets.run());
+            bottomIsland.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> adjustListInsets.run());
+        }
+
         adapter = new ConversationAdapter(this);
         list.setAdapter(adapter);
         // Android 13+ needs an explicit runtime permission before any
@@ -244,7 +264,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             TextView row = new TextView(this);
             row.setText(label);
             row.setTextSize(15f);
-            row.setTextColor(getResources().getColor(R.color.hg_primary_text));
+            row.setTextColor(getResources().getColor(R.color.text_primary));
             row.setPadding(dp(12), dp(12), dp(12), dp(12));
             row.setBackgroundResource(R.drawable.tab_ripple);
             row.setOnClickListener(v -> {
@@ -596,11 +616,11 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             boolean g = groupSel[0];
             if (typeGroup != null) {
                 typeGroup.setSelected(g);
-                typeGroup.setTextColor(getColor(g ? R.color.hg_on_primary : R.color.text_primary));
+                typeGroup.setTextColor(getColor(g ? R.color.hg_primary_text : R.color.text_primary));
             }
             if (typeChannel != null) {
                 typeChannel.setSelected(!g);
-                typeChannel.setTextColor(getColor(!g ? R.color.hg_on_primary : R.color.text_primary));
+                typeChannel.setTextColor(getColor(!g ? R.color.hg_primary_text : R.color.text_primary));
             }
             if (titleTv != null) titleTv.setText(g ? R.string.new_group : R.string.new_channel);
             input.setHint(g ? R.string.group_name_hint : R.string.channel_name_hint);
@@ -1287,7 +1307,6 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             preview.setText(previewText);
             time.setText(timeText);
             applyTag(tag, c.type, c.peer);
-            tag.setVisibility(View.GONE);
             com.haligali.messenger.util.ChatVisibility.bind(visibilityBadge, getContext(), c.peer, c.type);
             int unread = com.haligali.messenger.data.ChatStore.unreadCount(c.peer);
             int mentionCount = com.haligali.messenger.data.ChatStore.mentionCount(c.peer);
@@ -1322,38 +1341,24 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
         private void applyTag(TextView tag, com.haligali.messenger.model.ChatType type, String peer) {
             if (tag == null) return;
-        String lp = peer == null ? "" : peer.toLowerCase(Locale.getDefault());
-        int at = lp.indexOf('@');
-        if (at > 0) lp = lp.substring(0, at);
-        if (com.haligali.messenger.util.Usernames.isBot(peer)) {
-            tag.setText(getString(R.string.tag_bot));
-            tag.setTextColor(getResources().getColor(R.color.white, null));
-            tag.setBackgroundResource(R.drawable.tag_bot);
-            tag.setVisibility(View.VISIBLE);
-            return;
-        }
-        if (com.haligali.messenger.util.RoleStore.isModerator(getContext(), peer)) {
-            tag.setText(getString(R.string.tag_moderator));
-            tag.setTextColor(getResources().getColor(R.color.white, null));
-            tag.setBackgroundResource(R.drawable.tag_moderator);
-            tag.setVisibility(View.VISIBLE);
-            return;
-        }
-            com.haligali.messenger.model.ChatType t = type != null ? type : com.haligali.messenger.model.ChatType.DIRECT;
-            String label;
-            int bg;
-            switch (t) {
-                case SHOP:    label = getString(R.string.tag_shop);    bg = R.drawable.tag_shop;    break;
-                case GROUP:   label = getString(R.string.tag_group);   bg = R.drawable.tag_group;   break;
-                case CHANNEL: label = getString(R.string.tag_channel); bg = R.drawable.tag_channel; break;
-                case FAVORITES: label = getString(R.string.favorites_title); bg = R.drawable.tag_chat; break;
-                case DIRECT:
-                default:      label = getString(R.string.tag_chat);    bg = R.drawable.tag_chat;    break;
+            if (com.haligali.messenger.util.Usernames.isBot(peer)) {
+                tag.setText(getString(R.string.tag_bot));
+                tag.setTextColor(getResources().getColor(R.color.hg_tag_bot_text, null));
+                tag.setBackgroundResource(R.drawable.bg_chat_tag_bot);
+                tag.setVisibility(View.VISIBLE);
+                return;
             }
-            tag.setText(label);
-            tag.setTextColor(getResources().getColor(R.color.white, null));
-            tag.setBackgroundResource(bg);
-            tag.setVisibility(View.VISIBLE);
+            com.haligali.messenger.model.ChatType t = type != null
+                    ? type : com.haligali.messenger.model.ChatType.DIRECT;
+            if (t == com.haligali.messenger.model.ChatType.DIRECT) {
+                tag.setText(getString(R.string.tag_chat));
+                tag.setTextColor(getResources().getColor(R.color.hg_tag_chat_text, null));
+                tag.setBackgroundResource(R.drawable.bg_chat_tag_chat);
+                tag.setVisibility(View.VISIBLE);
+                return;
+            }
+            // Groups/channels keep the visibility pill; other types have no tag.
+            tag.setVisibility(View.GONE);
         }
     }
 

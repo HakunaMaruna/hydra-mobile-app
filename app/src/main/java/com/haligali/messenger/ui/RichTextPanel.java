@@ -232,16 +232,19 @@ public final class RichTextPanel {
         cancel.setText(android.R.string.cancel);
         cancel.setAllCaps(false);
         cancel.setTextSize(15f);
-        cancel.setBackground(null);
-        cancel.setTextColor(androidx.core.content.ContextCompat.getColor(context, com.haligali.messenger.R.color.text_secondary));
+        cancel.setBackgroundResource(com.haligali.messenger.R.drawable.bg_modal_button);
+        int cpad = Math.round(18 * density);
+        cancel.setPadding(cpad, 0, cpad, 0);
+        cancel.setTextColor(androidx.core.content.ContextCompat.getColor(context, com.haligali.messenger.R.color.text_primary));
         cancel.setOnClickListener(v -> dialog.dismiss());
         android.widget.Button ok = new android.widget.Button(context);
         ok.setText(android.R.string.ok);
         ok.setAllCaps(false);
         ok.setTextSize(15f);
         ok.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        ok.setTextColor(androidx.core.content.ContextCompat.getColor(context, com.haligali.messenger.R.color.hg_on_primary));
-        ok.setBackgroundResource(com.haligali.messenger.R.drawable.bg_button);
+        ok.setTextColor(androidx.core.content.ContextCompat.getColor(context, com.haligali.messenger.R.color.hg_primary_text));
+        ok.setBackgroundResource(com.haligali.messenger.R.drawable.bg_modal_button_primary);
+        ok.setPadding(cpad, 0, cpad, 0);
         android.widget.LinearLayout.LayoutParams okLp = new android.widget.LinearLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(44 * density));
         okLp.leftMargin = Math.round(10 * density);
@@ -261,6 +264,9 @@ public final class RichTextPanel {
             input.requestFocus();
             refresh();
         });
+        android.widget.LinearLayout.LayoutParams cancelLp = new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(44 * density));
+        cancel.setLayoutParams(cancelLp);
         buttons.addView(cancel);
         buttons.addView(ok);
         root.addView(buttons);

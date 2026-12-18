@@ -23,8 +23,8 @@
     <dimen name="hg_header_height">56dp</dimen>
     <!-- Chat header has two text rows (title + status), so it is taller. -->
     <dimen name="hg_chat_header_height">64dp</dimen>
-    <dimen name="hg_chat_row_min_height">86dp</dimen>
-    <dimen name="hg_chat_avatar">56dp</dimen>
+    <dimen name="hg_chat_row_min_height">72dp</dimen>
+    <dimen name="hg_chat_avatar">48dp</dimen>
     <dimen name="hg_header_avatar">36dp</dimen>
     <dimen name="hg_presence_dot">12dp</dimen>
     <dimen name="hg_badge_min">20dp</dimen>

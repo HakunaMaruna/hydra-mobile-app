@@ -246,8 +246,8 @@ public class RoomMembersActivity extends AppCompatActivity {
         Button ok = v.findViewById(R.id.confirmOk);
         ok.setText(okRes);
         if (danger) {
-            ok.setBackgroundResource(R.drawable.bg_btn_secondary);
-            ok.setTextColor(getColor(R.color.hg_danger));
+            ok.setBackgroundResource(R.drawable.bg_modal_button_danger);
+            ok.setTextColor(getColor(R.color.hg_danger_text));
         }
         final androidx.appcompat.app.AlertDialog dlg =
                 new androidx.appcompat.app.AlertDialog.Builder(this).setView(v).create();

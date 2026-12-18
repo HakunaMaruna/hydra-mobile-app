@@ -64,7 +64,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private EditText input;
     private RichTextPanel richPanel;
     private ImageButton muteButton;
-    private ImageButton encLockButton;
     /** Cached audience size (subscribers for a channel, members for a group). */
     private volatile int roomAudienceCount = -1;
     private volatile String roomAudiencePeer = null;
@@ -292,7 +291,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         xmpp = XmppManager.get(this);
         list = findViewById(R.id.messagesList);
-        View wallpaperTarget = findViewById(R.id.chatContent);
+        View wallpaperTarget = findViewById(R.id.chatRoot);
         View chatWallpaper = findViewById(R.id.chatWallpaper);
         com.haligali.messenger.util.WallpaperStore.apply(this, peer, wallpaperTarget,
                 (android.widget.ImageView) chatWallpaper);
@@ -327,11 +326,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (muteButton != null) {
             muteButton.setOnClickListener(v -> toggleMute());
             updateMuteIcon();
-        }
-        encLockButton = findViewById(R.id.encLock);
-        if (encLockButton != null) {
-            encLockButton.setOnClickListener(v -> toggleChatEncryption());
-            updateEncryptionIcon();
         }
         encBanner = findViewById(R.id.encBanner);
         View encBannerClose = findViewById(R.id.encBannerClose);
@@ -443,12 +437,20 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         View chatHeader = findViewById(R.id.chatHeader);
         if (chatHeader != null) {
             androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(chatHeader, (v, insets) -> {
-                androidx.core.graphics.Insets status = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars());
-                v.setPadding(v.getPaddingStart(), status.top, v.getPaddingEnd(), v.getPaddingBottom());
+                androidx.core.graphics.Insets safe = insets.getInsets(
+                        androidx.core.view.WindowInsetsCompat.Type.statusBars()
+                                | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+                // Keep the glass header islands clearly below the status bar
+                // and any system capsule/cutout so they never merge visually.
+                v.setPadding(v.getPaddingStart(), safe.top + dp(14), v.getPaddingEnd(), v.getPaddingBottom());
+                refreshChatListTopPadding();
+                v.post(this::refreshChatListTopPadding);
                 return insets;
             });
+            chatHeader.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListTopPadding());
             androidx.core.view.ViewCompat.requestApplyInsets(chatHeader);
         }
+        refreshChatListTopPadding();
         View composerHost = findViewById(R.id.composerHost);
         if (composerHost != null) {
             androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(composerHost, (v, insets) -> {
@@ -1615,6 +1617,20 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
 
         private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
+
+        /**
+         * The message list starts at the very top of the screen; its first item is
+         * inset by the full header height (status bar safe inset + header controls),
+         * then scrolls underneath the transparent overlay header.
+         */
+        private void refreshChatListTopPadding() {
+            if (list == null) return;
+            View header = findViewById(R.id.chatHeader);
+            int top = getResources().getDimensionPixelSize(R.dimen.hg_chat_header_height);
+            if (header != null && header.getHeight() > 0) top = header.getHeight();
+            list.setPadding(list.getPaddingStart(), top, list.getPaddingEnd(), list.getPaddingBottom());
+            list.setClipToPadding(false);
+        }
 
         /** Keeps the last message visible above the floating composer/island. */
         private void refreshChatListBottomPadding() {
@@ -3297,8 +3313,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             b.setAllCaps(false);
             b.setTextSize(15f);
             b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            b.setTextColor(ContextCompat.getColor(this, primary ? R.color.hg_on_primary : R.color.text_primary));
-            b.setBackgroundResource(R.drawable.bg_btn_secondary);
+            b.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+            b.setBackgroundResource(primary ? R.drawable.bg_btn_primary : R.drawable.bg_btn_secondary);
             android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
             lp.topMargin = dp(10);
@@ -3541,21 +3557,18 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         private void updateSelectionUi(int count) {
             View actions = findViewById(R.id.selectionActions);
-            View statusDot = findViewById(R.id.statusDot);
             TextView title = findViewById(R.id.title);
             TextView sub = findViewById(R.id.subtitle);
             boolean on = count > 0;
             if (actions != null) actions.setVisibility(on ? View.VISIBLE : View.GONE);
-            if (statusDot != null) statusDot.setVisibility(on ? View.GONE : View.VISIBLE);
             // The chat menu and "jump to unread" only make sense outside multi-select.
             View menuButton = findViewById(R.id.chatMenu);
             if (menuButton != null) menuButton.setVisibility(on ? View.GONE : View.VISIBLE);
             View muteBtn = findViewById(R.id.mute);
             if (muteBtn != null) muteBtn.setVisibility(on ? View.GONE : View.VISIBLE);
-            if (encLockButton != null && !ChatStore.isChannel(peer)
-                    && ChatStore.typeOf(peer) != com.haligali.messenger.model.ChatType.GROUP) {
-                encLockButton.setVisibility(on ? View.GONE : View.VISIBLE);
-            }
+            // Keep the capsule island itself hidden in multi-select: selectionActions overlays it.
+            View headerActions = findViewById(R.id.headerActions);
+            if (headerActions != null) headerActions.setVisibility(on ? View.GONE : View.VISIBLE);
             if (on) {
                 View jump = findViewById(R.id.unreadJump);
                 if (jump != null) jump.setVisibility(View.GONE);
@@ -3817,43 +3830,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         private void bindHeaderStatus() {
             TextView sub = findViewById(R.id.subtitle);
-            TextView visibilityBadge = findViewById(R.id.headerVisibilityBadge);
-            com.haligali.messenger.util.ChatVisibility.bind(visibilityBadge, this, peer, ChatStore.typeOf(peer));
-            View statusDot = findViewById(R.id.statusDot);
-            ImageView headerAvatar = findViewById(R.id.headerAvatar);
             boolean channel = ChatStore.isChannel(peer)
                     || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
-            // Channels use the OMEMO switch on the channel screen; the chat lock is
-            // only for a direct chat.
-            if (encLockButton != null) {
-                encLockButton.setVisibility(channel ? View.GONE : View.VISIBLE);
-            }
             if (channel) hideEncryptionBanner();
-            if (headerAvatar != null) {
-                boolean showPhoto = channel
-                        || com.haligali.messenger.util.Usernames.isBot(peer);
-                if (showPhoto) {
-                    // Channel photo next to the name, always shown (initial fallback).
-                    try {
-                        headerAvatar.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
-                        headerAvatar.setClipToOutline(true);
-                        headerAvatar.setImageBitmap(
-                                com.haligali.messenger.util.AvatarStore.loadOrInitial(
-                                        this, peer, com.haligali.messenger.XmppManager.displayName(peer)));
-                        headerAvatar.setVisibility(View.VISIBLE);
-                        if (channel && XmppManager.get(this).roomPhotoNeedsSync(peer)) {
-                            try { XmppManager.get(this).fetchRoomAvatar(peer); }
-                            catch (Throwable ignored) {}
-                        }
-                    } catch (Throwable ignored) {
-                        headerAvatar.setVisibility(View.GONE);
-                    }
-                } else {
-                    headerAvatar.setVisibility(View.GONE);
-                }
-            }
             if (channel) {
-                if (statusDot != null) statusDot.setVisibility(View.GONE);
                 ensureRoomAudience();
                 if (sub != null) {
                     boolean isCh = ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.CHANNEL;
@@ -3891,21 +3871,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 }
                 return;
             }
-            if (statusDot != null) statusDot.setVisibility(View.VISIBLE);
             if (com.haligali.messenger.data.ChatStore.isTyping(peer)) {
                 if (sub != null) sub.setText(getString(R.string.chat_typing_subtitle));
-                if (statusDot != null) statusDot.setBackgroundResource(R.drawable.status_online);
                 return;
             }
             String st = com.haligali.messenger.data.ChatStore.getStatus(peer);
             boolean online = com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(st);
             boolean away = com.haligali.messenger.data.ChatStore.STATUS_AWAY.equals(st);
-            if (statusDot != null) {
-                statusDot.setBackgroundResource(online ? R.drawable.status_online
-                        : away ? R.drawable.status_away : R.drawable.status_offline);
-                statusDot.setContentDescription(getString(online ? R.string.presence_online
-                        : away ? R.string.presence_away : R.string.presence_offline));
-            }
             if (sub != null) {
                 String label = online ? getString(R.string.presence_online)
                         : away ? getString(R.string.presence_away)
@@ -4134,7 +4106,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             // the first 800ms any action-menu request is treated as a stray
             // touch from the previous screen and dropped.
             menuBlockUntilUptime = android.os.SystemClock.uptimeMillis() + 800;
-            View wallpaperTarget = findViewById(R.id.chatContent);
+            View wallpaperTarget = findViewById(R.id.chatRoot);
             View chatWallpaper = findViewById(R.id.chatWallpaper);
             com.haligali.messenger.util.WallpaperStore.apply(this, peer, wallpaperTarget,
                     (android.widget.ImageView) chatWallpaper);
@@ -4538,10 +4510,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
 
         private void updateEncryptionIcon() {
-            if (encLockButton == null || peer == null) return;
-            encLockButton.setImageResource(R.drawable.ic_lock);
-            encLockButton.setAlpha(1f);
-            encLockButton.setContentDescription(getString(R.string.chat_encryption_toggle_off));
+            // The header lock was removed in the floating-island redesign.
         }
 
         private void showEncryptionBanner() {
@@ -4665,7 +4634,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 boolean muted = com.haligali.messenger.util.MuteStore.isMuted(this, peer);
                 muteButton.setImageResource(muted ? R.drawable.ic_volume_off : R.drawable.ic_volume_on);
                 muteButton.setContentDescription(getString(muted ? R.string.unmute_chat : R.string.mute_chat));
-                muteButton.setAlpha(muted ? 0.6f : 1f);
+                muteButton.setImageTintList(android.content.res.ColorStateList.valueOf(
+                        androidx.core.content.ContextCompat.getColor(this,
+                                muted ? R.color.chats_accent : R.color.chats_text_primary)));
+                muteButton.setAlpha(1f);
             }
             updateChannelMuteButton();
         }
@@ -4675,7 +4647,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             View btn = findViewById(R.id.channelMuteBtn);
             if (!(btn instanceof TextView)) return;
             boolean muted = com.haligali.messenger.util.MuteStore.isMuted(this, peer);
-            ((TextView) btn).setText(muted ? R.string.unmute_chat : R.string.mute_chat);
+            TextView tv = (TextView) btn;
+            tv.setText(muted ? R.string.unmute_chat : R.string.mute_chat);
+            tv.setCompoundDrawablesWithIntrinsicBounds(
+                    muted ? R.drawable.ic_volume_off : R.drawable.ic_volume_on, 0, 0, 0);
+            tv.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(
+                    androidx.core.content.ContextCompat.getColor(this, R.color.chats_accent)));
             btn.setContentDescription(getString(muted ? R.string.unmute_chat : R.string.mute_chat));
             btn.setSelected(muted);
         }

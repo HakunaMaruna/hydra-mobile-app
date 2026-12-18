@@ -31,9 +31,9 @@
         android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
         android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
         <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_trash"
-            android:tint="@color/hg_danger"/>
+            android:tint="@color/hg_danger_text"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/action_delete_for_all"
-            android:textColor="@color/hg_danger" android:textSize="@dimen/hg_text_body"/>
+            android:textColor="@color/hg_danger_text" android:textSize="@dimen/hg_text_body"/>
     </LinearLayout>
 </LinearLayout>

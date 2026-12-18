@@ -1977,16 +1977,17 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 tv.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
                 tv.setMaxLines(2);
                 tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                int bg;
-                try { bg = Color.parseColor(btn.color); } catch (Throwable t) { bg = 0xFF5A6270; }
-                int fg = (bg == Color.WHITE) ? 0xFF0E1116 : 0xFFFFFFFF;
-                tv.setTextColor(fg);
-                android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
-                gd.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
-                gd.setColor(bg);
-                gd.setCornerRadius(dp(h, 12));
-                tv.setBackground(gd);
-                tv.setPadding(dp(h, 14), dp(h, 11), dp(h, 14), dp(h, 11));
+                // Project redesign: dark capsule with a subtle outline instead of
+                // the bright article-supplied fill colour.
+                tv.setTextColor(ContextCompat.getColor(ctx, R.color.chats_text_primary));
+                android.graphics.Typeface interFont = null;
+                try {
+                    interFont = androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.inter_semibold);
+                } catch (Throwable ignored) {}
+                if (interFont != null) tv.setTypeface(interFont);
+                tv.setBackgroundResource(R.drawable.bg_chats_action_pill);
+                tv.setElevation(dp(h, 2));
+                tv.setPadding(dp(h, 16), dp(h, 11), dp(h, 16), dp(h, 11));
                 tv.setClickable(true);
                 tv.setFocusable(true);
                 LinearLayout.LayoutParams lp;
@@ -2173,7 +2174,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             btn.setText(label);
             btn.setTextSize(13f);
             btn.setTypeface(null, android.graphics.Typeface.BOLD);
-            btn.setTextColor(ContextCompat.getColor(ctx, R.color.hg_on_primary));
+            btn.setTextColor(ContextCompat.getColor(ctx, R.color.hg_bubble_out_text));
             btn.setPadding(dp(h, 12), dp(h, 6), dp(h, 12), dp(h, 6));
             btn.setBackgroundResource(R.drawable.bg_chip_stroke);
             btn.setOnClickListener(v -> {
@@ -4188,78 +4189,39 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 h.voicePlay.setClipToOutline(false);
             }
         }
-        // In comments every message renders exactly like in a normal chat:
-        // a voice comment is a plain voice (its reply link to the post is
-        // not a quote), so no bubble plate around the capsule.
+        // Quoted replies put the quote card above the player. Standalone
+        // voice notes and audio tracks use the same inner player card, just
+        // without the quote card: the outer bubble stays as the coloured
+        // plate and the dark capsule lives inside it in both cases.
         boolean hasReply = showsQuote(m);
-        if (hasReply) {
-            // Quoted reply: keep the bubble plate so the quote block and the
-            // voice player sit in one tidy column. ONE inset model for every
-            // quoted bubble (same as text/photo): the bubble's own 8dp side
-            // padding is the gutter, the cards carry no side margins. The
-            // final normalization in bind() re-asserts widths/margins after
-            // this binder, so recycled holders cannot drift between models.
+        final boolean out = m.outgoing;
+        if (hasReply && h.replyBlock != null) {
             h.bubble.setPadding(dp(h, 8), 0, dp(h, 8), 0);
-            if (h.replyBlock != null) {
-                setChildMarginsDp(h, h.replyBlock, 0, 8, 0, 0);
-                ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
-                rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
-                h.replyBlock.setLayoutParams(rlp);
-                // 8dp bubble gutter + 12dp card padding (3dp stripe + 9dp gap)
-                // puts quote text on the 20dp message line.
-                h.replyBlock.setPadding(dp(h, 12), dp(h, 7), dp(h, 12), dp(h, 7));
-            }
-            if (h.voiceRow != null) {
-                // Quoted player uses the card-radius capsule (14dp, the bubble
-                // radius) instead of the standalone pill (28dp): with the
-                // pill corners the top/bottom edges curve away from the
-                // quote card's straight sides and the player reads narrower
-                // than the card even at identical bounds. The standalone
-                // branch below restores the pill after a quoted bind.
-                h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule_quoted);
-                h.voiceRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 10));
-                // Player shares the quote card's edges exactly: same gutter,
-                // 8dp gap below the quote, 2dp bottom margin (the meta row
-                // below carries the visible bottom inset).
-                setChildMarginsDp(h, h.voiceRow, 0, 8, 0, 2);
-                ViewGroup.LayoutParams rawVlp = h.voiceRow.getLayoutParams();
-                if (rawVlp instanceof LinearLayout.LayoutParams) {
-                    LinearLayout.LayoutParams vlp = (LinearLayout.LayoutParams) rawVlp;
-                    vlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
-                    vlp.height = LinearLayout.LayoutParams.WRAP_CONTENT;
-                    vlp.gravity = Gravity.START;
-                    h.voiceRow.setLayoutParams(vlp);
-                }
-            }
-            // Time and ticks on their own line under the player, on the same
-            // 20dp text column as the quote (8dp gutter + 12dp padding); the
-            // 8dp bottom padding matches every other side's gutter.
-            setChildMarginsDp(h, h.metaRow, 0, 0, 0, 0);
-            if (h.meta != null) h.meta.setPadding(dp(h, 12), 0, dp(h, 12), dp(h, 8));
-        } else {
-            // Dark capsule stays; the outer bubble plate under the player is removed.
-            h.bubble.setBackground(null);
-            h.bubble.setElevation(0f);
-            h.bubble.setPadding(0, 0, 0, 0);
-            if (h.voiceRow != null) {
-                // The capsule is the plate here, so restore it after a quoted
-                // voice row had removed it.
-                h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule);
-                h.voiceRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 10));
-            }
-            setChildMarginsDp(h, h.voiceRow, 0, 0, 0, 0);
-            // Meta line gets 4dp of air under the capsule so its glyph does
-            // not tuck under the capsule's rounded bottom-left corner.
-            setChildMarginsDp(h, h.metaRow, 0, 4, 0, 0);
-            if (h.voiceRow != null) {
-                ViewGroup.LayoutParams vlp = h.voiceRow.getLayoutParams();
-                if (vlp != null) {
-                    vlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
-                    h.voiceRow.setLayoutParams(vlp);
-                }
-            }
+            setChildMarginsDp(h, h.replyBlock, 0, 8, 0, 0);
+            ViewGroup.LayoutParams rlp = h.replyBlock.getLayoutParams();
+            rlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            h.replyBlock.setLayoutParams(rlp);
+            // 8dp bubble gutter + 12dp card padding (3dp stripe + 9dp gap)
+            // puts quote text on the 20dp message line.
+            h.replyBlock.setPadding(dp(h, 12), dp(h, 7), dp(h, 12), dp(h, 7));
         }
-        h.meta.setTextColor(ContextCompat.getColor(h.itemView.getContext(), R.color.hg_text_2));
+        // One inset player model for quoted and standalone voice/audio alike:
+        // tail side carries 8dp extra (tail + 8dp visible gutter) so the card
+        // sits a true 8dp inside the visible bubble contour on BOTH sides.
+        int side8 = dp(h, 8);
+        int tail16 = dp(h, 16);
+        h.bubble.setPadding(out ? side8 : tail16, 0, out ? tail16 : side8, 0);
+        if (h.voiceRow != null) {
+            h.voiceRow.setBackgroundResource(R.drawable.bg_voice_capsule_quoted);
+            h.voiceRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 10));
+            setChildMarginsDp(h, h.voiceRow, 0, 8, 0, 2);
+            setCardMatchParent(h.voiceRow);
+        }
+        // Time/ticks sit on their own line inside the bubble under the player.
+        setChildMarginsDp(h, h.metaRow, 0, 0, 0, 0);
+        if (h.meta != null) h.meta.setPadding(dp(h, 12), 0, dp(h, 12), dp(h, 8));
+        h.meta.setTextColor(ContextCompat.getColor(h.itemView.getContext(),
+                m.outgoing ? R.color.hg_meta_on_primary : R.color.hg_text_2));
         h.voiceRow.setVisibility(View.VISIBLE);
         h.voiceSpeed.setVisibility(View.VISIBLE);
         float[] samples = WaveformView.parse(m.waveform);
@@ -4771,8 +4733,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final TextView linkTitle, linkDesc, linkDomain;
         final android.widget.LinearLayout replyBlock;
         final View authorRow;
-        final TextView authorAvatar, authorName;
-        final ImageView authorPhoto;
+        final TextView authorName;
         final View metaRow, imageMetaBar;
         final View commentActionRow, commentDivider, articleCommentActionRow, articleCommentDivider;
         final TextView commentActionText, articleCommentActionText;
@@ -4820,8 +4781,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             dateSeparator = v.findViewById(R.id.dateSeparator);
             replyBlock = v.findViewById(R.id.replyBlock);
             authorRow = v.findViewById(R.id.authorRow);
-            authorAvatar = v.findViewById(R.id.authorAvatar);
-            authorPhoto = v.findViewById(R.id.authorPhoto);
             authorName = v.findViewById(R.id.authorName);
             replyPreview = v.findViewById(R.id.replyPreview);
             replyAuthor = v.findViewById(R.id.replyAuthor);
@@ -4922,63 +4881,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.authorName.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                 ViewGroup.MarginLayoutParams mlp =
                         (ViewGroup.MarginLayoutParams) h.authorName.getLayoutParams();
-                // 8dp gap after the letter avatar (layout default), restored
-                // on every show so a recycled holder never keeps a stale margin.
-                mlp.setMarginStart(dp(h, 8));
+                // Author names sit at the left content edge of the bubble.
+                mlp.setMarginStart(0);
                 h.authorName.setLayoutParams(mlp);
             }
         }
-        // The author's real photo when cached (groups and comment threads
-        // both render through this header); the letter avatar with a stable
-        // per-author color is the fallback. Both are reset on every bind so
-        // a recycled holder can never leak the previous sender's image.
-        android.graphics.Bitmap authorBmp = null;
-        try { authorBmp = com.haligali.messenger.util.AvatarStore.load(ctx, authorJid); }
-        catch (Throwable ignored) {}
-        if (h.authorAvatar != null) {
-            String trimmed = name == null ? "" : name.trim();
-            String initial = trimmed.isEmpty() ? "?"
-                    : trimmed.substring(0, 1).toUpperCase(Locale.ROOT);
-            int color = AUTHOR_AVATAR_PALETTE[
-                    (authorJid.toLowerCase(Locale.ROOT).hashCode() & Integer.MAX_VALUE)
-                            % AUTHOR_AVATAR_PALETTE.length];
-            android.graphics.drawable.GradientDrawable avatarBg =
-                    new android.graphics.drawable.GradientDrawable();
-            avatarBg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-            avatarBg.setColor(color);
-            h.authorAvatar.setBackground(avatarBg);
-            h.authorAvatar.setText(initial);
-            h.authorAvatar.setTextColor(Color.WHITE);
-            h.authorAvatar.setVisibility(authorBmp != null ? View.GONE : View.VISIBLE);
-            if (h.authorAvatar.getParent() instanceof View) {
-                ((View) h.authorAvatar.getParent()).setVisibility(View.VISIBLE);
-            }
-        }
-        if (h.authorPhoto != null) {
-            if (h.authorPhoto instanceof RoundImageView) {
-                ((RoundImageView) h.authorPhoto).setCornerRadiusPx(dp(h, 14));
-            }
-            int sysRes = authorBmp == null
-                    ? com.haligali.messenger.util.AvatarStore.systemBotAvatarRes(authorJid) : 0;
-            if (authorBmp != null || sysRes != 0) {
-                if (authorBmp != null) h.authorPhoto.setImageBitmap(authorBmp);
-                else h.authorPhoto.setImageResource(sysRes);
-                h.authorPhoto.setVisibility(View.VISIBLE);
-                if (h.authorAvatar != null) h.authorAvatar.setVisibility(View.GONE);
-                final String photoJid = authorJid;
-                final boolean ownAuthor = m.outgoing;
-                h.authorPhoto.setOnClickListener(v -> {
-                    if (ownAuthor) return;
-                    try {
-                        com.haligali.messenger.ui.ProfilePhotoViewerActivity.start(ctx, photoJid);
-                    } catch (Throwable ignored) {}
-                });
-            } else {
-                h.authorPhoto.setVisibility(View.GONE);
-                h.authorPhoto.setOnClickListener(null);
-            }
-        }
-        h.authorRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 4));
+        h.authorRow.setPadding(dp(h, 8), dp(h, 10), dp(h, 12), dp(h, 4));
         try {
             android.util.TypedValue tv = new android.util.TypedValue();
             if (ctx.getTheme().resolveAttribute(

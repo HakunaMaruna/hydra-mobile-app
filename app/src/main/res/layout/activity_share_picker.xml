@@ -9,8 +9,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:padding="12dp">
+        android:gravity="center_vertical" android:minHeight="64dp" android:background="@android:color/transparent" android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="8dp" android:paddingBottom="8dp">
 
         <TextView
             android:layout_width="0dp"
@@ -27,7 +26,7 @@
             android:layout_height="wrap_content"
             android:padding="8dp"
             android:text="@android:string/cancel"
-            android:textColor="@color/text_secondary" />
+            android:textColor="@color/text_secondary" android:layout_marginStart="8dp" />
     </LinearLayout>
 
     <TextView

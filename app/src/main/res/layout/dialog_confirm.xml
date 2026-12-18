@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Branded confirm dialog: card surface, title row with close X, message,
-     ghost Cancel + primary/danger action. Same family as dialog_info. -->
+<!-- Unified confirm dialog: neutral modal card, title row with close X, message,
+     neutral Cancel capsule + primary/danger capsule action. Same family as dialog_info. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_card"
+    android:background="@drawable/bg_app_modal"
     android:orientation="vertical"
     android:padding="20dp">
 
@@ -42,10 +42,12 @@
             android:id="@+id/confirmCancel"
             android:layout_width="wrap_content"
             android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:background="@drawable/bg_modal_button"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
             android:text="@android:string/cancel"
             android:textAllCaps="false"
-            android:textColor="@color/text_secondary"
+            android:textColor="@color/text_primary"
             android:textSize="15sp"/>
 
         <Button
@@ -53,11 +55,11 @@
             android:layout_width="wrap_content"
             android:layout_height="48dp"
             android:layout_marginStart="8dp"
-            android:background="@drawable/bg_button"
+            android:background="@drawable/bg_modal_button_primary"
             android:paddingStart="20dp"
             android:paddingEnd="20dp"
             android:textAllCaps="false"
-            android:textColor="@color/white"
+            android:textColor="@color/hg_primary_text"
             android:textSize="15sp"
             android:textStyle="bold"/>
     </LinearLayout>

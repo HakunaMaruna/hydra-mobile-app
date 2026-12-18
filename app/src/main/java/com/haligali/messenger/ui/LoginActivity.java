@@ -192,7 +192,7 @@ public class LoginActivity extends AppCompatActivity {
         if (termsWrap != null) termsWrap.setVisibility(register ? View.VISIBLE : View.GONE);
         if (captchaCode != null) captchaCode.setError(null);
         actionBtn.setText(register ? R.string.btn_create_account : R.string.btn_login);
-        int on = ContextCompat.getColor(this, R.color.white);
+        int on = ContextCompat.getColor(this, R.color.text_primary);
         int off = ContextCompat.getColor(this, R.color.text_secondary);
         tabLogin.setTextColor(register ? off : on);
         tabRegister.setTextColor(register ? on : off);

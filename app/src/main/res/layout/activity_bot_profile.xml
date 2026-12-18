@@ -3,20 +3,21 @@
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="@color/screen_bg">
 
-    <LinearLayout android:layout_width="match_parent" android:layout_height="56dp"
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical"
-        android:paddingStart="4dp" android:paddingEnd="12dp">
-        <ImageButton android:id="@+id/back" android:layout_width="44dp" android:layout_height="44dp"
-            android:src="@drawable/ic_back" android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/back"/>
+        android:paddingStart="12dp" android:paddingEnd="12dp" android:minHeight="64dp" android:background="@android:color/transparent" android:paddingTop="8dp" android:paddingBottom="8dp">
+        <ImageButton android:id="@+id/back" android:layout_width="48dp" android:layout_height="48dp"
+            android:src="@drawable/ic_back" android:background="@drawable/bg_chat_header_island_circle"
+            android:contentDescription="@string/back" android:padding="13dp" android:tint="@color/chats_text_primary" android:scaleType="centerInside" android:elevation="6dp"/>
         <TextView android:id="@+id/profileTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:textColor="@color/text_primary" android:textSize="18sp" android:textStyle="bold"
-            android:maxLines="1" android:ellipsize="end"/>
-        <TextView android:id="@+id/botHelpBtn" android:layout_width="44dp" android:layout_height="44dp"
+            android:maxLines="1" android:ellipsize="end" android:layout_marginStart="8dp"/>
+        <TextView android:id="@+id/botHelpBtn" android:layout_width="48dp" android:layout_height="48dp"
             android:gravity="center" android:text="?" android:textSize="22sp" android:textStyle="bold"
-            android:textColor="@color/hg_primary_text" android:visibility="gone"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/bot_docs_help"/>
+            android:textColor="@color/chats_text_primary" android:visibility="gone"
+            android:background="@drawable/bg_chat_header_island_circle"
+            android:elevation="6dp"
+            android:contentDescription="@string/bot_docs_help" android:layout_marginStart="8dp"/>
     </LinearLayout>
 
     <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
@@ -110,7 +111,7 @@
 
                 <Button android:id="@+id/botSaveButton" android:layout_width="match_parent" android:layout_height="44dp"
                     android:layout_marginTop="16dp" android:text="@string/bot_save_bot" android:textAllCaps="false"
-                    android:textColor="@color/hg_on_primary" android:textSize="15sp" android:textStyle="bold"
+                    android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold"
                     android:background="@drawable/bg_btn_secondary" android:visibility="gone"/>
             </LinearLayout>
 
@@ -138,7 +139,7 @@
 
             <Button android:id="@+id/botOpenChatButton" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="16dp" android:text="@string/bot_open_chat" android:textAllCaps="false"
-                android:textColor="@color/hg_on_primary" android:textSize="15sp" android:textStyle="bold"
+                android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold"
                 android:background="@drawable/bg_btn_secondary"/>
             <Button android:id="@+id/botFavButton" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="10dp" android:text="@string/bot_fav_add" android:textAllCaps="false"
@@ -158,7 +159,7 @@
                 android:background="@drawable/bg_btn_secondary" android:visibility="gone"/>
             <Button android:id="@+id/botDeleteButton" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="10dp" android:text="@string/bot_delete_bot" android:textAllCaps="false"
-                android:textColor="@color/hg_danger" android:textSize="15sp"
+                android:textColor="@color/hg_danger_text" android:textSize="15sp"
                 android:background="@drawable/bg_btn_secondary" android:visibility="gone"/>
         </LinearLayout>
     </ScrollView>

@@ -4,13 +4,13 @@
     android:orientation="vertical" android:background="@color/screen_bg"
     android:clipChildren="false" android:clipToPadding="false">
 
-    <LinearLayout android:layout_width="match_parent" android:layout_height="56dp"
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical"
-        android:paddingStart="4dp" android:paddingEnd="12dp">
-        <ImageButton android:id="@+id/back" android:layout_width="44dp" android:layout_height="44dp"
-            android:src="@drawable/ic_back" android:background="@null" android:contentDescription="@string/back"/>
+        android:paddingStart="12dp" android:paddingEnd="12dp" android:minHeight="64dp" android:background="@android:color/transparent" android:paddingTop="8dp" android:paddingBottom="8dp">
+        <ImageButton android:id="@+id/back" android:layout_width="48dp" android:layout_height="48dp"
+            android:src="@drawable/ic_back" android:background="@drawable/bg_chat_header_island_circle" android:contentDescription="@string/back" android:padding="13dp" android:tint="@color/chats_text_primary" android:scaleType="centerInside" android:elevation="6dp"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/tab_settings"
-            android:textColor="@color/text_primary" android:textSize="22sp" android:textStyle="bold"/>
+            android:textColor="@color/text_primary" android:textSize="22sp" android:textStyle="bold" android:layout_marginStart="8dp"/>
     </LinearLayout>
 
     <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
@@ -21,7 +21,7 @@
             <LinearLayout android:id="@+id/myProfileRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
                 android:orientation="horizontal" android:gravity="center_vertical"
                 android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp"
-                android:background="@drawable/bg_card"
+                android:background="@drawable/bg_settings_card"
                 android:clickable="true" android:focusable="true">
                 <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
                     android:src="@drawable/ic_users" android:tint="@color/text_secondary" android:contentDescription="@null"/>
@@ -36,7 +36,7 @@
                 android:text="@string/settings_group_design" android:textColor="@color/hg_primary_text"
                 android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical" android:background="@drawable/bg_card"
+                android:orientation="vertical" android:background="@drawable/bg_settings_card"
                 android:layout_marginTop="8dp">
 
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
@@ -74,7 +74,7 @@
                 android:text="@string/settings_group_media" android:textColor="@color/hg_primary_text"
                 android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical" android:background="@drawable/bg_card"
+                android:orientation="vertical" android:background="@drawable/bg_settings_card"
                 android:layout_marginTop="8dp">
 
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
@@ -123,7 +123,7 @@
                 android:text="@string/folders_title" android:textColor="@color/hg_primary_text"
                 android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical" android:background="@drawable/bg_card"
+                android:orientation="vertical" android:background="@drawable/bg_settings_card"
                 android:layout_marginTop="8dp">
 
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
@@ -161,7 +161,7 @@
                 android:text="@string/settings_storage" android:textColor="@color/hg_primary_text"
                 android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical" android:background="@drawable/bg_card"
+                android:orientation="vertical" android:background="@drawable/bg_settings_card"
                 android:layout_marginTop="8dp" android:paddingStart="14dp" android:paddingEnd="14dp"
                 android:paddingTop="14dp" android:paddingBottom="6dp">
 
@@ -231,7 +231,7 @@
                 android:text="@string/settings_group_updates" android:textColor="@color/hg_primary_text"
                 android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical" android:background="@drawable/bg_card"
+                android:orientation="vertical" android:background="@drawable/bg_settings_card"
                 android:layout_marginTop="8dp">
 
                 <LinearLayout android:id="@+id/checkUpdatesRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
@@ -296,7 +296,7 @@
                 android:text="@string/settings_diagnostics" android:textColor="@color/hg_primary_text"
                 android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical" android:background="@drawable/bg_card"
+                android:orientation="vertical" android:background="@drawable/bg_settings_card"
                 android:layout_marginTop="8dp">
 
                 <LinearLayout android:id="@+id/logsRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
