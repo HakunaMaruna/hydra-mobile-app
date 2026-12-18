@@ -380,8 +380,10 @@ public final class OmemoSupport {
             // device changed since), so the post was encrypted for our own device
             // only and every other member got "не удалось расшифровать".
             // Refresh our own list and every occupant's list before encrypting.
-            try { m.contactSupportsOmemo(m.getOwnJid()); }
+            try { m.requestDeviceListUpdateFor(m.getOwnJid()); }
             catch (Throwable t) { DiagLog.w("Omemo", "own device list refresh failed: " + t); }
+            try { m.contactSupportsOmemo(m.getOwnJid()); }
+            catch (Throwable t) { DiagLog.w("Omemo", "own device list check failed: " + t); }
             for (org.jxmpp.jid.EntityFullJid e : muc.getOccupants()) {
                 try {
                     org.jivesoftware.smackx.muc.Occupant occ = muc.getOccupant(e);
@@ -394,7 +396,16 @@ public final class OmemoSupport {
                                 + " room=" + muc.getRoom());
                         return false;
                     }
-                    m.contactSupportsOmemo(real.asBareJid());
+                    // Request the occupant's device list from PEP so that
+                    // encrypt(muc, ...) can build key transport for every
+                    // device. Without this, the occupant's device is unknown
+                    // and the post is unreadable for them.
+                    try { m.requestDeviceListUpdateFor(real.asBareJid()); }
+                    catch (Throwable t) { DiagLog.w("Omemo", "device list update request failed occupant=" + e
+                            + " room=" + muc.getRoom() + ": " + t); }
+                    try { m.contactSupportsOmemo(real.asBareJid()); }
+                    catch (Throwable t) { DiagLog.w("Omemo", "device list check failed occupant=" + e
+                            + " room=" + muc.getRoom() + ": " + t); }
                 } catch (Throwable t) {
                     DiagLog.w("Omemo", "device list refresh failed occupant=" + e
                             + " room=" + muc.getRoom() + ": " + t);

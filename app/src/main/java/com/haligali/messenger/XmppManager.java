@@ -672,6 +672,34 @@ public class XmppManager {
             } finally {
                 ROOM_REPAIR_INFLIGHT.remove(room);
             }
+            // OMEMO: when joining an encrypted room, refresh device lists for
+            // all occupants so that outgoing posts can be encrypted for every
+            // member, and announce our key so members can encrypt for us.
+            try {
+                if (ctx != null
+                        && com.haligali.messenger.util.ChannelSettings.encrypted(ctx, room)) {
+                    com.haligali.messenger.util.OmemoSupport omemo =
+                            com.haligali.messenger.util.OmemoSupport.get();
+                    org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(room);
+                    if (omemo.available && muc != null && muc.isJoined()) {
+                        try { omemo.manager().requestDeviceListUpdateFor(omemo.manager().getOwnJid()); }
+                        catch (Throwable ignored) {}
+                        for (org.jxmpp.jid.EntityFullJid e : muc.getOccupants()) {
+                            try {
+                                org.jivesoftware.smackx.muc.Occupant occ =
+                                        muc.getOccupant(e);
+                                org.jxmpp.jid.Jid real = occ != null ? occ.getJid() : null;
+                                if (real == null || real.asBareJid() == null) continue;
+                                try { omemo.manager().requestDeviceListUpdateFor(
+                                        real.asBareJid()); } catch (Throwable ignored) {}
+                            } catch (Throwable ignored) {}
+                        }
+                    }
+                    // Announce our custom-Crypto key to room occupants (HGKEY1)
+                    // so they can set up ECDH for any non-OMEMO fallback path.
+                    announceKey(room, true);
+                }
+            } catch (Throwable ignored) {}
         }, "room-repair").start();
     }
 
@@ -6208,7 +6236,6 @@ public class XmppManager {
      * which also buried real history in MAM pages).</p>
      */
     private void announceKey(String peerBare, boolean force) {
-        if (XmppManager.isConferenceJid(peerBare)) return;
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return;
         long now = System.currentTimeMillis();
@@ -6216,20 +6243,17 @@ public class XmppManager {
             Long last = keyAnnounceAt.get(peerBare);
             if (last != null && now - last < 60000L) return;
         } else {
-            // Forced announces are rate-limited too (10s floor per peer).
-            // Without this floor, one decrypt failure on each side deleted
-            // both stored keys and the two clients announced at network
-            // speed forever (hundreds of HGKEY1/min in the archive, live
-            // messages failing in between).
             Long lastReply = keyReplyAt.get(peerBare);
             if (lastReply != null && now - lastReply < KEY_REPLY_INTERVAL_MS) return;
         }
         keyAnnounceAt.put(peerBare, now);
         keyReplyAt.put(peerBare, now);
         try {
+            Message.Type type = isConferenceJid(peerBare)
+                    ? Message.Type.groupchat : Message.Type.chat;
             Message key = c.getStanzaFactory().buildMessageStanza()
                     .to(JidCreate.entityBareFrom(peerBare))
-                    .ofType(Message.Type.chat)
+                    .ofType(type)
                     .setBody(crypto.keyAnnouncement())
                     .build();
             c.sendStanza(key);
