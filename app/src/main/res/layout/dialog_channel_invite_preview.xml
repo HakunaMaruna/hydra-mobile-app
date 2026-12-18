@@ -65,7 +65,9 @@
         android:layout_marginTop="10dp"
         android:textColor="@color/hg_invite_text" android:textSize="15sp"
         android:lineSpacingExtra="3dp"
-        android:visibility="visible"/>
+        android:visibility="visible"
+        android:maxLines="3"
+        android:ellipsize="end"/>
 
     <TextView android:id="@+id/previewInviter"
         android:layout_width="match_parent" android:layout_height="wrap_content"
