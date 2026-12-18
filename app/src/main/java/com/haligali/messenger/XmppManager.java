@@ -6737,6 +6737,10 @@ public class XmppManager {
         if (body.startsWith(ENC_PREFIX)) {
             String encSuffix = body.substring(ENC_PREFIX.length()).trim();
             if ("on".equalsIgnoreCase(encSuffix) || "off".equalsIgnoreCase(encSuffix)) {
+                if (isConferenceJid(peer)) {
+                    com.haligali.messenger.util.DiagLog.i("CRYPTO", "ignored HGENC1 control in conference peer=" + peer);
+                    return;
+                }
                 boolean on = "on".equalsIgnoreCase(encSuffix);
                 if (ctx != null) {
                     com.haligali.messenger.util.ChannelSettings.setChatEncryption(ctx, peer, on);
@@ -6849,6 +6853,11 @@ public class XmppManager {
 
         // key exchange control message (not shown to user)
         if (body.startsWith(Crypto.KEY_PREFIX)) {
+            // Key exchange is 1:1 only; never process/store in group/channel chats.
+            if (isConferenceJid(peer)) {
+                com.haligali.messenger.util.DiagLog.i("KEY", "ignored HGKEY1 control in conference peer=" + peer);
+                return;
+            }
             // Our own announcement comes back as a carbon copy of the sent message.
             // Treating it as "the peer sent us a key" stored our own key under the
             // peer's JID, which then made their messages undecryptable and fed the
@@ -7031,6 +7040,22 @@ public class XmppManager {
                             + " from=" + fromBare + " target=" + target + " changed=" + changed);
                 }
             }
+            return;
+        }
+        // Control messages must never leak into chat as visible text.
+        if (encrypted && text != null && text.startsWith(Crypto.KEY_PREFIX)) {
+            com.haligali.messenger.util.DiagLog.i("KEY", "ignored decrypted HGKEY1 control peer=" + peer);
+            return;
+        }
+        if (encrypted && text != null && text.startsWith(ENC_PREFIX)) {
+            String encSuffix = text.substring(ENC_PREFIX.length()).trim();
+            if ("on".equalsIgnoreCase(encSuffix) || "off".equalsIgnoreCase(encSuffix)) {
+                com.haligali.messenger.util.DiagLog.i("CRYPTO", "ignored decrypted HGENC1 control peer=" + peer);
+                return;
+            }
+        }
+        if (text != null && (text.startsWith(COMMENTCFG_PREFIX) || text.startsWith(OMEMOCFG_PREFIX))) {
+            com.haligali.messenger.util.DiagLog.i("MUC", "ignored room config control after decrypt peer=" + peer);
             return;
         }
 

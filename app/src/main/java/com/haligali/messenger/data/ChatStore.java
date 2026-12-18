@@ -971,6 +971,31 @@ public final class ChatStore {
         }
     }
 
+    /** Remove leaked key/encryption control messages accidentally stored in a chat. */
+    public static synchronized int purgeLeakedControlMessages(String peer) {
+        if (peer == null) return 0;
+        List<Msg> list = threads.get(peer);
+        if (list == null) return 0;
+        int removed = 0;
+        java.util.Iterator<Msg> it = list.iterator();
+        while (it.hasNext()) {
+            Msg m = it.next();
+            if (m == null || m.text == null) continue;
+            String t = m.text.trim();
+            boolean leak = t.startsWith("HGKEY1:")
+                    || "HGENC1:on".equalsIgnoreCase(t)
+                    || "HGENC1:off".equalsIgnoreCase(t);
+            if (!leak) continue;
+            it.remove();
+            removed++;
+            if (m.id != null && !m.id.isEmpty() && appCtx != null) {
+                try { AppDatabase.get(appCtx).messages().deleteLocal(m.id); } catch (Throwable ignored) {}
+            }
+        }
+        if (removed > 0) notifyChanged();
+        return removed;
+    }
+
     public static synchronized void deleteMessageForAll(String peer, String msgId) {
         markDeleted(peer, msgId);
         List<Msg> list = threads.get(peer);

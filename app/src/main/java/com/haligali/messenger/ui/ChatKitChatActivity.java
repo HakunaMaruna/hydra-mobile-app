@@ -273,6 +273,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         titleBase = XmppManager.displayName(title);
         inviteLink = getIntent().getBooleanExtra(EXTRA_INVITE_LINK, false);
         joinBarShown = false;
+        // Clean up legacy leaked key/encryption control messages in group/channel chats.
+        try {
+            if (XmppManager.isConferenceJid(peer)) {
+                com.haligali.messenger.data.ChatStore.purgeLeakedControlMessages(peer);
+            }
+        } catch (Throwable ignored) {}
         String shownTitle = titleBase;
         try {
             boolean fav = com.haligali.messenger.data.ChatStore.isFavoritesPeer(peer);
