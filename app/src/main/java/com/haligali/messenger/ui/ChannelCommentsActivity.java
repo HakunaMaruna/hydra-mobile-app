@@ -1850,7 +1850,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                 menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
+        popup.setOutsideTouchable(false);
         popup.setElevation(dp(8));
         PopupKit.close(menu, popup::dismiss);
         ReactionPanel.attach(menu, popup, msg,
