@@ -85,20 +85,9 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
             @Override public void onQuickForward(com.haligali.messenger.model.Msg msg) { showForwardPicker(msg); }
             @Override public void onComment(com.haligali.messenger.model.Msg msg) { openComments(msg); }
         });
-        // "Открыть каталог каналов" is the feed's first item so the whole wall
-        // scrolls edge-to-edge under the transparent header and bottom glass.
-        final View catalogHeader = getLayoutInflater().inflate(R.layout.wall_catalog_header, list, false);
-        View catalogHeaderLink = catalogHeader.findViewById(R.id.wallCatalogLink);
-        if (catalogHeaderLink != null) catalogHeaderLink.setOnClickListener(v ->
-                startActivity(new Intent(this, ChannelCatalogActivity.class)));
-        RecyclerView.Adapter<RecyclerView.ViewHolder> wallHeaderAdapter = new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-            @Override public RecyclerView.ViewHolder onCreateViewHolder(android.view.ViewGroup parent, int viewType) {
-                return new RecyclerView.ViewHolder(catalogHeader) {};
-            }
-            @Override public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {}
-            @Override public int getItemCount() { return 1; }
-        };
-        list.setAdapter(new androidx.recyclerview.widget.ConcatAdapter(wallHeaderAdapter, adapter));
+        // The catalog entry lives in the header, so the feed itself is just
+        // the chronological wall list.
+        list.setAdapter(adapter);
 
         android.view.View scrollDown = findViewById(R.id.wallScrollDown);
         if (scrollDown != null) {
@@ -124,23 +113,16 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         findViewById(R.id.back).setOnClickListener(v -> BottomIsland.finishWithTransition(this));
         View gear = findViewById(R.id.wallSettings);
         if (gear != null) gear.setOnClickListener(v -> showSettings());
+        View catalogLink = findViewById(R.id.wallCatalogLink);
+        if (catalogLink != null) catalogLink.setOnClickListener(v ->
+                startActivity(new Intent(this, ChannelCatalogActivity.class)));
         View catalog = findViewById(R.id.wallOpenCatalog);
         if (catalog != null) catalog.setOnClickListener(v ->
                 startActivity(new Intent(this, ChannelCatalogActivity.class)));
 
-        // The shared bottom island stays on screen while the wall scrolls.
+        // The shared bottom island stays on screen while the wall scrolls and
+        // keeps the same fill/elevation as on every other tab.
         BottomIsland.attach(this, BottomIsland.TAB_WALL);
-        // Wall uses a light frosted-glass bottom bar without a border or shadow.
-        View islandCapsule = findViewById(R.id.islandCapsule);
-        if (islandCapsule != null) {
-            islandCapsule.setBackgroundResource(R.drawable.bg_wall_island_glass);
-            islandCapsule.setElevation(0f);
-        }
-        int[] wallTabs = {R.id.tabWall, R.id.tabChats, R.id.tabBots, R.id.tabSettings};
-        for (int tabId : wallTabs) {
-            View tab = findViewById(tabId);
-            if (tab != null) tab.setBackgroundResource(R.drawable.bg_wall_island_tab);
-        }
 
         // Transparent overlay header: content scrolls underneath; the feed is
         // padded by the real header and bottom-island heights (incl. safe insets).

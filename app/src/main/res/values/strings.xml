@@ -1026,6 +1026,7 @@
     <string name="wall_empty">На стене пока пусто</string>
     <string name="wall_empty_hint">Подпишитесь на каналы, и их посты появятся здесь.</string>
     <string name="wall_open_catalog">Открыть каталог каналов</string>
+    <string name="wall_catalog_short">Каталог</string>
     <string name="contacts_title">Телефонная книга</string>
     <string name="contacts_search_hint">Поиск по имени или JID</string>
     <string name="contacts_empty">Контактов пока нет</string>

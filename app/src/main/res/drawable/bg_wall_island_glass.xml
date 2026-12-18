@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Wall bottom navigation: light frosted glass without a dense backing or border. -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="@color/wall_island_bg"/>
-    <corners android:radius="32dp"/>
-</shape>
