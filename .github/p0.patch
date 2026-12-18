@@ -1,0 +1,170 @@
+diff --git a/app/src/main/java/com/haligali/messenger/XmppManager.java b/app/src/main/java/com/haligali/messenger/XmppManager.java
+index c0364ce..901dd8f 100644
+--- a/app/src/main/java/com/haligali/messenger/XmppManager.java
++++ b/app/src/main/java/com/haligali/messenger/XmppManager.java
+@@ -1259,6 +1259,15 @@ public class XmppManager {
+     }
+ 
+     /** Bare JIDs of channel members (owner/admin list may be unavailable to subscribers). */
++    /** Expected permission denial (e.g. a member asking for the admin lists). */
++    private static boolean isForbiddenError(Throwable t) {
++        if (t == null) return false;
++        String s = String.valueOf(t);
++        if (s.contains("forbidden") || s.contains("Требуются права")) return true;
++        Throwable c = t.getCause();
++        return c != null && c != t && isForbiddenError(c);
++    }
++
+     /** Owners of a room (affiliation), bare JIDs. */
+     public java.util.List<String> channelOwners(String roomJid) {
+         java.util.List<String> out = new java.util.ArrayList<>();
+@@ -1273,7 +1282,9 @@ public class XmppManager {
+                 } catch (Throwable ignored) {}
+             }
+         } catch (Throwable t) {
+-            com.haligali.messenger.util.DiagLog.w("MUC", "owners failed " + roomJid + ": " + t);
++            if (!isForbiddenError(t)) {
++                com.haligali.messenger.util.DiagLog.w("MUC", "owners failed " + roomJid + ": " + t);
++            }
+         }
+         return out;
+     }
+@@ -1317,7 +1328,9 @@ public class XmppManager {
+                 } catch (Throwable ignored) {}
+             }
+         } catch (Throwable t) {
+-            com.haligali.messenger.util.DiagLog.w("MUC", "members failed " + roomJid + ": " + t);
++            if (!isForbiddenError(t)) {
++                com.haligali.messenger.util.DiagLog.w("MUC", "members failed " + roomJid + ": " + t);
++            }
+         }
+         return out;
+     }
+@@ -1668,6 +1681,13 @@ public class XmppManager {
+             // Channel: only the creator (owner), an admin or a moderator may post.
+             return manager;
+         }
++        // Fail closed on the server-side moderation flag too: a channel whose
++        // stored type is stale or wrong (GROUP) must still be read-only for
++        // subscribers. This closes the hole where a subscriber got canPost=true.
++        if (!manager) {
++            Boolean moderated = roomModeratedFlag(roomJid);
++            if (moderated != null && moderated.booleanValue()) return false;
++        }
+         // Group: invited and joined members may write. Admins-only groups keep
+         // posting for managers. A removed/banned member is already rejected.
+         if (!isRoomMember(roomJid)) return false;
+@@ -1748,7 +1768,9 @@ public class XmppManager {
+             addAffiliates(out, muc.getOwners());
+             addAffiliates(out, muc.getAdmins());
+         } catch (Throwable t) {
+-            com.haligali.messenger.util.DiagLog.w("MUC", "admins failed " + roomJid + ": " + t);
++            if (!isForbiddenError(t)) {
++                com.haligali.messenger.util.DiagLog.w("MUC", "admins failed " + roomJid + ": " + t);
++            }
+         }
+         return out;
+     }
+@@ -2707,7 +2729,9 @@ public class XmppManager {
+                 }
+             }
+         } catch (Throwable t) {
+-            com.haligali.messenger.util.DiagLog.w("MUC", "owners failed " + roomJid + ": " + t);
++            if (!isForbiddenError(t)) {
++                com.haligali.messenger.util.DiagLog.w("MUC", "owners failed " + roomJid + ": " + t);
++            }
+         }
+         // No owners visible (affiliation lists are usually denied to plain
+         // subscribers): do NOT fall back to abuse@<domain> — that address
+@@ -3851,7 +3875,7 @@ public class XmppManager {
+             org.jivesoftware.smackx.omemo.OmemoManager mgr = omemo.manager();
+             if (mgr == null) return null;
+             org.jivesoftware.smackx.omemo.element.OmemoElement el =
+-                    stanza.getExtension(org.jivesoftware.smackx.omemo.element.OmemoElement.class);
++                    com.haligali.messenger.util.OmemoSupport.omemoElement(stanza);
+             if (el == null) return null;
+             org.jivesoftware.smackx.muc.MultiUserChat muc = mucRooms.get(roomJid);
+             if (muc == null) muc = mucFor(roomJid);
+diff --git a/app/src/main/java/com/haligali/messenger/ui/ChannelSettingsActivity.java b/app/src/main/java/com/haligali/messenger/ui/ChannelSettingsActivity.java
+index 99e10b7..7ee1e07 100644
+--- a/app/src/main/java/com/haligali/messenger/ui/ChannelSettingsActivity.java
++++ b/app/src/main/java/com/haligali/messenger/ui/ChannelSettingsActivity.java
+@@ -663,7 +663,11 @@ public class ChannelSettingsActivity extends AppCompatActivity {
+             String role = "";
+             List<String> admins = new ArrayList<>();
+             try { role = xmpp.channelRole(roomJid); } catch (Throwable ignored) {}
+-            try { admins = xmpp.channelAdmins(roomJid); } catch (Throwable ignored) {}
++            // Only managers may read the admin list; asking as a subscriber
++            // gets "forbidden" from the server.
++            if ("OWNER".equals(role) || "ADMIN".equals(role)) {
++                try { admins = xmpp.channelAdmins(roomJid); } catch (Throwable ignored) {}
++            }
+             // One-time migration: a photo set before server-backed room
+             // photos existed lives only in this device's cache. As owner,
+             // publish it once so other installs see it too.
+diff --git a/app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java b/app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java
+index f91889c..cf4d32d 100644
+--- a/app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java
++++ b/app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java
+@@ -4065,7 +4065,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
+                 final boolean member = knownMember;
+                 final boolean joinedNow = joined;
+                 com.haligali.messenger.util.DiagLog.i("CHANNEL",
+-                        "permissions peer=" + peer + " role=" + resolvedRole
++                        "permissions peer=" + peer + " type=" + ChatStore.typeOf(peer)
++                                + " role=" + resolvedRole
+                                 + " canPost=" + post + " banned=" + isBanned
+                                 + " joined=" + joinedNow + " member=" + member);
+                 ui.post(() -> {
+diff --git a/app/src/main/java/com/haligali/messenger/util/OmemoSupport.java b/app/src/main/java/com/haligali/messenger/util/OmemoSupport.java
+index d01784a..ee1dfab 100644
+--- a/app/src/main/java/com/haligali/messenger/util/OmemoSupport.java
++++ b/app/src/main/java/com/haligali/messenger/util/OmemoSupport.java
+@@ -201,12 +201,31 @@ public final class OmemoSupport {
+ 
+     public OmemoManager manager() { retryIfNeeded(); return omemoManager; }
+ 
++    /**
++     * OMEMO &lt;encrypted&gt; element of the stanza, or null when absent.
++     * Resolved by name and namespace: OmemoElement lacks a static QNAME in
++     * Smack 4.5, so getExtension(OmemoElement.class) always throws and
++     * spammed "direct decrypt failed" on every checked message.
++     */
++    public static OmemoElement omemoElement(org.jivesoftware.smack.packet.Stanza stanza) {
++        if (stanza == null) return null;
++        try {
++            org.jivesoftware.smack.packet.ExtensionElement el =
++                    stanza.getExtensionElement("encrypted", "eu.siacs.conversations.axolotl");
++            if (el instanceof OmemoElement) return (OmemoElement) el;
++        } catch (Throwable ignored) {}
++        try {
++            org.jivesoftware.smack.packet.ExtensionElement el =
++                    stanza.getExtensionElement("encrypted", "urn:xmpp:omemo:2");
++            if (el instanceof OmemoElement) return (OmemoElement) el;
++        } catch (Throwable ignored) {}
++        return null;
++    }
++
+     /** True when the stanza carries an OMEMO &lt;encrypted&gt; element. */
+     public static boolean hasOmemoElement(org.jivesoftware.smack.packet.Stanza stanza) {
+         if (stanza == null) return false;
+-        try {
+-            if (stanza.getExtension(OmemoElement.class) != null) return true;
+-        } catch (Throwable ignored) {}
++        if (omemoElement(stanza) != null) return true;
+         try {
+             return stanza.getExtensionElement("encrypted", "eu.siacs.conversations.axolotl") != null
+                     || stanza.getExtensionElement("encrypted", "urn:xmpp:omemo:2") != null;
+@@ -228,9 +247,10 @@ public final class OmemoSupport {
+         retryIfNeeded();
+         OmemoManager m = omemoManager;
+         if (!available || m == null || stanza == null || senderBare == null || senderBare.isEmpty()) return false;
++        OmemoElement el = omemoElement(stanza);
++        // Plain (non-encrypted) message: nothing to decrypt, no warnings.
++        if (el == null) return false;
+         try {
+-            OmemoElement el = stanza.getExtension(OmemoElement.class);
+-            if (el == null) return false;
+             OmemoMessage.Received r = m.decrypt(JidCreate.bareFrom(senderBare), el);
+             if (r == null) return false;
+             observeSender(r);
