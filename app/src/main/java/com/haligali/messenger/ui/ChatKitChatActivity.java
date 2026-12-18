@@ -50,6 +50,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     /** Optional post to scroll to, used by the wall feed. */
     public static final String EXTRA_FOCUS_ID = "focus_msg";
     public static final String EXTRA_TITLE = "title";
+    /** True when the user opened this room via an invite link (public or private). */
+    public static final String EXTRA_INVITE_LINK = "invite_link";
     /** Shared payload injected by {@link ShareActivity}. */
     public static final String EXTRA_SHARE_TEXT = "hg_share_text";
     public static final String EXTRA_SHARE_STREAMS = "hg_share_streams";
@@ -58,6 +60,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private String peer;
     private boolean silentPost = false;
     private String titleBase;
+    /** True when the user opened this room via an invite link. */
+    private boolean inviteLink = false;
     private XmppManager xmpp;
     private MessageAdapter adapter;
     private RecyclerView list;
@@ -263,6 +267,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         String title = getIntent().getStringExtra(EXTRA_TITLE);
         if (title == null || title.isEmpty()) title = peer;
         titleBase = XmppManager.displayName(title);
+        inviteLink = getIntent().getBooleanExtra(EXTRA_INVITE_LINK, false);
         String shownTitle = titleBase;
         try {
             boolean fav = com.haligali.messenger.data.ChatStore.isFavoritesPeer(peer);
@@ -503,11 +508,18 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             joinBtn.setEnabled(false);
             new Thread(() -> {
                 boolean joined = false;
-                try { joined = XmppManager.get(this).joinRoomAsMember(peer); } catch (Throwable ignored) {}
+                try {
+                    // A declined invite must not block an explicit Join.
+                    com.haligali.messenger.util.ChannelInviteStore.clearDeclined(
+                            ChatKitChatActivity.this, peer);
+                    joined = XmppManager.get(this).joinRoomAsMember(peer);
+                } catch (Throwable ignored) {}
                 final boolean ok = joined;
                 runOnUiThread(() -> {
                     joinBtn.setEnabled(true);
                     if (ok) {
+                        View blur = findViewById(R.id.inviteBlurOverlay);
+                        if (blur != null) blur.setVisibility(View.GONE);
                         Toast.makeText(this, R.string.channel_joined, Toast.LENGTH_SHORT).show();
                     } else {
                         Toast.makeText(this, R.string.deeplink_join_failed, Toast.LENGTH_SHORT).show();
@@ -4010,7 +4022,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             // Don't flash the Join button; only show it when we positively know the user is not a member.
             if (joinBar != null) joinBar.setVisibility(View.GONE);
 
-            // The user explicitly declined this invitation: no composer, no Join button.
+            // The user explicitly declined this invitation.
             boolean declined = false;
             try {
                 declined = com.haligali.messenger.util.ChannelInviteStore.isDeclined(this, peer);
@@ -4018,15 +4030,43 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (declined) {
                 host.setVisibility(View.GONE);
                 if (muteBar != null) muteBar.setVisibility(View.GONE);
-                if (readOnly != null) {
-                    if (readOnly instanceof TextView) {
-                        boolean channelType = com.haligali.messenger.data.ChatStore.typeOf(peer)
-                                == com.haligali.messenger.model.ChatType.CHANNEL;
-                        ((TextView) readOnly).setText(channelType
-                                ? R.string.declined_channel_read_only
-                                : R.string.declined_group_read_only);
+                boolean channelType = com.haligali.messenger.data.ChatStore.typeOf(peer)
+                        == com.haligali.messenger.model.ChatType.CHANNEL;
+                // Приватная комната — только по приглашению.
+                boolean privateRoom = false;
+                try { privateRoom = com.haligali.messenger.util.ChannelSettings.inviteOnly(this, peer); } catch (Throwable ignored) {}
+                // Кнопка "Вступить" показывается для публичной группы/канала,
+                // и для приватной комнаты, если пользователь зашёл по invite-ссылке.
+                boolean showJoin = (!privateRoom) || (privateRoom && inviteLink);
+                View inviteBlur = findViewById(R.id.inviteBlurOverlay);
+                if (showJoin) {
+                    // Размываем сообщения только в приватной комнате до вступления.
+                    if (inviteBlur != null) inviteBlur.setVisibility(privateRoom ? View.VISIBLE : View.GONE);
+                    if (readOnly != null) readOnly.setVisibility(View.GONE);
+                    if (joinBar != null) {
+                        joinBar.setVisibility(View.VISIBLE);
+                        View jl = findViewById(R.id.joinChannelTitle);
+                        if (jl instanceof TextView) {
+                            ((TextView) jl).setText(channelType ? R.string.join_channel : R.string.join_group);
+                        }
+                        View jh = findViewById(R.id.joinChannelHint);
+                        if (jh instanceof TextView) {
+                            ((TextView) jh).setText(channelType
+                                    ? R.string.join_channel_hint : R.string.join_group_hint);
+                        }
                     }
-                    readOnly.setVisibility(View.VISIBLE);
+                } else {
+                    // Приватная комната без invite-ссылки: только текст об отклонении.
+                    if (inviteBlur != null) inviteBlur.setVisibility(View.GONE);
+                    if (readOnly != null) {
+                        if (readOnly instanceof TextView) {
+                            ((TextView) readOnly).setTextSize(16f);
+                            ((TextView) readOnly).setText(channelType
+                                    ? R.string.declined_channel_read_only
+                                    : R.string.declined_group_read_only);
+                        }
+                        readOnly.setVisibility(View.VISIBLE);
+                    }
                 }
                 refreshChatListBottomPadding();
                 return;
@@ -4099,6 +4139,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         host.setVisibility(View.GONE);
                         if (muteBar != null) muteBar.setVisibility(View.GONE);
                         if (readOnly != null) readOnly.setVisibility(View.GONE);
+                        // For a private (invite-only) room dim the messages until the
+                        // user joins: he must not see history/media before joining.
+                        boolean privateRoom = false;
+                        try { privateRoom = com.haligali.messenger.util.ChannelSettings.inviteOnly(this, peer); } catch (Throwable ignored) {}
+                        View blur = findViewById(R.id.inviteBlurOverlay);
+                        if (blur != null) blur.setVisibility(privateRoom ? View.VISIBLE : View.GONE);
                         if (joinBar != null) {
                             joinBar.setVisibility(View.VISIBLE);
                             boolean channelType = ChatStore.typeOf(peer)
@@ -4110,8 +4156,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                             View jh = findViewById(R.id.joinChannelHint);
                             if (jh instanceof TextView) {
                                 ((TextView) jh).setText(channelType
-                                        ? R.string.join_channel_hint
-                                        : R.string.join_group_hint);
+                                        ? R.string.join_channel_hint : R.string.join_group_hint);
                             }
                         }
                         refreshChatListBottomPadding();
@@ -4131,6 +4176,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         if (!channelType) subscriberBar = false;
                         if (muteBar != null) muteBar.setVisibility(subscriberBar ? View.VISIBLE : View.GONE);
                         if (subscriberBar) updateChannelMuteButton();
+                        // User is inside the room: clear any invite blur overlay.
+                        View blur = findViewById(R.id.inviteBlurOverlay);
+                        if (blur != null) blur.setVisibility(View.GONE);
                         if (readOnly != null) {
                             boolean showHint = !subscriberBar;
                             if (showHint && readOnly instanceof TextView) {
@@ -4146,6 +4194,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         if (joinBar != null) joinBar.setVisibility(View.GONE);
                         if (muteBar != null) muteBar.setVisibility(View.GONE);
                         if (readOnly != null) readOnly.setVisibility(View.GONE);
+                        // User is inside the room: clear any invite blur overlay.
+                        View blur = findViewById(R.id.inviteBlurOverlay);
+                        if (blur != null) blur.setVisibility(View.GONE);
                     }
                     refreshChatListBottomPadding();
                 });

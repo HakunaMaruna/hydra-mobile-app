@@ -161,6 +161,7 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
                 Intent i = new Intent(this, ChatKitChatActivity.class);
                 i.putExtra(ChatActivity.EXTRA_PEER, roomJid);
                 i.putExtra(ChatActivity.EXTRA_TITLE, finalName);
+                i.putExtra(ChatKitChatActivity.EXTRA_INVITE_LINK, true);
                 startActivity(i);
             });
         }, "join-channel-by-address").start();
@@ -307,6 +308,7 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
                 Intent i = new Intent(this, ChatKitChatActivity.class);
                 i.putExtra(ChatActivity.EXTRA_PEER, roomJid);
                 i.putExtra(ChatActivity.EXTRA_TITLE, ch.name == null || ch.name.isEmpty() ? roomJid : ch.name);
+                i.putExtra(ChatKitChatActivity.EXTRA_INVITE_LINK, true);
                 startActivity(i);
             });
         }, "open-channel").start();
