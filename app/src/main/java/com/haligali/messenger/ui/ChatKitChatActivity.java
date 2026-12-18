@@ -513,6 +513,22 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     com.haligali.messenger.util.ChannelInviteStore.clearDeclined(
                             ChatKitChatActivity.this, peer);
                     joined = XmppManager.get(this).joinRoomAsMember(peer);
+                    // For private (invite-only) rooms a plain muc.join() fails
+                    // without server-side membership. If we have a pending
+                    // invitation, accept it instead — acceptChannelInvite does
+                    // joinChannel() + markRoomMember() + setType(), which works
+                    // because the owner granted membership when sending the invite.
+                    if (!joined) {
+                        String invitedKind = com.haligali.messenger.util.ChannelInviteStore.kind(
+                                ChatKitChatActivity.this, peer);
+                        if (invitedKind != null && !invitedKind.isEmpty()) {
+                            com.haligali.messenger.model.ChatType kindHint =
+                                    "group".equalsIgnoreCase(invitedKind)
+                                            ? com.haligali.messenger.model.ChatType.GROUP
+                                            : com.haligali.messenger.model.ChatType.CHANNEL;
+                            joined = XmppManager.get(this).acceptChannelInvite(peer, kindHint);
+                        }
+                    }
                 } catch (Throwable ignored) {}
                 final boolean ok = joined;
                 runOnUiThread(() -> {
