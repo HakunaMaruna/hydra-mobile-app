@@ -68,6 +68,27 @@
     <color name="hg_wave_out_unplayed">#B3FFFFFF</color>
     <color name="hg_voice_out_circle">#33FFFFFF</color>
 
+    <!-- Message action sheet (Telegram-style): fixed dark surface in both themes. -->
+    <color name="hg_msg_sheet_bg">#1C1C1E</color>
+    <color name="hg_msg_sheet_stroke">#303034</color>
+    <color name="hg_msg_sheet_tray">#232325</color>
+    <color name="hg_msg_sheet_tray_stroke">#343438</color>
+    <color name="hg_msg_sheet_divider">#2C2C2E</color>
+    <color name="hg_msg_sheet_text">#F5F5F7</color>
+    <color name="hg_msg_sheet_icon">#C7C7CC</color>
+    <color name="hg_msg_sheet_ripple">#1FFFFFFF</color>
+    <color name="hg_msg_sheet_danger">#FF453A</color>
+    <color name="hg_msg_reaction_selected">#1F3A2B</color>
+    <color name="hg_msg_reaction_selected_stroke">#5ED98A</color>
+
+    <!-- Multi-select rows and bottom actions (theme-aware). -->
+    <color name="hg_select_row">#332F80D8</color>
+    <color name="hg_select_bar_bg">#F2FFFFFF</color>
+    <color name="hg_select_bar_pressed">#FFE7E9EE</color>
+    <color name="hg_select_bar_stroke">#DCDEE4</color>
+    <color name="hg_select_bar_text">#111113</color>
+    <color name="hg_select_bar_icon">#111113</color>
+
     <!-- Shared three-dot menu (one surface for chats and channels, both themes) -->
     <color name="hg_menu_surface">#1B1B1E</color>
     <color name="hg_menu_text">#F3F3F4</color>

@@ -47,6 +47,7 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
     private View empty;
     private MessageAdapter adapter;
     private LinearLayoutManager layoutManager;
+    private MessageActionSheet activeWallMenu;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -328,66 +329,48 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         }
     }
 
-    private void showMessageActions(com.haligali.messenger.model.Msg msg) {
+    private void showMessageActions(final com.haligali.messenger.model.Msg msg) {
         if (msg == null) return;
-        android.view.View menu = getLayoutInflater().inflate(R.layout.msg_context_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(false);
-        popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
-        android.view.View menuClose = menu.findViewById(R.id.menuClose);
-        if (menuClose != null) menuClose.setOnClickListener(v -> popup.dismiss());
-        ReactionPanel.attach(menu, popup, msg, emoji ->
-                com.haligali.messenger.XmppManager.get(this).setMyReaction(msg.peer, msg.id, emoji));
-        com.haligali.messenger.util.DiagLog.i("MENU", "wall show id=" + msg.id);
-        // Measure with fixed width so popup knows its size (inflated without parent -> WRAP_CONTENT = 0).
-        int fixedW = dp(280);
-        int maxW = getResources().getDisplayMetrics().widthPixels - dp(24);
-        int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.72f);
-        int measureW = Math.min(fixedW, maxW);
-        menu.measure(android.view.View.MeasureSpec.makeMeasureSpec(measureW, android.view.View.MeasureSpec.EXACTLY),
-                android.view.View.MeasureSpec.makeMeasureSpec(maxH, android.view.View.MeasureSpec.AT_MOST));
-        int mw = menu.getMeasuredWidth();
-        int mh = Math.min(menu.getMeasuredHeight(), maxH);
-        popup.setWidth(mw > 0 ? mw : fixedW);
-        popup.setHeight(mh > 0 ? mh : dp(200));
-        com.haligali.messenger.util.DiagLog.i("MENU", "wall measuredW=" + mw + " measuredH=" + mh);
-        popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
+        MessageActionSheet sheet = MessageActionSheet.create(this, msg,
+                emoji -> {
+                    try { com.haligali.messenger.XmppManager.get(this).setMyReaction(msg.peer, msg.id, emoji); }
+                    catch (Throwable ignored) {}
+                },
+                actionId -> {
+                    if (actionId == R.id.actionCopy) shareMessage(msg);
+                    else if (actionId == R.id.actionForward) showForwardPicker(msg);
+                });
+        if (sheet == null) return;
+        View menu = sheet.getView();
 
-        // The wall menu is deliberately minimal: reactions (like), share,
-        // forward. Everything else (edit/delete/pin/...) stays hidden so the
-        // sheet stays a small centered card instead of a full-screen list.
-        int[] hideIds = {R.id.actionEdit,
-                R.id.actionReply, R.id.actionPin, R.id.actionFavorite,
-                R.id.actionSelect, R.id.actionJumpFirst, R.id.actionReport,
+        // The wall menu is deliberately minimal: reactions, share, forward.
+        // Everything else stays hidden so the sheet does not offer actions
+        // that make no sense for a feed post.
+        int[] hideIds = {R.id.actionEdit, R.id.actionReply, R.id.actionPin,
+                R.id.actionFavorite, R.id.actionSelect, R.id.actionJumpFirst,
                 R.id.actionDelete};
         for (int id : hideIds) {
             View row = menu.findViewById(id);
             if (row != null) row.setVisibility(View.GONE);
         }
 
-        android.view.View copy = menu.findViewById(R.id.actionCopy);
-        if (copy != null) {
+        View copy = menu.findViewById(R.id.actionCopy);
+        if (copy instanceof android.view.ViewGroup) {
             // The copy row becomes Share on the wall.
-            if (copy instanceof android.view.ViewGroup) {
-                android.view.ViewGroup row = (android.view.ViewGroup) copy;
-                for (int i = 0; i < row.getChildCount(); i++) {
-                    android.view.View child = row.getChildAt(i);
-                    if (child instanceof android.widget.ImageView) {
-                        ((android.widget.ImageView) child).setImageResource(R.drawable.ic_share);
-                    } else if (child instanceof android.widget.TextView) {
-                        ((android.widget.TextView) child).setText(R.string.msg_share);
-                    }
+            android.view.ViewGroup row = (android.view.ViewGroup) copy;
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View child = row.getChildAt(i);
+                if (child instanceof android.widget.ImageView) {
+                    ((android.widget.ImageView) child).setImageResource(R.drawable.ic_share);
+                } else if (child instanceof android.widget.TextView) {
+                    ((android.widget.TextView) child).setText(R.string.msg_share);
                 }
             }
-            copy.setOnClickListener(v -> { popup.dismiss(); shareMessage(msg); });
         }
-        android.view.View fwd = menu.findViewById(R.id.actionForward);
-        if (fwd != null) fwd.setOnClickListener(v -> { popup.dismiss(); showForwardPicker(msg); });
-        // No delete/edit/pin wiring on the wall by design (see hideIds above).
+        if (activeWallMenu != null) activeWallMenu.dismiss();
+        activeWallMenu = sheet;
+        com.haligali.messenger.util.DiagLog.i("MENU", "wall bottom sheet id=" + msg.id);
+        sheet.show();
     }
 
     private void shareMessage(com.haligali.messenger.model.Msg msg) {

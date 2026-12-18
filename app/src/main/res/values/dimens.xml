@@ -44,6 +44,9 @@
     <dimen name="hg_menu_pad_v">8dp</dimen>
     <dimen name="hg_menu_icon_gap">12dp</dimen>
     <dimen name="hg_menu_elevation">10dp</dimen>
+    <!-- Height of one page in the message action sheet; keeps the sheet from
+         growing past the screen when the full reaction grid is opened. -->
+    <dimen name="hg_msg_menu_page_height">432dp</dimen>
 
     <!-- Type scale (sp) -->
     <dimen name="hg_text_display">28sp</dimen>

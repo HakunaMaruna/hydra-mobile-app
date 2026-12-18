@@ -77,6 +77,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
     private TextView commentReplyAuthorView;
     private TextView commentReplyTextView;
     private int lastCount = -1;
+    private MessageActionSheet activeCommentMenu;
     private final Set<String> avatarRequested = new HashSet<>();
     private final Handler ui = new Handler(Looper.getMainLooper());
 
@@ -1843,93 +1844,52 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         }
     }
 
-    private void showCommentActions(Msg msg) {
+    private void showCommentActions(final Msg msg) {
         if (msg == null) return;
-        View menu = getLayoutInflater().inflate(R.layout.msg_context_menu, null, false);
-        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(false);
-        popup.setElevation(dp(8));
-        PopupKit.close(menu, popup::dismiss);
-        ReactionPanel.attach(menu, popup, msg,
-                emoji -> XmppManager.get(this).setMyReaction(msg.peer, msg.id, emoji));
-        com.haligali.messenger.util.DiagLog.i("MENU", "comments show id=" + msg.id);
-
+        MessageActionSheet sheet = MessageActionSheet.create(this, msg,
+                emoji -> {
+                    try { XmppManager.get(this).setMyReaction(msg.peer, msg.id, emoji); } catch (Throwable ignored) {}
+                },
+                actionId -> {
+                    if (actionId == R.id.actionReply) {
+                        setCommentReply(msg);
+                    } else if (actionId == R.id.actionCopy) {
+                        String clip = msg.text == null ? "" : RichText.toPlain(msg.text).trim();
+                        if (clip.isEmpty()) clip = MediaStore.displayLabel(msg);
+                        android.content.ClipboardManager cm =
+                                (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                        if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", clip));
+                        Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
+                    } else if (actionId == R.id.actionFavorite) {
+                        toggleCommentFavorite(msg);
+                    } else if (actionId == R.id.actionDelete) {
+                        try { XmppManager.get(this).deleteMessageForAll(msg.peer, msg.id); }
+                        catch (Throwable ignored) {}
+                        refresh();
+                    }
+                });
+        if (sheet == null) return;
+        View menu = sheet.getView();
         // Rows that make no sense for a comment stay hidden.
-        int[] hideIds = {R.id.actionEdit,
-                R.id.actionForward, R.id.actionSave, R.id.actionPin,
+        int[] hideIds = {R.id.actionEdit, R.id.actionForward, R.id.actionPin,
                 R.id.actionSelect, R.id.actionJumpFirst};
         for (int id : hideIds) {
             View row = menu.findViewById(id);
             if (row != null) row.setVisibility(View.GONE);
         }
 
-        View replyBtn = menu.findViewById(R.id.actionReply);
-        if (replyBtn != null) replyBtn.setOnClickListener(v -> {
-            popup.dismiss();
-            setCommentReply(msg);
-        });
-
-        View copyBtn = menu.findViewById(R.id.actionCopy);
-        if (copyBtn != null) copyBtn.setOnClickListener(v -> {
-            popup.dismiss();
-            String clip = msg.text == null ? "" : RichText.toPlain(msg.text).trim();
-            if (clip.isEmpty()) clip = MediaStore.displayLabel(msg);
-            android.content.ClipboardManager cm =
-                    (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", clip));
-            Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
-        });
-
         TextView favText = menu.findViewById(R.id.textFavorite);
         boolean fav = com.haligali.messenger.util.ChatFolders.isFavorite(this, msg.id);
         if (favText != null) favText.setText(fav ? R.string.msg_unfavorite : R.string.msg_favorite);
-        View favBtn = menu.findViewById(R.id.actionFavorite);
-        if (favBtn != null) favBtn.setOnClickListener(v -> {
-            popup.dismiss();
-            toggleCommentFavorite(msg);
-        });
-
-        View reportBtn = menu.findViewById(R.id.actionReport);
-        if (reportBtn != null) {
-            reportBtn.setVisibility((msg.outgoing || msg.deletedForAll) ? View.GONE : View.VISIBLE);
-            reportBtn.setOnClickListener(v -> { popup.dismiss(); showCommentReportDialog(msg); });
-        }
 
         View delBtn = menu.findViewById(R.id.actionDelete);
         if (delBtn != null) {
             delBtn.setVisibility(msg.outgoing && !msg.deletedForAll ? View.VISIBLE : View.GONE);
-            delBtn.setOnClickListener(v -> {
-                popup.dismiss();
-                try { XmppManager.get(this).deleteMessageForAll(msg.peer, msg.id); }
-                catch (Throwable ignored) {}
-                refresh();
-            });
         }
-
-        View menuClose = menu.findViewById(R.id.menuClose);
-        if (menuClose != null) menuClose.setOnClickListener(v -> popup.dismiss());
-        try {
-            android.view.inputmethod.InputMethodManager imm =
-                    (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-            if (imm != null && list != null) imm.hideSoftInputFromWindow(list.getWindowToken(), 0);
-        } catch (Throwable ignored) {}
-        // Measure with fixed width so popup knows its size (inflated without parent -> WRAP_CONTENT = 0).
-        int fixedW = dp(280);
-        int maxW = getResources().getDisplayMetrics().widthPixels - dp(24);
-        int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.72f);
-        int measureW = Math.min(fixedW, maxW);
-        menu.measure(android.view.View.MeasureSpec.makeMeasureSpec(measureW, android.view.View.MeasureSpec.EXACTLY),
-                android.view.View.MeasureSpec.makeMeasureSpec(maxH, android.view.View.MeasureSpec.AT_MOST));
-        int mw = menu.getMeasuredWidth();
-        int mh = Math.min(menu.getMeasuredHeight(), maxH);
-        popup.setWidth(mw > 0 ? mw : fixedW);
-        popup.setHeight(mh > 0 ? mh : dp(200));
-        DiagLog.i("MENU", "comments peer=" + msg.peer + " id=" + msg.id +
-                " measuredW=" + mw + " measuredH=" + mh);
-        popup.showAtLocation(list != null ? list : findViewById(android.R.id.content), Gravity.CENTER, 0, 0);
+        if (activeCommentMenu != null) activeCommentMenu.dismiss();
+        activeCommentMenu = sheet;
+        DiagLog.i("MENU", "comments bottom sheet id=" + msg.id);
+        sheet.show();
     }
 
     private void toggleCommentFavorite(Msg msg) {

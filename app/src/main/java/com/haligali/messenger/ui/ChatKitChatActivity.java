@@ -92,6 +92,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
      *  press from the previous screen (or a framework long-press delivered
      *  before the first frame) used to pop the menu on channel entry. */
     private long menuBlockUntilUptime = 0;
+    /** Currently shown message action sheet; a new long-press replaces it. */
+    private MessageActionSheet activeMenu;
     private View recordingBar;
 
     private TextView recordTimer;
@@ -292,29 +294,20 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (chatMenu != null) chatMenu.setOnClickListener(v -> showChatMenu(v));
         View unreadJump = findViewById(R.id.unreadJump);
         if (unreadJump != null) unreadJump.setOnClickListener(v -> jumpToFirstUnread());
-        View selDelete = findViewById(R.id.selDelete);
-        if (selDelete != null) selDelete.setOnClickListener(v -> deleteSelectedMessages());
+        // Multi-select top bar: download, forward, share, delete.
+        View selDownload = findViewById(R.id.selDownload);
+        if (selDownload != null) selDownload.setOnClickListener(v -> downloadSelectedMessages());
         View selForward = findViewById(R.id.selForward);
         if (selForward != null) selForward.setOnClickListener(v -> exportSelectedMessages());
-        View selCopyBtn = findViewById(R.id.selCopy);
-        if (selCopyBtn != null) selCopyBtn.setOnClickListener(v -> {
-            java.util.List<Msg> sel = adapter != null ? adapter.getSelected() : java.util.Collections.emptyList();
-            if (sel.isEmpty()) return;
-            StringBuilder sb = new StringBuilder();
-            for (Msg m : sel) {
-                if (m == null || m.text == null) continue;
-                if (sb.length() > 0) sb.append("\n");
-                sb.append(m.text);
-            }
-            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", sb.toString()));
-            Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
-            if (adapter != null) { adapter.clearSelection(); updateSelectionUi(0); }
-        });
-        View selCloseBtn = findViewById(R.id.selClose);
-        if (selCloseBtn != null) selCloseBtn.setOnClickListener(v -> {
-            if (adapter != null) { adapter.clearSelection(); updateSelectionUi(0); }
-        });
+        View selShare = findViewById(R.id.selShare);
+        if (selShare != null) selShare.setOnClickListener(v -> shareSelectedMessages());
+        View selDelete = findViewById(R.id.selDelete);
+        if (selDelete != null) selDelete.setOnClickListener(v -> deleteSelectedMessages());
+        // Multi-select bottom bar: reply / forward.
+        View selReply = findViewById(R.id.selReply);
+        if (selReply != null) selReply.setOnClickListener(v -> replyToSelectedMessage());
+        View selForwardAll = findViewById(R.id.selForwardAll);
+        if (selForwardAll != null) selForwardAll.setOnClickListener(v -> exportSelectedMessages());
 
         xmpp = XmppManager.get(this);
         list = findViewById(R.id.messagesList);
@@ -490,6 +483,19 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             });
             composerHost.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListBottomPadding());
             androidx.core.view.ViewCompat.requestApplyInsets(composerHost);
+        }
+        // The multi-select bottom bar is a sibling of composerHost (channels can
+        // hide the composer entirely), so it owns its navigation-bar inset.
+        View selectionBottomBar = findViewById(R.id.selectionBottomBar);
+        if (selectionBottomBar != null) {
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(selectionBottomBar, (v, insets) -> {
+                androidx.core.graphics.Insets nav = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars());
+                v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), dp(8) + nav.bottom);
+                refreshChatListBottomPadding();
+                return insets;
+            });
+            selectionBottomBar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListBottomPadding());
+            androidx.core.view.ViewCompat.requestApplyInsets(selectionBottomBar);
         }
         View channelReadOnly = findViewById(R.id.channelReadOnly);
         if (channelReadOnly != null) {
@@ -1255,65 +1261,24 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
 
         private void showMessageActions(Msg msg) { showMessageActions(msg, null); }
+
         private void showMessageActions(Msg msg, View anchor) {
             if (msg == null) return;
-            com.haligali.messenger.util.DiagLog.i("MENU", "showMessageActions called id=" + msg.id + " anchor=" + (anchor != null ? "present" : "null"));
-            android.widget.Toast.makeText(this, "MENU DEBUG: showMessageActions id=" + msg.id, android.widget.Toast.LENGTH_SHORT).show();
-            if (android.os.SystemClock.uptimeMillis() < menuBlockUntilUptime) {
+            if (SystemClock.uptimeMillis() < menuBlockUntilUptime) {
                 com.haligali.messenger.util.DiagLog.i("MENU",
                         "suppressed action menu right after open id=" + msg.id);
                 return;
             }
-            View menu = getLayoutInflater().inflate(R.layout.msg_context_menu, null, false);
-            final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                    menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
-            popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-            popup.setOutsideTouchable(false);
-            popup.setElevation(dp(12));
-            PopupKit.close(menu, popup::dismiss);
-            View menuClose = menu.findViewById(R.id.menuClose);
-            if (menuClose != null) menuClose.setOnClickListener(v -> popup.dismiss());
-            ReactionPanel.attach(menu, popup, msg, emoji -> xmpp.setMyReaction(msg.peer, msg.id, emoji));
-            // Hide the keyboard first: with the IME open the centered popup lands
-            // behind the keyboard and only its dark window background is visible.
-            try {
-                android.view.inputmethod.InputMethodManager imm =
-                        (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-                if (imm != null) imm.hideSoftInputFromWindow(list.getWindowToken(), 0);
-            } catch (Throwable ignored) {}
-            // Set explicit popup size so it shows even when inflated without a parent.
-            int fixedW = dp(280);
-            int maxW = getResources().getDisplayMetrics().widthPixels - dp(24);
-            int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.72f);
-            int popupW = Math.min(fixedW, maxW);
-            int popupH = Math.min(dp(420), maxH);
-            popup.setWidth(popupW);
-            popup.setHeight(popupH);
-            com.haligali.messenger.util.DiagLog.i("MENU", "show peer=" + peer + " outgoing=" + msg.outgoing + " id=" + msg.id +
-                    " popupW=" + popupW + " popupH=" + popupH);
-            // Position near tapped message (popover). Fallback to center.
-            int[] loc = new int[2];
-            if (anchor != null && anchor.isAttachedToWindow()) {
-                anchor.getLocationOnScreen(loc);
-                int screenW = getResources().getDisplayMetrics().widthPixels;
-                int screenH = getResources().getDisplayMetrics().heightPixels;
-                int x = msg.outgoing ? (screenW - popupW - dp(12)) : dp(12);
-                int y = loc[1] - popupH - dp(8);
-                if (y < dp(56)) y = loc[1] + anchor.getHeight() + dp(8);
-                if (y + popupH > screenH - dp(96)) y = Math.max(dp(56), screenH - popupH - dp(96));
-                popup.showAtLocation(list, android.view.Gravity.TOP | android.view.Gravity.START, x, y);
-            } else {
-                popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
-            }
-            com.haligali.messenger.util.DiagLog.i("MENU", "popup showing id=" + msg.id + " isShowing=" + popup.isShowing());
-            android.widget.Toast.makeText(this, "MENU DEBUG: popup showing id=" + msg.id + " showing=" + popup.isShowing(), android.widget.Toast.LENGTH_SHORT).show();
-
-            View save = menu.findViewById(R.id.actionSave);
-            boolean hasMedia = msg.mediaLocalPath != null || msg.imageUri != null || msg.mediaUrl != null;
-            boolean protectedCh = com.haligali.messenger.data.ChatStore.isChannel(peer)
+            final boolean protectedCh = com.haligali.messenger.data.ChatStore.isChannel(peer)
                     && com.haligali.messenger.util.ChannelSettings.protectedChannel(this, peer);
-            if (save != null) save.setVisibility((hasMedia && !protectedCh) ? View.VISIBLE : View.GONE);
+            MessageActionSheet sheet = MessageActionSheet.create(this, msg,
+                    emoji -> {
+                        try { xmpp.setMyReaction(msg.peer, msg.id, emoji); } catch (Throwable ignored) {}
+                    },
+                    actionId -> handleMessageMenuAction(msg, actionId, protectedCh));
+            if (sheet == null) return;
+            View menu = sheet.getView();
+
             View forwardBtn = menu.findViewById(R.id.actionForward);
             if (forwardBtn != null && protectedCh) forwardBtn.setVisibility(View.GONE);
 
@@ -1331,26 +1296,24 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     && (!channel || isChannelAdmin)
                     && (!room || (!com.haligali.messenger.util.ChannelSettings.encrypted(this, peer)
                     && (!channel || isChannelAdmin)));
-            if (editBtn != null) {
-                editBtn.setVisibility(canEdit ? View.VISIBLE : View.GONE);
-                editBtn.setOnClickListener(v -> { popup.dismiss(); startEdit(msg); });
-            }
-            menu.findViewById(R.id.actionReply).setOnClickListener(v -> { popup.dismiss(); setReply(msg); });
-            View sel = menu.findViewById(R.id.actionSelect);
-            if (sel != null) sel.setOnClickListener(v -> { popup.dismiss(); adapter.startSelection(msg); updateSelectionUi(adapter.getSelected().size()); });
+            if (editBtn != null) editBtn.setVisibility(canEdit ? View.VISIBLE : View.GONE);
+
             TextView pinText = menu.findViewById(R.id.textPin);
             boolean pinned = com.haligali.messenger.util.PinnedStore.isPinned(this, peer, msg.id);
             if (pinText != null) pinText.setText(pinned ? R.string.msg_unpin : R.string.msg_pin);
-            View pinBtn = menu.findViewById(R.id.actionPin);
-            if (pinBtn != null) pinBtn.setOnClickListener(v -> {
-                popup.dismiss();
-                com.haligali.messenger.util.PinnedStore.toggle(this, peer, msg.id);
-                boolean nowPinned = com.haligali.messenger.util.PinnedStore.isPinned(this, peer, msg.id);
-                Toast.makeText(this, nowPinned ? R.string.msg_pinned : R.string.msg_unpinned, Toast.LENGTH_SHORT).show();
-                refreshPinnedBar();
-            });
-            menu.findViewById(R.id.actionCopy).setOnClickListener(v -> {
-                popup.dismiss();
+
+            if (activeMenu != null) activeMenu.dismiss();
+            activeMenu = sheet;
+            com.haligali.messenger.util.DiagLog.i("MENU", "bottom sheet show peer=" + peer + " id=" + msg.id);
+            sheet.show();
+        }
+
+        /** Runs the chosen action after the bottom sheet has closed. */
+        private void handleMessageMenuAction(final Msg msg, int actionId, boolean protectedCh) {
+            if (msg == null) return;
+            if (actionId == R.id.actionReply) {
+                setReply(msg);
+            } else if (actionId == R.id.actionCopy) {
                 android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                 String clip = msg.text == null ? "" : msg.text;
                 if (com.haligali.messenger.util.Article.isArticle(clip)) {
@@ -1364,15 +1327,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 }
                 if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", clip));
                 Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
-            });
-            menu.findViewById(R.id.actionForward).setOnClickListener(v -> { popup.dismiss(); showForwardPicker(msg); });
-            View reportBtn = menu.findViewById(R.id.actionReport);
-            if (reportBtn != null) {
-                reportBtn.setVisibility((msg.outgoing || msg.deletedForAll) ? View.GONE : View.VISIBLE);
-                reportBtn.setOnClickListener(v -> { popup.dismiss(); showReportDialog(msg); });
-            }
-            menu.findViewById(R.id.actionFavorite).setOnClickListener(v -> {
-                popup.dismiss();
+            } else if (actionId == R.id.actionForward) {
+                if (!protectedCh) showForwardPicker(msg);
+            } else if (actionId == R.id.actionPin) {
+                com.haligali.messenger.util.PinnedStore.toggle(this, peer, msg.id);
+                boolean nowPinned = com.haligali.messenger.util.PinnedStore.isPinned(this, peer, msg.id);
+                Toast.makeText(this, nowPinned ? R.string.msg_pinned : R.string.msg_unpinned, Toast.LENGTH_SHORT).show();
+                refreshPinnedBar();
+            } else if (actionId == R.id.actionFavorite) {
                 com.haligali.messenger.util.ChatFolders.toggleFavorite(this, msg.id);
                 boolean nowFav = com.haligali.messenger.util.ChatFolders.isFavorite(this, msg.id);
                 String favPeer = com.haligali.messenger.data.ChatStore.favoritesPeer();
@@ -1403,11 +1365,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     com.haligali.messenger.data.ChatStore.deleteMessageLocal(favPeer, msg.id);
                 }
                 Toast.makeText(this, nowFav ? R.string.msg_fav_added : R.string.msg_fav_removed, Toast.LENGTH_SHORT).show();
-            });
-            if (save != null) save.setOnClickListener(v -> { popup.dismiss(); saveMessageMedia(msg); });
-            View jumpFirst = menu.findViewById(R.id.actionJumpFirst);
-            if (jumpFirst != null) jumpFirst.setOnClickListener(v -> { popup.dismiss(); jumpToFirstMessage(); });
-            menu.findViewById(R.id.actionDelete).setOnClickListener(v -> { popup.dismiss(); confirmDeleteMessage(msg); });
+            } else if (actionId == R.id.actionSelect) {
+                adapter.startSelection(msg);
+                updateSelectionUi(adapter.getSelected().size());
+            } else if (actionId == R.id.actionJumpFirst) {
+                jumpToFirstMessage();
+            } else if (actionId == R.id.actionEdit) {
+                startEdit(msg);
+            } else if (actionId == R.id.actionDelete) {
+                confirmDeleteMessage(msg);
+            }
         }
 
         private void loadMentionCandidates() {
@@ -1717,6 +1684,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             View joinBar = findViewById(R.id.channelJoinBar);
             int overlayH = 0;
             if (composer != null && composer.getVisibility() != View.GONE) overlayH = Math.max(overlayH, composer.getHeight());
+            View selBar = findViewById(R.id.selectionBottomBar);
+            if (selBar != null && selBar.getVisibility() != View.GONE) overlayH = Math.max(overlayH, selBar.getHeight());
             if (readOnly != null && readOnly.getVisibility() != View.GONE) overlayH = Math.max(overlayH, readOnly.getHeight());
             if (muteBar != null && muteBar.getVisibility() != View.GONE) overlayH = Math.max(overlayH, muteBar.getHeight());
             if (joinBar != null && joinBar.getVisibility() != View.GONE) overlayH = Math.max(overlayH, joinBar.getHeight());
@@ -3634,7 +3603,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         private void updateSelectionUi(int count) {
             View actions = findViewById(R.id.selectionActions);
             TextView title = findViewById(R.id.title);
-            TextView sub = findViewById(R.id.subtitle);
             boolean on = count > 0;
             if (actions != null) actions.setVisibility(on ? View.VISIBLE : View.GONE);
             // The chat menu and "jump to unread" only make sense outside multi-select.
@@ -3645,16 +3613,36 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             // Keep the capsule island itself hidden in multi-select: selectionActions overlays it.
             View headerActions = findViewById(R.id.headerActions);
             if (headerActions != null) headerActions.setVisibility(on ? View.GONE : View.VISIBLE);
+            // Telegram-style header: X on the left, "Выбрано N" as the title.
+            ImageButton backBtn = findViewById(R.id.back);
+            if (backBtn != null) backBtn.setImageResource(on ? R.drawable.ic_close : R.drawable.ic_back);
+            // Composer and the bottom selection bar never show together.
+            View composerBar = findViewById(R.id.composerBar);
+            if (composerBar != null) composerBar.setVisibility(on ? View.GONE : View.VISIBLE);
+            View selBar = findViewById(R.id.selectionBottomBar);
+            if (selBar != null) selBar.setVisibility(on ? View.VISIBLE : View.GONE);
+            // Download is not offered for protected channels (same rule as the menu).
+            boolean protectedCh = false;
+            try {
+                protectedCh = ChatStore.isChannel(peer)
+                        && com.haligali.messenger.util.ChannelSettings.protectedChannel(this, peer);
+            } catch (Throwable ignored) {}
+            View selDownload = findViewById(R.id.selDownload);
+            if (selDownload != null) selDownload.setVisibility(protectedCh ? View.GONE : View.VISIBLE);
             if (on) {
                 View jump = findViewById(R.id.unreadJump);
                 if (jump != null) jump.setVisibility(View.GONE);
-                if (title != null) title.setText(String.valueOf(count));
-                if (sub != null) sub.setText(getString(R.string.selected_count));
+                View jumpBottomBtn = findViewById(R.id.jumpBottom);
+                if (jumpBottomBtn != null) jumpBottomBtn.setVisibility(View.GONE);
+                if (title != null) title.setText(getString(R.string.selection_header_count, count));
             } else {
                 if (title != null) title.setText(titleBase);
                 bindHeaderStatus();
                 updateUnreadJump();
+                updateJumpBottom();
             }
+            refreshChatListBottomPadding();
+            if (list != null) list.post(this::refreshChatListBottomPadding);
         }
 
         private void deleteSelectedMessages() {
@@ -3724,6 +3712,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             for (Msg m : selected) {
                 String who = m.outgoing ? "Я" : (titleBase == null ? peer : titleBase);
                 String text = m.text == null ? "" : m.text;
+                if (text.trim().isEmpty()) text = msgPreview(m);
                 sb.append(who).append(": ").append(text).append("\n");
             }
             android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND);
@@ -3732,6 +3721,54 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             adapter.clearSelection();
             updateSelectionUi(0);
             startActivity(android.content.Intent.createChooser(send, getString(R.string.export_chat)));
+        }
+
+        /** Top-bar download in multi-select: saves the media of every selected message. */
+        private void downloadSelectedMessages() {
+            java.util.List<Msg> selected = adapter.getSelected();
+            if (selected.isEmpty()) return;
+            int saved = 0;
+            for (Msg m : selected) {
+                if (m == null) continue;
+                boolean hasMedia = m.mediaLocalPath != null || m.imageUri != null || m.mediaUrl != null;
+                if (!hasMedia) continue;
+                saveMessageMedia(m);
+                saved++;
+            }
+            if (saved == 0) {
+                Toast.makeText(this, R.string.selection_no_media, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            adapter.clearSelection();
+            updateSelectionUi(0);
+        }
+
+        /** Top-bar share in multi-select: system share sheet with all selected texts. */
+        private void shareSelectedMessages() {
+            java.util.List<Msg> selected = adapter.getSelected();
+            if (selected.isEmpty()) return;
+            StringBuilder sb = new StringBuilder();
+            for (Msg m : selected) {
+                if (m == null) continue;
+                String text = m.text == null ? "" : RichText.toPlain(m.text).trim();
+                if (text.isEmpty()) text = msgPreview(m);
+                if (sb.length() > 0) sb.append("\n\n");
+                sb.append(text);
+            }
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_TEXT, sb.toString());
+            startActivity(Intent.createChooser(send, getString(R.string.msg_share)));
+        }
+
+        /** Bottom-bar reply in multi-select: replies to the newest selected message. */
+        private void replyToSelectedMessage() {
+            java.util.List<Msg> selected = adapter.getSelected();
+            if (selected.isEmpty()) return;
+            Msg target = selected.get(selected.size() - 1);
+            adapter.clearSelection();
+            updateSelectionUi(0);
+            setReply(target);
         }
 
         private void setupPinnedBar() {

@@ -442,6 +442,13 @@
     <string name="downloads_gallery">Галерея</string>
     <string name="favorites_empty">Избранных сообщений пока нет</string>
     <string name="selected_count">Выбрано</string>
+    <string name="selection_header_count">Выбрано %1$d</string>
+    <string name="selection_download">Скачать выбранные</string>
+    <string name="selection_no_media">В выбранных сообщениях нет файлов для скачивания</string>
+    <string name="selection_share">Поделиться выбранными</string>
+    <string name="reactions_close">Скрыть дополнительные реакции</string>
+    <string name="reaction_pick">Реакция %1$s</string>
+    <string name="msg_jump_first">Перейти к первому сообщению</string>
     <string name="delete_selected_confirm">Удалить выбранные сообщения: %1$d?</string>
     <string name="export_chat">Экспорт</string>
     <string name="new_chat_hint">Логин собеседника (например, bob)</string>

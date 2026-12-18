@@ -211,7 +211,63 @@
             android:layout_gravity="bottom"
             android:orientation="vertical"
             android:background="@android:color/transparent">
-            <include layout="@layout/composer_bar"/>
+            <include android:id="@+id/composerBar" layout="@layout/composer_bar"/>
+        </LinearLayout>
+
+        <!-- Multi-select bottom bar (Telegram-style): replaces the composer while
+             messages are selected. Sits above the wallpaper and all bottom bars. -->
+        <LinearLayout
+            android:id="@+id/selectionBottomBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:baselineAligned="false"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="8dp"
+            android:background="@android:color/transparent"
+            android:visibility="gone">
+            <TextView
+                android:id="@+id/selReply"
+                android:layout_width="0dp"
+                android:layout_height="52dp"
+                android:layout_weight="1"
+                android:layout_marginEnd="6dp"
+                android:gravity="center"
+                android:background="@drawable/bg_select_pill"
+                android:drawableEnd="@drawable/ic_reply"
+                android:drawablePadding="10dp"
+                android:drawableTint="@color/hg_select_bar_icon"
+                android:fontFamily="@font/inter_medium"
+                android:text="@string/msg_reply"
+                android:textColor="@color/hg_select_bar_text"
+                android:textSize="15sp"
+                android:singleLine="true"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/msg_reply"/>
+            <TextView
+                android:id="@+id/selForwardAll"
+                android:layout_width="0dp"
+                android:layout_height="52dp"
+                android:layout_weight="1"
+                android:layout_marginStart="6dp"
+                android:gravity="center"
+                android:background="@drawable/bg_select_pill"
+                android:drawableStart="@drawable/ic_forward"
+                android:drawablePadding="10dp"
+                android:drawableTint="@color/hg_select_bar_icon"
+                android:fontFamily="@font/inter_medium"
+                android:text="@string/msg_forward"
+                android:textColor="@color/hg_select_bar_text"
+                android:textSize="15sp"
+                android:singleLine="true"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/msg_forward"/>
         </LinearLayout>
 
         <ImageButton android:id="@+id/jumpBottom"
@@ -356,14 +412,14 @@
             android:background="@drawable/bg_chat_header_island"
             android:padding="4dp"
             android:visibility="gone">
-            <ImageButton android:id="@+id/selCopy"
+            <ImageButton android:id="@+id/selDownload"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
-                android:src="@drawable/ic_copy"
+                android:src="@drawable/ic_download"
                 android:tint="@color/chats_text_primary"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:scaleType="centerInside"
-                android:contentDescription="@string/action_copy"/>
+                android:contentDescription="@string/selection_download"/>
             <ImageButton android:id="@+id/selForward"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
@@ -372,6 +428,14 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:scaleType="centerInside"
                 android:contentDescription="@string/msg_forward"/>
+            <ImageButton android:id="@+id/selShare"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:src="@drawable/ic_share"
+                android:tint="@color/chats_text_primary"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:scaleType="centerInside"
+                android:contentDescription="@string/selection_share"/>
             <ImageButton android:id="@+id/selDelete"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
@@ -380,14 +444,6 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:scaleType="centerInside"
                 android:contentDescription="@string/msg_delete"/>
-            <ImageButton android:id="@+id/selClose"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:src="@drawable/ic_close"
-                android:tint="@color/chats_text_primary"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:scaleType="centerInside"
-                android:contentDescription="@string/close"/>
         </LinearLayout>
     </FrameLayout>
 

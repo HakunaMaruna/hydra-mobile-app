@@ -123,4 +123,12 @@
     <color name="chats_on_accent">#FF0C1A12</color>
     <color name="chats_unread_bg">#FF3A3A3A</color>
     <color name="chats_unread_text">#FFFFFFFF</color>
+
+    <!-- Multi-select rows and bottom actions on dark theme. -->
+    <color name="hg_select_row">#4D2F80D8</color>
+    <color name="hg_select_bar_bg">#F21C1F25</color>
+    <color name="hg_select_bar_pressed">#FF2A2E36</color>
+    <color name="hg_select_bar_stroke">#33FFFFFF</color>
+    <color name="hg_select_bar_text">#F5F5F7</color>
+    <color name="hg_select_bar_icon">#F5F5F7</color>
 </resources>
