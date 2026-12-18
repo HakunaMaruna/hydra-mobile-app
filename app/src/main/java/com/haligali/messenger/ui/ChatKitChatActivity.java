@@ -4038,23 +4038,24 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 try {
                     XmppManager xm = XmppManager.get(this);
                     joined = xm.isJoinedToRoom(peer);
-                    // If not joined, try to join silently (member may just be offline/not present).
-                    if (!joined) {
+                    // Rejoin silently only for known members (accepted invite / already joined before).
+                    // Do NOT auto-join just because user opened a room preview.
+                    boolean knownMemberLocal = xm.isRoomMember(peer);
+                    if (!joined && knownMemberLocal) {
                         try { xm.joinChannel(peer); } catch (Throwable ignored) {}
                         joined = xm.isJoinedToRoom(peer);
                     }
                     role = xm.channelRole(peer);
                     banned = xm.isBannedFromChannel(peer);
                     canPost = xm.canPublishInChannel(peer);
-                    // Member if joined/present OR has a known affiliation (owner/admin/member).
-                    // Fallback: room already exists in local chat list => treat as member
-                    // (prevents false "Join" button for existing members when offline).
-                    boolean inStore = false;
-                    try { inStore = com.haligali.messenger.data.ChatStore.hasConversation(peer); } catch (Throwable ignored) {}
+                    // Member only when there is real membership evidence:
+                    // joined/present in MUC, known affiliation, or explicit local membership flag.
+                    // DO NOT treat mere local thread presence as membership: opening a room preview
+                    // creates a local thread but must not grant posting rights.
                     knownMember = joined
+                            || knownMemberLocal
                             || "OWNER".equals(role) || "ADMIN".equals(role) || "SUBSCRIBER".equals(role)
-                            || xm.isSelfOccupant(peer)
-                            || inStore;
+                            || xm.isSelfOccupant(peer);
                 } catch (Throwable ignored) {}
                 final boolean post = canPost;
                 final boolean isBanned = banned;
