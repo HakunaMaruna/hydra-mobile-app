@@ -1,0 +1,58 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.7/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preAliceDebugBuild UP-TO-DATE
+> Task :app:mergeAliceDebugNativeDebugMetadata NO-SOURCE
+> Task :app:generateAliceDebugBuildConfig UP-TO-DATE
+> Task :app:javaPreCompileAliceDebug UP-TO-DATE
+> Task :app:checkAliceDebugAarMetadata UP-TO-DATE
+> Task :app:generateAliceDebugResValues UP-TO-DATE
+> Task :app:mapAliceDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateAliceDebugResources UP-TO-DATE
+> Task :app:mergeAliceDebugResources UP-TO-DATE
+> Task :app:packageAliceDebugResources UP-TO-DATE
+> Task :app:parseAliceDebugLocalResources UP-TO-DATE
+> Task :app:createAliceDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksAliceDebug UP-TO-DATE
+> Task :app:processAliceDebugMainManifest UP-TO-DATE
+> Task :app:processAliceDebugManifest UP-TO-DATE
+> Task :app:processAliceDebugManifestForPackage UP-TO-DATE
+> Task :app:processAliceDebugResources UP-TO-DATE
+
+> Task :app:compileAliceDebugJavaWithJavac
+/home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/XmppManager.java:1460: error: cannot find symbol
+                try { muc.exit(); } catch (Throwable ignored) {}
+                         ^
+  symbol:   method exit()
+  location: variable muc of type MultiUserChat
+/home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/util/OmemoSupport.java:214: error: incompatible types: XmlElement cannot be converted to ExtensionElement
+                    stanza.getExtensionElement("encrypted", "eu.siacs.conversations.axolotl");
+                                              ^
+/home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/util/OmemoSupport.java:219: error: incompatible types: XmlElement cannot be converted to ExtensionElement
+                    stanza.getExtensionElement("encrypted", "urn:xmpp:omemo:2");
+                                              ^
+/home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java:4027: error: cannot find symbol
+                                == com.haligali.messenger.data.ChatType.CHANNEL;
+                                                              ^
+  symbol:   class ChatType
+  location: package com.haligali.messenger.data
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: /home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/util/OmemoSupport.java uses unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+4 errors
+
+> Task :app:compileAliceDebugJavaWithJavac FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileAliceDebugJavaWithJavac'.
+> Compilation failed; see the compiler error output for details.
+
+* Try:
+> Run with --info option to get more log output.
+> Run with --scan to get full insights.
+
+BUILD FAILED in 10s
+16 actionable tasks: 1 executed, 15 up-to-date
