@@ -7,9 +7,9 @@
     <!-- Top bar: profile avatar (left) · Hydra mark (center) · device switch (right) -->
     <FrameLayout android:id="@+id/chatsHeader"
         android:layout_width="match_parent"
-        android:layout_height="64dp"
-        android:paddingStart="16dp" android:paddingEnd="16dp"
-        android:background="@color/chats_bg">
+        android:layout_height="wrap_content"
+        android:paddingStart="12dp" android:paddingEnd="12dp"
+        android:background="@android:color/transparent" android:minHeight="64dp" android:paddingTop="8dp" android:paddingBottom="8dp">
 
         <ImageButton android:id="@+id/headerProfileAvatar"
             android:layout_width="48dp" android:layout_height="48dp"
