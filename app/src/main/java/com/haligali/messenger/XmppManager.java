@@ -358,12 +358,6 @@ public class XmppManager {
         try {
             if (ownOccupant(roomJid) != null) return true;
         } catch (Throwable ignored) {}
-        try {
-            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
-            String own = ownBareJid();
-            if (muc != null && own != null
-                    && ChannelRoles.affiliationOf(muc, own) != null) return true;
-        } catch (Throwable ignored) {}
         return false;
     }
 
@@ -1232,7 +1226,15 @@ public class XmppManager {
             if (!muc.isJoined()) joinChannel(roomJid);
             org.jxmpp.jid.EntityBareJid jid =
                     org.jxmpp.jid.impl.JidCreate.entityBareFrom(invitee);
-            try { muc.grantMembership(jid.asBareJid()); } catch (Throwable ignored) {}
+            // Grant membership only for invite-only (members-only) rooms. For
+            // public rooms membership must be established by accepting the
+            // invitation — granting it at invite time would mark the invitee a
+            // member before they accept, letting them write without joining.
+            boolean inviteOnly = ctx != null
+                    && ChannelSettings.inviteOnly(ctx, roomJid);
+            if (inviteOnly) {
+                try { muc.grantMembership(jid.asBareJid()); } catch (Throwable ignored) {}
+            }
             // Carry the room kind in the invite reason so the other device
             // does not have to guess channel vs group from occupant roles.
             String kind = ChatStore.typeOf(roomJid) == com.haligali.messenger.model.ChatType.GROUP
