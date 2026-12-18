@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Floating header control: solid dark, no transparency. -->
-<shape xmlns:android="http://schemas/android.com/apk/res/android" android:shape="oval">
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
     <solid android:color="@color/hg_surface"/>
     <stroke android:width="1dp" android:color="@color/hg_outline"/>
 </shape>

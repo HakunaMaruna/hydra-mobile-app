@@ -6,17 +6,18 @@
     android:background="@android:color/transparent" android:clipChildren="false" android:clipToPadding="false"
     android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="6dp" android:paddingBottom="18dp">
 
-    <!-- Transparent capsule panel (frosted glass) with solid icon buttons -->
+    <!-- Floating capsule with four icon-only tabs -->
     <LinearLayout android:id="@+id/islandCapsule"
         android:layout_width="0dp" android:layout_height="62dp" android:layout_weight="1"
         android:orientation="horizontal" android:gravity="center_vertical"
-        android:background="@android:color/transparent" android:elevation="12dp"
+        android:background="@drawable/bg_chats_island" android:elevation="12dp"
+        android:outlineSpotShadowColor="@color/chats_island_stroke"
         android:paddingStart="6dp" android:paddingEnd="6dp">
 
         <LinearLayout android:id="@+id/tabWall" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
             android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
             android:orientation="vertical" android:gravity="center"
-            android:background="@drawable/bg_chats_island_tab_solid" android:clipChildren="false" android:focusable="true">
+            android:background="@drawable/bg_chats_island_tab" android:clipChildren="false" android:focusable="true">
             <ImageView android:id="@+id/icWall" android:layout_width="24dp" android:layout_height="24dp"
                 android:src="@drawable/ic_wallpaper" android:importantForAccessibility="no"/>
             <TextView android:id="@+id/labelWall" android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -29,7 +30,7 @@
         <LinearLayout android:id="@+id/tabChats" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
             android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
             android:orientation="vertical" android:gravity="center"
-            android:background="@drawable/bg_chats_island_tab_solid" android:clipChildren="false" android:focusable="true">
+            android:background="@drawable/bg_chats_island_tab" android:clipChildren="false" android:focusable="true">
             <FrameLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:clipChildren="false">
                 <ImageView android:id="@+id/icChats" android:layout_width="24dp" android:layout_height="24dp"
                     android:layout_gravity="center" android:src="@drawable/ic_chats" android:importantForAccessibility="no"/>
@@ -57,7 +58,7 @@
         <LinearLayout android:id="@+id/tabBots" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
             android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
             android:orientation="vertical" android:gravity="center"
-            android:background="@drawable/bg_chats_island_tab_solid" android:clipChildren="false" android:focusable="true">
+            android:background="@drawable/bg_chats_island_tab" android:clipChildren="false" android:focusable="true">
             <ImageView android:id="@+id/icBots" android:layout_width="24dp" android:layout_height="24dp"
                 android:src="@drawable/ic_bot" android:importantForAccessibility="no"/>
             <TextView android:id="@+id/labelBots" android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -70,7 +71,7 @@
         <LinearLayout android:id="@+id/tabSettings" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
             android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
             android:orientation="vertical" android:gravity="center"
-            android:background="@drawable/bg_chats_island_tab_solid" android:clipChildren="false" android:focusable="true">
+            android:background="@drawable/bg_chats_island_tab" android:clipChildren="false" android:focusable="true">
             <ImageView android:id="@+id/icSettings" android:layout_width="24dp" android:layout_height="24dp"
                 android:src="@drawable/ic_settings" android:importantForAccessibility="no"/>
             <TextView android:id="@+id/labelSettings" android:layout_width="wrap_content" android:layout_height="wrap_content"

@@ -210,7 +210,7 @@
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_gravity="bottom"
             android:orientation="vertical"
-            android:background="@color/hg_bg">
+            android:background="@android:color/transparent">
             <include layout="@layout/composer_bar"/>
         </LinearLayout>
 
