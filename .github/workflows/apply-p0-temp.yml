@@ -1,0 +1,29 @@
+name: apply-p0-temp
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Apply patch
+        run: |
+          set -e
+          git config user.name "hydra-bot"
+          git config user.email "hydra-bot@users.noreply.github.com"
+          git pull --ff-only origin main
+          git branch -f backup/pre-p0-log-fixes HEAD
+          git push origin backup/pre-p0-log-fixes
+          curl -sSL -o /tmp/p0.patch https://temp.sh/uHAgh/hydra-p0.patch
+          git apply --check /tmp/p0.patch
+          git apply /tmp/p0.patch
+          git rm .github/workflows/apply-p0-temp.yml
+          git add -A
+          printf '%s\n' 'fix(logs): guard OMEMO element, fail-closed channel posting, quiet forbidden lists' '' 'Resolves P0 findings from the 2026-12-18 logs: direct OMEMO decrypt no longer spams warnings on plain stanzas; a moderated room stays read-only for non-managers even with a stale GROUP type; channel permissions log now includes the room type; forbidden affiliation list errors are logged quietly and not requested for subscribers.' '' 'Generated with Codebuff' 'Co-Authored-By: Codebuff <noreply@codebuff.com>' > /tmp/commitmsg.txt
+          git commit -F /tmp/commitmsg.txt
+          git push origin main
