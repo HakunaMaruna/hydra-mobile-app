@@ -24,6 +24,6 @@ jobs:
           git apply /tmp/p0.patch
           git rm .github/workflows/apply-p0-temp.yml
           git add -A
-          git commit -m "fix(logs): guard OMEMO element, fail-closed channel posting, quiet forbidden lists" -m "Resolves P0 findings from the 2026-12-18 logs: direct OMEMO decrypt no longer spams warnings on plain stanzas; a moderated room stays read-only for non-managers even with a stale GROUP type; channel permissions log now includes the room type; forbidden affiliation list errors are logged quietly and not requested for subscribers." -m "🤖 Generated with Codebuff
-Co-Authored-By: Codebuff <noreply@codebuff.com>"
+          printf '%s\n' 'fix(logs): guard OMEMO element, fail-closed channel posting, quiet forbidden lists' '' 'Resolves P0 findings from the 2026-12-18 logs: direct OMEMO decrypt no longer spams warnings on plain stanzas; a moderated room stays read-only for non-managers even with a stale GROUP type; channel permissions log now includes the room type; forbidden affiliation list errors are logged quietly and not requested for subscribers.' '' 'Generated with Codebuff' 'Co-Authored-By: Codebuff <noreply@codebuff.com>' > /tmp/commitmsg.txt
+          git commit -F /tmp/commitmsg.txt
           git push origin main
