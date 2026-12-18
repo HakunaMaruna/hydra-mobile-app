@@ -3669,6 +3669,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         private void exportSelectedMessages() {
             java.util.List<Msg> selected = adapter.getSelected();
             if (selected.isEmpty()) return;
+            if (selected.size() == 1) {
+                Msg m = selected.get(0);
+                adapter.clearSelection();
+                updateSelectionUi(0);
+                startActivity(ForwardPickerActivity.intent(this, m, peer));
+                return;
+            }
+            // Multiple: forward one by one via picker not supported; fall back to share.
             StringBuilder sb = new StringBuilder();
             for (Msg m : selected) {
                 String who = m.outgoing ? "Я" : (titleBase == null ? peer : titleBase);
@@ -3679,6 +3687,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             send.setType("text/plain");
             send.putExtra(android.content.Intent.EXTRA_TEXT, sb.toString().trim());
             adapter.clearSelection();
+            updateSelectionUi(0);
             startActivity(android.content.Intent.createChooser(send, getString(R.string.export_chat)));
         }
 
