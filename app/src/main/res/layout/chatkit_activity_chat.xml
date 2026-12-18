@@ -110,7 +110,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1">
-                
+                    
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/messagesList"
                     android:layout_width="match_parent"
@@ -210,7 +210,7 @@
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_gravity="bottom"
             android:orientation="vertical"
-            android:background="@android:color/transparent">
+            android:background="@color/hg_bg">
             <include layout="@layout/composer_bar"/>
         </LinearLayout>
 
@@ -232,8 +232,8 @@
         android:visibility="gone"/>
     </LinearLayout>
 
-    <!-- Transparent overlay header with frosted glass islands:
-         content scrolls underneath; glass buttons float above. -->
+    <!-- Opaque header: solid dark background matching the main screen,
+         no transparency so content never shows through. -->
     <FrameLayout android:id="@+id/chatHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -242,7 +242,7 @@
         android:paddingEnd="12dp"
         android:layout_gravity="top"
         android:paddingBottom="8dp"
-        android:background="@android:color/transparent"
+        android:background="@color/hg_bg"
         android:elevation="12dp"
         android:clipToPadding="false">
 
@@ -376,15 +376,15 @@
         </LinearLayout>
     </FrameLayout>
 
-    <!-- Warning banner: positioned below the solid header, no red border,
-         beautiful dense dark background (~97% opacity), white text. -->
+    <!-- Warning overlay: placed below the header bar, not over system zone.
+         Dense dark bg, no red border, white text. Buttons unchanged. -->
     <FrameLayout android:id="@+id/warningOverlay"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginStart="14dp" android:layout_marginEnd="14dp"
         android:layout_marginTop="@dimen/hg_chat_header_height"
-        android:layout_gravity="top"
+        android:layout_gravity="top|center_horizontal"
         android:background="@drawable/warning_bg"
-        android:elevation="6dp"
+        android:elevation="14dp"
         android:clipToPadding="false"
         android:visibility="gone">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -398,7 +398,7 @@
                 android:layout_width="0dp" android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/warning_overlay_text"
-                android:textColor="@color/white" android:textSize="11sp"
+                android:textColor="#FFFFFF" android:textSize="11sp"
                 android:maxLines="2" android:ellipsize="end"/>
             <Button android:id="@+id/warningBtn"
                 android:layout_width="wrap_content"

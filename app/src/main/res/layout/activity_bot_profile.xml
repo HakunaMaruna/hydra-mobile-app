@@ -12,9 +12,12 @@
         <TextView android:id="@+id/profileTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:textColor="@color/text_primary" android:textSize="18sp" android:textStyle="bold"
             android:maxLines="1" android:ellipsize="end" android:layout_marginStart="8dp"/>
-        <ImageButton android:id="@+id/botHelpBtn" android:layout_width="44dp" android:layout_height="44dp"
-            android:src="@drawable/ic_help" android:background="@drawable/bg_chat_header_island_circle"
-            android:contentDescription="@string/bot_docs_help" android:padding="10dp" android:tint="@color/chats_text_primary" android:scaleType="centerInside" android:elevation="6dp" android:visibility="gone"/>
+        <TextView android:id="@+id/botHelpBtn" android:layout_width="48dp" android:layout_height="48dp"
+            android:gravity="center" android:text="?" android:textSize="22sp" android:textStyle="bold"
+            android:textColor="@color/chats_text_primary" android:visibility="gone"
+            android:background="@drawable/bg_chat_header_island_circle"
+            android:elevation="6dp"
+            android:contentDescription="@string/bot_docs_help" android:layout_marginStart="8dp"/>
     </LinearLayout>
 
     <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">

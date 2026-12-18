@@ -84,10 +84,10 @@
 
     <color name="hg_transparent">#00000000</color>
 
-    <!-- Frosted glass composer island over chat wallpaper (translucent with blur) -->
-    <color name="hg_composer_island_bg">#CC1B1B1E</color>
-    <color name="hg_composer_island_stroke">#8028282B</color>
-    <color name="hg_composer_input_bg">#E61B1B1E</color>
+    <!-- Opaque composer island (no transparency) -->
+    <color name="hg_composer_island_bg">#1B1B1E</color>
+    <color name="hg_composer_island_stroke">#28282B</color>
+    <color name="hg_composer_input_bg">#1B1B1E</color>
 
     <!-- Chats list (reference dark-neutral redesign) -->
     <color name="chats_bg">#111111</color>

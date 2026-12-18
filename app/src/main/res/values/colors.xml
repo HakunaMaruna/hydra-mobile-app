@@ -101,10 +101,10 @@
     <!-- Transparent helpers -->
     <color name="hg_transparent">#00000000</color>
 
-    <!-- Frosted glass composer island (translucent with blur) -->
-    <color name="hg_composer_island_bg">#CCFFFFFF</color>
-    <color name="hg_composer_island_stroke">#80DEDEE2</color>
-    <color name="hg_composer_input_bg">#E6E7E7EA</color>
+    <!-- Opaque composer island (no transparency) -->
+    <color name="hg_composer_island_bg">#FFFFFF</color>
+    <color name="hg_composer_island_stroke">#DEDEE2</color>
+    <color name="hg_composer_input_bg">#E7E7EA</color>
 
     <!-- Legacy aliases (Messenger UI Kit names) -->
     <color name="messenger_blue">@color/hg_primary</color>
