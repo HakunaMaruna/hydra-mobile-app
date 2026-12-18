@@ -46,6 +46,7 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
     private RecyclerView list;
     private View empty;
     private MessageAdapter adapter;
+    private LinearLayoutManager layoutManager;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -54,12 +55,11 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
 
         list = findViewById(R.id.wallList);
         empty = findViewById(R.id.wallEmpty);
-        LinearLayoutManager lm = new LinearLayoutManager(this);
+        layoutManager = new LinearLayoutManager(this);
         // Chronological feed, like a channel: oldest at the top, newest at the
-        // bottom, and a short wall sticks to the bottom instead of floating at
-        // the top of an empty screen.
-        lm.setStackFromEnd(true);
-        list.setLayoutManager(lm);
+        // bottom. Short walls start at the top together with the catalog link.
+        layoutManager.setStackFromEnd(false);
+        list.setLayoutManager(layoutManager);
         list.setItemAnimator(null);
         // Breathing room between wall posts (articles especially): a clear
         // gap before every item except the first.
@@ -85,13 +85,27 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
             @Override public void onQuickForward(com.haligali.messenger.model.Msg msg) { showForwardPicker(msg); }
             @Override public void onComment(com.haligali.messenger.model.Msg msg) { openComments(msg); }
         });
-        list.setAdapter(adapter);
+        // "Открыть каталог каналов" is the feed's first item so the whole wall
+        // scrolls edge-to-edge under the transparent header and bottom glass.
+        final View catalogHeader = getLayoutInflater().inflate(R.layout.wall_catalog_header, list, false);
+        View catalogHeaderLink = catalogHeader.findViewById(R.id.wallCatalogLink);
+        if (catalogHeaderLink != null) catalogHeaderLink.setOnClickListener(v ->
+                startActivity(new Intent(this, ChannelCatalogActivity.class)));
+        RecyclerView.Adapter<RecyclerView.ViewHolder> wallHeaderAdapter = new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            @Override public RecyclerView.ViewHolder onCreateViewHolder(android.view.ViewGroup parent, int viewType) {
+                return new RecyclerView.ViewHolder(catalogHeader) {};
+            }
+            @Override public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {}
+            @Override public int getItemCount() { return 1; }
+        };
+        list.setAdapter(new androidx.recyclerview.widget.ConcatAdapter(wallHeaderAdapter, adapter));
 
         android.view.View scrollDown = findViewById(R.id.wallScrollDown);
         if (scrollDown != null) {
             scrollDown.setOnClickListener(v -> {
-                if (adapter != null && adapter.getItemCount() > 0)
-                    list.smoothScrollToPosition(adapter.getItemCount() - 1);
+                RecyclerView.Adapter<?> current = list.getAdapter();
+                if (current != null && current.getItemCount() > 0)
+                    list.smoothScrollToPosition(current.getItemCount() - 1);
             });
         }
         list.addOnScrollListener(new androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
@@ -113,13 +127,38 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         View catalog = findViewById(R.id.wallOpenCatalog);
         if (catalog != null) catalog.setOnClickListener(v ->
                 startActivity(new Intent(this, ChannelCatalogActivity.class)));
-        View catalogLink = findViewById(R.id.wallCatalogLink);
-        if (catalogLink != null) catalogLink.setOnClickListener(v ->
-                startActivity(new Intent(this, ChannelCatalogActivity.class)));
-        if (catalogLink != null) catalogLink.setVisibility(View.VISIBLE);
 
         // The shared bottom island stays on screen while the wall scrolls.
         BottomIsland.attach(this, BottomIsland.TAB_WALL);
+        // Wall uses a light frosted-glass bottom bar without a border or shadow.
+        View islandCapsule = findViewById(R.id.islandCapsule);
+        if (islandCapsule != null) {
+            islandCapsule.setBackgroundResource(R.drawable.bg_wall_island_glass);
+            islandCapsule.setElevation(0f);
+        }
+        int[] wallTabs = {R.id.tabWall, R.id.tabChats, R.id.tabBots, R.id.tabSettings};
+        for (int tabId : wallTabs) {
+            View tab = findViewById(tabId);
+            if (tab != null) tab.setBackgroundResource(R.drawable.bg_wall_island_tab);
+        }
+
+        // Transparent overlay header: content scrolls underneath; the feed is
+        // padded by the real header and bottom-island heights (incl. safe insets).
+        View wallHeader = findViewById(R.id.wallHeader);
+        if (wallHeader != null) {
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(wallHeader, (v, insets) -> {
+                androidx.core.graphics.Insets status = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars());
+                v.setPadding(v.getPaddingStart(), status.top + dp(8), v.getPaddingEnd(), v.getPaddingBottom());
+                refreshWallFeedPadding();
+                v.post(this::refreshWallFeedPadding);
+                return insets;
+            });
+            wallHeader.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshWallFeedPadding());
+            androidx.core.view.ViewCompat.requestApplyInsets(wallHeader);
+        }
+        View island = findViewById(R.id.islandRoot);
+        if (island != null) island.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshWallFeedPadding());
+        refreshWallFeedPadding();
     }
 
     @Override protected void onStart() {
@@ -267,6 +306,7 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         }
 
         adapter.setItems(posts);
+        if (layoutManager != null) layoutManager.setStackFromEnd(posts.size() > 3);
         boolean noPosts = posts.isEmpty();
         empty.setVisibility(noPosts ? View.VISIBLE : View.GONE);
         list.setVisibility(noPosts ? View.GONE : View.VISIBLE);
@@ -526,6 +566,34 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         toggle.setOnCheckedChangeListener((b, on) -> change.onChange(on));
         row.addView(toggle);
         parent.addView(row);
+    }
+
+    /**
+     * Feed is full-edge-to-edge: top padding matches the transparent overlay
+     * header (status inset + controls), bottom padding matches the glass bottom
+     * island so the last post can scroll fully above it while content passes
+     * underneath both panels.
+     */
+    private void refreshWallFeedPadding() {
+        if (list == null) return;
+        View header = findViewById(R.id.wallHeader);
+        int top = getResources().getDimensionPixelSize(R.dimen.hg_chat_header_height);
+        if (header != null && header.getHeight() > 0) top = header.getHeight();
+        View island = findViewById(R.id.islandRoot);
+        int islandH = dp(76);
+        if (island != null && island.getHeight() > 0) islandH = island.getHeight();
+        int bottom = islandH + dp(12);
+        list.setPadding(list.getPaddingStart(), top, list.getPaddingEnd(), bottom);
+        list.setClipToPadding(false);
+        View scrollDown = findViewById(R.id.wallScrollDown);
+        if (scrollDown != null) {
+            android.view.ViewGroup.LayoutParams lp = scrollDown.getLayoutParams();
+            if (lp instanceof android.view.ViewGroup.MarginLayoutParams
+                    && ((android.view.ViewGroup.MarginLayoutParams) lp).bottomMargin != bottom) {
+                ((android.view.ViewGroup.MarginLayoutParams) lp).bottomMargin = bottom;
+                scrollDown.setLayoutParams(lp);
+            }
+        }
     }
 
     private int dp(int value) {

@@ -1,78 +1,81 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/wallRoot"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:background="@color/screen_bg"
+    android:background="@color/screen_bg"
     android:clipChildren="false" android:clipToPadding="false">
 
-    <!-- Same header rhythm as the chat: back, title, one action on the right. -->
+    <!-- Edge-to-edge feed: starts at y=0 under the status bar and runs to the
+         very bottom under the transparent header and glass bottom island.
+         WallActivity updates top/bottom padding to the actual panel heights. -->
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/wallList"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="@android:color/transparent"
+        android:clipToPadding="false"
+        android:paddingStart="12dp" android:paddingEnd="12dp"
+        android:paddingTop="72dp" android:paddingBottom="104dp"/>
+
+    <ImageButton android:id="@+id/wallScrollDown"
+        android:layout_width="40dp" android:layout_height="40dp"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="16dp" android:layout_marginBottom="104dp"
+        android:src="@drawable/ic_arrow_down" android:background="@drawable/bg_button"
+        android:visibility="gone" android:contentDescription="@string/back"/>
+
+    <LinearLayout android:id="@+id/wallEmpty"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="center" android:orientation="vertical"
+        android:gravity="center" android:padding="32dp"
+        android:visibility="gone">
+        <ImageView android:layout_width="40dp" android:layout_height="40dp"
+            android:src="@drawable/ic_channel" android:tint="@color/text_secondary"
+            android:importantForAccessibility="no"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:gravity="center"
+            android:text="@string/wall_empty" android:textColor="@color/text_primary"
+            android:textSize="16sp"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="6dp" android:gravity="center"
+            android:text="@string/wall_empty_hint" android:textColor="@color/text_secondary"
+            android:textSize="13sp"/>
+        <TextView android:id="@+id/wallOpenCatalog"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp" android:text="@string/wall_open_catalog"
+            android:textColor="@color/hg_primary_text" android:textSize="19sp"
+            android:fontFamily="@font/inter_semibold"
+            android:paddingStart="12dp" android:paddingEnd="12dp"
+            android:paddingTop="6dp" android:paddingBottom="6dp"
+            android:background="?attr/selectableItemBackground"/>
+    </LinearLayout>
+
+    <!-- Fully transparent overlay header: content scrolls underneath. -->
     <LinearLayout android:id="@+id/wallHeader"
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:minHeight="64dp"
+        android:layout_gravity="top"
+        android:minHeight="@dimen/hg_chat_header_height"
         android:orientation="horizontal" android:gravity="center_vertical"
-        android:paddingStart="12dp" android:paddingEnd="12dp"
-        android:paddingTop="8dp" android:paddingBottom="8dp" android:background="@android:color/transparent">
-        <ImageButton android:id="@+id/back" android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:src="@drawable/ic_back" android:background="@drawable/bg_chat_header_island_circle"
-            android:contentDescription="@string/back" android:padding="13dp" android:tint="@color/chats_text_primary" android:scaleType="centerInside" android:elevation="6dp"/>
+        android:paddingStart="4dp" android:paddingEnd="8dp"
+        android:paddingTop="4dp" android:paddingBottom="8dp"
+        android:background="@android:color/transparent"
+        android:elevation="12dp"
+        android:clipToPadding="false">
+        <ImageButton android:id="@+id/back" android:layout_width="@dimen/hg_touch_target"
+            android:layout_height="@dimen/hg_touch_target"
+            android:src="@drawable/ic_back" android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/back"/>
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:layout_marginStart="8dp"
+            android:layout_weight="1" android:layout_marginStart="4dp"
             android:text="@string/tab_wall" android:textColor="@color/text_primary"
             android:textSize="20sp" android:fontFamily="@font/rubik"/>
         <ImageButton android:id="@+id/wallSettings"
-            android:layout_width="48dp" android:layout_height="48dp"
-            android:src="@drawable/ic_settings" android:background="@drawable/bg_chat_header_island_circle" android:scaleType="centerInside"
-            android:contentDescription="@string/wall_settings_title" android:padding="13dp" android:tint="@color/chats_text_primary" android:elevation="6dp" android:layout_marginStart="8dp"/>
+            android:layout_width="@dimen/hg_touch_target" android:layout_height="@dimen/hg_touch_target"
+            android:src="@drawable/ic_settings" android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="12dp" android:scaleType="centerInside"
+            android:contentDescription="@string/wall_settings_title"/>
     </LinearLayout>
 
-    <TextView android:id="@+id/wallCatalogLink"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:paddingStart="16dp" android:paddingEnd="16dp"
-        android:paddingTop="8dp" android:paddingBottom="8dp"
-        android:text="@string/wall_open_catalog"
-        android:textColor="@color/hg_primary_text" android:textSize="15sp"
-        android:textStyle="bold" android:gravity="center"
-        android:background="?attr/selectableItemBackground"/>
-
-    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
-        android:layout_weight="1">
-
-        <androidx.recyclerview.widget.RecyclerView android:id="@+id/wallList"
-            android:layout_width="match_parent" android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:paddingStart="12dp" android:paddingEnd="12dp"
-            android:paddingTop="4dp" android:paddingBottom="12dp"/>
-
-        <ImageButton android:id="@+id/wallScrollDown"
-            android:layout_width="40dp" android:layout_height="40dp"
-            android:layout_gravity="bottom|end" android:layout_margin="12dp"
-            android:src="@drawable/ic_arrow_down" android:background="@drawable/bg_button"
-            android:visibility="gone" android:contentDescription="@string/back"/>
-
-        <LinearLayout android:id="@+id/wallEmpty"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_gravity="center" android:orientation="vertical"
-            android:gravity="center" android:padding="32dp"
-            android:visibility="gone">
-            <ImageView android:layout_width="40dp" android:layout_height="40dp"
-                android:src="@drawable/ic_channel" android:tint="@color/text_secondary"
-                android:importantForAccessibility="no"/>
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginTop="12dp" android:gravity="center"
-                android:text="@string/wall_empty" android:textColor="@color/text_primary"
-                android:textSize="16sp"/>
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginTop="6dp" android:gravity="center"
-                android:text="@string/wall_empty_hint" android:textColor="@color/text_secondary"
-                android:textSize="13sp"/>
-            <TextView android:id="@+id/wallOpenCatalog"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginTop="16dp" android:text="@string/wall_open_catalog"
-                android:textColor="@color/hg_primary_text" android:textSize="15sp"
-                android:textStyle="bold" android:padding="8dp"
-                android:background="?attr/selectableItemBackground"/>
-        </LinearLayout>
-    </FrameLayout>
-
-    <include layout="@layout/island"/>
-</LinearLayout>
+    <include layout="@layout/island"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"/>
+</FrameLayout>
