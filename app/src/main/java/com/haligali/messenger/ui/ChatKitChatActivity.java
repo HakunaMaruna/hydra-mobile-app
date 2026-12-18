@@ -288,6 +288,25 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (selDelete != null) selDelete.setOnClickListener(v -> deleteSelectedMessages());
         View selForward = findViewById(R.id.selForward);
         if (selForward != null) selForward.setOnClickListener(v -> exportSelectedMessages());
+        View selCopyBtn = findViewById(R.id.selCopy);
+        if (selCopyBtn != null) selCopyBtn.setOnClickListener(v -> {
+            java.util.List<Msg> sel = adapter != null ? adapter.getSelected() : java.util.Collections.emptyList();
+            if (sel.isEmpty()) return;
+            StringBuilder sb = new StringBuilder();
+            for (Msg m : sel) {
+                if (m == null || m.text == null) continue;
+                if (sb.length() > 0) sb.append("\n");
+                sb.append(m.text);
+            }
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("msg", sb.toString()));
+            Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
+            if (adapter != null) { adapter.clearSelection(); updateSelectionUi(0); }
+        });
+        View selCloseBtn = findViewById(R.id.selClose);
+        if (selCloseBtn != null) selCloseBtn.setOnClickListener(v -> {
+            if (adapter != null) { adapter.clearSelection(); updateSelectionUi(0); }
+        });
 
         xmpp = XmppManager.get(this);
         list = findViewById(R.id.messagesList);
@@ -301,7 +320,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         adapter = new MessageAdapter();
         adapter.setActionListener(new MessageAdapter.ActionListener() {
             @Override public void onRetry(Msg msg) { showRetryDialog(msg); }
-            @Override public void onMessageAction(Msg msg, View anchor) { showMessageActions(msg); }
+            @Override public void onMessageAction(Msg msg, View anchor) { showMessageActions(msg, anchor); }
             @Override public void onReplyJump(String replyToId) { jumpToMessage(replyToId); }
             @Override public void onLike(Msg msg, View anchor) { onQuickLike(msg, anchor); }
             @Override public void onQuickReply(Msg msg) { setReply(msg); }
@@ -1198,7 +1217,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     .show();
         }
 
-        private void showMessageActions(Msg msg) {
+        private void showMessageActions(Msg msg) { showMessageActions(msg, null); }
+        private void showMessageActions(Msg msg, View anchor) {
             if (msg == null) return;
             if (android.os.SystemClock.uptimeMillis() < menuBlockUntilUptime) {
                 com.haligali.messenger.util.DiagLog.i("MENU",
@@ -1211,7 +1231,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
             popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
             popup.setOutsideTouchable(true);
-            popup.setElevation(dp(8));
+            popup.setElevation(dp(12));
             PopupKit.close(menu, popup::dismiss);
             ReactionPanel.attach(menu, popup, msg, emoji -> xmpp.setMyReaction(msg.peer, msg.id, emoji));
             // Hide the keyboard first: with the IME open the centered popup lands
@@ -1231,7 +1251,20 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             popup.setWidth(menu.getMeasuredWidth());
             popup.setHeight(Math.min(menu.getMeasuredHeight(), maxH));
             com.haligali.messenger.util.DiagLog.i("MENU", "show peer=" + peer + " outgoing=" + msg.outgoing + " id=" + msg.id);
-            popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
+            // Position near tapped message (popover). Fallback to center.
+            int[] loc = new int[2];
+            if (anchor != null && anchor.isAttachedToWindow()) {
+                anchor.getLocationOnScreen(loc);
+                int screenW = getResources().getDisplayMetrics().widthPixels;
+                int screenH = getResources().getDisplayMetrics().heightPixels;
+                int x = msg.outgoing ? (screenW - popup.getWidth() - dp(16)) : dp(16);
+                int y = loc[1] - popup.getHeight() - dp(8);
+                if (y < dp(48)) y = loc[1] + anchor.getHeight() + dp(8);
+                if (y + popup.getHeight() > screenH - dp(96)) y = Math.max(dp(48), screenH - popup.getHeight() - dp(96));
+                popup.showAtLocation(list, android.view.Gravity.TOP | android.view.Gravity.START, x, y);
+            } else {
+                popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
+            }
 
             View save = menu.findViewById(R.id.actionSave);
             boolean hasMedia = msg.mediaLocalPath != null || msg.imageUri != null || msg.mediaUrl != null;

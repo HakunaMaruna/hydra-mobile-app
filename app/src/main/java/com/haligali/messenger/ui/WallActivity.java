@@ -345,7 +345,7 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         // The wall menu is deliberately minimal: reactions (like), share,
         // forward. Everything else (edit/delete/pin/...) stays hidden so the
         // sheet stays a small centered card instead of a full-screen list.
-        int[] hideIds = {R.id.menuStatusLine, R.id.menuQuickCard, R.id.actionEdit,
+        int[] hideIds = {R.id.actionEdit,
                 R.id.actionReply, R.id.actionPin, R.id.actionFavorite,
                 R.id.actionSelect, R.id.actionJumpFirst, R.id.actionReport,
                 R.id.actionDelete};

@@ -1857,7 +1857,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                 emoji -> XmppManager.get(this).setMyReaction(msg.peer, msg.id, emoji));
 
         // Rows that make no sense for a comment stay hidden.
-        int[] hideIds = {R.id.menuStatusLine, R.id.menuQuickCard, R.id.actionEdit,
+        int[] hideIds = {R.id.actionEdit,
                 R.id.actionForward, R.id.actionSave, R.id.actionPin,
                 R.id.actionSelect, R.id.actionJumpFirst};
         for (int id : hideIds) {
