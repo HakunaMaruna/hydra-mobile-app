@@ -69,6 +69,26 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         empty = findViewById(R.id.empty);
         me = null; // the "Вы alice / E2E" row was removed from the header
 
+        // Edge-to-edge list: keep it scrollable behind floating top/bottom islands.
+        final View topOverlay = findViewById(R.id.chatsTopOverlay);
+        final View bottomIsland = findViewById(R.id.islandRoot);
+        if (topOverlay != null && bottomIsland != null && list != null) {
+            final Runnable adjustListInsets = () -> {
+                int top = topOverlay.getHeight();
+                int bottom = bottomIsland.getHeight();
+                if (top <= 0 && bottom <= 0) return;
+                int padTop = top > 0 ? top : list.getPaddingTop();
+                int padBottom = bottom > 0 ? bottom : list.getPaddingBottom();
+                if (list.getPaddingTop() != padTop || list.getPaddingBottom() != padBottom) {
+                    list.setPadding(list.getPaddingLeft(), padTop, list.getPaddingRight(), padBottom);
+                }
+            };
+            topOverlay.post(adjustListInsets);
+            bottomIsland.post(adjustListInsets);
+            topOverlay.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> adjustListInsets.run());
+            bottomIsland.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> adjustListInsets.run());
+        }
+
         adapter = new ConversationAdapter(this);
         list.setAdapter(adapter);
         // Android 13+ needs an explicit runtime permission before any
