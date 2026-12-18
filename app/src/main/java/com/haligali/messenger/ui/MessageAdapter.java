@@ -4884,9 +4884,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (h.authorName.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                 ViewGroup.MarginLayoutParams mlp =
                         (ViewGroup.MarginLayoutParams) h.authorName.getLayoutParams();
-                // 8dp gap after the letter avatar (layout default), restored
-                // on every show so a recycled holder never keeps a stale margin.
-                mlp.setMarginStart(dp(h, 8));
+                // Author names sit at the left content edge of the bubble.
+                mlp.setMarginStart(0);
                 h.authorName.setLayoutParams(mlp);
             }
         }
@@ -4940,7 +4939,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 h.authorPhoto.setOnClickListener(null);
             }
         }
-        h.authorRow.setPadding(dp(h, 12), dp(h, 10), dp(h, 12), dp(h, 4));
+        h.authorRow.setPadding(dp(h, 8), dp(h, 10), dp(h, 12), dp(h, 4));
         try {
             android.util.TypedValue tv = new android.util.TypedValue();
             if (ctx.getTheme().resolveAttribute(

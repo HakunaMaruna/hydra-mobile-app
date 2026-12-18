@@ -437,8 +437,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         View chatHeader = findViewById(R.id.chatHeader);
         if (chatHeader != null) {
             androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(chatHeader, (v, insets) -> {
-                androidx.core.graphics.Insets status = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars());
-                v.setPadding(v.getPaddingStart(), status.top + dp(8), v.getPaddingEnd(), v.getPaddingBottom());
+                androidx.core.graphics.Insets safe = insets.getInsets(
+                        androidx.core.view.WindowInsetsCompat.Type.statusBars()
+                                | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+                // Keep the glass header islands clearly below the status bar
+                // and any system capsule/cutout so they never merge visually.
+                v.setPadding(v.getPaddingStart(), safe.top + dp(14), v.getPaddingEnd(), v.getPaddingBottom());
                 refreshChatListTopPadding();
                 v.post(this::refreshChatListTopPadding);
                 return insets;

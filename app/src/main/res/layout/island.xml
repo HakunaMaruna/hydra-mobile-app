@@ -82,7 +82,8 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Compose button sits beside the island; shown on the Chats screen. -->
+    <!-- Round action button sits beside the island on every tab:
+         compose on Chats, catalog search elsewhere (including Bots). -->
     <ImageButton android:id="@+id/newChat"
         android:layout_width="52dp" android:layout_height="52dp"
         android:layout_marginStart="10dp"

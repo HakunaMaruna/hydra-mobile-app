@@ -44,10 +44,28 @@ public final class BottomIsland {
         View root = a.findViewById(android.R.id.content);
         if (root == null) return;
 
-        // Compose button belongs to the Chats screen only; other tabs keep the
-        // capsule full-width.
-        View compose = root.findViewById(R.id.newChat);
-        if (compose != null) compose.setVisibility(a instanceof ChatsActivity ? View.VISIBLE : View.GONE);
+        // The round button beside the four-tab capsule is present on every
+        // tab so the menu never changes width between screens: compose on
+        // Chats, catalog search everywhere else (Bots included).
+        View action = root.findViewById(R.id.newChat);
+        if (action != null) {
+            action.setVisibility(View.VISIBLE);
+            if (a instanceof ChatsActivity) {
+                if (action instanceof android.widget.ImageButton) {
+                    ((android.widget.ImageButton) action).setImageResource(R.drawable.ic_chats_pencil);
+                }
+                action.setContentDescription(a.getString(R.string.new_chat));
+            } else {
+                if (action instanceof android.widget.ImageButton) {
+                    ((android.widget.ImageButton) action).setImageResource(R.drawable.ic_search);
+                }
+                action.setContentDescription(a.getString(R.string.menu_search));
+                action.setOnClickListener(v -> {
+                    a.startActivity(new Intent(a, ChannelCatalogActivity.class));
+                    applyTabTransition(a);
+                });
+            }
+        }
 
         // Apply the selected icon pack to nav icons.
         setIcon(root, R.id.icWall, com.haligali.messenger.util.IconPack.navWall(a));
