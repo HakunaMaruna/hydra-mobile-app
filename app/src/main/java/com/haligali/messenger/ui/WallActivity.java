@@ -331,13 +331,19 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
     private void showMessageActions(com.haligali.messenger.model.Msg msg) {
         if (msg == null) return;
         android.view.View menu = getLayoutInflater().inflate(R.layout.msg_context_menu, null, false);
+        int maxW = getResources().getDisplayMetrics().widthPixels - dp(24);
+        int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.72f);
+        menu.measure(android.view.View.MeasureSpec.makeMeasureSpec(maxW, android.view.View.MeasureSpec.AT_MOST),
+                android.view.View.MeasureSpec.makeMeasureSpec(maxH, android.view.View.MeasureSpec.AT_MOST));
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
-                menu, menuWidth(),
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                Math.min(menu.getMeasuredHeight(), maxH), true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(8));
         PopupKit.close(menu, popup::dismiss);
+        android.view.View menuClose = menu.findViewById(R.id.menuClose);
+        if (menuClose != null) menuClose.setOnClickListener(v -> popup.dismiss());
         ReactionPanel.attach(menu, popup, msg, emoji ->
                 com.haligali.messenger.XmppManager.get(this).setMyReaction(msg.peer, msg.id, emoji));
         popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);

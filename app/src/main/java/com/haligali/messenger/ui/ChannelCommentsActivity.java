@@ -1908,16 +1908,18 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             });
         }
 
+        View menuClose = menu.findViewById(R.id.menuClose);
+        if (menuClose != null) menuClose.setOnClickListener(v -> popup.dismiss());
         try {
             android.view.inputmethod.InputMethodManager imm =
                     (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
             if (imm != null && list != null) imm.hideSoftInputFromWindow(list.getWindowToken(), 0);
         } catch (Throwable ignored) {}
-        int maxW = Math.min(dp(340), getResources().getDisplayMetrics().widthPixels - dp(32));
+        int maxW = getResources().getDisplayMetrics().widthPixels - dp(24);
         int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.72f);
-        menu.measure(android.view.View.MeasureSpec.makeMeasureSpec(maxW, android.view.View.MeasureSpec.EXACTLY),
+        menu.measure(android.view.View.MeasureSpec.makeMeasureSpec(maxW, android.view.View.MeasureSpec.AT_MOST),
                 android.view.View.MeasureSpec.makeMeasureSpec(maxH, android.view.View.MeasureSpec.AT_MOST));
-        popup.setWidth(menu.getMeasuredWidth());
+        popup.setWidth(android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
         popup.setHeight(Math.min(menu.getMeasuredHeight(), maxH));
         DiagLog.i("MENU", "comments peer=" + msg.peer + " id=" + msg.id);
         popup.showAtLocation(list != null ? list : findViewById(android.R.id.content), Gravity.CENTER, 0, 0);
