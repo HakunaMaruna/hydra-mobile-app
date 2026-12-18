@@ -1527,7 +1527,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 int ap = h.getBindingAdapterPosition();
                 if (ap != RecyclerView.NO_POSITION) notifyItemChanged(ap);
                 if (m.outgoing && m.status < 0) actionListener.onRetry(m);
-                else actionListener.onMessageAction(m, v);
+                else {
+                    android.widget.Toast.makeText(v.getContext(), "LONG PRESS DEBUG: onMessageAction id=" + m.id, android.widget.Toast.LENGTH_SHORT).show();
+                    actionListener.onMessageAction(m, v);
+                }
                 return true;
             };
             // The body, meta line and reply card are clickable, so they swallow
