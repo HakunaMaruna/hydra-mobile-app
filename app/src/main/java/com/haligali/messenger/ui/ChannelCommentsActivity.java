@@ -1916,6 +1916,19 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                     (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
             if (imm != null && list != null) imm.hideSoftInputFromWindow(list.getWindowToken(), 0);
         } catch (Throwable ignored) {}
+        // Measure with fixed width so popup knows its size (inflated without parent -> WRAP_CONTENT = 0).
+        int fixedW = dp(280);
+        int maxW = getResources().getDisplayMetrics().widthPixels - dp(24);
+        int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.72f);
+        int measureW = Math.min(fixedW, maxW);
+        menu.measure(android.view.View.MeasureSpec.makeMeasureSpec(measureW, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(maxH, android.view.View.MeasureSpec.AT_MOST));
+        int mw = menu.getMeasuredWidth();
+        int mh = Math.min(menu.getMeasuredHeight(), maxH);
+        popup.setWidth(mw > 0 ? mw : fixedW);
+        popup.setHeight(mh > 0 ? mh : dp(200));
+        DiagLog.i("MENU", "comments peer=" + msg.peer + " id=" + msg.id +
+                " measuredW=" + mw + " measuredH=" + mh);
         popup.showAtLocation(list != null ? list : findViewById(android.R.id.content), Gravity.CENTER, 0, 0);
     }
 

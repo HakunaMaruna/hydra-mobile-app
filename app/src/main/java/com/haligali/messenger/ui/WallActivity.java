@@ -343,6 +343,18 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         ReactionPanel.attach(menu, popup, msg, emoji ->
                 com.haligali.messenger.XmppManager.get(this).setMyReaction(msg.peer, msg.id, emoji));
         com.haligali.messenger.util.DiagLog.i("MENU", "wall show id=" + msg.id);
+        // Measure with fixed width so popup knows its size (inflated without parent -> WRAP_CONTENT = 0).
+        int fixedW = dp(280);
+        int maxW = getResources().getDisplayMetrics().widthPixels - dp(24);
+        int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.72f);
+        int measureW = Math.min(fixedW, maxW);
+        menu.measure(android.view.View.MeasureSpec.makeMeasureSpec(measureW, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(maxH, android.view.View.MeasureSpec.AT_MOST));
+        int mw = menu.getMeasuredWidth();
+        int mh = Math.min(menu.getMeasuredHeight(), maxH);
+        popup.setWidth(mw > 0 ? mw : fixedW);
+        popup.setHeight(mh > 0 ? mh : dp(200));
+        com.haligali.messenger.util.DiagLog.i("MENU", "wall measuredW=" + mw + " measuredH=" + mh);
         popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
 
         // The wall menu is deliberately minimal: reactions (like), share,

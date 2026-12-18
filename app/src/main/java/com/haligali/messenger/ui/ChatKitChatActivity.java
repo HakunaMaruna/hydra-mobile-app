@@ -1232,7 +1232,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         private void showMessageActions(Msg msg) { showMessageActions(msg, null); }
         private void showMessageActions(Msg msg, View anchor) {
             if (msg == null) return;
-            android.widget.Toast.makeText(this, "MENU DEBUG: showMessageActions id=" + msg.id, android.widget.Toast.LENGTH_SHORT).show();
             com.haligali.messenger.util.DiagLog.i("MENU", "showMessageActions called id=" + msg.id + " anchor=" + (anchor != null ? "present" : "null"));
             if (android.os.SystemClock.uptimeMillis() < menuBlockUntilUptime) {
                 com.haligali.messenger.util.DiagLog.i("MENU",
@@ -1257,8 +1256,20 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
                 if (imm != null) imm.hideSoftInputFromWindow(list.getWindowToken(), 0);
             } catch (Throwable ignored) {}
+            // Measure the menu with a fixed width so PopupWindow knows its size.
+            // Layout is inflated without a parent, so WRAP_CONTENT alone returns 0.
+            int fixedW = dp(280);
+            int maxW = getResources().getDisplayMetrics().widthPixels - dp(24);
+            int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.72f);
+            int measureW = Math.min(fixedW, maxW);
+            menu.measure(android.view.View.MeasureSpec.makeMeasureSpec(measureW, android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(maxH, android.view.View.MeasureSpec.AT_MOST));
+            int mw = menu.getMeasuredWidth();
+            int mh = Math.min(menu.getMeasuredHeight(), maxH);
+            popup.setWidth(mw > 0 ? mw : fixedW);
+            popup.setHeight(mh > 0 ? mh : dp(200));
             com.haligali.messenger.util.DiagLog.i("MENU", "show peer=" + peer + " outgoing=" + msg.outgoing + " id=" + msg.id +
-                    " anchor=" + (anchor != null ? "present" : "null"));
+                    " measuredW=" + mw + " measuredH=" + mh);
             // Position near tapped message (popover). Fallback to center.
             int[] loc = new int[2];
             if (anchor != null && anchor.isAttachedToWindow()) {
@@ -1275,8 +1286,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             } else {
                 popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
             }
-            com.haligali.messenger.util.DiagLog.i("MENU", "popup showing id=" + msg.id +
-                    " w=" + popup.getWidth() + " h=" + popup.getHeight());
+            com.haligali.messenger.util.DiagLog.i("MENU", "popup showing id=" + msg.id);
 
             View save = menu.findViewById(R.id.actionSave);
             boolean hasMedia = msg.mediaLocalPath != null || msg.imageUri != null || msg.mediaUrl != null;
