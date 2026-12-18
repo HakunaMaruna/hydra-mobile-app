@@ -492,6 +492,12 @@ public class XmppManager {
                         }
                         return;
                     }
+                    // Key-exchange / encryption-state control messages are 1:1 only.
+                    // Never store or display them in group/channel chats.
+                    if (mucBody != null && (mucBody.startsWith(Crypto.KEY_PREFIX) || mucBody.startsWith(ENC_PREFIX))) {
+                        com.haligali.messenger.util.DiagLog.i("KEY", "ignored control message in MUC room=" + roomJid);
+                        return;
+                    }
                     if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, roomJid)) return;
                     if (sid != null && !sid.isEmpty() && ChatStore.isDeletedId(sid)) return;
                     if (sid != null && !sid.isEmpty()
@@ -6245,6 +6251,10 @@ public class XmppManager {
     private void announceKey(String peerBare, boolean force) {
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return;
+        // Key announcements are 1:1 only. Sending HGKEY1 to a MUC/groupchat leaks
+        // a visible control message to all participants (and MUC OMEMO uses device
+        // lists, not HGKEY1 chat messages).
+        if (isConferenceJid(peerBare)) return;
         long now = System.currentTimeMillis();
         if (!force) {
             Long last = keyAnnounceAt.get(peerBare);
@@ -6256,11 +6266,9 @@ public class XmppManager {
         keyAnnounceAt.put(peerBare, now);
         keyReplyAt.put(peerBare, now);
         try {
-            Message.Type type = isConferenceJid(peerBare)
-                    ? Message.Type.groupchat : Message.Type.chat;
             Message key = c.getStanzaFactory().buildMessageStanza()
                     .to(JidCreate.entityBareFrom(peerBare))
-                    .ofType(type)
+                    .ofType(Message.Type.chat)
                     .setBody(crypto.keyAnnouncement())
                     .build();
             c.sendStanza(key);
