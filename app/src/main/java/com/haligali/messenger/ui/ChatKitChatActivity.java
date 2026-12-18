@@ -279,11 +279,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             boolean shop = com.haligali.messenger.data.ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.SHOP;
             if (!fav && !shop) {
                 String at = com.haligali.messenger.util.Usernames.atName(peer);
-                if (!at.isEmpty()) shownTitle = at.startsWith("@") ? at.substring(1) : at;
+                if (!at.isEmpty()) shownTitle = at;
             }
         } catch (Throwable ignored) {}
         ((TextView) findViewById(R.id.title)).setText(shownTitle);
-        bindChatHeaderAvatar();
         bindHeaderStatus();
         View header = findViewById(R.id.headerProfile);
         if (header != null) header.setOnClickListener(v -> openPeerProfile());
@@ -4050,33 +4049,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             try { changed = com.haligali.messenger.util.OmemoTrustStore.hasChangedKey(this, peer); }
             catch (Throwable ignored) {}
             keyChangeBanner.setVisibility(changed ? View.VISIBLE : View.GONE);
-        }
-
-        private void bindChatHeaderAvatar() {
-            final android.widget.ImageView avatar = findViewById(R.id.chatAvatar);
-            if (avatar == null || peer == null) return;
-            final String jid = peer;
-            new Thread(() -> {
-                android.graphics.Bitmap bmp = null;
-                int sysRes = 0;
-                try { bmp = com.haligali.messenger.util.AvatarStore.load(ChatKitChatActivity.this, jid); } catch (Throwable ignored) {}
-                try { sysRes = com.haligali.messenger.util.AvatarStore.systemBotAvatarRes(jid); } catch (Throwable ignored) {}
-                final android.graphics.Bitmap fbmp = bmp;
-                final int fres = sysRes;
-                ui.post(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    if (fbmp != null) {
-                        avatar.setImageBitmap(fbmp);
-                        avatar.setVisibility(View.VISIBLE);
-                    } else if (fres != 0) {
-                        avatar.setImageResource(fres);
-                        avatar.setVisibility(View.VISIBLE);
-                    } else {
-                        avatar.setImageDrawable(null);
-                        avatar.setVisibility(View.GONE);
-                    }
-                });
-            }, "chat-header-avatar").start();
         }
 
         private void openPeerProfile() {
