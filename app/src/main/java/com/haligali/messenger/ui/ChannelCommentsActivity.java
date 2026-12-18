@@ -1361,7 +1361,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         final android.widget.PopupWindow popup = new android.widget.PopupWindow(
                 menu, menuW, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
+        popup.setOutsideTouchable(false);
         popup.setElevation(dp(8));
         PopupKit.close(menu, popup::dismiss);
         View articleRow = menu.findViewById(R.id.actArticle);
@@ -1855,6 +1855,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         PopupKit.close(menu, popup::dismiss);
         ReactionPanel.attach(menu, popup, msg,
                 emoji -> XmppManager.get(this).setMyReaction(msg.peer, msg.id, emoji));
+        com.haligali.messenger.util.DiagLog.i("MENU", "comments show id=" + msg.id);
 
         // Rows that make no sense for a comment stay hidden.
         int[] hideIds = {R.id.actionEdit,
@@ -1915,13 +1916,6 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                     (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
             if (imm != null && list != null) imm.hideSoftInputFromWindow(list.getWindowToken(), 0);
         } catch (Throwable ignored) {}
-        int maxW = getResources().getDisplayMetrics().widthPixels - dp(24);
-        int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.72f);
-        menu.measure(android.view.View.MeasureSpec.makeMeasureSpec(maxW, android.view.View.MeasureSpec.AT_MOST),
-                android.view.View.MeasureSpec.makeMeasureSpec(maxH, android.view.View.MeasureSpec.AT_MOST));
-        popup.setWidth(android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
-        popup.setHeight(Math.min(menu.getMeasuredHeight(), maxH));
-        DiagLog.i("MENU", "comments peer=" + msg.peer + " id=" + msg.id);
         popup.showAtLocation(list != null ? list : findViewById(android.R.id.content), Gravity.CENTER, 0, 0);
     }
 
