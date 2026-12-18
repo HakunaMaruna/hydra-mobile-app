@@ -336,17 +336,25 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         ((TextView) menu.findViewById(R.id.confirmOk)).setText(R.string.chat_delete);
         menu.findViewById(R.id.confirmOk).setOnClickListener(v -> {
             popup.dismiss();
-            if (com.haligali.messenger.XmppManager.isConferenceJid(c.peer)) {
-                final String roomJid = c.peer;
-                new Thread(() -> {
-                    try { com.haligali.messenger.XmppManager.get(ChatsActivity.this).leaveChannel(roomJid); } catch (Throwable ignored) {}
-                }, "channel-leave-list").start();
-            }
-            ChatStore.deleteConversation(c.peer);
-            com.haligali.messenger.util.ChatFolders.setArchived(this, c.peer, false);
-            com.haligali.messenger.util.ChatFolders.assign(this, c.peer, null);
-            Toast.makeText(this, R.string.chat_deleted, Toast.LENGTH_SHORT).show();
-            refresh();
+            final String roomJid = c.peer;
+            new Thread(() -> {
+                boolean left = true;
+                if (com.haligali.messenger.XmppManager.isConferenceJid(roomJid)) {
+                    try { left = com.haligali.messenger.XmppManager.get(ChatsActivity.this).leaveChannel(roomJid); } catch (Throwable t) { left = false; }
+                }
+                final boolean leftOk = left;
+                ui.post(() -> {
+                    if (!leftOk) {
+                        Toast.makeText(ChatsActivity.this, R.string.channel_leave_failed, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    ChatStore.deleteConversation(roomJid);
+                    com.haligali.messenger.util.ChatFolders.setArchived(ChatsActivity.this, roomJid, false);
+                    com.haligali.messenger.util.ChatFolders.assign(ChatsActivity.this, roomJid, null);
+                    Toast.makeText(ChatsActivity.this, R.string.chat_deleted, Toast.LENGTH_SHORT).show();
+                    refresh();
+                });
+            }, "channel-leave-list").start();
         });
         menu.findViewById(R.id.confirmCancel).setOnClickListener(v -> popup.dismiss());
         com.haligali.messenger.ui.modal.ModalUi.showCentered(this, anchor, menu, popup);

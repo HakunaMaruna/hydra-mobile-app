@@ -2759,6 +2759,13 @@ public class XmppManager {
             if (ctx != null) {
                 try { com.haligali.messenger.util.ChannelSettings.setMember(ctx, roomJid, false); } catch (Throwable ignored) {}
             }
+            // Mark the chat as explicitly deleted so it never reappears after
+            // MAM sync, bookmark reload or room list sync. The user can always
+            // re-join a public room or accept a new invite — the marker is
+            // cleared when they start a chat with the peer again.
+            if (ctx != null) {
+                try { com.haligali.messenger.util.DeletedChatsStore.markDeleted(ctx, roomJid); } catch (Throwable ignored) {}
+            }
             return true;
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("MUC", "leave failed " + roomJid + ": " + t);
