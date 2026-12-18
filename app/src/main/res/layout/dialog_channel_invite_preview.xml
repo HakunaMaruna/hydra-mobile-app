@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Channel preview before joining: dark Hydra card with a neon rim. -->
+<!-- Channel/Group invite preview: dark Hydra card with a neon rim. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
     android:layout_marginStart="20dp" android:layout_marginEnd="20dp"
@@ -8,6 +8,7 @@
     android:paddingStart="20dp" android:paddingEnd="20dp"
     android:paddingTop="16dp" android:paddingBottom="18dp">
 
+    <!-- Title row -->
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical">
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
@@ -23,57 +24,71 @@
             android:contentDescription="@string/close"/>
     </LinearLayout>
 
-    <TextView android:id="@+id/previewAvatar"
-        android:layout_width="72dp" android:layout_height="72dp"
-        android:layout_marginTop="8dp" android:gravity="center"
-        android:background="@drawable/avatar_bg"
-        android:textColor="@color/hg_on_primary" android:textSize="28sp"
-        android:textStyle="bold" android:importantForAccessibility="no"/>
-
-    <TextView android:id="@+id/previewName"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:textColor="@color/hg_invite_text" android:textSize="21sp"
-        android:fontFamily="@font/rubik"/>
-
+    <!-- Avatar + info block -->
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="8dp" android:orientation="horizontal"
-        android:gravity="center_vertical">
-        <TextView android:id="@+id/previewBadge"
-            android:layout_width="wrap_content" android:layout_height="26dp"
-            android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp"
-            android:background="@drawable/bg_chat_badge_public"
-            android:textColor="@color/hg_invite_text" android:textSize="10sp"
-            android:textStyle="bold" android:textAllCaps="true"/>
-        <TextView android:id="@+id/previewEncryption"
-            android:layout_width="wrap_content" android:layout_height="26dp"
-            android:layout_marginStart="8dp"
-            android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp"
-            android:background="@drawable/bg_chat_badge_private"
-            android:text="@string/invite_preview_encrypted"
-            android:textColor="@color/hg_accent" android:textSize="10sp"
-            android:textStyle="bold" android:visibility="visible"/>
+        android:layout_marginTop="10dp" android:orientation="horizontal" android:gravity="center_vertical">
+
+        <TextView android:id="@+id/previewAvatar"
+            android:layout_width="72dp" android:layout_height="72dp"
+            android:gravity="center"
+            android:background="@drawable/avatar_bg"
+            android:textColor="@color/hg_on_primary" android:textSize="28sp"
+            android:textStyle="bold" android:importantForAccessibility="no"/>
+
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="14dp"
+            android:orientation="vertical">
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:gravity="start|center_vertical">
+                <TextView android:id="@+id/previewBadge"
+                    android:layout_width="wrap_content" android:layout_height="20dp"
+                    android:gravity="center" android:paddingStart="8dp" android:paddingEnd="8dp"
+                    android:background="@drawable/bg_chat_badge_public"
+                    android:textColor="@color/hg_invite_text" android:textSize="9sp"
+                    android:textStyle="bold" android:textAllCaps="true"/>
+                <TextView android:id="@+id/previewEncryption"
+                    android:layout_width="wrap_content" android:layout_height="20dp"
+                    android:layout_marginStart="6dp"
+                    android:gravity="center" android:paddingStart="8dp" android:paddingEnd="8dp"
+                    android:background="@drawable/bg_chat_badge_private"
+                    android:text="@string/invite_preview_encrypted"
+                    android:textColor="@color/hg_accent" android:textSize="9sp"
+                    android:textStyle="bold" android:visibility="gone"/>
+            </LinearLayout>
+
+            <TextView android:id="@+id/previewName"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/hg_invite_text" android:textSize="20sp"
+                android:fontFamily="@font/rubik"
+                android:maxLines="2" android:ellipsize="end"/>
+
+            <TextView android:id="@+id/previewMembers"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/hg_invite_text_dim" android:textSize="13sp"/>
+
+        </LinearLayout>
     </LinearLayout>
 
-    <TextView android:id="@+id/previewMembers"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:textColor="@color/hg_invite_text_dim" android:textSize="13sp"/>
-
+    <!-- Description -->
     <TextView android:id="@+id/previewDescription"
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="12dp"
         android:textColor="@color/hg_invite_text" android:textSize="15sp"
         android:lineSpacingExtra="3dp"
-        android:visibility="visible"
+        android:visibility="gone"
         android:maxLines="3"
         android:ellipsize="end"/>
 
+    <!-- Inviter -->
     <TextView android:id="@+id/previewInviter"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
         android:textColor="@color/hg_invite_text_dim" android:textSize="13sp"/>
 
+    <!-- Buttons unchanged -->
     <TextView android:id="@+id/previewAccept"
         android:layout_width="match_parent" android:layout_height="46dp"
         android:layout_marginTop="18dp" android:gravity="center"
