@@ -62,6 +62,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private String titleBase;
     /** True when the user opened this room via an invite link. */
     private boolean inviteLink = false;
+    /** Guard against rapid Join button show/hide flicker from async permission checks. */
+    private volatile boolean joinBarShown = false;
     private XmppManager xmpp;
     private MessageAdapter adapter;
     private RecyclerView list;
@@ -268,6 +270,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (title == null || title.isEmpty()) title = peer;
         titleBase = XmppManager.displayName(title);
         inviteLink = getIntent().getBooleanExtra(EXTRA_INVITE_LINK, false);
+        joinBarShown = false;
         String shownTitle = titleBase;
         try {
             boolean fav = com.haligali.messenger.data.ChatStore.isFavoritesPeer(peer);
@@ -536,9 +539,15 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     if (ok) {
                         View blur = findViewById(R.id.inviteBlurOverlay);
                         if (blur != null) blur.setVisibility(View.GONE);
+                        joinBarShown = false;
+                        View jb = findViewById(R.id.channelJoinBar);
+                        if (jb != null) jb.setVisibility(View.GONE);
                         Toast.makeText(this, R.string.channel_joined, Toast.LENGTH_SHORT).show();
                     } else {
-                        Toast.makeText(this, R.string.deeplink_join_failed, Toast.LENGTH_SHORT).show();
+                        // Keep the Join button visible on failure; anti-flicker guard
+                        // prevents it from being hidden by a later async check.
+                        joinBarShown = true;
+                        Toast.makeText(this, R.string.channel_join_failed_private, Toast.LENGTH_LONG).show();
                     }
                     applyChannelPermissions();
                     refresh();
@@ -4165,14 +4174,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         host.setVisibility(View.GONE);
                         if (muteBar != null) muteBar.setVisibility(View.GONE);
                         if (readOnly != null) readOnly.setVisibility(View.GONE);
-                        // For a private (invite-only) room dim the messages until the
-                        // user joins: he must not see history/media before joining.
-                        boolean privateRoom = false;
-                        try { privateRoom = com.haligali.messenger.util.ChannelSettings.inviteOnly(this, peer); } catch (Throwable ignored) {}
-                        View blur = findViewById(R.id.inviteBlurOverlay);
-                        if (blur != null) blur.setVisibility(privateRoom ? View.VISIBLE : View.GONE);
-                        if (joinBar != null) {
+                        // Anti-flicker: once the Join button is shown, keep it visible
+                        // until we positively confirm membership. Async permission
+                        // re-checks must not hide/show it repeatedly.
+                        if (!joinBarShown && joinBar != null) {
                             joinBar.setVisibility(View.VISIBLE);
+                            joinBarShown = true;
                             boolean channelType = ChatStore.typeOf(peer)
                                     == com.haligali.messenger.model.ChatType.CHANNEL;
                             View jl = findViewById(R.id.joinChannelTitle);
@@ -4185,9 +4192,18 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                                         ? R.string.join_channel_hint : R.string.join_group_hint);
                             }
                         }
+                        // Private (invite-only) room: dim messages until the user joins.
+                        boolean privateRoom = false;
+                        try { privateRoom = com.haligali.messenger.util.ChannelSettings.inviteOnly(this, peer); } catch (Throwable ignored) {}
+                        View blur = findViewById(R.id.inviteBlurOverlay);
+                        if (blur != null) blur.setVisibility(privateRoom ? View.VISIBLE : View.GONE);
                         refreshChatListBottomPadding();
                         return;
                     }
+
+                    // Confirmed member: hide Join button for good.
+                    joinBarShown = false;
+                    if (joinBar != null) joinBar.setVisibility(View.GONE);
 
                     // Member but cannot post.
                     if (!post) {
