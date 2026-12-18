@@ -1267,6 +1267,15 @@ public class XmppManager {
     }
 
     /** Bare JIDs of channel members (owner/admin list may be unavailable to subscribers). */
+    /** Expected permission denial (e.g. a member asking for the admin lists). */
+    private static boolean isForbiddenError(Throwable t) {
+        if (t == null) return false;
+        String s = String.valueOf(t);
+        if (s.contains("forbidden") || s.contains("Требуются права")) return true;
+        Throwable c = t.getCause();
+        return c != null && c != t && isForbiddenError(c);
+    }
+
     /** Owners of a room (affiliation), bare JIDs. */
     public java.util.List<String> channelOwners(String roomJid) {
         java.util.List<String> out = new java.util.ArrayList<>();
@@ -1281,7 +1290,9 @@ public class XmppManager {
                 } catch (Throwable ignored) {}
             }
         } catch (Throwable t) {
-            com.haligali.messenger.util.DiagLog.w("MUC", "owners failed " + roomJid + ": " + t);
+            if (!isForbiddenError(t)) {
+                com.haligali.messenger.util.DiagLog.w("MUC", "owners failed " + roomJid + ": " + t);
+            }
         }
         return out;
     }
@@ -1325,7 +1336,9 @@ public class XmppManager {
                 } catch (Throwable ignored) {}
             }
         } catch (Throwable t) {
-            com.haligali.messenger.util.DiagLog.w("MUC", "members failed " + roomJid + ": " + t);
+            if (!isForbiddenError(t)) {
+                com.haligali.messenger.util.DiagLog.w("MUC", "members failed " + roomJid + ": " + t);
+            }
         }
         return out;
     }
@@ -1690,6 +1703,13 @@ public class XmppManager {
             // Channel: only the creator (owner), an admin or a moderator may post.
             return manager;
         }
+        // Fail closed on the server-side moderation flag too: a channel whose
+        // stored type is stale or wrong (GROUP) must still be read-only for
+        // subscribers. This closes the hole where a subscriber got canPost=true.
+        if (!manager) {
+            Boolean moderated = roomModeratedFlag(roomJid);
+            if (moderated != null && moderated.booleanValue()) return false;
+        }
         // Group: invited and joined members may write. Admins-only groups keep
         // posting for managers. A removed/banned member is already rejected.
         if (!isRoomMember(roomJid)) return false;
@@ -1770,7 +1790,9 @@ public class XmppManager {
             addAffiliates(out, muc.getOwners());
             addAffiliates(out, muc.getAdmins());
         } catch (Throwable t) {
-            com.haligali.messenger.util.DiagLog.w("MUC", "admins failed " + roomJid + ": " + t);
+            if (!isForbiddenError(t)) {
+                com.haligali.messenger.util.DiagLog.w("MUC", "admins failed " + roomJid + ": " + t);
+            }
         }
         return out;
     }
@@ -2729,7 +2751,9 @@ public class XmppManager {
                 }
             }
         } catch (Throwable t) {
-            com.haligali.messenger.util.DiagLog.w("MUC", "owners failed " + roomJid + ": " + t);
+            if (!isForbiddenError(t)) {
+                com.haligali.messenger.util.DiagLog.w("MUC", "owners failed " + roomJid + ": " + t);
+            }
         }
         // No owners visible (affiliation lists are usually denied to plain
         // subscribers): do NOT fall back to abuse@<domain> — that address
@@ -3873,7 +3897,7 @@ public class XmppManager {
             org.jivesoftware.smackx.omemo.OmemoManager mgr = omemo.manager();
             if (mgr == null) return null;
             org.jivesoftware.smackx.omemo.element.OmemoElement el =
-                    stanza.getExtension(org.jivesoftware.smackx.omemo.element.OmemoElement.class);
+                    com.haligali.messenger.util.OmemoSupport.omemoElement(stanza);
             if (el == null) return null;
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucRooms.get(roomJid);
             if (muc == null) muc = mucFor(roomJid);

@@ -663,7 +663,11 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             String role = "";
             List<String> admins = new ArrayList<>();
             try { role = xmpp.channelRole(roomJid); } catch (Throwable ignored) {}
-            try { admins = xmpp.channelAdmins(roomJid); } catch (Throwable ignored) {}
+            // Only managers may read the admin list; asking as a subscriber
+            // gets "forbidden" from the server.
+            if ("OWNER".equals(role) || "ADMIN".equals(role)) {
+                try { admins = xmpp.channelAdmins(roomJid); } catch (Throwable ignored) {}
+            }
             // One-time migration: a photo set before server-backed room
             // photos existed lives only in this device's cache. As owner,
             // publish it once so other installs see it too.

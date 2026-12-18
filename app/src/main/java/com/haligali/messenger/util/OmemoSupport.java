@@ -201,12 +201,31 @@ public final class OmemoSupport {
 
     public OmemoManager manager() { retryIfNeeded(); return omemoManager; }
 
+    /**
+     * OMEMO &lt;encrypted&gt; element of the stanza, or null when absent.
+     * Resolved by name and namespace: OmemoElement lacks a static QNAME in
+     * Smack 4.5, so getExtension(OmemoElement.class) always throws and
+     * spammed "direct decrypt failed" on every checked message.
+     */
+    public static OmemoElement omemoElement(org.jivesoftware.smack.packet.Stanza stanza) {
+        if (stanza == null) return null;
+        try {
+            org.jivesoftware.smack.packet.ExtensionElement el =
+                    stanza.getExtensionElement("encrypted", "eu.siacs.conversations.axolotl");
+            if (el instanceof OmemoElement) return (OmemoElement) el;
+        } catch (Throwable ignored) {}
+        try {
+            org.jivesoftware.smack.packet.ExtensionElement el =
+                    stanza.getExtensionElement("encrypted", "urn:xmpp:omemo:2");
+            if (el instanceof OmemoElement) return (OmemoElement) el;
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
     /** True when the stanza carries an OMEMO &lt;encrypted&gt; element. */
     public static boolean hasOmemoElement(org.jivesoftware.smack.packet.Stanza stanza) {
         if (stanza == null) return false;
-        try {
-            if (stanza.getExtension(OmemoElement.class) != null) return true;
-        } catch (Throwable ignored) {}
+        if (omemoElement(stanza) != null) return true;
         try {
             return stanza.getExtensionElement("encrypted", "eu.siacs.conversations.axolotl") != null
                     || stanza.getExtensionElement("encrypted", "urn:xmpp:omemo:2") != null;
@@ -228,9 +247,10 @@ public final class OmemoSupport {
         retryIfNeeded();
         OmemoManager m = omemoManager;
         if (!available || m == null || stanza == null || senderBare == null || senderBare.isEmpty()) return false;
+        OmemoElement el = omemoElement(stanza);
+        // Plain (non-encrypted) message: nothing to decrypt, no warnings.
+        if (el == null) return false;
         try {
-            OmemoElement el = stanza.getExtension(OmemoElement.class);
-            if (el == null) return false;
             OmemoMessage.Received r = m.decrypt(JidCreate.bareFrom(senderBare), el);
             if (r == null) return false;
             observeSender(r);

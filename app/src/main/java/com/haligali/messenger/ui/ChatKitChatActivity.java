@@ -4088,7 +4088,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 final boolean member = knownMember;
                 final boolean joinedNow = joined;
                 com.haligali.messenger.util.DiagLog.i("CHANNEL",
-                        "permissions peer=" + peer + " role=" + resolvedRole
+                        "permissions peer=" + peer + " type=" + ChatStore.typeOf(peer)
+                                + " role=" + resolvedRole
                                 + " canPost=" + post + " banned=" + isBanned
                                 + " joined=" + joinedNow + " member=" + member);
                 ui.post(() -> {
