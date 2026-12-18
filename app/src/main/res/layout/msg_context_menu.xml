@@ -5,61 +5,46 @@
     android:orientation="vertical"
     android:padding="4dp">
 
-    <!-- Main card -->
     <LinearLayout
         android:id="@+id/menuMainCard"
-        android:layout_width="match_parent"
+        android:layout_width="300dp"
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:background="@drawable/bg_app_modal"
-        android:paddingTop="@dimen/hg_menu_pad_v"
-        android:paddingBottom="@dimen/hg_menu_pad_v"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
         android:elevation="@dimen/hg_menu_elevation">
 
+        <!-- Reactions row + close -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical"
-            android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="4dp"
-            android:paddingTop="6dp" android:paddingBottom="2dp">
-            <TextView
-                android:id="@+id/menuStatusLine"
+            android:paddingStart="8dp" android:paddingEnd="4dp" android:paddingBottom="4dp">
+            <LinearLayout android:id="@+id/reactionBar"
                 android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                android:paddingTop="4dp" android:paddingBottom="4dp"
-                android:textColor="@color/text_secondary"
-                android:textSize="@dimen/hg_text_body_sm"
-                android:maxLines="1"
-                android:ellipsize="end"
-                android:drawableStart="@drawable/ic_check_circle_on"
-                android:drawablePadding="6dp"
-                android:drawableTint="@color/text_secondary" />
-            <ImageButton android:id="@+id/menuClose" android:layout_width="36dp"
-                android:layout_height="36dp" android:src="@drawable/ic_close"
+                android:orientation="horizontal" android:gravity="center_vertical"
+                android:paddingTop="4dp" android:paddingBottom="4dp"/>
+            <ImageButton android:id="@+id/menuClose" android:layout_width="32dp"
+                android:layout_height="32dp" android:src="@drawable/ic_close"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:padding="8dp" android:scaleType="centerInside"
+                android:padding="6dp" android:scaleType="centerInside"
                 android:contentDescription="@string/close"/>
         </LinearLayout>
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginStart="@dimen/hg_menu_pad_h"
-            android:layout_marginEnd="@dimen/hg_menu_pad_h"
-            android:layout_marginBottom="4dp"
-            android:background="@color/hg_outline" />
-
-        <!-- Emoji reactions: popular row, expands to the full grid page (from voice-redesign). -->
-        <LinearLayout android:id="@+id/reactionBar"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="horizontal" android:gravity="center_vertical"
-            android:paddingStart="6dp" android:paddingEnd="2dp"
-            android:paddingTop="4dp" android:paddingBottom="6dp"/>
-
         <ScrollView android:id="@+id/reactionGridPage"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:maxHeight="300dp" android:visibility="gone">
+            android:maxHeight="260dp" android:visibility="gone">
             <GridLayout android:id="@+id/reactionGrid"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:columnCount="8" android:paddingStart="6dp" android:paddingEnd="6dp"/>
         </ScrollView>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp"
+            android:layout_marginBottom="4dp"
+            android:background="@color/hg_outline" />
 
         <ScrollView
             android:layout_width="match_parent"
@@ -70,135 +55,107 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <LinearLayout android:id="@+id/actionEdit" android:layout_width="match_parent"
-                    android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
-                    android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
-                    <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_edit"/>
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/action_edit"
-                        android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
-                </LinearLayout>
-
                 <LinearLayout android:id="@+id/actionReply" android:layout_width="match_parent"
-                    android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
-                    android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
-                    <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_reply"/>
+                    android:layout_height="44dp" android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/tab_ripple" android:paddingStart="14dp" android:paddingEnd="14dp">
+                    <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_reply"/>
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/msg_reply"
-                        android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
+                        android:layout_marginStart="14dp" android:text="@string/msg_reply"
+                        android:textColor="@color/text_primary" android:textSize="15sp"/>
                 </LinearLayout>
 
                 <LinearLayout android:id="@+id/actionCopy" android:layout_width="match_parent"
-                    android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
-                    android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
-                    <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_attach"/>
+                    android:layout_height="44dp" android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/tab_ripple" android:paddingStart="14dp" android:paddingEnd="14dp">
+                    <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_attach"/>
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/action_copy"
-                        android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
+                        android:layout_marginStart="14dp" android:text="@string/action_copy"
+                        android:textColor="@color/text_primary" android:textSize="15sp"/>
                 </LinearLayout>
 
                 <LinearLayout android:id="@+id/actionForward" android:layout_width="match_parent"
-                    android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
-                    android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
-                    <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_forward"/>
+                    android:layout_height="44dp" android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/tab_ripple" android:paddingStart="14dp" android:paddingEnd="14dp">
+                    <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_forward"/>
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/msg_forward"
-                        android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
-                </LinearLayout>
-
-                <LinearLayout android:id="@+id/actionSave" android:layout_width="match_parent"
-                    android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
-                    android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h"
-                    android:visibility="gone">
-                    <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_download"/>
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/msg_save"
-                        android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
+                        android:layout_marginStart="14dp" android:text="@string/msg_forward"
+                        android:textColor="@color/text_primary" android:textSize="15sp"/>
                 </LinearLayout>
 
                 <LinearLayout android:id="@+id/actionPin" android:layout_width="match_parent"
-                    android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
-                    android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
-                    <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_pin"/>
+                    android:layout_height="44dp" android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/tab_ripple" android:paddingStart="14dp" android:paddingEnd="14dp">
+                    <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_pin"/>
                     <TextView android:id="@+id/textPin" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/msg_pin"
-                        android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
+                        android:layout_marginStart="14dp" android:text="@string/msg_pin"
+                        android:textColor="@color/text_primary" android:textSize="15sp"/>
                 </LinearLayout>
 
                 <LinearLayout android:id="@+id/actionFavorite" android:layout_width="match_parent"
-                    android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
-                    android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
-                    <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_star"/>
+                    android:layout_height="44dp" android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/tab_ripple" android:paddingStart="14dp" android:paddingEnd="14dp">
+                    <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_star"/>
                     <TextView android:id="@+id/textFavorite" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/msg_favorite"
-                        android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
+                        android:layout_marginStart="14dp" android:text="@string/msg_favorite"
+                        android:textColor="@color/text_primary" android:textSize="15sp"/>
                 </LinearLayout>
 
                 <LinearLayout android:id="@+id/actionSelect" android:layout_width="match_parent"
-                    android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
-                    android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
-                    <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_check_circle_off"/>
+                    android:layout_height="44dp" android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/tab_ripple" android:paddingStart="14dp" android:paddingEnd="14dp">
+                    <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_check_circle_off"/>
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/action_select"
-                        android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
+                        android:layout_marginStart="14dp" android:text="@string/action_select"
+                        android:textColor="@color/text_primary" android:textSize="15sp"/>
                 </LinearLayout>
 
                 <LinearLayout android:id="@+id/actionJumpFirst" android:layout_width="match_parent"
-                    android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
-                    android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
-                    <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_jump_first"/>
+                    android:layout_height="44dp" android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/tab_ripple" android:paddingStart="14dp" android:paddingEnd="14dp">
+                    <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_jump_first"/>
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="Перейти к первому сообщению"
-                        android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
+                        android:layout_marginStart="14dp" android:text="Перейти к первому сообщению"
+                        android:textColor="@color/text_primary" android:textSize="15sp"/>
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/actionEdit" android:layout_width="match_parent"
+                    android:layout_height="44dp" android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/tab_ripple" android:paddingStart="14dp" android:paddingEnd="14dp">
+                    <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_edit"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp" android:text="@string/action_edit"
+                        android:textColor="@color/text_primary" android:textSize="15sp"/>
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/actionSave" android:layout_width="match_parent"
+                    android:layout_height="44dp" android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/tab_ripple" android:paddingStart="14dp" android:paddingEnd="14dp"
+                    android:visibility="gone">
+                    <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_download"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp" android:text="@string/msg_save"
+                        android:textColor="@color/text_primary" android:textSize="15sp"/>
                 </LinearLayout>
 
                 <LinearLayout android:id="@+id/actionReport" android:layout_width="match_parent"
-                    android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
-                    android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
-                    <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_flag"/>
+                    android:layout_height="44dp" android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/tab_ripple" android:paddingStart="14dp" android:paddingEnd="14dp">
+                    <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_flag"/>
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/msg_report"
-                        android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
+                        android:layout_marginStart="14dp" android:text="@string/msg_report"
+                        android:textColor="@color/text_primary" android:textSize="15sp"/>
                 </LinearLayout>
 
                 <LinearLayout android:id="@+id/actionDelete" android:layout_width="match_parent"
-                    android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
-                    android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
-                    <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_trash"
+                    android:layout_height="44dp" android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/tab_ripple" android:paddingStart="14dp" android:paddingEnd="14dp">
+                    <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_trash"
                         android:tint="@color/hg_danger_text"/>
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/msg_delete"
-                        android:textColor="@color/hg_danger_text" android:textSize="@dimen/hg_text_body"/>
+                        android:layout_marginStart="14dp" android:text="@string/msg_delete"
+                        android:textColor="@color/hg_danger_text" android:textSize="15sp"/>
                 </LinearLayout>
             </LinearLayout>
         </ScrollView>
     </LinearLayout>
-
-    <!-- Quick actions card -->
-    <LinearLayout
-        android:id="@+id/menuQuickCard"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:orientation="horizontal"
-        android:background="@drawable/bg_app_modal"
-        android:padding="8dp"
-        android:elevation="@dimen/hg_menu_elevation"
-        android:gravity="center">
-
-        <ImageButton android:id="@+id/quickReply" android:layout_width="0dp" android:layout_weight="1" android:layout_height="44dp"
-            android:src="@drawable/ic_reply" android:background="@drawable/tab_ripple"
-            android:padding="10dp" android:scaleType="centerInside" android:contentDescription="@string/msg_reply"/>
-        <ImageButton android:id="@+id/quickCopy" android:layout_width="0dp" android:layout_weight="1" android:layout_height="44dp"
-            android:src="@drawable/ic_attach" android:background="@drawable/tab_ripple"
-            android:padding="10dp" android:scaleType="centerInside" android:contentDescription="@string/action_copy"/>
-        <ImageButton android:id="@+id/quickForward" android:layout_width="0dp" android:layout_weight="1" android:layout_height="44dp"
-            android:src="@drawable/ic_forward" android:background="@drawable/tab_ripple"
-            android:padding="10dp" android:scaleType="centerInside" android:contentDescription="@string/msg_forward"/>
-        <ImageButton android:id="@+id/quickDelete" android:layout_width="0dp" android:layout_weight="1" android:layout_height="44dp"
-            android:src="@drawable/ic_trash" android:background="@drawable/tab_ripple"
-            android:padding="10dp" android:scaleType="centerInside" android:tint="@color/hg_danger_text"
-            android:contentDescription="@string/msg_delete"/>
-    </LinearLayout>
-
 </LinearLayout>
