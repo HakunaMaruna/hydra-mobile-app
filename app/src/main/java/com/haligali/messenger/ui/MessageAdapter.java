@@ -4733,8 +4733,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final TextView linkTitle, linkDesc, linkDomain;
         final android.widget.LinearLayout replyBlock;
         final View authorRow;
-        final TextView authorAvatar, authorName;
-        final ImageView authorPhoto;
+        final TextView authorName;
         final View metaRow, imageMetaBar;
         final View commentActionRow, commentDivider, articleCommentActionRow, articleCommentDivider;
         final TextView commentActionText, articleCommentActionText;
@@ -4782,8 +4781,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             dateSeparator = v.findViewById(R.id.dateSeparator);
             replyBlock = v.findViewById(R.id.replyBlock);
             authorRow = v.findViewById(R.id.authorRow);
-            authorAvatar = v.findViewById(R.id.authorAvatar);
-            authorPhoto = v.findViewById(R.id.authorPhoto);
             authorName = v.findViewById(R.id.authorName);
             replyPreview = v.findViewById(R.id.replyPreview);
             replyAuthor = v.findViewById(R.id.replyAuthor);
@@ -4887,56 +4884,6 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 // Author names sit at the left content edge of the bubble.
                 mlp.setMarginStart(0);
                 h.authorName.setLayoutParams(mlp);
-            }
-        }
-        // The author's real photo when cached (groups and comment threads
-        // both render through this header); the letter avatar with a stable
-        // per-author color is the fallback. Both are reset on every bind so
-        // a recycled holder can never leak the previous sender's image.
-        android.graphics.Bitmap authorBmp = null;
-        try { authorBmp = com.haligali.messenger.util.AvatarStore.load(ctx, authorJid); }
-        catch (Throwable ignored) {}
-        if (h.authorAvatar != null) {
-            String trimmed = name == null ? "" : name.trim();
-            String initial = trimmed.isEmpty() ? "?"
-                    : trimmed.substring(0, 1).toUpperCase(Locale.ROOT);
-            int color = AUTHOR_AVATAR_PALETTE[
-                    (authorJid.toLowerCase(Locale.ROOT).hashCode() & Integer.MAX_VALUE)
-                            % AUTHOR_AVATAR_PALETTE.length];
-            android.graphics.drawable.GradientDrawable avatarBg =
-                    new android.graphics.drawable.GradientDrawable();
-            avatarBg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-            avatarBg.setColor(color);
-            h.authorAvatar.setBackground(avatarBg);
-            h.authorAvatar.setText(initial);
-            h.authorAvatar.setTextColor(Color.WHITE);
-            h.authorAvatar.setVisibility(authorBmp != null ? View.GONE : View.VISIBLE);
-            if (h.authorAvatar.getParent() instanceof View) {
-                ((View) h.authorAvatar.getParent()).setVisibility(View.VISIBLE);
-            }
-        }
-        if (h.authorPhoto != null) {
-            if (h.authorPhoto instanceof RoundImageView) {
-                ((RoundImageView) h.authorPhoto).setCornerRadiusPx(dp(h, 14));
-            }
-            int sysRes = authorBmp == null
-                    ? com.haligali.messenger.util.AvatarStore.systemBotAvatarRes(authorJid) : 0;
-            if (authorBmp != null || sysRes != 0) {
-                if (authorBmp != null) h.authorPhoto.setImageBitmap(authorBmp);
-                else h.authorPhoto.setImageResource(sysRes);
-                h.authorPhoto.setVisibility(View.VISIBLE);
-                if (h.authorAvatar != null) h.authorAvatar.setVisibility(View.GONE);
-                final String photoJid = authorJid;
-                final boolean ownAuthor = m.outgoing;
-                h.authorPhoto.setOnClickListener(v -> {
-                    if (ownAuthor) return;
-                    try {
-                        com.haligali.messenger.ui.ProfilePhotoViewerActivity.start(ctx, photoJid);
-                    } catch (Throwable ignored) {}
-                });
-            } else {
-                h.authorPhoto.setVisibility(View.GONE);
-                h.authorPhoto.setOnClickListener(null);
             }
         }
         h.authorRow.setPadding(dp(h, 8), dp(h, 10), dp(h, 12), dp(h, 4));
