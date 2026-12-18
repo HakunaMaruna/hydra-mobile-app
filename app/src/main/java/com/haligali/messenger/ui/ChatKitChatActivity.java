@@ -1233,6 +1233,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             popup.setOutsideTouchable(true);
             popup.setElevation(dp(12));
             PopupKit.close(menu, popup::dismiss);
+            View menuClose = menu.findViewById(R.id.menuClose);
+            if (menuClose != null) menuClose.setOnClickListener(v -> popup.dismiss());
             ReactionPanel.attach(menu, popup, msg, emoji -> xmpp.setMyReaction(msg.peer, msg.id, emoji));
             // Hide the keyboard first: with the IME open the centered popup lands
             // behind the keyboard and only its dark window background is visible.
@@ -1241,14 +1243,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
                 if (imm != null) imm.hideSoftInputFromWindow(list.getWindowToken(), 0);
             } catch (Throwable ignored) {}
-            // The menu grew to 9 rows + reactions + quick actions and could fill the
-            // whole screen on shorter devices. Keep it a card: max 340dp wide and at
-            // most 72% of the screen tall, with the action list scrolling inside.
-            int maxW = Math.min(dp(340), getResources().getDisplayMetrics().widthPixels - dp(32));
+            // Compact popover card: wrap content, capped to screen.
+            int maxW = getResources().getDisplayMetrics().widthPixels - dp(24);
             int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.72f);
-            menu.measure(android.view.View.MeasureSpec.makeMeasureSpec(maxW, android.view.View.MeasureSpec.EXACTLY),
+            menu.measure(android.view.View.MeasureSpec.makeMeasureSpec(maxW, android.view.View.MeasureSpec.AT_MOST),
                     android.view.View.MeasureSpec.makeMeasureSpec(maxH, android.view.View.MeasureSpec.AT_MOST));
-            popup.setWidth(menu.getMeasuredWidth());
+            popup.setWidth(android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
             popup.setHeight(Math.min(menu.getMeasuredHeight(), maxH));
             com.haligali.messenger.util.DiagLog.i("MENU", "show peer=" + peer + " outgoing=" + msg.outgoing + " id=" + msg.id);
             // Position near tapped message (popover). Fallback to center.
@@ -1257,10 +1257,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 anchor.getLocationOnScreen(loc);
                 int screenW = getResources().getDisplayMetrics().widthPixels;
                 int screenH = getResources().getDisplayMetrics().heightPixels;
-                int x = msg.outgoing ? (screenW - popup.getWidth() - dp(16)) : dp(16);
-                int y = loc[1] - popup.getHeight() - dp(8);
-                if (y < dp(48)) y = loc[1] + anchor.getHeight() + dp(8);
-                if (y + popup.getHeight() > screenH - dp(96)) y = Math.max(dp(48), screenH - popup.getHeight() - dp(96));
+                int pw = menu.getMeasuredWidth();
+                int ph = popup.getHeight() > 0 ? popup.getHeight() : menu.getMeasuredHeight();
+                int x = msg.outgoing ? (screenW - pw - dp(12)) : dp(12);
+                int y = loc[1] - ph - dp(8);
+                if (y < dp(56)) y = loc[1] + anchor.getHeight() + dp(8);
+                if (y + ph > screenH - dp(96)) y = Math.max(dp(56), screenH - ph - dp(96));
                 popup.showAtLocation(list, android.view.Gravity.TOP | android.view.Gravity.START, x, y);
             } else {
                 popup.showAtLocation(list, android.view.Gravity.CENTER, 0, 0);
