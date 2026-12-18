@@ -90,6 +90,13 @@ public class ChannelInviteActivity extends AppCompatActivity {
         loadMembers();
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        // Refresh membership state each time the screen becomes visible:
+        // a declined or departed member can be invited again.
+        loadMembers();
+    }
+
     /** The channel already has these people: they are not offered again. */
     private void loadMembers() {
         new Thread(() -> {
@@ -102,8 +109,11 @@ public class ChannelInviteActivity extends AppCompatActivity {
                 members.clear();
                 for (String jid : result) addUnique(members, jid);
                 // A sent mark ends when the person joins the channel.
+                // It also ends when the person declined, left, or was removed:
+                // anyone not a current member can be invited again.
                 for (String jid : new ArrayList<>(invited)) {
-                    if (containsIgnoreCase(members, jid)) {
+                    boolean stillMember = containsIgnoreCase(members, jid);
+                    if (!stillMember) {
                         invited.remove(jid);
                         ChannelInviteStore.removeSent(this, roomJid, jid);
                     }
