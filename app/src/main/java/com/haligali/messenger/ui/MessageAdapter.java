@@ -1295,16 +1295,35 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.body.setAlpha(1f);
             h.body.setTypeface(null, android.graphics.Typeface.ITALIC);
             android.view.ViewGroup.LayoutParams blp = h.body.getLayoutParams();
-            if (blp instanceof android.widget.LinearLayout.LayoutParams) {
-                ((android.widget.LinearLayout.LayoutParams) blp).gravity =
-                        android.view.Gravity.CENTER_HORIZONTAL;
-                h.body.setLayoutParams(blp);
+            if (blp instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams llp = (LinearLayout.LayoutParams) blp;
+                llp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
+                llp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+                h.body.setLayoutParams(llp);
+            }
+            LinearLayout.LayoutParams bubbleLpReset = (LinearLayout.LayoutParams) h.bubble.getLayoutParams();
+            if (bubbleLpReset.width != ViewGroup.LayoutParams.WRAP_CONTENT) {
+                bubbleLpReset.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+                h.bubble.setLayoutParams(bubbleLpReset);
             }
         } else {
             h.body.setAlpha(1f);
             h.body.setTypeface(null, android.graphics.Typeface.NORMAL);
         }
         if (!tombstone) {
+            // Reset bubble/body sizing that media binders may override.
+            LinearLayout.LayoutParams bubbleLpReset = (LinearLayout.LayoutParams) h.bubble.getLayoutParams();
+            if (bubbleLpReset.width != ViewGroup.LayoutParams.WRAP_CONTENT) {
+                bubbleLpReset.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+                h.bubble.setLayoutParams(bubbleLpReset);
+            }
+            android.view.ViewGroup.LayoutParams bodyLpReset = h.body.getLayoutParams();
+            if (bodyLpReset != null && bodyLpReset.width != ViewGroup.LayoutParams.WRAP_CONTENT) {
+                bodyLpReset.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+                h.body.setLayoutParams(bodyLpReset);
+            }
+            h.body.setMaxWidth(h.itemView.getResources().getDimensionPixelSize(R.dimen.hg_bubble_max_width));
+
             if ("voice".equals(kind) || "audio".equals(kind)) {
                 bindVoice(h, m);
             } else if (("image".equals(kind) || (m.imageUri != null && kind == null))
@@ -3678,6 +3697,17 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             bindFileAction(h, m);
         }
         bindProgress(h, m);
+
+        LinearLayout.LayoutParams bubbleLp = (LinearLayout.LayoutParams) h.bubble.getLayoutParams();
+        if (hasFrame) {
+            // Keep bubble width locked to the video frame so caption/reply text
+            // cannot stretch it wider than the video itself.
+            int hPad = hasCaption ? dp(h, 16) : 0;
+            bubbleLp.width = videoWidthFor(h, m) + hPad;
+        } else {
+            bubbleLp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+        }
+        h.bubble.setLayoutParams(bubbleLp);
 
         if (hasCaption) {
             Context lctx = h.itemView.getContext();
