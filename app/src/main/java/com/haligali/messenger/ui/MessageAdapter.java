@@ -1024,7 +1024,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.itemView.clearAnimation();
         Context ctx = h.itemView.getContext();
         int maxBubbleW = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels
-                * (wallMode ? 0.88f : 0.80f));
+                * (wallMode ? 0.84f : 0.74f));
         h.body.setMaxWidth(maxBubbleW);
         if (h.replyPreview != null) h.replyPreview.setMaxWidth(maxBubbleW);
         if (h.fileName != null) h.fileName.setMaxWidth(maxBubbleW);
@@ -1321,7 +1321,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 bodyLpReset.width = ViewGroup.LayoutParams.WRAP_CONTENT;
                 h.body.setLayoutParams(bodyLpReset);
             }
-            h.body.setMaxWidth((int) (h.itemView.getResources().getDisplayMetrics().widthPixels * (wallMode ? 0.88f : 0.80f)));
+            h.body.setMaxWidth((int) (h.itemView.getResources().getDisplayMetrics().widthPixels * (wallMode ? 0.84f : 0.74f)));
 
             if ("voice".equals(kind) || "audio".equals(kind)) {
                 bindVoice(h, m);
@@ -3619,13 +3619,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.fileRow.setVisibility(View.GONE);
             setChildMarginsDp(h, h.imageWrap, 0, 0, 0, 0);
             h.imageWrap.setBackgroundResource(R.drawable.bg_photo_rounded);
-            // No-caption video: no bubble plate at all — the frame itself
-            // carries the rounding (16dp) directly over the wallpaper.
-            // With a caption the bubble plate stays (frame inset inside it,
-            // photo-style 10dp corners so the surface clip matches).
-            int frameRadius = hasCaption ? PHOTO_RADIUS_DP : 14;
+            // No-caption video: no bubble plate at all — frame carries rounding.
+            // Captioned video: bubble follows video edges exactly, text sits below.
+            int frameRadius = 14;
             if (hasCaption) {
-                h.bubble.setPadding(dp(h, 8), dp(h, 4), dp(h, 8), 0);
+                h.bubble.setPadding(0, 0, 0, 0);
             } else {
                 h.bubble.setBackground(null);
                 h.bubble.setElevation(0f);
@@ -3701,8 +3699,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (hasFrame) {
             // Keep bubble width locked to the video frame so caption/reply text
             // cannot stretch it wider than the video itself.
-            int hPad = hasCaption ? dp(h, 8) : 0; // 4dp gutter on each side, like photos
-            bubbleLp.width = videoWidthFor(h, m) + hPad;
+            bubbleLp.width = videoWidthFor(h, m);
         } else {
             bubbleLp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
         }
@@ -3716,18 +3713,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.bubble.setClipToOutline(true);
             h.bubble.setElevation(dp(h, 2));
             h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-            // Same 4dp gutter as photo captions, so the plate doesn't peek from under the video.
-            h.bubble.setPadding(dp(h, 4), dp(h, 4), dp(h, 4), 0);
+            // No side gutter: video fills bubble width, caption sits below.
+            h.bubble.setPadding(0, 0, 0, 0);
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(formatBody(m.text.trim()));
-            h.body.setPadding(dp(h, 16), dp(h, 8), dp(h, 16), 0);
+            h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
             android.view.ViewGroup.LayoutParams bodyLp = h.body.getLayoutParams();
             if (bodyLp != null) {
                 bodyLp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.body.setLayoutParams(bodyLp);
             }
             h.meta.setVisibility(View.VISIBLE);
-            h.meta.setPadding(dp(h, 16), dp(h, 2), dp(h, 16), dp(h, 6));
+            h.meta.setPadding(dp(h, 12), dp(h, 2), dp(h, 12), dp(h, 6));
             setMeta(h, h.meta, time, m);
             if (h.imageMeta != null) h.imageMeta.setVisibility(View.GONE);
         } else {
@@ -4276,7 +4273,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         // Voice bubbles need a fixed max width (wrap_content breaks weight-based waveform).
         LinearLayout.LayoutParams bubbleLpVoice = (LinearLayout.LayoutParams) h.bubble.getLayoutParams();
-        bubbleLpVoice.width = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * (wallMode ? 0.88f : 0.82f));
+        bubbleLpVoice.width = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * (wallMode ? 0.84f : 0.74f));
         h.bubble.setLayoutParams(bubbleLpVoice);
         // Time/ticks sit on their own line inside the bubble under the player.
         setChildMarginsDp(h, h.metaRow, 0, 0, 0, 0);
