@@ -373,7 +373,7 @@ public final class ChatStore {
     }
 
     // Opening a chat must not block the UI: persistAll() walks every thread
-    // and rewrites the legacy JSON backup, which was noticeable on large
+    // and upserts every conversation row, which was noticeable on large
     // databases. The debounced background persist still runs 400 ms later.
     public static synchronized void setActivePeer(String peer) { activePeer = peer; if (peer != null) { unread.put(peer, 0); mentions.put(peer, 0); upsertConversationFor(peer); persistSoon(); } }
     public static synchronized void clearActivePeer(String peer) { if (peer != null && peer.equals(activePeer)) activePeer = null; }
