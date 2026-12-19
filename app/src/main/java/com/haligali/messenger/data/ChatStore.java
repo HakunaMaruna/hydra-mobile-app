@@ -147,7 +147,10 @@ public final class ChatStore {
             try { com.haligali.messenger.util.DiagLog.i("STORE", "skip deleted-peer msg peer=" + m.peer + " id=" + m.id); } catch (Throwable ignored) {}
             return false;
         }
-        if (m.peer != null && appCtx != null
+        // Keep clear-history barrier for replay/history, but never hide a freshly sent
+        // outgoing message (clock skew / future marker would otherwise swallow it).
+        boolean freshOutgoing = m.outgoing && !m.archived;
+        if (!freshOutgoing && m.peer != null && appCtx != null
                 && com.haligali.messenger.util.ClearedStore.isCleared(appCtx, m.peer, m.timestamp)) {
             com.haligali.messenger.util.DiagLog.i("STORE", "skip pre-clear msg id=" + m.id + " peer=" + m.peer);
             return false;
