@@ -73,8 +73,8 @@ android {
             applicationIdSuffix ".hydra"
             // Release versioning is pinned here, not derived from the CI
             // -Pvc run counter: bump both for every public release.
-            versionCode 29
-            versionName "1.0.29"
+            versionCode 30
+            versionName "1.0.30"
             buildConfigField "String", "TEST_USER", "\"hydra\""
             resValue "string", "app_name", "Hydra"
             resValue "string", "app_name_short", "Hydra"
