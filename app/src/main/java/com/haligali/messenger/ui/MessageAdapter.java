@@ -3702,7 +3702,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (hasFrame) {
             // Keep bubble width locked to the video frame so caption/reply text
             // cannot stretch it wider than the video itself.
-            int hPad = hasCaption ? dp(h, 16) : 0;
+            int hPad = hasCaption ? dp(h, 8) : 0; // 4dp gutter on each side, like photos
             bubbleLp.width = videoWidthFor(h, m) + hPad;
         } else {
             bubbleLp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -3717,17 +3717,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.bubble.setClipToOutline(true);
             h.bubble.setElevation(dp(h, 2));
             h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-            h.bubble.setPadding(dp(h, 8), dp(h, 4), dp(h, 8), 0);
+            // Same 4dp gutter as photo captions, so the plate doesn't peek from under the video.
+            h.bubble.setPadding(dp(h, 4), dp(h, 4), dp(h, 4), 0);
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(formatBody(m.text.trim()));
-            h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
+            h.body.setPadding(dp(h, 16), dp(h, 8), dp(h, 16), 0);
             android.view.ViewGroup.LayoutParams bodyLp = h.body.getLayoutParams();
             if (bodyLp != null) {
                 bodyLp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                 h.body.setLayoutParams(bodyLp);
             }
             h.meta.setVisibility(View.VISIBLE);
-            h.meta.setPadding(dp(h, 12), dp(h, 2), dp(h, 12), dp(h, 6));
+            h.meta.setPadding(dp(h, 16), dp(h, 2), dp(h, 16), dp(h, 6));
             setMeta(h, h.meta, time, m);
             if (h.imageMeta != null) h.imageMeta.setVisibility(View.GONE);
         } else {
