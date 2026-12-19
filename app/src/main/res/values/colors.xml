@@ -52,7 +52,7 @@
 
     <!-- Chat bubbles -->
     <color name="hg_bubble_in">#2A2F3A</color>
-    <color name="hg_bubble_in_end">#222630</color>
+    <color name="hg_bubble_in_end">#25332D</color>
     <color name="hg_bubble_out">#0E1A26</color>
     <color name="hg_bubble_out_end">#2E1B4A</color>
     <color name="hg_quote_in">#DDE4F0</color>
