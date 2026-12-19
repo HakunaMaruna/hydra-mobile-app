@@ -5163,16 +5163,27 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             int checked = 0;
             int current = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(this, peer);
             for (int i = 0; i < values.length; i++) if (values[i] == current) checked = i;
-            com.haligali.messenger.ui.modal.AppDialogs.showStyled(
-                    com.haligali.messenger.ui.modal.AppDialogs.builder(this)
-                            .setTitle(R.string.channel_autodelete)
-                            .setSingleChoiceItems(labels, checked, (dialog, which) -> {
-                                com.haligali.messenger.util.ChannelSettings.setAutoDeleteSeconds(this, peer, values[which]);
-                                bindHeaderStatus();
-                                dialog.dismiss();
-                            })
-                            .setNegativeButton(android.R.string.cancel, null)
-                            .create());
+            final androidx.appcompat.app.AlertDialog dialog = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                    .setTitle(R.string.channel_autodelete)
+                    .setSingleChoiceItems(labels, checked, (d, which) -> {
+                        com.haligali.messenger.util.ChannelSettings.setAutoDeleteSeconds(this, peer, values[which]);
+                        bindHeaderStatus();
+                        d.dismiss();
+                    })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .create();
+            com.haligali.messenger.ui.modal.AppDialogs.showStyled(dialog);
+            android.view.Window window = dialog.getWindow();
+            if (window != null) {
+                int screenWidth = getResources().getDisplayMetrics().widthPixels;
+                int maxWidth = com.haligali.messenger.ui.modal.ModalUi.dp(this, 320);
+                int sideMargin = com.haligali.messenger.ui.modal.ModalUi.dp(this, 48);
+                window.setLayout(Math.min(maxWidth, screenWidth - sideMargin),
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                android.view.WindowManager.LayoutParams params = window.getAttributes();
+                params.dimAmount = 0.42f;
+                window.setAttributes(params);
+            }
         }
 
         /**
