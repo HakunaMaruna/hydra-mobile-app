@@ -16,8 +16,9 @@ import javax.crypto.spec.GCMParameterSpec;
 /**
  * AES-256-GCM encryption of small secrets (XMPP password, own E2EE private key)
  * with a non-exportable AndroidKeyStore key. Stored format:
- * "v1:" + base64( iv(12) || ciphertext+tag ). Returns null on any failure so
- * callers can fall back to legacy plaintext storage during migration.
+ * "v1:" + base64( iv(12) || ciphertext+tag ). Returns null on any failure;
+ * callers must treat that as fail closed: never fall back to storing secrets in
+ * plaintext (legacy plaintext fields are migrated once and then removed).
  */
 public final class SecretBox {
     private static final String ALIAS = "haligali_secret_v1";

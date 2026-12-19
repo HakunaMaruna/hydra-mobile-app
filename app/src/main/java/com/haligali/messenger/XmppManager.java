@@ -168,24 +168,44 @@ public class XmppManager {
 
     // ---------------- crypto keys ----------------
 
-    private void storeOwnKey() {
+    /**
+     * Persist the own E2EE key pair. The private key is only ever written
+     * encrypted through SecretBox (AndroidKeyStore); if encryption fails the
+     * key is not persisted at all and any legacy plaintext copy is removed
+     * (fail closed, never a plaintext fallback).
+     */
+    private boolean storeOwnKey() {
         String enc = com.haligali.messenger.util.SecretBox.encrypt(crypto.privateKeyB64());
-        SharedPreferences.Editor e = keyPrefs.edit().putString("e2ee_pub", crypto.publicKeyB64());
-        if (enc != null) {
-            e.putString("e2ee_priv_enc", enc);
-            e.remove("e2ee_priv"); // migrate away from plaintext at rest
-        } else {
-            e.putString("e2ee_priv", crypto.privateKeyB64());
+        SharedPreferences.Editor e = keyPrefs.edit();
+        if (enc == null) {
+            com.haligali.messenger.util.DiagLog.w("KEY",
+                    "SecretBox encrypt failed, refusing to store private key");
+            e.remove("e2ee_pub").remove("e2ee_priv_enc").remove("e2ee_priv").apply();
+            return false;
         }
-        e.apply();
+        e.putString("e2ee_pub", crypto.publicKeyB64())
+                .putString("e2ee_priv_enc", enc)
+                .remove("e2ee_priv") // migrate away from plaintext at rest
+                .apply();
+        return true;
     }
 
     private void loadOrCreateOwnKey() {
         String pub = keyPrefs.getString("e2ee_pub", null);
         String enc = keyPrefs.getString("e2ee_priv_enc", null);
-        String priv = enc != null
-                ? com.haligali.messenger.util.SecretBox.decrypt(enc)
-                : keyPrefs.getString("e2ee_priv", null);
+        boolean hadLegacy = keyPrefs.contains("e2ee_priv");
+        String priv = null;
+        if (enc != null) {
+            priv = com.haligali.messenger.util.SecretBox.decrypt(enc);
+        } else if (hadLegacy) {
+            // One-time read of a legacy plaintext key for migration only.
+            priv = keyPrefs.getString("e2ee_priv", null);
+        }
+        if (hadLegacy) {
+            // Plaintext private keys are never left at rest, even if the
+            // migration below cannot complete.
+            keyPrefs.edit().remove("e2ee_priv").apply();
+        }
         try {
             if (priv != null && pub != null) {
                 crypto.restore(priv, pub);
@@ -3163,8 +3183,11 @@ public class XmppManager {
                 com.haligali.messenger.util.DiagLog.i("XMPP", "login ok jid=" + ownBareJid());
                 attachMessageListener(connection);
                 enableAutoReconnect(connection);
-                persistAccount(host, port, this.domain, username, resource, password);
+                boolean secureSaved = persistAccount(host, port, this.domain, username, resource, password);
                 emitConnected(ownBareJid());
+                if (!secureSaved) {
+                    emitError("Не удалось сохранить данные входа в защищённом хранилище — пароль не сохранён");
+                }
                 // Unblock the UI immediately. OMEMO's manager.initialize() performs a
                 // synchronous PEP publish and can block for tens of seconds; waiting for
                 // it here made the login screen look like it never connected.
@@ -3220,8 +3243,11 @@ public class XmppManager {
                 this.conn = connection;
                 attachMessageListener(connection);
                 enableAutoReconnect(connection);
-                persistAccount(host, port, this.domain, username, resource, password);
+                boolean secureSaved = persistAccount(host, port, this.domain, username, resource, password);
                 emitConnected(ownBareJid());
+                if (!secureSaved) {
+                    emitError("Не удалось сохранить данные входа в защищённом хранилище — пароль не сохранён");
+                }
                 ok = true;
                 if (result != null) result.onResult(true, null);
                 // heavy/optional init after UI is unblocked
@@ -7399,20 +7425,30 @@ public class XmppManager {
 
     // ---------------- persistence ----------------
 
-    private void persistAccount(String host, int port, String domain, String username, String resource, String password) {
+    /**
+     * Persist the saved account. The password is only written encrypted via
+     * SecretBox; if encryption fails the account is not marked as saved and
+     * no plaintext password is stored (fail closed). Returns false when the
+     * password could not be protected.
+     */
+    private boolean persistAccount(String host, int port, String domain, String username, String resource, String password) {
         String enc = com.haligali.messenger.util.SecretBox.encrypt(password);
-        SharedPreferences.Editor e = prefs.edit()
+        if (enc == null) {
+            com.haligali.messenger.util.DiagLog.w("AUTH",
+                    "SecretBox encrypt failed, refusing to store password");
+            prefs.edit().putBoolean("saved", false)
+                    .remove("password").remove("password_enc").apply();
+            return false;
+        }
+        prefs.edit()
                 .putString("host", host).putInt("port", port)
                 .putString("domain", domain).putString("username", username)
                 .putString("resource", resource)
-                .putBoolean("saved", true);
-        if (enc != null) {
-            e.putString("password_enc", enc);
-            e.remove("password"); // migrate away from plaintext at rest
-        } else {
-            e.putString("password", password);
-        }
-        e.apply();
+                .putBoolean("saved", true)
+                .putString("password_enc", enc)
+                .remove("password") // migrate away from plaintext at rest
+                .apply();
+        return true;
     }
 
     public String savedHost() { return prefs.getString("host", ""); }
@@ -7426,14 +7462,20 @@ public class XmppManager {
             String dec = com.haligali.messenger.util.SecretBox.decrypt(enc);
             return dec != null ? dec : ""; // fail closed if the keystore key is gone
         }
-        String legacy = prefs.getString("password", "");
-        if (legacy != null && !legacy.isEmpty()) {
-            String migrated = com.haligali.messenger.util.SecretBox.encrypt(legacy);
-            if (migrated != null) {
-                prefs.edit().putString("password_enc", migrated).remove("password").apply();
-            }
+        // One-time migration of a legacy plaintext password. The plaintext
+        // field is removed unconditionally and its value is never returned
+        // unless it was successfully wrapped by SecretBox.
+        String legacy = prefs.getString("password", null);
+        if (legacy == null || legacy.isEmpty()) return "";
+        String migrated = com.haligali.messenger.util.SecretBox.encrypt(legacy);
+        prefs.edit().remove("password").apply();
+        if (migrated == null) {
+            com.haligali.messenger.util.DiagLog.w("AUTH",
+                    "could not encrypt legacy saved password, dropping it");
+            return "";
         }
-        return legacy != null ? legacy : "";
+        prefs.edit().putString("password_enc", migrated).apply();
+        return legacy;
     }
 
     /** Disconnect and forget the saved account (log out). */
