@@ -24,17 +24,23 @@ android {
     }
 
     signingConfigs {
-        debugStable {
-            storeFile file('../keystore/haligali-debug.jks')
-            storePassword 'haligali'
-            keyAlias 'haligali'
-            keyPassword 'haligali'
+        // Optional stable debug key for CI test builds (alice/bob/hydraBeta).
+        // The key is never committed: CI decodes it from the
+        // HG_DEBUG_KEYSTORE_B64 secret into HG_DEBUG_KEYSTORE. Without it,
+        // debug builds use the standard per-machine Android debug key.
+        if (System.getenv("HG_DEBUG_KEYSTORE")) {
+            debugStable {
+                storeFile file(System.getenv("HG_DEBUG_KEYSTORE"))
+                storePassword System.getenv("HG_DEBUG_STORE_PASSWORD") ?: "android"
+                keyAlias System.getenv("HG_DEBUG_KEY_ALIAS") ?: "androiddebugkey"
+                keyPassword System.getenv("HG_DEBUG_KEY_PASSWORD") ?: "android"
+            }
         }
         // Real release key (audit #5): configured only when CI provides
         // HG_KEYSTORE (path) plus HG_STORE_PASSWORD / HG_KEY_ALIAS /
-        // HG_KEY_PASSWORD env vars (decoded from Actions secrets). When
-        // absent, release builds fall back to debugStable so nothing breaks
-        // before the owner adds the secrets.
+        // HG_KEY_PASSWORD env vars (decoded from Actions secrets).
+        // There is intentionally NO fallback to a debug key: a release build
+        // must fail rather than ship signed with a publicly known key.
         if (System.getenv("HG_KEYSTORE")) {
             releaseKey {
                 storeFile file(System.getenv("HG_KEYSTORE"))
@@ -99,11 +105,15 @@ android {
     buildTypes {
         debug {
             minifyEnabled false
-            signingConfig signingConfigs.debugStable
+            if (System.getenv("HG_DEBUG_KEYSTORE")) {
+                signingConfig signingConfigs.debugStable
+            }
         }
         release {
             minifyEnabled false
-            signingConfig System.getenv("HG_KEYSTORE") ? signingConfigs.releaseKey : signingConfigs.debugStable
+            if (System.getenv("HG_KEYSTORE")) {
+                signingConfig signingConfigs.releaseKey
+            }
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
@@ -131,6 +141,21 @@ android {
                 'mime.types'
             ]
         }
+    }
+}
+
+// Fail release assemblies when no real signing key is configured. Checked in
+// the task graph (not at configuration time) so debug builds keep working.
+gradle.taskGraph.whenReady { graph ->
+    def releaseTask = graph.allTasks.any { t ->
+        def n = t.name.toLowerCase()
+        (n.startsWith("assemble") || n.startsWith("bundle") || n.startsWith("package")) && n.contains("release")
+    }
+    if (releaseTask && !System.getenv("HG_KEYSTORE")) {
+        throw new GradleException(
+                "Release signing is not configured: HG_KEYSTORE, HG_STORE_PASSWORD, " +
+                "HG_KEY_ALIAS and HG_KEY_PASSWORD are required. " +
+                "A release must never be signed with a debug key.")
     }
 }
 

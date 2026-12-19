@@ -47,10 +47,10 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # Audit #5: real release signing when the owner configures the
-      # HG_* Actions secrets; otherwise Gradle falls back to the repo
-      # debug key and the build still succeeds (with a warning).
-      - name: Decode release keystore (if configured)
+      # Audit #5: releases must be signed with the owner's dedicated key.
+      # There is no fallback to a debug key: without the secrets the job
+      # fails before building anything.
+      - name: Decode release keystore (required)
         env:
           HG_KEYSTORE_B64: ${{ secrets.HG_KEYSTORE_B64 }}
           HG_STORE_PASSWORD: ${{ secrets.HG_STORE_PASSWORD }}
@@ -58,18 +58,20 @@ jobs:
           HG_KEY_PASSWORD: ${{ secrets.HG_KEY_PASSWORD }}
         shell: bash
         run: |
-          if [ -n "$HG_KEYSTORE_B64" ]; then
-            echo "$HG_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/hg-release.jks"
-            {
-              echo "HG_KEYSTORE=$RUNNER_TEMP/hg-release.jks"
-              echo "HG_STORE_PASSWORD=$HG_STORE_PASSWORD"
-              echo "HG_KEY_ALIAS=$HG_KEY_ALIAS"
-              echo "HG_KEY_PASSWORD=$HG_KEY_PASSWORD"
-            } >> "$GITHUB_ENV"
-            echo "Release signing: dedicated keystore"
-          else
-            echo "::warning::No HG_KEYSTORE_B64 secret configured — release falls back to the repo debug key (audit #5)"
+          set -euo pipefail
+          if [ -z "$HG_KEYSTORE_B64" ] || [ -z "$HG_STORE_PASSWORD" ] \
+              || [ -z "$HG_KEY_ALIAS" ] || [ -z "$HG_KEY_PASSWORD" ]; then
+            echo "::error::Release signing secrets are not configured (HG_KEYSTORE_B64, HG_STORE_PASSWORD, HG_KEY_ALIAS, HG_KEY_PASSWORD). Refusing to build an unsigned/debug-signed release."
+            exit 1
           fi
+          echo "$HG_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/hg-release.jks"
+          {
+            echo "HG_KEYSTORE=$RUNNER_TEMP/hg-release.jks"
+            echo "HG_STORE_PASSWORD=$HG_STORE_PASSWORD"
+            echo "HG_KEY_ALIAS=$HG_KEY_ALIAS"
+            echo "HG_KEY_PASSWORD=$HG_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "Release signing: dedicated keystore"
 
       - name: Build Hydra release
         shell: bash
