@@ -4226,7 +4226,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         /** Probe server-side discussion room when local comments setting is unknown. */
         private void maybeDiscoverComments() {
             if (peer == null || !com.haligali.messenger.data.ChatStore.isChannel(peer)) return;
-            if (com.haligali.messenger.util.ChannelSettings.hasCommentsSetting(this, peer)) return;
+            // Skip only when the local state is authoritative: either timestamped,
+            // or a legacy ON. A legacy OFF was written by old posts/archive and
+            // must not block discovery of the owner's discussion room.
+            if (com.haligali.messenger.util.ChannelSettings.hasCommentsSetting(this, peer)
+                    && (com.haligali.messenger.util.ChannelSettings.commentsChangedAt(this, peer) > 0L
+                    || com.haligali.messenger.util.ChannelSettings.commentsEnabled(this, peer))) return;
             final String roomPeer = peer;
             new Thread(() -> {
                 try {

@@ -45,7 +45,31 @@ public final class ChannelSettings {
     public static boolean commentsEnabled(Context ctx, String peer) { return sp(ctx).getBoolean(k(peer, "comments"), false); }
     /** True when the toggle was ever set on this device (distinguishes explicit OFF from no record). */
     public static boolean hasCommentsSetting(Context ctx, String peer) { return sp(ctx).contains(k(peer, "comments")); }
-    public static void setCommentsEnabled(Context ctx, String peer, boolean on) { sp(ctx).edit().putBoolean(k(peer, "comments"), on).apply(); }
+    /** Server/event time of the last comments switch that changed the stored state (0 = legacy/unknown). */
+    public static long commentsChangedAt(Context ctx, String peer) { return sp(ctx).getLong(k(peer, "comments_ts"), 0L); }
+    public static void setCommentsEnabled(Context ctx, String peer, boolean on) { setCommentsEnabled(ctx, peer, on, 0L); }
+    /**
+     * Apply a comments switch only when it is newer than the stored one.
+     * Posts and COMMENTCFG events can arrive out of order (live vs MAM archive):
+     * an old post carrying enabled=0 must never override a later toggle.
+     * changedAtMs &lt;= 0 marks an untimestamped observation (legacy probe) that
+     * only fills state when no timestamped switch is stored yet.
+     */
+    public static synchronized void setCommentsEnabled(Context ctx, String peer, boolean on, long changedAtMs) {
+        if (ctx == null || peer == null) return;
+        SharedPreferences p = sp(ctx);
+        long prev = p.getLong(k(peer, "comments_ts"), 0L);
+        if (changedAtMs <= 0L) {
+            if (prev > 0L) return;
+            p.edit().putBoolean(k(peer, "comments"), on).apply();
+            return;
+        }
+        if (prev > 0L && changedAtMs < prev) return;
+        p.edit()
+                .putBoolean(k(peer, "comments"), on)
+                .putLong(k(peer, "comments_ts"), changedAtMs)
+                .apply();
+    }
 
     /**
      * Deterministic discussion room for a channel: the moderated channel room is

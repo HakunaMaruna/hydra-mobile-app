@@ -518,7 +518,9 @@ public class XmppManager {
                         com.haligali.messenger.util.DiagLog.i("COMMENT", "MUC config room=" + roomJid
                                 + " enabled=" + enabled + " manager=" + mgr);
                         if (mgr && ctx != null) {
-                            com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ctx, roomJid, enabled);
+                            long cfgTs = tsOf(msg);
+                            if (cfgTs <= 0L) cfgTs = System.currentTimeMillis();
+                            com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ctx, roomJid, enabled, cfgTs);
                             try { ChatStore.setType(roomJid, ChatStore.typeOf(roomJid)); } catch (Throwable ignored) {}
                         }
                         return;
@@ -869,7 +871,10 @@ public class XmppManager {
             for (String peer : ChatStore.channelPeers()) {
                 try {
                     if (com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, peer)) continue;
-                    if (com.haligali.messenger.util.ChannelSettings.hasCommentsSetting(ctx, peer)) {
+                    boolean knownState = com.haligali.messenger.util.ChannelSettings.hasCommentsSetting(ctx, peer)
+                            && (com.haligali.messenger.util.ChannelSettings.commentsChangedAt(ctx, peer) > 0L
+                            || com.haligali.messenger.util.ChannelSettings.commentsEnabled(ctx, peer));
+                    if (knownState) {
                         if (!com.haligali.messenger.util.ChannelSettings.commentsEnabled(ctx, peer)) continue;
                     } else {
                         String discussion = com.haligali.messenger.util.ChannelSettings.discussionJid(peer);
@@ -2077,7 +2082,8 @@ public class XmppManager {
             return false;
         }
         if (ctx != null) {
-            com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ctx, roomJid, enabled);
+            com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ctx, roomJid, enabled,
+                    System.currentTimeMillis());
             try { ChatStore.setType(roomJid, ChatStore.typeOf(roomJid)); } catch (Throwable ignored) {}
         }
         com.haligali.messenger.util.DiagLog.i("COMMENT", "comments " + (enabled ? "enabled" : "disabled") + " room=" + roomJid);
@@ -6858,13 +6864,34 @@ public class XmppManager {
             return;
         }
 
-        // Room config controls (MUC): never show as chat messages.
-        // Live MUC listener handles them with manager checks; MAM/history
-        // replay may deliver them here, so swallow to avoid leaking raw
-        // control strings into the chat.
-        if (body.startsWith(COMMENTCFG_PREFIX) || body.startsWith(OMEMOCFG_PREFIX)) {
+        // Room config controls (MUC): never show as chat messages. Live MUC
+        // messages are applied in the MUC listener; MAM/history replay lands
+        // here instead and must apply the comments switch too (the room is
+        // moderated, so the server archive only holds accepted manager stanzas).
+        if (body.startsWith(COMMENTCFG_PREFIX)) {
+            if (isConferenceJid(peer) && ctx != null) {
+                boolean enabled = body.contains("comments=1");
+                long cfgTs = tsOf(m);
+                if (cfgTs <= 0L) cfgTs = timestampOverride;
+                if (cfgTs <= 0L && !archived) cfgTs = System.currentTimeMillis();
+                boolean mgr = isMucManagerSender(peer, m);
+                boolean serverAcceptedArchive = (archived || fromArchive) && isConferenceJid(peer);
+                if (mgr || serverAcceptedArchive) {
+                    com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ctx, peer, enabled, cfgTs);
+                    try { ChatStore.setType(peer, ChatStore.typeOf(peer)); } catch (Throwable ignored) {}
+                    com.haligali.messenger.util.DiagLog.i("COMMENT", "config applied peer=" + peer
+                            + " enabled=" + enabled + " ts=" + cfgTs + " mgr=" + mgr
+                            + " archive=" + serverAcceptedArchive);
+                } else {
+                    com.haligali.messenger.util.DiagLog.w("COMMENT", "config dropped peer=" + peer
+                            + " from=" + m.getFrom());
+                }
+            }
+            return;
+        }
+        if (body.startsWith(OMEMOCFG_PREFIX)) {
             com.haligali.messenger.util.DiagLog.i("MUC", "room config control swallowed peer=" + peer
-                    + " type=" + (body.startsWith(OMEMOCFG_PREFIX) ? "omemo" : "comment"));
+                    + " type=omemo");
             return;
         }
 
@@ -6911,18 +6938,6 @@ public class XmppManager {
             if (!targetId.isEmpty()) {
                 com.haligali.messenger.data.ChatStore.deleteMessageForAll(peer, targetId);
                 com.haligali.messenger.util.DiagLog.i("DELETE", "retraction received peer=" + peer + " id=" + targetId);
-            }
-            return;
-        }
-
-        // Channel comments switch (room path applies it in the MUC listener;
-        // archived copies can also arrive here through MAM).
-        if (body.startsWith(COMMENTCFG_PREFIX)) {
-            if (isConferenceJid(peer) && ctx != null && isMucManagerSender(peer, m)) {
-                boolean enabled = body.contains("comments=1");
-                com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ctx, peer, enabled);
-                try { ChatStore.setType(peer, ChatStore.typeOf(peer)); } catch (Throwable ignored) {}
-                com.haligali.messenger.util.DiagLog.i("COMMENT", "config from archive peer=" + peer + " enabled=" + enabled);
             }
             return;
         }
@@ -7790,7 +7805,8 @@ public class XmppManager {
                         .getAttributeValue("enabled");
                 if (enabled != null) {
                     boolean on = "1".equals(enabled) || "true".equalsIgnoreCase(enabled);
-                    com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ctx, peer, on);
+                    long changedAt = msgObj.timestamp > 0L ? msgObj.timestamp : 0L;
+                    com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ctx, peer, on, changedAt);
                 }
             }
             org.jivesoftware.smack.packet.XmlElement comment =
@@ -7843,7 +7859,16 @@ public class XmppManager {
             if (muc == null || !(stanza.getFrom() instanceof org.jxmpp.jid.EntityFullJid)) return false;
             org.jivesoftware.smackx.muc.Occupant occ =
                     muc.getOccupant((org.jxmpp.jid.EntityFullJid) stanza.getFrom());
-            if (occ == null) return false;
+            if (occ == null) {
+                // Archived stanzas arrive without a live presence cache: fall
+                // back to the real JID exposed on muc#user and check the room
+                // affiliation list (owner/admin).
+                String real = mucSenderBare(stanza);
+                if (real != null && !real.isEmpty() && !real.equalsIgnoreCase(roomJid)) {
+                    return isRoomManager(roomJid, real);
+                }
+                return false;
+            }
             org.jivesoftware.smackx.muc.MUCAffiliation aff = occ.getAffiliation();
             if (aff == org.jivesoftware.smackx.muc.MUCAffiliation.owner
                     || aff == org.jivesoftware.smackx.muc.MUCAffiliation.admin) return true;
