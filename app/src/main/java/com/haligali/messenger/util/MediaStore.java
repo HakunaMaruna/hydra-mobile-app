@@ -10,6 +10,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -44,6 +45,15 @@ public final class MediaStore {
 
     private static final int GCM_IV = 12;
     private static final int GCM_TAG = 128;
+    private static final int GCM_TAG_BYTES = GCM_TAG / 8;
+
+    /**
+     * Upper bound for a media download (ciphertext, including IV and GCM tag).
+     * Matches the media server's unauthenticated upload cap (100 MB), so a
+     * message can never make the client stream an unbounded body into memory
+     * or storage.
+     */
+    public static final long MAX_DOWNLOAD_BYTES = 100L * 1024 * 1024;
 
     private MediaStore() {}
 
@@ -199,20 +209,24 @@ public final class MediaStore {
         String fn = Math.abs(url.hashCode()) + "_" + safe;
         File out = new File(dir, fn);
         if (out.exists() && out.length() > 0) return out;
-        byte[] cipher = httpGet(url);
         byte[] key = Base64.decode(keyB64, Base64.NO_WRAP);
-        byte[] plain = decrypt(key, cipher);
         File tmp = new File(dir, fn + ".tmp");
-        try (FileOutputStream fos = new FileOutputStream(tmp)) { fos.write(plain); }
-        if (!tmp.renameTo(out)) {
-            // fallback copy
-            try (FileInputStream in = new FileInputStream(tmp); FileOutputStream fos = new FileOutputStream(out)) {
-                copy(in, fos);
+        try {
+            decryptStream(url, key, tmp, null, 0, MAX_DOWNLOAD_BYTES);
+            if (!tmp.renameTo(out)) {
+                // fallback copy
+                try (FileInputStream in = new FileInputStream(tmp); FileOutputStream fos = new FileOutputStream(out)) {
+                    copy(in, fos);
+                }
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
             }
+            return out;
+        } catch (Exception e) {
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
+            throw e;
         }
-        return out;
     }
 
     public static byte[] encrypt(byte[] key, byte[] plain) throws Exception {
@@ -248,19 +262,102 @@ public final class MediaStore {
         String safe = (displayName == null || displayName.trim().isEmpty() ? "file" : displayName)
                 .replaceAll("[\\/:*?\"<>|]", "_");
         File out = uniqueFile(targetDir, safe);
-        byte[] cipher = httpGetWithProgress(url, progress);
-        if (progress != null) progress.onProgress(90);
         byte[] key = Base64.decode(keyB64, Base64.NO_WRAP);
-        byte[] plain = decrypt(key, cipher);
         File tmp = new File(out.getParentFile(), out.getName() + ".tmp");
-        try (FileOutputStream fos = new FileOutputStream(tmp)) { fos.write(plain); }
-        if (!tmp.renameTo(out)) {
-            try (FileInputStream in = new FileInputStream(tmp); FileOutputStream fos = new FileOutputStream(out)) { copy(in, fos); }
+        try {
+            decryptStream(url, key, tmp, progress, 85, MAX_DOWNLOAD_BYTES);
+            if (progress != null) progress.onProgress(90);
+            if (!tmp.renameTo(out)) {
+                try (FileInputStream in = new FileInputStream(tmp); FileOutputStream fos = new FileOutputStream(out)) { copy(in, fos); }
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+            }
+            if (progress != null) progress.onProgress(100);
+            return out;
+        } catch (Exception e) {
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
+            throw e;
         }
-        if (progress != null) progress.onProgress(100);
-        return out;
+    }
+
+    /**
+     * Stream an encrypted media response over HTTP(S), decrypt it on the fly
+     * with AES-GCM and write plaintext to {@code tmp}. Nothing is buffered
+     * whole in memory; the body is capped at {@code maxBytes} (both via the
+     * Content-Length header and while reading), and the temporary file is only
+     * valid if GCM tag verification succeeds in {@link Cipher#doFinal()}.
+     *
+     * @return total number of bytes downloaded (IV + ciphertext + tag)
+     */
+    static long decryptStream(String urlStr, byte[] key, File tmp, Progress progress,
+                              int progressMax, long maxBytes) throws Exception {
+        if (urlStr == null || urlStr.trim().isEmpty()) throw new IOException("missing media url");
+        if (key == null || key.length != 32) throw new IllegalArgumentException("bad media key");
+        if (tmp == null) throw new IOException("missing output file");
+        URL url = new URL(normalizeDownloadUrl(urlStr));
+        String scheme = url.getProtocol();
+        if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
+            throw new IOException("unsupported media URL scheme: " + scheme);
+        }
+        HttpURLConnection c = (HttpURLConnection) url.openConnection();
+        c.setConnectTimeout(30000);
+        c.setReadTimeout(120000);
+        c.setRequestMethod("GET");
+        try {
+            int code = c.getResponseCode();
+            if (code < 200 || code >= 300) throw new IOException("GET HTTP " + code);
+            long total = c.getContentLengthLong();
+            if (total > maxBytes) throw new IOException("media too large: " + total);
+            long totalCipher = total > GCM_IV ? total - GCM_IV : -1;
+            try (InputStream in = c.getInputStream();
+                 FileOutputStream fos = new FileOutputStream(tmp)) {
+                byte[] iv = readFully(in, GCM_IV);
+                if (iv == null) throw new IOException("empty media");
+                Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+                cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"),
+                        new GCMParameterSpec(GCM_TAG, iv));
+                byte[] buf = new byte[65536];
+                long got = 0;
+                int n;
+                while ((n = in.read(buf)) >= 0) {
+                    if (n == 0) continue;
+                    got += n;
+                    if (GCM_IV + got > maxBytes) {
+                        throw new IOException("media exceeds limit of " + maxBytes + " bytes");
+                    }
+                    byte[] plainChunk = cipher.update(buf, 0, n);
+                    if (plainChunk != null && plainChunk.length > 0) {
+                        fos.write(plainChunk);
+                        if (progress != null && totalCipher > 0) {
+                            progress.onProgress((int) Math.min(progressMax,
+                                    (got * progressMax) / totalCipher));
+                        }
+                    }
+                }
+                if (got < GCM_TAG_BYTES) throw new IOException("media too short");
+                byte[] tail = cipher.doFinal();
+                if (tail != null && tail.length > 0) fos.write(tail);
+                fos.flush();
+                return GCM_IV + got;
+            }
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    private static byte[] readFully(InputStream in, int len) throws IOException {
+        byte[] b = new byte[len];
+        int off = 0;
+        while (off < len) {
+            int n = in.read(b, off, len - off);
+            if (n < 0) {
+                if (off == 0) return null;
+                throw new IOException("truncated media");
+            }
+            off += n;
+        }
+        return b;
     }
 
     private static File uniqueFile(File dir, String name) {
@@ -293,26 +390,6 @@ public final class MediaStore {
         return urlStr;
     }
 
-    private static byte[] httpGetWithProgress(String urlStr, Progress progress) throws Exception {
-        URL url = new URL(normalizeDownloadUrl(urlStr));
-        HttpURLConnection c = (HttpURLConnection) url.openConnection();
-        c.setConnectTimeout(30000);
-        c.setReadTimeout(120000);
-        c.setRequestMethod("GET");
-        int code = c.getResponseCode();
-        if (code < 200 || code >= 300) throw new java.io.IOException("GET HTTP " + code);
-        int total = c.getContentLength();
-        try (InputStream in = c.getInputStream(); java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream()) {
-            byte[] buf = new byte[8192];
-            int n; long got = 0;
-            while ((n = in.read(buf)) >= 0) {
-                bos.write(buf, 0, n);
-                got += n;
-                if (progress != null && total > 0) progress.onProgress((int) Math.min(85, (got * 85) / total));
-            }
-            return bos.toByteArray();
-        } finally { c.disconnect(); }
-    }
 
     public static String buildMediaBody(String kind, UploadResult up, String mime, String name,
                                         long durationMs, String waveform, String caption) {
@@ -558,17 +635,6 @@ public final class MediaStore {
         if (code < 200 || code >= 300) throw new RuntimeException("upload " + code + ": " + body);
         if (!body.startsWith("http")) throw new RuntimeException("bad upload response: " + body);
         return normalizeDownloadUrl(body);
-    }
-
-    private static byte[] httpGet(String url) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(normalizeDownloadUrl(url)).openConnection();
-        c.setConnectTimeout(15000);
-        c.setReadTimeout(60000);
-        int code = c.getResponseCode();
-        InputStream is = (code >= 200 && code < 300) ? c.getInputStream() : c.getErrorStream();
-        byte[] body = readStream(is);
-        if (code < 200 || code >= 300) throw new RuntimeException("download " + code);
-        return body;
     }
 
     private static byte[] readAll(Context ctx, Uri uri) throws Exception {
