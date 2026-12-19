@@ -225,6 +225,7 @@ HELP_HTML = """🤖 <b>BotFather — справка</b>
 <code>/revoke</code> — удалить бота
 <code>/cancel</code> — отменить текущий вопрос
 <code>/menu</code> — главное меню с кнопками
+<code>/help</code> — эта справка
 
 Имя бота всегда заканчивается на <code>_bot</code>.
 Профиль: https://hydrachat.online/b/ИМЯ
@@ -401,13 +402,13 @@ class BotFather(slixmpp.ClientXMPP):
                 "\u0412ыберите действие кнопками ниже:\n\n"
                 "\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n"
                 "\U0001f1f4 ✅ <b>Создание</b> \u2014 новые боты\n"
-                "\U0001f511 ✑ <b>Токены</b> \u2014 показать / выпускить токен\n"
+                "\U0001f511 ✑ <b>Токены</b> \u2014 показать / выпустить токен\n"
                 "\u2728 ✮ <b>Оформление</b> \u2014 название, описание, теги\n"
                 "\U0001f310 ❏ <b>Каталог</b> \u2014 публикация бота\n"
                 "\u2757 ✍ <b>Управление</b> \u2014 передать, удалить, отменить\n"
                 "\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n\n"
                 "\U0001f4cb Ваши боты: <b>%d/%d</b>\n"
-                "\u0418мя бота всегда заканчиваюсь на <code>_bot</code>\n"
+                "\u0418мя бота всегда заканчивается на <code>_bot</code>\n"
                 "\u041fрофиль: https://hydrachat.online/b/\u0418МЯ\n"
                 "\u0414окументация: https://hydrachat.online/docs/ru/bots.html#botfather" % (count, quota))
 
@@ -529,7 +530,9 @@ class BotFather(slixmpp.ClientXMPP):
         Button "data" is the command executed on tap (e.g. "/newbot").
         """
         import json as _json
-        payload = {"text": text, "buttons": buttons}
+        # The app renders this text as HTML (Html.fromHtml), so raw newlines
+        # would collapse into spaces. Convert them to <br> like other markup.
+        payload = {"text": html_markup(text), "buttons": buttons}
         markup = "HGBTN1:" + _json.dumps(payload, ensure_ascii=False)
         if getattr(self, "_force_plain", False):
             self.send_plain(bare, markup)
@@ -700,6 +703,7 @@ class BotFather(slixmpp.ClientXMPP):
             self.send_text(bare, "Отменено." if had else "Отменять нечего.")
             return
         if cmd == "/back":
+            pending_clear(bare)
             prev = self.pop_state(bare)
             if prev:
                 # Re-run the previous command to restore that screen.
@@ -709,6 +713,7 @@ class BotFather(slixmpp.ClientXMPP):
             return
         if cmd == "/confirm_yes":
             st = pending_get(bare)
+            pending_clear(bare)
             if st and st.get("flow") == "confirm":
                 self.cmd_revoke(bare, ["/revoke", st.get("bot")])
             else:
@@ -718,15 +723,17 @@ class BotFather(slixmpp.ClientXMPP):
         pending_clear(bare)
 
         if cmd in ("/start", "/help", "/menu"):
-            # Clients resend unacked commands at every login; do not spam
-            # the same HELP reply each reconnect (seen 2026-12-14).
-            import time as _time
-            now = _time.time()
-            last = getattr(self, "_last_help", {}).get(bare, 0)
-            if now - last < 600:
-                return
-            self._last_help = getattr(self, "_last_help", {})
-            self._last_help[bare] = now
+            # Clients resend an unacked /start at every login; do not spam
+            # the same reply each reconnect (seen 2026-12-14). /menu and /help
+            # can be tapped by the user at any time, so never drop them.
+            if cmd == "/start":
+                import time as _time
+                now = _time.time()
+                last = getattr(self, "_last_start", {}).get(bare, 0)
+                if now - last < 600:
+                    return
+                self._last_start = getattr(self, "_last_start", {})
+                self._last_start[bare] = now
             # Announce our public key so the client can encrypt replies
             # (tokens via /show /token, and any future HGENC1: messages).
             # Without this the client never gets our key: BotFather only
@@ -1154,12 +1161,13 @@ class BotFather(slixmpp.ClientXMPP):
 
     def cmd_set_field(self, bare, parts, field, limit):
         label = "Описание" if field == "description" else "«О себе»"
-        name, rec = self._owned_bot(bare, parts, f"Укажите бота: /set{field} <имя> <текст>")
+        command = "/setdescription" if field == "description" else "/setabouttext"
+        name, rec = self._owned_bot(bare, parts, f"Укажите бота: {command} <имя> <текст>")
         if not name:
             return
         text = " ".join(parts[2:]).strip()
         if not text:
-            self.send_text(bare, f"Укажите текст: /set{field} {name} <текст> (до {limit} символов)")
+            self.send_text(bare, f"Укажите текст: {command} {name} <текст> (до {limit} символов)")
             return
         if len(text) > limit:
             self.send_text(bare, f"❌ {label} слишком длинное: {len(text)} символов, максимум {limit}.")
