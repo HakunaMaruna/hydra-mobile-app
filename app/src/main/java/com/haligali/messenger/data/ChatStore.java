@@ -549,7 +549,10 @@ public final class ChatStore {
             if (v != null) n += v;
         }
         if (pruned > 0) {
-            try { persistAll(); } catch (Throwable ignored) {}
+            // Badge updates run on the UI thread; a full persist here would
+            // block it. The debounced background persist still writes the
+            // pruned unread state within ~400 ms.
+            persistSoon();
         }
         return n;
     }
