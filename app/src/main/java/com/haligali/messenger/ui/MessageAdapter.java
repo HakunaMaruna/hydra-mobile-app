@@ -3988,7 +3988,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 * screenFraction);
         int rowWidth = h.itemView.getWidth();
         if (rowWidth <= 0) rowWidth = h.itemView.getResources().getDisplayMetrics().widthPixels;
-        int safeRowWidth = rowWidth - dp(h, 8);
+        // RecyclerView has 12dp side padding; keep media inside the available
+        // content width with an extra safety margin so the right edge is never
+        // clipped by the screen edge.
+        int safeRowWidth = rowWidth - dp(h, 32);
         return Math.max(dp(h, 96), Math.min(screenLimit, safeRowWidth));
     }
 
