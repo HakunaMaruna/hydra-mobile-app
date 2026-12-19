@@ -1580,7 +1580,10 @@ public final class ChatStore {
                     continue;
                 }
                 // Never restore messages at/before a persistent per-chat clearing marker.
-                if (m.peer != null && com.haligali.messenger.util.ClearedStore.isCleared(appCtx, m.peer, m.timestamp)) {
+                // Outgoing messages are never hidden by the clear marker: a freshly
+                // sent message must survive reload/re-render even with clock skew.
+                if (!m.outgoing && m.peer != null
+                        && com.haligali.messenger.util.ClearedStore.isCleared(appCtx, m.peer, m.timestamp)) {
                     if (m.id != null) { try { db.messages().deleteLocal(m.id); } catch (Throwable ignored) {} }
                     continue;
                 }
@@ -1740,7 +1743,8 @@ public final class ChatStore {
                             m.imageUri = o.optString("img", null);
                             if (m.imageUri != null && m.imageUri.isEmpty()) m.imageUri = null;
                             m.status = o.optInt("st", m.outgoing ? 1 : 0);
-                            if (m.peer == null || !com.haligali.messenger.util.ClearedStore.isCleared(appCtx, m.peer, m.timestamp)) {
+                            if (m.peer == null || m.outgoing
+                                    || !com.haligali.messenger.util.ClearedStore.isCleared(appCtx, m.peer, m.timestamp)) {
                                 list.add(m);
                             }
                         }

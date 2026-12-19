@@ -304,11 +304,15 @@ public final class OmemoSupport {
         try {
             BareJid to = JidCreate.bareFrom(peerBare);
             if (!m.contactSupportsOmemo(to)) {
-                // Probe can be stale (no cached device list yet). Try to refresh once,
-                // then attempt encryption anyway so a working OMEMO peer is not blocked.
+                // Probe may have been stale: refresh the device list once,
+                // then give up on OMEMO if the peer still has no usable
+                // device. Do not encrypt blindly here: encrypt() without a
+                // peer device throws (or sends a fallback-only stanza the
+                // receiver cannot decrypt) and blocks the HGENC1 fallback.
                 try { m.requestDeviceListUpdateFor(to); } catch (Throwable ignored) {}
                 if (!m.contactSupportsOmemo(to)) {
-                    DiagLog.w("Omemo", "contactSupportsOmemo negative, attempting encrypt anyway peer=" + peerBare);
+                    DiagLog.w("Omemo", "contactSupportsOmemo negative, falling back peer=" + peerBare);
+                    return false;
                 }
             }
             OmemoMessage.Sent sent = m.encrypt(to, text);
@@ -400,15 +404,23 @@ public final class OmemoSupport {
                     // encrypt(muc, ...) can build key transport for every
                     // device. Without this, the occupant's device is unknown
                     // and the post is unreadable for them.
-                    try { m.requestDeviceListUpdateFor(real.asBareJid()); }
-                    catch (Throwable t) { DiagLog.w("Omemo", "device list update request failed occupant=" + e
-                            + " room=" + muc.getRoom() + ": " + t); }
-                    try { m.contactSupportsOmemo(real.asBareJid()); }
-                    catch (Throwable t) { DiagLog.w("Omemo", "device list check failed occupant=" + e
-                            + " room=" + muc.getRoom() + ": " + t); }
+                    try {
+                        boolean supporter = m.contactSupportsOmemo(real.asBareJid());
+                        if (!supporter) {
+                            try { m.requestDeviceListUpdateFor(real.asBareJid()); } catch (Throwable ignored) {}
+                            supporter = m.contactSupportsOmemo(real.asBareJid());
+                        }
+                        if (!supporter) {
+                            DiagLog.w("Omemo", "sendOmemoToMuc: occupant does not support OMEMO "
+                                    + real + " room=" + muc.getRoom());
+                            return false;
+                        }
+                    } catch (Throwable t) { DiagLog.w("Omemo", "device list check failed occupant=" + e
+                            + " room=" + muc.getRoom() + ": " + t); return false; }
                 } catch (Throwable t) {
                     DiagLog.w("Omemo", "device list refresh failed occupant=" + e
                             + " room=" + muc.getRoom() + ": " + t);
+                    return false;
                 }
             }
             OmemoMessage.Sent sent = m.encrypt(muc, text);
