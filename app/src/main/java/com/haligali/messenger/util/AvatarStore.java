@@ -225,13 +225,29 @@ public final class AvatarStore {
         } catch (Throwable t) { return 0L; }
     }
 
+    /** Bounded cache for decoded avatars: list rebinds and full list rebuilds
+     *  would otherwise decode the same JPEG files repeatedly. Bounded by
+     *  bytes, so low-memory devices evict instead of growing without limit. */
+    private static final android.util.LruCache<String, Bitmap> LOAD_CACHE =
+            new android.util.LruCache<String, Bitmap>(8 * 1024 * 1024) {
+                @Override
+                protected int sizeOf(String k, Bitmap value) {
+                    return value.getByteCount();
+                }
+            };
+
     /** @return cached avatar for the peer, or null. Legacy localpart files are
      *  intentionally ignored: they may hold stale/collided images. */
     public static Bitmap load(Context ctx, String jid) {
         try {
             File f = new File(dir(ctx), key(jid) + ".jpg");
             if (!f.exists()) return null;
-            return BitmapFactory.decodeFile(f.getAbsolutePath());
+            String cacheKey = f.getAbsolutePath() + '|' + f.lastModified() + '|' + f.length();
+            Bitmap cached = LOAD_CACHE.get(cacheKey);
+            if (cached != null) return cached;
+            Bitmap decoded = BitmapFactory.decodeFile(f.getAbsolutePath());
+            if (decoded != null) LOAD_CACHE.put(cacheKey, decoded);
+            return decoded;
         } catch (Throwable t) {
             return null;
         }
