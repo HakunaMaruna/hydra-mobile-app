@@ -4725,6 +4725,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     && com.haligali.messenger.util.ChannelSettings.commentsEnabled(this, peer);
             StringBuilder fp = new StringBuilder(msgs.size() * 16 + 16);
             fp.append(channelComments ? 1 : 0).append('\n');
+            final String pollVoter = xmpp != null ? xmpp.pollVoterKey(peer) : "";
             for (Msg m : msgs) {
                 fp.append(m.id).append(':').append(m.status).append(':')
                         // A pure timestamp correction reorders the thread:
@@ -4747,8 +4748,22 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         .append(m.edited ? 1 : 0).append(':').append(m.deletedForAll ? 1 : 0).append(':')
                         .append(m.uploading ? 1 : 0).append(':')
                         .append(m.mediaUrl == null ? 0 : m.mediaUrl.hashCode()).append(':')
-                        .append(m.albumMediaUrls == null ? 0 : m.albumMediaUrls.hashCode())
-                        .append('\n');
+                        .append(m.albumMediaUrls == null ? 0 : m.albumMediaUrls.hashCode()).append(':');
+                // Votes live in PollStore, not on Msg: include them so casting
+                // a vote is not skipped by the unchanged-thread early return.
+                if (com.haligali.messenger.util.Poll.isPoll(m.text)) {
+                    com.haligali.messenger.util.Poll.Data pd =
+                            com.haligali.messenger.util.Poll.parse(m.text);
+                    int optCount = m.pollOptions != null ? m.pollOptions.size()
+                            : (pd == null ? 0 : pd.options.size());
+                    fp.append(java.util.Arrays.toString(
+                                    com.haligali.messenger.util.PollStore.counts(m.id, optCount)))
+                            .append(':')
+                            .append(com.haligali.messenger.util.PollStore.voters(m.id))
+                            .append(':')
+                            .append(com.haligali.messenger.util.PollStore.votesOf(m.id, pollVoter));
+                }
+                fp.append('\n');
             }
             String signature = fp.toString();
             if (signature.equals(lastRenderedSignature) && adapter.getItemCount() == msgs.size()) {

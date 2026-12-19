@@ -96,6 +96,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
     private android.content.Context hostContext;
     private final java.util.HashMap<String, Integer> footerState = new java.util.HashMap<>();
+    // Poll votes live in PollStore, not on Msg: DiffUtil cannot see a vote
+    // change, so keep the last rendered poll state and rebind changed rows.
+    private final java.util.HashMap<String, String> pollState = new java.util.HashMap<>();
     private final List<Msg> items = new ArrayList<>();
     // id -> (uploading ? 100000 : 0) + pct, as of the last setItems() call.
     private final java.util.HashMap<String, Integer> progressState = new java.util.HashMap<>();
@@ -265,6 +268,34 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         footerState.clear();
         footerState.putAll(nowFooter);
+        // Poll counts and this user's choice are stored outside Msg, so
+        // DiffUtil reports the row unchanged after a vote and it would keep
+        // showing the pre-vote state. Force-rebind rows whose poll changed.
+        java.util.HashMap<String, String> nowPoll = new java.util.HashMap<>();
+        for (int i = 0; i < next.size(); i++) {
+            Msg nm = next.get(i);
+            if (nm == null || !isStableId(nm.id)
+                    || !com.haligali.messenger.util.Poll.isPoll(nm.text)) continue;
+            String sig = pollSignature(nm);
+            nowPoll.put(nm.id, sig);
+            String was = pollState.get(nm.id);
+            if (was != null && !was.equals(sig)) notifyItemChanged(i);
+        }
+        pollState.clear();
+        pollState.putAll(nowPoll);
+    }
+
+    private String pollSignature(Msg m) {
+        if (m == null) return "";
+        int n = m.pollOptions != null ? m.pollOptions.size() : 0;
+        if (n == 0) {
+            com.haligali.messenger.util.Poll.Data d = com.haligali.messenger.util.Poll.parse(m.text);
+            n = d == null ? 0 : d.options.size();
+        }
+        int[] counts = com.haligali.messenger.util.PollStore.counts(m.id, n);
+        java.util.Set<Integer> mine = com.haligali.messenger.util.PollStore.votesOf(m.id, pollVoterKey);
+        return java.util.Arrays.toString(counts) + "|"
+                + com.haligali.messenger.util.PollStore.voters(m.id) + "|" + mine;
     }
 
     private static boolean isStableId(String id) { return id != null && !id.isEmpty(); }
