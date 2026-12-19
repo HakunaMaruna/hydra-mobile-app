@@ -3541,7 +3541,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private void applyPhotoSize(H h, int bitmapW, int bitmapH) {
         if (h == null || h.image == null || bitmapW <= 0 || bitmapH <= 0) return;
         android.util.DisplayMetrics dm = h.itemView.getResources().getDisplayMetrics();
-        int bubbleMax = (int) (dm.widthPixels * (wallMode ? 0.95f : 0.75f));
+        int bubbleMax = mediaMaxWidth(h, wallMode ? 0.95f : 0.75f);
         // The photo spans the bubble content width: subtract the bubble's own
         // left/right padding (4dp with a caption, 0 for a photo-only message).
         int gutters = h.bubble != null
@@ -3972,9 +3972,23 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
      *  at 320dp, minus the bubble gutters). The height follows the true
      *  aspect ratio, clamped to 140-340dp. */
     private int videoWidthFor(H h, Msg m) {
-        int availW = Math.min(dp(h, 320),
-                (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.65f)) - dp(h, 16);
+        int availW = Math.min(dp(h, 320), mediaMaxWidth(h, 0.65f));
         return availW > 0 ? availW : dp(h, 240);
+    }
+
+    /**
+     * Keep media inside the actual message row. Display width alone is too
+     * optimistic when the row has selection controls, list padding, or window
+     * insets; those are the cases where the right edge used to be clipped.
+     */
+    private int mediaMaxWidth(H h, float screenFraction) {
+        if (h == null || h.itemView == null) return 0;
+        int screenLimit = Math.round(h.itemView.getResources().getDisplayMetrics().widthPixels
+                * screenFraction);
+        int rowWidth = h.itemView.getWidth();
+        if (rowWidth <= 0) rowWidth = h.itemView.getResources().getDisplayMetrics().widthPixels;
+        int safeRowWidth = rowWidth - dp(h, 8);
+        return Math.max(dp(h, 96), Math.min(screenLimit, safeRowWidth));
     }
 
     /** Height for a video frame: aspect-true when known, clamped, else 220dp. */
