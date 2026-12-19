@@ -52,6 +52,8 @@ public class XmppManager {
     public static final String REACT_PREFIX = "HGREACT1:";
     /** Control body: "HGREPOST1:<orig-msg-id>:<target-peer>" records a forward of origMsgId. */
     public static final String REPOST_PREFIX = "HGREPOST1:";
+    /** Control body: "HGVOTE1:<poll-msg-id>:<option,option>" replaces the sender's poll vote. */
+    public static final String VOTE_PREFIX = "HGVOTE1:";
     /** Control body: "HGEDIT1:{json id,text}" replaces the text of a sent message. */
     public static final String EDIT_PREFIX = "HGEDIT1:";
     /** Visible placeholder for a room OMEMO post this client could not decrypt. */
@@ -449,6 +451,22 @@ public class XmppManager {
                             String emoji = rest.substring(sep + 1).trim();
                             boolean changed = ChatStore.applyReaction(roomJid, targetId, senderKey, emoji, myReactionKey(roomJid));
                             com.haligali.messenger.util.DiagLog.i("REACT", "MUC reaction room=" + roomJid + " id=" + targetId + " from=" + senderKey + " emoji=" + emoji + " changed=" + changed);
+                        }
+                        return;
+                    }
+                    if (mucBody != null && mucBody.startsWith(VOTE_PREFIX)) {
+                        String rest = mucBody.substring(VOTE_PREFIX.length());
+                        int sep = rest.indexOf(':');
+                        String senderKey = msg.getFrom() != null ? msg.getFrom().toString() : null;
+                        if (sep > 0 && senderKey != null) {
+                            String pollId = rest.substring(0, sep).trim();
+                            String csv = rest.substring(sep + 1).trim();
+                            if (!pollId.isEmpty()) {
+                                com.haligali.messenger.util.PollStore.applyVote(pollId, senderKey, csv);
+                                ChatStore.notifyPollChanged();
+                                com.haligali.messenger.util.DiagLog.i("POLL", "MUC vote room=" + roomJid
+                                        + " id=" + pollId + " from=" + senderKey + " choices=" + csv);
+                            }
                         }
                         return;
                     }
@@ -3999,6 +4017,7 @@ public class XmppManager {
             }
             if (body.startsWith(EDIT_PREFIX) || body.startsWith(DEL_PREFIX)
                     || body.startsWith(REACT_PREFIX) || body.startsWith(REPOST_PREFIX)
+                    || body.startsWith(VOTE_PREFIX)
                     || isClearControlBody(body) || body.startsWith(COMMENTCFG_PREFIX)) {
                 // Room controls are not supported over OMEMO posts; never
                 // store the raw payload as a channel post.
@@ -6464,6 +6483,29 @@ public class XmppManager {
         sendControlReliableAsync(normalized, REACT_PREFIX + msgId + ":" + clean, "REACT");
     }
 
+    /** Voter key for this user in a chat: bare JID in 1-1, occupant JID in a room. */
+    public String pollVoterKey(String peer) {
+        return myReactionKey(normalizeJid(peer));
+    }
+
+    /** Cast or change this user's vote; the choice is sent to the chat as HGVOTE1. */
+    public void castPollVote(String peer, String msgId, java.util.Set<Integer> indexes) {
+        if (peer == null || msgId == null || msgId.isEmpty()) return;
+        String normalized = normalizeJid(peer);
+        StringBuilder csv = new StringBuilder();
+        if (indexes != null) {
+            for (Integer i : indexes) {
+                if (i == null || i < 0) continue;
+                if (csv.length() > 0) csv.append(',');
+                csv.append(i.intValue());
+            }
+        }
+        String key = myReactionKey(normalized);
+        com.haligali.messenger.util.PollStore.applyVote(msgId, key, csv.toString());
+        com.haligali.messenger.data.ChatStore.notifyPollChanged();
+        sendControlReliableAsync(normalized, VOTE_PREFIX + msgId + ":" + csv, "VOTE");
+    }
+
     /**
      * Record that the original message (in origPeer) was forwarded to targetPeer:
      * bump its repost counter locally and notify the source chat participants.
@@ -6808,6 +6850,22 @@ public class XmppManager {
             }
             return;
         }
+        if (body.startsWith(VOTE_PREFIX)) {
+            if (isConferenceJid(peer)) return;
+            String rest = body.substring(VOTE_PREFIX.length());
+            int sep = rest.indexOf(':');
+            if (sep > 0) {
+                String pollId = rest.substring(0, sep).trim();
+                String csv = rest.substring(sep + 1).trim();
+                if (!pollId.isEmpty() && !fromBare.isEmpty()) {
+                    com.haligali.messenger.util.PollStore.applyVote(pollId, fromBare, csv);
+                    ChatStore.notifyPollChanged();
+                    com.haligali.messenger.util.DiagLog.i("POLL", "vote peer=" + peer + " id=" + pollId
+                            + " from=" + fromBare + " choices=" + csv);
+                }
+            }
+            return;
+        }
         if (body.startsWith(REPOST_PREFIX)) {
             if (isConferenceJid(peer)) return;
             String rest = body.substring(REPOST_PREFIX.length());
@@ -7021,6 +7079,22 @@ public class XmppManager {
                             peer, targetId, fromBare, emoji, ownBareJid());
                     com.haligali.messenger.util.DiagLog.i("REACT", "reaction (encrypted) peer=" + peer + " id=" + targetId
                             + " from=" + fromBare + " emoji=" + emoji + " changed=" + changed);
+                }
+            }
+            return;
+        }
+        if (encrypted && text != null && text.startsWith(VOTE_PREFIX)) {
+            if (isConferenceJid(peer)) return;
+            String rest = text.substring(VOTE_PREFIX.length());
+            int sep = rest.indexOf(':');
+            if (sep > 0) {
+                String pollId = rest.substring(0, sep).trim();
+                String csv = rest.substring(sep + 1).trim();
+                if (!pollId.isEmpty() && !fromBare.isEmpty()) {
+                    com.haligali.messenger.util.PollStore.applyVote(pollId, fromBare, csv);
+                    ChatStore.notifyPollChanged();
+                    com.haligali.messenger.util.DiagLog.i("POLL", "vote (encrypted) peer=" + peer
+                            + " id=" + pollId + " from=" + fromBare + " choices=" + csv);
                 }
             }
             return;

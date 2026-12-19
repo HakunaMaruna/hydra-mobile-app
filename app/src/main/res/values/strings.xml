@@ -775,6 +775,17 @@
     <string name="remind_notify_channel">Напоминания</string>
     <string name="remind_notify_channel_desc">Напоминания о сообщениях</string>
     <string name="remind_notify_title">Напоминание о сообщении</string>
+    <string name="attach_poll">Опрос</string>
+    <string name="poll_title">Новый опрос</string>
+    <string name="poll_question_hint">Вопрос</string>
+    <string name="poll_option_hint">Вариант %1$d</string>
+    <string name="poll_add_option">+ Добавить вариант</string>
+    <string name="poll_multi">Несколько ответов</string>
+    <string name="poll_publish">Опубликовать</string>
+    <string name="poll_need_fields">Нужен вопрос и хотя бы два варианта</string>
+    <string name="poll_votes">Голосов: %1$d</string>
+    <string name="poll_multi_hint">Можно выбрать несколько</string>
+    <string name="poll_send_failed">Не удалось отправить опрос</string>
     <string name="notify_channel_messages_silent">Сообщения без звука</string>
     <string name="notify_channel_desc_silent">Чаты, у которых выключен звук: только значок, без звука и вибрации</string>
     <string name="settings_change_photo">Сменить фото профиля</string>

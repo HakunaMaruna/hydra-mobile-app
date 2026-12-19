@@ -51,6 +51,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         default void onQuickForward(Msg msg) { onMessageAction(msg, null); }
         default void onComment(Msg msg) {}
         default void onBotButton(Msg msg, String data) {}
+        default void onPollVote(Msg msg, int optionIndex) {}
     }
     public interface SelectionListener { void onSelectionChanged(int count); }
     public interface StickerPackListener { void onStickerPack(String link); }
@@ -2174,34 +2175,88 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
     }
 
+    /** Voter identity used to show this user's own choice. */
+    private String pollVoterKey;
+    public void setPollVoterKey(String key) { this.pollVoterKey = key; }
+
     private void bindPoll(H h, Msg m) {
         if (h.pollContainer == null) return;
         String q = m.pollQuestion;
-        if (q == null || q.trim().isEmpty()) { h.pollContainer.setVisibility(View.GONE); return; }
+        java.util.List<String> opts = m.pollOptions;
+        boolean multi = false;
+        if (q == null || q.trim().isEmpty()) {
+            com.haligali.messenger.util.Poll.Data d = com.haligali.messenger.util.Poll.parse(m.text);
+            if (d == null) { h.pollContainer.setVisibility(View.GONE); return; }
+            q = d.question;
+            opts = d.options;
+            multi = d.multi;
+        }
         h.pollContainer.setVisibility(View.VISIBLE);
+        h.pollContainer.removeAllViews();
+        // The raw HGPOLL1 payload must never show as message text.
+        h.body.setVisibility(View.GONE);
         Context ctx = h.itemView.getContext();
+        int mainColor = ContextCompat.getColor(ctx,
+                m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_text);
+        int secondColor = ContextCompat.getColor(ctx,
+                m.outgoing ? R.color.hg_meta_on_primary : R.color.hg_text_2);
         TextView qv = new TextView(ctx);
         qv.setText(q);
         qv.setTextSize(15f);
         qv.setTypeface(null, android.graphics.Typeface.BOLD);
-        qv.setTextColor(ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_text));
+        qv.setTextColor(mainColor);
         qv.setPadding(0, dp(h, 2), 0, dp(h, 4));
         h.pollContainer.addView(qv);
-        java.util.List<String> opts = m.pollOptions;
-        if (opts != null) {
-            for (int i = 0; i < opts.size(); i++) {
-                String o = opts.get(i);
-                if (o == null) continue;
-                TextView ov = new TextView(ctx);
-                String prefix = (i == m.pollCorrectIndex) ? "✓ " : "• ";
-                ov.setText(prefix + o);
-                ov.setTextSize(13f);
-                if (i == m.pollCorrectIndex) ov.setTypeface(null, android.graphics.Typeface.BOLD);
-                ov.setTextColor(ContextCompat.getColor(ctx, m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_text));
-                ov.setPadding(dp(h, 4), dp(h, 1), 0, dp(h, 1));
-                h.pollContainer.addView(ov);
+
+        java.util.List<String> options = opts == null ? new java.util.ArrayList<String>() : opts;
+        int[] counts = com.haligali.messenger.util.PollStore.counts(m.id, options.size());
+        int total = com.haligali.messenger.util.PollStore.voters(m.id);
+        java.util.Set<Integer> mine = com.haligali.messenger.util.PollStore.votesOf(m.id, pollVoterKey);
+        for (int i = 0; i < options.size(); i++) {
+            String o = options.get(i);
+            if (o == null) continue;
+            final int index = i;
+            boolean chosen = mine.contains(i);
+            android.widget.LinearLayout row = new android.widget.LinearLayout(ctx);
+            row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(h, 6), dp(h, 5), dp(h, 6), dp(h, 5));
+            row.setBackgroundResource(R.drawable.tab_ripple);
+
+            TextView label = new TextView(ctx);
+            label.setText((chosen ? "✓ " : "") + o);
+            label.setTextSize(14f);
+            label.setTextColor(mainColor);
+            if (chosen) label.setTypeface(null, android.graphics.Typeface.BOLD);
+            row.addView(label, new android.widget.LinearLayout.LayoutParams(
+                    0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView tally = new TextView(ctx);
+            int pct = total > 0 ? Math.round(counts[i] * 100f / total) : 0;
+            tally.setText(counts[i] + (total > 0 ? " · " + pct + "%" : ""));
+            tally.setTextSize(12f);
+            tally.setTextColor(secondColor);
+            tally.setPadding(dp(h, 6), 0, 0, 0);
+            row.addView(tally);
+
+            if (m.id != null && !m.id.isEmpty() && !m.deletedForAll) {
+                row.setClickable(true);
+                row.setFocusable(true);
+                row.setOnClickListener(v -> {
+                    if (actionListener != null) actionListener.onPollVote(m, index);
+                });
             }
+            h.pollContainer.addView(row);
         }
+
+        TextView footer = new TextView(ctx);
+        String foot = ctx.getString(R.string.poll_votes, total);
+        if (multi) foot += " · " + ctx.getString(R.string.poll_multi_hint);
+        footer.setText(foot);
+        footer.setTextSize(12f);
+        footer.setTextColor(secondColor);
+        footer.setPadding(0, dp(h, 4), 0, 0);
+        h.pollContainer.addView(footer);
     }
 
     private void bindButtons(H h, Msg m) {

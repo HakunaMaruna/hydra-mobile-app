@@ -68,6 +68,17 @@
             android:textColor="@color/text_primary" android:textSize="15sp"/>
     </LinearLayout>
 
+    <!-- Опрос: голосование в любом чате. -->
+    <LinearLayout android:id="@+id/actPoll" android:layout_width="match_parent"
+        android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
+        <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_check_circle_on"
+        android:tint="@color/text_secondary"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/attach_poll"
+            android:textColor="@color/text_primary" android:textSize="15sp"/>
+    </LinearLayout>
+
     <!-- Channels only: the long article editor. Existing compose icon, tinted
          like the other menu icons so it reads in both themes. -->
     <LinearLayout android:id="@+id/actArticle" android:layout_width="match_parent"

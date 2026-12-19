@@ -154,6 +154,7 @@ public final class Notifier {
         // must never leak into a notification as raw text.
         if (text != null && (text.startsWith(XmppManager.REACT_PREFIX)
                 || text.startsWith(XmppManager.REPOST_PREFIX)
+                || text.startsWith(XmppManager.VOTE_PREFIX)
                 || text.startsWith(XmppManager.DEL_PREFIX)
                 || text.startsWith(XmppManager.CLEAR_PREFIX)
                 || text.startsWith(XmppManager.ENC_PREFIX)
@@ -179,8 +180,9 @@ public final class Notifier {
             int unread = Math.max(1, ChatStore.unreadCount(peer));
             // A channel article shows its title in the notification, not the header.
             String articleTitle = Article.title(text);
+            String source = Poll.isPoll(text) ? Poll.preview(text) : text;
             String body = articleTitle != null ? articleTitle
-                    : stripMarkdownMarkers(RichText.toPlain(text == null ? "" : text.trim()));
+                    : stripMarkdownMarkers(RichText.toPlain(source == null ? "" : source.trim()));
             if (body.isEmpty()) body = ctx.getString(R.string.notify_new_message);
             if (body.length() > 300) body = body.substring(0, 300) + "…";
 

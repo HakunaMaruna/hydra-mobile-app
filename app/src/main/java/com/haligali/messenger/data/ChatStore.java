@@ -114,6 +114,9 @@ public final class ChatStore {
             });
     private static final java.util.concurrent.atomic.AtomicLong persistAt = new java.util.concurrent.atomic.AtomicLong(0);
 
+    /** Redraw after poll votes change (votes live in PollStore, not in messages). */
+    public static synchronized void notifyPollChanged() { notifyChanged(); }
+
     private static void notifyChanged() {
         // UI listeners first (immediate), persistence debounced in background.
         List<StoreListener> copy;

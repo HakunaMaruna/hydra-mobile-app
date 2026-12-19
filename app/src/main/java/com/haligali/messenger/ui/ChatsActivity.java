@@ -1314,7 +1314,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             int audience = (c.type == com.haligali.messenger.model.ChatType.CHANNEL
                     || c.type == com.haligali.messenger.model.ChatType.GROUP)
                     ? memberCounts.getOrDefault(c.peer, 0) : 0;
-            String previewText = c.lastMessage == null ? "" : RichText.toPlain(c.lastMessage).replace('\n', ' ');
+            String previewText = c.lastMessage == null ? "" : RichText.toPlain(
+                    com.haligali.messenger.util.Poll.preview(c.lastMessage)).replace('\n', ' ');
             // A channel subscriber never types or keeps drafts: show the audience size instead.
             boolean typing = c.type != com.haligali.messenger.model.ChatType.CHANNEL
                     && com.haligali.messenger.data.ChatStore.isTyping(c.peer);

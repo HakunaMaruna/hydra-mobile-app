@@ -336,7 +336,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             @Override public void onQuickForward(Msg msg) { showForwardPicker(msg); }
             @Override public void onComment(Msg msg) { openComments(msg); }
             @Override public void onBotButton(Msg msg, String data) { xmpp.sendCallbackTo(peer, msg.id, data); }
+            @Override public void onPollVote(Msg msg, int optionIndex) { castPollVote(msg, optionIndex); }
         });
+        try {
+            com.haligali.messenger.util.PollStore.init(this);
+            adapter.setPollVoterKey(xmpp.pollVoterKey(peer));
+        } catch (Throwable ignored) {}
         // Group rooms show the sender name above incoming messages.
         adapter.setGroupMode(ChatStore.typeOf(peer)
                 == com.haligali.messenger.model.ChatType.GROUP);
@@ -915,6 +920,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             menu.findViewById(R.id.actVideo).setOnClickListener(v -> { popup.dismiss(); pickVideo.launch("video/*"); });
             menu.findViewById(R.id.actAudio).setOnClickListener(v -> { popup.dismiss(); pickAudio.launch("audio/*"); });
             menu.findViewById(R.id.actFile).setOnClickListener(v -> { popup.dismiss(); pickFile.launch(new String[]{"*/*"}); });
+            View pollRow = menu.findViewById(R.id.actPoll);
+            if (pollRow != null) {
+                pollRow.setOnClickListener(v -> { popup.dismiss(); showPollDialog(); });
+            }
             // Article is a channel post: hide it in direct chats and groups.
             final View articleRow = menu.findViewById(R.id.actArticle);
             if (articleRow != null) {
@@ -924,6 +933,99 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }
             final View a = anchor;
             a.post(() -> popup.showAtLocation(a, android.view.Gravity.CENTER, 0, 0));
+        }
+
+        /** Create a poll: question, 2–10 options, one or several answers. */
+        private void showPollDialog() {
+            if (peer == null) return;
+            View content = getLayoutInflater().inflate(R.layout.dialog_poll_editor, null, false);
+            final androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                    .setView(content)
+                    .create();
+            if (dlg.getWindow() != null) {
+                dlg.getWindow().setBackgroundDrawable(
+                        new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            }
+            com.haligali.messenger.ui.modal.ModalUi.styleCard(content);
+            android.widget.LinearLayout header = content.findViewById(R.id.pollHeader);
+            com.haligali.messenger.ui.modal.ModalUi.addCloseButton(header, dlg::dismiss);
+
+            final android.widget.LinearLayout options = content.findViewById(R.id.pollOptions);
+            final android.widget.EditText question = content.findViewById(R.id.pollQuestion);
+            addPollOptionRow(options);
+            addPollOptionRow(options);
+            content.findViewById(R.id.pollAddOption).setOnClickListener(v -> {
+                if (options.getChildCount() < com.haligali.messenger.util.Poll.MAX_OPTIONS) {
+                    addPollOptionRow(options);
+                }
+            });
+            content.findViewById(R.id.pollPublish).setOnClickListener(v -> {
+                String q = question.getText().toString().trim();
+                java.util.ArrayList<String> opts = new java.util.ArrayList<>();
+                for (int i = 0; i < options.getChildCount(); i++) {
+                    View child = options.getChildAt(i);
+                    if (child instanceof android.widget.EditText) {
+                        String t = ((android.widget.EditText) child).getText().toString().trim();
+                        if (!t.isEmpty()) opts.add(t);
+                    }
+                }
+                if (q.isEmpty() || opts.size() < 2) {
+                    Toast.makeText(this, R.string.poll_need_fields, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                android.widget.CheckBox multiBox = content.findViewById(R.id.pollMulti);
+                final String body = com.haligali.messenger.util.Poll.build(q, opts,
+                        multiBox != null && multiBox.isChecked());
+                dlg.dismiss();
+                new Thread(() -> {
+                    boolean ok = false;
+                    try {
+                        if (com.haligali.messenger.data.ChatStore.isChannel(peer)) {
+                            String[] err = new String[1];
+                            ok = xmpp.sendChannelMessage(peer, body, false, err);
+                        } else {
+                            ok = xmpp.sendMessage(peer, body);
+                        }
+                    } catch (Throwable ignored) {}
+                    if (!ok) ui.post(() -> Toast.makeText(this,
+                            R.string.poll_send_failed, Toast.LENGTH_SHORT).show());
+                }, "send-poll").start();
+            });
+            dlg.show();
+        }
+
+        private void addPollOptionRow(android.widget.LinearLayout box) {
+            if (box == null) return;
+            android.widget.EditText et = new android.widget.EditText(this);
+            et.setHint(getString(R.string.poll_option_hint, box.getChildCount() + 1));
+            et.setSingleLine(true);
+            et.setTextSize(15f);
+            et.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_primary));
+            et.setHintTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_secondary));
+            et.setBackgroundResource(R.drawable.bg_input);
+            et.setPadding(dp(12), dp(10), dp(12), dp(10));
+            android.widget.LinearLayout.LayoutParams lp =
+                    new android.widget.LinearLayout.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(8);
+            box.addView(et, lp);
+        }
+
+        /** Tap on a poll option: replace a single choice, toggle in a multi poll. */
+        private void castPollVote(Msg msg, int optionIndex) {
+            if (msg == null || msg.id == null || msg.id.isEmpty() || msg.deletedForAll) return;
+            com.haligali.messenger.util.Poll.Data poll = com.haligali.messenger.util.Poll.parse(msg.text);
+            String key = xmpp.pollVoterKey(peer);
+            java.util.Set<Integer> mine = com.haligali.messenger.util.PollStore.votesOf(msg.id, key);
+            java.util.LinkedHashSet<Integer> next = new java.util.LinkedHashSet<>(mine);
+            if (poll != null && poll.multi) {
+                if (!next.add(optionIndex)) next.remove(optionIndex);
+            } else {
+                next.clear();
+                next.add(optionIndex);
+            }
+            xmpp.castPollVote(peer, msg.id, next);
         }
 
         /** Long channel post editor. The article is sent as one channel message. */
@@ -1656,6 +1758,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         private String msgPreview(Msg msg) {
             if (msg == null) return "";
             if (msg.deletedForAll) return getString(R.string.msg_reply_message);
+            if (com.haligali.messenger.util.Poll.isPoll(msg.text)) {
+                com.haligali.messenger.util.Poll.Data pd = com.haligali.messenger.util.Poll.parse(msg.text);
+                if (pd != null) return pd.question;
+            }
             if (msg.mediaKind != null && !"text".equals(msg.mediaKind)) {
                 String label = com.haligali.messenger.util.MediaStore.displayLabel(msg);
                 if (msg.text != null && !msg.text.isEmpty() && !msg.text.equals(label)
