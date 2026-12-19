@@ -4203,6 +4203,29 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             startActivity(i);
         }
 
+        /** Probe server-side discussion room when local comments setting is unknown. */
+        private void maybeDiscoverComments() {
+            if (peer == null || !com.haligali.messenger.data.ChatStore.isChannel(peer)) return;
+            if (com.haligali.messenger.util.ChannelSettings.hasCommentsSetting(this, peer)) return;
+            final String roomPeer = peer;
+            new Thread(() -> {
+                try {
+                    com.haligali.messenger.XmppManager xm = com.haligali.messenger.XmppManager.get(ChatKitChatActivity.this);
+                    String discussion = com.haligali.messenger.util.ChannelSettings.discussionJid(roomPeer);
+                    if (discussion == null || discussion.isEmpty()) return;
+                    if (!xm.roomExists(discussion)) return;
+                    com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ChatKitChatActivity.this, roomPeer, true);
+                    // Join discussion room so comment counts/messages can load.
+                    try { xm.joinChannel(discussion); } catch (Throwable ignored) {}
+                    runOnUiThread(() -> {
+                        if (isFinishing()) return;
+                        refresh();
+                        applyChannelPermissions();
+                    });
+                } catch (Throwable ignored) {}
+            }, "comment-discover").start();
+        }
+
         // ---------------- lifecycle / store ----------------
         /**
          * Channels are broadcast: subscribers get a read-only hint strip instead
@@ -4519,6 +4542,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 }, "muc-join-ui").start();
             }
             refresh();
+            maybeDiscoverComments();
             // Long-press in the fullscreen video viewer returns here with the menu.
             String[] pendingMenu = MessageAdapter.consumePendingMenu();
             if (pendingMenu != null && peer != null && peer.equalsIgnoreCase(pendingMenu[0])) {
