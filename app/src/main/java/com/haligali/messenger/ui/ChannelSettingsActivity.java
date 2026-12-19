@@ -351,6 +351,8 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         }
         bindAutoDelete();
         if (autoDeleteLabel != null) autoDeleteLabel.setOnClickListener(v -> showAutoDeleteDialog());
+        View roleMatrixRow = findViewById(R.id.roleMatrixRow);
+        if (roleMatrixRow != null) roleMatrixRow.setOnClickListener(v -> showRolesDialog());
         View channelQrRow = findViewById(R.id.channelQrRow);
         // The QR encodes this room's public link — label it as the room's QR,
         // never "my QR" (that string belongs to the human profile).
@@ -1358,6 +1360,22 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    /** Read-only role matrix: who can write, delete, pin, invite and configure. */
+    private void showRolesDialog() {
+        View content = getLayoutInflater().inflate(R.layout.dialog_roles, null, false);
+        final androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setView(content)
+                .create();
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setBackgroundDrawable(
+                    new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        }
+        com.haligali.messenger.ui.modal.ModalUi.styleCard(content);
+        android.widget.LinearLayout header = content.findViewById(R.id.rolesHeader);
+        com.haligali.messenger.ui.modal.ModalUi.addCloseButton(header, dlg::dismiss);
+        dlg.show();
     }
 
     /** Channel-worded string with its group variant when this room is a group. */

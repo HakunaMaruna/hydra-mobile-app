@@ -926,6 +926,13 @@
     <string name="channel_comments_room_title">%1$s — комментарии</string>
     <string name="channel_autodelete">Автоудаление постов</string>
     <string name="channel_autodelete_never">Никогда</string>
+    <string name="roles_title">Роли и права</string>
+    <string name="roles_subtitle">Кто что может</string>
+    <string name="roles_owner">Владелец — все права и настройки</string>
+    <string name="roles_admin">Админ — писать, удалять, закреплять, приглашать</string>
+    <string name="roles_moderator">Модератор — удалять и закреплять</string>
+    <string name="roles_member">Участник — читать, отвечать и голосовать</string>
+    <string name="msg_no_rights">Недостаточно прав</string>
     <string name="channel_autodelete_hour">Через 1 час</string>
     <string name="channel_autodelete_day">Через 1 день</string>
     <string name="channel_autodelete_week">Через 1 неделю</string>

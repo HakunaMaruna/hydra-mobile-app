@@ -1447,6 +1447,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             } else if (actionId == R.id.actionForward) {
                 if (!protectedCh) showForwardPicker(msg);
             } else if (actionId == R.id.actionPin) {
+                if (XmppManager.isConferenceJid(peer)
+                        && !com.haligali.messenger.util.Permissions.canPin(
+                        com.haligali.messenger.util.Permissions.fromRoomRole(channelRole))) {
+                    Toast.makeText(this, R.string.msg_no_rights, Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 com.haligali.messenger.util.PinnedStore.toggle(this, peer, msg.id);
                 boolean nowPinned = com.haligali.messenger.util.PinnedStore.isPinned(this, peer, msg.id);
                 Toast.makeText(this, nowPinned ? R.string.msg_pinned : R.string.msg_unpinned, Toast.LENGTH_SHORT).show();
