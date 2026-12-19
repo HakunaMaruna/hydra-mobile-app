@@ -5335,6 +5335,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             String html = RichText.toHtml(input.getText()).trim();
             if (html.isEmpty()) html = plain;
             final String msgHtml = html;
+            final android.widget.PopupWindow[] holder = new android.widget.PopupWindow[1];
             android.widget.LinearLayout box = new android.widget.LinearLayout(this);
             box.setOrientation(android.widget.LinearLayout.VERTICAL);
             box.setPadding(dp(4), dp(4), dp(4), dp(4));
@@ -5347,7 +5348,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 android.widget.TextView label = row.findViewById(R.id.menuRowText);
                 if (label != null) label.setText(labels[i]);
                 row.setOnClickListener(v -> {
-                    popup.dismiss();
+                    if (holder[0] != null) holder[0].dismiss();
                     com.haligali.messenger.util.ScheduledStore.add(this, peer, msgHtml, at);
                     input.setText("");
                     if (richPanel != null) richPanel.collapse();
@@ -5362,6 +5363,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             final android.widget.PopupWindow popup = new android.widget.PopupWindow(box,
                     com.haligali.messenger.ui.modal.ModalUi.menuWidthPx(this),
                     android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            holder[0] = popup;
             com.haligali.messenger.ui.modal.ModalUi.bindDismiss(box, popup);
             try {
                 popup.showAtLocation(sendBtn, android.view.Gravity.BOTTOM | android.view.Gravity.END,
