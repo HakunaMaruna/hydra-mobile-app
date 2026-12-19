@@ -54,6 +54,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         default void onBotButton(Msg msg, String data) {}
         default void onPollVote(Msg msg, int optionIndex) {}
         default void onPostSeen(Msg msg) {}
+        default void onThreadOpen(Msg msg) {}
     }
     public interface SelectionListener { void onSelectionChanged(int count); }
     public interface StickerPackListener { void onStickerPack(String link); }
@@ -5428,6 +5429,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (reposts > 0) shown += "  \u2197 " + reposts;
         int views = com.haligali.messenger.util.ViewStore.count(ctx.getApplicationContext(), m.id);
         if (views > 0) shown += "  \uD83D\uDC41 " + views;
+        int replies = com.haligali.messenger.data.ChatStore.replyCount(m.peer, m.id);
+        if (replies > 0) shown += "  \uD83D\uDCAC " + replies;
+        tv.setOnClickListener(replies > 0 && actionListener != null
+                ? v -> actionListener.onThreadOpen(m) : null);
+        tv.setClickable(replies > 0);
         SpannableString ss = new SpannableString(shown);
         ss.setSpan(new ForegroundColorSpan(color), time.length(), ss.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         tv.setText(ss);

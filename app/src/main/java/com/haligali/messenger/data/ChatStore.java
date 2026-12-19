@@ -603,6 +603,19 @@ public final class ChatStore {
         return out;
     }
 
+    /** How many loaded messages reply to this one (a message thread). */
+    public static synchronized int replyCount(String peer, String rootId) {
+        init(appCtx);
+        if (peer == null || rootId == null || rootId.isEmpty()) return 0;
+        List<Msg> list = threads.get(peer);
+        if (list == null) return 0;
+        int n = 0;
+        for (Msg m : list) {
+            if (m != null && !m.deletedForAll && rootId.equals(m.replyToId)) n++;
+        }
+        return n;
+    }
+
     /** Copies of messages with a future auto-delete deadline, for rescheduling after restart. */
     public static synchronized List<Msg> expiringMessages() {
         init(appCtx);

@@ -199,6 +199,8 @@
             android:label="@string/bot_username_label" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.ChannelCommentsActivity" android:exported="false"
             android:label="@string/channel_comments_title" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.ThreadActivity" android:exported="false"
+            android:label="@string/thread_title" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.VideoViewerActivity" android:exported="false"
             android:label="@string/media_play" android:screenOrientation="fullSensor"
             android:configChanges="orientation|screenSize|keyboardHidden" />

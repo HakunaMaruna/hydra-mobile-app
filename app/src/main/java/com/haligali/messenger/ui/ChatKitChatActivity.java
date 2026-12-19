@@ -338,6 +338,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             @Override public void onBotButton(Msg msg, String data) { xmpp.sendCallbackTo(peer, msg.id, data); }
             @Override public void onPollVote(Msg msg, int optionIndex) { castPollVote(msg, optionIndex); }
             @Override public void onPostSeen(Msg msg) { try { xmpp.markPostViewed(peer, msg.id); } catch (Throwable ignored) {} }
+            @Override public void onThreadOpen(Msg msg) {
+                String preview = msg.text == null ? ""
+                        : com.haligali.messenger.ui.RichText.toPlain(msg.text);
+                if (preview.isEmpty()) preview = com.haligali.messenger.util.MediaStore.displayLabel(msg);
+                startActivity(ThreadActivity.intent(this, peer, msg.id, preview, titleBase));
+            }
         });
         try {
             com.haligali.messenger.util.PollStore.init(this);
