@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:minHeight="64dp" android:paddingStart="14dp" android:paddingEnd="6dp"
+    android:paddingTop="10dp" android:paddingBottom="10dp"
+    android:background="@drawable/bg_card"
+    android:layout_marginStart="8dp" android:layout_marginEnd="8dp"
+    android:layout_marginTop="4dp" android:layout_marginBottom="4dp">
+
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/bookmarkTitle" android:layout_width="0dp"
+                android:layout_height="wrap_content" android:layout_weight="1"
+                android:textColor="@color/text_primary" android:textSize="14sp"
+                android:textStyle="bold" android:singleLine="true" android:ellipsize="end"/>
+            <TextView android:id="@+id/bookmarkTime" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_marginStart="8dp"
+                android:textColor="@color/text_secondary" android:textSize="12sp"/>
+        </LinearLayout>
+        <TextView android:id="@+id/bookmarkPreview" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="4dp"
+            android:textColor="@color/text_secondary" android:textSize="14sp"
+            android:maxLines="2" android:ellipsize="end"/>
+    </LinearLayout>
+
+    <ImageButton android:id="@+id/bookmarkRemove" android:layout_width="40dp"
+        android:layout_height="40dp" android:layout_marginStart="4dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:padding="9dp" android:scaleType="centerInside"
+        android:src="@drawable/ic_star" android:tint="@color/hg_primary"
+        android:contentDescription="@string/favorites_remove"/>
+</LinearLayout>

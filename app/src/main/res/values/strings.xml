@@ -765,6 +765,17 @@
     <string name="search_results_count">Совпадений: %1$d</string>
     <string name="jump_to_latest">К последнему сообщению</string>
     <string name="favorite_message">Избранное сообщение</string>
+    <string name="favorites_hint">Сообщения, отмеченные звёздочкой</string>
+    <string name="favorites_empty">Пока нет закладок.\nДолгое нажатие на сообщение → «В избранное».</string>
+    <string name="favorites_remove">Убрать из избранного</string>
+    <string name="favorites_message_deleted">Сообщение удалено</string>
+    <string name="msg_remind">Напомнить</string>
+    <string name="remind_1h">Через час</string>
+    <string name="remind_tomorrow">Завтра в 9:00</string>
+    <string name="remind_added">Напомню в %1$s</string>
+    <string name="remind_notify_channel">Напоминания</string>
+    <string name="remind_notify_channel_desc">Напоминания о сообщениях</string>
+    <string name="remind_notify_title">Напоминание о сообщении</string>
     <string name="notify_channel_messages_silent">Сообщения без звука</string>
     <string name="notify_channel_desc_silent">Чаты, у которых выключен звук: только значок, без звука и вибрации</string>
     <string name="settings_change_photo">Сменить фото профиля</string>

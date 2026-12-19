@@ -47,7 +47,7 @@ public final class MessageActionSheet {
 
     private static final int[] ACTION_IDS = {
             R.id.actionReply, R.id.actionCopy, R.id.actionForward, R.id.actionPin,
-            R.id.actionFavorite, R.id.actionSelect, R.id.actionJumpFirst,
+            R.id.actionFavorite, R.id.actionRemind, R.id.actionSelect, R.id.actionJumpFirst,
             R.id.actionEdit, R.id.actionDelete,
     };
 

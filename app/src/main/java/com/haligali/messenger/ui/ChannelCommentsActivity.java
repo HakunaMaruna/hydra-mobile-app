@@ -1872,7 +1872,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         View menu = sheet.getView();
         // Rows that make no sense for a comment stay hidden.
         int[] hideIds = {R.id.actionEdit, R.id.actionForward, R.id.actionPin,
-                R.id.actionSelect, R.id.actionJumpFirst};
+                R.id.actionRemind, R.id.actionSelect, R.id.actionJumpFirst};
         for (int id : hideIds) {
             View row = menu.findViewById(id);
             if (row != null) row.setVisibility(View.GONE);
@@ -1900,6 +1900,11 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                 com.haligali.messenger.model.ChatType.FAVORITES);
         ChatStore.setType(favPeer, com.haligali.messenger.model.ChatType.FAVORITES);
         if (nowFav) {
+            String t = ChatStore.titleFor(msg.peer);
+            if (t == null || t.isEmpty()) t = XmppManager.displayName(msg.peer);
+            String p = msg.text == null ? "" : RichText.toPlain(msg.text).replace("\n", " ");
+            com.haligali.messenger.util.ChatFolders.saveFavoriteMeta(this, msg.id, msg.peer,
+                    t, p, msg.timestamp);
             Msg copy = new Msg();
             copy.id = msg.id;
             copy.peer = favPeer;
@@ -1920,6 +1925,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             copy.author = msg.author;
             ChatStore.addMessage(copy);
         } else {
+            com.haligali.messenger.util.ChatFolders.removeFavoriteMeta(this, msg.id);
             ChatStore.deleteMessageLocal(favPeer, msg.id);
         }
         Toast.makeText(this, nowFav ? R.string.msg_fav_added : R.string.msg_fav_removed, Toast.LENGTH_SHORT).show();

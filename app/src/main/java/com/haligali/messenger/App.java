@@ -59,5 +59,6 @@ public class App extends Application {
         try { com.haligali.messenger.util.ResendWorker.enqueue(this); } catch (Throwable t) { DiagLog.w("APP", "ResendWorker enqueue failed: " + t); }
         try { com.haligali.messenger.util.UpdateManager.schedule(this); } catch (Throwable t) { DiagLog.w("APP", "UpdateManager schedule failed: " + t); }
         try { com.haligali.messenger.util.ScheduledSender.start(this); } catch (Throwable t) { DiagLog.w("APP", "ScheduledSender start failed: " + t); }
+        try { com.haligali.messenger.util.ReminderScheduler.rescheduleAll(this); } catch (Throwable t) { DiagLog.w("APP", "Reminder reschedule failed: " + t); }
     }
 }

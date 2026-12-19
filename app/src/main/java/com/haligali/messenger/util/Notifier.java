@@ -43,6 +43,8 @@ public final class Notifier {
     private static final String CHANNEL = "hg_messages_v3";
     /** Silent channel used by chats whose mute toggle is on. */
     private static final String CHANNEL_SILENT = "hg_messages_silent";
+    /** Message reminders ("in an hour", "tomorrow 9:00"). */
+    private static final String CHANNEL_REMINDERS = "hg_reminders_v1";
     private static final String LEGACY_CHANNEL = "hg_messages";
     private static final String PREV_CHANNEL = "hg_messages_v2";
     private static final String GROUP = "hg_messages_group";
@@ -105,6 +107,14 @@ public final class Notifier {
             silent.setSound(null, null);
             silent.enableVibration(false);
             nm.createNotificationChannel(silent);
+
+            NotificationChannel rem = new NotificationChannel(CHANNEL_REMINDERS,
+                    ctx.getString(R.string.remind_notify_channel),
+                    NotificationManager.IMPORTANCE_HIGH);
+            rem.setDescription(ctx.getString(R.string.remind_notify_channel_desc));
+            rem.setShowBadge(true);
+            rem.enableVibration(true);
+            nm.createNotificationChannel(rem);
         } catch (Throwable t) {
             DiagLog.w("NOTIFY", "channel init failed: " + t);
         }
@@ -288,6 +298,51 @@ public final class Notifier {
             NotificationManagerCompat.from(ctx).notify(id, n);
         } catch (Throwable t) {
             DiagLog.w("NOTIFY", "invite notification failed: " + t);
+        }
+    }
+
+    /** A message reminder: tap opens the chat on that message. */
+    public static void showReminder(Context ctx, ReminderStore.Item it) {
+        if (ctx == null || it == null || it.peer == null || it.peer.isEmpty()) return;
+        try {
+            init(ctx);
+            if (!canNotify(ctx)) return;
+            String title = it.title == null ? "" : it.title.trim();
+            if (title.isEmpty()) title = XmppManager.displayName(it.peer);
+            if (title == null || title.trim().isEmpty()) title = ctx.getString(R.string.remind_notify_title);
+            String body = it.preview == null ? "" : it.preview.trim();
+            if (body.isEmpty()) body = ctx.getString(R.string.remind_notify_title);
+            int id = 7000 + Math.abs((it.id == null ? "" : it.id).hashCode() % 20000);
+
+            Intent intent = new Intent(ctx, ChatKitChatActivity.class);
+            intent.putExtra(ChatKitChatActivity.EXTRA_PEER, it.peer);
+            intent.putExtra(ChatKitChatActivity.EXTRA_TITLE, title);
+            if (it.msgId != null && !it.msgId.isEmpty()) {
+                intent.putExtra(ChatKitChatActivity.EXTRA_FOCUS_ID, it.msgId);
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent pi = PendingIntent.getActivity(ctx, id, intent, pendingFlags());
+
+            Notification n = new NotificationCompat.Builder(ctx, CHANNEL_REMINDERS)
+                    .setSmallIcon(R.drawable.ic_stat_hy)
+                    .setColor(ContextCompat.getColor(ctx, R.color.hg_primary))
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                    .setAutoCancel(true)
+                    .setContentIntent(pi)
+                    .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setDefaults(NotificationCompat.DEFAULT_ALL)
+                    .setWhen(System.currentTimeMillis())
+                    .setShowWhen(true)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .build();
+            NotificationManagerCompat.from(ctx).notify(id, n);
+        } catch (Throwable t) {
+            DiagLog.w("NOTIFY", "reminder failed: " + t);
         }
     }
 

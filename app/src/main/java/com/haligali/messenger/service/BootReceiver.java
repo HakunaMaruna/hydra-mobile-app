@@ -14,6 +14,9 @@ public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         try {
+            com.haligali.messenger.util.ReminderScheduler.rescheduleAll(context);
+        } catch (Throwable ignored) {}
+        try {
             if (!com.haligali.messenger.XmppManager.get(context).hasSavedAccount()) return;
             ContextCompat.startForegroundService(context,
                     new Intent(context, XmppForegroundService.class));

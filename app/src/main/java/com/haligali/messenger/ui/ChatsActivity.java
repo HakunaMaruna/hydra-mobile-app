@@ -151,7 +151,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         View avatar = findViewById(R.id.headerProfileAvatar);
         if (avatar != null) avatar.setOnClickListener(v -> BottomIsland.openProfile(this));
         View fav = findViewById(R.id.btnFavorites);
-        if (fav != null) fav.setOnClickListener(v -> openFavoritesChat());
+        if (fav != null) fav.setOnClickListener(v -> startActivity(
+                new Intent(this, FavoritesActivity.class)));
         View dl = findViewById(R.id.btnDownloads);
         if (dl != null) dl.setOnClickListener(v -> openDownloads());
     }

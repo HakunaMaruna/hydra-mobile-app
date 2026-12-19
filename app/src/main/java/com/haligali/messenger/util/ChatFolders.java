@@ -7,7 +7,6 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -22,6 +21,7 @@ public final class ChatFolders {
     private static final String K_ASSIGN = "assign_json";   // {"peer":"folder"}
     private static final String K_ARCHIVED = "archived_json"; // ["peer1"]
     private static final String K_FAVORITES = "fav_json";   // ["msgId"]
+    private static final String K_FAV_META = "fav_meta_json"; // {"msgId":{peer,title,preview,ts}}
     private static final String K_ENABLED = "folders_enabled";
 
     public static final String ALL = "__all__";
@@ -128,6 +128,47 @@ public final class ChatFolders {
     }
     public static void toggleFavorite(Context ctx, String msgId) {
         setToggle(ctx, K_FAVORITES, msgId, !isFavorite(ctx, msgId));
+    }
+
+    /** Origin info for a bookmark so the favorites screen can jump back to the chat. */
+    public static void saveFavoriteMeta(Context ctx, String msgId, String peer, String title,
+                                        String preview, long ts) {
+        if (msgId == null || msgId.isEmpty()) return;
+        try {
+            JSONObject all = new JSONObject(sp(ctx).getString(K_FAV_META, "{}"));
+            JSONObject o = new JSONObject();
+            o.put("peer", peer == null ? "" : peer);
+            o.put("title", title == null ? "" : title);
+            String p = preview == null ? "" : preview;
+            if (p.length() > 300) p = p.substring(0, 300) + "…";
+            o.put("preview", p);
+            o.put("ts", ts);
+            all.put(msgId, o);
+            sp(ctx).edit().putString(K_FAV_META, all.toString()).apply();
+        } catch (Throwable ignored) {}
+    }
+
+    public static void removeFavoriteMeta(Context ctx, String msgId) {
+        if (msgId == null || msgId.isEmpty()) return;
+        try {
+            JSONObject all = new JSONObject(sp(ctx).getString(K_FAV_META, "{}"));
+            if (all.has(msgId)) {
+                all.remove(msgId);
+                sp(ctx).edit().putString(K_FAV_META, all.toString()).apply();
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    /** Returns {peer, title, preview, ts} or null when not stored. */
+    public static String[] favoriteMeta(Context ctx, String msgId) {
+        if (msgId == null || msgId.isEmpty()) return null;
+        try {
+            JSONObject all = new JSONObject(sp(ctx).getString(K_FAV_META, "{}"));
+            JSONObject o = all.optJSONObject(msgId);
+            if (o == null) return null;
+            return new String[]{o.optString("peer", ""), o.optString("title", ""),
+                    o.optString("preview", ""), Long.toString(o.optLong("ts", 0))};
+        } catch (Throwable ignored) { return null; }
     }
 
     private static boolean setContains(Context ctx, String key, String value) {

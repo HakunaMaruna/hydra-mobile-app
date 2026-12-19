@@ -1356,6 +1356,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         com.haligali.messenger.model.ChatType.FAVORITES);
                 com.haligali.messenger.data.ChatStore.setType(favPeer, com.haligali.messenger.model.ChatType.FAVORITES);
                 if (nowFav) {
+                    if (!com.haligali.messenger.data.ChatStore.isFavoritesPeer(peer)) {
+                        String favTitle = com.haligali.messenger.data.ChatStore.titleFor(peer);
+                        if (favTitle == null || favTitle.isEmpty()) favTitle = XmppManager.displayName(peer);
+                        com.haligali.messenger.util.ChatFolders.saveFavoriteMeta(this, msg.id, peer,
+                                favTitle, msgPreview(msg), msg.timestamp);
+                    }
                     com.haligali.messenger.model.Msg copy = new com.haligali.messenger.model.Msg();
                     copy.id = msg.id;
                     copy.peer = favPeer;
@@ -1376,9 +1382,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     copy.author = msg.author;
                     com.haligali.messenger.data.ChatStore.addMessage(copy);
                 } else {
+                    com.haligali.messenger.util.ChatFolders.removeFavoriteMeta(this, msg.id);
                     com.haligali.messenger.data.ChatStore.deleteMessageLocal(favPeer, msg.id);
                 }
                 Toast.makeText(this, nowFav ? R.string.msg_fav_added : R.string.msg_fav_removed, Toast.LENGTH_SHORT).show();
+            } else if (actionId == R.id.actionRemind) {
+                showRemindMenu(msg);
             } else if (actionId == R.id.actionSelect) {
                 adapter.startSelection(msg);
                 updateSelectionUi(adapter.getSelected().size());
@@ -5326,6 +5335,47 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (tomorrow) return getString(R.string.scheduled_tomorrow) + ", " + time;
             return new java.text.SimpleDateFormat("dd.MM, HH:mm", java.util.Locale.getDefault())
                     .format(new java.util.Date(at));
+        }
+
+        /** Small menu to pick when to remind about a message. */
+        private void showRemindMenu(final Msg msg) {
+            if (msg == null) return;
+            final String msgId = msg.id;
+            final String preview = msgPreview(msg);
+            final android.widget.PopupWindow[] holder = new android.widget.PopupWindow[1];
+            android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+            box.setOrientation(android.widget.LinearLayout.VERTICAL);
+            box.setPadding(dp(4), dp(4), dp(4), dp(4));
+            long now = System.currentTimeMillis();
+            long[] times = { now + 3600_000L, tomorrowNine() };
+            int[] labels = { R.string.remind_1h, R.string.remind_tomorrow };
+            for (int i = 0; i < times.length; i++) {
+                final long at = times[i];
+                android.view.View row = getLayoutInflater().inflate(R.layout.menu_row, null, false);
+                android.widget.TextView label = row.findViewById(R.id.menuRowText);
+                if (label != null) label.setText(labels[i]);
+                row.setOnClickListener(v -> {
+                    if (holder[0] != null) holder[0].dismiss();
+                    String title = com.haligali.messenger.data.ChatStore.titleFor(peer);
+                    if (title == null || title.isEmpty()) title = XmppManager.displayName(peer);
+                    com.haligali.messenger.util.ReminderStore.Item it =
+                            com.haligali.messenger.util.ReminderStore.add(this, peer, msgId, title, preview, at);
+                    if (it != null) {
+                        com.haligali.messenger.util.ReminderScheduler.schedule(this, it);
+                        Toast.makeText(this, getString(R.string.remind_added, fmtScheduled(at)), Toast.LENGTH_SHORT).show();
+                    }
+                });
+                box.addView(row);
+            }
+            final android.widget.PopupWindow popup = new android.widget.PopupWindow(box,
+                    com.haligali.messenger.ui.modal.ModalUi.menuWidthPx(this),
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            holder[0] = popup;
+            com.haligali.messenger.ui.modal.ModalUi.bindDismiss(box, popup);
+            try {
+                popup.showAtLocation(findViewById(android.R.id.content),
+                        android.view.Gravity.CENTER, 0, 0);
+            } catch (Throwable ignored) {}
         }
 
         /** Anchored menu next to the send button: pick when the typed message goes out. */
