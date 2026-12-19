@@ -45,13 +45,20 @@
             android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:text="@string/bot_welcome_hint"
             android:textColor="@color/text_secondary" android:textSize="13sp"/>
-        <Button
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/botStartBtn"
             android:layout_width="wrap_content" android:layout_height="44dp"
-            android:layout_marginStart="10dp" android:background="@drawable/bg_button"
-            android:text="@string/bot_start" android:textAllCaps="false"
-            android:textColor="@color/text_primary" android:textSize="14sp"
-            android:textStyle="bold" android:paddingStart="18dp" android:paddingEnd="18dp"/>
+            android:layout_marginStart="10dp"
+            android:background="@drawable/bg_button"
+            android:backgroundTint="@null"
+            android:stateListAnimator="@null"
+            android:text="@string/bot_start"
+            android:textAllCaps="false"
+            android:textColor="@color/text_primary"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"/>
     </LinearLayout>
 
     <LinearLayout
