@@ -51,71 +51,26 @@
             android:orientation="vertical"
             android:layout_marginStart="12dp">
 
-            <!-- Badges sit above the title: visibility pill for channels/groups,
-                 and Chat/Bot label in the same spot for direct chats and bots. -->
+            <!-- One title line: name, unread count, then quiet markers on the right
+                 edge (mute, mention, pin, time). No badge row above the title. -->
             <LinearLayout
-                android:id="@+id/badgeRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:orientation="horizontal"
                 android:baselineAligned="false"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:id="@+id/visibilityBadge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:layout_marginEnd="4dp"
-                    android:background="@drawable/bg_chat_badge_public"
-                    android:fontFamily="@font/rubik"
-                    android:includeFontPadding="false"
-                    android:paddingStart="6dp"
-                    android:paddingEnd="6dp"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="2dp"
-                    android:singleLine="true"
-                    android:textColor="@color/hg_chat_badge_public_text"
-                    android:textSize="9sp"
-                    android:visibility="gone"/>
-
-                <TextView
-                    android:id="@+id/tag"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:fontFamily="@font/rubik"
-                    android:includeFontPadding="false"
-                    android:paddingStart="6dp"
-                    android:paddingEnd="6dp"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="2dp"
-                    android:singleLine="true"
-                    android:textSize="9sp"
-                    android:visibility="gone"
-                    android:importantForAccessibility="no"/>
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
                 android:gravity="center_vertical">
 
                 <TextView
                     android:id="@+id/title"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:maxWidth="150dp"
+                    android:maxWidth="190dp"
                     android:textColor="@color/chats_text_primary"
-                    android:textSize="17sp"
+                    android:textSize="16sp"
                     android:textStyle="bold"
                     android:singleLine="true"
                     android:ellipsize="end"/>
 
-                <!-- Unread counter sits immediately after the chat title; the spacer
-                     pushes pin/time to the right edge without stretching the timeline. -->
                 <TextView
                     android:id="@+id/unreadBadge"
                     android:layout_width="wrap_content"
@@ -139,10 +94,32 @@
                     android:layout_weight="1"/>
 
                 <ImageView
+                    android:id="@+id/muteIcon"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_marginEnd="4dp"
+                    android:src="@drawable/ic_volume_off"
+                    android:tint="@color/chats_text_muted"
+                    android:visibility="gone"
+                    android:contentDescription="@string/muted_chat"
+                    android:importantForAccessibility="no"/>
+
+                <TextView
+                    android:id="@+id/mentionBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:text="@string/mention_badge"
+                    android:textColor="@color/hg_primary_text"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:background="@drawable/bg_mention_badge"
+                    android:visibility="gone"/>
+
+                <ImageView
                     android:id="@+id/pinIcon"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:layout_marginStart="6dp"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
                     android:layout_marginEnd="4dp"
                     android:src="@drawable/ic_pin"
                     android:tint="@color/chats_text_muted"
@@ -154,13 +131,25 @@
                     android:id="@+id/time"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:layout_marginEnd="2dp"
-                    android:paddingEnd="6dp"
-                    android:gravity="center_horizontal"
                     android:textColor="@color/chats_text_muted"
                     android:textSize="11sp"
                     android:singleLine="true"/>
+
+                <!-- Kept for code that binds tags/groups: the title line stays clean,
+                     so these labels are hidden and only exist for null-safe binding. -->
+                <TextView
+                    android:id="@+id/visibilityBadge"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:visibility="gone"
+                    android:importantForAccessibility="no"/>
+
+                <TextView
+                    android:id="@+id/tag"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:visibility="gone"
+                    android:importantForAccessibility="no"/>
             </LinearLayout>
 
             <TextView
@@ -169,56 +158,19 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:textColor="@color/chats_text_secondary"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:lineSpacingExtra="1sp"
-                android:maxLines="2"
+                android:maxLines="1"
                 android:ellipsize="end"/>
+
+            <!-- Hidden placeholder: audience size now lives in the preview line. -->
+            <TextView
+                android:id="@+id/memberCount"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone"
+                android:importantForAccessibility="no"/>
         </LinearLayout>
-    </LinearLayout>
-
-    <!-- Secondary markers: muted / mention / visibility. Kept compact and quiet. -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingStart="80dp"
-        android:paddingEnd="18dp"
-        android:paddingBottom="4dp">
-
-        <ImageView
-            android:id="@+id/muteIcon"
-            android:layout_width="14dp"
-            android:layout_height="14dp"
-            android:layout_marginEnd="4dp"
-            android:src="@drawable/ic_volume_off"
-            android:tint="@color/chats_text_muted"
-            android:visibility="gone"
-            android:contentDescription="@string/muted_chat"
-            android:importantForAccessibility="no"/>
-
-        <TextView
-            android:id="@+id/mentionBadge"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/mention_badge"
-            android:textColor="@color/hg_primary_text"
-            android:textSize="10sp"
-            android:textStyle="bold"
-            android:background="@drawable/bg_mention_badge"
-            android:visibility="gone"
-            android:layout_marginEnd="4dp"/>
-
-        <TextView
-            android:id="@+id/memberCount"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="6dp"
-            android:singleLine="true"
-            android:textColor="@color/chats_text_muted"
-            android:textSize="11sp"
-            android:visibility="gone"/>
-
     </LinearLayout>
 
 </LinearLayout>
