@@ -784,6 +784,7 @@
     <string name="poll_publish">Опубликовать</string>
     <string name="poll_need_fields">Нужен вопрос и хотя бы два варианта</string>
     <string name="poll_votes">Голосов: %1$d</string>
+    <string name="poll_vote_action">Проголосовать</string>
     <string name="poll_multi_hint">Можно выбрать несколько</string>
     <string name="poll_send_failed">Не удалось отправить опрос</string>
     <string name="notify_channel_messages_silent">Сообщения без звука</string>

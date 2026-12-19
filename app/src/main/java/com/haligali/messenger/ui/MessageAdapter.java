@@ -2195,49 +2195,131 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.pollContainer.removeAllViews();
         // The raw HGPOLL1 payload must never show as message text.
         h.body.setVisibility(View.GONE);
+        // Poll has MATCH_PARENT children; keep bubble at a readable max width.
+        LinearLayout.LayoutParams bubbleLpPoll = (LinearLayout.LayoutParams) h.bubble.getLayoutParams();
+        bubbleLpPoll.width = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * (wallMode ? 0.84f : 0.74f));
+        h.bubble.setLayoutParams(bubbleLpPoll);
         Context ctx = h.itemView.getContext();
         int mainColor = ContextCompat.getColor(ctx,
                 m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_text);
         int secondColor = ContextCompat.getColor(ctx,
                 m.outgoing ? R.color.hg_meta_on_primary : R.color.hg_text_2);
+        int accent = ContextCompat.getColor(ctx, R.color.hg_primary);
+        int dividerColor = Color.argb(38, 255, 255, 255);
+
         TextView qv = new TextView(ctx);
         qv.setText(q);
-        qv.setTextSize(15f);
+        qv.setTextSize(16f);
         qv.setTypeface(null, android.graphics.Typeface.BOLD);
         qv.setTextColor(mainColor);
-        qv.setPadding(0, dp(h, 2), 0, dp(h, 4));
+        qv.setLineSpacing(dp(h, 2), 1f);
+        qv.setPadding(0, dp(h, 2), 0, dp(h, 2));
         h.pollContainer.addView(qv);
+
+        TextView subtitle = new TextView(ctx);
+        subtitle.setText(R.string.attach_poll);
+        subtitle.setTextSize(12f);
+        subtitle.setTextColor(secondColor);
+        subtitle.setPadding(0, 0, 0, dp(h, 8));
+        h.pollContainer.addView(subtitle);
 
         java.util.List<String> options = opts == null ? new java.util.ArrayList<String>() : opts;
         int[] counts = com.haligali.messenger.util.PollStore.counts(m.id, options.size());
         int total = com.haligali.messenger.util.PollStore.voters(m.id);
         java.util.Set<Integer> mine = com.haligali.messenger.util.PollStore.votesOf(m.id, pollVoterKey);
+        boolean hasVoted = !mine.isEmpty();
+
         for (int i = 0; i < options.size(); i++) {
             String o = options.get(i);
             if (o == null) continue;
             final int index = i;
             boolean chosen = mine.contains(i);
+            int pct = total > 0 ? Math.round(counts[i] * 100f / total) : 0;
+
             android.widget.LinearLayout row = new android.widget.LinearLayout(ctx);
-            row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(h, 6), dp(h, 5), dp(h, 6), dp(h, 5));
-            row.setBackgroundResource(R.drawable.tab_ripple);
+            row.setOrientation(android.widget.LinearLayout.VERTICAL);
+            row.setPadding(dp(h, 10), dp(h, 8), dp(h, 10), dp(h, 8));
+            row.setMinimumHeight(dp(h, 44));
+
+            android.graphics.drawable.GradientDrawable rowBg = new android.graphics.drawable.GradientDrawable();
+            rowBg.setCornerRadius(dp(h, 10));
+            rowBg.setColor(chosen ? Color.argb(36, 32, 165, 106) : Color.TRANSPARENT);
+            row.setBackground(rowBg);
+
+            android.widget.LinearLayout top = new android.widget.LinearLayout(ctx);
+            top.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            top.setGravity(android.view.Gravity.TOP);
+
+            // Checkbox indicator.
+            TextView check = new TextView(ctx);
+            check.setText(chosen ? "✓" : "");
+            check.setTextSize(11f);
+            check.setTypeface(null, android.graphics.Typeface.BOLD);
+            check.setGravity(android.view.Gravity.CENTER);
+            check.setTextColor(Color.WHITE);
+            android.graphics.drawable.GradientDrawable box = new android.graphics.drawable.GradientDrawable();
+            box.setCornerRadius(dp(h, 6));
+            box.setStroke(Math.max(1, dp(h, 1)), chosen ? accent : Color.argb(120, 255, 255, 255));
+            box.setColor(chosen ? accent : Color.TRANSPARENT);
+            check.setBackground(box);
+            android.widget.LinearLayout.LayoutParams checkLp = new android.widget.LinearLayout.LayoutParams(dp(h, 20), dp(h, 20));
+            checkLp.topMargin = dp(h, 1);
+            checkLp.setMarginEnd(dp(h, 10));
+            top.addView(check, checkLp);
 
             TextView label = new TextView(ctx);
-            label.setText((chosen ? "✓ " : "") + o);
+            label.setText(o);
             label.setTextSize(14f);
             label.setTextColor(mainColor);
+            label.setLineSpacing(dp(h, 1), 1f);
             if (chosen) label.setTypeface(null, android.graphics.Typeface.BOLD);
-            row.addView(label, new android.widget.LinearLayout.LayoutParams(
-                    0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            android.widget.LinearLayout.LayoutParams labelLp = new android.widget.LinearLayout.LayoutParams(
+                    0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            labelLp.setMarginEnd(dp(h, 8));
+            top.addView(label, labelLp);
 
             TextView tally = new TextView(ctx);
-            int pct = total > 0 ? Math.round(counts[i] * 100f / total) : 0;
-            tally.setText(counts[i] + (total > 0 ? " · " + pct + "%" : ""));
+            tally.setText(hasVoted || total > 0 ? (pct + "%") : "");
             tally.setTextSize(12f);
-            tally.setTextColor(secondColor);
-            tally.setPadding(dp(h, 6), 0, 0, 0);
-            row.addView(tally);
+            tally.setTypeface(null, android.graphics.Typeface.BOLD);
+            tally.setTextColor(chosen ? Color.parseColor("#8EE6B8") : secondColor);
+            tally.setGravity(android.view.Gravity.END);
+            top.addView(tally, new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            row.addView(top);
+
+            // Progress / count line.
+            android.widget.LinearLayout meta = new android.widget.LinearLayout(ctx);
+            meta.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            meta.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            meta.setPadding(dp(h, 30), dp(h, 4), 0, 0);
+
+            android.widget.ProgressBar bar = new android.widget.ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal);
+            bar.setMax(100);
+            bar.setProgress(Math.max(0, Math.min(100, pct)));
+            bar.setIndeterminate(false);
+            android.graphics.drawable.Drawable prog = bar.getProgressDrawable() != null ? bar.getProgressDrawable().mutate() : null;
+            if (prog instanceof android.graphics.drawable.LayerDrawable) {
+                android.graphics.drawable.LayerDrawable ld = (android.graphics.drawable.LayerDrawable) prog;
+                android.graphics.drawable.Drawable bg = ld.findDrawableByLayerId(android.R.id.background);
+                android.graphics.drawable.Drawable pr = ld.findDrawableByLayerId(android.R.id.progress);
+                if (bg != null) bg.setTint(Color.argb(40, 255, 255, 255));
+                if (pr != null) pr.setTint(chosen ? accent : Color.argb(160, 255, 255, 255));
+            }
+            android.widget.LinearLayout.LayoutParams barLp = new android.widget.LinearLayout.LayoutParams(
+                    0, dp(h, 4), 1f);
+            barLp.setMarginEnd(dp(h, 8));
+            meta.addView(bar, barLp);
+
+            TextView count = new TextView(ctx);
+            count.setText(String.valueOf(counts[i]));
+            count.setTextSize(12f);
+            count.setTextColor(secondColor);
+            meta.addView(count);
+
+            row.addView(meta);
 
             if (m.id != null && !m.id.isEmpty() && !m.deletedForAll) {
                 row.setClickable(true);
@@ -2246,8 +2328,24 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     if (actionListener != null) actionListener.onPollVote(m, index);
                 });
             }
-            h.pollContainer.addView(row);
+            android.widget.LinearLayout.LayoutParams rowLp = new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            rowLp.bottomMargin = dp(h, 6);
+            h.pollContainer.addView(row, rowLp);
         }
+
+        View divider = new View(ctx);
+        divider.setBackgroundColor(dividerColor);
+        android.widget.LinearLayout.LayoutParams divLp = new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, dp(h, 1));
+        divLp.topMargin = dp(h, 2);
+        divLp.bottomMargin = dp(h, 8);
+        h.pollContainer.addView(divider, divLp);
+
+        android.widget.LinearLayout footerRow = new android.widget.LinearLayout(ctx);
+        footerRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        footerRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
 
         TextView footer = new TextView(ctx);
         String foot = ctx.getString(R.string.poll_votes, total);
@@ -2255,8 +2353,28 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         footer.setText(foot);
         footer.setTextSize(12f);
         footer.setTextColor(secondColor);
-        footer.setPadding(0, dp(h, 4), 0, 0);
-        h.pollContainer.addView(footer);
+        footerRow.addView(footer, new android.widget.LinearLayout.LayoutParams(
+                0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView action = new TextView(ctx);
+        action.setText(hasVoted ? R.string.poll_votes : R.string.poll_vote_action);
+        if (hasVoted) {
+            action.setText(ctx.getString(R.string.poll_votes, total));
+            footer.setText(multi ? ctx.getString(R.string.poll_multi_hint) : ctx.getString(R.string.attach_poll));
+        } else {
+            action.setText(R.string.poll_vote_action);
+        }
+        action.setTextSize(13f);
+        action.setTypeface(null, android.graphics.Typeface.BOLD);
+        action.setTextColor(accent);
+        action.setPadding(dp(h, 10), dp(h, 6), dp(h, 10), dp(h, 6));
+        action.setBackgroundResource(R.drawable.tab_ripple);
+        final boolean multiChoice = multi;
+        if (!hasVoted && m.id != null && !m.id.isEmpty() && !m.deletedForAll) {
+            action.setOnClickListener(v -> android.widget.Toast.makeText(ctx, multiChoice ? R.string.poll_multi_hint : R.string.poll_vote_action, android.widget.Toast.LENGTH_SHORT).show());
+        }
+        footerRow.addView(action);
+        h.pollContainer.addView(footerRow);
     }
 
     private void bindButtons(H h, Msg m) {
@@ -2545,6 +2663,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.entityRow == null) return;
         Context ctx = h.itemView.getContext();
         h.linkPreview.setVisibility(View.VISIBLE);
+        LinearLayout.LayoutParams bubbleLpLink = (LinearLayout.LayoutParams) h.bubble.getLayoutParams();
+        bubbleLpLink.width = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * (wallMode ? 0.84f : 0.74f));
+        h.bubble.setLayoutParams(bubbleLpLink);
         h.linkPreview.setBackgroundResource(m.outgoing
                 ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
         if (h.linkImage != null) { h.linkImage.setVisibility(View.GONE); h.linkImage.setImageDrawable(null); }
@@ -2707,6 +2828,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.linkDomain != null) h.linkDomain.setVisibility(View.VISIBLE);
         final String previewLink = link;
         h.linkPreview.setVisibility(View.VISIBLE);
+        LinearLayout.LayoutParams bubbleLpLink = (LinearLayout.LayoutParams) h.bubble.getLayoutParams();
+        bubbleLpLink.width = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * (wallMode ? 0.84f : 0.74f));
+        h.bubble.setLayoutParams(bubbleLpLink);
         Context lpCtx = h.itemView.getContext();
         h.linkPreview.setBackgroundResource(m.outgoing
                 ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
@@ -2776,6 +2900,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private void showPackPlaceholder(final H h, final Msg m, final String link) {
         final Context ctx = h.itemView.getContext();
         h.linkPreview.setVisibility(View.VISIBLE);
+        LinearLayout.LayoutParams bubbleLpLink = (LinearLayout.LayoutParams) h.bubble.getLayoutParams();
+        bubbleLpLink.width = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * (wallMode ? 0.84f : 0.74f));
+        h.bubble.setLayoutParams(bubbleLpLink);
         h.linkPreview.setBackgroundResource(m.outgoing
                 ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
         if (h.linkTitle != null) {
@@ -2834,6 +2961,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                                      final String link) {
         Context ctx = h.itemView.getContext();
         h.linkPreview.setVisibility(View.VISIBLE);
+        LinearLayout.LayoutParams bubbleLpLink = (LinearLayout.LayoutParams) h.bubble.getLayoutParams();
+        bubbleLpLink.width = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * (wallMode ? 0.84f : 0.74f));
+        h.bubble.setLayoutParams(bubbleLpLink);
         h.linkPreview.setBackgroundResource(m.outgoing
                 ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
         if (h.linkTitle != null) h.linkTitle.setTextColor(ContextCompat.getColor(ctx,
@@ -2932,6 +3062,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private void bindAppPreviewCard(H h, Msg m, com.haligali.messenger.util.EntityLinks.Entity ent) {
         Context ctx = h.itemView.getContext();
         h.linkPreview.setVisibility(View.VISIBLE);
+        LinearLayout.LayoutParams bubbleLpLink = (LinearLayout.LayoutParams) h.bubble.getLayoutParams();
+        bubbleLpLink.width = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * (wallMode ? 0.84f : 0.74f));
+        h.bubble.setLayoutParams(bubbleLpLink);
         h.linkPreview.setBackgroundResource(m.outgoing
                 ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
         if (h.entityRow != null) h.entityRow.setVisibility(View.GONE);
@@ -2971,6 +3104,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private void bindEmojiPackPreviewCard(H h, Msg m, com.haligali.messenger.util.EntityLinks.Entity ent) {
         Context ctx = h.itemView.getContext();
         h.linkPreview.setVisibility(View.VISIBLE);
+        LinearLayout.LayoutParams bubbleLpLink = (LinearLayout.LayoutParams) h.bubble.getLayoutParams();
+        bubbleLpLink.width = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * (wallMode ? 0.84f : 0.74f));
+        h.bubble.setLayoutParams(bubbleLpLink);
         h.linkPreview.setBackgroundResource(m.outgoing
                 ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
         if (h.entityRow != null) h.entityRow.setVisibility(View.GONE);
