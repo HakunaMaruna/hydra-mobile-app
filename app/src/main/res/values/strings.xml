@@ -751,6 +751,15 @@
     <string name="search_filter_photo">Фото</string>
     <string name="search_filter_files">Файлы</string>
     <string name="search_filter_links">Ссылки</string>
+    <string name="scheduled_will_send">Отправлю в %1$s</string>
+    <string name="scheduled_cancel">Отменить отправку</string>
+    <string name="scheduled_cancelled">Отложенное сообщение отменено</string>
+    <string name="scheduled_added">Отправлю в %1$s</string>
+    <string name="scheduled_tomorrow">завтра</string>
+    <string name="schedule_15m">Через 15 минут</string>
+    <string name="schedule_1h">Через час</string>
+    <string name="schedule_3h">Через 3 часа</string>
+    <string name="schedule_tomorrow">Завтра в 9:00</string>
     <string name="search_no_results">Ничего не найдено</string>
     <string name="search_results_count">Совпадений: %1$d</string>
     <string name="jump_to_latest">К последнему сообщению</string>

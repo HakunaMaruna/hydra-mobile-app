@@ -786,29 +786,37 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     private void renderTypeFilters() {
         android.widget.LinearLayout chips = findViewById(R.id.typeChips);
         if (chips == null) return;
-        chips.removeAllViews();
-        String[] keys = {"all", "direct", "group", "channel"};
-        int[] labels = {R.string.filter_all_chats, R.string.filter_direct,
-                R.string.filter_groups, R.string.filter_channels};
-        for (int i = 0; i < keys.length; i++) {
-            final String key = keys[i];
-            TextView tv = new TextView(this);
-            tv.setText(labels[i]);
-            tv.setTextSize(13f);
-            tv.setPadding(dp(14), dp(7), dp(14), dp(7));
-            boolean sel = key.equals(typeFilter);
+        // Build the four chips once; a list refresh only repaints the selection.
+        if (chips.getChildCount() == 0) {
+            String[] keys = {"all", "direct", "group", "channel"};
+            int[] labels = {R.string.filter_all_chats, R.string.filter_direct,
+                    R.string.filter_groups, R.string.filter_channels};
+            for (int i = 0; i < keys.length; i++) {
+                final String key = keys[i];
+                TextView tv = new TextView(this);
+                tv.setText(labels[i]);
+                tv.setTextSize(13f);
+                tv.setPadding(dp(14), dp(7), dp(14), dp(7));
+                tv.setTag(key);
+                android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+                lp.setMarginEnd(dp(8));
+                tv.setLayoutParams(lp);
+                tv.setOnClickListener(v -> { typeFilter = key; refresh(); });
+                chips.addView(tv);
+            }
+        }
+        for (int i = 0; i < chips.getChildCount(); i++) {
+            android.view.View child = chips.getChildAt(i);
+            if (!(child instanceof TextView)) continue;
+            TextView tv = (TextView) child;
+            boolean sel = String.valueOf(tv.getTag()).equals(typeFilter);
             tv.setTextColor(getResources().getColor(sel ? R.color.hg_on_primary : R.color.hg_primary_text));
             android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
             bg.setCornerRadius(dp(16));
             bg.setColor(getResources().getColor(sel ? R.color.hg_primary : R.color.hg_surface_2));
             tv.setBackground(bg);
-            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
-                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
-                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp.setMarginEnd(dp(8));
-            tv.setLayoutParams(lp);
-            tv.setOnClickListener(v -> { typeFilter = key; refresh(); });
-            chips.addView(tv);
         }
     }
 

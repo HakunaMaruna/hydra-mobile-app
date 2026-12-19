@@ -671,6 +671,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         // No swipe gestures during recording (tap controls instead).
         sendBtn.setOnTouchListener((v, ev) -> false);
+        // Long press on send with text -> pick a time to send later.
+        sendBtn.setOnLongClickListener(v -> {
+            if (input == null || input.getText().toString().trim().isEmpty()) return false;
+            showScheduleMenu();
+            return true;
+        });
 
         if (attachBtn != null) attachBtn.setOnClickListener(v -> showAttachMenu());
         if (emojiBtn != null) emojiBtn.setOnClickListener(v -> showEmojiPicker());
@@ -4548,6 +4554,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         private void refresh() {
             if (list == null || adapter == null) return;
+            refreshScheduledBar();
             List<Msg> msgs = ChatStore.messagesFor(peer);
             updateBotStartBar(msgs);
             // Self-heal unlock: the room type can be repaired (CHANNEL ->
@@ -5263,6 +5270,113 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (name.contains(q)) return true;
             String preview = msgPreview(m);
             return preview != null && preview.toLowerCase(Locale.getDefault()).contains(q);
+        }
+
+        /** Strip above the chat with messages waiting to be sent later. */
+        private void refreshScheduledBar() {
+            View bar = findViewById(R.id.scheduledBar);
+            android.widget.LinearLayout cards = findViewById(R.id.scheduledCards);
+            if (bar == null || cards == null) return;
+            java.util.List<com.haligali.messenger.util.ScheduledStore.Item> items =
+                    com.haligali.messenger.util.ScheduledStore.forPeer(this, peer);
+            cards.removeAllViews();
+            if (items.isEmpty()) { bar.setVisibility(View.GONE); return; }
+            bar.setVisibility(View.VISIBLE);
+            for (final com.haligali.messenger.util.ScheduledStore.Item it : items) {
+                android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+                row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                android.widget.TextView tv = new android.widget.TextView(this);
+                String preview = RichText.toPlain(it.text == null ? "" : it.text).replace("\n", " ");
+                if (preview.length() > 60) preview = preview.substring(0, 60) + "…";
+                tv.setText(getString(R.string.scheduled_will_send, fmtScheduled(it.at) + " · " + preview));
+                tv.setTextSize(12f);
+                tv.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+                tv.setSingleLine(true);
+                tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                row.addView(tv, new android.widget.LinearLayout.LayoutParams(
+                        0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                android.widget.ImageButton cancel = new android.widget.ImageButton(this);
+                cancel.setImageResource(R.drawable.ic_close);
+                cancel.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+                cancel.setPadding(dp(5), dp(5), dp(5), dp(5));
+                cancel.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+                cancel.setContentDescription(getString(R.string.scheduled_cancel));
+                cancel.setOnClickListener(v -> {
+                    com.haligali.messenger.util.ScheduledStore.remove(this, it.id);
+                    Toast.makeText(this, R.string.scheduled_cancelled, Toast.LENGTH_SHORT).show();
+                    refreshScheduledBar();
+                });
+                row.addView(cancel, new android.widget.LinearLayout.LayoutParams(dp(24), dp(24)));
+                cards.addView(row);
+            }
+        }
+
+        private String fmtScheduled(long at) {
+            java.util.Calendar now = java.util.Calendar.getInstance();
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            c.setTimeInMillis(at);
+            String time = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(new java.util.Date(at));
+            boolean sameDay = now.get(java.util.Calendar.YEAR) == c.get(java.util.Calendar.YEAR)
+                    && now.get(java.util.Calendar.DAY_OF_YEAR) == c.get(java.util.Calendar.DAY_OF_YEAR);
+            if (sameDay) return time;
+            now.add(java.util.Calendar.DAY_OF_YEAR, 1);
+            boolean tomorrow = now.get(java.util.Calendar.YEAR) == c.get(java.util.Calendar.YEAR)
+                    && now.get(java.util.Calendar.DAY_OF_YEAR) == c.get(java.util.Calendar.DAY_OF_YEAR);
+            if (tomorrow) return getString(R.string.scheduled_tomorrow) + ", " + time;
+            return new java.text.SimpleDateFormat("dd.MM, HH:mm", java.util.Locale.getDefault())
+                    .format(new java.util.Date(at));
+        }
+
+        /** Anchored menu next to the send button: pick when the typed message goes out. */
+        private void showScheduleMenu() {
+            final String plain = input.getText().toString().trim();
+            if (plain.isEmpty()) return;
+            String html = RichText.toHtml(input.getText()).trim();
+            if (html.isEmpty()) html = plain;
+            final String msgHtml = html;
+            android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+            box.setOrientation(android.widget.LinearLayout.VERTICAL);
+            box.setPadding(dp(4), dp(4), dp(4), dp(4));
+            long now = System.currentTimeMillis();
+            long[] times = {now + 15L * 60_000L, now + 3600_000L, now + 3L * 3600_000L, tomorrowNine() };
+            int[] labels = {R.string.schedule_15m, R.string.schedule_1h, R.string.schedule_3h, R.string.schedule_tomorrow};
+            for (int i = 0; i < times.length; i++) {
+                final long at = times[i];
+                android.view.View row = getLayoutInflater().inflate(R.layout.menu_row, null, false);
+                android.widget.TextView label = row.findViewById(R.id.menuRowText);
+                if (label != null) label.setText(labels[i]);
+                row.setOnClickListener(v -> {
+                    popup.dismiss();
+                    com.haligali.messenger.util.ScheduledStore.add(this, peer, msgHtml, at);
+                    input.setText("");
+                    if (richPanel != null) richPanel.collapse();
+                    com.haligali.messenger.util.DraftStore.clear(this, peer);
+                    clearReply();
+                    updateSendIcon();
+                    Toast.makeText(this, getString(R.string.scheduled_added, fmtScheduled(at)), Toast.LENGTH_SHORT).show();
+                    refreshScheduledBar();
+                });
+                box.addView(row);
+            }
+            final android.widget.PopupWindow popup = new android.widget.PopupWindow(box,
+                    com.haligali.messenger.ui.modal.ModalUi.menuWidthPx(this),
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            com.haligali.messenger.ui.modal.ModalUi.bindDismiss(box, popup);
+            try {
+                popup.showAtLocation(sendBtn, android.view.Gravity.BOTTOM | android.view.Gravity.END,
+                        dp(12), dp(96));
+            } catch (Throwable ignored) {}
+        }
+
+        private long tomorrowNine() {
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            c.add(java.util.Calendar.DAY_OF_YEAR, 1);
+            c.set(java.util.Calendar.HOUR_OF_DAY, 9);
+            c.set(java.util.Calendar.MINUTE, 0);
+            c.set(java.util.Calendar.SECOND, 0);
+            c.set(java.util.Calendar.MILLISECOND, 0);
+            return c.getTimeInMillis();
         }
 
         private void clearHistoryLocal() {
