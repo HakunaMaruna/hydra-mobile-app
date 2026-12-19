@@ -1024,16 +1024,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.itemView.clearAnimation();
         Context ctx = h.itemView.getContext();
         int maxBubbleW = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels
-                * (wallMode ? 0.95f : 0.75f));
+                * (wallMode ? 0.88f : 0.80f));
         h.body.setMaxWidth(maxBubbleW);
         if (h.replyPreview != null) h.replyPreview.setMaxWidth(maxBubbleW);
         if (h.fileName != null) h.fileName.setMaxWidth(maxBubbleW);
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) h.bubble.getLayoutParams();
         boolean out = m.outgoing;
         lp.gravity = out ? Gravity.END : Gravity.START;
-        int bubbleMax = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels
-                * (wallMode ? 0.95f : 0.75f));
-        lp.width = bubbleMax; // cap at 75%
+        // Wrap to content; max width is enforced by body/media constraints.
+        lp.width = LinearLayout.LayoutParams.WRAP_CONTENT;
         // A recycled row must not keep a height from an earlier message.
         lp.height = LinearLayout.LayoutParams.WRAP_CONTENT;
         h.bubble.setLayoutParams(lp);
@@ -1322,7 +1321,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 bodyLpReset.width = ViewGroup.LayoutParams.WRAP_CONTENT;
                 h.body.setLayoutParams(bodyLpReset);
             }
-            h.body.setMaxWidth(h.itemView.getResources().getDimensionPixelSize(R.dimen.hg_bubble_max_width));
+            h.body.setMaxWidth((int) (h.itemView.getResources().getDisplayMetrics().widthPixels * (wallMode ? 0.88f : 0.80f)));
 
             if ("voice".equals(kind) || "audio".equals(kind)) {
                 bindVoice(h, m);
@@ -4275,6 +4274,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             setChildMarginsDp(h, h.voiceRow, 0, 8, 0, 2);
             setCardMatchParent(h.voiceRow);
         }
+        // Voice bubbles need a fixed max width (wrap_content breaks weight-based waveform).
+        LinearLayout.LayoutParams bubbleLpVoice = (LinearLayout.LayoutParams) h.bubble.getLayoutParams();
+        bubbleLpVoice.width = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * (wallMode ? 0.88f : 0.82f));
+        h.bubble.setLayoutParams(bubbleLpVoice);
         // Time/ticks sit on their own line inside the bubble under the player.
         setChildMarginsDp(h, h.metaRow, 0, 0, 0, 0);
         if (h.meta != null) h.meta.setPadding(dp(h, 12), 0, dp(h, 12), dp(h, 8));
