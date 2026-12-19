@@ -155,6 +155,9 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 new Intent(this, FavoritesActivity.class)));
         View dl = findViewById(R.id.btnDownloads);
         if (dl != null) dl.setOnClickListener(v -> openDownloads());
+        View communities = findViewById(R.id.btnCommunities);
+        if (communities != null) communities.setOnClickListener(v -> startActivity(
+                new Intent(this, CommunitiesActivity.class)));
     }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
