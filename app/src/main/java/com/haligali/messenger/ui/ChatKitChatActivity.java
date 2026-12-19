@@ -5877,9 +5877,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     shown++;
                     final String url = link;
                     items.addView(historyCard(linkHost(link), link, v -> {
+                        final String safeUrl = com.haligali.messenger.util.SafeUrl.normalizeExternal(url);
+                        if (safeUrl == null) return;
                         try {
                             android.content.Intent i = new android.content.Intent(
-                                    android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url));
+                                    android.content.Intent.ACTION_VIEW, android.net.Uri.parse(safeUrl));
                             i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
                             startActivity(i);
                         } catch (Throwable ignored) {}

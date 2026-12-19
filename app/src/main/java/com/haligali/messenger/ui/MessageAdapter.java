@@ -812,16 +812,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     /** Normalize web links for Android's external ACTION_VIEW handler. */
     private static String normalizeExternalUrl(String value) {
-        if (value == null) return null;
-        String out = value.trim();
-        if (out.isEmpty()) return out;
-
-        String lower = out.toLowerCase(Locale.ROOT);
-        if (lower.startsWith("http://") || lower.startsWith("https://")) return out;
-        if (lower.startsWith("www.")) return "https://" + out;
-        if (lower.startsWith("mailto:") || lower.startsWith("tel:")) return out;
-        if (lower.contains(":")) return out;
-        return "https://" + out;
+        return com.haligali.messenger.util.SafeUrl.normalizeExternal(value);
     }
 
     /** Web links leave Hydra and open in an external browser. */
@@ -978,7 +969,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             } catch (Throwable ignored) {}
             // Internal target unavailable: fall back to the browser landing.
             try {
-                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(getURL()));
+                String safe = normalizeExternalUrl(getURL());
+                if (safe == null) return;
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(safe));
                 intent.addCategory(Intent.CATEGORY_BROWSABLE);
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 widget.getContext().startActivity(intent);
@@ -2077,9 +2070,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 }
                 tv.setLayoutParams(lp);
                 tv.setOnClickListener(v -> {
-                    if (btn.url == null || btn.url.isEmpty()) return;
+                    final String safeUrl = normalizeExternalUrl(btn.url);
+                    if (safeUrl == null) {
+                        android.widget.Toast.makeText(ctx, "Не удалось открыть ссылку", android.widget.Toast.LENGTH_SHORT).show();
+                        return;
+                    }
                     try {
-                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(btn.url));
+                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl));
                         ctx.startActivity(intent);
                     } catch (Throwable t) {
                         android.widget.Toast.makeText(ctx, "Не удалось открыть ссылку", android.widget.Toast.LENGTH_SHORT).show();
@@ -2428,9 +2425,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             btn.setPadding(dp(h, 12), dp(h, 6), dp(h, 12), dp(h, 6));
             btn.setBackgroundResource(R.drawable.bg_chip_stroke);
             btn.setOnClickListener(v -> {
-                if (url == null || url.isEmpty()) return;
+                final String safeUrl = normalizeExternalUrl(url);
+                if (safeUrl == null) return;
                 try {
-                    Intent i2 = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                    Intent i2 = new Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl));
                     i2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     v.getContext().startActivity(i2);
                 } catch (Throwable ignored) {}
@@ -2784,7 +2782,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.linkPreview.setOnClickListener(v -> {
             try {
                 if (openInternalLink(v.getContext(), ent.link)) return;
-                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(ent.link));
+                String safe = normalizeExternalUrl(ent.link);
+                if (safe == null) return;
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(safe));
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 v.getContext().startActivity(i);
             } catch (Throwable ignored) {}
@@ -2884,7 +2884,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.linkPreview.setOnClickListener(v -> {
             try {
                 if (openInternalLink(v.getContext(), previewLink)) return;
-                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(previewLink));
+                String safe = normalizeExternalUrl(previewLink);
+                if (safe == null) return;
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(safe));
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 v.getContext().startActivity(i);
             } catch (Throwable ignored) {}
@@ -3125,7 +3127,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.linkPreview.setOnClickListener(v -> {
             try {
                 if (openInternalLink(v.getContext(), ent.link)) return;
-                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(ent.link));
+                String safe = normalizeExternalUrl(ent.link);
+                if (safe == null) return;
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(safe));
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 v.getContext().startActivity(i);
             } catch (Throwable ignored) {}
@@ -3167,7 +3171,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.linkPreview.setOnClickListener(v -> {
             try {
                 if (openInternalLink(v.getContext(), ent.link)) return;
-                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(ent.link));
+                String safe = normalizeExternalUrl(ent.link);
+                if (safe == null) return;
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(safe));
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 v.getContext().startActivity(i);
             } catch (Throwable ignored) {}
@@ -3984,8 +3990,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
      */
     private int mediaMaxWidth(H h, float screenFraction) {
         if (h == null || h.itemView == null) return 0;
-        int screenLimit = Math.round(h.itemView.getResources().getDisplayMetrics().widthPixels
-                * screenFraction);
+        android.util.DisplayMetrics dm = h.itemView.getResources().getDisplayMetrics();
+        // RecyclerView has 12dp side padding; subtract it so media never
+        // reaches the screen edge and gets clipped.
+        int screenLimit = Math.round((dm.widthPixels - dp(h, 24)) * screenFraction);
         int rowWidth = h.itemView.getWidth();
         if (rowWidth <= 0) rowWidth = h.itemView.getResources().getDisplayMetrics().widthPixels;
         // RecyclerView has 12dp side padding; keep media inside the available

@@ -1,6 +1,7 @@
 package com.haligali.messenger.ui;
 
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.net.Uri;
@@ -11,6 +12,7 @@ import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsPromptResult;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -206,6 +208,15 @@ public class ArticleEditorActivity extends AppCompatActivity {
             }
         });
         bodyView.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return openExternalUri(request == null ? null : request.getUrl());
+            }
+
+            @SuppressWarnings("deprecation")
+            @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return openExternalUri(url == null ? null : Uri.parse(url));
+            }
+
             @Override public void onPageFinished(WebView view, String url) {
                 pageReady = true;
                 view.evaluateJavascript("window.__init(" + JSONObject.quote(
@@ -221,6 +232,25 @@ public class ArticleEditorActivity extends AppCompatActivity {
             }
         });
         bodyView.loadUrl(EDITOR_URL);
+    }
+
+    /**
+     * The editor page is local and never navigates the WebView to remote
+     * content. External links are handed to another app only when their scheme
+     * is in the SafeUrl allowlist (http/https/mailto/tel); everything else,
+     * including javascript:/file:/intent:/content:, is blocked.
+     */
+    private boolean openExternalUri(Uri uri) {
+        if (uri == null) return true;
+        String safe = com.haligali.messenger.util.SafeUrl.normalizeExternal(uri.toString());
+        if (safe != null) {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(safe));
+                i.addCategory(Intent.CATEGORY_BROWSABLE);
+                startActivity(i);
+            } catch (Throwable ignored) {}
+        }
+        return true;
     }
 
     /** Colours of the article page, so it matches the screen in light and dark mode. */

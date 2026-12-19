@@ -389,7 +389,9 @@ public final class RichText {
 
     /** Add a link on the given range, or insert the URL as its own label at the caret. */
     public static void applyLink(EditText input, String url, int start, int end) {
-        if (input == null || url == null || url.trim().isEmpty()) return;
+        if (input == null) return;
+        url = com.haligali.messenger.util.SafeUrl.normalizeExternal(url);
+        if (url == null) return;
         Editable text = input.getText();
         if (text == null) return;
         if (start < 0) start = text.length();
@@ -647,7 +649,9 @@ public final class RichText {
                 } else if (span instanceof TypefaceSpan) {
                     replacement = new Mono();
                 } else if (span instanceof URLSpan) {
-                    replacement = new URLSpan(((URLSpan) span).getURL());
+                    String safeHref = com.haligali.messenger.util.SafeUrl.normalizeExternal(
+                            ((URLSpan) span).getURL());
+                    if (safeHref != null) replacement = new URLSpan(safeHref);
                 } else if (span instanceof android.text.style.QuoteSpan) {
                     replacement = new Quote(false);
                 } else if (span instanceof android.text.style.BulletSpan) {
@@ -974,7 +978,10 @@ public final class RichText {
             out.setSpan(new ForegroundColorSpan(fg), at, at + label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             out.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), at, at + label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             if (b.url != null && !b.url.isEmpty()) {
-                out.setSpan(new URLSpan(b.url), at, at + label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                String safeBtnUrl = com.haligali.messenger.util.SafeUrl.normalizeExternal(b.url);
+                if (safeBtnUrl != null) {
+                    out.setSpan(new URLSpan(safeBtnUrl), at, at + label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
             }
         }
     }
