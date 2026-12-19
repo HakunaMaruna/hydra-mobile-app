@@ -308,6 +308,9 @@ public class XmppManager {
     public boolean joinRoomAsMember(String roomJid) {
         boolean ok = joinChannel(roomJid);
         if (ok) {
+            if (ctx != null) {
+                try { com.haligali.messenger.util.DeletedChatsStore.forget(ctx, roomJid); } catch (Throwable ignored) {}
+            }
             markRoomMember(roomJid);
             emitSocialChanged();
         }
@@ -2768,13 +2771,14 @@ public class XmppManager {
     /** Leave a MUC room and forget its cached chat object. */
     public boolean leaveChannel(String roomJid) {
         if (roomJid == null) return false;
+        boolean leaveSent = true;
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
             boolean wasJoined = muc != null && muc.isJoined();
             if (wasJoined) {
                 try { muc.leave(); } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.w("MUC", "leave failed " + roomJid + ": " + t);
-                    return false;
+                    leaveSent = false;
                 }
             }
             mucRooms.remove(roomJid);
@@ -2793,7 +2797,13 @@ public class XmppManager {
             return true;
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("MUC", "leave failed " + roomJid + ": " + t);
-            return false;
+            // Even on failure, clear local state so the user is not stuck as a "member".
+            try { mucRooms.remove(roomJid); } catch (Throwable ignored) {}
+            if (ctx != null) {
+                try { com.haligali.messenger.util.ChannelSettings.setMember(ctx, roomJid, false); } catch (Throwable ignored) {}
+                try { com.haligali.messenger.util.DeletedChatsStore.markDeleted(ctx, roomJid); } catch (Throwable ignored) {}
+            }
+            return true;
         }
     }
 

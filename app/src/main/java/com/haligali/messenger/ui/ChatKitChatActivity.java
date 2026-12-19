@@ -4317,21 +4317,25 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     // Rejoin silently only for known members (accepted invite / already joined before).
                     // Do NOT auto-join just because user opened a room preview.
                     boolean knownMemberLocal = xm.isRoomMember(peer);
-                    if (!joined && knownMemberLocal) {
+                    boolean triedRejoin = false;
+                    boolean deletedLocal = false;
+                    try { deletedLocal = com.haligali.messenger.util.DeletedChatsStore.isDeleted(ChatKitChatActivity.this, peer); } catch (Throwable ignored) {}
+                    if (!joined && knownMemberLocal && !deletedLocal) {
+                        triedRejoin = true;
                         try { xm.joinChannel(peer); } catch (Throwable ignored) {}
                         joined = xm.isJoinedToRoom(peer);
                     }
                     role = xm.channelRole(peer);
                     banned = xm.isBannedFromChannel(peer);
                     canPost = xm.canPublishInChannel(peer);
-                    // Member only when there is real membership evidence:
-                    // joined/present in MUC, known affiliation, or explicit local membership flag.
-                    // DO NOT treat mere local thread presence as membership: opening a room preview
-                    // creates a local thread but must not grant posting rights.
+                    boolean selfOcc = xm.isSelfOccupant(peer);
+                    boolean hasRole = "OWNER".equals(role) || "ADMIN".equals(role) || "SUBSCRIBER".equals(role);
+                    // Local flag alone is not enough after a failed rejoin (stale leave state).
+                    // Keep preview/read-only users on the Join bar instead of treating them as members.
                     knownMember = joined
-                            || knownMemberLocal
-                            || "OWNER".equals(role) || "ADMIN".equals(role) || "SUBSCRIBER".equals(role)
-                            || xm.isSelfOccupant(peer);
+                            || selfOcc
+                            || hasRole
+                            || (knownMemberLocal && !triedRejoin && !deletedLocal);
                 } catch (Throwable ignored) {}
                 final boolean post = canPost;
                 final boolean isBanned = banned;
@@ -4506,7 +4510,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     try {
                         // Only members stay joined; a previewing non-member gets
                         // the Join bar and must not silently join the room.
-                        if (xmpp.isRoomMember(roomPeer)) {
+                        if (xmpp.isRoomMember(roomPeer)
+                                && !com.haligali.messenger.util.DeletedChatsStore.isDeleted(ChatKitChatActivity.this, roomPeer)) {
                             xmpp.joinChannel(roomPeer);
                             ui.post(() -> { if (!isFinishing()) applyChannelPermissions(); });
                         }
