@@ -610,10 +610,11 @@ public final class RichText {
         String title = com.haligali.messenger.util.Article.title(html);
         if (title != null) return title;
         if (html.indexOf('<') < 0 && html.indexOf('&') < 0) return html;
+        String safe = com.haligali.messenger.util.HtmlSanitizer.sanitize(html);
         try {
-            return Html.fromHtml(html, Html.FROM_HTML_MODE_LEGACY).toString();
+            return Html.fromHtml(safe, Html.FROM_HTML_MODE_LEGACY).toString();
         } catch (Throwable t) {
-            return html;
+            return safe;
         }
     }
 
@@ -621,6 +622,8 @@ public final class RichText {
     public static CharSequence fromHtml(String html) {
         if (html == null || html.isEmpty()) return "";
         try { PENDING_BUTTONS.remove(); } catch (Throwable ignored) {}
+        html = com.haligali.messenger.util.HtmlSanitizer.sanitize(html);
+        if (html.isEmpty()) return "";
         html = normalizeArticleBlocks(html);
         html = normalizeParagraphs(html);
         try {

@@ -313,7 +313,7 @@ public class ArticleEditorActivity extends AppCompatActivity {
 
     private void setBodyHtml(String html) {
         if (bodyView == null) return;
-        String safe = html == null ? "" : html;
+        String safe = com.haligali.messenger.util.HtmlSanitizer.sanitize(html);
         if (!pageReady) {
             pendingDraft = safe;
             return;
@@ -646,11 +646,16 @@ public class ArticleEditorActivity extends AppCompatActivity {
                             String link = links[i].getText().toString().trim();
                             if (text.isEmpty()) continue;
                             if (link.isEmpty()) link = "https://";
+                            String safeLink = com.haligali.messenger.util.SafeUrl.normalizeExternal(link);
+                            if (safeLink == null) {
+                                Toast.makeText(this, "Некорректная ссылка", Toast.LENGTH_SHORT).show();
+                                return;
+                            }
                             int cIdx = colors[i].getSelectedItemPosition();
                             String color = (cIdx >= 0 && cIdx < colorValues.length) ? colorValues[cIdx] : colorValues[0];
                             org.json.JSONObject o = new org.json.JSONObject();
                             o.put("text", text);
-                            o.put("url", link);
+                            o.put("url", safeLink);
                             o.put("color", color);
                             arr.put(o);
                         }
@@ -776,7 +781,7 @@ public class ArticleEditorActivity extends AppCompatActivity {
 
     private void sendHtml(String html) {
         String title = titleInput.getText().toString().trim();
-        String body = html == null ? "" : html.trim();
+        String body = com.haligali.messenger.util.HtmlSanitizer.sanitize(html).trim();
         if (title.isEmpty() && RichText.toPlain(body).trim().isEmpty()) {
             Toast.makeText(this, R.string.article_empty, Toast.LENGTH_SHORT).show();
             return;

@@ -118,6 +118,25 @@
 window.editor = (function () {
   var quill = null;
 
+  // Same allowlist as the native SafeUrl helper: web and contact links only.
+  function safeLink(value) {
+    var s = String(value || '').trim();
+    if (!s || /[\u0000-\u0020\u007f]/.test(s)) return '';
+    var lower = s.toLowerCase();
+    if (lower.indexOf('http://') === 0 || lower.indexOf('https://') === 0) {
+      var sep = lower.indexOf('://');
+      return s.length > sep + 3 ? s : '';
+    }
+    if (lower.indexOf('mailto:') === 0 || lower.indexOf('tel:') === 0) {
+      var colon = lower.indexOf(':');
+      return s.length > colon + 1 ? s : '';
+    }
+    if (lower.indexOf('www.') === 0) return 'https://' + s;
+    if (s.indexOf(':') >= 0) return '';
+    if (s.charAt(0) === '/' || s.charAt(0) === '.') return '';
+    return 'https://' + s;
+  }
+
   function post() {
     if (!quill) return;
     var html = exportHtml();
@@ -214,7 +233,7 @@ window.editor = (function () {
         try {
           quill.setContents(quill.clipboard.convert({ html: html }), 'silent');
         } catch (e) {
-          quill.clipboard.dangerouslyPasteHTML(html);
+          try { quill.setText(String(html).replace(/<[^>]*>/g, ' '), 'silent'); } catch (e2) {}
         }
       }
       quill.history.clear();
@@ -253,7 +272,8 @@ window.editor = (function () {
         case 'blockquote': quill.format('blockquote', !fmt.blockquote, 'user'); break;
         case 'link': {
           var url = prompt('Ссылка', fmt.link || 'https://');
-          quill.format('link', url ? url : false, 'user');
+          var safe = safeLink(url);
+          quill.format('link', safe || false, 'user');
           break;
         }
         case 'undo': quill.history.undo(); break;
@@ -263,7 +283,8 @@ window.editor = (function () {
       post();
     },
     insertImage: function (url) {
-      if (!quill || !url) return;
+      url = safeLink(url);
+      if (!quill || !/^https?:\/\//i.test(url)) return;
       quill.focus();
       var range = quill.getSelection(true) || { index: Math.max(0, quill.getLength() - 1), length: 0 };
       quill.insertEmbed(range.index, 'image', url, 'user');
@@ -271,6 +292,7 @@ window.editor = (function () {
       post();
     },
     insertFile: function (url, name) {
+      url = safeLink(url);
       if (!quill || !url) return;
       quill.focus();
       var range = quill.getSelection(true) || { index: Math.max(0, quill.getLength() - 1), length: 0 };
@@ -319,7 +341,7 @@ window.editor = (function () {
       var html = '<p class="hg-btns" data-layout="' + safe(layout || '1') + '">';
       for (var i = 0; i < buttons.length; i++) {
         var b0 = buttons[i] || {};
-        html += '<a class="hg-btn" href="' + safe(b0.url || 'https://') + '" data-color="'
+        html += '<a class="hg-btn" href="' + safe(safeLink(b0.url) || 'https://') + '" data-color="'
           + safe(b0.color || '#3A5BFF') + '">' + safe(b0.text || 'Кнопка') + '</a>';
         if (layout === 'col2' || layout === 'col3' || (layout === 'row2col1' && i === 1)) {
           html += '<br>';

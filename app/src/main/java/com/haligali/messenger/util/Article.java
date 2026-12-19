@@ -22,7 +22,7 @@ public final class Article {
 
     public static String build(String title, String bodyHtml) {
         String safeTitle = title == null ? "" : title.replace('\n', ' ').replace('\r', ' ').trim();
-        String body = bodyHtml == null ? "" : bodyHtml;
+        String body = HtmlSanitizer.sanitize(bodyHtml);
         return MARK + safeTitle + "\n" + body;
     }
 
@@ -44,6 +44,6 @@ public final class Article {
         if (!isArticle(text)) return "";
         int start = text.indexOf('\n', MARK.length());
         if (start < 0) return "";
-        return text.substring(start + 1);
+        return HtmlSanitizer.sanitize(text.substring(start + 1));
     }
 }

@@ -1705,7 +1705,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
         }
         h.articleTitle.setText(com.haligali.messenger.util.Article.title(m.text));
-        String articleHtml = com.haligali.messenger.util.Article.body(m.text);
+        String articleHtml = com.haligali.messenger.util.HtmlSanitizer.sanitize(
+                com.haligali.messenger.util.Article.body(m.text));
         final String photo = firstImageSrc(articleHtml);
         if (photo != null) articleHtml = articleHtml.replaceAll("(?i)<img[^>]*>", "");
         bindArticlePhoto(h, photo);
