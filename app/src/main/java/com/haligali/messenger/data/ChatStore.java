@@ -1275,7 +1275,6 @@ public final class ChatStore {
         unread.put(peer, 0);
         mentions.put(peer, 0);
         upsertConversationFor(peer);
-        saveLegacyJsonBackup();
         notifyChanged();
     }
 
@@ -1501,47 +1500,14 @@ public final class ChatStore {
     }
 
     private static synchronized void persistAll() {
-        // Room is source of truth for messages; also keep legacy JSON as backup (cheap enough for demo)
+        // Room is the source of truth and is written per message (addMessage ->
+        // dbInsert). The legacy JSON blob is only an import fallback for
+        // upgrades from old builds (see importLegacyJson); rewriting it on
+        // every persist duplicated the whole database for no benefit.
         if (appCtx == null) return;
         try {
             // upsert conversations
             for (String peer : new ArrayList<>(threads.keySet())) upsertConversationFor(peer);
-        } catch (Throwable ignored) {}
-        saveLegacyJsonBackup();
-    }
-
-    private static synchronized void saveLegacyJsonBackup() {
-        if (appCtx == null) return;
-        try {
-            JSONObject root = new JSONObject();
-            JSONObject th = new JSONObject();
-            for (Map.Entry<String, List<Msg>> e : threads.entrySet()) {
-                JSONArray arr = new JSONArray();
-                for (Msg m : e.getValue()) {
-                    JSONObject o = new JSONObject();
-                    o.put("id", m.id); o.put("peer", m.peer); o.put("out", m.outgoing);
-                    o.put("text", m.text); o.put("enc", m.encrypted); o.put("ts", m.timestamp);
-                    if (m.imageUri != null) o.put("img", m.imageUri);
-                    o.put("st", m.status);
-                    arr.put(o);
-                }
-                th.put(e.getKey(), arr);
-            }
-            root.put("threads", th);
-            JSONObject ti = new JSONObject();
-            for (Map.Entry<String,String> e : titles.entrySet()) ti.put(e.getKey(), e.getValue());
-            root.put("titles", ti);
-            JSONObject ty = new JSONObject();
-            for (Map.Entry<String,ChatType> e : types.entrySet()) ty.put(e.getKey(), e.getValue().name());
-            root.put("types", ty);
-            JSONObject un = new JSONObject();
-            for (Map.Entry<String,Integer> e : unread.entrySet()) un.put(e.getKey(), e.getValue());
-            root.put("unread", un);
-            JSONObject me = new JSONObject();
-            for (Map.Entry<String,Integer> e : mentions.entrySet()) me.put(e.getKey(), e.getValue());
-            root.put("mentions", me);
-            SharedPreferences sp = appCtx.getSharedPreferences(PREF, Context.MODE_PRIVATE);
-            sp.edit().putString(KEY, root.toString()).apply();
         } catch (Throwable ignored) {}
     }
 
