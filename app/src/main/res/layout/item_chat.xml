@@ -42,6 +42,16 @@
                 android:scaleType="centerCrop"
                 android:visibility="gone"
                 android:importantForAccessibility="no"/>
+
+            <!-- Small presence dot: green online, amber away, hidden offline. -->
+            <ImageView
+                android:id="@+id/presenceDot"
+                android:layout_width="@dimen/hg_presence_dot"
+                android:layout_height="@dimen/hg_presence_dot"
+                android:layout_gravity="bottom|end"
+                android:src="@drawable/status_online"
+                android:visibility="gone"
+                android:importantForAccessibility="no"/>
         </FrameLayout>
 
         <LinearLayout

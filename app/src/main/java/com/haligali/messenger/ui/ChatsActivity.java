@@ -1213,6 +1213,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             Conversation c = getItem(position);
             TextView avatar = convertView.findViewById(R.id.avatar);
             ImageView avatarPhoto = convertView.findViewById(R.id.avatarPhoto);
+            ImageView presenceDot = convertView.findViewById(R.id.presenceDot);
             TextView title = convertView.findViewById(R.id.title);
             TextView preview = convertView.findViewById(R.id.preview);
             TextView time = convertView.findViewById(R.id.time);
@@ -1286,6 +1287,22 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                         && XmppManager.get(getContext()).roomPhotoNeedsSync(c.peer)) {
                     try { XmppManager.get(getContext()).fetchRoomAvatar(c.peer); }
                     catch (Throwable ignored) {}
+                }
+            }
+            // Presence dot on the avatar: only direct chats, never for stores.
+            if (presenceDot != null) {
+                String st = null;
+                if (c.type == com.haligali.messenger.model.ChatType.DIRECT && !c.isShop) {
+                    st = com.haligali.messenger.data.ChatStore.getStatus(c.peer);
+                }
+                if (com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(st)) {
+                    presenceDot.setImageResource(R.drawable.status_online);
+                    presenceDot.setVisibility(View.VISIBLE);
+                } else if (com.haligali.messenger.data.ChatStore.STATUS_AWAY.equals(st)) {
+                    presenceDot.setImageResource(R.drawable.status_away);
+                    presenceDot.setVisibility(View.VISIBLE);
+                } else {
+                    presenceDot.setVisibility(View.GONE);
                 }
             }
             String titleText = XmppManager.displayName(c.title.isEmpty()?c.peer:c.title);

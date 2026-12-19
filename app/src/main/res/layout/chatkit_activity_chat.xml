@@ -73,33 +73,34 @@
             android:contentDescription="@string/close"/>
     </LinearLayout>
 
+    <!-- Compact pinned strip: pin icon, counter and cards share one row. -->
     <LinearLayout
         android:id="@+id/pinnedBar"
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical"
+        android:orientation="horizontal" android:gravity="center_vertical"
         android:layout_marginStart="10dp" android:layout_marginEnd="10dp"
         android:layout_marginTop="2dp" android:layout_marginBottom="2dp"
         android:background="@drawable/bg_pinned_bar"
-        android:paddingStart="6dp" android:paddingEnd="6dp"
-        android:paddingTop="4dp" android:paddingBottom="4dp"
+        android:paddingStart="8dp" android:paddingEnd="6dp"
+        android:paddingTop="3dp" android:paddingBottom="3dp"
         android:visibility="gone">
 
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical"
-            android:paddingStart="4dp" android:paddingEnd="2dp">
+            android:paddingEnd="6dp">
             <ImageView android:layout_width="11dp" android:layout_height="11dp"
                 android:src="@drawable/ic_pin" android:tint="@color/hg_primary_text"
                 android:importantForAccessibility="no"/>
             <TextView android:id="@+id/pinnedCounter" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:layout_marginStart="4dp"
-                android:textColor="@color/text_secondary" android:textSize="11sp"
+                android:textColor="@color/text_secondary" android:textSize="10sp"
                 android:fontFeatureSettings="tnum"/>
         </LinearLayout>
 
         <ScrollView android:id="@+id/pinnedScroll"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:scrollbars="none" android:fillViewport="false"
-            android:paddingTop="2dp">
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:scrollbars="none" android:fillViewport="false">
             <LinearLayout android:id="@+id/pinnedCards"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="vertical"/>
