@@ -18,6 +18,7 @@ captures/
 # Secrets (never commit)
 *.keystore
 *.jks
+!keystore/haligali-debug.jks
 secrets.env
 *.secret
 .firecrawl/

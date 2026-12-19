@@ -24,17 +24,17 @@ android {
     }
 
     signingConfigs {
-        // Optional stable debug key for CI test builds (alice/bob/hydraBeta).
-        // The key is never committed: CI decodes it from the
-        // HG_DEBUG_KEYSTORE_B64 secret into HG_DEBUG_KEYSTORE. Without it,
-        // debug builds use the standard per-machine Android debug key.
-        if (System.getenv("HG_DEBUG_KEYSTORE")) {
-            debugStable {
-                storeFile file(System.getenv("HG_DEBUG_KEYSTORE"))
-                storePassword System.getenv("HG_DEBUG_STORE_PASSWORD") ?: "android"
-                keyAlias System.getenv("HG_DEBUG_KEY_ALIAS") ?: "androiddebugkey"
-                keyPassword System.getenv("HG_DEBUG_KEY_PASSWORD") ?: "android"
-            }
+        // Stable debug key for test builds (alice/bob/hydraBeta) so in-app
+        // updates accept consecutive CI APKs. CI may override via
+        // HG_DEBUG_KEYSTORE (decoded from HG_DEBUG_KEYSTORE_B64); otherwise
+        // the legacy test keystore is used.
+        debugStable {
+            storeFile(System.getenv("HG_DEBUG_KEYSTORE")
+                    ? file(System.getenv("HG_DEBUG_KEYSTORE"))
+                    : file('../keystore/haligali-debug.jks'))
+            storePassword System.getenv("HG_DEBUG_STORE_PASSWORD") ?: "haligali"
+            keyAlias System.getenv("HG_DEBUG_KEY_ALIAS") ?: "haligali"
+            keyPassword System.getenv("HG_DEBUG_KEY_PASSWORD") ?: "haligali"
         }
         // Real release key (audit #5): configured only when CI provides
         // HG_KEYSTORE (path) plus HG_STORE_PASSWORD / HG_KEY_ALIAS /
@@ -105,9 +105,7 @@ android {
     buildTypes {
         debug {
             minifyEnabled false
-            if (System.getenv("HG_DEBUG_KEYSTORE")) {
-                signingConfig signingConfigs.debugStable
-            }
+            signingConfig signingConfigs.debugStable
         }
         release {
             minifyEnabled false

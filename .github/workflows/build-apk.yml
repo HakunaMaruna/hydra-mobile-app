@@ -48,14 +48,11 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # Required for published test builds so in-app updates accept
-      # consecutive CI APKs. Never committed; configure HG_DEBUG_KEYSTORE_B64
-      # (plus optional HG_DEBUG_STORE_PASSWORD / HG_DEBUG_KEY_ALIAS /
-      # HG_DEBUG_KEY_PASSWORD, defaults match Android's debug keystore).
-      # Without it the runner generates a fresh Android debug key per job, so
-      # every build has a different signature and neither UpdateManager nor
-      # Android's installer accepts it as an update of the previous build.
-      - name: Decode debug keystore
+      # Stable test-build signing key so in-app updates accept consecutive CI
+      # APKs. CI can override it with HG_DEBUG_KEYSTORE_B64 (plus optional
+      # HG_DEBUG_STORE_PASSWORD / HG_DEBUG_KEY_ALIAS / HG_DEBUG_KEY_PASSWORD);
+      # otherwise Gradle uses the legacy test keystore committed for test builds.
+      - name: Decode debug keystore (optional)
         env:
           HG_DEBUG_KEYSTORE_B64: ${{ secrets.HG_DEBUG_KEYSTORE_B64 }}
           HG_DEBUG_STORE_PASSWORD: ${{ secrets.HG_DEBUG_STORE_PASSWORD }}
@@ -73,11 +70,8 @@ jobs:
               echo "HG_DEBUG_KEY_PASSWORD=${HG_DEBUG_KEY_PASSWORD:-android}"
             } >> "$GITHUB_ENV"
             echo "Debug signing: dedicated CI keystore"
-          elif [ "$GITHUB_EVENT_NAME" = "push" ]; then
-            echo "::error::HG_DEBUG_KEYSTORE_B64 is not configured. Publishing test builds with the runner's per-job debug key breaks in-app updates because every run gets a different signing certificate. Configure HG_DEBUG_KEYSTORE_B64 (and optionally HG_DEBUG_STORE_PASSWORD / HG_DEBUG_KEY_ALIAS / HG_DEBUG_KEY_PASSWORD)."
-            exit 1
           else
-            echo "Debug signing: standard Android debug key (pull-request build, not published)"
+            echo "Debug signing: repository test keystore (legacy stable key)"
           fi
 
       - name: Cache Gradle
