@@ -24,6 +24,7 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.RelativeLayout;
 
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
@@ -3407,7 +3408,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 && !m.text.trim().equals(com.haligali.messenger.util.MediaStore.displayLabel(m));
         final boolean sticker = com.haligali.messenger.util.MediaStore.isSticker(m);
         int imgMax = sticker ? dp(h, 140)
-                : (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * 0.75f);
+                : mediaMaxWidth(h, 0.75f);
         h.image.setAdjustViewBounds(true);
         h.image.setMaxWidth(imgMax);
         h.image.setMaxHeight(sticker ? dp(h, 140)
