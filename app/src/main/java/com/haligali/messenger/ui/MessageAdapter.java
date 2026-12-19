@@ -53,6 +53,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         default void onComment(Msg msg) {}
         default void onBotButton(Msg msg, String data) {}
         default void onPollVote(Msg msg, int optionIndex) {}
+        default void onPostSeen(Msg msg) {}
     }
     public interface SelectionListener { void onSelectionChanged(int count); }
     public interface StickerPackListener { void onStickerPack(String link); }
@@ -1041,6 +1042,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     private void bind(H h, Msg m, int pos) {
+        // Channel posts report one view per device on first render.
+        try {
+            if (m != null && !m.outgoing && m.id != null
+                    && com.haligali.messenger.data.ChatStore.isChannel(m.peer)
+                    && com.haligali.messenger.util.ViewStore.claimSeen(h.itemView.getContext(), m.id)) {
+                if (actionListener != null) actionListener.onPostSeen(m);
+            }
+        } catch (Throwable ignored) {}
         h.currentMsg = m;
         h.itemView.setTag(m);
         // ItemTouchHelper swipe-to-reply must never leave a recycled row parked
@@ -5417,6 +5426,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         String shown = time + (m.edited ? " • " + ctx.getString(R.string.msg_edited) : "") + marks;
         int reposts = com.haligali.messenger.data.ChatStore.repostCountOf(m);
         if (reposts > 0) shown += "  \u2197 " + reposts;
+        int views = com.haligali.messenger.util.ViewStore.count(ctx.getApplicationContext(), m.id);
+        if (views > 0) shown += "  \uD83D\uDC41 " + views;
         SpannableString ss = new SpannableString(shown);
         ss.setSpan(new ForegroundColorSpan(color), time.length(), ss.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         tv.setText(ss);

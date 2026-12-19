@@ -155,6 +155,7 @@ public final class Notifier {
         if (text != null && (text.startsWith(XmppManager.REACT_PREFIX)
                 || text.startsWith(XmppManager.REPOST_PREFIX)
                 || text.startsWith(XmppManager.VOTE_PREFIX)
+                || text.startsWith(XmppManager.VIEW_PREFIX)
                 || text.startsWith(XmppManager.DEL_PREFIX)
                 || text.startsWith(XmppManager.CLEAR_PREFIX)
                 || text.startsWith(XmppManager.ENC_PREFIX)

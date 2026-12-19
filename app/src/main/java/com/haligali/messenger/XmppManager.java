@@ -54,6 +54,8 @@ public class XmppManager {
     public static final String REPOST_PREFIX = "HGREPOST1:";
     /** Control body: "HGVOTE1:<poll-msg-id>:<option,option>" replaces the sender's poll vote. */
     public static final String VOTE_PREFIX = "HGVOTE1:";
+    /** Control body: "HGVIEW1:<post-msg-id>" tells the room that this member saw the post. */
+    public static final String VIEW_PREFIX = "HGVIEW1:";
     /** Control body: "HGEDIT1:{json id,text}" replaces the text of a sent message. */
     public static final String EDIT_PREFIX = "HGEDIT1:";
     /** Visible placeholder for a room OMEMO post this client could not decrypt. */
@@ -490,6 +492,17 @@ public class XmppManager {
                                 com.haligali.messenger.util.DiagLog.i("POLL", "MUC vote room=" + roomJid
                                         + " id=" + pollId + " from=" + senderKey + " choices=" + csv);
                             }
+                        }
+                        return;
+                    }
+                    if (mucBody != null && mucBody.startsWith(VIEW_PREFIX)) {
+                        String postId = mucBody.substring(VIEW_PREFIX.length()).trim();
+                        String senderKey = msg.getFrom() != null ? msg.getFrom().toString() : null;
+                        if (!postId.isEmpty() && senderKey != null) {
+                            int n = com.haligali.messenger.util.ViewStore.addViewer(ctx, postId, senderKey);
+                            ChatStore.notifyPollChanged();
+                            com.haligali.messenger.util.DiagLog.i("VIEW", "MUC view room=" + roomJid
+                                    + " id=" + postId + " from=" + senderKey + " count=" + n);
                         }
                         return;
                     }
@@ -4105,7 +4118,7 @@ public class XmppManager {
             }
             if (body.startsWith(EDIT_PREFIX) || body.startsWith(DEL_PREFIX)
                     || body.startsWith(REACT_PREFIX) || body.startsWith(REPOST_PREFIX)
-                    || body.startsWith(VOTE_PREFIX)
+                    || body.startsWith(VOTE_PREFIX) || body.startsWith(VIEW_PREFIX)
                     || isClearControlBody(body) || body.startsWith(COMMENTCFG_PREFIX)) {
                 // Room controls are not supported over OMEMO posts; never
                 // store the raw payload as a channel post.
@@ -6591,6 +6604,12 @@ public class XmppManager {
         return myReactionKey(normalizeJid(peer));
     }
 
+    /** Report that this member viewed a channel post; the room keeps the count. */
+    public void markPostViewed(String peer, String msgId) {
+        if (peer == null || msgId == null || msgId.isEmpty()) return;
+        sendControlReliableAsync(normalizeJid(peer), VIEW_PREFIX + msgId, "VIEW");
+    }
+
     /** Cast or change this user's vote; the choice is sent to the chat as HGVOTE1. */
     public void castPollVote(String peer, String msgId, java.util.Set<Integer> indexes) {
         if (peer == null || msgId == null || msgId.isEmpty()) return;
@@ -6959,6 +6978,17 @@ public class XmppManager {
                     com.haligali.messenger.util.DiagLog.i("REACT", "reaction peer=" + peer + " id=" + targetId
                             + " from=" + fromBare + " emoji=" + emoji + " changed=" + changed);
                 }
+            }
+            return;
+        }
+        if (body.startsWith(VIEW_PREFIX)) {
+            if (isConferenceJid(peer)) return;
+            String postId = body.substring(VIEW_PREFIX.length()).trim();
+            if (!postId.isEmpty() && !fromBare.isEmpty()) {
+                int n = com.haligali.messenger.util.ViewStore.addViewer(ctx, postId, fromBare);
+                ChatStore.notifyPollChanged();
+                com.haligali.messenger.util.DiagLog.i("VIEW", "view peer=" + peer + " id=" + postId
+                        + " from=" + fromBare + " count=" + n);
             }
             return;
         }
