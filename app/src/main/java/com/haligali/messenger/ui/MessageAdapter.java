@@ -1471,11 +1471,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             int padBottom = h.bubble.getPaddingBottom();
             int oldPadTotal = h.bubble.getPaddingLeft() + h.bubble.getPaddingRight();
             h.bubble.setPadding(padL, padTop, padR, padBottom);
-            if (imageKind && !sticker) {
-                // applyPhotoSize pinned the bubble width to the photo plus
-                // the old symmetric padding; grow it by the padding delta
-                // so the photo keeps its size and the card still spans the
-                // photo's edges.
+            if (imageKind || "video".equals(m.mediaKind)) {
+                // applyPhotoSize/bindVideo pinned the bubble width to the
+                // media plus the old padding; grow it by the padding delta
+                // so the media keeps its size and the card still spans the
+                // media's edges.
                 android.view.ViewGroup.LayoutParams blp2 = h.bubble.getLayoutParams();
                 if (blp2 != null && blp2.width > 0) {
                     blp2.width += (padL + padR) - oldPadTotal;
@@ -3438,12 +3438,20 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // quote the gutter grows to the shared 8dp on every side so the
             // quote card never sits flush against (or past) the bubble edge
             // and lines up with the photo and the caption edges.
+            // BubbleDrawable's tail eats 8dp of the bubble bounds on the
+            // sender side (left incoming, right outgoing), so the tail side
+            // needs that extra padding. Without it the photo extended under
+            // the clipped tail contour and its right edge looked cut off.
             boolean quotedCaption = showsQuote(m);
+            int sideGutter = dp(h, quotedCaption ? 8 : 4);
+            int tailInset = dp(h, 8);
+            int padL = sideGutter + (m.outgoing ? 0 : tailInset);
+            int padR = sideGutter + (m.outgoing ? tailInset : 0);
             if (quotedCaption) {
-                h.bubble.setPadding(dp(h, 8), 0, dp(h, 8), 0);
+                h.bubble.setPadding(padL, 0, padR, 0);
                 setChildMarginsDp(h, h.replyBlock, 0, 8, 0, 8);
             } else {
-                h.bubble.setPadding(dp(h, 4), dp(h, 4), dp(h, 4), 0);
+                h.bubble.setPadding(padL, dp(h, 4), padR, 0);
             }
             // The whole bubble must be exactly as wide as the rendered photo: wrap
             // the photo and let the caption plate stretch to that same width.
@@ -3842,6 +3850,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 && !m.text.trim().startsWith("🎬")
                 && !m.text.trim().equals(com.haligali.messenger.util.MediaStore.displayLabel(m));
         String time = fmt.format(new Date(m.timestamp));
+        // Captioned video sits in a bubble. Reserve the tail side (left
+        // incoming, right outgoing) so the frame stays inside the visible
+        // rounded contour instead of being clipped by the bubble tail.
+        int videoTail = dp(h, 8);
+        int videoPadL = hasCaption && !m.outgoing ? videoTail : 0;
+        int videoPadR = hasCaption && m.outgoing ? videoTail : 0;
 
         if (hasFrame) {
             h.imageWrap.setVisibility(View.VISIBLE);
@@ -3853,7 +3867,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // Captioned video: bubble follows video edges exactly, text sits below.
             int frameRadius = 14;
             if (hasCaption) {
-                h.bubble.setPadding(0, 0, 0, 0);
+                h.bubble.setPadding(videoPadL, 0, videoPadR, 0);
             } else {
                 h.bubble.setBackground(null);
                 h.bubble.setElevation(0f);
@@ -3927,9 +3941,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
         LinearLayout.LayoutParams bubbleLp = (LinearLayout.LayoutParams) h.bubble.getLayoutParams();
         if (hasFrame) {
-            // Keep bubble width locked to the video frame so caption/reply text
-            // cannot stretch it wider than the video itself.
-            bubbleLp.width = videoWidthFor(h, m);
+            // Keep bubble width locked to the video frame plus the bubble's
+            // own horizontal padding (tail inset on the sender side) so the
+            // caption/reply text cannot stretch it wider than the video itself.
+            bubbleLp.width = videoWidthFor(h, m) + videoPadL + videoPadR;
         } else {
             bubbleLp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
         }
@@ -3943,8 +3958,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.bubble.setClipToOutline(true);
             h.bubble.setElevation(dp(h, 2));
             h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-            // No side gutter: video fills bubble width, caption sits below.
-            h.bubble.setPadding(0, 0, 0, 0);
+            // Reserve the tail side: the frame fills the bubble content width
+            // and the caption keeps its 12dp visible gutter on both sides.
+            h.bubble.setPadding(videoPadL, 0, videoPadR, 0);
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(formatBody(m.text.trim()));
             h.body.setPadding(dp(h, 12), dp(h, 8), dp(h, 12), 0);
