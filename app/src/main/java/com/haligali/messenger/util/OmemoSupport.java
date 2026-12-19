@@ -298,6 +298,11 @@ public final class OmemoSupport {
 
     public boolean sendOmemo(AbstractXMPPConnection conn, String peerBare, String text, String stanzaId,
                              String replyToId, String replyToJid, String replyPreview) {
+        return sendOmemo(conn, peerBare, text, stanzaId, replyToId, replyToJid, replyPreview, 0L);
+    }
+
+    public boolean sendOmemo(AbstractXMPPConnection conn, String peerBare, String text, String stanzaId,
+                             String replyToId, String replyToJid, String replyPreview, long expiresAt) {
         retryIfNeeded();
         OmemoManager m = omemoManager;
         if (!available || m == null || conn == null || peerBare == null || text == null) return false;
@@ -342,6 +347,14 @@ public final class OmemoSupport {
                     com.haligali.messenger.util.DiagLog.w("Omemo", "hg-reply extension failed: " + t);
                 }
             }
+            if (expiresAt > 0L) {
+                try {
+                    msg.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder(
+                                    "expire", "urn:haligali:expire:0")
+                            .addAttribute("at", String.valueOf(expiresAt))
+                            .build());
+                } catch (Throwable ignored) {}
+            }
             try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.w("Omemo", "delivery receipt failed: " + t);
             }
@@ -374,6 +387,11 @@ public final class OmemoSupport {
      * caller can fall back to plain text.
      */
     public boolean sendOmemoToMuc(AbstractXMPPConnection conn, MultiUserChat muc, String text, String stanzaId) {
+        return sendOmemoToMuc(conn, muc, text, stanzaId, 0L);
+    }
+
+    public boolean sendOmemoToMuc(AbstractXMPPConnection conn, MultiUserChat muc, String text, String stanzaId,
+                                  long expiresAt) {
         retryIfNeeded();
         OmemoManager m = omemoManager;
         if (!available || m == null || conn == null || muc == null || text == null) return false;
@@ -443,6 +461,14 @@ public final class OmemoSupport {
             } catch (Throwable ignored) {}
             Message msg = mb.build();
             if (stanzaId != null && !stanzaId.isEmpty()) msg.setStanzaId(stanzaId);
+            if (expiresAt > 0L) {
+                try {
+                    msg.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder(
+                                    "expire", "urn:haligali:expire:0")
+                            .addAttribute("at", String.valueOf(expiresAt))
+                            .build());
+                } catch (Throwable ignored) {}
+            }
             conn.sendStanza(msg);
             return true;
         } catch (Throwable t) {

@@ -4136,11 +4136,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         } catch (Throwable ignored) {}
                         return false;
                     });
+                    appendAutoDeleteStatus(sub);
                 }
                 return;
             }
             if (com.haligali.messenger.data.ChatStore.isTyping(peer)) {
                 if (sub != null) sub.setText(getString(R.string.chat_typing_subtitle));
+                appendAutoDeleteStatus(sub);
                 return;
             }
             String st = com.haligali.messenger.data.ChatStore.getStatus(peer);
@@ -4154,7 +4156,25 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     label += " · " + getString(R.string.tag_moderator);
                 }
                 sub.setText(label);
+                appendAutoDeleteStatus(sub);
             }
+        }
+
+        private void appendAutoDeleteStatus(TextView sub) {
+            if (sub == null || peer == null) return;
+            int seconds = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(this, peer);
+            if (seconds <= 0) return;
+            int label = seconds <= 3600 ? R.string.channel_autodelete_hour
+                    : seconds <= 86400 ? R.string.channel_autodelete_day : R.string.channel_autodelete_week;
+            CharSequence current = sub.getText();
+            String clean = current == null ? "" : current.toString();
+            int[] timerLabels = {R.string.channel_autodelete_hour, R.string.channel_autodelete_day,
+                    R.string.channel_autodelete_week};
+            for (int timerLabel : timerLabels) {
+                String suffix = getString(timerLabel);
+                clean = clean.replace(" · " + suffix, "").replace(suffix, "").trim();
+            }
+            sub.setText(clean.isEmpty() ? getString(label) : clean + " · " + getString(label));
         }
 
         private void openKeyVerification() {
@@ -5113,6 +5133,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         /** Actions that only a direct chat has. */
         private void addDirectChatItems(java.util.List<ChatMenu.Item> items) {
+            items.add(ChatMenu.Item.of(R.drawable.ic_history,
+                    getString(R.string.channel_autodelete), this::showAutoDeleteDialog));
             items.add(ChatMenu.Item.of(R.drawable.ic_jump_first,
                     getString(R.string.menu_jump_first), this::jumpToFirstMessage));
             items.add(ChatMenu.Item.of(R.drawable.ic_history,
@@ -5130,6 +5152,29 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     getString(R.string.menu_delete_chat), this::confirmDeleteChat));
         }
 
+        private void showAutoDeleteDialog() {
+            final int[] values = {0, 3600, 86400, 604800};
+            final String[] labels = {
+                    getString(R.string.channel_autodelete_never),
+                    getString(R.string.channel_autodelete_hour),
+                    getString(R.string.channel_autodelete_day),
+                    getString(R.string.channel_autodelete_week)
+            };
+            int checked = 0;
+            int current = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(this, peer);
+            for (int i = 0; i < values.length; i++) if (values[i] == current) checked = i;
+            com.haligali.messenger.ui.modal.AppDialogs.showStyled(
+                    com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                            .setTitle(R.string.channel_autodelete)
+                            .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                                com.haligali.messenger.util.ChannelSettings.setAutoDeleteSeconds(this, peer, values[which]);
+                                bindHeaderStatus();
+                                dialog.dismiss();
+                            })
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .create());
+        }
+
         /**
          * Actions of a channel, chosen by the role of this account: an owner or an
          * admin manages the channel, a plain member reports or leaves it.
@@ -5141,6 +5186,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
          * is positively resolved.
          */
         private void addChannelItems(java.util.List<ChatMenu.Item> items) {
+            items.add(ChatMenu.Item.of(R.drawable.ic_history,
+                    getString(R.string.channel_autodelete), this::showAutoDeleteDialog));
             // Only the creator (owner) manages the room and appoints admins.
             boolean owner = "OWNER".equals(channelRole);
             com.haligali.messenger.util.DiagLog.i("MENU",

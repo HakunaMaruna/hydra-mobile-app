@@ -29,7 +29,7 @@
 
 -export([start/2, stop/1, mod_options/1, mod_doc/0, depends/2,
          on_user_send_packet/1, on_user_receive_packet/1,
-         on_offline_message_hook/1]).
+         on_offline_message_hook/1, on_expiring_packet/1]).
 
 -define(CLEAR_PREFIX, <<"HGCLEAR1:">>).
 -define(HOOK_SEQ, 100).
@@ -44,12 +44,16 @@ start(Host, _Opts) ->
     ejabberd_hooks:add(user_send_packet, Host, ?MODULE, on_user_send_packet, ?HOOK_SEQ),
     ejabberd_hooks:add(user_receive_packet, Host, ?MODULE, on_user_receive_packet, ?HOOK_SEQ),
     ejabberd_hooks:add(offline_message_hook, Host, ?MODULE, on_offline_message_hook, ?HOOK_SEQ - 1),
+    ejabberd_hooks:add(user_send_packet, Host, ?MODULE, on_expiring_packet, ?HOOK_SEQ + 1),
+    ejabberd_hooks:add(user_receive_packet, Host, ?MODULE, on_expiring_packet, ?HOOK_SEQ + 1),
     ok.
 
 stop(Host) ->
     ejabberd_hooks:delete(user_send_packet, Host, ?MODULE, on_user_send_packet, ?HOOK_SEQ),
     ejabberd_hooks:delete(user_receive_packet, Host, ?MODULE, on_user_receive_packet, ?HOOK_SEQ),
     ejabberd_hooks:delete(offline_message_hook, Host, ?MODULE, on_offline_message_hook, ?HOOK_SEQ - 1),
+    ejabberd_hooks:delete(user_send_packet, Host, ?MODULE, on_expiring_packet, ?HOOK_SEQ + 1),
+    ejabberd_hooks:delete(user_receive_packet, Host, ?MODULE, on_expiring_packet, ?HOOK_SEQ + 1),
     ok.
 
 mod_options(_Host) -> [].
@@ -105,6 +109,70 @@ on_offline_message_hook({Acc, Packet})
     Acc;
 on_offline_message_hook(Arg) ->
     Arg.
+
+%% Remove a stanza from MAM when the client supplied an absolute expiry.
+%% The packet is returned unchanged; local clients still remove their copy if
+%% the server is temporarily offline.
+on_expiring_packet({Packet, _State}=Arg) ->
+    schedule_expiry(Packet), Arg;
+on_expiring_packet(Packet) ->
+    schedule_expiry(Packet), Packet.
+
+schedule_expiry(Packet) when is_tuple(Packet), tuple_size(Packet) >= 9,
+                             element(1, Packet) =:= message ->
+    Now = erlang:system_time(millisecond),
+    case {expiry_timestamp(Packet), element(5, Packet), element(6, Packet)} of
+        {{ok, At}, From, To} when At > Now, is_tuple(From), is_tuple(To) ->
+            Id = element(2, Packet),
+            spawn(fun() ->
+                timer:sleep(max(0, At - erlang:system_time(millisecond))),
+                purge_expired_archive(From, To, Id)
+            end);
+        _ -> ok
+    end;
+schedule_expiry(_) -> ok.
+
+expiry_timestamp(Packet) ->
+    find_expiry(element(10, Packet)).
+
+find_expiry([{xmlel, Name, Attrs, _Children} | Rest]) ->
+    case Name of
+        <<"expire">> ->
+            case attr(<<"at">>, Attrs) of
+                undefined -> find_expiry(Rest);
+                Value -> parse_expiry(Value)
+            end;
+        _ -> find_expiry(Rest)
+    end;
+find_expiry([_ | Rest]) -> find_expiry(Rest);
+find_expiry(_) -> error.
+
+attr(_Key, []) -> undefined;
+attr(Key, [{Key, Value} | _]) -> Value;
+attr(Key, [_ | Rest]) -> attr(Key, Rest).
+
+parse_expiry(Value) when is_binary(Value) ->
+    try binary_to_integer(Value) of
+        At when At > 0 -> {ok, At};
+        _ -> error
+    catch _:_ -> error
+    end;
+parse_expiry(_) -> error.
+
+purge_expired_archive(From, To, Id) when is_binary(Id) ->
+    purge_expired_user(element(2, From), element(3, From), Id),
+    purge_expired_user(element(2, To), element(3, To), Id),
+    ok;
+purge_expired_archive(_, _, _) -> ok.
+
+purge_expired_user(User, Host, Id) when is_binary(User), is_binary(Host) ->
+    try mod_mam:remove_message_from_archive(User, Host, Id)
+    catch Class:Reason ->
+        logger:warning("mod_hg_clear expiry purge failed class=~p reason=~p",
+                       [Class, Reason])
+    end,
+    ok;
+purge_expired_user(_, _, _) -> ok.
 
 is_clear_body(Body) ->
     clear_timestamp(Body) =/= error.

@@ -603,6 +603,21 @@ public final class ChatStore {
         return out;
     }
 
+    /** Copies of messages with a future auto-delete deadline, for rescheduling after restart. */
+    public static synchronized List<Msg> expiringMessages() {
+        init(appCtx);
+        long now = System.currentTimeMillis();
+        List<Msg> out = new ArrayList<>();
+        for (List<Msg> list : threads.values()) {
+            if (list == null) continue;
+            for (Msg m : list) {
+                if (m != null && !m.deletedForAll && m.id != null
+                        && m.expiresAt > now) out.add(m);
+            }
+        }
+        return out;
+    }
+
     /** Oldest still-shown timestamp of a thread, or 0 when it has no usable stamp. */
     public static synchronized long oldestTimestamp(String peer) {
         init(appCtx);

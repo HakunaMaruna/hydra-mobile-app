@@ -550,8 +550,8 @@ public class XmppManager {
                     } catch (Throwable ignored) {}
                     try { applyReplyMetadata(msg, m, roomJid); } catch (Throwable ignored) {}
                     try { applyChannelCommentMetadata(msg, m, roomJid); } catch (Throwable ignored) {}
-                    int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, roomJid);
-                    if (ad > 0) m.expiresAt = m.timestamp + ad * 1000L;
+                    m.expiresAt = expiryOf(msg);
+                    if (m.expiresAt <= 0L) m.expiresAt = messageExpiry(roomJid, m.timestamp);
                     ChatStore.addMessage(m);
                     if (mucMedia && m.mediaUrl != null && m.mediaKey != null) {
                         final com.haligali.messenger.model.Msg mediaMsg = m;
@@ -1155,8 +1155,9 @@ public class XmppManager {
                 // for it. Other clients cannot decrypt such a post, while the
                 // sender still stores it locally and sees it as delivered.
                 try {
+                    long expiresAt = messageExpiry(roomJid, System.currentTimeMillis());
                     if ((omemoOk || !groupRoom) && com.haligali.messenger.util.OmemoSupport.get()
-                            .sendOmemoToMuc(conn, muc, text, stanzaId)) {
+                            .sendOmemoToMuc(conn, muc, text, stanzaId, expiresAt)) {
                         com.haligali.messenger.model.Msg m =
                                 new com.haligali.messenger.model.Msg(roomJid, true, text, true);
                         m.id = stanzaId;
@@ -1169,8 +1170,7 @@ public class XmppManager {
                         }
                         if (com.haligali.messenger.util.ChannelSettings.signatureEnabled(ctx, roomJid))
                             m.author = username;
-                        int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, roomJid);
-                        if (ad > 0) m.expiresAt = m.timestamp + ad * 1000L;
+                        m.expiresAt = expiresAt;
                         boolean addedLocal = ChatStore.addMessage(m);
                         if (addedLocal) emitMessage(m);
                         scheduleAutoDelete(roomJid, m.id, m.expiresAt);
@@ -1204,6 +1204,12 @@ public class XmppManager {
             // Without a body the server drops the post: the article never reached
             // the channel and only looked sent on this device.
             mb.setBody(text);
+            long expiresAt = messageExpiry(roomJid, System.currentTimeMillis());
+            if (expiresAt > 0L) {
+                try { mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder(
+                        "expire", EXPIRE_NS).addAttribute("at", String.valueOf(expiresAt)).build()); }
+                catch (Throwable ignored) {}
+            }
             if (silent) {
                 try { mb.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("silent", "urn:haligali:channel:0")); } catch (Throwable ignored) {}
             }
@@ -1244,8 +1250,7 @@ public class XmppManager {
             }
             if (com.haligali.messenger.util.ChannelSettings.signatureEnabled(ctx, roomJid))
                 m.author = username;
-            int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, roomJid);
-            if (ad > 0) m.expiresAt = m.timestamp + ad * 1000L;
+            m.expiresAt = expiresAt;
             boolean addedLocal = ChatStore.addMessage(m);
             if (addedLocal) emitMessage(m);
             scheduleAutoDelete(roomJid, m.id, m.expiresAt);
@@ -1312,6 +1317,31 @@ public class XmppManager {
     private static final java.util.concurrent.ScheduledExecutorService AUTO_DELETE_EXEC =
             java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
 
+    private static final String EXPIRE_NS = "urn:haligali:expire:0";
+
+    private static long expiryOf(org.jivesoftware.smack.packet.Message message) {
+        if (message == null) return 0L;
+        try {
+            org.jivesoftware.smack.packet.XmlElement e = message.getExtensionElement("expire", EXPIRE_NS);
+            if (e instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
+                String at = ((org.jivesoftware.smack.packet.StandardExtensionElement) e).getAttributeValue("at");
+                long value = Long.parseLong(at == null ? "0" : at);
+                return value > 0L ? value : 0L;
+            }
+        } catch (Throwable ignored) {}
+        return 0L;
+    }
+
+    private static void addExpiry(org.jivesoftware.smack.packet.Message message, long expiresAt) {
+        if (message == null || expiresAt <= 0L) return;
+        try {
+            message.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder(
+                            "expire", EXPIRE_NS)
+                    .addAttribute("at", String.valueOf(expiresAt))
+                    .build());
+        } catch (Throwable ignored) {}
+    }
+
     private void scheduleAutoDelete(String roomJid, String msgId, long expiresAt) {
         if (expiresAt <= 0L || msgId == null) return;
         long delay = expiresAt - System.currentTimeMillis();
@@ -1319,6 +1349,20 @@ public class XmppManager {
         AUTO_DELETE_EXEC.schedule(() -> {
             try { deleteMessageForAll(roomJid, msgId); } catch (Throwable ignored) {}
         }, delay, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
+    private long messageExpiry(String peer, long timestamp) {
+        int seconds = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, peer);
+        return seconds > 0 ? timestamp + seconds * 1000L : 0L;
+    }
+
+    /** Re-arm local expiration jobs after process restart. */
+    public void restoreAutoDeleteTimers() {
+        try {
+            for (com.haligali.messenger.model.Msg m : ChatStore.expiringMessages()) {
+                scheduleAutoDelete(m.peer, m.id, m.expiresAt);
+            }
+        } catch (Throwable ignored) {}
     }
 
     /** Bare JIDs of channel members (owner/admin list may be unavailable to subscribers). */
@@ -4053,8 +4097,10 @@ public class XmppManager {
                     } catch (Throwable ignored) {}
                 }
             } catch (Throwable ignored) {}
-            int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, room);
-            if (ad > 0) m.expiresAt = m.timestamp + ad * 1000L;
+            if (stanza instanceof Message) {
+                m.expiresAt = expiryOf((Message) stanza);
+            }
+            if (m.expiresAt <= 0L) m.expiresAt = messageExpiry(room, m.timestamp);
             boolean mucMedia = com.haligali.messenger.util.MediaStore.isMediaBody(body);
             if (mucMedia) {
                 com.haligali.messenger.util.MediaStore.applyMediaBody(m, body);
@@ -4969,9 +5015,11 @@ public class XmppManager {
                     outOmemo.id = stanzaId;
                     outOmemo.status = 0;
                     outOmemo.silent = silent;
+                    outOmemo.expiresAt = messageExpiry(peer, System.currentTimeMillis());
                     if (replyToId != null) { outOmemo.replyToId = replyToId; outOmemo.replyPreview = replyPreview; }
-                    if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, text, stanzaId, replyToId, peer, xmlSafe(replyPreview))) {
+                    if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, text, stanzaId, replyToId, peer, xmlSafe(replyPreview), outOmemo.expiresAt)) {
                         com.haligali.messenger.data.ChatStore.addMessage(outOmemo);
+                        scheduleAutoDelete(peer, outOmemo.id, outOmemo.expiresAt);
                         com.haligali.messenger.util.DiagLog.i("SEND", "sent via OMEMO id=" + stanzaId);
                         announceKey(peer);
                         return true;
@@ -5021,6 +5069,7 @@ public class XmppManager {
             out.id = stanzaId;
             out.status = 0;
             out.silent = silent;
+            out.expiresAt = messageExpiry(peer, System.currentTimeMillis());
             if (replyToId != null) { out.replyToId = replyToId; out.replyPreview = replyPreview; }
             com.haligali.messenger.data.ChatStore.addMessage(out);
             try {
@@ -5030,6 +5079,7 @@ public class XmppManager {
                         .setBody(body)
                         .build();
                 msg.setStanzaId(stanzaId);
+                addExpiry(msg, out.expiresAt);
                 // XEP-0461 message reply
                 if (replyToId != null && !replyToId.isEmpty()) {
                     try {
@@ -5260,8 +5310,7 @@ public class XmppManager {
         }
         if (com.haligali.messenger.data.ChatStore.isChannel(peer)) {
             if (com.haligali.messenger.util.ChannelSettings.signatureEnabled(ctx, peer)) out.author = username;
-            int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, peer);
-            if (ad > 0) out.expiresAt = out.timestamp + ad * 1000L;
+            out.expiresAt = messageExpiry(peer, out.timestamp);
         }
         com.haligali.messenger.data.ChatStore.addMessage(out);
         scheduleAutoDelete(peer, out.id, out.expiresAt);
@@ -5313,7 +5362,7 @@ public class XmppManager {
             try {
                 if (wireEncryptOn && com.haligali.messenger.util.OmemoSupport.get().contactSupportsOmemo(peer)) {
                     String sid = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
-                    if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, body, sid, replyToId, peer, xmlSafe(replyPreview))) {
+                    if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, body, sid, replyToId, peer, xmlSafe(replyPreview), out.expiresAt)) {
                         out.id = sid;
                         out.encrypted = true;
                         com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, sid, 0);
@@ -5411,7 +5460,7 @@ public class XmppManager {
                 }
                 try {
                     if ((omemoOk || !groupRoom)
-                            && com.haligali.messenger.util.OmemoSupport.get().sendOmemoToMuc(conn, muc, body, stanzaId)) {
+                            && com.haligali.messenger.util.OmemoSupport.get().sendOmemoToMuc(conn, muc, body, stanzaId, out.expiresAt)) {
                         out.encrypted = true;
                         out.status = 1;
                         com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, 1);
@@ -5434,6 +5483,11 @@ public class XmppManager {
                     org.jivesoftware.smack.packet.StanzaBuilder.buildMessage(stanzaId)
                             .ofType(org.jivesoftware.smack.packet.Message.Type.groupchat);
             mb.setBody(body);
+            if (out.expiresAt > 0L) {
+                try { mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder(
+                        "expire", EXPIRE_NS).addAttribute("at", String.valueOf(out.expiresAt)).build()); }
+                catch (Throwable ignored) {}
+            }
             if (silent) {
                 try { mb.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("silent", "urn:haligali:channel:0")); } catch (Throwable ignored) {}
             }
@@ -5496,8 +5550,7 @@ public class XmppManager {
         }
         if (com.haligali.messenger.data.ChatStore.isChannel(peer)) {
             if (com.haligali.messenger.util.ChannelSettings.signatureEnabled(ctx, peer)) out.author = username;
-            int ad = com.haligali.messenger.util.ChannelSettings.autoDeleteSeconds(ctx, peer);
-            if (ad > 0) out.expiresAt = out.timestamp + ad * 1000L;
+            out.expiresAt = messageExpiry(peer, out.timestamp);
         }
         // Local album urls first (for immediate rendering).
         java.util.ArrayList<String> localUrls = new java.util.ArrayList<>();
@@ -5586,7 +5639,7 @@ public class XmppManager {
                         }
                         try {
                             if ((omemoOk || !groupRoom) && com.haligali.messenger.util.OmemoSupport.get()
-                                    .sendOmemoToMuc(conn, muc, body, sid)) {
+                                    .sendOmemoToMuc(conn, muc, body, sid, out.expiresAt)) {
                                 out.encrypted = true;
                                 out.status = 1;
                                 com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, sid, 1);
@@ -5606,6 +5659,11 @@ public class XmppManager {
                             org.jivesoftware.smack.packet.StanzaBuilder.buildMessage(sid)
                                     .ofType(org.jivesoftware.smack.packet.Message.Type.groupchat);
                     mb.setBody(body);
+                    if (out.expiresAt > 0L) {
+                        try { mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder(
+                                "expire", EXPIRE_NS).addAttribute("at", String.valueOf(out.expiresAt)).build()); }
+                        catch (Throwable ignored) {}
+                    }
                     if (replyToId != null && !replyToId.isEmpty()) {
                         try {
                             mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("reply", "urn:xmpp:reply:0")
@@ -5637,7 +5695,7 @@ public class XmppManager {
             try {
                 if (wireEncryptOn && com.haligali.messenger.util.OmemoSupport.get().contactSupportsOmemo(peer)) {
                     String sid = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
-                    if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, body, sid, replyToId, peer, xmlSafe(replyPreview))) {
+                    if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, body, sid, replyToId, peer, xmlSafe(replyPreview), out.expiresAt)) {
                         out.id = sid;
                         out.encrypted = true;
                         com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, sid, 0);
@@ -5839,6 +5897,7 @@ public class XmppManager {
                     msg.addExtension(b.build());
                 } catch (Throwable ignored) {}
             }
+            addExpiry(msg, m.expiresAt);
             try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
             try { msg.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("markable", "urn:xmpp:chat-markers:0")); } catch (Throwable ignored) {}
             c.sendStanza(msg);
@@ -7207,6 +7266,8 @@ public class XmppManager {
                 }
             }
         } catch (Throwable ignored) {}
+        msgObj.expiresAt = expiryOf(m);
+        if (msgObj.expiresAt <= 0L) msgObj.expiresAt = messageExpiry(peer, msgObj.timestamp);
         // XEP-0461 reply + HG preview fallback
         applyReplyMetadata(m, msgObj, peer);
         try { applyChannelCommentMetadata(m, msgObj, peer); } catch (Throwable ignored) {}
@@ -7282,6 +7343,7 @@ public class XmppManager {
                 com.haligali.messenger.util.Notifier.show(ctx, peer,
                         msgObj.text != null ? msgObj.text : com.haligali.messenger.util.MediaStore.displayLabel(msgObj));
             }
+            scheduleAutoDelete(peer, msgObj.id, msgObj.expiresAt);
         } else {
             com.haligali.messenger.util.DiagLog.i("RECV", "duplicate ignored peer=" + peer + " id=" + msgObj.id);
             // Repair: if the existing duplicate has no local media yet, download and attach.
