@@ -42,8 +42,6 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     private String searchQuery = "";
     /** Chat list type filter: all, direct, group or channel. */
     private String typeFilter = "all";
-    private String selectedFolder = com.haligali.messenger.util.ChatFolders.ALL; // ALL or folder name or "__archived__"
-    private static final String FOLDER_ARCHIVED = "__archived__";
     /** Signature of the rendered list, so presence/typing ticks don't rebuild it. */
     private String renderedSignature = null;
     /** Signature of the pending-invites strip. */
@@ -115,9 +113,6 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
         View compose = findViewById(R.id.newChat);
         if (compose != null) compose.setOnClickListener(v -> showNewChatMenu(v));
-        View addFolder = findViewById(R.id.btnAddFolder);
-        if (addFolder != null) addFolder.setOnClickListener(v -> promptCreateFolder(null));
-
         com.haligali.messenger.data.ChatStore.setOwnLocal(XmppManager.get(this).ownBareJid() != null ? XmppManager.get(this).ownBareJid().split("@")[0] : null);
         android.widget.EditText searchBox = findViewById(R.id.search);
         if (searchBox != null) {
@@ -161,43 +156,6 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         if (dl != null) dl.setOnClickListener(v -> openDownloads());
     }
 
-    private void renderFolderStrip() {
-        View strip = findViewById(R.id.folderStripRow);
-        if (strip == null) strip = findViewById(R.id.folderStrip);
-        android.widget.LinearLayout chips = findViewById(R.id.folderChips);
-        if (strip == null || chips == null) return;
-        boolean enabled = com.haligali.messenger.util.ChatFolders.isEnabled(this);
-        strip.setVisibility(enabled ? View.VISIBLE : View.GONE);
-        if (!enabled) return;
-        chips.removeAllViews();
-        java.util.ArrayList<String> items = new java.util.ArrayList<>();
-        items.add(com.haligali.messenger.util.ChatFolders.ALL);
-        items.addAll(com.haligali.messenger.util.ChatFolders.folders(this));
-        items.add(FOLDER_ARCHIVED);
-        for (String f : items) {
-            final String key = f;
-            TextView tv = new TextView(this);
-            String label = com.haligali.messenger.util.ChatFolders.ALL.equals(f) ? getString(R.string.folder_all)
-                    : (FOLDER_ARCHIVED.equals(f) ? getString(R.string.folder_archive) : f);
-            tv.setText(label);
-            tv.setTextSize(13f);
-            tv.setPadding(dp(14), dp(8), dp(14), dp(8));
-            boolean sel = key.equals(selectedFolder);
-            tv.setTextColor(getResources().getColor(sel ? R.color.hg_on_primary : R.color.hg_primary_text));
-            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-            bg.setCornerRadius(dp(16));
-            bg.setColor(getResources().getColor(sel ? R.color.hg_primary : R.color.hg_surface_2));
-            tv.setBackground(bg);
-            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
-                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
-                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp.setMarginEnd(dp(8));
-            tv.setLayoutParams(lp);
-            tv.setOnClickListener(v -> { selectedFolder = key; refresh(); });
-            chips.addView(tv);
-        }
-    }
-
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
     private void showChatMenu(View anchor, Conversation c) {
@@ -236,10 +194,6 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 Toast.makeText(this, archived ? R.string.chat_unarchived : R.string.chat_archived, Toast.LENGTH_SHORT).show();
                 refresh();
             });
-        });
-        menu.findViewById(R.id.actionFolder).setOnClickListener(v -> {
-            popup.dismiss();
-            showFolderPicker(c);
         });
         menu.findViewById(R.id.actionDelete).setOnClickListener(v -> {
             popup.dismiss();
@@ -788,9 +742,9 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         if (chips == null) return;
         // Build the four chips once; a list refresh only repaints the selection.
         if (chips.getChildCount() == 0) {
-            String[] keys = {"all", "direct", "group", "channel"};
+            String[] keys = {"all", "direct", "group", "channel", "archive"};
             int[] labels = {R.string.filter_all_chats, R.string.filter_direct,
-                    R.string.filter_groups, R.string.filter_channels};
+                    R.string.filter_groups, R.string.filter_channels, R.string.filter_archive};
             for (int i = 0; i < keys.length; i++) {
                 final String key = keys[i];
                 TextView tv = new TextView(this);
@@ -822,7 +776,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
     /** True when the conversation passes the selected type filter. */
     private boolean matchesTypeFilter(Conversation c) {
-        if (c == null || "all".equals(typeFilter)) return true;
+        if (c == null || "all".equals(typeFilter) || "archive".equals(typeFilter)) return true;
         if ("direct".equals(typeFilter)) {
             return c.type == com.haligali.messenger.model.ChatType.DIRECT && !c.isShop;
         }
@@ -831,7 +785,6 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     }
 
     private void refresh() {
-        renderFolderStrip();
         renderTypeFilters();
         renderInvites();
         List<Conversation> convs = ChatStore.conversations();
@@ -839,21 +792,17 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         java.util.ArrayList<Conversation> filtered = new java.util.ArrayList<>();
         final java.util.Map<String, Integer> searchScores = new java.util.HashMap<>();
         String q = com.haligali.messenger.util.Usernames.normalizeQuery(searchQuery);
-        boolean foldersOn = com.haligali.messenger.util.ChatFolders.isEnabled(this);
+        boolean archiveOnly = "archive".equals(typeFilter);
         for (Conversation c : convs) {
             // "Избранное" is not a list item: it opens from the star button only.
             if (c.type == com.haligali.messenger.model.ChatType.FAVORITES
                     || ChatStore.isFavoritesPeer(c.peer)) continue;
             boolean archived = com.haligali.messenger.util.ChatFolders.isArchived(this, c.peer);
-            if (!matchesTypeFilter(c)) continue;
-            if (FOLDER_ARCHIVED.equals(selectedFolder)) {
+            if (archiveOnly) {
                 if (!archived) continue;
             } else {
                 if (archived) continue;
-                if (foldersOn && !com.haligali.messenger.util.ChatFolders.ALL.equals(selectedFolder)) {
-                    String f = com.haligali.messenger.util.ChatFolders.folderOf(this, c.peer);
-                    if (!selectedFolder.equals(f)) continue;
-                }
+                if (!matchesTypeFilter(c)) continue;
             }
             if (q.isEmpty()) { filtered.add(c); continue; }
             String local = com.haligali.messenger.util.Usernames.localpart(c.peer);

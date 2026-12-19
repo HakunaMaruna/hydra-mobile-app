@@ -746,6 +746,7 @@
     <string name="filter_direct">Личные</string>
     <string name="filter_groups">Группы</string>
     <string name="filter_channels">Каналы</string>
+    <string name="filter_archive">Архив</string>
     <string name="search_filter_all">Всё</string>
     <string name="search_filter_text">Текст</string>
     <string name="search_filter_photo">Фото</string>
