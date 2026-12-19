@@ -94,6 +94,15 @@
             android:textSize="14sp"
             android:singleLine="true" android:maxLines="1" android:imeOptions="actionSearch"/>
 
+        <!-- Chat type filters: all, direct, groups, channels. -->
+        <HorizontalScrollView android:id="@+id/typeFilters"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:scrollbars="none" android:paddingStart="16dp" android:paddingEnd="16dp"
+            android:layout_marginBottom="6dp">
+            <LinearLayout android:id="@+id/typeChips" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:orientation="horizontal"/>
+        </HorizontalScrollView>
+
         <!-- Pending friend requests and channel invitations, filled at runtime. -->
         <LinearLayout android:id="@+id/invitesHost" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:orientation="vertical"

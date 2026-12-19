@@ -742,6 +742,15 @@
     <string name="clear_history_confirm">Удалить все сообщения в этом чате для обоих участников? История удалится и у собеседника, восстановить её нельзя.</string>
     <string name="delete_chat_confirm">Удалить чат и все его сообщения с этого устройства?</string>
     <string name="search_in_chat_hint">Поиск по сообщениям</string>
+    <string name="filter_all_chats">Все</string>
+    <string name="filter_direct">Личные</string>
+    <string name="filter_groups">Группы</string>
+    <string name="filter_channels">Каналы</string>
+    <string name="search_filter_all">Всё</string>
+    <string name="search_filter_text">Текст</string>
+    <string name="search_filter_photo">Фото</string>
+    <string name="search_filter_files">Файлы</string>
+    <string name="search_filter_links">Ссылки</string>
     <string name="search_no_results">Ничего не найдено</string>
     <string name="search_results_count">Совпадений: %1$d</string>
     <string name="jump_to_latest">К последнему сообщению</string>

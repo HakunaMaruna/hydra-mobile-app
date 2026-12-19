@@ -40,6 +40,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     private final SimpleDateFormat dayFmt = new SimpleDateFormat("d MMM", Locale.getDefault());
     private final SimpleDateFormat shortDateFmt = new SimpleDateFormat("dd.MM.yy", Locale.getDefault());
     private String searchQuery = "";
+    /** Chat list type filter: all, direct, group or channel. */
+    private String typeFilter = "all";
     private String selectedFolder = com.haligali.messenger.util.ChatFolders.ALL; // ALL or folder name or "__archived__"
     private static final String FOLDER_ARCHIVED = "__archived__";
     /** Signature of the rendered list, so presence/typing ticks don't rebuild it. */
@@ -781,8 +783,48 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
     @Override public void onStoreChanged() { ui.post(this::refresh); }
 
+    private void renderTypeFilters() {
+        android.widget.LinearLayout chips = findViewById(R.id.typeChips);
+        if (chips == null) return;
+        chips.removeAllViews();
+        String[] keys = {"all", "direct", "group", "channel"};
+        int[] labels = {R.string.filter_all_chats, R.string.filter_direct,
+                R.string.filter_groups, R.string.filter_channels};
+        for (int i = 0; i < keys.length; i++) {
+            final String key = keys[i];
+            TextView tv = new TextView(this);
+            tv.setText(labels[i]);
+            tv.setTextSize(13f);
+            tv.setPadding(dp(14), dp(7), dp(14), dp(7));
+            boolean sel = key.equals(typeFilter);
+            tv.setTextColor(getResources().getColor(sel ? R.color.hg_on_primary : R.color.hg_primary_text));
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setCornerRadius(dp(16));
+            bg.setColor(getResources().getColor(sel ? R.color.hg_primary : R.color.hg_surface_2));
+            tv.setBackground(bg);
+            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.setMarginEnd(dp(8));
+            tv.setLayoutParams(lp);
+            tv.setOnClickListener(v -> { typeFilter = key; refresh(); });
+            chips.addView(tv);
+        }
+    }
+
+    /** True when the conversation passes the selected type filter. */
+    private boolean matchesTypeFilter(Conversation c) {
+        if (c == null || "all".equals(typeFilter)) return true;
+        if ("direct".equals(typeFilter)) {
+            return c.type == com.haligali.messenger.model.ChatType.DIRECT && !c.isShop;
+        }
+        if ("group".equals(typeFilter)) return c.type == com.haligali.messenger.model.ChatType.GROUP;
+        return c.type == com.haligali.messenger.model.ChatType.CHANNEL;
+    }
+
     private void refresh() {
         renderFolderStrip();
+        renderTypeFilters();
         renderInvites();
         List<Conversation> convs = ChatStore.conversations();
         BottomIsland.updateBadges(this);
@@ -795,6 +837,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             if (c.type == com.haligali.messenger.model.ChatType.FAVORITES
                     || ChatStore.isFavoritesPeer(c.peer)) continue;
             boolean archived = com.haligali.messenger.util.ChatFolders.isArchived(this, c.peer);
+            if (!matchesTypeFilter(c)) continue;
             if (FOLDER_ARCHIVED.equals(selectedFolder)) {
                 if (!archived) continue;
             } else {

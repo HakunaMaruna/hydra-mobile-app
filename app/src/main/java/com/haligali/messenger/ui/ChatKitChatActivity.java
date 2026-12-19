@@ -5166,32 +5166,103 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             field.setPadding(dp(12), dp(10), dp(12), dp(10));
             items.addView(field, new android.widget.LinearLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+            // Content filters: all, text only, photos, other files, links.
+            final String[] filter = {"all"};
+            final String[] fKeys = {"all", "text", "photo", "file", "link"};
+            final int[] fLabels = {R.string.search_filter_all, R.string.search_filter_text,
+                    R.string.search_filter_photo, R.string.search_filter_files, R.string.search_filter_links};
+            final TextView[] fChips = new TextView[fKeys.length];
+            android.widget.LinearLayout fRow = new android.widget.LinearLayout(this);
+            fRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            fRow.setPadding(0, dp(8), 0, 0);
+            items.addView(fRow);
             final android.widget.LinearLayout results = new android.widget.LinearLayout(this);
             results.setOrientation(android.widget.LinearLayout.VERTICAL);
             results.setPadding(0, dp(6), 0, 0);
             items.addView(results);
+            final android.widget.EditText queryField = field;
+            final Runnable render = () -> {
+                results.removeAllViews();
+                for (int k = 0; k < fKeys.length; k++) {
+                    TextView tv = fChips[k];
+                    if (tv == null) continue;
+                    boolean sel = fKeys[k].equals(filter[0]);
+                    tv.setTextColor(ContextCompat.getColor(ChatKitChatActivity.this,
+                            sel ? R.color.hg_on_primary : R.color.hg_primary_text));
+                    android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                    bg.setCornerRadius(dp(14));
+                    bg.setColor(ContextCompat.getColor(ChatKitChatActivity.this,
+                            sel ? R.color.hg_primary : R.color.hg_surface_2));
+                    tv.setBackground(bg);
+                }
+                String q = queryField.getText() == null ? ""
+                        : queryField.getText().toString().trim().toLowerCase(Locale.getDefault());
+                if (q.isEmpty() && "all".equals(filter[0])) return;
+                int shown = 0;
+                for (int i = msgs.size() - 1; i >= 0 && shown < 40; i--) {
+                    final Msg m = msgs.get(i);
+                    if (m == null || m.deletedForAll) continue;
+                    if (!matchesSearchFilter(m, q, filter[0])) continue;
+                    String text = msgPreview(m);
+                    if (text == null) text = "";
+                    shown++;
+                    results.addView(chatMenuItem(text, v -> { popup.dismiss(); jumpToMessage(m.id); }));
+                }
+                if (shown == 0) results.addView(chatMenuItem(getString(R.string.search_no_results), v -> {}));
+            };
+            for (int k = 0; k < fKeys.length; k++) {
+                final String key = fKeys[k];
+                TextView tv = new TextView(this);
+                tv.setText(fLabels[k]);
+                tv.setTextSize(12f);
+                tv.setPadding(dp(12), dp(6), dp(12), dp(6));
+                android.widget.LinearLayout.LayoutParams clp = new android.widget.LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                clp.setMarginEnd(dp(6));
+                tv.setLayoutParams(clp);
+                tv.setOnClickListener(v -> { filter[0] = key; render.run(); });
+                fChips[k] = tv;
+                fRow.addView(tv);
+            }
             field.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
                 @Override public void afterTextChanged(Editable s) {}
                 @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                    results.removeAllViews();
-                    String q = s == null ? "" : s.toString().trim().toLowerCase(Locale.getDefault());
-                    if (q.isEmpty()) return;
-                    int shown = 0;
-                    for (int i = msgs.size() - 1; i >= 0 && shown < 40; i--) {
-                        final Msg m = msgs.get(i);
-                        String text = msgPreview(m);
-                        if (text == null || !text.toLowerCase(Locale.getDefault()).contains(q)) continue;
-                        shown++;
-                        results.addView(chatMenuItem(text, v -> { popup.dismiss(); jumpToMessage(m.id); }));
-                    }
-                    if (shown == 0) results.addView(chatMenuItem(getString(R.string.search_no_results), v -> {}));
+                    render.run();
                 }
             });
+            render.run();
             // Top-anchored so the keyboard (opened right away) never covers the field.
             popup.showAtLocation(list != null ? list : root,
                     android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL, 0, dp(80));
             field.requestFocus();
+        }
+
+        /** True when a message fits the chosen in-chat search filter and query. */
+        private boolean matchesSearchFilter(Msg m, String q, String filter) {
+            String plain = m.text == null ? "" : RichText.toPlain(m.text);
+            String lower = plain.toLowerCase(Locale.getDefault());
+            String kind = m.mediaKind == null ? "" : m.mediaKind;
+            String mime = m.mime == null ? "" : m.mime.toLowerCase(Locale.getDefault());
+            boolean image = "image".equals(kind) || mime.startsWith("image/");
+            boolean file = m.hasMedia() && !image;
+            boolean link = lower.contains("http://") || lower.contains("https://");
+            if ("photo".equals(filter)) {
+                if (!image) return false;
+            } else if ("file".equals(filter)) {
+                if (!file) return false;
+            } else if ("link".equals(filter)) {
+                if (!link) return false;
+            } else if ("text".equals(filter)) {
+                if (m.hasMedia() || plain.isEmpty()) return false;
+            }
+            if (q.isEmpty()) return true;
+            if (lower.contains(q)) return true;
+            String name = m.fileName == null ? "" : m.fileName.toLowerCase(Locale.getDefault());
+            if (name.contains(q)) return true;
+            String preview = msgPreview(m);
+            return preview != null && preview.toLowerCase(Locale.getDefault()).contains(q);
         }
 
         private void clearHistoryLocal() {
