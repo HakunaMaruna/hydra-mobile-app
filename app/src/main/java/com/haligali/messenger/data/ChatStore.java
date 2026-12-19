@@ -119,6 +119,11 @@ public final class ChatStore {
         List<StoreListener> copy;
         synchronized (ChatStore.class) { copy = new ArrayList<>(listeners); }
         for (StoreListener l : copy) l.onStoreChanged();
+        persistSoon();
+    }
+
+    /** Schedule the full background persist, coalescing bursts of changes. */
+    private static void persistSoon() {
         long at = System.currentTimeMillis();
         persistAt.set(at);
         try {
@@ -367,7 +372,10 @@ public final class ChatStore {
         return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
     }
 
-    public static synchronized void setActivePeer(String peer) { activePeer = peer; if (peer != null) { unread.put(peer, 0); mentions.put(peer, 0); upsertConversationFor(peer); persistAll(); } }
+    // Opening a chat must not block the UI: persistAll() walks every thread
+    // and rewrites the legacy JSON backup, which was noticeable on large
+    // databases. The debounced background persist still runs 400 ms later.
+    public static synchronized void setActivePeer(String peer) { activePeer = peer; if (peer != null) { unread.put(peer, 0); mentions.put(peer, 0); upsertConversationFor(peer); persistSoon(); } }
     public static synchronized void clearActivePeer(String peer) { if (peer != null && peer.equals(activePeer)) activePeer = null; }
     public static synchronized String getActivePeer() { return activePeer; }
 
