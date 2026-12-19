@@ -7,6 +7,7 @@ Speaks the app's custom ECDH protocol (see util/Crypto.java in the app):
   AES key = SHA-256(ECDH shared secret)
 Plaintext messages are also accepted and displayed by the app.
 """
+import asyncio
 import base64
 import fcntl
 import hashlib
@@ -593,10 +594,6 @@ class BotFather(slixmpp.ClientXMPP):
     def on_disconnected(self, event):
         self._connected = False
         log("disconnected from XMPP server")
-        try:
-            self.disconnect()
-        except Exception:
-            pass
 
     def on_message(self, msg):
         try:
@@ -1456,7 +1453,11 @@ def main():
             if now - down_since >= 75:
                 log("watchdog: BotFather still disconnected, forcing reconnect")
                 try:
-                    bot.disconnect()
+                    loop = current.get("loop")
+                    if loop is not None and loop.is_running():
+                        loop.call_soon_threadsafe(bot.disconnect)
+                    else:
+                        bot.disconnect()
                 except Exception:
                     pass
             if now - down_since >= 150:
@@ -1465,17 +1466,24 @@ def main():
                 log("watchdog: forcing process r" + "estart")
                 os._exit(75)
     threading.Thread(target=watchdog, daemon=True, name="botfather-watchdog").start()
-    while True:
-        bot = BotFather(OWN_JID, password)
-        current["bot"] = bot
-        try:
-            bot.connect((HOST_CONNECT, PORT))
-            bot.process(forever=True)
-        except Exception as e:
-            log("connection loop error:", repr(e))
-        bot._connected = False
-        log("disconnected, reconnect in 5s")
-        time.sleep(5)
+
+    async def run():
+        loop = asyncio.get_running_loop()
+        current["loop"] = loop
+        while True:
+            bot = BotFather(OWN_JID, password)
+            current["bot"] = bot
+            try:
+                bot.connect(HOST_CONNECT, PORT)
+                await bot.disconnected
+            except Exception as e:
+                log("connection loop error:", repr(e))
+            current["bot"] = None
+            bot._connected = False
+            log("disconnected, reconnect in 5s")
+            await asyncio.sleep(5)
+
+    asyncio.run(run())
 
 
 if __name__ == "__main__":
