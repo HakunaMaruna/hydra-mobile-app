@@ -352,6 +352,17 @@ public class SettingsActivity extends AppCompatActivity {
                         Toast.makeText(this, R.string.update_error_network, Toast.LENGTH_LONG).show();
                     }
                 });
+            } catch (UpdateManager.SignatureMismatchException e) {
+                DiagLog.w("UPDATE", "manual download signature mismatch: " + e);
+                try {
+                    runOnUiThread(() -> {
+                        setUpdateCheckingUi(false);
+                        refreshUpdateInfo();
+                        if (!isFinishing() && !isDestroyed()) {
+                            Toast.makeText(this, R.string.update_error_signature, Toast.LENGTH_LONG).show();
+                        }
+                    });
+                } catch (Throwable ignored) {}
             } catch (Throwable t) {
                 DiagLog.w("UPDATE", "manual download failed: " + t);
                 try {

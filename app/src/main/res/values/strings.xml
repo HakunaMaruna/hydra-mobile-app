@@ -154,6 +154,7 @@
     <string name="update_dialog_ready_title">Сборка %1$d готова</string>
     <string name="update_error_network">Не удалось связаться с GitHub или backup-сервером</string>
     <string name="update_error_verify">Файл обновления не прошёл проверку</string>
+    <string name="update_error_signature">Новая сборка подписана другим ключом. Удалите приложение и установите APK заново — после этого обновления снова будут устанавливаться.</string>
     <string name="update_permission_hint">Разрешите приложению устанавливать обновления, затем нажмите ещё раз</string>
     <string name="noir_theme_hint">Тёмная тема для всего интерфейса</string>
     <string name="icon_pack_title">Набор иконок</string>

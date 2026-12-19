@@ -31,6 +31,9 @@ public class UpdateCheckWorker extends Worker {
                     result = UpdateManager.downloadLatest(app,
                             (downloaded, total) -> UpdateManager.showDownloadingNotification(
                                     app, UpdatePrefs.latestRelease(app), downloaded, total));
+                } catch (UpdateManager.SignatureMismatchException e) {
+                    DiagLog.w("UPDATE", "background download signature mismatch: " + e);
+                    return Result.failure();
                 } catch (IOException e) {
                     // downloadLatest only throws after candidate URLs fail; if a
                     // release was already recorded by check(), notify about it.

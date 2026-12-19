@@ -88,6 +88,13 @@ public final class UpdateManager {
         void onProgress(long downloadedBytes, long totalBytes);
     }
 
+    /** Downloaded APK is valid, but signed with a different key than the installed app. */
+    public static final class SignatureMismatchException extends IOException {
+        public SignatureMismatchException(String message) {
+            super(message);
+        }
+    }
+
     public static final class CheckResult {
         public final boolean upToDate;
         public final UpdateRelease release;
@@ -550,7 +557,12 @@ public final class UpdateManager {
                         + " actual=" + part.length() + " (hash matched)");
             }
             if (!isValidDownloadedApk(app, part, release, actualSha)) {
+                boolean signerMismatch = hasDifferentSigner(app, part);
                 part.delete();
+                if (signerMismatch) {
+                    throw new SignatureMismatchException(
+                            "APK signing certificate differs from installed app");
+                }
                 throw new IOException("APK package or signature validation failed");
             }
             if (target.exists()) target.delete();
@@ -609,6 +621,33 @@ public final class UpdateManager {
             return !currentSigs.isEmpty() && currentSigs.equals(candidateSigs);
         } catch (Throwable t) {
             DiagLog.w(TAG, "APK validation failed: " + t);
+            return false;
+        }
+    }
+
+    /**
+     * True when the APK belongs to this package but was signed by a key other
+     * than the installed app. Android's installer cannot apply such an APK;
+     * the caller uses this to show reinstall instructions instead of a generic
+     * verification error.
+     */
+    private static boolean hasDifferentSigner(Context ctx, File apk) {
+        try {
+            PackageManager pm = ctx.getPackageManager();
+            int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                    ? PackageManager.GET_SIGNING_CERTIFICATES
+                    : PackageManager.GET_SIGNATURES;
+            PackageInfo candidate = pm.getPackageArchiveInfo(apk.getAbsolutePath(), flags);
+            if (candidate == null || !ctx.getPackageName().equals(candidate.packageName)) {
+                return false;
+            }
+            PackageInfo current = pm.getPackageInfo(ctx.getPackageName(), flags);
+            Set<String> currentSigs = signatureDigests(current);
+            Set<String> candidateSigs = signatureDigests(candidate);
+            return !currentSigs.isEmpty() && !candidateSigs.isEmpty()
+                    && !currentSigs.equals(candidateSigs);
+        } catch (Throwable t) {
+            DiagLog.w(TAG, "APK signer comparison failed: " + t);
             return false;
         }
     }
