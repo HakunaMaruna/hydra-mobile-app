@@ -4034,7 +4034,9 @@ public class XmppManager {
             synchronized (mgr) {
                 r = mgr.decrypt(real.asBareJid(), el);
             }
-            if (r == null || r.isKeyTransportMessage()) return null;
+            if (r == null) return null;
+            if (!omemo.verifySender(r)) return null;
+            if (r.isKeyTransportMessage()) return null;
             String text = r.getBody();
             return (text == null || text.isEmpty()) ? null : text;
         } catch (Throwable t) {

@@ -35,8 +35,10 @@ import java.io.File;
  * PEP. On top of OMEMO we keep {@link Crypto} as a fallback when a peer is not
  * OMEMO-capable.
  *
- * <p>NOTE: for a production app, replace the demo trust callback with real
- * device verification (fingerprints / BTBV); do not blindly trust all devices.
+ * <p>Trust policy: TOFU (a first-seen device fingerprint is accepted and
+ * shown as unverified), but a changed fingerprint on a known device is
+ * rejected (fail closed) on both send and receive until the user confirms
+ * the new fingerprint in the verification screen.
  */
 public final class OmemoSupport {
 
@@ -113,18 +115,29 @@ public final class OmemoSupport {
             if (configuredManager != manager) {
                 manager.setTrustCallback(new OmemoTrustCallback() {
                     @Override public TrustState getTrust(OmemoDevice device, OmemoFingerprint fingerprint) {
-                        // TOFU + change alert: OmemoTrustStore records the first
-                        // fingerprint of every device and the UI warns if it changes.
-                        // Smack still gets "trusted" so a new key never blocks delivery
-                        // or downgrades to weaker encryption; the alert is app-level.
+                        // TOFU: the first fingerprint of a device is recorded and
+                        // accepted (shown as unverified in the UI). A fingerprint
+                        // that differs from the stored baseline (STATE_CHANGED) is
+                        // rejected so Smack refuses to encrypt for / build sessions
+                        // with the changed identity until the user confirms the new
+                        // fingerprint. Any failure here also fails closed.
                         try {
                             Context c = appCtx;
-                            if (c != null && device != null && fingerprint != null) {
-                                OmemoTrustStore.observe(c, device.getJid().toString(),
-                                        device.getDeviceId(), fingerprint.toString());
+                            if (c == null || device == null || fingerprint == null) {
+                                return TrustState.untrusted;
                             }
-                        } catch (Throwable ignored) {}
-                        return TrustState.trusted;
+                            String state = OmemoTrustStore.observe(c, device.getJid().toString(),
+                                    device.getDeviceId(), fingerprint.toString());
+                            if (OmemoTrustStore.STATE_CHANGED.equals(state)) {
+                                DiagLog.w("Omemo", "rejecting changed identity peer=" + device.getJid()
+                                        + " device=" + device.getDeviceId());
+                                return TrustState.untrusted;
+                            }
+                            return TrustState.trusted;
+                        } catch (Throwable t) {
+                            DiagLog.w("Omemo", "trust check failed, rejecting device: " + t);
+                            return TrustState.untrusted;
+                        }
                     }
                     @Override public void setTrust(OmemoDevice device, OmemoFingerprint fingerprint, TrustState state) {
                         try {
@@ -141,7 +154,7 @@ public final class OmemoSupport {
                 manager.addOmemoMessageListener(new OmemoMessageListener() {
                     @Override public void onOmemoMessageReceived(Stanza stanza, OmemoMessage.Received received) {
                         if (received == null) return;
-                        observeSender(received);
+                        if (!verifySender(received)) return;
                         if (received.isKeyTransportMessage()) return;
                         String body = received.getBody();
                         if (body == null || body.isEmpty()) return;
@@ -161,7 +174,9 @@ public final class OmemoSupport {
                     @Override public void onOmemoMucMessageReceived(MultiUserChat muc, Stanza stanza,
                                                                     OmemoMessage.Received received) {
                         try {
-                            if (muc == null || received == null || received.isKeyTransportMessage()) return;
+                            if (muc == null || received == null) return;
+                            if (!verifySender(received)) return;
+                            if (received.isKeyTransportMessage()) return;
                             String body = received.getBody();
                             if (body == null || body.isEmpty()) return;
                             MucReceiver r = mucReceiver;
@@ -251,7 +266,7 @@ public final class OmemoSupport {
         try {
             OmemoMessage.Received r = m.decrypt(JidCreate.bareFrom(senderBare), el);
             if (r == null) return false;
-            observeSender(r);
+            if (!verifySender(r)) return false;
             if (r.isKeyTransportMessage()) return true;
             String body = r.getBody();
             if (body == null || body.isEmpty()) return false;
@@ -321,6 +336,16 @@ public final class OmemoSupport {
                 }
             }
             OmemoMessage.Sent sent = m.encrypt(to, text);
+            if (sent == null || sent.isMissingRecipients()) {
+                // Smack silently skips devices whose identity is untrusted (for
+                // example a changed fingerprint) and still returns a Sent object.
+                // Do not send an OMEMO stanza that the peer's device cannot
+                // decrypt: report failure so the caller fails closed / uses an
+                // explicitly pinned transport instead.
+                DiagLog.w("Omemo", "sendOmemo aborted: untrusted or skipped recipient devices peer="
+                        + peerBare + " skipped=" + (sent == null ? 0 : sent.getSkippedDevices().size()));
+                return false;
+            }
             MessageBuilder mb = conn.getStanzaFactory().buildMessageStanza()
                     .to(to).ofType(Message.Type.chat);
             // buildMessage() sets the stanza's to-field to its second argument:
@@ -442,6 +467,11 @@ public final class OmemoSupport {
                 }
             }
             OmemoMessage.Sent sent = m.encrypt(muc, text);
+            if (sent == null || sent.isMissingRecipients()) {
+                DiagLog.w("Omemo", "sendOmemoToMuc aborted: untrusted or skipped occupant devices room="
+                        + muc.getRoom() + " skipped=" + (sent == null ? 0 : sent.getSkippedDevices().size()));
+                return false;
+            }
             // Do NOT use Sent.buildMessage() here: it forces Message.Type.chat
             // and adds the plaintext "your client doesn't support OMEMO" hint
             // body. A MUC room drops/echoes a chat-type stanza, and the hint
@@ -477,17 +507,33 @@ public final class OmemoSupport {
         }
     }
 
-    /** Record the sender device fingerprint after a decrypt (detects incoming key changes). */
-    private void observeSender(OmemoMessage.Received received) {
+    /**
+     * Record the sender device fingerprint after a decrypt and enforce the
+     * fail-closed trust policy for incoming messages: a first-seen device or an
+     * unchanged fingerprint is accepted, while a changed fingerprint on a known
+     * device is rejected (returns false) until the user confirms the new key.
+     * Missing trust data also fails closed so a message is never delivered
+     * without a recorded identity.
+     */
+    public boolean verifySender(OmemoMessage.Received received) {
         try {
             Context c = appCtx;
-            if (c == null || received == null) return;
+            if (c == null || received == null) return false;
             OmemoDevice d = received.getSenderDevice();
             OmemoFingerprint fp = received.getSendersFingerprint();
-            if (d != null && fp != null) {
-                OmemoTrustStore.observe(c, d.getJid().toString(), d.getDeviceId(), fp.toString());
+            if (d == null || fp == null) return false;
+            String state = OmemoTrustStore.observe(c, d.getJid().toString(),
+                    d.getDeviceId(), fp.toString());
+            if (OmemoTrustStore.STATE_CHANGED.equals(state)) {
+                DiagLog.w("Omemo", "dropping message from changed identity peer=" + d.getJid()
+                        + " device=" + d.getDeviceId());
+                return false;
             }
-        } catch (Throwable ignored) {}
+            return true;
+        } catch (Throwable t) {
+            DiagLog.w("Omemo", "sender trust check failed, dropping message: " + t);
+            return false;
+        }
     }
 
     /**
