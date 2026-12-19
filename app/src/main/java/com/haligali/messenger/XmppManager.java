@@ -4929,13 +4929,12 @@ public class XmppManager {
             boolean encryptOn = com.haligali.messenger.util.ChannelSettings
                     .chatEncryption(ctx, peer);
             // 1) Prefer OMEMO when peer supports it (interop with Conversations), else fallback.
-            // Try OMEMO whenever encryption is on: the support probe can be stale after
-            // reconnect/device-list lag, which would wrongly block sending.
+            // Custom Hydra servers (BotFather, TokenBot, SupportBot, BotAPI) only speak our
+            // HGENC1 layer — they do not support OMEMO. Respect the probe so those peers take
+            // the HGENC1 fallback instead of receiving unreadable OMEMO ciphertext.
             try {
-                if (encryptOn && com.haligali.messenger.util.OmemoSupport.get().available) {
-                    if (!com.haligali.messenger.util.OmemoSupport.get().contactSupportsOmemo(peer)) {
-                        com.haligali.messenger.util.DiagLog.w("SEND", "OMEMO probe negative for " + peer + ", trying send anyway");
-                    }
+                if (encryptOn && com.haligali.messenger.util.OmemoSupport.get().available
+                        && com.haligali.messenger.util.OmemoSupport.get().contactSupportsOmemo(peer)) {
                     String stanzaId = java.util.UUID.randomUUID().toString();
                     Msg outOmemo = new Msg(peer, true, text, true);
                     outOmemo.id = stanzaId;
