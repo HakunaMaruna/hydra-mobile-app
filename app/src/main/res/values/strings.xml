@@ -766,7 +766,6 @@
     <string name="jump_to_latest">К последнему сообщению</string>
     <string name="favorite_message">Избранное сообщение</string>
     <string name="favorites_hint">Сообщения, отмеченные звёздочкой</string>
-    <string name="favorites_empty">Пока нет закладок.\nДолгое нажатие на сообщение → «В избранное».</string>
     <string name="favorites_remove">Убрать из избранного</string>
     <string name="favorites_message_deleted">Сообщение удалено</string>
     <string name="msg_remind">Напомнить</string>
