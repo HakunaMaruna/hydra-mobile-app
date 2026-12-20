@@ -2924,8 +2924,20 @@ public class XmppManager {
             return com.haligali.messenger.model.ChatType.CHANNEL;
         }
         com.haligali.messenger.model.ChatType stored = ChatStore.typeOf(roomJid);
-        if (stored == com.haligali.messenger.model.ChatType.CHANNEL
-                || stored == com.haligali.messenger.model.ChatType.GROUP) {
+        if (stored == com.haligali.messenger.model.ChatType.CHANNEL) {
+            return stored;
+        }
+        // A stored GROUP may be stale: if the room is moderated and not
+        // admins-only, treat it as a channel so it shows up in the Wall.
+        if (stored == com.haligali.messenger.model.ChatType.GROUP) {
+            try {
+                if (ctx == null || !com.haligali.messenger.util.ChannelSettings.adminsOnly(ctx, roomJid)) {
+                    Boolean moderated = roomModeratedFlag(roomJid);
+                    if (moderated != null && moderated.booleanValue()) {
+                        return com.haligali.messenger.model.ChatType.CHANNEL;
+                    }
+                }
+            } catch (Throwable ignored) {}
             return stored;
         }
         // Discussion rooms are always group chats.

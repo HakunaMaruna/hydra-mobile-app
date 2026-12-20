@@ -121,7 +121,13 @@ class SpacesTest(unittest.TestCase):
                                                    "bob@localhost", "admin")
         self.assertIsNone(error)
         self.assertIn("bob@localhost", updated["admins"])
-        updated, error, _ = spaces.upsert_space("bob@localhost", {
+        _, error, _ = spaces.upsert_space("bob@localhost", {
+            "slug": "auto_space", "name": "Авто", "visibility": "private",
+            "description": "Новое описание", "peers": [],
+        })
+        self.assertEqual("forbidden", error)
+        # Only the owner may change settings.
+        updated, error, _ = spaces.upsert_space("alice@localhost", {
             "slug": "auto_space", "name": "Авто", "visibility": "private",
             "description": "Новое описание", "peers": [],
         })

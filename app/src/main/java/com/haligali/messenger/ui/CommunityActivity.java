@@ -195,13 +195,9 @@ public class CommunityActivity extends AppCompatActivity {
     private boolean canEditSpace(CommunityStore.Community cm) {
         if (cm == null) return false;
         if (cm.slug == null || cm.slug.isEmpty()) return true;
-        if (isOwner(cm)) return true;
         String me = XmppManager.get(this).ownBareJid();
-        if (me == null) return false;
-        for (String admin : cm.admins) {
-            if (admin != null && admin.equalsIgnoreCase(me)) return true;
-        }
-        return false;
+        // Only the creator (owner) may change space settings.
+        return cm.owner != null && me != null && cm.owner.equalsIgnoreCase(me);
     }
 
     private void syncSharedIfOwner(CommunityStore.Community cm) {

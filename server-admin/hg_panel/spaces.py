@@ -586,7 +586,7 @@ def upsert_space(owner, body):
                     conn.rollback()
                     conn.close()
                     return None, "slug_taken", None
-                if role == "member":
+                if role != "owner":
                     conn.rollback()
                     conn.close()
                     return None, "forbidden", None
@@ -1338,7 +1338,7 @@ def set_space_photo(actor, slug, data_b64, _mime=""):
                 conn.rollback()
                 conn.close()
                 return None, "not_found"
-            if _member_role(space, actor) not in ("owner", "admin"):
+            if _member_role(space, actor) != "owner":
                 conn.rollback()
                 conn.close()
                 return None, "forbidden"
