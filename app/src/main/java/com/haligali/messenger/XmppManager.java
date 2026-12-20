@@ -362,7 +362,7 @@ public class XmppManager {
                 }
             }
             markRoomMember(roomJid);
-            try { syncArchiveForPeer(roomJid); } catch (Throwable ignored) {}
+            try { syncArchiveForChat(roomJid); } catch (Throwable ignored) {}
             emitSocialChanged();
         }
         return ok;
