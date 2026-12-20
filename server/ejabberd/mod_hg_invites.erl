@@ -521,24 +521,40 @@ caller_affiliation(Room, From) ->
         {error, _} = Err -> Err
     end.
 
+%% Privileged = room owner/admin (by affiliation) or moderator (by role).
+%% Moderator is a room role, not a MUC affiliation, so we resolve both from
+%% the live room state when the room is online.
 privileged(Room, From) ->
-    case caller_affiliation(Room, From) of
-        {ok, owner} -> true;
-        {ok, admin} -> true;
-        _ -> false
+    case room_pid(Room) of
+        {ok, Pid} ->
+            case catch mod_muc_room:get_state(Pid) of
+                {ok, State} ->
+                    Aff = case catch mod_muc_room:get_affiliation(From, State) of
+                        A when is_atom(A) -> A;
+                        _ -> none
+                    end,
+                    Role = mod_muc_room:get_role(From, State),
+                    (Aff =:= owner orelse Aff =:= admin) orelse (Role =:= moderator);
+                _ ->
+                    caller_affiliation(Room, From) =:= owner orelse caller_affiliation(Room, From) =:= admin
+            end;
+        {error, _} ->
+            false
     end.
 
 require_privileged(IQ, Room, From) ->
     case Room of
         <<>> -> iq_error(IQ, <<"bad-request">>, <<"bad_room">>);
         _ ->
-            case caller_affiliation(Room, From) of
-                {ok, owner} -> ok;
-                {ok, admin} -> ok;
-                {error, room_offline} ->
-                    iq_error(IQ, <<"service-unavailable">>, <<"room_offline">>);
-                _ ->
-                    iq_error(IQ, <<"forbidden">>, <<"forbidden">>)
+            case privileged(Room, From) of
+                true -> ok;
+                false ->
+                    case caller_affiliation(Room, From) of
+                        {error, room_offline} ->
+                            iq_error(IQ, <<"service-unavailable">>, <<"room_offline">>);
+                        _ ->
+                            iq_error(IQ, <<"forbidden">>, <<"forbidden">>)
+                    end
             end
     end.
 

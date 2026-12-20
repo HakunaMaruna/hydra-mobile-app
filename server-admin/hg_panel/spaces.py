@@ -153,24 +153,32 @@ def _clean_peer(raw):
 def _clean_peers(raw, visibility):
     if not isinstance(raw, list):
         return None
+    known_rooms = set()
     known_public = set()
-    if visibility == "public":
-        try:
-            for row in rooms() or []:
+    try:
+        for row in rooms() or []:
+            name = str(row.get("name") or "").strip().lower()
+            jid = str(row.get("jid") or "").strip().lower()
+            if not jid and name:
+                jid = name + "@" + MUC_SERVICE
+            if jid:
+                room_jid = jid.split("/")[0]
+                known_rooms.add(room_jid)
                 if row.get("public") and not row.get("membersOnly"):
-                    name = str(row.get("name") or "").strip().lower()
-                    jid = str(row.get("jid") or "").strip().lower()
-                    if not jid and name:
-                        jid = name + "@" + MUC_SERVICE
-                    if jid:
-                        known_public.add(jid.split("/")[0])
-        except Exception:
-            known_public = set()
+                    known_public.add(room_jid)
+    except Exception:
+        known_rooms = set()
+        known_public = set()
     out = []
     for item in raw[:500]:
         raw_peer = item.get("jid") if isinstance(item, dict) else item
         peer = _clean_peer(raw_peer)
         if not peer or peer in out:
+            continue
+        # Confirm MUC room peers exist on the server; user JIDs (DOMAIN) are
+        # kept as plain links without any automatic membership grant.
+        _local, _sep, domain = peer.partition("@")
+        if _sep and domain == MUC_SERVICE.lower() and peer not in known_rooms:
             continue
         if visibility == "public" and peer not in known_public:
             continue
