@@ -199,29 +199,10 @@
                 android:clickable="true" android:focusable="true"/>
         </LinearLayout>
 
-        <!-- Subscriber of a channel: main action is mute/unmute, not a dead hint. -->
+        <!-- channel mute bar removed per user request -->
         <LinearLayout android:id="@+id/channelMuteBar"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_gravity="bottom" android:orientation="vertical"
-            android:paddingStart="16dp" android:paddingEnd="16dp"
-            android:paddingTop="6dp" android:paddingBottom="14dp"
-            android:background="@android:color/transparent"
-            android:visibility="gone">
-            <TextView android:id="@+id/channelMuteBtn"
-                android:layout_width="match_parent" android:layout_height="56dp"
-                android:gravity="center"
-                android:background="@drawable/bg_chats_action_pill"
-                android:drawableStart="@drawable/ic_volume_on"
-                android:drawablePadding="10dp"
-                android:drawableTint="@color/chats_accent"
-                android:fontFamily="@font/inter_semibold"
-                android:paddingStart="18dp" android:paddingEnd="18dp"
-                android:elevation="8dp"
-                android:text="@string/mute_chat"
-                android:textColor="@color/chats_text_primary" android:textSize="15sp"
-                android:singleLine="true"
-                android:clickable="true" android:focusable="true"/>
-        </LinearLayout>
+            android:visibility="gone"/>
 
         <LinearLayout android:id="@+id/composerHost"
             android:layout_width="match_parent" android:layout_height="wrap_content"

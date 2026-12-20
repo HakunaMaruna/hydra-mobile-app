@@ -530,6 +530,7 @@
             android:layout_marginTop="6dp"
             android:textColor="@color/hg_text" android:textSize="21sp"
             android:fontFamily="@font/rubik"
+            android:maxLines="3" android:ellipsize="end"
             android:lineSpacingExtra="2dp"/>
         <ImageView android:id="@+id/articleImage"
             android:layout_width="match_parent" android:layout_height="wrap_content"

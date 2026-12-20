@@ -5021,8 +5021,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 hideWarningOverlay();
                 return;
             }
-            // Warning overlay: show when OMEMO is off in a room
-            showWarningOverlay();
+            // OMEMO warning overlay disabled per user request.
+            hideWarningOverlay();
         }
 
         private void showWarningOverlay() {
