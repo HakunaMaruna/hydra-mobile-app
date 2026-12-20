@@ -285,6 +285,22 @@ public final class CommunityStore {
         return null;
     }
 
+    /** Check whether the given XMPP localpart is a member (owner|admin|member) of this space. */
+    public static boolean isMember(Context c, Community cm) {
+        if (c == null || cm == null) return false;
+        String me;
+        try {
+            me = com.haligali.messenger.XmppManager.get(c).ownLocalpart();
+        } catch (Throwable ignored) {
+            return false;
+        }
+        if (me == null || me.isEmpty()) return false;
+        if (me.equals(cm.owner)) return true;
+        if (cm.admins != null && cm.admins.contains(me)) return true;
+        if (cm.members != null && cm.members.contains(me)) return true;
+        return false;
+    }
+
     /** Merge a server space into the local cache, preserving its local photo/id. */
     public static synchronized Community mergeRemote(Context c, JSONObject remote) {
         if (c == null || remote == null) return null;

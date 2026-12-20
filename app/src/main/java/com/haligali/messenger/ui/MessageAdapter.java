@@ -2839,15 +2839,19 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         com.haligali.messenger.util.CommunityStore.Community foundLocal = null;
         try { foundLocal = com.haligali.messenger.util.CommunityStore.bySlug(ctx, slug); } catch (Throwable ignored) {}
         final com.haligali.messenger.util.CommunityStore.Community local = foundLocal;
+        // Members (owner/admin/member) always see the full card, even for a
+        // private space; non-members get the blurred lock card.
+        final boolean isMember = com.haligali.messenger.util.CommunityStore.isMember(ctx, local);
         final org.json.JSONObject cached = com.haligali.messenger.util.SpaceLinkPreview.cached(slug, token);
         String localVis = local == null || local.visibility == null ? "" : local.visibility;
         String cachedVis = cached == null ? "" : cached.optString("visibility", "");
-        final boolean initialPrivate = !token.isEmpty()
-                || "private".equals(localVis) || "private".equals(cachedVis);
+        final boolean initialPrivate = !isMember
+                && (!token.isEmpty()
+                    || "private".equals(localVis) || "private".equals(cachedVis));
         if (initialPrivate) {
             bindPrivateSpaceCard(h, m, slug, token, cached, local);
         } else {
-            bindPublicSpaceCard(h, m, slug, local, cached);
+            bindPublicSpaceCard(h, m, slug, local, cached, token);
         }
         h.linkPreview.setOnClickListener(v -> {
             try {
@@ -2863,16 +2867,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         com.haligali.messenger.util.SpaceLinkPreview.load(ctx, slug, token, preview ->
                 h.itemView.post(() -> {
                     if (!spacePreviewStillCurrent(h, m, pos)) return;
+                    if (isMember) {
+                        // A member always sees the full card for a private space.
+                        bindPublicSpaceCard(h, m, slug, local, preview, token);
+                        return;
+                    }
                     String vis = preview == null ? "" : preview.optString("visibility", "");
                     if ("public".equals(vis)) {
-                        bindPublicSpaceCard(h, m, slug, local, preview);
-                    } else if ("private".equals(vis)) {
-                        bindPrivateSpaceCard(h, m, slug, token, preview, local);
-                    } else if (initialPrivate) {
-                        // Token link whose preview failed: stay blurred and locked.
-                        bindPrivateSpaceCard(h, m, slug, token, null, local);
+                        bindPublicSpaceCard(h, m, slug, local, preview, token);
                     } else {
-                        bindPublicSpaceCard(h, m, slug, local, null);
+                        // Private, unknown or unfetchable: blurred lock card for
+                        // non-members, so no private metadata ever leaks.
+                        bindPrivateSpaceCard(h, m, slug, token, preview, local);
                     }
                 }));
     }
@@ -2889,7 +2895,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     private void bindPublicSpaceCard(H h, Msg m, String slug,
-                                     com.haligali.messenger.util.CommunityStore.Community local, org.json.JSONObject remote) {
+                                     com.haligali.messenger.util.CommunityStore.Community local,
+                                     org.json.JSONObject remote, String token) {
         if (h.linkPreview == null) return;
         Context ctx = h.itemView.getContext();
         if (h.spacePrivatePreview != null) {
@@ -2937,8 +2944,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (remote != null) photoUpdatedAt = remote.optLong("photoUpdatedAt", 0L);
         if (photoUpdatedAt <= 0 && local != null) photoUpdatedAt = local.photoUpdatedAt;
         if (h.linkImage == null) return;
+        String photoToken = token == null ? "" : token;
+        if (photoToken.isEmpty() && local != null
+                && local.inviteToken != null && !local.inviteToken.isEmpty()) {
+            photoToken = local.inviteToken;
+        }
         String photoUrl = photoUpdatedAt > 0
-                ? com.haligali.messenger.util.SpaceLinkPreview.photoUrl(slug, "") : "";
+                ? com.haligali.messenger.util.SpaceLinkPreview.photoUrl(slug, photoToken) : "";
         if (photoUrl.isEmpty()) {
             h.linkImage.setTag(null);
             h.linkImage.setImageDrawable(null);
