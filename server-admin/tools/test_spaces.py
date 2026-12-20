@@ -60,8 +60,8 @@ class SpacesTest(unittest.TestCase):
         self.assertTrue(token)
         conn = sqlite3.connect(spaces.SPACES_DB)
         try:
-            rows = conn.execute("SELECT data FROM spaces").fetchall()
-            self.assertNotIn(token, "".join(row[0] for row in rows))
+            rows = conn.execute("SELECT * FROM spaces").fetchall()
+            self.assertNotIn(token, str(rows))
         finally:
             conn.close()
         self.assertEqual((None, "not_found"), spaces.get_space_for_link("auto_space"))

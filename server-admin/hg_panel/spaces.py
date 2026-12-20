@@ -9,7 +9,6 @@ import secrets
 import sqlite3
 import threading
 import time
-from contextlib import contextmanager
 
 from hg_panel.core import DOMAIN, MUC_SERVICE, rooms
 
@@ -20,117 +19,6 @@ PEER_RE = re.compile(r"^[a-z0-9._-]{1,64}@[a-z0-9.-]{1,128}$")
 MAX_DESCRIPTION = 500
 MAX_PHOTO_BYTES = 256 * 1024
 _SPACE_LOCK = threading.RLock()
-
-
-def _db_connect():
-    parent = os.path.dirname(SPACES_DB) or "."
-    os.makedirs(parent, mode=0o700, exist_ok=True)
-    conn = sqlite3.connect(SPACES_DB, timeout=10)
-    conn.row_factory = sqlite3.Row
-    try:
-        conn.execute("PRAGMA journal_mode=WAL")
-    except Exception:
-        pass
-    return conn
-
-
-def _db_init(conn):
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS spaces (
-            slug TEXT PRIMARY KEY,
-            name TEXT NOT NULL DEFAULT '',
-            visibility TEXT NOT NULL DEFAULT 'private',
-            listed INTEGER NOT NULL DEFAULT 0,
-            owner TEXT NOT NULL DEFAULT '',
-            updated_at INTEGER NOT NULL DEFAULT 0,
-            photo_updated_at INTEGER NOT NULL DEFAULT 0,
-            data TEXT NOT NULL
-        )
-    """)
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_spaces_visibility_listed ON spaces(visibility, listed)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_spaces_owner ON spaces(owner)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_spaces_updated ON spaces(updated_at)")
-
-
-def _db_migrate_from_json(conn):
-    count = conn.execute("SELECT COUNT(*) FROM spaces").fetchone()[0]
-    if count:
-        return
-    try:
-        with open(SPACES_FILE, "r", encoding="utf-8") as f:
-            raw = json.load(f)
-    except Exception:
-        return
-    if not isinstance(raw, dict):
-        return
-    for slug, space in raw.items():
-        if not isinstance(space, dict):
-            continue
-        _db_persist(conn, space)
-
-
-def _db_persist(conn, space):
-    if not isinstance(space, dict):
-        return
-    space = _ensure_space(space)
-    slug = str(space.get("slug") or "").strip()
-    if not slug:
-        return
-    try:
-        listed = 1 if space.get("listed") else 0
-        updated_at = int(space.get("updatedAt") or 0)
-        photo_updated_at = int(space.get("photoUpdatedAt") or 0)
-    except (TypeError, ValueError):
-        listed = 0
-        updated_at = 0
-        photo_updated_at = 0
-    blob = json.dumps(space, ensure_ascii=False, sort_keys=True)
-    conn.execute(
-        "INSERT OR REPLACE INTO spaces (slug, name, visibility, listed, owner, updated_at, photo_updated_at, data) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (slug, str(space.get("name") or "")[:80], str(space.get("visibility") or "private"),
-         listed, str(space.get("owner") or ""), updated_at, photo_updated_at, blob),
-    )
-
-
-@contextmanager
-def _locked(write=False):
-    with _SPACE_LOCK:
-        conn = _db_connect()
-        try:
-            conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
-            _db_init(conn)
-            _db_migrate_from_json(conn)
-            rows = conn.execute("SELECT data FROM spaces").fetchall()
-            data = {}
-            for row in rows:
-                try:
-                    space = json.loads(row["data"])
-                except Exception:
-                    continue
-                space = _ensure_space(space)
-                slug = str(space.get("slug") or "").strip()
-                if slug:
-                    data[slug] = space
-            yield data
-            if write:
-                existing = {r[0] for r in conn.execute("SELECT slug FROM spaces").fetchall()}
-                for slug, space in data.items():
-                    _db_persist(conn, space)
-                for slug in existing - set(data.keys()):
-                    conn.execute("DELETE FROM spaces WHERE slug = ?", (slug,))
-            conn.commit()
-        except Exception:
-            try:
-                conn.rollback()
-            except Exception:
-                pass
-            raise
-        finally:
-            try:
-                conn.close()
-            except Exception:
-                pass
 
 
 def _normalize_user(user):
@@ -149,7 +37,7 @@ def _clean_description(raw):
 
 
 def _ensure_space(space):
-    """Fill defaults for records written by older versions of the API."""
+    """Fill defaults for records (in-memory normalization)."""
     if not isinstance(space, dict):
         return space
     owner = _normalize_user(space.get("owner"))
@@ -229,20 +117,22 @@ def _ensure_space(space):
         if user and user not in members_set and user not in requests:
             requests.append(user)
     space["joinRequests"] = sorted(requests)
+    if not isinstance(space.get("inviteHash"), str):
+        space["inviteHash"] = space.get("inviteHash") or ""
+    # peers cleanup happens in _clean_peers at write time; keep list here
+    if not isinstance(space.get("peers"), list):
+        space["peers"] = []
+    if not isinstance(space.get("name"), str):
+        space["name"] = ""
+    if space.get("visibility") not in ("public", "private"):
+        space["visibility"] = "private"
+    if space.get("joinMode") not in ("open", "approval"):
+        space["joinMode"] = "open"
+    try:
+        space["updatedAt"] = int(space.get("updatedAt") or 0)
+    except (TypeError, ValueError):
+        space["updatedAt"] = 0
     return space
-
-
-def _member_role(space, user):
-    user = _normalize_user(user)
-    if not user or not isinstance(space, dict):
-        return ""
-    if space.get("owner") == user:
-        return "owner"
-    if user in (space.get("admins") or []):
-        return "admin"
-    if user in (space.get("members") or []):
-        return "member"
-    return ""
 
 
 def _clean_peer(raw):
@@ -277,11 +167,70 @@ def _clean_peers(raw, visibility):
         peer = _clean_peer(raw_peer)
         if not peer or peer in out:
             continue
-        # Open spaces must not publish personal chats or unlisted/private rooms.
         if visibility == "public" and peer not in known_public:
             continue
         out.append(peer)
     return out
+
+
+def _member_role(space, user):
+    user = _normalize_user(user)
+    if not user or not isinstance(space, dict):
+        return ""
+    if space.get("owner") == user:
+        return "owner"
+    if user in (space.get("admins") or []):
+        return "admin"
+    if user in (space.get("members") or []):
+        return "member"
+    return ""
+
+
+def _log_event(space, actor, kind, target="", detail=""):
+    events = list(space.get("events") or [])
+    events.append({
+        "id": secrets.token_hex(4),
+        "at": int(time.time() * 1000),
+        "actor": _normalize_user(actor),
+        "type": str(kind or "")[:40],
+        "target": str(target or "")[:160],
+        "detail": str(detail or "")[:160],
+    })
+    space["events"] = events[-200:]
+
+
+def _match_invite(space, token):
+    token = str(token or "")
+    if not token:
+        return None
+    digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    now_ms = int(time.time() * 1000)
+    for invite in space.get("invites") or []:
+        if invite.get("expiresAt") and now_ms > int(invite.get("expiresAt")):
+            continue
+        if invite.get("maxUses") and int(invite.get("uses") or 0) >= int(invite.get("maxUses")):
+            continue
+        if secrets.compare_digest(digest, str(invite.get("hash") or "")):
+            return invite
+    expected = str(space.get("inviteHash") or "")
+    if expected and secrets.compare_digest(digest, expected):
+        return "legacy"
+    return None
+
+
+def _token_matches(space, token):
+    return _match_invite(space, token) is not None
+
+
+def _consume_token(space, token):
+    matched = _match_invite(space, token)
+    if isinstance(matched, dict):
+        matched["uses"] = int(matched.get("uses") or 0) + 1
+        # update invites list entry
+        for inv in space.get("invites") or []:
+            if inv.get("id") == matched.get("id"):
+                inv["uses"] = matched["uses"]
+    return matched is not None
 
 
 def _public_record(space):
@@ -299,26 +248,22 @@ def _public_record(space):
     }
 
 
-def _invite_active(invite, now_ms=None):
-    now_ms = int(time.time() * 1000) if now_ms is None else now_ms
-    if invite.get("expiresAt") and now_ms > int(invite.get("expiresAt")):
-        return False
-    if invite.get("maxUses") and int(invite.get("uses") or 0) >= int(invite.get("maxUses")):
-        return False
-    return True
-
-
 def _public_invites(space):
     now_ms = int(time.time() * 1000)
     out = []
     for invite in space.get("invites") or []:
+        active = True
+        if invite.get("expiresAt") and now_ms > int(invite.get("expiresAt")):
+            active = False
+        if invite.get("maxUses") and int(invite.get("uses") or 0) >= int(invite.get("maxUses")):
+            active = False
         out.append({
             "id": invite.get("id", ""),
             "createdAt": int(invite.get("createdAt") or 0),
             "expiresAt": int(invite.get("expiresAt") or 0),
             "maxUses": int(invite.get("maxUses") or 0),
             "uses": int(invite.get("uses") or 0),
-            "active": _invite_active(invite, now_ms),
+            "active": active,
         })
     return sorted(out, key=lambda x: (-x["createdAt"], x["id"]))
 
@@ -337,47 +282,16 @@ def _member_record(space, viewer=None):
     return out
 
 
-def _log_event(space, actor, kind, target="", detail=""):
-    """Append a moderation event to the space log (bounded to 200 entries)."""
-    events = list(space.get("events") or [])
-    events.append({
-        "id": secrets.token_hex(4),
-        "at": int(time.time() * 1000),
-        "actor": _normalize_user(actor),
-        "type": str(kind or "")[:40],
-        "target": str(target or "")[:160],
-        "detail": str(detail or "")[:160],
-    })
-    space["events"] = events[-200:]
-
-
-def _match_invite(space, token):
-    """Return the invite record matched by token, or 'legacy'/'hash' marker."""
-    token = str(token or "")
-    if not token:
-        return None
-    digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
-    now_ms = int(time.time() * 1000)
-    for invite in space.get("invites") or []:
-        if not _invite_active(invite, now_ms):
-            continue
-        if secrets.compare_digest(digest, str(invite.get("hash") or "")):
-            return invite
-    expected = str(space.get("inviteHash") or "")
-    if expected and secrets.compare_digest(digest, expected):
-        return "legacy"
-    return None
-
-
-def _token_matches(space, token):
-    return _match_invite(space, token) is not None
-
-
-def _consume_token(space, token):
-    matched = _match_invite(space, token)
-    if isinstance(matched, dict):
-        matched["uses"] = int(matched.get("uses") or 0) + 1
-    return matched is not None
+def _sniff_image(data):
+    if not isinstance(data, (bytes, bytearray)) or not data:
+        return ""
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return ""
 
 
 def _photo_dir():
@@ -391,126 +305,260 @@ def _photo_path(slug):
     return os.path.join(_photo_dir(), slug + ".img")
 
 
-def _sniff_image(data):
-    if not isinstance(data, (bytes, bytearray)) or not data:
-        return ""
-    if data[:3] == b"\xff\xd8\xff":
-        return "image/jpeg"
-    if data[:8] == b"\x89PNG\r\n\x1a\n":
-        return "image/png"
-    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "image/webp"
-    return ""
+# ---------- DB layer ----------
 
-
-def set_space_photo(actor, slug, data_b64, _mime=""):
-    actor = _normalize_user(actor)
-    slug = _normalize_slug(slug)
-    if not actor or not SPACE_SLUG_RE.fullmatch(slug):
-        return None, "bad_request"
+def _connect():
+    parent = os.path.dirname(SPACES_DB) or "."
+    os.makedirs(parent, mode=0o700, exist_ok=True)
+    conn = sqlite3.connect(SPACES_DB, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys=ON")
     try:
-        raw = base64.b64decode(str(data_b64 or ""), validate=True)
-    except (binascii.Error, ValueError):
-        return None, "bad_photo"
-    if not raw or len(raw) > MAX_PHOTO_BYTES:
-        return None, "photo_too_large" if raw else "bad_photo"
-    mime = _sniff_image(raw)
-    if not mime:
-        return None, "bad_photo"
-    path = _photo_path(slug)
-    if not path:
-        return None, "bad_slug"
-    with _locked(write=True) as data:
-        space = data.get(slug)
-        if not space:
-            return None, "not_found"
-        _ensure_space(space)
-        if _member_role(space, actor) not in ("owner", "admin"):
-            return None, "forbidden"
-        now_ms = int(time.time() * 1000)
-        os.makedirs(_photo_dir(), mode=0o700, exist_ok=True)
-        tmp = path + ".tmp-%d" % os.getpid()
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        try:
-            with os.fdopen(fd, "wb") as f:
-                f.write(raw)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp, path)
-        except Exception:
-            try:
-                os.unlink(tmp)
-            except Exception:
-                pass
-            raise
-        space["photoUpdatedAt"] = now_ms
-        space["photoMime"] = mime
-        _log_event(space, actor, "photo")
-        space["updatedAt"] = now_ms
-        data[slug] = space
-        return _member_record(space, actor), None
+        conn.execute("PRAGMA journal_mode=WAL")
+    except Exception:
+        pass
+    _init_db(conn)
+    return conn
 
 
-def get_space_photo(slug, token=""):
+_CREATE_TABLES_SQL = """
+CREATE TABLE IF NOT EXISTS spaces (
+    slug TEXT PRIMARY KEY,
+    name TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    visibility TEXT NOT NULL DEFAULT 'private',
+    join_mode TEXT NOT NULL DEFAULT 'open',
+    listed INTEGER NOT NULL DEFAULT 0,
+    owner TEXT NOT NULL DEFAULT '',
+    invite_hash TEXT NOT NULL DEFAULT '',
+    photo_mime TEXT NOT NULL DEFAULT '',
+    photo_updated_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    search_text TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS space_members (
+    space_slug TEXT NOT NULL,
+    user TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'member',
+    joined_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (space_slug, user),
+    FOREIGN KEY (space_slug) REFERENCES spaces(slug) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS space_bans (
+    space_slug TEXT NOT NULL,
+    user TEXT NOT NULL,
+    banned_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (space_slug, user),
+    FOREIGN KEY (space_slug) REFERENCES spaces(slug) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS space_peers (
+    space_slug TEXT NOT NULL,
+    peer_jid TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (space_slug, peer_jid),
+    FOREIGN KEY (space_slug) REFERENCES spaces(slug) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS space_invites (
+    space_slug TEXT NOT NULL,
+    id TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT 0,
+    expires_at INTEGER NOT NULL DEFAULT 0,
+    max_uses INTEGER NOT NULL DEFAULT 0,
+    uses INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (space_slug, id),
+    FOREIGN KEY (space_slug) REFERENCES spaces(slug) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS space_join_requests (
+    space_slug TEXT NOT NULL,
+    user TEXT NOT NULL,
+    requested_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (space_slug, user),
+    FOREIGN KEY (space_slug) REFERENCES spaces(slug) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS space_events (
+    space_slug TEXT NOT NULL,
+    id TEXT NOT NULL,
+    at INTEGER NOT NULL DEFAULT 0,
+    actor TEXT NOT NULL DEFAULT '',
+    type TEXT NOT NULL DEFAULT '',
+    target TEXT NOT NULL DEFAULT '',
+    detail TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (space_slug, id),
+    FOREIGN KEY (space_slug) REFERENCES spaces(slug) ON DELETE CASCADE
+);
+"""
+
+
+def _create_tables(conn):
+    conn.executescript(_CREATE_TABLES_SQL)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_spaces_visibility_listed ON spaces(visibility, listed)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_spaces_owner ON spaces(owner)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_spaces_updated ON spaces(updated_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_spaces_search ON spaces(search_text)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_space_members_user ON space_members(user)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_space_peers_peer ON space_peers(peer_jid)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_space_events_space_at ON space_events(space_slug, at)")
+
+
+def _insert_space(conn, space):
+    space = _ensure_space(space)
+    slug = str(space.get("slug") or "").strip()
+    if not slug or not SPACE_SLUG_RE.fullmatch(slug):
+        return
+    search_text = " ".join([space.get("name", ""), slug, space.get("description", "")]).casefold()
+    conn.execute(
+        "INSERT OR REPLACE INTO spaces (slug, name, description, visibility, join_mode, listed, owner, "
+        "invite_hash, photo_mime, photo_updated_at, updated_at, search_text) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        (slug, str(space.get("name") or "")[:80], str(space.get("description") or ""),
+         str(space.get("visibility") or "private"), str(space.get("joinMode") or "open"),
+         1 if space.get("listed") else 0, str(space.get("owner") or ""),
+         str(space.get("inviteHash") or ""), str(space.get("photoMime") or ""),
+         int(space.get("photoUpdatedAt") or 0), int(space.get("updatedAt") or 0), search_text),
+    )
+    # reset children
+    for tbl in ("space_members", "space_bans", "space_peers", "space_invites",
+                "space_join_requests", "space_events"):
+        conn.execute(f"DELETE FROM {tbl} WHERE space_slug = ?", (slug,))
+    owner = space.get("owner")
+    members = set(space.get("members") or [])
+    if owner:
+        members.add(owner)
+    admins = set(space.get("admins") or [])
+    for m in members:
+        if not m:
+            continue
+        role = "owner" if m == owner else ("admin" if m in admins else "member")
+        conn.execute(
+            "INSERT OR REPLACE INTO space_members (space_slug, user, role, joined_at) VALUES (?,?,?,?)",
+            (slug, m, role, int(time.time() * 1000)),
+        )
+    for b in space.get("banned") or []:
+        b = _normalize_user(b)
+        if b:
+            conn.execute("INSERT OR IGNORE INTO space_bans (space_slug, user, banned_at) VALUES (?,?,?)",
+                         (slug, b, 0))
+    for idx, p in enumerate(space.get("peers") or []):
+        conn.execute("INSERT OR IGNORE INTO space_peers (space_slug, peer_jid, position) VALUES (?,?,?)",
+                     (slug, p, idx))
+    for inv in space.get("invites") or []:
+        conn.execute(
+            "INSERT OR REPLACE INTO space_invites (space_slug, id, hash, created_at, expires_at, max_uses, uses) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (slug, str(inv.get("id")), str(inv.get("hash")), int(inv.get("createdAt") or 0),
+             int(inv.get("expiresAt") or 0), int(inv.get("maxUses") or 0), int(inv.get("uses") or 0)),
+        )
+    for r in space.get("joinRequests") or []:
+        r = _normalize_user(r)
+        if r:
+            conn.execute("INSERT OR IGNORE INTO space_join_requests (space_slug, user, requested_at) VALUES (?,?,?)",
+                         (slug, r, 0))
+    for ev in space.get("events") or []:
+        conn.execute(
+            "INSERT OR REPLACE INTO space_events (space_slug, id, at, actor, type, target, detail) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (slug, str(ev.get("id")), int(ev.get("at") or 0), _normalize_user(ev.get("actor")),
+             str(ev.get("type") or ""), str(ev.get("target") or "")[:160], str(ev.get("detail") or "")[:160]),
+        )
+
+
+def _get_space(conn, slug):
     slug = _normalize_slug(slug)
     if not SPACE_SLUG_RE.fullmatch(slug):
-        return None, "", "bad_slug"
-    with _locked() as data:
-        space = data.get(slug)
-        if not space:
-            return None, "", "not_found"
-        _ensure_space(space)
-        if space.get("visibility") != "public" and not _token_matches(space, token):
-            return None, "", "not_found"
-        mime = str(space.get("photoMime") or "")
-        updated = int(space.get("photoUpdatedAt") or 0)
-    path = _photo_path(slug)
-    if not updated or not path or not os.path.isfile(path):
-        return None, "", "not_found"
-    try:
-        with open(path, "rb") as f:
-            raw = f.read(MAX_PHOTO_BYTES + 1)
-    except OSError:
-        return None, "", "not_found"
-    if not raw or len(raw) > MAX_PHOTO_BYTES:
-        return None, "", "not_found"
-    return raw, mime or _sniff_image(raw), None
+        return None
+    row = conn.execute("SELECT * FROM spaces WHERE slug = ?", (slug,)).fetchone()
+    if row is None:
+        return None
+    space = {
+        "slug": row["slug"],
+        "name": row["name"],
+        "description": row["description"],
+        "visibility": row["visibility"],
+        "joinMode": row["join_mode"],
+        "listed": bool(row["listed"]),
+        "owner": row["owner"],
+        "inviteHash": row["invite_hash"],
+        "photoMime": row["photo_mime"],
+        "photoUpdatedAt": row["photo_updated_at"],
+        "updatedAt": row["updated_at"],
+    }
+    mrows = conn.execute("SELECT user, role FROM space_members WHERE space_slug = ?", (slug,)).fetchall()
+    space["members"] = sorted(r["user"] for r in mrows)
+    space["admins"] = sorted(r["user"] for r in mrows if r["role"] == "admin")
+    brows = conn.execute("SELECT user FROM space_bans WHERE space_slug = ?", (slug,)).fetchall()
+    space["banned"] = sorted(r["user"] for r in brows)
+    prows = conn.execute("SELECT peer_jid FROM space_peers WHERE space_slug = ? ORDER BY position", (slug,)).fetchall()
+    space["peers"] = [r["peer_jid"] for r in prows]
+    irows = conn.execute(
+        "SELECT id, hash, created_at, expires_at, max_uses, uses FROM space_invites WHERE space_slug = ?", (slug,)
+    ).fetchall()
+    space["invites"] = [
+        {"id": r["id"], "hash": r["hash"], "createdAt": r["created_at"], "expiresAt": r["expires_at"],
+         "maxUses": r["max_uses"], "uses": r["uses"]} for r in irows
+    ]
+    jrows = conn.execute("SELECT user FROM space_join_requests WHERE space_slug = ?", (slug,)).fetchall()
+    space["joinRequests"] = sorted(r["user"] for r in jrows)
+    erows = conn.execute(
+        "SELECT id, at, actor, type, target, detail FROM space_events WHERE space_slug = ? ORDER BY rowid", (slug,)
+    ).fetchall()
+    space["events"] = [
+        {"id": r["id"], "at": r["at"], "actor": r["actor"], "type": r["type"],
+         "target": r["target"], "detail": r["detail"]} for r in erows
+    ]
+    space = _ensure_space(space)
+    return space
 
 
-def get_space_photo_for_member(user, slug):
-    user = _normalize_user(user)
-    slug = _normalize_slug(slug)
-    if not user or not SPACE_SLUG_RE.fullmatch(slug):
-        return None, "", "bad_request"
-    with _locked() as data:
-        space = data.get(slug)
-        if not space:
-            return None, "", "not_found"
-        _ensure_space(space)
-        if _member_role(space, user) not in ("owner", "admin", "member"):
-            return None, "", "not_found"
-        mime = str(space.get("photoMime") or "")
-        updated = int(space.get("photoUpdatedAt") or 0)
-    path = _photo_path(slug)
-    if not updated or not path or not os.path.isfile(path):
-        return None, "", "not_found"
-    try:
-        with open(path, "rb") as f:
-            raw = f.read(MAX_PHOTO_BYTES + 1)
-    except OSError:
-        return None, "", "not_found"
-    if not raw or len(raw) > MAX_PHOTO_BYTES:
-        return None, "", "not_found"
-    return raw, mime or _sniff_image(raw), None
+def _init_db(conn):
+    # Detect legacy schema (spaces with data column)
+    tables = {r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+    legacy_rows = []
+    if "spaces" in tables:
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(spaces)").fetchall()]
+        if "data" in cols:
+            try:
+                legacy_rows = [json.loads(r[0]) for r in
+                               conn.execute("SELECT data FROM spaces").fetchall()
+                               if r[0]]
+            except Exception:
+                legacy_rows = []
+            conn.execute("DROP TABLE spaces")
+    # Create fresh tables
+    conn.executescript(_CREATE_TABLES_SQL)
+    _create_tables(conn)
+    # Migrate legacy data
+    for sp in legacy_rows:
+        if isinstance(sp, dict):
+            try:
+                _insert_space(conn, sp)
+            except Exception:
+                pass
+    # Migrate from JSON file if empty
+    count = conn.execute("SELECT COUNT(*) FROM spaces").fetchone()[0]
+    if count == 0:
+        try:
+            with open(SPACES_FILE, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+            if isinstance(raw, dict):
+                for sp in raw.values():
+                    if isinstance(sp, dict):
+                        _insert_space(conn, sp)
+        except Exception:
+            pass
+    conn.commit()
 
+
+# ---------- Public functions ----------
 
 def upsert_space(owner, body):
     owner = _normalize_user(owner)
-    slug = _normalize_slug((body or {}).get("slug"))
-    name = str((body or {}).get("name") or "").strip()
-    visibility = str((body or {}).get("visibility") or "private").strip().lower()
-    join_mode = str((body or {}).get("joinMode") or "").strip().lower()
-    listed_input = (body or {}).get("listed")
+    body = body or {}
+    slug = _normalize_slug(body.get("slug"))
+    name = str(body.get("name") or "").strip()
+    visibility = str(body.get("visibility") or "private").strip().lower()
+    join_mode = str(body.get("joinMode") or "").strip().lower()
+    listed_input = body.get("listed")
     if listed_input is not None and not isinstance(listed_input, bool):
         return None, "bad_listed", None
     if not owner or not SPACE_SLUG_RE.fullmatch(slug):
@@ -521,150 +569,182 @@ def upsert_space(owner, body):
         return None, "bad_visibility", None
     if join_mode and join_mode not in ("open", "approval"):
         return None, "bad_join_mode", None
-
-    invite_token = None
-    with _locked(write=True) as data:
-        space = data.get(slug)
-        if space:
-            _ensure_space(space)
-            role = _member_role(space, owner)
-            if not role:
-                return None, "slug_taken", None
-            if role == "member":
-                return None, "forbidden", None
-        else:
-            space = {"slug": slug, "owner": owner, "members": [owner],
-                     "admins": [], "description": "", "joinMode": "open",
-                     "listed": False, "banned": [], "events": [],
-                     "invites": [], "joinRequests": []}
-
-    peers = _clean_peers((body or {}).get("peers", []), visibility)
+    peers = _clean_peers(body.get("peers", []), visibility)
     if peers is None:
         return None, "bad_peers", None
 
-    with _locked(write=True) as data:
-        existing = data.get(slug)
-        was_existing = existing is not None
-        if existing:
-            _ensure_space(existing)
-            role = _member_role(existing, owner)
-            if not role:
-                return None, "slug_taken", None
-            if role == "member":
-                return None, "forbidden", None
-            space = existing
-        before = {
-            "name": space.get("name", ""),
-            "description": space.get("description", ""),
-            "visibility": space.get("visibility", ""),
-            "joinMode": space.get("joinMode", "open"),
-            "listed": bool(space.get("listed")),
-            "peers": list(space.get("peers") or []),
-        }
-        if "description" in (body or {}):
-            space["description"] = _clean_description(body.get("description"))
-        if join_mode:
-            space["joinMode"] = join_mode
-        if visibility == "public":
-            if listed_input is not None:
-                space["listed"] = bool(listed_input)
-        else:
-            space["listed"] = False
-        space.update({"name": name, "visibility": visibility,
-                      "peers": peers, "updatedAt": int(time.time() * 1000)})
-        if visibility == "public":
-            space.pop("inviteHash", None)
-            space["invites"] = []
-        elif not space.get("inviteHash") and not space.get("invites"):
-            invite_token = secrets.token_urlsafe(24)
-            space["inviteHash"] = hashlib.sha256(invite_token.encode("utf-8")).hexdigest()
-        after = {
-            "name": space.get("name", ""),
-            "description": space.get("description", ""),
-            "visibility": space.get("visibility", ""),
-            "joinMode": space.get("joinMode", "open"),
-            "listed": bool(space.get("listed")),
-            "peers": list(space.get("peers") or []),
-        }
-        if not was_existing:
-            _log_event(space, owner, "created")
-        else:
-            changed = [key for key in before if before.get(key) != after.get(key)]
-            if changed:
-                _log_event(space, owner, "settings", detail=",".join(changed))
-        data[slug] = space
-        result = _member_record(space, owner)
-    return result, None, invite_token
+    invite_token = None
+    with _SPACE_LOCK:
+        conn = _connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            existing = _get_space(conn, slug)
+            was_existing = existing is not None
+            if existing:
+                role = _member_role(existing, owner)
+                if not role:
+                    conn.rollback()
+                    conn.close()
+                    return None, "slug_taken", None
+                if role == "member":
+                    conn.rollback()
+                    conn.close()
+                    return None, "forbidden", None
+                space = existing
+            else:
+                space = {"slug": slug, "owner": owner, "members": [owner],
+                         "admins": [], "description": "", "joinMode": "open",
+                         "listed": False, "banned": [], "events": [],
+                         "invites": [], "joinRequests": [], "inviteHash": "",
+                         "peers": []}
+            before = {
+                "name": space.get("name", ""),
+                "description": space.get("description", ""),
+                "visibility": space.get("visibility", ""),
+                "joinMode": space.get("joinMode", "open"),
+                "listed": bool(space.get("listed")),
+                "peers": list(space.get("peers") or []),
+            }
+            if "description" in body:
+                space["description"] = _clean_description(body.get("description"))
+            if join_mode:
+                space["joinMode"] = join_mode
+            if visibility == "public":
+                if listed_input is not None:
+                    space["listed"] = bool(listed_input)
+            else:
+                space["listed"] = False
+            space.update({"name": name, "visibility": visibility,
+                          "peers": peers, "updatedAt": int(time.time() * 1000)})
+            if visibility == "public":
+                space["inviteHash"] = ""
+                space["invites"] = []
+            elif not space.get("inviteHash") and not space.get("invites"):
+                invite_token = secrets.token_urlsafe(24)
+                space["inviteHash"] = hashlib.sha256(invite_token.encode("utf-8")).hexdigest()
+            after = {
+                "name": space.get("name", ""),
+                "description": space.get("description", ""),
+                "visibility": space.get("visibility", ""),
+                "joinMode": space.get("joinMode", "open"),
+                "listed": bool(space.get("listed")),
+                "peers": list(space.get("peers") or []),
+            }
+            if not was_existing:
+                _log_event(space, owner, "created")
+            else:
+                changed = [key for key in before if before.get(key) != after.get(key)]
+                if changed:
+                    _log_event(space, owner, "settings", detail=",".join(changed))
+            _insert_space(conn, space)
+            conn.commit()
+            result = _member_record(space, owner)
+            conn.close()
+            return result, None, invite_token
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            conn.close()
+            raise
 
 
 def list_spaces_for(user):
     user = _normalize_user(user)
     if not user:
         return []
-    with _locked() as data:
+    conn = _connect()
+    try:
+        rows = conn.execute("SELECT space_slug FROM space_members WHERE user = ?", (user,)).fetchall()
         out = []
-        for space in data.values():
-            _ensure_space(space)
-            if user == space.get("owner") or user in (space.get("members") or []):
+        for r in rows:
+            space = _get_space(conn, r["space_slug"])
+            if space:
                 out.append(_member_record(space, user))
-    return sorted(out, key=lambda x: (x.get("name", "").casefold(), x.get("slug", "")))
+        out.sort(key=lambda x: (x.get("name", "").casefold(), x.get("slug", "")))
+        return out
+    finally:
+        conn.close()
 
 
 def get_space_for_link(slug, token=""):
     slug = _normalize_slug(slug)
     if not SPACE_SLUG_RE.fullmatch(slug):
         return None, "bad_slug"
-    with _locked() as data:
-        space = data.get(slug)
+    conn = _connect()
+    try:
+        space = _get_space(conn, slug)
         if not space:
             return None, "not_found"
-        _ensure_space(space)
         if space.get("visibility") == "public":
             return _public_record(space), None
         if not _token_matches(space, token):
             return None, "not_found"
         return _public_record(space), None
+    finally:
+        conn.close()
 
 
 def join_space(user, slug, token=""):
-    """Join directly or record a pending request when joinMode is approval."""
     user = _normalize_user(user)
     slug = _normalize_slug(slug)
     if not user or not SPACE_SLUG_RE.fullmatch(slug):
         return None, "bad_request"
-    with _locked(write=True) as data:
-        space = data.get(slug)
-        if not space:
-            return None, "not_found"
-        _ensure_space(space)
-        if space.get("visibility") != "public" and not _token_matches(space, token):
-            return None, "not_found"
-        if user in (space.get("banned") or []):
-            return None, "banned"
-        if user in (space.get("members") or []):
-            return _member_record(space, user), None
-        if space.get("joinMode") == "approval":
-            requests = list(space.get("joinRequests") or [])
-            if user not in requests:
-                requests.append(user)
-                _log_event(space, user, "requested")
+    with _SPACE_LOCK:
+        conn = _connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            space = _get_space(conn, slug)
+            if not space:
+                conn.rollback()
+                conn.close()
+                return None, "not_found"
+            if space.get("visibility") != "public" and not _token_matches(space, token):
+                conn.rollback()
+                conn.close()
+                return None, "not_found"
+            if user in (space.get("banned") or []):
+                conn.rollback()
+                conn.close()
+                return None, "banned"
+            if user in (space.get("members") or []):
+                conn.commit()
+                conn.close()
+                return _member_record(space, user), None
+            if space.get("joinMode") == "approval":
+                requests = list(space.get("joinRequests") or [])
+                if user not in requests:
+                    requests.append(user)
+                    _log_event(space, user, "requested")
+                _consume_token(space, token)
+                space["joinRequests"] = sorted(requests)
+                space["updatedAt"] = int(time.time() * 1000)
+                _insert_space(conn, space)
+                conn.commit()
+                pending = _public_record(space)
+                pending["pending"] = True
+                conn.close()
+                return pending, None
+            members = set(space.get("members") or [])
+            members.add(space.get("owner", ""))
+            members.add(user)
             _consume_token(space, token)
-            space["joinRequests"] = sorted(requests)
+            space["members"] = sorted(m for m in members if m)
+            space["joinRequests"] = [r for r in (space.get("joinRequests") or []) if r != user]
+            _log_event(space, user, "joined")
             space["updatedAt"] = int(time.time() * 1000)
-            data[slug] = space
-            pending = _public_record(space)
-            pending["pending"] = True
-            return pending, None
-        members = set(space.get("members") or [])
-        members.add(space.get("owner", ""))
-        members.add(user)
-        _consume_token(space, token)
-        space["members"] = sorted(m for m in members if m)
-        space["joinRequests"] = [r for r in (space.get("joinRequests") or []) if r != user]
-        _log_event(space, user, "joined")
-        space["updatedAt"] = int(time.time() * 1000)
-        data[slug] = space
-        return _member_record(space, user), None
+            _insert_space(conn, space)
+            conn.commit()
+            conn.close()
+            return _member_record(space, user), None
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            conn.close()
+            raise
 
 
 def rotate_invite(actor, slug):
@@ -673,24 +753,40 @@ def rotate_invite(actor, slug):
     if not actor or not SPACE_SLUG_RE.fullmatch(slug):
         return None, "bad_request"
     token = secrets.token_urlsafe(24)
-    with _locked(write=True) as data:
-        space = data.get(slug)
-        if not space:
-            return None, "not_found"
-        _ensure_space(space)
-        if _member_role(space, actor) not in ("owner", "admin"):
-            return None, "forbidden"
-        if space.get("visibility") != "private":
-            return None, "not_private"
-        space["inviteHash"] = hashlib.sha256(token.encode("utf-8")).hexdigest()
-        _log_event(space, actor, "invite_rotated")
-        space["updatedAt"] = int(time.time() * 1000)
-        data[slug] = space
-        return _member_record(space, actor), token
+    with _SPACE_LOCK:
+        conn = _connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            space = _get_space(conn, slug)
+            if not space:
+                conn.rollback()
+                conn.close()
+                return None, "not_found"
+            if _member_role(space, actor) not in ("owner", "admin"):
+                conn.rollback()
+                conn.close()
+                return None, "forbidden"
+            if space.get("visibility") != "private":
+                conn.rollback()
+                conn.close()
+                return None, "not_private"
+            space["inviteHash"] = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            _log_event(space, actor, "invite_rotated")
+            space["updatedAt"] = int(time.time() * 1000)
+            _insert_space(conn, space)
+            conn.commit()
+            conn.close()
+            return _member_record(space, actor), token
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            conn.close()
+            raise
 
 
 def create_invite(actor, slug, expires_in_hours=0, max_uses=0):
-    """Create one additional private invite link with optional expiry/limit."""
     actor = _normalize_user(actor)
     slug = _normalize_slug(slug)
     try:
@@ -712,24 +808,43 @@ def create_invite(actor, slug, expires_in_hours=0, max_uses=0):
         "maxUses": uses,
         "uses": 0,
     }
-    with _locked(write=True) as data:
-        space = data.get(slug)
-        if not space:
-            return None, None, "not_found"
-        _ensure_space(space)
-        if _member_role(space, actor) not in ("owner", "admin"):
-            return None, None, "forbidden"
-        if space.get("visibility") != "private":
-            return None, None, "not_private"
-        invites = list(space.get("invites") or [])
-        if len(invites) >= 50:
-            return None, None, "too_many_invites"
-        invites.append(invite)
-        space["invites"] = invites
-        _log_event(space, actor, "invite_created", target=invite["id"])
-        space["updatedAt"] = now_ms
-        data[slug] = space
-        return _member_record(space, actor), token, None
+    with _SPACE_LOCK:
+        conn = _connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            space = _get_space(conn, slug)
+            if not space:
+                conn.rollback()
+                conn.close()
+                return None, None, "not_found"
+            if _member_role(space, actor) not in ("owner", "admin"):
+                conn.rollback()
+                conn.close()
+                return None, None, "forbidden"
+            if space.get("visibility") != "private":
+                conn.rollback()
+                conn.close()
+                return None, None, "not_private"
+            invites = list(space.get("invites") or [])
+            if len(invites) >= 50:
+                conn.rollback()
+                conn.close()
+                return None, None, "too_many_invites"
+            invites.append(invite)
+            space["invites"] = invites
+            _log_event(space, actor, "invite_created", target=invite["id"])
+            space["updatedAt"] = now_ms
+            _insert_space(conn, space)
+            conn.commit()
+            conn.close()
+            return _member_record(space, actor), token, None
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            conn.close()
+            raise
 
 
 def revoke_invite(actor, slug, invite_id):
@@ -738,22 +853,39 @@ def revoke_invite(actor, slug, invite_id):
     invite_id = str(invite_id or "").strip()
     if not actor or not SPACE_SLUG_RE.fullmatch(slug) or not invite_id:
         return None, "bad_request"
-    with _locked(write=True) as data:
-        space = data.get(slug)
-        if not space:
-            return None, "not_found"
-        _ensure_space(space)
-        if _member_role(space, actor) not in ("owner", "admin"):
-            return None, "forbidden"
-        invites = list(space.get("invites") or [])
-        kept = [item for item in invites if item.get("id") != invite_id]
-        if len(kept) == len(invites):
-            return None, "not_found"
-        space["invites"] = kept
-        _log_event(space, actor, "invite_revoked", target=invite_id)
-        space["updatedAt"] = int(time.time() * 1000)
-        data[slug] = space
-        return _member_record(space, actor), None
+    with _SPACE_LOCK:
+        conn = _connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            space = _get_space(conn, slug)
+            if not space:
+                conn.rollback()
+                conn.close()
+                return None, "not_found"
+            if _member_role(space, actor) not in ("owner", "admin"):
+                conn.rollback()
+                conn.close()
+                return None, "forbidden"
+            invites = list(space.get("invites") or [])
+            kept = [item for item in invites if item.get("id") != invite_id]
+            if len(kept) == len(invites):
+                conn.rollback()
+                conn.close()
+                return None, "not_found"
+            space["invites"] = kept
+            _log_event(space, actor, "invite_revoked", target=invite_id)
+            space["updatedAt"] = int(time.time() * 1000)
+            _insert_space(conn, space)
+            conn.commit()
+            conn.close()
+            return _member_record(space, actor), None
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            conn.close()
+            raise
 
 
 def approve_join_request(actor, slug, user):
@@ -762,26 +894,45 @@ def approve_join_request(actor, slug, user):
     target = _normalize_user(user)
     if not actor or not SPACE_SLUG_RE.fullmatch(slug) or not target:
         return None, "bad_request"
-    with _locked(write=True) as data:
-        space = data.get(slug)
-        if not space:
-            return None, "not_found"
-        _ensure_space(space)
-        if _member_role(space, actor) not in ("owner", "admin"):
-            return None, "forbidden"
-        if target in (space.get("banned") or []):
-            return None, "banned"
-        requests = list(space.get("joinRequests") or [])
-        if target not in requests:
-            return None, "not_requested"
-        members = set(space.get("members") or [])
-        members.add(target)
-        space["members"] = sorted(m for m in members if m)
-        space["joinRequests"] = [r for r in requests if r != target]
-        _log_event(space, actor, "request_approved", target=target)
-        space["updatedAt"] = int(time.time() * 1000)
-        data[slug] = space
-        return _member_record(space, actor), None
+    with _SPACE_LOCK:
+        conn = _connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            space = _get_space(conn, slug)
+            if not space:
+                conn.rollback()
+                conn.close()
+                return None, "not_found"
+            if _member_role(space, actor) not in ("owner", "admin"):
+                conn.rollback()
+                conn.close()
+                return None, "forbidden"
+            if target in (space.get("banned") or []):
+                conn.rollback()
+                conn.close()
+                return None, "banned"
+            requests = list(space.get("joinRequests") or [])
+            if target not in requests:
+                conn.rollback()
+                conn.close()
+                return None, "not_requested"
+            members = set(space.get("members") or [])
+            members.add(target)
+            space["members"] = sorted(m for m in members if m)
+            space["joinRequests"] = [r for r in requests if r != target]
+            _log_event(space, actor, "request_approved", target=target)
+            space["updatedAt"] = int(time.time() * 1000)
+            _insert_space(conn, space)
+            conn.commit()
+            conn.close()
+            return _member_record(space, actor), None
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            conn.close()
+            raise
 
 
 def reject_join_request(actor, slug, user):
@@ -790,21 +941,38 @@ def reject_join_request(actor, slug, user):
     target = _normalize_user(user)
     if not actor or not SPACE_SLUG_RE.fullmatch(slug) or not target:
         return None, "bad_request"
-    with _locked(write=True) as data:
-        space = data.get(slug)
-        if not space:
-            return None, "not_found"
-        _ensure_space(space)
-        if _member_role(space, actor) not in ("owner", "admin"):
-            return None, "forbidden"
-        requests = list(space.get("joinRequests") or [])
-        if target not in requests:
-            return None, "not_requested"
-        space["joinRequests"] = [r for r in requests if r != target]
-        _log_event(space, actor, "request_rejected", target=target)
-        space["updatedAt"] = int(time.time() * 1000)
-        data[slug] = space
-        return _member_record(space, actor), None
+    with _SPACE_LOCK:
+        conn = _connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            space = _get_space(conn, slug)
+            if not space:
+                conn.rollback()
+                conn.close()
+                return None, "not_found"
+            if _member_role(space, actor) not in ("owner", "admin"):
+                conn.rollback()
+                conn.close()
+                return None, "forbidden"
+            requests = list(space.get("joinRequests") or [])
+            if target not in requests:
+                conn.rollback()
+                conn.close()
+                return None, "not_requested"
+            space["joinRequests"] = [r for r in requests if r != target]
+            _log_event(space, actor, "request_rejected", target=target)
+            space["updatedAt"] = int(time.time() * 1000)
+            _insert_space(conn, space)
+            conn.commit()
+            conn.close()
+            return _member_record(space, actor), None
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            conn.close()
+            raise
 
 
 def update_member_role(actor, slug, target, role):
@@ -814,27 +982,46 @@ def update_member_role(actor, slug, target, role):
     role = str(role or "").strip().lower()
     if role not in ("admin", "member") or not target:
         return None, "bad_request"
-    with _locked(write=True) as data:
-        space = data.get(slug)
-        if not space:
-            return None, "not_found"
-        _ensure_space(space)
-        if _member_role(space, actor) != "owner":
-            return None, "forbidden"
-        if target == space.get("owner"):
-            return None, "cannot_change_owner"
-        if target not in (space.get("members") or []):
-            return None, "not_member"
-        admins = [a for a in (space.get("admins") or []) if a != target]
-        was_admin = target in (space.get("admins") or [])
-        if role == "admin":
-            admins.append(target)
-        space["admins"] = sorted(admins)
-        if was_admin != (role == "admin"):
-            _log_event(space, actor, "role", target=target, detail=role)
-        space["updatedAt"] = int(time.time() * 1000)
-        data[slug] = space
-        return _member_record(space, actor), None
+    with _SPACE_LOCK:
+        conn = _connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            space = _get_space(conn, slug)
+            if not space:
+                conn.rollback()
+                conn.close()
+                return None, "not_found"
+            if _member_role(space, actor) != "owner":
+                conn.rollback()
+                conn.close()
+                return None, "forbidden"
+            if target == space.get("owner"):
+                conn.rollback()
+                conn.close()
+                return None, "cannot_change_owner"
+            if target not in (space.get("members") or []):
+                conn.rollback()
+                conn.close()
+                return None, "not_member"
+            admins = [a for a in (space.get("admins") or []) if a != target]
+            was_admin = target in (space.get("admins") or [])
+            if role == "admin":
+                admins.append(target)
+            space["admins"] = sorted(admins)
+            if was_admin != (role == "admin"):
+                _log_event(space, actor, "role", target=target, detail=role)
+            space["updatedAt"] = int(time.time() * 1000)
+            _insert_space(conn, space)
+            conn.commit()
+            conn.close()
+            return _member_record(space, actor), None
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            conn.close()
+            raise
 
 
 def remove_member(actor, slug, target):
@@ -843,27 +1030,48 @@ def remove_member(actor, slug, target):
     slug = _normalize_slug(slug)
     if not target:
         return None, "bad_request"
-    with _locked(write=True) as data:
-        space = data.get(slug)
-        if not space:
-            return None, "not_found"
-        _ensure_space(space)
-        actor_role = _member_role(space, actor)
-        if actor_role not in ("owner", "admin"):
-            return None, "forbidden"
-        if target == space.get("owner"):
-            return None, "cannot_remove_owner"
-        if target not in (space.get("members") or []):
-            return None, "not_member"
-        if target in (space.get("admins") or []) and actor_role != "owner":
-            return None, "forbidden"
-        space["members"] = [m for m in space.get("members", []) if m != target]
-        space["admins"] = [a for a in space.get("admins", []) if a != target]
-        space["joinRequests"] = [r for r in (space.get("joinRequests") or []) if r != target]
-        _log_event(space, actor, "member_removed", target=target)
-        space["updatedAt"] = int(time.time() * 1000)
-        data[slug] = space
-        return _member_record(space, actor), None
+    with _SPACE_LOCK:
+        conn = _connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            space = _get_space(conn, slug)
+            if not space:
+                conn.rollback()
+                conn.close()
+                return None, "not_found"
+            actor_role = _member_role(space, actor)
+            if actor_role not in ("owner", "admin"):
+                conn.rollback()
+                conn.close()
+                return None, "forbidden"
+            if target == space.get("owner"):
+                conn.rollback()
+                conn.close()
+                return None, "cannot_remove_owner"
+            if target not in (space.get("members") or []):
+                conn.rollback()
+                conn.close()
+                return None, "not_member"
+            if target in (space.get("admins") or []) and actor_role != "owner":
+                conn.rollback()
+                conn.close()
+                return None, "forbidden"
+            space["members"] = [m for m in space.get("members", []) if m != target]
+            space["admins"] = [a for a in space.get("admins", []) if a != target]
+            space["joinRequests"] = [r for r in (space.get("joinRequests") or []) if r != target]
+            _log_event(space, actor, "member_removed", target=target)
+            space["updatedAt"] = int(time.time() * 1000)
+            _insert_space(conn, space)
+            conn.commit()
+            conn.close()
+            return _member_record(space, actor), None
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            conn.close()
+            raise
 
 
 def transfer_ownership(actor, slug, target):
@@ -872,25 +1080,44 @@ def transfer_ownership(actor, slug, target):
     slug = _normalize_slug(slug)
     if not target:
         return None, "bad_request"
-    with _locked(write=True) as data:
-        space = data.get(slug)
-        if not space:
-            return None, "not_found"
-        _ensure_space(space)
-        if _member_role(space, actor) != "owner":
-            return None, "forbidden"
-        if target == actor:
-            return None, "already_owner"
-        if target not in (space.get("members") or []):
-            return None, "not_member"
-        admins = [a for a in (space.get("admins") or []) if a not in (target, actor)]
-        admins.append(actor)
-        space["owner"] = target
-        space["admins"] = sorted(a for a in set(admins) if a in space["members"])
-        _log_event(space, actor, "transferred", target=target)
-        space["updatedAt"] = int(time.time() * 1000)
-        data[slug] = space
-        return _member_record(space, actor), None
+    with _SPACE_LOCK:
+        conn = _connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            space = _get_space(conn, slug)
+            if not space:
+                conn.rollback()
+                conn.close()
+                return None, "not_found"
+            if _member_role(space, actor) != "owner":
+                conn.rollback()
+                conn.close()
+                return None, "forbidden"
+            if target == actor:
+                conn.rollback()
+                conn.close()
+                return None, "already_owner"
+            if target not in (space.get("members") or []):
+                conn.rollback()
+                conn.close()
+                return None, "not_member"
+            admins = [a for a in (space.get("admins") or []) if a not in (target, actor)]
+            admins.append(actor)
+            space["owner"] = target
+            space["admins"] = sorted(a for a in set(admins) if a in space["members"])
+            _log_event(space, actor, "transferred", target=target)
+            space["updatedAt"] = int(time.time() * 1000)
+            _insert_space(conn, space)
+            conn.commit()
+            conn.close()
+            return _member_record(space, actor), None
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            conn.close()
+            raise
 
 
 def ban_member(actor, slug, target):
@@ -899,31 +1126,52 @@ def ban_member(actor, slug, target):
     slug = _normalize_slug(slug)
     if not target:
         return None, "bad_request"
-    with _locked(write=True) as data:
-        space = data.get(slug)
-        if not space:
-            return None, "not_found"
-        _ensure_space(space)
-        actor_role = _member_role(space, actor)
-        if actor_role not in ("owner", "admin"):
-            return None, "forbidden"
-        if target == space.get("owner"):
-            return None, "cannot_ban_owner"
-        if target == actor:
-            return None, "cannot_ban_self"
-        if target in (space.get("admins") or []) and actor_role != "owner":
-            return None, "forbidden"
-        space["members"] = [m for m in (space.get("members") or []) if m != target]
-        space["admins"] = [a for a in (space.get("admins") or []) if a != target]
-        space["joinRequests"] = [r for r in (space.get("joinRequests") or []) if r != target]
-        banned = list(space.get("banned") or [])
-        if target not in banned:
-            banned.append(target)
-        space["banned"] = sorted(banned)
-        _log_event(space, actor, "banned", target=target)
-        space["updatedAt"] = int(time.time() * 1000)
-        data[slug] = space
-        return _member_record(space, actor), None
+    with _SPACE_LOCK:
+        conn = _connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            space = _get_space(conn, slug)
+            if not space:
+                conn.rollback()
+                conn.close()
+                return None, "not_found"
+            actor_role = _member_role(space, actor)
+            if actor_role not in ("owner", "admin"):
+                conn.rollback()
+                conn.close()
+                return None, "forbidden"
+            if target == space.get("owner"):
+                conn.rollback()
+                conn.close()
+                return None, "cannot_ban_owner"
+            if target == actor:
+                conn.rollback()
+                conn.close()
+                return None, "cannot_ban_self"
+            if target in (space.get("admins") or []) and actor_role != "owner":
+                conn.rollback()
+                conn.close()
+                return None, "forbidden"
+            space["members"] = [m for m in (space.get("members") or []) if m != target]
+            space["admins"] = [a for a in (space.get("admins") or []) if a != target]
+            space["joinRequests"] = [r for r in (space.get("joinRequests") or []) if r != target]
+            banned = list(space.get("banned") or [])
+            if target not in banned:
+                banned.append(target)
+            space["banned"] = sorted(banned)
+            _log_event(space, actor, "banned", target=target)
+            space["updatedAt"] = int(time.time() * 1000)
+            _insert_space(conn, space)
+            conn.commit()
+            conn.close()
+            return _member_record(space, actor), None
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            conn.close()
+            raise
 
 
 def unban_member(actor, slug, target):
@@ -932,21 +1180,38 @@ def unban_member(actor, slug, target):
     slug = _normalize_slug(slug)
     if not target:
         return None, "bad_request"
-    with _locked(write=True) as data:
-        space = data.get(slug)
-        if not space:
-            return None, "not_found"
-        _ensure_space(space)
-        if _member_role(space, actor) not in ("owner", "admin"):
-            return None, "forbidden"
-        banned = list(space.get("banned") or [])
-        if target not in banned:
-            return None, "not_banned"
-        space["banned"] = [item for item in banned if item != target]
-        _log_event(space, actor, "unbanned", target=target)
-        space["updatedAt"] = int(time.time() * 1000)
-        data[slug] = space
-        return _member_record(space, actor), None
+    with _SPACE_LOCK:
+        conn = _connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            space = _get_space(conn, slug)
+            if not space:
+                conn.rollback()
+                conn.close()
+                return None, "not_found"
+            if _member_role(space, actor) not in ("owner", "admin"):
+                conn.rollback()
+                conn.close()
+                return None, "forbidden"
+            banned = list(space.get("banned") or [])
+            if target not in banned:
+                conn.rollback()
+                conn.close()
+                return None, "not_banned"
+            space["banned"] = [item for item in banned if item != target]
+            _log_event(space, actor, "unbanned", target=target)
+            space["updatedAt"] = int(time.time() * 1000)
+            _insert_space(conn, space)
+            conn.commit()
+            conn.close()
+            return _member_record(space, actor), None
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            conn.close()
+            raise
 
 
 def list_public_catalog(query="", limit=50):
@@ -955,55 +1220,213 @@ def list_public_catalog(query="", limit=50):
         limit = max(1, min(int(limit or 50), 100))
     except (TypeError, ValueError):
         limit = 50
-    with _locked() as data:
+    conn = _connect()
+    try:
+        if q:
+            esc = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            rows = conn.execute(
+                "SELECT slug FROM spaces WHERE visibility='public' AND listed=1 "
+                "AND search_text LIKE ? ESCAPE '\\' ORDER BY name COLLATE NOCASE, slug LIMIT ?",
+                ("%" + esc + "%", limit),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT slug FROM spaces WHERE visibility='public' AND listed=1 "
+                "ORDER BY name COLLATE NOCASE, slug LIMIT ?", (limit,),
+            ).fetchall()
         out = []
-        for space in data.values():
-            _ensure_space(space)
-            if space.get("visibility") != "public" or not space.get("listed"):
-                continue
-            if q:
-                hay = " ".join([space.get("name", ""), space.get("slug", ""),
-                                space.get("description", "")]).casefold()
-                if q not in hay:
-                    continue
-            out.append(_public_record(space))
-    out.sort(key=lambda item: (item.get("name", "").casefold(), item.get("slug", "")))
-    return out[:limit]
+        for r in rows:
+            space = _get_space(conn, r["slug"])
+            if space:
+                out.append(_public_record(space))
+        return out
+    finally:
+        conn.close()
 
 
 def remove_space(owner, slug):
     owner = _normalize_user(owner)
     slug = _normalize_slug(slug)
-    with _locked(write=True) as data:
-        space = data.get(slug)
-        if not space:
-            return None, "not_found"
-        _ensure_space(space)
-        if space.get("owner") != owner:
-            return None, "forbidden"
-        del data[slug]
-        path = _photo_path(slug)
-        if path:
+    with _SPACE_LOCK:
+        conn = _connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            space = _get_space(conn, slug)
+            if not space:
+                conn.rollback()
+                conn.close()
+                return None, "not_found"
+            if space.get("owner") != owner:
+                conn.rollback()
+                conn.close()
+                return None, "forbidden"
+            conn.execute("DELETE FROM spaces WHERE slug = ?", (slug,))
+            conn.commit()
+            conn.close()
+            path = _photo_path(slug)
+            if path:
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
+            return {"slug": slug}, None
+        except Exception:
             try:
-                os.unlink(path)
-            except OSError:
+                conn.rollback()
+            except Exception:
                 pass
-        return {"slug": slug}, None
+            conn.close()
+            raise
 
 
 def leave_space(user, slug):
     user = _normalize_user(user)
     slug = _normalize_slug(slug)
-    with _locked(write=True) as data:
-        space = data.get(slug)
+    with _SPACE_LOCK:
+        conn = _connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            space = _get_space(conn, slug)
+            if not space:
+                conn.rollback()
+                conn.close()
+                return None, "not_found"
+            if space.get("owner") == user:
+                conn.rollback()
+                conn.close()
+                return None, "owner_cannot_leave"
+            space["members"] = [m for m in space.get("members", []) if m != user]
+            space["admins"] = [a for a in space.get("admins", []) if a != user]
+            _log_event(space, user, "left", target=user)
+            space["updatedAt"] = int(time.time() * 1000)
+            _insert_space(conn, space)
+            conn.commit()
+            conn.close()
+            return {"slug": slug}, None
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            conn.close()
+            raise
+
+
+def set_space_photo(actor, slug, data_b64, _mime=""):
+    actor = _normalize_user(actor)
+    slug = _normalize_slug(slug)
+    if not actor or not SPACE_SLUG_RE.fullmatch(slug):
+        return None, "bad_request"
+    try:
+        raw = base64.b64decode(str(data_b64 or ""), validate=True)
+    except (binascii.Error, ValueError):
+        return None, "bad_photo"
+    if not raw or len(raw) > MAX_PHOTO_BYTES:
+        return None, "photo_too_large" if raw else "bad_photo"
+    mime = _sniff_image(raw)
+    if not mime:
+        return None, "bad_photo"
+    path = _photo_path(slug)
+    if not path:
+        return None, "bad_slug"
+    with _SPACE_LOCK:
+        conn = _connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            space = _get_space(conn, slug)
+            if not space:
+                conn.rollback()
+                conn.close()
+                return None, "not_found"
+            if _member_role(space, actor) not in ("owner", "admin"):
+                conn.rollback()
+                conn.close()
+                return None, "forbidden"
+            now_ms = int(time.time() * 1000)
+            os.makedirs(_photo_dir(), mode=0o700, exist_ok=True)
+            tmp = path + ".tmp-%d" % os.getpid()
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(raw)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp, path)
+            except Exception:
+                try:
+                    os.unlink(tmp)
+                except Exception:
+                    pass
+                raise
+            space["photoUpdatedAt"] = now_ms
+            space["photoMime"] = mime
+            _log_event(space, actor, "photo")
+            space["updatedAt"] = now_ms
+            _insert_space(conn, space)
+            conn.commit()
+            conn.close()
+            return _member_record(space, actor), None
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            conn.close()
+            raise
+
+
+def get_space_photo(slug, token=""):
+    slug = _normalize_slug(slug)
+    if not SPACE_SLUG_RE.fullmatch(slug):
+        return None, "", "bad_slug"
+    conn = _connect()
+    try:
+        space = _get_space(conn, slug)
         if not space:
-            return None, "not_found"
-        _ensure_space(space)
-        if space.get("owner") == user:
-            return None, "owner_cannot_leave"
-        space["members"] = [m for m in space.get("members", []) if m != user]
-        space["admins"] = [a for a in space.get("admins", []) if a != user]
-        _log_event(space, user, "left", target=user)
-        space["updatedAt"] = int(time.time() * 1000)
-        data[slug] = space
-        return {"slug": slug}, None
+            return None, "", "not_found"
+        if space.get("visibility") != "public" and not _token_matches(space, token):
+            return None, "", "not_found"
+        mime = str(space.get("photoMime") or "")
+        updated = int(space.get("photoUpdatedAt") or 0)
+    finally:
+        conn.close()
+    path = _photo_path(slug)
+    if not updated or not path or not os.path.isfile(path):
+        return None, "", "not_found"
+    try:
+        with open(path, "rb") as f:
+            raw = f.read(MAX_PHOTO_BYTES + 1)
+    except OSError:
+        return None, "", "not_found"
+    if not raw or len(raw) > MAX_PHOTO_BYTES:
+        return None, "", "not_found"
+    return raw, mime or _sniff_image(raw), None
+
+
+def get_space_photo_for_member(user, slug):
+    user = _normalize_user(user)
+    slug = _normalize_slug(slug)
+    if not user or not SPACE_SLUG_RE.fullmatch(slug):
+        return None, "", "bad_request"
+    conn = _connect()
+    try:
+        space = _get_space(conn, slug)
+        if not space:
+            return None, "", "not_found"
+        if _member_role(space, user) not in ("owner", "admin", "member"):
+            return None, "", "not_found"
+        mime = str(space.get("photoMime") or "")
+        updated = int(space.get("photoUpdatedAt") or 0)
+    finally:
+        conn.close()
+    path = _photo_path(slug)
+    if not updated or not path or not os.path.isfile(path):
+        return None, "", "not_found"
+    try:
+        with open(path, "rb") as f:
+            raw = f.read(MAX_PHOTO_BYTES + 1)
+    except OSError:
+        return None, "", "not_found"
+    if not raw or len(raw) > MAX_PHOTO_BYTES:
+        return None, "", "not_found"
+    return raw, mime or _sniff_image(raw), None
