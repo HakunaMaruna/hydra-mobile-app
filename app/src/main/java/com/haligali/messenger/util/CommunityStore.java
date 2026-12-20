@@ -65,6 +65,7 @@ public final class CommunityStore {
         public final List<String> order = new ArrayList<>();
         /** Members with administrator rights (owner is not listed here). */
         public final List<String> admins = new ArrayList<>();
+        public final List<String> moderators = new ArrayList<>();
         /** Private invite bearer token, persisted only in encrypted form. */
         public String inviteToken;
         public final List<String> members = new ArrayList<>();
@@ -178,6 +179,13 @@ public final class CommunityStore {
                         if (!admin.isEmpty() && !cm.admins.contains(admin)) cm.admins.add(admin);
                     }
                 }
+                JSONArray moderators = o.optJSONArray("moderators");
+                if (moderators != null) {
+                    for (int j = 0; j < moderators.length(); j++) {
+                        String moderator = moderators.optString(j, "");
+                        if (!moderator.isEmpty() && !cm.moderators.contains(moderator)) cm.moderators.add(moderator);
+                    }
+                }
                 String tokenEnc = o.optString("inviteTokenEnc", "");
                 cm.inviteToken = tokenEnc.isEmpty() ? null : SecretBox.decrypt(tokenEnc);
                 JSONArray localPeers = o.optJSONArray("localPeers");
@@ -245,6 +253,7 @@ public final class CommunityStore {
                 o.put("owner", cm.owner == null ? "" : cm.owner);
                 o.put("description", cm.description == null ? "" : cm.description);
                 o.put("admins", new JSONArray(cm.admins));
+                o.put("moderators", new JSONArray(cm.moderators));
                 o.put("joinRequests", new JSONArray(cm.joinRequests));
                 JSONArray inviteArr = new JSONArray();
                 for (SpaceInvite inv : cm.invites) {
@@ -285,20 +294,28 @@ public final class CommunityStore {
         return null;
     }
 
-    /** Check whether the given XMPP localpart is a member (owner|admin|member) of this space. */
+    /** Role from the server-backed membership record; local spaces belong to this account. */
+    public static String roleOf(Community cm, String account) {
+        if (cm == null || account == null || account.isEmpty()) return "";
+        if (cm.slug == null || cm.slug.isEmpty()) return Permissions.OWNER;
+        if (account.equalsIgnoreCase(cm.owner)) return Permissions.OWNER;
+        for (String admin : cm.admins) if (account.equalsIgnoreCase(admin)) return Permissions.ADMIN;
+        for (String moderator : cm.moderators) if (account.equalsIgnoreCase(moderator)) return Permissions.MODERATOR;
+        for (String member : cm.members) if (account.equalsIgnoreCase(member)) return Permissions.MEMBER;
+        return "";
+    }
+
+    /** Check membership using the same full account address as the server. */
     public static boolean isMember(Context c, Community cm) {
         if (c == null || cm == null) return false;
         String me;
         try {
-            me = com.haligali.messenger.XmppManager.get(c).ownLocalpart();
+            me = com.haligali.messenger.XmppManager.get(c).ownBareJid();
         } catch (Throwable ignored) {
             return false;
         }
         if (me == null || me.isEmpty()) return false;
-        if (me.equals(cm.owner)) return true;
-        if (cm.admins != null && cm.admins.contains(me)) return true;
-        if (cm.members != null && cm.members.contains(me)) return true;
-        return false;
+        return !roleOf(cm, me).isEmpty();
     }
 
     /** Merge a server space into the local cache, preserving its local photo/id. */
@@ -364,6 +381,14 @@ public final class CommunityStore {
             }
         }
         target.owner = emptyToNull(remote.optString("owner", ""));
+        target.moderators.clear();
+        JSONArray remoteModerators = remote.optJSONArray("moderators");
+        if (remoteModerators != null) {
+            for (int i = 0; i < remoteModerators.length(); i++) {
+                String moderator = remoteModerators.optString(i, "");
+                if (!moderator.isEmpty() && !target.moderators.contains(moderator)) target.moderators.add(moderator);
+            }
+        }
         if (remote.has("description")) target.description = remote.optString("description", "");
         if (remote.has("joinRequests")) {
             target.joinRequests.clear();

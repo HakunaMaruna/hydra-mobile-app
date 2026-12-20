@@ -1016,6 +1016,10 @@
     <string name="community_role_member">Участник</string>
     <string name="community_make_admin">Сделать администратором</string>
     <string name="community_revoke_admin">Снять права администратора</string>
+    <string name="community_make_moderator">Сделать модератором</string>
+    <string name="community_revoke_moderator">Снять права модератора</string>
+    <string name="room_member_ban">Забанить</string>
+    <string name="room_member_ban_confirm">Участник будет исключён и не сможет вернуться, пока бан не будет снят.</string>
     <string name="community_remove_member">Исключить из пространства</string>
     <string name="community_transfer_owner">Передать владение</string>
     <string name="community_transfer_confirm">Передать пространство «%1$s» пользователю %2$s? Вы останетесь администратором.</string>

@@ -16,7 +16,7 @@ import java.util.List;
  * decides what the client shows, and must never be treated as the authority.
  */
 public final class ChannelRoles {
-    public enum Role { OWNER, ADMIN, SUBSCRIBER, UNKNOWN }
+    public enum Role { OWNER, ADMIN, MODERATOR, SUBSCRIBER, UNKNOWN }
 
     private ChannelRoles() {}
 
@@ -27,14 +27,11 @@ public final class ChannelRoles {
      * with our own bare JID never matches (that was the bug: every
      * role/type check silently saw "not joined"). Match instead by the
      * real JID exposed on the occupant when the server reveals it, and
-     * otherwise by nick: this app joins with resource = username, so the
-     * localpart of our bare JID is our nick.
+     * otherwise by the current nickname reported by the joined room.
      */
     public static Occupant ownOccupant(MultiUserChat muc, String ownBareJid) {
         if (muc == null || ownBareJid == null || ownBareJid.isEmpty()) return null;
         try {
-            String wantLocal = ownBareJid.contains("@")
-                    ? ownBareJid.substring(0, ownBareJid.indexOf('@')) : ownBareJid;
             for (EntityFullJid full : muc.getOccupants()) {
                 Occupant occ = muc.getOccupant(full);
                 if (occ == null) continue;
@@ -46,10 +43,10 @@ public final class ChannelRoles {
                         sameUser = true;
                     }
                 } catch (Throwable ignored) {}
-                if (!sameUser) {
+                if (!sameUser && occ.getJid() == null) {
                     try {
                         if (full.getResourcepart() != null
-                                && wantLocal.equalsIgnoreCase(full.getResourcepart().toString())) {
+                                && full.getResourcepart().equals(muc.getNickname())) {
                             sameUser = true;
                         }
                     } catch (Throwable ignored) {}
@@ -62,37 +59,23 @@ public final class ChannelRoles {
 
     public static Role resolve(MultiUserChat muc, String ownBareJid) {
         if (muc == null || ownBareJid == null || ownBareJid.isEmpty()) return Role.UNKNOWN;
-        try {
-            if (contains(muc.getOwners(), ownBareJid)) return Role.OWNER;
-        } catch (Throwable ignored) {}
-        try {
-            if (contains(muc.getAdmins(), ownBareJid)) return Role.ADMIN;
-        } catch (Throwable ignored) {}
-        try {
-            if (contains(muc.getMembers(), ownBareJid)) return Role.SUBSCRIBER;
-        } catch (Throwable ignored) {}
-        // Affiliation lists may be forbidden for a plain member; the occupant
-        // still carries our own affiliation from presence, which is
-        // authoritative for self: owner/admin are managers, no affiliation
-        // (or outcast) is a plain subscriber. Members fall through to the
-        // role-based mapping below.
+        // Own presence works even when affiliation lists are forbidden. Check
+        // the occupant role before member affiliation so moderators stay distinct.
         try {
             Occupant me = ownOccupant(muc, ownBareJid);
             if (me != null) {
                 org.jivesoftware.smackx.muc.MUCAffiliation aff = me.getAffiliation();
                 if (aff == org.jivesoftware.smackx.muc.MUCAffiliation.owner) return Role.OWNER;
                 if (aff == org.jivesoftware.smackx.muc.MUCAffiliation.admin) return Role.ADMIN;
-                if (aff == org.jivesoftware.smackx.muc.MUCAffiliation.none
-                        || aff == org.jivesoftware.smackx.muc.MUCAffiliation.outcast) return Role.SUBSCRIBER;
+                if (aff == org.jivesoftware.smackx.muc.MUCAffiliation.outcast) return Role.SUBSCRIBER;
                 MUCRole role = me.getRole();
-                if (role == MUCRole.moderator) return Role.ADMIN;
-                if (role == MUCRole.visitor) return Role.SUBSCRIBER;
-                // A plain participant (role participant) is NOT a manager:
-                // in open groups everyone is a participant, and treating them
-                // as admins let non-admins see "Enable" and turn on OMEMO.
-                return Role.UNKNOWN;
+                if (role == MUCRole.moderator) return Role.MODERATOR;
+                return Role.SUBSCRIBER;
             }
         } catch (Throwable ignored) {}
+        try { if (contains(muc.getOwners(), ownBareJid)) return Role.OWNER; } catch (Throwable ignored) {}
+        try { if (contains(muc.getAdmins(), ownBareJid)) return Role.ADMIN; } catch (Throwable ignored) {}
+        try { if (contains(muc.getMembers(), ownBareJid)) return Role.SUBSCRIBER; } catch (Throwable ignored) {}
         return Role.UNKNOWN;
     }
 
@@ -120,19 +103,29 @@ public final class ChannelRoles {
         return false;
     }
 
-    /** Affiliation of the account in the room, or null when none/unknown. */
+    /** Affiliation of the account in the room, or null when unknown. */
     public static String affiliationOf(MultiUserChat muc, String bareJid) {
         if (muc == null || bareJid == null || bareJid.isEmpty()) return null;
         try {
-            Occupant me = ownOccupant(muc, bareJid);
-            if (me != null && me.getAffiliation() != null
-                    && me.getAffiliation() != org.jivesoftware.smackx.muc.MUCAffiliation.none) {
-                return me.getAffiliation().name();
+            for (EntityFullJid full : muc.getOccupants()) {
+                Occupant occupant = muc.getOccupant(full);
+                if (occupant != null && occupant.getJid() != null
+                        && bareJid.equalsIgnoreCase(occupant.getJid().asBareJid().toString())
+                        && occupant.getAffiliation() != null) {
+                    return occupant.getAffiliation().name();
+                }
             }
         } catch (Throwable ignored) {}
-        try { if (contains(muc.getOwners(), bareJid)) return "owner"; } catch (Throwable ignored) {}
-        try { if (contains(muc.getAdmins(), bareJid)) return "admin"; } catch (Throwable ignored) {}
-        try { if (contains(muc.getMembers(), bareJid)) return "member"; } catch (Throwable ignored) {}
+        try {
+            boolean owner = contains(muc.getOwners(), bareJid);
+            if (owner) return "owner";
+            boolean admin = contains(muc.getAdmins(), bareJid);
+            if (admin) return "admin";
+            boolean member = contains(muc.getMembers(), bareJid);
+            if (member) return "member";
+            if (contains(muc.getOutcasts(), bareJid)) return "outcast";
+            return "none";
+        } catch (Throwable ignored) {}
         return null;
     }
 
