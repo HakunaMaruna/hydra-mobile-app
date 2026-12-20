@@ -1,0 +1,548 @@
+package com.haligali.messenger;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import com.haligali.messenger.data.ChatStore;
+import com.haligali.messenger.model.ChatType;
+import com.haligali.messenger.util.ChannelSettings;
+import com.haligali.messenger.util.ChannelRoles;
+import com.haligali.messenger.util.DeletedChatsStore;
+import com.haligali.messenger.util.DiagLog;
+import com.haligali.messenger.util.Crypto;
+
+import org.jivesoftware.smack.AbstractXMPPConnection;
+import org.jivesoftware.smack.packet.Message;
+import org.jivesoftware.smack.packet.Presence;
+import org.jivesoftware.smackx.muc.MultiUserChat;
+import org.jivesoftware.smackx.muc.MultiUserChatManager;
+import org.jivesoftware.smackx.muc.Occupant;
+import org.jxmpp.jid.EntityBareJid;
+import org.jxmpp.jid.EntityFullJid;
+import org.jxmpp.jid.impl.JidCreate;
+import org.jxmpp.jid.parts.Resourcepart;
+
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+import static com.haligali.messenger.XmppManager.COMMENTCFG_PREFIX;
+import static com.haligali.messenger.XmppManager.CLEAR_PREFIX;
+import static com.haligali.messenger.XmppManager.DEL_PREFIX;
+import static com.haligali.messenger.XmppManager.ENC_PREFIX;
+import static com.haligali.messenger.XmppManager.OMEMOCFG_PREFIX;
+import static com.haligali.messenger.XmppManager.REACT_PREFIX;
+import static com.haligali.messenger.XmppManager.REPOST_PREFIX;
+import static com.haligali.messenger.XmppManager.VIEW_PREFIX;
+import static com.haligali.messenger.XmppManager.VOTE_PREFIX;
+
+/**
+ * MUC (XEP-0045) room management: joining, leaving, membership tracking,
+ * MultiUserChat instance lifecycle.
+ * <p>
+ * Extracted from {@link XmppManager} (section 2.1.1.a of the remediation plan).
+ * Holds all MUC-specific state and delegates to {@link XmppManager} for
+ * connection, crypto, and store access.
+ */
+public final class MucManager {
+
+    private final XmppManager xmpp;
+    private final Context ctx;
+
+    /** MultiUserChat instances that already carry our message listener. */
+    private final Set<MultiUserChat> MUC_LISTENER_BOUND =
+            Collections.synchronizedSet(
+                    Collections.newSetFromMap(new IdentityHashMap<>()));
+
+    private final ConcurrentHashMap<String, MultiUserChat> mucRooms =
+            new ConcurrentHashMap<>();
+
+    private volatile String lastMucJoinError = "";
+
+    MucManager(XmppManager xmpp) {
+        this.xmpp = xmpp;
+        this.ctx = xmpp.ctx;
+    }
+
+    /**
+     * Get or create the MultiUserChat for a room, keeping the instance that
+     * belongs to the current connection (a reconnect creates a new connection,
+     * and a MultiUserChat cached from a dead connection can never join again).
+     */
+    public MultiUserChat mucFor(String roomJid) {
+        MultiUserChat muc = mucRooms.get(roomJid);
+        if (xmpp.conn != null) {
+            try {
+                MultiUserChatManager mgr =
+                        MultiUserChatManager.getInstanceFor(xmpp.conn);
+                MultiUserChat fresh =
+                        mgr.getMultiUserChat(JidCreate.entityBareFrom(roomJid));
+                if (fresh != null && fresh != muc) {
+                    mucRooms.put(roomJid, fresh);
+                    muc = fresh;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return muc;
+    }
+
+    void trackRoom(String roomJid, MultiUserChat muc) { mucRooms.put(roomJid, muc); }
+
+    void forgetRoom(String roomJid) { mucRooms.remove(roomJid); }
+
+    /** True when a MUC stanza was sent by us (own reflection). */
+    public boolean isOwnMucMessage(MultiUserChat muc, Message msg) {
+        try {
+            if (msg == null || msg.getFrom() == null) return false;
+            String own = xmpp.ownBareJid();
+            try {
+                Occupant occ =
+                        muc.getOccupant((EntityFullJid) msg.getFrom());
+                if (occ != null && occ.getJid() != null && own != null
+                        && bare(occ.getJid().toString()).equalsIgnoreCase(bare(own))) return true;
+            } catch (Throwable ignored) {}
+            try {
+                Resourcepart nickPart = muc.getNickname();
+                String res = null;
+                String fromStr = msg.getFrom().toString();
+                int slash = fromStr.indexOf('/');
+                if (slash >= 0 && slash + 1 < fromStr.length()) res = fromStr.substring(slash + 1);
+                if (nickPart != null && res != null && nickPart.toString().equalsIgnoreCase(res)) return true;
+            } catch (Throwable ignored) {}
+            return own != null && bare(msg.getFrom().toString()).equalsIgnoreCase(bare(own));
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Explicit join by the user (Join button, deeplink, invite). */
+    public boolean joinRoomAsMember(String roomJid) {
+        boolean ok = joinChannel(roomJid);
+        if (ok) {
+            if (ctx != null) {
+                try { DeletedChatsStore.forget(ctx, roomJid); } catch (Throwable ignored) {}
+                ChatType storedType = ChatStore.typeOf(roomJid);
+                ChatType detectedType = xmpp.detectRoomType(roomJid);
+                if (storedType != detectedType
+                        && (detectedType == ChatType.CHANNEL
+                            || detectedType == ChatType.GROUP)) {
+                    ChatStore.setType(roomJid, detectedType);
+                    DiagLog.i("MUC",
+                            "room kind set on joinAsMember room=" + roomJid + " type=" + detectedType);
+                }
+            }
+            markRoomMember(roomJid);
+            try { xmpp.syncArchiveForChat(roomJid); } catch (Throwable ignored) {}
+            xmpp.emitSocialChanged();
+        }
+        return ok;
+    }
+
+    void markRoomMember(String roomJid) {
+        if (roomJid == null || ctx == null) return;
+        try {
+            ChatStore.init(ctx);
+            ChannelSettings.setMember(ctx, roomJid, true);
+        } catch (Throwable t) {
+            DiagLog.w("MUC", "mark member failed " + roomJid + ": " + t);
+        }
+    }
+
+    /** One-time migration: rooms already in this account's chat list were joined
+     *  by older builds. Mark them as members so existing chats keep working. */
+    public void migrateRoomMembership() {
+        if (ctx == null) return;
+        try {
+            SharedPreferences prefs = xmpp.prefs;
+            if (prefs.getBoolean("room_member_migrated_v1", false)) return;
+            prefs.edit().putBoolean("room_member_migrated_v1", true).apply();
+            ChatStore.init(ctx);
+            for (String p : ChatStore.roomPeers()) {
+                if (p == null || p.isEmpty()) continue;
+                if (DeletedChatsStore.isDeleted(ctx, p)) continue;
+                ChannelSettings.setMember(ctx, p, true);
+            }
+            DiagLog.i("MUC", "room membership migrated");
+        } catch (Throwable t) {
+            DiagLog.w("MUC", "room membership migration failed: " + t);
+        }
+    }
+
+    /** True when this account is a member of the room. */
+    public boolean isRoomMember(String roomJid) {
+        if (roomJid == null || roomJid.trim().isEmpty()) return false;
+        try { migrateRoomMembership(); } catch (Throwable ignored) {}
+        try {
+            if (ctx != null && ChannelSettings.isMember(ctx, roomJid)) return true;
+        } catch (Throwable ignored) {}
+        try {
+            if (ownOccupant(roomJid) != null) return true;
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    /** Join a channel (public or private MUC room). */
+    public boolean joinChannel(String roomJid) {
+        if (xmpp.conn == null || roomJid == null) return false;
+        ChatStore.init(ctx);
+        // A declined invitation means the user explicitly refused access;
+        // never (re)join a declined room, even on login re-sync.
+        if (ctx != null && com.haligali.messenger.util.ChannelInviteStore.isDeclined(ctx, roomJid)) {
+            com.haligali.messenger.util.DiagLog.i("MUC", "join skipped, declined room=" + roomJid);
+            return false;
+        }
+        if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, roomJid)) {
+            com.haligali.messenger.util.DiagLog.i("MUC", "join skipped, chat deleted room=" + roomJid);
+            return false;
+        }
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return false;
+            String resource = (xmpp.username == null || xmpp.username.trim().isEmpty()) ? "user" : xmpp.username;
+            // Bind the message listener exactly once per MultiUserChat instance:
+            // re-adding on every joinChannel call multiplied handling of every
+            // stanza. Binding before join also keeps the listener if this join
+            // attempt fails (a later successful join then delivers through it).
+            boolean bindListener;
+            synchronized (MUC_LISTENER_BOUND) { bindListener = MUC_LISTENER_BOUND.add(muc); }
+            if (bindListener) {
+            try {
+                muc.addParticipantListener(presence -> {
+                    try {
+                        if (presence == null) return;
+                        if (presence.getType() != org.jivesoftware.smack.packet.Presence.Type.unavailable) return;
+                        String nick = presence.getFrom() != null && presence.getFrom().getResourceOrEmpty() != null
+                                ? presence.getFrom().getResourceOrEmpty().toString() : "";
+                        if (nick.isEmpty()) return;
+                        xmpp.fireRoomOccupantLeft(roomJid, nick);
+                    } catch (Throwable ignored) {}
+                });
+            } catch (Throwable t) {
+                DiagLog.w("MUC", "presence listener bind failed " + roomJid + ": " + t);
+            }
+            muc.addMessageListener(msg -> {
+                try {
+                    if (msg == null) return;
+                    if (msg.getType() == org.jivesoftware.smack.packet.Message.Type.error) {
+                        com.haligali.messenger.util.DiagLog.w("MUC", "room send error room=" + roomJid
+                                + " from=" + msg.getFrom() + " id=" + msg.getStanzaId()
+                                + " err=" + msg.getError() + " body=" + msg.getBody());
+                        return;
+                    }
+                    // Standard retraction has no body: handle it before the
+                    // body checks (same gate as HGDEL1: author or manager).
+                    {
+                        String[] retract = xmpp.parseRetract(msg);
+                        if (retract != null && retract[0] != null && !retract[0].isEmpty()) {
+                            if (xmpp.retractionAllowed(roomJid, msg, retract[0])) {
+                                ChatStore.deleteMessageForAll(roomJid, retract[0]);
+                                com.haligali.messenger.util.DiagLog.i("DELETE",
+                                        "MUC standard retraction applied room=" + roomJid
+                                        + " id=" + retract[0] + " moderated=" + retract[1]);
+                            } else {
+                                com.haligali.messenger.util.DiagLog.w("DELETE",
+                                        "MUC standard retraction dropped room=" + roomJid + " id=" + retract[0]);
+                            }
+                            return;
+                        }
+                    }
+                    if (msg.getBody() == null) return;
+                    String sid = msg.getStanzaId();
+                    String mucBody = msg.getBody();
+                    if (mucBody != null && mucBody.startsWith(DEL_PREFIX)) {
+                        String targetId = mucBody.substring(DEL_PREFIX.length()).trim();
+                        boolean allowed = !targetId.isEmpty()
+                                && xmpp.retractionAllowed(roomJid, msg, targetId);
+                        if (allowed) {
+                            ChatStore.deleteMessageForAll(roomJid, targetId);
+                            com.haligali.messenger.util.DiagLog.i("DELETE", "MUC retraction applied room=" + roomJid + " id=" + targetId);
+                        } else {
+                            com.haligali.messenger.util.DiagLog.w("DELETE", "MUC retraction dropped room=" + roomJid + " from=" + msg.getFrom() + " id=" + targetId);
+                        }
+                        return;
+                    }
+                    if (mucBody != null && mucBody.startsWith(REACT_PREFIX)) {
+                        String rest = mucBody.substring(REACT_PREFIX.length());
+                        int sep = rest.indexOf(':');
+                        String senderKey = msg.getFrom() != null ? msg.getFrom().toString() : null;
+                        if (sep > 0 && senderKey != null) {
+                            String targetId = rest.substring(0, sep).trim();
+                            String emoji = rest.substring(sep + 1).trim();
+                            boolean changed = ChatStore.applyReaction(roomJid, targetId, senderKey, emoji, xmpp.myReactionKey(roomJid));
+                            com.haligali.messenger.util.DiagLog.i("REACT", "MUC reaction room=" + roomJid + " id=" + targetId + " from=" + senderKey + " emoji=" + emoji + " changed=" + changed);
+                        }
+                        return;
+                    }
+                    if (mucBody != null && mucBody.startsWith(VOTE_PREFIX)) {
+                        String rest = mucBody.substring(VOTE_PREFIX.length());
+                        int sep = rest.indexOf(':');
+                        String senderKey = msg.getFrom() != null ? msg.getFrom().toString() : null;
+                        if (sep > 0 && senderKey != null) {
+                            String pollId = rest.substring(0, sep).trim();
+                            String csv = rest.substring(sep + 1).trim();
+                            if (!pollId.isEmpty()) {
+                                com.haligali.messenger.util.PollStore.applyVote(pollId, senderKey, csv);
+                                ChatStore.notifyPollChanged();
+                                com.haligali.messenger.util.DiagLog.i("POLL", "MUC vote room=" + roomJid
+                                        + " id=" + pollId + " from=" + senderKey + " choices=" + csv);
+                            }
+                        }
+                        return;
+                    }
+                    if (mucBody != null && mucBody.startsWith(VIEW_PREFIX)) {
+                        String postId = mucBody.substring(VIEW_PREFIX.length()).trim();
+                        String senderKey = msg.getFrom() != null ? msg.getFrom().toString() : null;
+                        if (!postId.isEmpty() && senderKey != null) {
+                            int n = com.haligali.messenger.util.ViewStore.addViewer(ctx, postId, senderKey);
+                            ChatStore.notifyPollChanged();
+                            com.haligali.messenger.util.DiagLog.i("VIEW", "MUC view room=" + roomJid
+                                    + " id=" + postId + " from=" + senderKey + " count=" + n);
+                        }
+                        return;
+                    }
+                    if (mucBody != null && mucBody.startsWith(REPOST_PREFIX)) {
+                        String rest = mucBody.substring(REPOST_PREFIX.length());
+                        int sep = rest.indexOf(':');
+                        String senderKey = msg.getFrom() != null ? msg.getFrom().toString() : null;
+                        if (sep > 0 && senderKey != null) {
+                            String targetId = rest.substring(0, sep).trim();
+                            String target = rest.substring(sep + 1).trim();
+                            boolean changed = ChatStore.applyRepost(roomJid, targetId, senderKey + "@" + target);
+                            com.haligali.messenger.util.DiagLog.i("REPOST", "MUC repost room=" + roomJid + " id=" + targetId + " from=" + senderKey + " changed=" + changed);
+                        }
+                        return;
+                    }
+                    if (xmpp.isClearControlBody(mucBody)) {
+                        long clearTs = 0L;
+                        try { clearTs = Long.parseLong(mucBody.substring(CLEAR_PREFIX.length()).trim()); } catch (Throwable ignored) {}
+                        if (clearTs > 0L) xmpp.applyClearedChat(roomJid, clearTs);
+                        com.haligali.messenger.util.DiagLog.i("CLEAR", "MUC clear control room=" + roomJid + " at=" + clearTs);
+                        return;
+                    }
+                    if (mucBody != null && mucBody.startsWith(COMMENTCFG_PREFIX)) {
+                        boolean enabled = mucBody.contains("comments=1");
+                        boolean mgr = xmpp.isMucManagerSender(roomJid, msg);
+                        com.haligali.messenger.util.DiagLog.i("COMMENT", "MUC config room=" + roomJid
+                                + " enabled=" + enabled + " manager=" + mgr);
+                        if (mgr && ctx != null) {
+                            long cfgTs = xmpp.tsOf(msg);
+                            if (cfgTs <= 0L) cfgTs = System.currentTimeMillis();
+                            com.haligali.messenger.util.ChannelSettings.setCommentsEnabledFromConfig(
+                                    ctx, roomJid, enabled, cfgTs);
+                            try { ChatStore.setType(roomJid, ChatStore.typeOf(roomJid)); } catch (Throwable ignored) {}
+                            if (enabled) xmpp.joinDiscussionRoomIfCommentsEnabled(roomJid);
+                        } else if (enabled) {
+                            // A private discussion room may not answer disco#info
+                            // to non-members; try its deterministic JID directly.
+                            // A successful join is the proof that the room exists.
+                            xmpp.discoverDiscussionRoomIfNeeded(roomJid);
+                        }
+                        return;
+                    }
+                    if (mucBody != null && mucBody.startsWith(OMEMOCFG_PREFIX)) {
+                        boolean enabled = mucBody.contains("encrypted=1");
+                        boolean mgr = xmpp.isMucManagerSender(roomJid, msg);
+                        com.haligali.messenger.util.DiagLog.i("OMEMO", "MUC omemo config room=" + roomJid
+                                + " enabled=" + enabled + " manager=" + mgr);
+                        if (mgr && ctx != null) {
+                            com.haligali.messenger.util.ChannelSettings.setEncrypted(ctx, roomJid, enabled);
+                        }
+                        return;
+                    }
+                    // Key-exchange / encryption-state control messages are 1:1 only.
+                    // Never store or display them in group/channel chats.
+                    if (mucBody != null && (mucBody.startsWith(Crypto.KEY_PREFIX) || mucBody.startsWith(ENC_PREFIX))) {
+                        com.haligali.messenger.util.DiagLog.i("KEY", "ignored control message in MUC room=" + roomJid);
+                        return;
+                    }
+                    if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, roomJid)) return;
+                    if (sid != null && !sid.isEmpty() && ChatStore.isDeletedId(sid)) return;
+                    if (sid != null && !sid.isEmpty()
+                            && ChatStore.hasMessage(roomJid, sid)) return;
+                    com.haligali.messenger.model.Msg m = new com.haligali.messenger.model.Msg();
+                    m.peer = roomJid;
+                    m.outgoing = isOwnMucMessage(muc, msg);
+                    m.text = msg.getBody();
+                    boolean mucMedia = com.haligali.messenger.util.MediaStore.isMediaBody(mucBody);
+                    if (mucMedia) {
+                        com.haligali.messenger.util.MediaStore.applyMediaBody(m, mucBody);
+                        if (m.text == null || m.text.isEmpty()) m.text = com.haligali.messenger.util.MediaStore.displayLabel(m);
+                    }
+                    m.timestamp = System.currentTimeMillis();
+                    m.id = sid;
+                    m.archived = false;
+                    try {
+                        org.jxmpp.jid.Jid from = msg.getFrom();
+                        if (from != null) {
+                            String fs = from.toString();
+                            int slash = fs.indexOf('/');
+                            m.author = (slash >= 0 && slash + 1 < fs.length()) ? fs.substring(slash + 1) : null;
+                        }
+                    } catch (Throwable ignored) {}
+                    try {
+                        for (org.jivesoftware.smack.packet.XmlElement _e : msg.getExtensions()) {
+                            if ("silent".equals(_e.getElementName()) && "urn:haligali:channel:0".equals(_e.getNamespace())) { m.silent = true; break; }
+                        }
+                    } catch (Throwable ignored) {}
+                    try { xmpp.applyReplyMetadata(msg, m, roomJid); } catch (Throwable ignored) {}
+                    try { xmpp.applyChannelCommentMetadata(msg, m, roomJid); } catch (Throwable ignored) {}
+                    m.expiresAt = xmpp.expiryOf(msg);
+                    if (m.expiresAt <= 0L) m.expiresAt = xmpp.messageExpiry(roomJid, m.timestamp);
+                    // Ensure the room has a proper type so channel posts reach the wall.
+                    try {
+                        com.haligali.messenger.model.ChatType rt = ChatStore.typeOf(roomJid);
+                        if (rt != com.haligali.messenger.model.ChatType.CHANNEL
+                                && rt != com.haligali.messenger.model.ChatType.GROUP) {
+                            if (roomJid.toLowerCase().contains("hydranews")) {
+                                ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.CHANNEL);
+                            } else {
+                                final String rj = roomJid;
+                                new Thread(() -> {
+                                    try {
+                                        com.haligali.messenger.model.ChatType detected = xmpp.detectRoomType(rj);
+                                        ChatStore.setType(rj, detected);
+                                    } catch (Throwable ignored) {}
+                                }, "room-type-detect").start();
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                    ChatStore.addMessage(m);
+                    if (mucMedia && m.mediaUrl != null && m.mediaKey != null) {
+                        final com.haligali.messenger.model.Msg mediaMsg = m;
+                        new Thread(() -> {
+                            try {
+                                java.io.File f = com.haligali.messenger.util.MediaStore.downloadDecrypted(
+                                        ctx, mediaMsg.mediaUrl, mediaMsg.mediaKey,
+                                        mediaMsg.fileName != null ? mediaMsg.fileName : mediaMsg.mediaKind);
+                                mediaMsg.mediaLocalPath = f.getAbsolutePath();
+                                if ("image".equals(mediaMsg.mediaKind)) {
+                                    mediaMsg.imageUri = android.net.Uri.fromFile(f).toString();
+                                }
+                                com.haligali.messenger.data.ChatStore.updateMediaLocal(mediaMsg.id, mediaMsg.mediaLocalPath, mediaMsg.imageUri);
+                            } catch (Throwable t) {
+                                com.haligali.messenger.util.DiagLog.w("MEDIA", "muc media download failed: " + t);
+                            }
+                        }, "media-dl-muc-plain").start();
+                    }
+                    xmpp.emitMessage(m);
+                    xmpp.scheduleAutoDelete(roomJid, m.id, m.expiresAt);
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("MUC", "muc message handling failed room=" + roomJid + ": " + t);
+                }
+            });
+            }
+            if (!muc.isJoined()) muc.join(org.jxmpp.jid.parts.Resourcepart.from(resource));
+        } catch (Throwable t) {
+            lastMucJoinError = String.valueOf(t);
+            com.haligali.messenger.util.DiagLog.w("MUC", "join failed " + roomJid + ": " + t);
+            return false;
+        }
+        try {
+            org.jivesoftware.smackx.muc.MultiUserChat mucNow = mucRooms.get(roomJid);
+            boolean joined = mucNow != null && mucNow.isJoined();
+            if (joined) {
+                xmpp.publishBookmarkAsync(roomJid);
+                xmpp.onRoomJoined(roomJid);
+            }
+            return joined;
+        } catch (Throwable ignored) { return false; }
+    }
+
+    /** Leave a MUC room and clear local state. */
+    public boolean leaveChannel(String roomJid) {
+        if (roomJid == null) return false;
+        try {
+            MultiUserChat muc = mucFor(roomJid);
+            if (muc != null && muc.isJoined()) {
+                try {
+                    muc.leave();
+                } catch (Throwable t) {
+                    DiagLog.w("MUC", "leave failed " + roomJid + ": " + t);
+                }
+            }
+            mucRooms.remove(roomJid);
+            xmpp.removeBookmarkAsync(roomJid);
+            // Clear local membership flag so the room shows "Join" again instead of composer.
+            if (ctx != null) {
+                try { ChannelSettings.setMember(ctx, roomJid, false); } catch (Throwable ignored) {}
+            }
+            // Mark the chat as explicitly deleted so it never reappears after
+            // MAM sync, bookmark reload or room list sync. The user can always
+            // re-join a public room or accept a new invite — the marker is
+            // cleared when they start a chat with the peer again.
+            if (ctx != null) {
+                try { DeletedChatsStore.markDeleted(ctx, roomJid); } catch (Throwable ignored) {}
+            }
+            return true;
+        } catch (Throwable t) {
+            DiagLog.w("MUC", "leave failed " + roomJid + ": " + t);
+            // Even on failure, clear local state so the user is not stuck as a "member".
+            try { mucRooms.remove(roomJid); } catch (Throwable ignored) {}
+            if (ctx != null) {
+                try { ChannelSettings.setMember(ctx, roomJid, false); } catch (Throwable ignored) {}
+                try { DeletedChatsStore.markDeleted(ctx, roomJid); } catch (Throwable ignored) {}
+            }
+            return true;
+        }
+    }
+
+    /** Get this account's occupant in the room. */
+    public Occupant ownOccupant(String roomJid) {
+        try {
+            MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return null;
+            String own = xmpp.ownBareJid();
+            if (own == null || own.isEmpty()) return null;
+            return ChannelRoles.ownOccupant(muc, own);
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    /** True when this account currently speaks in the room as a participant. */
+    public boolean isOwnParticipant(String roomJid) {
+        try {
+            Occupant me = ownOccupant(roomJid);
+            return me != null
+                    && me.getRole() == org.jivesoftware.smackx.muc.MUCRole.participant;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** True when this account is currently joined to the MUC room. */
+    public boolean isJoinedToRoom(String roomJid) {
+        try {
+            MultiUserChat muc = mucFor(roomJid);
+            return muc != null && muc.isJoined();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** True when this account is present in the room as any occupant (any role). */
+    public boolean isSelfOccupant(String roomJid) {
+        try {
+            return ownOccupant(roomJid) != null;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** True when the JID belongs to a MUC room. */
+    public static boolean isConferenceJid(String jid) {
+        if (jid == null) return false;
+        return jid.toLowerCase(java.util.Locale.ROOT).contains("conference");
+    }
+
+    static String bare(String jid) {
+        if (jid == null) return "";
+        int slash = jid.indexOf('/');
+        return slash >= 0 ? jid.substring(0, slash) : jid;
+    }
+
+    /** Last join error message (for UI display). */
+    public String getLastMucJoinError() {
+        return lastMucJoinError;
+    }
+}
