@@ -2822,11 +2822,241 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         });
     }
 
+    /** Shared space link preview: regular card when public, blurred lock card when private. */
+    private void bindSpacePreview(H h, Msg m, com.haligali.messenger.util.EntityLinks.Entity ent) {
+        if (h.linkPreview == null) return;
+        final Context ctx = h.itemView.getContext();
+        final String slug = ent.name;
+        final String token = ent.token == null ? "" : ent.token;
+        final String link = ent.link;
+        h.linkPreview.setVisibility(View.VISIBLE);
+        LinearLayout.LayoutParams bubbleLpLink = (LinearLayout.LayoutParams) h.bubble.getLayoutParams();
+        bubbleLpLink.width = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * (wallMode ? 0.84f : 0.74f));
+        h.bubble.setLayoutParams(bubbleLpLink);
+        h.linkPreview.setBackgroundResource(m.outgoing
+                ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
+
+        com.haligali.messenger.util.CommunityStore.Community foundLocal = null;
+        try { foundLocal = com.haligali.messenger.util.CommunityStore.bySlug(ctx, slug); } catch (Throwable ignored) {}
+        final com.haligali.messenger.util.CommunityStore.Community local = foundLocal;
+        final org.json.JSONObject cached = com.haligali.messenger.util.SpaceLinkPreview.cached(slug, token);
+        String localVis = local == null || local.visibility == null ? "" : local.visibility;
+        String cachedVis = cached == null ? "" : cached.optString("visibility", "");
+        final boolean initialPrivate = !token.isEmpty()
+                || "private".equals(localVis) || "private".equals(cachedVis);
+        if (initialPrivate) {
+            bindPrivateSpaceCard(h, m, slug, token, cached, local);
+        } else {
+            bindPublicSpaceCard(h, m, slug, local, cached);
+        }
+        h.linkPreview.setOnClickListener(v -> {
+            try {
+                if (openInternalLink(v.getContext(), link)) return;
+                String safe = normalizeExternalUrl(link);
+                if (safe == null) return;
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(safe));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                v.getContext().startActivity(i);
+            } catch (Throwable ignored) {}
+        });
+        final int pos = h.getBindingAdapterPosition();
+        com.haligali.messenger.util.SpaceLinkPreview.load(ctx, slug, token, preview ->
+                h.itemView.post(() -> {
+                    if (!spacePreviewStillCurrent(h, m, pos)) return;
+                    String vis = preview == null ? "" : preview.optString("visibility", "");
+                    if ("public".equals(vis)) {
+                        bindPublicSpaceCard(h, m, slug, local, preview);
+                    } else if ("private".equals(vis)) {
+                        bindPrivateSpaceCard(h, m, slug, token, preview, local);
+                    } else if (initialPrivate) {
+                        // Token link whose preview failed: stay blurred and locked.
+                        bindPrivateSpaceCard(h, m, slug, token, null, local);
+                    } else {
+                        bindPublicSpaceCard(h, m, slug, local, null);
+                    }
+                }));
+    }
+
+    private static boolean spacePreviewStillCurrent(H h, Msg m, int pos) {
+        if (h.linkPreview == null || h.linkPreview.getVisibility() != View.VISIBLE) return false;
+        if (h.getBindingAdapterPosition() != pos) return false;
+        Object tag = h.itemView.getTag();
+        if (tag instanceof Msg && m.id != null) {
+            String current = ((Msg) tag).id;
+            if (current != null && !current.equals(m.id)) return false;
+        }
+        return true;
+    }
+
+    private void bindPublicSpaceCard(H h, Msg m, String slug,
+                                     com.haligali.messenger.util.CommunityStore.Community local, org.json.JSONObject remote) {
+        if (h.linkPreview == null) return;
+        Context ctx = h.itemView.getContext();
+        if (h.spacePrivatePreview != null) {
+            h.spacePrivatePreview.setVisibility(View.GONE);
+            if (h.spacePrivateImage != null) {
+                h.spacePrivateImage.setImageDrawable(null);
+                h.spacePrivateImage.setTag(null);
+            }
+        }
+        if (h.entityRow != null) h.entityRow.setVisibility(View.GONE);
+        if (h.linkTextBlock != null) h.linkTextBlock.setVisibility(View.VISIBLE);
+        if (h.linkTitle != null) {
+            h.linkTitle.setVisibility(View.VISIBLE);
+            h.linkTitle.setTextColor(ContextCompat.getColor(ctx,
+                    m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
+        }
+        if (h.linkDesc != null) {
+            h.linkDesc.setTextColor(ContextCompat.getColor(ctx,
+                    m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+        }
+        if (h.linkDomain != null) {
+            h.linkDomain.setVisibility(View.VISIBLE);
+            h.linkDomain.setTextColor(ContextCompat.getColor(ctx,
+                    m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_primary_text));
+            h.linkDomain.setText("hydrachat.online");
+        }
+        String name = remote == null ? "" : remote.optString("name", "").trim();
+        if (name.isEmpty() && local != null && local.name != null) name = local.name.trim();
+        if (name.isEmpty()) name = "@" + slug;
+        String desc = remote == null ? "" : remote.optString("description", "").trim();
+        if (desc.isEmpty() && local != null && local.description != null) {
+            desc = local.description.trim();
+        }
+        if (h.linkTitle != null) h.linkTitle.setText(name);
+        if (h.linkDesc != null) {
+            if (desc.isEmpty()) {
+                h.linkDesc.setVisibility(View.GONE);
+                h.linkDesc.setText("");
+            } else {
+                h.linkDesc.setVisibility(View.VISIBLE);
+                h.linkDesc.setText(desc);
+            }
+        }
+        long photoUpdatedAt = 0L;
+        if (remote != null) photoUpdatedAt = remote.optLong("photoUpdatedAt", 0L);
+        if (photoUpdatedAt <= 0 && local != null) photoUpdatedAt = local.photoUpdatedAt;
+        if (h.linkImage == null) return;
+        String photoUrl = photoUpdatedAt > 0
+                ? com.haligali.messenger.util.SpaceLinkPreview.photoUrl(slug, "") : "";
+        if (photoUrl.isEmpty()) {
+            h.linkImage.setTag(null);
+            h.linkImage.setImageDrawable(null);
+            h.linkImage.setVisibility(View.GONE);
+            return;
+        }
+        if (photoUrl.equals(h.linkImage.getTag())) {
+            if (h.linkImage.getDrawable() != null) h.linkImage.setVisibility(View.VISIBLE);
+            return;
+        }
+        h.linkImage.setTag(photoUrl);
+        h.linkImage.setImageDrawable(null);
+        h.linkImage.setVisibility(View.GONE);
+        final int pos = h.getBindingAdapterPosition();
+        com.haligali.messenger.util.LinkPreviewFetcher.loadImage(photoUrl, 640, bmp ->
+                h.itemView.post(() -> {
+                    if (h.linkImage == null || !photoUrl.equals(h.linkImage.getTag())) return;
+                    if (bmp == null) {
+                        h.linkImage.setTag(null);
+                        return;
+                    }
+                    if (!spacePreviewStillCurrent(h, m, pos)) return;
+                    h.linkImage.setImageBitmap(bmp);
+                    h.linkImage.setVisibility(View.VISIBLE);
+                }));
+    }
+
+    private void bindPrivateSpaceCard(H h, Msg m, String slug, String token,
+                                      org.json.JSONObject remote, com.haligali.messenger.util.CommunityStore.Community local) {
+        if (h.linkPreview == null) return;
+        if (h.linkImage != null) {
+            h.linkImage.setImageDrawable(null);
+            h.linkImage.setTag(null);
+            h.linkImage.setVisibility(View.GONE);
+        }
+        if (h.entityRow != null) h.entityRow.setVisibility(View.GONE);
+        if (h.linkTextBlock != null) h.linkTextBlock.setVisibility(View.GONE);
+        if (h.spacePrivatePreview != null) h.spacePrivatePreview.setVisibility(View.VISIBLE);
+        if (h.spacePrivateImage == null) return;
+
+        long photoUpdatedAt = remote == null ? 0L : remote.optLong("photoUpdatedAt", 0L);
+        if (photoUpdatedAt <= 0 && local != null) photoUpdatedAt = local.photoUpdatedAt;
+        String photoUrl = (photoUpdatedAt > 0 && !token.isEmpty())
+                ? com.haligali.messenger.util.SpaceLinkPreview.photoUrl(slug, token) : "";
+        String localPath = "";
+        if (photoUrl.isEmpty() && local != null && "private".equals(local.visibility)
+                && local.photo != null && !local.photo.isEmpty()) {
+            localPath = local.photo;
+        }
+        if (photoUrl.isEmpty() && localPath.isEmpty()) {
+            h.spacePrivateImage.setTag(null);
+            h.spacePrivateImage.setImageDrawable(null);
+            return;
+        }
+        final String cacheKey = !photoUrl.isEmpty() ? "url:" + photoUrl : "path:" + localPath;
+        if (cacheKey.equals(h.spacePrivateImage.getTag())) {
+            if (h.spacePrivateImage.getDrawable() != null) {
+                h.spacePrivateImage.setVisibility(View.VISIBLE);
+            }
+            return;
+        }
+        h.spacePrivateImage.setTag(cacheKey);
+        h.spacePrivateImage.setImageDrawable(null);
+        final int pos = h.getBindingAdapterPosition();
+        if (!photoUrl.isEmpty()) {
+            final String url = photoUrl;
+            com.haligali.messenger.util.LinkPreviewFetcher.loadImage(url, 640, bmp -> {
+                android.graphics.Bitmap blurred =
+                        com.haligali.messenger.util.SpaceLinkPreview.blurCached(cacheKey, bmp);
+                h.itemView.post(() -> {
+                    if (h.spacePrivateImage == null || !cacheKey.equals(h.spacePrivateImage.getTag())) return;
+                    if (blurred == null) {
+                        h.spacePrivateImage.setTag(null);
+                        return;
+                    }
+                    if (!spacePreviewStillCurrent(h, m, pos)) return;
+                    h.spacePrivateImage.setImageBitmap(blurred);
+                    h.spacePrivateImage.setVisibility(View.VISIBLE);
+                });
+            });
+        } else {
+            final String path = localPath;
+            new Thread(() -> {
+                android.graphics.Bitmap blurred = null;
+                try {
+                    android.graphics.Bitmap src = android.graphics.BitmapFactory.decodeFile(path);
+                    blurred = com.haligali.messenger.util.SpaceLinkPreview.blurCached(cacheKey, src);
+                } catch (Throwable ignored) {}
+                final android.graphics.Bitmap result = blurred;
+                h.itemView.post(() -> {
+                    if (h.spacePrivateImage == null || !cacheKey.equals(h.spacePrivateImage.getTag())) return;
+                    if (result == null) {
+                        h.spacePrivateImage.setTag(null);
+                        return;
+                    }
+                    if (!spacePreviewStillCurrent(h, m, pos)) return;
+                    h.spacePrivateImage.setImageBitmap(result);
+                    h.spacePrivateImage.setVisibility(View.VISIBLE);
+                });
+            }, "space-private-blur").start();
+        }
+    }
+
     private void bindLinkPreview(H h, Msg m) {
         if (h.linkPreview == null) return;
         h.linkPreview.setVisibility(View.GONE);
         if (h.entityRow != null) h.entityRow.setVisibility(View.GONE);
-        if (h.linkImage != null) { h.linkImage.setVisibility(View.GONE); h.linkImage.setImageDrawable(null); }
+        if (h.linkTextBlock != null) h.linkTextBlock.setVisibility(View.VISIBLE);
+        if (h.spacePrivatePreview != null) h.spacePrivatePreview.setVisibility(View.GONE);
+        if (h.spacePrivateImage != null) {
+            h.spacePrivateImage.setImageDrawable(null);
+            h.spacePrivateImage.setTag(null);
+        }
+        if (h.linkImage != null) {
+            h.linkImage.setVisibility(View.GONE);
+            h.linkImage.setImageDrawable(null);
+            h.linkImage.setTag(null);
+        }
         if (m.deletedForAll) return;
         // Sticker-pack deep link: beautiful pack card instead of a web preview.
         String packLink = com.haligali.messenger.util.StickerStore.findDeepLink(m.text);
@@ -2862,6 +3092,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         if (ent == null) ent = mentionEntity(h.itemView.getContext(), m.text);
         if (ent != null) {
+            // Shared space link: public links get a normal preview card,
+            // private links get a blurred card with a lock instead.
+            if ("space".equals(ent.section)) {
+                bindSpacePreview(h, m, ent);
+                return;
+            }
             // Sticker pack entity (@sticker_<name>): show sticker pack card
             if ("s".equals(ent.section)) {
                 com.haligali.messenger.util.StickerStore.Pack pack =
@@ -5087,6 +5323,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final TextView entityAvatar, entityTitle, entityDesc;
         final ImageView entityPhoto;
         final TextView linkTitle, linkDesc, linkDomain;
+        final View linkTextBlock, spacePrivatePreview;
+        final ImageView spacePrivateImage;
         final android.widget.LinearLayout replyBlock;
         final View authorRow;
         final TextView authorName;
@@ -5149,6 +5387,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             linkTitle = v.findViewById(R.id.linkTitle);
             linkDesc = v.findViewById(R.id.linkDesc);
             linkDomain = v.findViewById(R.id.linkDomain);
+            linkTextBlock = v.findViewById(R.id.linkTextBlock);
+            spacePrivatePreview = v.findViewById(R.id.spacePrivatePreview);
+            spacePrivateImage = v.findViewById(R.id.spacePrivateImage);
             linkImage = v.findViewById(R.id.linkImage);
             entityRow = v.findViewById(R.id.entityRow);
             entityAvatar = v.findViewById(R.id.entityAvatar);

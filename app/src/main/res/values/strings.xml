@@ -986,6 +986,7 @@
     <string name="community_share_alias_hint">Короткий адрес — например, auto_space</string>
     <string name="community_share_public">Открытое · любой со ссылкой может просмотреть и вступить. Публикуются только открытые группы и каналы; личные чаты останутся у вас.</string>
     <string name="community_share_private">Приватное · вступление только по ссылке-приглашению.</string>
+    <string name="community_private_preview">Приватное пространство</string>
     <string name="community_share_create_link">Создать ссылку</string>
     <string name="community_rotate_invite">Отозвать старую ссылку и создать новую</string>
     <string name="community_share_failed">Не удалось создать ссылку. Проверьте соединение и адрес.</string>

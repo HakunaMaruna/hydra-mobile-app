@@ -1,0 +1,123 @@
+package com.haligali.messenger.util;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+
+import org.json.JSONObject;
+
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Shared-space link previews for chat messages.
+ *
+ * <p>Public spaces resolve through the public API and render like an ordinary
+ * OpenGraph link card. Private spaces use a deliberately unreadable, blurred
+ * card with a lock; their names, descriptions and photos are never shown as
+ * plain preview text.
+ */
+public final class SpaceLinkPreview {
+    private SpaceLinkPreview() {}
+
+    public interface Callback {
+        void onPreview(JSONObject preview);
+    }
+
+    private static final class Cached {
+        final JSONObject value;
+        final long at;
+        Cached(JSONObject value, long at) {
+            this.value = value;
+            this.at = at;
+        }
+    }
+
+    private static final ConcurrentHashMap<String, Cached> CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Bitmap> BLUR_CACHE = new ConcurrentHashMap<>();
+
+    private static String cacheKey(String slug, String token) {
+        return slug + "|" + (token == null ? "" : token);
+    }
+
+    /** Last resolved metadata if still fresh, or null. */
+    public static JSONObject cached(String slug, String token) {
+        String canonical = Usernames.spaceSlug(slug);
+        if (canonical.isEmpty()) return null;
+        Cached c = CACHE.get(cacheKey(canonical, token));
+        if (c == null) return null;
+        long ttl = c.value == null ? 15_000L : 60_000L;
+        if (System.currentTimeMillis() - c.at > ttl) return null;
+        return c.value;
+    }
+
+    /** Load public/private space metadata on a worker thread; callback is off the UI thread. */
+    public static void load(Context ctx, String slug, String token, Callback cb) {
+        final String canonical = Usernames.spaceSlug(slug);
+        if (canonical.isEmpty() || ctx == null) {
+            if (cb != null) cb.onPreview(null);
+            return;
+        }
+        final String key = cacheKey(canonical, token);
+        final Context app = ctx.getApplicationContext();
+        Cached entry = CACHE.get(key);
+        if (entry != null) {
+            long ttl = entry.value == null ? 15_000L : 60_000L;
+            if (System.currentTimeMillis() - entry.at <= ttl) {
+                if (cb != null) cb.onPreview(entry.value);
+                return;
+            }
+        }
+        new Thread(() -> {
+            JSONObject value = SpaceCloudSync.preview(app, canonical, token);
+            if (CACHE.size() >= 96) CACHE.clear();
+            CACHE.put(key, new Cached(value, System.currentTimeMillis()));
+            if (cb != null) cb.onPreview(value);
+        }, "space-link-preview").start();
+    }
+
+    /** Public endpoint serving the space photo; private links require their invite token. */
+    public static String photoUrl(String slug, String token) {
+        String canonical = Usernames.spaceSlug(slug);
+        if (canonical.isEmpty()) return "";
+        String url = "https://panel.hydrachat.online/api/public/spaces/"
+                + URLEncoder.encode(canonical, StandardCharsets.UTF_8) + "/photo";
+        if (token != null && !token.isEmpty()) {
+            url += "?t=" + URLEncoder.encode(token, StandardCharsets.UTF_8);
+        }
+        return url;
+    }
+
+    /** Downscale/upscale blur suitable for a private space preview backdrop. */
+    public static Bitmap blurCached(String key, Bitmap src) {
+        if (src == null) return null;
+        if (key != null) {
+            Bitmap cached = BLUR_CACHE.get(key);
+            if (cached != null && !cached.isRecycled()) return cached;
+        }
+        Bitmap out = blur(src);
+        if (out != null && key != null) {
+            if (BLUR_CACHE.size() > 40) BLUR_CACHE.clear();
+            BLUR_CACHE.put(key, out);
+        }
+        return out;
+    }
+
+    private static Bitmap blur(Bitmap src) {
+        try {
+            int w = src.getWidth();
+            int h = src.getHeight();
+            if (w <= 0 || h <= 0) return null;
+            int smallW = 18;
+            int smallH = Math.max(8, Math.round(smallW * (h / (float) w)));
+            Bitmap small = Bitmap.createScaledBitmap(src, smallW, smallH, true);
+            int outW = 640;
+            int outH = Math.max(1, Math.round(outW * (h / (float) w)));
+            Bitmap out = Bitmap.createScaledBitmap(small, outW, outH, true);
+            if (small != src) small.recycle();
+            return out;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+}
