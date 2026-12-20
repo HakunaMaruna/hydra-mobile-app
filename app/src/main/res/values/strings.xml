@@ -966,6 +966,13 @@
     <string name="thread_action_copy">Копировать текст</string>
     <string name="thread_copied">Текст скопирован</string>
     <string name="community_no_chats">Нет чатов для добавления</string>
+    <string name="community_add_title">Добавить чаты</string>
+    <string name="community_add_search">Поиск чатов</string>
+    <string name="community_add_selected">Добавить в пространство</string>
+    <string name="community_add_selected_n">Добавить в пространство (%1$d)</string>
+    <string name="community_add_pick_first">Выберите хотя бы один чат</string>
+    <string name="community_added">Добавлено чатов: %1$d</string>
+    <string name="community_add_empty_search">Ничего не найдено</string>
     <string name="channel_autodelete_hour">Через 1 час</string>
     <string name="channel_autodelete_day">Через 1 день</string>
     <string name="channel_autodelete_week">Через 1 неделю</string>
@@ -1231,4 +1238,10 @@
     <string name="voice_stop">Остановить</string>
     <string name="settings_font_size">Размер шрифта</string>
     <string name="settings_font_size_hint">Размер текста сообщений</string>
+    <plurals name="community_add_selected_count">
+        <item quantity="one">Выбран %1$d чат</item>
+        <item quantity="few">Выбрано %1$d чата</item>
+        <item quantity="many">Выбрано %1$d чатов</item>
+        <item quantity="other">Выбрано %1$d чата</item>
+    </plurals>
 </resources>

@@ -205,6 +205,8 @@
             android:label="@string/communities_title" />
         <activity android:name=".ui.CommunityActivity" android:exported="false"
             android:label="@string/communities_title" />
+        <activity android:name=".ui.CommunityAddChatsActivity" android:exported="false"
+            android:label="@string/community_add_title" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.VideoViewerActivity" android:exported="false"
             android:label="@string/media_play" android:screenOrientation="fullSensor"
             android:configChanges="orientation|screenSize|keyboardHidden" />

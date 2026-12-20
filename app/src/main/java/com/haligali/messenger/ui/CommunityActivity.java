@@ -57,7 +57,8 @@ public class CommunityActivity extends AppCompatActivity {
         empty = findViewById(R.id.communityEmpty);
 
         ImageButton add = findViewById(R.id.addChat);
-        if (add != null) add.setOnClickListener(v -> showAddPicker());
+        if (add != null) add.setOnClickListener(v ->
+                startActivity(CommunityAddChatsActivity.intent(this, communityId)));
 
         adapter = new ChatAdapter();
         list.setAdapter(adapter);
@@ -135,30 +136,6 @@ public class CommunityActivity extends AppCompatActivity {
                 if (!isFinishing() && !isDestroyed()) adapter.notifyDataSetChanged();
             });
         }, "space-member-counts").start();
-    }
-
-    private void showAddPicker() {
-        CommunityStore.Community cm = CommunityStore.get(this, communityId);
-        if (cm == null) return;
-        final List<Conversation> available = new ArrayList<>();
-        final List<String> labels = new ArrayList<>();
-        for (Conversation c : ChatStore.conversations()) {
-            if (cm.peers.contains(c.peer)) continue;
-            if (c.type == com.haligali.messenger.model.ChatType.FAVORITES
-                    || ChatStore.isFavoritesPeer(c.peer)) continue;
-            available.add(c);
-            labels.add(c.title == null || c.title.isEmpty() ? c.peer : c.title);
-        }
-        if (available.isEmpty()) {
-            Toast.makeText(this, R.string.community_no_chats, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        com.haligali.messenger.ui.modal.ModalUi.showListPicker(this, list,
-                getString(R.string.community_add_chat), labels, which -> {
-                    if (which < 0 || which >= available.size()) return;
-                    CommunityStore.addPeer(this, communityId, available.get(which).peer);
-                    refresh();
-                });
     }
 
     private final class ChatAdapter extends BaseAdapter {
