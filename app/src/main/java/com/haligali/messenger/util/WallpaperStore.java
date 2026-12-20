@@ -204,24 +204,24 @@ public final class WallpaperStore {
         }
         switch (preset) {
             case PRESET_NOIR:
-                return new ColorDrawable(Color.parseColor("#111111"));
+                return new ColorDrawable(ContextCompat.getColor(ctx, R.color.hydra_navy));
             case PRESET_LIGHT:
-                return new ColorDrawable(Color.parseColor("#F7F7F8"));
+                return new ColorDrawable(ContextCompat.getColor(ctx, R.color.hg_bg));
             case PRESET_DUSK: {
                 GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                        new int[]{Color.parseColor("#1E1B2E"), Color.parseColor("#3B2F5E")});
+                        new int[]{ContextCompat.getColor(ctx, R.color.hg_wallpaper_dusk_start), ContextCompat.getColor(ctx, R.color.hg_wallpaper_dusk_end)});
                 g.setCornerRadius(0f);
                 return g;
             }
             case PRESET_OCEAN: {
                 GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                        new int[]{Color.parseColor("#0F2A3D"), Color.parseColor("#1E4F6B")});
+                        new int[]{ContextCompat.getColor(ctx, R.color.hg_wallpaper_ocean_start), ContextCompat.getColor(ctx, R.color.hg_wallpaper_ocean_end)});
                 g.setCornerRadius(0f);
                 return g;
             }
             case PRESET_EMERALD: {
                 GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                        new int[]{Color.parseColor("#0F2E24"), Color.parseColor("#1E5F4B")});
+                        new int[]{ContextCompat.getColor(ctx, R.color.hg_wallpaper_emerald_start), ContextCompat.getColor(ctx, R.color.hg_wallpaper_emerald_end)});
                 g.setCornerRadius(0f);
                 return g;
             }

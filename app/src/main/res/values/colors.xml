@@ -127,6 +127,14 @@
     <color name="hg_poll_icon_bg">#28FFFFFF</color>
     <color name="hg_poll_icon_stroke">#A0FFFFFF</color>
 
+    <!-- Wallpapers -->
+    <color name="hg_wallpaper_dusk_start">#1E1B2E</color>
+    <color name="hg_wallpaper_dusk_end">#3B2F5E</color>
+    <color name="hg_wallpaper_ocean_start">#0F2A3D</color>
+    <color name="hg_wallpaper_ocean_end">#1E4F6B</color>
+    <color name="hg_wallpaper_emerald_start">#0F2E24</color>
+    <color name="hg_wallpaper_emerald_end">#1E5F4B</color>
+
     <!-- Transparent helpers -->
     <color name="hg_transparent">#00000000</color>
 
