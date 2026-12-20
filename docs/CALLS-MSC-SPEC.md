@@ -5,9 +5,25 @@
 ## Контекст / текущее состояние
 
 - **XMPP (сигналинг) уже работает**: ejabberd поднят на `msc` (`213.171.30.186`).
-- **TURN/STUN (coturn) на `msc` ещё не установлен/не настроен**.
-- **DNS записи `turn/stun.hydrachat.online` ещё не созданы** (регистрирует владелец домена).
+- **TURN/STUN (coturn) на `msc` поднят и работает** (`coturn` active/running, enabled).
+- **DNS записи созданы**: `turn.hydrachat.online` и `stun.hydrachat.online` → `213.171.30.186`.
+- **TLS сертификат для TURN** выпущен (Let's Encrypt) для `turn.hydrachat.online`.
 - Старый `hydra-server` выведен из роли XMPP/Xray; ejabberd перенесён на `msc`.
+
+## Ссылки (для агента)
+
+- Спецификация (этот документ): https://github.com/HakunaMaruna/hydra-mobile-app/blob/main/docs/CALLS-MSC-SPEC.md
+- Репозиторий приложения: https://github.com/HakunaMaruna/hydra-mobile-app
+- XMPP сервер (сигналинг): `xmpp.hydrachat.online` / `213.171.30.186` (ejabberd, domain `localhost`, C2S `5222`)
+- TURN/STUN:
+  - `stun:turn.hydrachat.online:3478`
+  - `turn:turn.hydrachat.online:3478?transport=udp`
+  - `turn:turn.hydrachat.online:3478?transport=tcp`
+  - `turns:turn.hydrachat.online:5349?transport=tcp`
+- Jingle (XEP-0166): https://xmpp.org/extensions/xep-0166.html
+- Jingle ICE-UDP transport (XEP-0176): https://xmpp.org/extensions/xep-0176.html
+- XMPP external services discovery (XEP-0215, опционально): https://xmpp.org/extensions/xep-0215.html
+- coturn: https://github.com/coturn/coturn
 
 ---
 
@@ -135,20 +151,20 @@
 
 ---
 
-## 5) coturn на msc (что поднять на сервере)
+## 5) coturn на msc (настроено)
 
-### Порты (UFW на msc)
-Открыть:
+### Порты (UFW на msc) — открыты
 - `3478/udp` (STUN/TURN UDP)
 - `3478/tcp` (TURN TCP)
 - `5349/tcp` (TURN TLS, turns)
-- `50000-55000/udp` (relay ports, диапазон можно изменить)
-- `80/tcp` (временно для certbot HTTP-01, если используется)
+- `50000:55000/udp` (relay ports)
+- `80/tcp` используется Caddy (и использовался для certbot во время выпуска; настроены renewal hooks)
 
-### TLS (для turns:5349)
-- Выпустить Let's Encrypt сертификат для `turn.hydrachat.online`
-- Путь cert: `/etc/letsencrypt/live/turn.hydrachat.online/fullchain.pem`
-- Путь key: `/etc/letsencrypt/live/turn.hydrachat.online/privkey.pem`
+### TLS (для turns:5349) — настроено
+- Let's Encrypt сертификат выпущен для `turn.hydrachat.online`
+- Cert: `/etc/letsencrypt/live/turn.hydrachat.online/fullchain.pem`
+- Key: `/etc/letsencrypt/live/turn.hydrachat.online/privkey.pem`
+- Примечание: renewal hooks настроены в `/etc/letsencrypt/renewal-hooks/pre/stop-caddy.sh` и `/etc/letsencrypt/renewal-hooks/post/start-caddy.sh` (перезапускает coturn после обновления).
 
 ### Рекомендуемый режим авторизации
 Использовать **`use-auth-secret`** (shared secret) и выдавать временные TURN credentials.
@@ -185,7 +201,10 @@ total-quota=100
 stale-nonce=600
 ```
 
-**Важно:** `static-auth-secret` нужно сгенерировать случайным значением и хранить как секрет (не коммитить в репозиторий).
+**Важно:** `static-auth-secret` сгенерирован и хранится на сервере `msc`:
+- `/root/turn-secret.env` (права 600)
+- `/etc/turnserver.conf` (поле `static-auth-secret`)
+Секрет **не коммитить** в репозиторий и не публиковать.
 
 ---
 
@@ -207,10 +226,10 @@ stale-nonce=600
 
 ## 7) Чеклист реализации для агента
 
-- [ ] Поднять coturn на `msc` и открыть порты
-- [ ] Создать DNS `turn.hydrachat.online` (и `stun.hydrachat.online` опц.)
-- [ ] Выпустить TLS cert для `turn.hydrachat.online`
-- [ ] Настроить `turnserver.conf` (realm, secret, certs, relay ports)
+- [x] Поднять coturn на `msc` и открыть порты
+- [x] Создать DNS `turn.hydrachat.online` (и `stun.hydrachat.online` опц.)
+- [x] Выпустить TLS cert для `turn.hydrachat.online`
+- [x] Настроить `turnserver.conf` (realm, secret, certs, relay ports)
 - [ ] В приложении добавить ICE servers (STUN/TURN/TURNS)
 - [ ] Реализовать Jingle signaling поверх XMPP-клиента
 - [ ] Реализовать WebRTC PeerConnection (audio 1:1)
@@ -239,4 +258,4 @@ stale-nonce=600
 
 - ejabberd уже на `msc` и может доставлять Jingle-сигналинг (отдельный "модуль звонков" в ejabberd для этого не нужен).
 - Для стабильных звонков в реальных сетях TURN обязателен практически всегда.
-- Пока coturn не поднят и DNS не создан, звонки могут работать только в идеальных P2P-сетях (и то нестабильно).
+- coturn/DNS/TLS уже подняты; осталось реализовать звонки в приложении (Jingle + WebRTC ICE config).
