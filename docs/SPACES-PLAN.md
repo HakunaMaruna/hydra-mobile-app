@@ -73,6 +73,27 @@
     просмотр журнала действий в настройках пространства; `banned`/`events`
     отдаются только владельцу/админам.
 
+## Развёртывание на живом сервере
+
+- 2026-12-20: API пространств развёрнут на `msc`:
+  - `/opt/haligali-server-admin/hg_panel/spaces.py` — новый модуль;
+  - `/opt/haligali-server-admin/api.py` и `/usr/local/bin/hg-ejabberd-admin-api.py`
+    (именно его запускает unit) — добавлены импорт `spaces`, Basic-auth
+    `_me_user_bare`, публичные маршруты `/api/public/spaces*`, маршруты
+    `/api/me/spaces*`, `send_image`; серверные tickets/files и правки `core.py`
+    от 19.12 сохранены;
+  - сервис `hg-server-admin-api` перезапущен, статус `active`.
+- Проверено на живом сервере: `GET /api/public/spaces` → 200 `{"spaces": []}`,
+  `GET /api/me/spaces` без Basic → 401, `GET /api/public/spaces/<slug>` для
+  неизвестного адреса → 404, `check_password` через контейнер
+  `haligali-ejabberd` доступен; E2E-цикл через `hg_panel.spaces` (создание,
+  каталог, вступление, фото, бан/разбан, события, удаление) прошёл и очищен.
+- Бэкапы перед деплоем:
+  `/opt/haligali-server-admin/api.py.bak-20261220-132636` и
+  `/usr/local/bin/hg-ejabberd-admin-api.py.bak-20261220-132636`.
+- Полная E2E-проверка из приложения с двумя реальными аккаунтами не выполнялась
+  (нужны учётные данные пользователей).
+
 ## Принципы
 
 - Права на отдельные чаты и каналы остаются у самих комнат; пространство не

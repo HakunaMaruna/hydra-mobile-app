@@ -31,6 +31,12 @@ adds `/api/me/spaces/members/{ban,unban}`, a bounded event log (`events`) visibl
 to owners/admins, and the public catalog at `GET /api/public/spaces?q=...` which
 lists only public spaces with `listed=true`.
 
+Deploy note (msc): the `hg-server-admin-api` unit executes
+`/usr/local/bin/hg-ejabberd-admin-api.py`, which loads `hg_panel` from
+`/opt/haligali-server-admin`. Copy the updated `api.py` to both locations,
+place changed modules under `/opt/haligali-server-admin/hg_panel/`, run
+`py_compile`, then `systemctl restart hg-server-admin-api`.
+
 The persistent file defaults to `/var/lib/hg-server-admin/spaces.json`; set
 `SPACES_FILE` to override it. Space photos live next to it in `space-photos/`
 (JPEG/PNG/WebP, up to 256 KB). Space slugs use the canonical `_space` suffix
