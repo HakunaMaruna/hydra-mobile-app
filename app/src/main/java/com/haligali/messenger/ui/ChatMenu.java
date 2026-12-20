@@ -10,6 +10,7 @@ import android.view.animation.DecelerateInterpolator;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.core.content.ContextCompat;
@@ -61,8 +62,9 @@ public final class ChatMenu {
         }
     }
 
-    private static final int WIDTH_DP = 232;
+    private static final int WIDTH_DP = 260;
     private static final int MAX_WIDTH_MARGIN_DP = 56;
+    private static final int MAX_HEIGHT_DP = 420;
     private static final int GROUP_GAP_DP = 8;
     private static final int OPEN_MS = 180;
     private static final int CLOSE_MS = 120;
@@ -77,6 +79,19 @@ public final class ChatMenu {
         View root = activity.getLayoutInflater().inflate(R.layout.chat_menu, null, false);
         LinearLayout host = root.findViewById(R.id.chatMenuItems);
         if (host == null) return;
+        // Keep the menu from growing to the full screen height: scroll the rows.
+        ViewGroup hostParent = (ViewGroup) host.getParent();
+        if (hostParent != null) {
+            int maxH = Math.min((int) (activity.getResources().getDisplayMetrics().heightPixels * 0.55f),
+                    px(density, MAX_HEIGHT_DP));
+            ScrollView scroller = new ScrollView(activity);
+            scroller.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, maxH));
+            hostParent.removeView(host);
+            scroller.addView(host, new ScrollView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            hostParent.addView(scroller);
+        }
 
         final int neutral = ContextCompat.getColor(activity, R.color.hg_menu_icon);
         final int dangerColor = ContextCompat.getColor(activity, R.color.hg_danger);
