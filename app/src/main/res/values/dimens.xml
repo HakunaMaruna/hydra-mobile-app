@@ -1,61 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 4 pt spacing scale -->
-    <dimen name="hg_space_1">4dp</dimen>
-    <dimen name="hg_space_2">8dp</dimen>
-    <dimen name="hg_space_3">12dp</dimen>
-    <dimen name="hg_space_4">16dp</dimen>
-    <dimen name="hg_space_5">20dp</dimen>
-    <dimen name="hg_space_6">24dp</dimen>
-    <dimen name="hg_space_8">32dp</dimen>
-
-    <!-- Corner radii: one radius per role -->
-    <dimen name="hg_radius_xs">8dp</dimen>
-    <dimen name="hg_radius_sm">12dp</dimen>
-    <dimen name="hg_radius_md">16dp</dimen>
-    <dimen name="hg_radius_bubble">20dp</dimen>
-    <dimen name="hg_radius_bubble_tail">6dp</dimen>
-    <dimen name="hg_radius_sheet">24dp</dimen>
-    <dimen name="hg_radius_island">28dp</dimen>
-
-    <!-- Components -->
-    <dimen name="hg_touch_target">48dp</dimen>
-    <dimen name="hg_header_height">56dp</dimen>
-    <!-- Chat header has two text rows (title + status), so it is taller. -->
-    <dimen name="hg_chat_header_height">64dp</dimen>
-    <dimen name="hg_chat_row_min_height">72dp</dimen>
-    <dimen name="hg_chat_avatar">48dp</dimen>
-    <dimen name="hg_header_avatar">36dp</dimen>
-    <dimen name="hg_presence_dot">12dp</dimen>
-    <dimen name="hg_badge_min">20dp</dimen>
-    <dimen name="hg_island_height">64dp</dimen>
-    <dimen name="hg_island_gap">8dp</dimen>
-    <dimen name="hg_bubble_max_width">300dp</dimen>
-    <dimen name="hg_bubble_padding_h">12dp</dimen>
-    <dimen name="hg_bubble_padding_v">8dp</dimen>
-    <dimen name="hg_list_divider_inset">76dp</dimen>
-
-    <!-- Modal/menu tokens (unified) -->
-    <dimen name="hg_menu_radius">18dp</dimen>
-    <dimen name="hg_menu_stroke">1dp</dimen>
-    <dimen name="hg_menu_row_h">52dp</dimen>
-    <dimen name="hg_menu_icon">24dp</dimen>
-    <dimen name="hg_menu_pad_h">16dp</dimen>
-    <dimen name="hg_menu_pad_v">8dp</dimen>
-    <dimen name="hg_menu_icon_gap">12dp</dimen>
-    <dimen name="hg_menu_elevation">10dp</dimen>
-    <!-- Height of one page in the message action sheet; keeps the sheet from
-         growing past the screen when the full reaction grid is opened. -->
-    <dimen name="hg_msg_menu_page_height">432dp</dimen>
-
-    <!-- Type scale (sp) -->
-    <dimen name="hg_text_display">28sp</dimen>
-    <dimen name="hg_text_h1">22sp</dimen>
-    <dimen name="hg_text_h2">18sp</dimen>
-    <dimen name="hg_text_title">16sp</dimen>
-    <dimen name="hg_text_body">15sp</dimen>
-    <dimen name="hg_text_body_sm">13sp</dimen>
-    <dimen name="hg_text_label">13sp</dimen>
-    <dimen name="hg_text_caption">12sp</dimen>
-    <dimen name="hg_text_micro">11sp</dimen>
+    <!-- Размеры модальных окон -->
+    <dimen name="modal_width_percent">90%</dimen>
+    <dimen name="modal_padding">16dp</dimen>
+    <dimen name="modal_min_width">300dp</dimen>
+    
+    <!-- Размеры фото -->
+    <dimen name="photo_size_small">120dp</dimen>
+    <dimen name="photo_size_medium">160dp</dimen>
+    <dimen name="photo_size_large">200dp</dimen>
+    
+    <!-- Размеры элементов -->
+    <dimen name="chat_history_item_height">60dp</dimen>
 </resources>
