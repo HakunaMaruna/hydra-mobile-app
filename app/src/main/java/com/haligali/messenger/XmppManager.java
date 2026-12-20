@@ -362,6 +362,7 @@ public class XmppManager {
                 }
             }
             markRoomMember(roomJid);
+            try { syncArchiveForPeer(roomJid); } catch (Throwable ignored) {}
             emitSocialChanged();
         }
         return ok;
@@ -3052,7 +3053,8 @@ public class XmppManager {
 
     /** Best-effort cached refresh; refreshes if cache older than 5 minutes. */
     public void ensurePublicRoomsCached() {
-        if (System.currentTimeMillis() - publicRoomsCacheAt > 5L * 60L * 1000L) {
+        if (publicRoomsSubscribers.isEmpty()
+                || System.currentTimeMillis() - publicRoomsCacheAt > 5L * 60L * 1000L) {
             refreshPublicRooms();
         }
     }

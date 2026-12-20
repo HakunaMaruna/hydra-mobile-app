@@ -899,7 +899,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             if (c == null || c.peer == null) continue;
             if (c.type != com.haligali.messenger.model.ChatType.CHANNEL
                     && c.type != com.haligali.messenger.model.ChatType.GROUP) continue;
-            if (!memberCounts.containsKey(c.peer)) missing.add(c.peer);
+            if (!memberCounts.containsKey(c.peer) || memberCounts.get(c.peer) == 0) missing.add(c.peer);
         }
         if (missing.isEmpty()) return;
         memberCountsFetching = true;
@@ -934,7 +934,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                             for (String j : xmpp.roomOccupantBareJids(peer)) audience.add(j.toLowerCase(Locale.ROOT));
                         } catch (Throwable ignored) {}
                     }
-                    memberCounts.put(peer, audience.size());
+                    int fallbackCount = audience.size();
+                    if (fallbackCount > 0) memberCounts.put(peer, fallbackCount);
                 }
             } catch (Throwable ignored) {
             } finally {
