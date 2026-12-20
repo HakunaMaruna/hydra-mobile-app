@@ -387,7 +387,7 @@
             </FrameLayout>
 
             <FrameLayout
-                android:layout_width="88dp"
+                android:layout_width="128dp"
                 android:layout_height="48dp">
                 <LinearLayout android:id="@+id/headerActions"
                     android:layout_width="wrap_content"
@@ -398,6 +398,15 @@
                     android:background="@drawable/bg_chat_header_island"
                     android:padding="4dp"
                     android:elevation="6dp">
+                    <ImageButton android:id="@+id/call"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:src="@drawable/ic_phone"
+                        android:tint="@color/chats_text_primary"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:padding="9dp"
+                        android:scaleType="centerInside"
+                        android:contentDescription="@string/call_voice"/>
                     <ImageButton android:id="@+id/mute"
                         android:layout_width="40dp"
                         android:layout_height="40dp"

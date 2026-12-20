@@ -536,6 +536,8 @@
     <string name="presence_offline">Не в сети</string>
     <string name="call_video_soon">Видеозвонок (скоро)</string>
     <string name="call_voice_soon">Аудиозвонок (скоро)</string>
+    <string name="call_voice">Аудиозвонок</string>
+    <string name="call_not_ready">Звонки скоро появятся</string>
 
     <!-- HG Aurora: chat actions and media hints -->
     <string name="attach_limit_photos">Отправлено первые %1$d фото</string>

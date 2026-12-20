@@ -370,6 +370,23 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             muteButton.setOnClickListener(v -> toggleMute());
             updateMuteIcon();
         }
+        // Audio call button: direct chats only. Calls are not wired yet.
+        View callButton = findViewById(R.id.call);
+        if (callButton != null) {
+            boolean direct;
+            try {
+                direct = com.haligali.messenger.data.ChatStore.typeOf(peer)
+                        == com.haligali.messenger.model.ChatType.DIRECT;
+            } catch (Throwable t) {
+                direct = false;
+            }
+            if (direct) {
+                callButton.setOnClickListener(v -> Toast.makeText(this,
+                        R.string.call_not_ready, Toast.LENGTH_SHORT).show());
+            } else {
+                callButton.setVisibility(View.GONE);
+            }
+        }
         encBanner = findViewById(R.id.encBanner);
         View encBannerClose = findViewById(R.id.encBannerClose);
         if (encBannerClose != null) encBannerClose.setOnClickListener(v -> hideEncryptionBanner());
