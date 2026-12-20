@@ -36,6 +36,11 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:padding="9dp" android:tint="@color/chats_text_primary"
                 android:scaleType="centerInside" android:contentDescription="@string/community_settings"/>
+            <ImageButton android:id="@+id/searchSpace" android:layout_width="40dp"
+                android:layout_height="40dp" android:src="@drawable/ic_search"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:padding="9dp" android:tint="@color/chats_text_primary"
+                android:scaleType="centerInside" android:contentDescription="@string/search_in_space"/>
             <ImageButton android:id="@+id/addChat" android:layout_width="40dp"
                 android:layout_height="40dp" android:src="@drawable/ic_plus"
                 android:background="?attr/selectableItemBackgroundBorderless"
@@ -49,6 +54,12 @@
         android:paddingStart="16dp" android:paddingEnd="16dp"
         android:paddingBottom="8dp" android:textColor="@color/text_secondary"
         android:textSize="13sp" android:maxLines="3" android:ellipsize="end"
+        android:visibility="gone"/>
+    <TextView android:id="@+id/communityPinnedPost"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingStart="16dp" android:paddingEnd="16dp"
+        android:paddingBottom="8dp" android:textColor="@color/hg_primary"
+        android:textSize="14sp" android:maxLines="4" android:ellipsize="end"
         android:visibility="gone"/>
 
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"

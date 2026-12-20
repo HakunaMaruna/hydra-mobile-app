@@ -38,6 +38,7 @@ public class CommunitiesActivity extends AppCompatActivity {
     private TextView empty;
     private CommunityAdapter adapter;
     private boolean remoteSyncing;
+    private boolean showArchived;
     private final android.os.Handler catalogHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable catalogPending;
 
@@ -67,6 +68,13 @@ public class CommunitiesActivity extends AppCompatActivity {
         if (add != null) add.setOnClickListener(v -> showCreateDialog());
         ImageButton catalog = findViewById(R.id.catalogSpaces);
         if (catalog != null) catalog.setOnClickListener(v -> showCatalogDialog());
+        ImageButton archive = findViewById(R.id.archiveSpaces);
+        if (archive != null) archive.setOnClickListener(v -> {
+            showArchived = !showArchived;
+            Toast.makeText(this, showArchived ? R.string.community_archive_showing
+                    : R.string.community_archive_hidden, Toast.LENGTH_SHORT).show();
+            refresh();
+        });
 
         list = findViewById(R.id.communitiesList);
         empty = findViewById(R.id.communitiesEmpty);
@@ -111,9 +119,14 @@ public class CommunitiesActivity extends AppCompatActivity {
         List<CommunityStore.Community> pinned = new ArrayList<>();
         List<CommunityStore.Community> regular = new ArrayList<>();
         for (CommunityStore.Community cm : CommunityStore.list(this)) {
+            if (cm.archived != showArchived) continue;
             if (SpacePrefs.isPinned(this, cm.id)) pinned.add(cm);
             else regular.add(cm);
         }
+        java.util.Collections.sort(pinned, (a, b) ->
+                (a.name == null ? "" : a.name).compareToIgnoreCase(b.name == null ? "" : b.name));
+        java.util.Collections.sort(regular, (a, b) ->
+                (a.name == null ? "" : a.name).compareToIgnoreCase(b.name == null ? "" : b.name));
         items.addAll(pinned);
         items.addAll(regular);
         adapter.notifyDataSetChanged();
@@ -132,6 +145,7 @@ public class CommunitiesActivity extends AppCompatActivity {
         String[] labels = new String[]{
                 getString(pinned ? R.string.community_unpin_space : R.string.community_pin_space),
                 getString(muted ? R.string.community_unmute_space : R.string.community_mute_space),
+                getString(cm.archived ? R.string.community_unarchive_space : R.string.community_archive_space),
                 removeLabel
         };
         com.haligali.messenger.ui.modal.AppDialogs.builder(this)
@@ -146,6 +160,11 @@ public class CommunitiesActivity extends AppCompatActivity {
                         boolean now = SpacePrefs.toggleMuted(this, cm.id);
                         Toast.makeText(this, now ? R.string.community_space_muted
                                 : R.string.community_space_unmuted, Toast.LENGTH_SHORT).show();
+                        refresh();
+                    } else if (which == 2) {
+                        CommunityStore.setArchived(this, cm.id, !cm.archived);
+                        Toast.makeText(this, cm.archived ? R.string.community_space_unarchived
+                                : R.string.community_space_archived, Toast.LENGTH_SHORT).show();
                         refresh();
                     } else {
                         confirmDelete(cm);

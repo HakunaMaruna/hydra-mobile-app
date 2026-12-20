@@ -28,6 +28,14 @@
         android:hint="@string/community_description_hint" android:textColor="@color/text_primary"
         android:textColorHint="@color/text_secondary" android:textSize="14sp"
         android:maxLength="500" android:maxLines="4"/>
+    <EditText android:id="@+id/communitySettingsPinnedPost" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="8dp"
+        android:background="@drawable/bg_chats_search" android:paddingStart="14dp"
+        android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp"
+        android:minHeight="48dp" android:gravity="top" android:inputType="textMultiLine|textCapSentences"
+        android:hint="@string/community_pinned_post_hint" android:textColor="@color/text_primary"
+        android:textColorHint="@color/text_secondary" android:textSize="14sp"
+        android:maxLength="300" android:maxLines="3"/>
 
     <LinearLayout android:id="@+id/communitySettingsPhotoRow"
         android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -115,6 +123,22 @@
     <TextView android:id="@+id/communitySettingsShare" android:layout_width="match_parent"
         android:layout_height="44dp" android:layout_marginTop="4dp" android:gravity="center"
         android:text="@string/community_manage_link" android:textColor="@color/text_primary"
+        android:textSize="14sp" android:clickable="true" android:focusable="true"/>
+    <TextView android:id="@+id/communitySettingsQr" android:layout_width="match_parent"
+        android:layout_height="44dp" android:layout_marginTop="4dp" android:gravity="center"
+        android:text="@string/community_qr_show" android:textColor="@color/text_primary"
+        android:textSize="14sp" android:clickable="true" android:focusable="true"/>
+    <TextView android:id="@+id/communitySettingsInviteNick" android:layout_width="match_parent"
+        android:layout_height="44dp" android:layout_marginTop="4dp" android:gravity="center"
+        android:text="@string/community_invite_by_nick" android:textColor="@color/text_primary"
+        android:textSize="14sp" android:clickable="true" android:focusable="true"/>
+    <TextView android:id="@+id/communitySettingsMedia" android:layout_width="match_parent"
+        android:layout_height="44dp" android:layout_marginTop="4dp" android:gravity="center"
+        android:text="@string/community_media_gallery" android:textColor="@color/text_primary"
+        android:textSize="14sp" android:clickable="true" android:focusable="true"/>
+    <TextView android:id="@+id/communitySettingsStats" android:layout_width="match_parent"
+        android:layout_height="44dp" android:layout_marginTop="4dp" android:gravity="center"
+        android:text="@string/community_stats" android:textColor="@color/text_primary"
         android:textSize="14sp" android:clickable="true" android:focusable="true"/>
     <TextView android:id="@+id/communitySettingsRemove" android:layout_width="match_parent"
         android:layout_height="44dp" android:layout_marginTop="4dp" android:gravity="center"

@@ -1378,4 +1378,29 @@
         <item quantity="many">Выбрано %1$d чатов</item>
         <item quantity="other">Выбрано %1$d чата</item>
     </plurals>
+    <string name="community_archive_title">Архив пространств</string>
+    <string name="community_archive_space">Архивировать</string>
+    <string name="community_unarchive_space">Восстановить</string>
+    <string name="community_space_archived">Пространство архивировано</string>
+    <string name="community_space_unarchived">Пространство восстановлено</string>
+    <string name="community_archive_showing">Показаны архивированные</string>
+    <string name="search_in_space">Поиск в пространстве</string>
+    <string name="community_qr_show">QR-код приглашения</string>
+    <string name="community_pinned_post_hint">Закреплённое объявление</string>
+    <string name="community_invite_by_nick">Пригласить по нику</string>
+    <string name="community_invite_nick_hint">Адрес пользователя</string>
+    <string name="community_invite_sent">Приглашение отправлено</string>
+    <string name="community_invite_copied">Ссылка скопирована</string>
+    <string name="community_media_gallery">Медиа пространства</string>
+    <string name="community_media_empty">Медиа нет</string>
+    <string name="community_stats">Статистика пространства</string>
+    <string name="community_stats_members">Участники: %1$d</string>
+    <string name="community_stats_chats">Чаты: %1$d</string>
+    <string name="community_stats_week">Сообщений за 7 дней: %1$d</string>
+    <string name="community_stats_month">Сообщений за 30 дней: %1$d</string>
+    <string name="community_stats_top">Топ чатов:</string>
+    <string name="community_set_category">Категория чата</string>
+    <string name="community_category_new">Новая категория</string>
+    <string name="community_category_none">Без категории</string>
+    <string name="community_archive_hidden">Показаны активные</string>
 </resources>

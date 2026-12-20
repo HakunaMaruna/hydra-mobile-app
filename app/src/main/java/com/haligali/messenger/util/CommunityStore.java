@@ -70,6 +70,12 @@ public final class CommunityStore {
         public final List<String> members = new ArrayList<>();
         /** Owner-only entries excluded from an open shared space (DMs/private rooms). */
         public final List<String> localPeers = new ArrayList<>();
+        /** Whether this space is archived (hidden from the main list). */
+        public boolean archived;
+        /** Pinned announcement shown at the top of the space. */
+        public String pinnedPost = "";
+        /** Peer -> category name for grouping chats inside the space. */
+        public final java.util.Map<String, String> peerCategories = new java.util.LinkedHashMap<>();
         public final List<String> peers = new ArrayList<>();
     }
 
@@ -132,6 +138,17 @@ public final class CommunityStore {
                     }
                 }
                 cm.listed = o.optBoolean("listed", false);
+                cm.archived = o.optBoolean("archived", false);
+                cm.pinnedPost = o.optString("pinnedPost", "");
+                JSONObject cats = o.optJSONObject("peerCategories");
+                if (cats != null) {
+                    java.util.Iterator<String> it = cats.keys();
+                    while (it.hasNext()) {
+                        String k = it.next();
+                        String v = cats.optString(k, "");
+                        if (!k.isEmpty() && !v.isEmpty()) cm.peerCategories.put(k, v);
+                    }
+                }
                 JSONArray banned = o.optJSONArray("banned");
                 if (banned != null) {
                     for (int j = 0; j < banned.length(); j++) {
@@ -202,6 +219,13 @@ public final class CommunityStore {
                 o.put("visibility", cm.visibility == null ? "local" : cm.visibility);
                 o.put("joinMode", cm.joinMode == null ? "open" : cm.joinMode);
                 o.put("listed", cm.listed);
+                o.put("archived", cm.archived);
+                o.put("pinnedPost", cm.pinnedPost == null ? "" : cm.pinnedPost);
+                JSONObject cats = new JSONObject();
+                for (java.util.Map.Entry<String, String> e : cm.peerCategories.entrySet()) {
+                    try { cats.put(e.getKey(), e.getValue()); } catch (Throwable ignored) {}
+                }
+                o.put("peerCategories", cats);
                 o.put("banned", new JSONArray(cm.banned));
                 JSONArray eventsArr = new JSONArray();
                 for (SpaceEvent ev : cm.events) {
@@ -281,6 +305,20 @@ public final class CommunityStore {
         if (target.joinMode == null || target.joinMode.isEmpty()) target.joinMode = "open";
         if (remote.has("photoUpdatedAt")) target.photoUpdatedAt = remote.optLong("photoUpdatedAt", 0L);
         if (remote.has("listed")) target.listed = remote.optBoolean("listed", false);
+        if (remote.has("archived")) target.archived = remote.optBoolean("archived", false);
+        if (remote.has("pinnedPost")) target.pinnedPost = remote.optString("pinnedPost", "");
+        if (remote.has("peerCategories")) {
+            target.peerCategories.clear();
+            JSONObject cats = remote.optJSONObject("peerCategories");
+            if (cats != null) {
+                java.util.Iterator<String> it = cats.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    String v = cats.optString(k, "");
+                    if (!k.isEmpty() && !v.isEmpty()) target.peerCategories.put(k, v);
+                }
+            }
+        }
         if (remote.has("banned")) {
             target.banned.clear();
             JSONArray remoteBanned = remote.optJSONArray("banned");
@@ -432,6 +470,30 @@ public final class CommunityStore {
         if (c == null || id == null) return;
         List<Community> items = list(c);
         for (Community cm : items) if (id.equals(cm.id)) cm.listed = listed;
+        save(c, items);
+    }
+
+    public static synchronized void setArchived(Context c, String id, boolean archived) {
+        if (c == null || id == null) return;
+        List<Community> items = list(c);
+        for (Community cm : items) if (id.equals(cm.id)) cm.archived = archived;
+        save(c, items);
+    }
+
+    public static synchronized void setPinnedPost(Context c, String id, String text) {
+        if (c == null || id == null) return;
+        List<Community> items = list(c);
+        for (Community cm : items) if (id.equals(cm.id)) cm.pinnedPost = text == null ? "" : text;
+        save(c, items);
+    }
+
+    public static synchronized void setPeerCategory(Context c, String id, String peer, String category) {
+        if (c == null || id == null || peer == null) return;
+        List<Community> items = list(c);
+        for (Community cm : items) if (id.equals(cm.id)) {
+            if (category == null || category.trim().isEmpty()) cm.peerCategories.remove(peer);
+            else cm.peerCategories.put(peer, category.trim());
+        }
         save(c, items);
     }
 

@@ -38,6 +38,7 @@ public class CommunityActivity extends AppCompatActivity {
     private TextView empty;
     private TextView title;
     private TextView description;
+    private TextView pinnedPostView;
     private ImageButton addChatButton;
     private ImageButton shareSpaceButton;
     private ImageButton settingsButton;
@@ -80,6 +81,7 @@ public class CommunityActivity extends AppCompatActivity {
         findViewById(R.id.back).setOnClickListener(v -> finish());
         title = findViewById(R.id.communityTitle);
         description = findViewById(R.id.communityDescription);
+        pinnedPostView = findViewById(R.id.communityPinnedPost);
         list = findViewById(R.id.communityChats);
         empty = findViewById(R.id.communityEmpty);
 
@@ -90,6 +92,8 @@ public class CommunityActivity extends AppCompatActivity {
         addChatButton = findViewById(R.id.addChat);
         if (addChatButton != null) addChatButton.setOnClickListener(v ->
                 startActivity(CommunityAddChatsActivity.intent(this, communityId)));
+        ImageButton searchSpace = findViewById(R.id.searchSpace);
+        if (searchSpace != null) searchSpace.setOnClickListener(v -> showSpaceSearchDialog());
 
         adapter = new ChatAdapter();
         list.setAdapter(adapter);
@@ -107,13 +111,47 @@ public class CommunityActivity extends AppCompatActivity {
             CommunityStore.Community current = CommunityStore.get(this, communityId);
             if (!canEditSpace(current)) return true;
             Conversation c = chats.get(position);
+            java.util.List<String> actions = new java.util.ArrayList<>();
+            actions.add(getString(R.string.community_remove));
+            actions.add(getString(R.string.community_set_category));
             com.haligali.messenger.ui.modal.ModalUi.showListPicker(this, list,
-                    getString(R.string.community_add_chat), java.util.Collections.singletonList(
-                            getString(R.string.community_remove)), which -> {
-                                CommunityStore.removePeer(this, communityId, c.peer);
-                                Toast.makeText(this, R.string.community_remove, Toast.LENGTH_SHORT).show();
-                                refresh();
-                            });
+                    spacePeerLabel(c.peer), actions, which -> {
+                        if (which == 0) {
+                            CommunityStore.removePeer(this, communityId, c.peer);
+                            Toast.makeText(this, R.string.community_remove, Toast.LENGTH_SHORT).show();
+                            refresh();
+                        } else if (which == 1) {
+                            CommunityStore.Community cur = CommunityStore.get(this, communityId);
+                            java.util.Set<String> cats = new java.util.TreeSet<>();
+                            if (cur != null) for (String v : cur.peerCategories.values())
+                                if (v != null && !v.trim().isEmpty()) cats.add(v.trim());
+                            java.util.List<String> options = new java.util.ArrayList<>(cats);
+                            options.add(getString(R.string.community_category_new));
+                            options.add(getString(R.string.community_category_none));
+                            com.haligali.messenger.ui.modal.ModalUi.showListPicker(this, list,
+                                    getString(R.string.community_set_category), options, idx -> {
+                                        if (idx < 0) return;
+                                        if (idx == options.size() - 2) {
+                                            final android.widget.EditText input = new android.widget.EditText(this);
+                                            new androidx.appcompat.app.AlertDialog.Builder(this)
+                                                    .setTitle(R.string.community_category_new)
+                                                    .setView(input)
+                                                    .setNegativeButton(android.R.string.cancel, null)
+                                                    .setPositiveButton(android.R.string.ok, (d, w) -> {
+                                                        String val = input.getText() == null ? "" : input.getText().toString().trim();
+                                                        CommunityStore.setPeerCategory(this, communityId, c.peer, val);
+                                                        refresh();
+                                                    }).show();
+                                        } else if (idx == options.size() - 1) {
+                                            CommunityStore.setPeerCategory(this, communityId, c.peer, "");
+                                            refresh();
+                                        } else {
+                                            CommunityStore.setPeerCategory(this, communityId, c.peer, options.get(idx));
+                                            refresh();
+                                        }
+                                    });
+                        }
+                    });
             return true;
         });
     }
@@ -309,6 +347,7 @@ public class CommunityActivity extends AppCompatActivity {
                 content.findViewById(R.id.communitySettingsHeader), dialog::dismiss);
         android.widget.EditText name = content.findViewById(R.id.communitySettingsName);
         android.widget.EditText desc = content.findViewById(R.id.communitySettingsDescription);
+        android.widget.EditText pinnedPost = content.findViewById(R.id.communitySettingsPinnedPost);
         View photoRow = content.findViewById(R.id.communitySettingsPhotoRow);
         settingsPhotoView = content.findViewById(R.id.communitySettingsPhoto);
         settingsPhotoLetterView = content.findViewById(R.id.communitySettingsPhotoLetter);
@@ -341,6 +380,7 @@ public class CommunityActivity extends AppCompatActivity {
         TextView remove = content.findViewById(R.id.communitySettingsRemove);
         name.setText(cm.name);
         desc.setText(cm.description == null ? "" : cm.description);
+        if (pinnedPost != null) pinnedPost.setText(cm.pinnedPost == null ? "" : cm.pinnedPost);
         members.setText(getString(R.string.community_members_title_n, cm.members.size()));
         boolean owner = isOwner(cm);
         boolean canEdit = canEditSpace(cm);
@@ -457,6 +497,8 @@ public class CommunityActivity extends AppCompatActivity {
             }
             CommunityStore.rename(this, communityId, value);
             CommunityStore.setDescription(this, communityId, descriptionValue);
+            String pinnedPostValue = pinnedPost == null ? "" : pinnedPost.getText().toString().trim();
+            CommunityStore.setPinnedPost(this, communityId, pinnedPostValue);
             CommunityStore.setJoinMode(this, communityId, joinModeValue);
             if (publicSpace) CommunityStore.setListed(this, communityId, listedValue);
             final CommunityStore.Community updated = CommunityStore.get(this, communityId);
@@ -492,11 +534,204 @@ public class CommunityActivity extends AppCompatActivity {
             dialog.dismiss();
             showShareDialog();
         });
+        TextView qrRow = content.findViewById(R.id.communitySettingsQr);
+        if (qrRow != null) qrRow.setOnClickListener(v -> {
+            CommunityStore.Community c = CommunityStore.get(this, communityId);
+            if (c == null || c.slug == null || c.slug.isEmpty()) {
+                Toast.makeText(this, R.string.community_share_failed, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String link = com.haligali.messenger.util.SpaceCloudSync.webLink(c.slug,
+                    "private".equals(c.visibility) ? c.inviteToken : null);
+            com.haligali.messenger.util.QrUtil.show(this, c.name, link);
+        });
+        TextView inviteNickRow = content.findViewById(R.id.communitySettingsInviteNick);
+        if (inviteNickRow != null) inviteNickRow.setOnClickListener(v -> {
+            CommunityStore.Community c = CommunityStore.get(this, communityId);
+            if (c == null || c.slug == null || c.slug.isEmpty()) {
+                Toast.makeText(this, R.string.community_share_failed, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            final EditText input = new EditText(this);
+            input.setHint(R.string.community_invite_nick_hint);
+            input.setSingleLine(true);
+            new androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle(R.string.community_invite_by_nick)
+                    .setView(input)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.community_save, (d, w) -> {
+                        String nick = input.getText() == null ? "" : input.getText().toString().trim();
+                        if (nick.isEmpty()) return;
+                        String link = com.haligali.messenger.util.SpaceCloudSync.webLink(c.slug,
+                                "private".equals(c.visibility) ? c.inviteToken : null);
+                        new Thread(() -> {
+                            boolean ok = false;
+                            try { ok = com.haligali.messenger.XmppManager.get(this).sendMessage(nick, link); }
+                            catch (Throwable ignored) {}
+                            final boolean sent = ok;
+                            runOnUiThread(() -> {
+                                if (sent) Toast.makeText(this, R.string.community_invite_sent,
+                                        Toast.LENGTH_SHORT).show();
+                                else {
+                                    android.content.ClipboardManager cb = (android.content.ClipboardManager)
+                                            getSystemService(Context.CLIPBOARD_SERVICE);
+                                    if (cb != null) cb.setPrimaryClip(
+                                            android.content.ClipData.newPlainText("Hydra space", link));
+                                    Toast.makeText(this, R.string.community_invite_copied,
+                                            Toast.LENGTH_SHORT).show();
+                                }
+                            });
+                        }, "space-invite-nick").start();
+                    })
+                    .show();
+        });
+        TextView mediaRow = content.findViewById(R.id.communitySettingsMedia);
+        if (mediaRow != null) mediaRow.setOnClickListener(v -> {
+            CommunityStore.Community c = CommunityStore.get(this, communityId);
+            if (c == null) return;
+            java.util.List<String> items = new java.util.ArrayList<>();
+            for (String peer : CommunityStore.orderedPeers(c)) {
+                try {
+                    for (com.haligali.messenger.model.Msg m : com.haligali.messenger.data.ChatStore.messagesFor(peer)) {
+                        if (m == null || m.deletedForAll) continue;
+                        if (m.mediaKind != null || m.mediaUrl != null || m.mediaLocalPath != null || m.imageUri != null) {
+                            String name = m.fileName == null || m.fileName.isEmpty()
+                                    ? (m.mediaKind == null ? "media" : m.mediaKind) : m.fileName;
+                            items.add(spacePeerLabel(peer) + " · " + name);
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+            if (items.isEmpty()) {
+                Toast.makeText(this, R.string.community_media_empty, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                    .setTitle(R.string.community_media_gallery)
+                    .setItems(items.toArray(new String[0]), (d, w) -> {})
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+        });
+        TextView statsRow = content.findViewById(R.id.communitySettingsStats);
+        if (statsRow != null) statsRow.setOnClickListener(v -> {
+            CommunityStore.Community c = CommunityStore.get(this, communityId);
+            if (c == null) return;
+            long now = System.currentTimeMillis();
+            long week = now - 7L * 24 * 60 * 60 * 1000;
+            long month = now - 30L * 24 * 60 * 60 * 1000;
+            int chats = CommunityStore.orderedPeers(c).size();
+            int members = c.members == null ? 0 : c.members.size();
+            int msgWeek = 0, msgMonth = 0;
+            java.util.Map<String, Integer> counts = new java.util.TreeMap<>();
+            for (String peer : CommunityStore.orderedPeers(c)) {
+                int n = 0;
+                try {
+                    for (com.haligali.messenger.model.Msg m : com.haligali.messenger.data.ChatStore.messagesFor(peer)) {
+                        if (m == null || m.deletedForAll) continue;
+                        if (m.timestamp >= week) msgWeek++;
+                        if (m.timestamp >= month) msgMonth++;
+                        n++;
+                    }
+                } catch (Throwable ignored) {}
+                counts.put(spacePeerLabel(peer), n);
+            }
+            StringBuilder sb = new StringBuilder();
+            sb.append(getString(R.string.community_stats_members, members)).append("\n");
+            sb.append(getString(R.string.community_stats_chats, chats)).append("\n");
+            sb.append(getString(R.string.community_stats_week, msgWeek)).append("\n");
+            sb.append(getString(R.string.community_stats_month, msgMonth)).append("\n\n");
+            sb.append(getString(R.string.community_stats_top)).append("\n");
+            java.util.List<java.util.Map.Entry<String, Integer>> top = new java.util.ArrayList<>(counts.entrySet());
+            top.sort((a, b) -> Integer.compare(b.getValue(), a.getValue()));
+            int shown = 0;
+            for (java.util.Map.Entry<String, Integer> e : top) {
+                if (shown >= 5) break;
+                sb.append(e.getKey()).append(" — ").append(e.getValue()).append("\n");
+                shown++;
+            }
+            new androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle(R.string.community_stats)
+                    .setMessage(sb.toString().trim())
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show();
+        });
         remove.setOnClickListener(v -> {
             dialog.dismiss();
             confirmDeleteOrLeave(cm);
         });
         dialog.show();
+    }
+
+    private void showSpaceSearchDialog() {
+        CommunityStore.Community cm = CommunityStore.get(this, communityId);
+        if (cm == null) return;
+        final java.util.List<String> ordered = CommunityStore.orderedPeers(cm);
+        View root = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(root, dp(320),
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(12));
+        final TextView title = root.findViewById(R.id.menuTitle);
+        if (title != null) title.setText(R.string.search_in_space);
+        android.widget.LinearLayout items = root.findViewById(R.id.menuItems);
+        if (items == null) return;
+        final EditText field = new EditText(this);
+        field.setHint(R.string.search_in_chat_hint);
+        field.setSingleLine(true);
+        field.setTextSize(15f);
+        field.setBackgroundResource(R.drawable.bg_input);
+        field.setPadding(dp(12), dp(10), dp(12), dp(10));
+        items.addView(field, new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+        final android.widget.LinearLayout results = new android.widget.LinearLayout(this);
+        results.setOrientation(android.widget.LinearLayout.VERTICAL);
+        results.setPadding(0, dp(6), 0, 0);
+        items.addView(results);
+        final Runnable render = () -> {
+            results.removeAllViews();
+            String q = field.getText() == null ? "" : field.getText().toString().trim().toLowerCase(java.util.Locale.getDefault());
+            int shown = 0;
+            for (String peer : ordered) {
+                String label = spacePeerLabel(peer);
+                if (!q.isEmpty() && !(label != null && label.toLowerCase(java.util.Locale.getDefault()).contains(q))) continue;
+                final String p = peer;
+                shown++;
+                TextView row = new TextView(this);
+                row.setText(label == null || label.isEmpty() ? peer : label);
+                row.setTextSize(14f);
+                row.setPadding(dp(12), dp(10), dp(12), dp(10));
+                row.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_primary));
+                row.setClickable(true);
+                row.setFocusable(true);
+                row.setOnClickListener(v -> {
+                    popup.dismiss();
+                    Intent open = new Intent(this, ChatKitChatActivity.class);
+                    open.putExtra(ChatKitChatActivity.EXTRA_PEER, p);
+                    open.putExtra(ChatKitChatActivity.EXTRA_TITLE,
+                            (label == null || label.isEmpty()) ? p : label);
+                    startActivity(open);
+                });
+                results.addView(row);
+            }
+            if (shown == 0) {
+                TextView none = new TextView(this);
+                none.setText(R.string.search_no_results);
+                none.setTextSize(14f);
+                none.setPadding(dp(12), dp(10), dp(12), dp(10));
+                none.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_secondary));
+                results.addView(none);
+            }
+        };
+        field.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable s) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { render.run(); }
+        });
+        render.run();
+        popup.showAtLocation(list != null ? list : root,
+                android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL, 0, dp(80));
+        field.requestFocus();
     }
 
     private String spacePeerLabel(String peer) {
@@ -1021,6 +1256,11 @@ public class CommunityActivity extends AppCompatActivity {
             String desc = cm.description == null ? "" : cm.description.trim();
             description.setText(desc);
             description.setVisibility(desc.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+        if (pinnedPostView != null) {
+            String post = cm.pinnedPost == null ? "" : cm.pinnedPost.trim();
+            pinnedPostView.setText(post);
+            pinnedPostView.setVisibility(post.isEmpty() ? View.GONE : View.VISIBLE);
         }
         boolean canEdit = canEditSpace(cm);
         if (addChatButton != null) addChatButton.setVisibility(canEdit ? View.VISIBLE : View.GONE);
