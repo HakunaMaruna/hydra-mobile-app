@@ -32,6 +32,9 @@ public final class ChatStore {
     private static final Map<String, Integer> unread = new HashMap<>();
     private static final Map<String, Integer> mentions = new HashMap<>();
     private static final Map<String, Long> typingUntil = new HashMap<>();
+    /** Server-reported time until which a room is deleted/banned (epoch ms). */
+    private static final Map<String, Long> deletedUntil = new HashMap<>();
+    private static final Map<String, Long> bannedUntil = new HashMap<>();
     /** Message ids whose server timestamp was already adopted (stop flip-flopping). */
     private static final java.util.Set<String> reconciledIds = new java.util.HashSet<>();
     private static final List<StoreListener> listeners = new ArrayList<>();
@@ -116,6 +119,9 @@ public final class ChatStore {
 
     /** Redraw after poll votes change (votes live in PollStore, not in messages). */
     public static synchronized void notifyPollChanged() { notifyChanged(); }
+
+    /** Notify all StoreListeners that the store changed (used by XMPP room events). */
+    public static synchronized void notifyListeners() { notifyChanged(); }
 
     private static void notifyChanged() {
         // UI listeners first (immediate), persistence debounced in background.
@@ -829,12 +835,66 @@ public final class ChatStore {
         notifyChanged();
     }
 
+    /** Called by XMPP room-event listener when the server destroys a room. */
+    public static synchronized void markDeleted(String peer, long ts) {
+        if (peer == null) return;
+        deletedUntil.put(peer, ts);
+        bannedUntil.remove(peer);
+        notifyChanged();
+    }
+
+    /** Called by XMPP room-event listener when the server bans a room. */
+    public static synchronized void markBanned(String peer, long ts) {
+        if (peer == null) return;
+        bannedUntil.put(peer, ts);
+        deletedUntil.remove(peer);
+        notifyChanged();
+    }
+
+    public static synchronized boolean isDeleted(String peer) {
+        return peer != null && deletedUntil.containsKey(peer);
+    }
+
+    public static synchronized void unmarkDeleted(String peer) {
+        if (peer == null) return;
+        deletedUntil.remove(peer);
+        notifyChanged();
+    }
+
+    public static synchronized boolean isBanned(String peer) {
+        return peer != null && bannedUntil.containsKey(peer);
+    }
+
+    /** Apply server-sent room settings (title, description, tags, …) from a room event. */
+    public static synchronized void updateRoomMeta(String peer, org.json.JSONObject fields) {
+        if (peer == null || fields == null) return;
+        if (fields.has("title")) {
+            try { setTitle(peer, fields.getString("title")); } catch (Throwable ignored) {}
+        }
+        if (fields.has("description")) {
+            try {
+                String desc = fields.getString("description");
+                com.haligali.messenger.util.ChannelSettings.setDescription(appCtx, peer, desc);
+            } catch (Throwable ignored) {}
+        }
+        if (fields.has("tags")) {
+            try {
+                org.json.JSONArray arr = fields.getJSONArray("tags");
+                java.util.List<String> tags = new java.util.ArrayList<>();
+                for (int i = 0; i < arr.length(); i++) tags.add(arr.getString(i));
+                com.haligali.messenger.util.ChannelSettings.setTags(appCtx, peer, tags);
+            } catch (Throwable ignored) {}
+        }
+        notifyChanged();
+    }
+
     public static synchronized List<Conversation> conversations() {
         init(appCtx);
         List<Conversation> out = new ArrayList<>();
         for (Map.Entry<String, List<Msg>> e : threads.entrySet()) {
             String peer = e.getKey();
             if (peer != null && appCtx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, peer)) continue;
+            if (isDeleted(peer) || isBanned(peer)) continue;
             // Discussion rooms are comment storage for a channel, not standalone chats.
             if (com.haligali.messenger.util.ChannelSettings.isDiscussionJid(peer)) continue;
             List<Msg> list = e.getValue();

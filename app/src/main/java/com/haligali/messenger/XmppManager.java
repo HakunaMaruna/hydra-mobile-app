@@ -12,6 +12,7 @@ import com.haligali.messenger.util.ChannelSettings;
 import com.haligali.messenger.util.Crypto;
 import com.haligali.messenger.util.DiagLog;
 
+import org.json.JSONObject;
 import org.jivesoftware.smack.AbstractXMPPConnection;
 import org.jivesoftware.smack.ConnectionConfiguration;
 import org.jivesoftware.smack.ConnectionListener;
@@ -1082,6 +1083,11 @@ public class XmppManager {
                 form.setAnswer("muc#roomconfig_publicroom", Boolean.TRUE);
                 form.setAnswer("muc#roomconfig_membersonly", Boolean.FALSE);
                 form.setAnswer("muc#roomconfig_roomname", name.trim());
+                // Rooms created without an explicit answer here stay
+                // non-persistent: ejabberd never stores them in muc_room, so
+                // the room and its whole MAM archive vanish on restart.
+                form.setAnswer("muc#roomconfig_persistentroom", Boolean.TRUE);
+                form.setAnswer("muc#roomconfig_mam", Boolean.TRUE);
                 if (group) {
                     // Groups must expose real JIDs or membership/OMEMO role
                     // checks for occupants cannot work.
@@ -5475,11 +5481,45 @@ public class XmppManager {
                 }
             };
 
+    /** Listens for server-sent headline events about room lifecycle (destroy, ban, settings). */
+    private final StanzaListener roomEventsListener = stanza -> {
+        try {
+            if (!(stanza instanceof org.jivesoftware.smack.packet.Message)) return;
+            org.jivesoftware.smack.packet.Message msg = (org.jivesoftware.smack.packet.Message) stanza;
+            if (msg.getType() != org.jivesoftware.smack.packet.Message.Type.headline) return;
+            String body = msg.getBody();
+            if (body == null || body.isEmpty() || !body.startsWith("{")) return;
+            JSONObject evt = new JSONObject(body);
+            String op = evt.optString("op", "");
+            String jid = evt.optString("jid", "");
+            long ts = evt.optLong("ts", 0L);
+            if (jid.isEmpty()) return;
+            switch (op) {
+                case "destroy":
+                    com.haligali.messenger.data.ChatStore.markDeleted(jid, ts);
+                    break;
+                case "ban":
+                    com.haligali.messenger.data.ChatStore.markBanned(jid, ts);
+                    break;
+                case "settings":
+                    com.haligali.messenger.data.ChatStore.updateRoomMeta(jid, evt.optJSONObject("fields"));
+                    break;
+                default:
+                    break;
+            }
+            com.haligali.messenger.data.ChatStore.notifyListeners();
+        } catch (Throwable ignored) {
+            com.haligali.messenger.util.DiagLog.w("ROOM_EVENT", "failed to process room event: " + ignored);
+        }
+    };
+
     private void attachMessageListener(AbstractXMPPConnection connection) {
         try { connection.removeAsyncStanzaListener(messageListener); } catch (Throwable ignored) {}
         connection.addAsyncStanzaListener(messageListener, StanzaTypeFilter.MESSAGE);
         try { connection.removeAsyncStanzaListener(presenceListener); } catch (Throwable ignored) {}
         connection.addAsyncStanzaListener(presenceListener, StanzaTypeFilter.PRESENCE);
+        try { connection.removeAsyncStanzaListener(roomEventsListener); } catch (Throwable ignored) {}
+        connection.addAsyncStanzaListener(roomEventsListener, StanzaTypeFilter.MESSAGE);
         // Channel invitations arrive as messages carrying a MUC user extension.
         // Guard by identity: on an XEP-0198 resume this runs on the same
         // connection object and must not stack duplicate invitation listeners.

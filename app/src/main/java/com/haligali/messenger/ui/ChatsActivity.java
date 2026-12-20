@@ -304,6 +304,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         menu.findViewById(R.id.confirmOk).setOnClickListener(v -> {
             popup.dismiss();
             final String roomJid = c.peer;
+            // Optimistic: mark deleted locally first so the UI reflects the change immediately.
+            com.haligali.messenger.data.ChatStore.markDeleted(roomJid, System.currentTimeMillis());
             new Thread(() -> {
                 boolean left = true;
                 if (com.haligali.messenger.XmppManager.isConferenceJid(roomJid)) {
@@ -312,6 +314,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 final boolean leftOk = left;
                 ui.post(() -> {
                     if (!leftOk) {
+                        // Rollback optimistic mark if server rejected the leave.
+                        com.haligali.messenger.data.ChatStore.unmarkDeleted(roomJid);
                         Toast.makeText(ChatsActivity.this, R.string.channel_leave_failed, Toast.LENGTH_SHORT).show();
                         return;
                     }
