@@ -1,0 +1,67 @@
+package com.haligali.messenger.util;
+
+import androidx.annotation.Nullable;
+
+/**
+ * Simple result type to replace scattered null-checks and swallowed exceptions.
+ * Use {@link #success(Object)} or {@link #failure(AppException)}.
+ * <p>
+ * Example:
+ * <pre>
+ *   Result&lt;JSONObject&gt; result = fetchBotMetadata(name);
+ *   if (result.isSuccess()) { ... result.getData() ... }
+ *   else { handleError(result.getError()) }
+ * </pre>
+ * (section 2.3.1)
+ */
+public final class Result<T> {
+
+    private final T data;
+    private final AppException error;
+
+    private Result(T data, AppException error) {
+        this.data = data;
+        this.error = error;
+    }
+
+    public static <T> Result<T> success(T data) {
+        return new Result<>(data, null);
+    }
+
+    public static <T> Result<T> failure(AppException error) {
+        return new Result<>(null, error);
+    }
+
+    public boolean isSuccess() {
+        return error == null;
+    }
+
+    public boolean isFailure() {
+        return error != null;
+    }
+
+    @Nullable
+    public T getData() {
+        return data;
+    }
+
+    @Nullable
+    public AppException getError() {
+        return error;
+    }
+
+    /**
+     * If this result is a failure, return the provided fallback value instead.
+     */
+    public T orElse(T fallback) {
+        return isSuccess() ? data : fallback;
+    }
+
+    /**
+     * If this result is a failure, throw the stored exception.
+     */
+    public T orThrow() throws AppException {
+        if (error != null) throw error;
+        return data;
+    }
+}
