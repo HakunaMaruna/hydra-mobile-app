@@ -344,15 +344,15 @@ public class XmppManager {
                 // a fresh detection. This fixes channels that appear as GROUP
                 // after re-joining (type was never stored or was stale).
                 com.haligali.messenger.model.ChatType storedType = com.haligali.messenger.data.ChatStore.typeOf(roomJid);
-                if (storedType != com.haligali.messenger.model.ChatType.CHANNEL
-                        && storedType != com.haligali.messenger.model.ChatType.GROUP) {
-                    com.haligali.messenger.model.ChatType detectedType = detectRoomType(roomJid);
-                    if (detectedType == com.haligali.messenger.model.ChatType.CHANNEL
-                            || detectedType == com.haligali.messenger.model.ChatType.GROUP) {
-                        com.haligali.messenger.data.ChatStore.setType(roomJid, detectedType);
-                        com.haligali.messenger.util.DiagLog.i("MUC",
-                                "room kind set on joinAsMember room=" + roomJid + " type=" + detectedType);
-                    }
+                com.haligali.messenger.model.ChatType detectedType = detectRoomType(roomJid);
+                // Persist when the room was never typed, or when a stale GROUP
+                // was reclassified to CHANNEL (or vice versa) by detectRoomType.
+                if (storedType != detectedType
+                        && (detectedType == com.haligali.messenger.model.ChatType.CHANNEL
+                            || detectedType == com.haligali.messenger.model.ChatType.GROUP)) {
+                    com.haligali.messenger.data.ChatStore.setType(roomJid, detectedType);
+                    com.haligali.messenger.util.DiagLog.i("MUC",
+                            "room kind set on joinAsMember room=" + roomJid + " type=" + detectedType);
                 }
             }
             markRoomMember(roomJid);
@@ -968,6 +968,7 @@ public class XmppManager {
         ChatStore.init(ctx);
         repairLegacyRoomKinds();
         repairRoomKindsV2();
+        repairRoomKindsV4();
         // Rejoin every MUC room: channels AND groups. Without the join the
         // room has no MUC listener, so messages neither arrive nor can be
         // sent (sendChannelMessage requires muc.isJoined()).
@@ -2191,8 +2192,11 @@ public class XmppManager {
                 org.jivesoftware.smackx.xdata.form.FillableForm form =
                         muc.getConfigurationForm().getFillableForm();
                 form.setAnswer("muc#roomconfig_moderatedroom", Boolean.FALSE);
-                form.setAnswer("muc#roomconfig_publicroom", Boolean.FALSE);
-                form.setAnswer("muc#roomconfig_membersonly", Boolean.TRUE);  // Only channel members
+                // Comments are open to everyone who can reach the channel, so the
+                // discussion room must not gate on membership (otherwise late
+                // joiners can never read or write comments).
+                form.setAnswer("muc#roomconfig_publicroom", Boolean.TRUE);
+                form.setAnswer("muc#roomconfig_membersonly", Boolean.FALSE);
                 form.setAnswer("muc#roomconfig_roomname", title);
                 muc.sendConfigurationForm(form);
                 // Add all channel members to the discussion room so they can join.
@@ -2904,6 +2908,45 @@ public class XmppManager {
     }
 
     /**
+     * One-time repair v4: a stored GROUP that is actually a moderated channel
+     * (and not an admins-only group) is reclassified to CHANNEL so it shows up
+     * in the Wall, loads history/comments and reports the right audience.
+     */
+    private void repairRoomKindsV4() {
+        if (ctx == null || prefs == null) return;
+        if (prefs.getBoolean("room_kind_repair_v4", false)) return;
+        prefs.edit().putBoolean("room_kind_repair_v4", true).apply();
+        final Context appCtx = ctx;
+        final String newsJid = "hydranews@conference." + domain;
+        new Thread(() -> {
+            try {
+                for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {
+                    if (c == null || c.peer == null || !isConferenceJid(c.peer)) continue;
+                    if (c.type != com.haligali.messenger.model.ChatType.GROUP) continue;
+                    if (c.peer.equalsIgnoreCase(newsJid)
+                            || c.peer.equalsIgnoreCase("hydranews@conference.localhost")) continue;
+                    if (com.haligali.messenger.util.ChannelSettings.adminsOnly(appCtx, c.peer)) continue;
+                    // Invite kind is explicit evidence from the inviter.
+                    String invitedKind = "";
+                    try { invitedKind = com.haligali.messenger.util.ChannelInviteStore.kind(appCtx, c.peer); } catch (Throwable ignored) {}
+                    boolean reclassify = "channel".equalsIgnoreCase(invitedKind);
+                    if (!reclassify) {
+                        Boolean moderated = roomModeratedFlag(c.peer);
+                        if (moderated != null && moderated.booleanValue()) reclassify = true;
+                    }
+                    if (reclassify) {
+                        ChatStore.setType(c.peer, com.haligali.messenger.model.ChatType.CHANNEL);
+                        com.haligali.messenger.util.DiagLog.i("MUC",
+                                "room kind repaired v4 to channel room=" + c.peer);
+                    }
+                }
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("MUC", "room kind repair v4 failed: " + t);
+            }
+        }, "room-kind-repair-v4").start();
+    }
+
+    /**
      * Best-effort room kind for a room with no stored kind yet.
      * A stored CHANNEL/GROUP is authoritative and is never overwritten by heuristics.
      *
@@ -2931,11 +2974,16 @@ public class XmppManager {
         // admins-only, treat it as a channel so it shows up in the Wall.
         if (stored == com.haligali.messenger.model.ChatType.GROUP) {
             try {
-                if (ctx == null || !com.haligali.messenger.util.ChannelSettings.adminsOnly(ctx, roomJid)) {
+                boolean adminsOnly = (ctx != null) && com.haligali.messenger.util.ChannelSettings.adminsOnly(ctx, roomJid);
+                String invitedKind = (ctx != null) ? com.haligali.messenger.util.ChannelInviteStore.kind(ctx, roomJid) : "";
+                boolean reclassify = !adminsOnly && ("channel".equalsIgnoreCase(invitedKind));
+                if (!reclassify && !adminsOnly) {
                     Boolean moderated = roomModeratedFlag(roomJid);
-                    if (moderated != null && moderated.booleanValue()) {
-                        return com.haligali.messenger.model.ChatType.CHANNEL;
-                    }
+                    if (moderated != null && moderated.booleanValue()) reclassify = true;
+                }
+                if (reclassify) {
+                    try { com.haligali.messenger.data.ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.CHANNEL); } catch (Throwable ignored) {}
+                    return com.haligali.messenger.model.ChatType.CHANNEL;
                 }
             } catch (Throwable ignored) {}
             return stored;

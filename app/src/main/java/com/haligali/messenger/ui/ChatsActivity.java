@@ -918,6 +918,12 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                     try {
                         for (String j : xmpp.channelOwners(peer)) audience.add(j.toLowerCase(Locale.ROOT));
                     } catch (Throwable ignored) {}
+                    // Drop people who have been invited but have not accepted yet.
+                    try {
+                        for (String p : com.haligali.messenger.util.ChannelInviteStore.sent(appCtx, peer)) {
+                            audience.remove(p.toLowerCase(Locale.ROOT));
+                        }
+                    } catch (Throwable ignored) {}
                     if (audience.isEmpty()) {
                         try {
                             for (String j : xmpp.roomOccupantBareJids(peer)) audience.add(j.toLowerCase(Locale.ROOT));
