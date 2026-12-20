@@ -73,6 +73,10 @@
     <string name="entity_sticker">Стикеры</string>
     <string name="entity_app">Mini App</string>
     <string name="entity_emoji">Эмодзи-пак</string>
+    <string name="entity_bot_full">Бот: {name}
+Описание: {desc}
+Команды: {cmds}
+Теги: {tags}</string>
     <string name="entity_space">Пространство</string>
     <string name="bot_save_bot">Сохранить</string>
     <string name="bot_new_token">Новый токен</string>

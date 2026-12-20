@@ -2820,6 +2820,65 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 v.getContext().startActivity(i);
             } catch (Throwable ignored) {}
         });
+
+            // Bot preview metadata: fetch description/commands/tags from the public API.
+            if ("b".equals(ent.section) || com.haligali.messenger.util.Usernames.isBot(ent.jid)) {
+                final String botName = ent.name;
+                final H botHolder = h;
+                final Msg botMsg = m;
+                com.haligali.messenger.util.BotPreviewLoader.load(ctx, ent.name, preview -> {
+                    if (preview == null) return;
+                    botHolder.itemView.post(() -> {
+                        if (botHolder.getBindingAdapterPosition() != h.getBindingAdapterPosition()) return;
+                        try {
+                            String descLine = null;
+                            String description = preview.optString("description", "").trim();
+                            if (description != null && !description.isEmpty()) descLine = description;
+                            else {
+                                String about = preview.optString("about", "").trim();
+                                if (about != null && !about.isEmpty()) descLine = about;
+                            }
+                            org.json.JSONArray commands = preview.optJSONArray("commands");
+                            String commandsLine = null;
+                            if (commands != null && commands.length() > 0) {
+                                StringBuilder sb = new StringBuilder();
+                                int max = Math.min(commands.length(), 4);
+                                for (int i = 0; i < max; i++) {
+                                    if (i > 0) sb.append(" · ");
+                                    Object cmd = commands.opt(i);
+                                    if (cmd instanceof org.json.JSONObject) {
+                                        String cname = ((org.json.JSONObject) cmd).optString("command", "").trim();
+                                        String cdesc = ((org.json.JSONObject) cmd).optString("description", "").trim();
+                                        if (!cname.isEmpty()) sb.append("/").append(cname);
+                                        if (!cdesc.isEmpty() && sb.length() < 60) sb.append(" — ").append(cdesc);
+                                    } else if (cmd instanceof String) {
+                                        sb.append("/").append(((String) cmd).trim());
+                                    }
+                                }
+                                if (sb.length() > 0) commandsLine = sb.toString();
+                            }
+                            StringBuilder finalDesc = new StringBuilder();
+                            finalDesc.append(descLine == null ? "" : descLine);
+                            if (commandsLine != null && commandsLine.length() > 0) {
+                                if (finalDesc.length() > 0) finalDesc.append("\n");
+                                finalDesc.append(commandsLine);
+                            }
+                            org.json.JSONArray tags = preview.optJSONArray("tags");
+                            if (tags != null && tags.length() > 0) {
+                                if (finalDesc.length() > 0) finalDesc.append("\n");
+                                for (int i = 0; i < tags.length(); i++) {
+                                    if (i > 0) finalDesc.append(" ");
+                                    finalDesc.append("#").append(tags.optString(i, "").trim());
+                                }
+                            }
+                            if (finalDesc.length() > 0 && h.entityDesc != null) {
+                                h.entityDesc.setText(finalDesc.toString());
+                                h.entityDesc.setVisibility(View.VISIBLE);
+                            }
+                        } catch (Throwable ignored) {}
+                    });
+                });
+            }
     }
 
     /** Shared space link preview: regular card when public, blurred lock card when private. */
