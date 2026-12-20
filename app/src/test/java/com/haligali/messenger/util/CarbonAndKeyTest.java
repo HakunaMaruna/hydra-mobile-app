@@ -3,7 +3,9 @@ package com.haligali.messenger.util;
 import com.haligali.messenger.XmppManager;
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class CarbonAndKeyTest {
@@ -35,5 +37,26 @@ public class CarbonAndKeyTest {
     @Test public void emptyNewKeyDoesNotReply() {
         assertFalse(XmppManager.shouldReplyToKey("KEY123", ""));
         assertFalse(XmppManager.shouldReplyToKey("KEY123", null));
+    }
+
+    /** Room-archive replay: keep the occupant nick, but rewrite real JIDs. */
+    @Test public void roomReplayKeepsOccupantNick() {
+        assertNull(XmppManager.roomReplayNick(
+                "room@conference.localhost", "room@conference.localhost/alice"));
+        assertNull(XmppManager.roomReplayNick(
+                "room@conference.localhost", "ROOM@conference.localhost/bob"));
+    }
+
+    @Test public void roomReplayNickFromRealJid() {
+        assertEquals("alice", XmppManager.roomReplayNick(
+                "room@conference.localhost", "alice@localhost/hydra-f4563345"));
+        assertEquals("prada", XmppManager.roomReplayNick(
+                "room@conference.localhost", "prada@localhost"));
+    }
+
+    @Test public void roomReplayNickWithoutSender() {
+        assertNull(XmppManager.roomReplayNick("room@conference.localhost", null));
+        assertNull(XmppManager.roomReplayNick("room@conference.localhost", ""));
+        assertNull(XmppManager.roomReplayNick(null, "alice@localhost"));
     }
 }

@@ -162,6 +162,7 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
     @Override protected void onResume() {
         super.onResume();
         refresh();
+        syncWallArchives();
         // Long-press in the fullscreen video viewer returns here with the menu.
         String[] pendingMenu = MessageAdapter.consumePendingMenu();
         if (pendingMenu != null) {
@@ -264,6 +265,25 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
     }
 
     // ------------------------------------------------------------ feed
+
+    /**
+     * Pull the room archive for every channel the wall shows. Channel posts
+     * live in the room's own MUC archive, so a wall on a fresh install (or one
+     * whose local messages were cleared) stayed empty even though the server
+     * had every post. Throttled per room inside syncArchiveForRoom.
+     */
+    private void syncWallArchives() {
+        new Thread(() -> {
+            try {
+                com.haligali.messenger.XmppManager xmpp = com.haligali.messenger.XmppManager.get(this);
+                for (Conversation c : ChatStore.conversations()) {
+                    if (c == null || c.peer == null) continue;
+                    if (ChatStore.typeOf(c.peer) != com.haligali.messenger.model.ChatType.CHANNEL) continue;
+                    try { xmpp.syncArchiveForRoom(c.peer); } catch (Throwable ignored) {}
+                }
+            } catch (Throwable ignored) {}
+        }, "wall-archive-sync").start();
+    }
 
     private void refresh() {
         if (adapter == null) return;

@@ -271,7 +271,9 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             boolean ok = false;
             try { ok = XmppManager.get(this).ensureDiscussionRoom(channelJid); } catch (Throwable ignored) {}
             if (ok) {
-                try { XmppManager.get(this).syncArchiveNow(); } catch (Throwable ignored) {}
+                // Comments live in the discussion ROOM: fetch its own archive,
+                // the user archive only holds our own stanzas for a room.
+                try { XmppManager.get(this).syncArchiveForChat(discussionJid); } catch (Throwable ignored) {}
             }
             runOnUiThread(this::refresh);
         }, "comment-room").start();

@@ -4597,7 +4597,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     if (existing.isEmpty()
                             || (cursor > 0L && newest > 0L && newest < cursor - 120000L)) {
                         archiveResyncTried = true;
-                        xmpp.syncArchiveForPeer(peer);
+                        xmpp.syncArchiveForChat(peer);
                     }
                 } catch (Throwable ignored) {}
             }

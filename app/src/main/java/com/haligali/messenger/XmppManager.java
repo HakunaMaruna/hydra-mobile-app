@@ -717,7 +717,7 @@ public class XmppManager {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(discussionJid);
             boolean joined = muc != null && muc.isJoined();
             if (!joined) joined = joinChannel(discussionJid);
-            if (joined) syncArchiveForPeer(discussionJid);
+            if (joined) syncArchiveForChat(discussionJid);
         } catch (Throwable ignored) {}
     }
 
@@ -768,6 +768,10 @@ public class XmppManager {
         } catch (Throwable ignored) {}
         boolean added;
         synchronized (ROOM_REPAIR_INFLIGHT) { added = ROOM_REPAIR_INFLIGHT.add(roomJid); }
+        // History of a room lives in the ROOM archive (XEP-0313 on the MUC
+        // service), not in the user archive: without this request a joined
+        // channel or group reopened empty on a fresh install.
+        if (isConferenceJid(roomJid)) syncArchiveForRoom(roomJid);
         if (!added) return;
         final String room = roomJid;
         new Thread(() -> {
@@ -2204,7 +2208,7 @@ public class XmppManager {
                     com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(
                             ctx, channelJid, true, discoveryTs);
                 }
-                syncArchiveForPeer(discussionJid);
+                syncArchiveForChat(discussionJid);
                 return true;
             }
             if (!createIfMissing) return false;
@@ -2267,7 +2271,7 @@ public class XmppManager {
                 try {
                     if (joinChannel(discussionJid)) {
                         ChatStore.ensureThread(discussionJid, title, com.haligali.messenger.model.ChatType.GROUP);
-                        syncArchiveForPeer(discussionJid);
+                        syncArchiveForChat(discussionJid);
                         return true;
                     }
                 } catch (Throwable ignored) {}
@@ -2612,56 +2616,7 @@ public class XmppManager {
                 long nowMs = System.currentTimeMillis();
                 long since = Math.min(prefs.getLong("mam_since", 0L), nowMs);
                 long cutoff = since <= 0L ? nowMs - 5 * 60 * 1000L : since;
-                java.util.ArrayList<org.jivesoftware.smack.packet.Message> mm = new java.util.ArrayList<>();
-                java.util.ArrayList<String> ids = new java.util.ArrayList<>();
-                java.util.ArrayList<Long> tss = new java.util.ArrayList<>();
-                for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension r : ext) {
-                    if (r == null || r.getForwarded() == null) continue;
-                    org.jivesoftware.smack.packet.Message msg = null;
-                    try { msg = (org.jivesoftware.smack.packet.Message) r.getForwarded().getForwardedStanza(); } catch (Throwable ignored) {}
-                    if (msg == null) continue;
-                    long ts = tsOf(r);
-                    if (ts <= 0L) ts = tsOf(msg);
-                    if (ts > nowMs + 60_000L) ts = 0L;
-                    String sid = msg.getStanzaId();
-                    if (sid == null || sid.isEmpty()) {
-                        try { sid = r.getId(); } catch (Throwable ignored) {}
-                    }
-                    mm.add(msg); ids.add(sid); tss.add(ts);
-                }
-                boolean[] tsKnown = new boolean[tss.size()];
-                for (int i = 0; i < tsKnown.length; i++) {
-                    Long t = tss.get(i);
-                    tsKnown[i] = t != null && t > 0L;
-                }
-                long newestKnown = com.haligali.messenger.data.ArchiveTimestamps.fillUnknown(tss, cutoff);
-                Integer[] order = new Integer[mm.size()];
-                for (int i = 0; i < order.length; i++) order[i] = i;
-                java.util.Arrays.sort(order, (a, b) -> Long.compare(tss.get(a), tss.get(b)));
-                // Give messages sharing one server second a sub-second offset
-                // derived from their stable id. Page-relative +1ms offsets changed
-                // the same message's timestamp on every sync and reshuffled history.
-                for (int idx : order) {
-                    long t = tss.get(idx);
-                    if (t <= 0L || !tsKnown[idx] || t % 1000L != 0L) continue;
-                    String key = ids.get(idx);
-                    if (key == null || key.isEmpty()) {
-                        try { key = mm.get(idx).getStanzaId(); } catch (Throwable ignored) {}
-                    }
-                    int off = key == null ? 0 : (key.hashCode() & 0x7fffffff) % 1000;
-                    tss.set(idx, t + off);
-                }
-                com.haligali.messenger.data.ChatStore.beginBatch();
-                try {
-                    for (int idx : order) {
-                        org.jivesoftware.smack.packet.Message msg = mm.get(idx);
-                        long ts = tss.get(idx);
-                        boolean archived = ts <= cutoff;
-                        try { handleIncoming(msg, ids.get(idx), ts, archived, tsKnown[idx], newestKnown > 0L, true); } catch (Throwable ignored) {}
-                    }
-                } finally {
-                    com.haligali.messenger.data.ChatStore.endBatch();
-                }
+                insertArchiveBatch(target, ext, cutoff);
                 com.haligali.messenger.util.DiagLog.i("MAM", "peer sync peer=" + target + " fetched=" + ext.size());
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.w("MAM", "peer sync failed peer=" + target + ": " + t);
@@ -2670,9 +2625,270 @@ public class XmppManager {
         }, "mam-peer-sync").start();
     }
 
+    /**
+     * Insert one chronological page of MAM results. Shared by the user archive
+     * (peer sync) and the room archive (MUC sync): both need the same
+     * timestamp interpolation, sub-second slotting and batching.
+     */
+    private void insertArchiveBatch(final String target,
+                                    java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> ext,
+                                    final long cutoff) {
+        if (target == null || ext == null || ext.isEmpty()) return;
+        final long nowMs = System.currentTimeMillis();
+        java.util.ArrayList<org.jivesoftware.smack.packet.Message> mm = new java.util.ArrayList<>();
+        java.util.ArrayList<String> ids = new java.util.ArrayList<>();
+        java.util.ArrayList<Long> tss = new java.util.ArrayList<>();
+        for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension r : ext) {
+            if (r == null || r.getForwarded() == null) continue;
+            org.jivesoftware.smack.packet.Message msg = null;
+            try { msg = (org.jivesoftware.smack.packet.Message) r.getForwarded().getForwardedStanza(); } catch (Throwable ignored) {}
+            if (msg == null) continue;
+            long ts = tsOf(r);
+            if (ts <= 0L) ts = tsOf(msg);
+            if (ts > nowMs + 60_000L) ts = 0L;
+            String sid = msg.getStanzaId();
+            if (sid == null || sid.isEmpty()) {
+                try { sid = r.getId(); } catch (Throwable ignored) {}
+            }
+            mm.add(msg); ids.add(sid); tss.add(ts);
+        }
+        if (mm.isEmpty()) return;
+        boolean[] tsKnown = new boolean[tss.size()];
+        for (int i = 0; i < tsKnown.length; i++) {
+            Long t = tss.get(i);
+            tsKnown[i] = t != null && t > 0L;
+        }
+        long newestKnown = com.haligali.messenger.data.ArchiveTimestamps.fillUnknown(tss, cutoff);
+        Integer[] order = new Integer[mm.size()];
+        for (int i = 0; i < order.length; i++) order[i] = i;
+        java.util.Arrays.sort(order, (a, b) -> Long.compare(tss.get(a), tss.get(b)));
+        // Give messages sharing one server second a sub-second offset
+        // derived from their stable id. Page-relative +1ms offsets changed
+        // the same message's timestamp on every sync and reshuffled history.
+        for (int idx : order) {
+            long t = tss.get(idx);
+            if (t <= 0L || !tsKnown[idx] || t % 1000L != 0L) continue;
+            String key = ids.get(idx);
+            if (key == null || key.isEmpty()) {
+                try { key = mm.get(idx).getStanzaId(); } catch (Throwable ignored) {}
+            }
+            int off = key == null ? 0 : (key.hashCode() & 0x7fffffff) % 1000;
+            tss.set(idx, t + off);
+        }
+        com.haligali.messenger.data.ChatStore.beginBatch();
+        try {
+            for (int idx : order) {
+                org.jivesoftware.smack.packet.Message msg = mm.get(idx);
+                long ts = tss.get(idx);
+                boolean archived = ts <= cutoff;
+                try { handleIncoming(msg, ids.get(idx), ts, archived, tsKnown[idx], newestKnown > 0L, true); } catch (Throwable ignored) {}
+            }
+        } finally {
+            com.haligali.messenger.data.ChatStore.endBatch();
+        }
+    }
+
+    /**
+     * Read the ROOM archive (XEP-0313 on the MUC service) for a conference
+     * room. The user archive only ever holds our own stanzas for a room, so a
+     * channel previewed without joining had no history at all: posts sent by
+     * the channel owner live in the room's archive, addressed to the room JID,
+     * and were never requested. Archived stanzas carry no <to> the shared
+     * handler could use, so {@link #injectRoomRecipient} stamps our own bare
+     * JID as the recipient before dispatching.
+     */
+    public void syncArchiveForRoom(String roomJid) {
+        if (roomJid == null || roomJid.isEmpty()) return;
+        final String target = normalizeJid(roomJid);
+        if (!isConferenceJid(target)) return;
+        final long now = System.currentTimeMillis();
+        synchronized (lastPeerMamSyncByPeer) {
+            Long last = lastPeerMamSyncByPeer.get(target);
+            if (last != null && now - last < 15000L) return;
+            lastPeerMamSyncByPeer.put(target, now);
+        }
+        new Thread(() -> {
+            synchronized (mamSyncLock) {
+                try {
+                    // MUC archive needs an authenticated session; wait briefly
+                    // instead of failing silently right after app start.
+                    for (int w = 0; w < 20; w++) {
+                        if (conn != null && conn.isConnected() && conn.isAuthenticated()) break;
+                        try { Thread.sleep(500); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+                    }
+                    AbstractXMPPConnection c = conn;
+                    if (c == null || !c.isAuthenticated()) return;
+                    if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, target)) return;
+                    // The wall and the chat list read the stored room kind: a
+                    // room that was never opened has no thread yet, and without
+                    // a CHANNEL/GROUP type its posts would land in a DIRECT
+                    // conversation and never reach the wall.
+                    try {
+                        com.haligali.messenger.model.ChatType known = ChatStore.typeOf(target);
+                        if (known != com.haligali.messenger.model.ChatType.CHANNEL
+                                && known != com.haligali.messenger.model.ChatType.GROUP) {
+                            ChatStore.setType(target, detectRoomType(target));
+                        }
+                    } catch (Throwable ignored) {}
+                    org.jxmpp.jid.Jid roomJidXmpp = org.jxmpp.jid.impl.JidCreate.entityBareFrom(target);
+                    org.jivesoftware.smackx.mam.MamManager mam =
+                            org.jivesoftware.smackx.mam.MamManager.getInstanceFor(c, roomJidXmpp);
+                    boolean supported;
+                    try { supported = mam.isSupported(); } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("MAM", "room archive unsupported room=" + target + ": " + t);
+                        return;
+                    }
+                    if (!supported) {
+                        com.haligali.messenger.util.DiagLog.i("MAM", "room archive not supported room=" + target);
+                        return;
+                    }
+                    org.jivesoftware.smackx.mam.MamManager.MamQueryArgs args =
+                            org.jivesoftware.smackx.mam.MamManager.MamQueryArgs.builder()
+                                    .setResultPageSizeTo(100)
+                                    .queryLastPage()
+                                    .build();
+                    long oldTimeout = c.getReplyTimeout();
+                    org.jivesoftware.smackx.mam.MamManager.MamQuery q;
+                    try {
+                        try { c.setReplyTimeout(Math.max(oldTimeout, 20000L)); } catch (Throwable ignored) {}
+                        q = mam.queryArchive(args);
+                    } catch (org.jivesoftware.smack.SmackException.NoResponseException first) {
+                        try { Thread.sleep(700); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
+                        q = mam.queryArchive(args);
+                    } finally {
+                        try { c.setReplyTimeout(oldTimeout); } catch (Throwable ignored) {}
+                    }
+                    java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> ext =
+                            new java.util.ArrayList<>(q.getMamResultExtensions());
+                    java.util.HashSet<String> seenKeys = new java.util.HashSet<>();
+                    for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension e0 : ext) {
+                        seenKeys.add(mamStanzaKey(e0));
+                    }
+                    int pages = 0;
+                    int knownRun = 0;
+                    while (!q.isComplete() && pages < 40 && ext.size() < 4000) {
+                        java.util.List<org.jivesoftware.smack.packet.Message> page = null;
+                        for (int attempt = 0; attempt < 3 && page == null; attempt++) {
+                            try { page = q.pagePrevious(100); } catch (Throwable t) {
+                                com.haligali.messenger.util.DiagLog.w("MAM", "room page failed attempt="
+                                        + (attempt + 1) + " room=" + target + ": " + t);
+                                try { Thread.sleep(400L * (attempt + 1)); }
+                                catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+                            }
+                        }
+                        if (page == null || page.isEmpty()) break;
+                        // Pages arrive newest-first, each internally chronological:
+                        // prepend older pages so the merged list stays ordered.
+                        java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> pageExt =
+                                q.getMamResultExtensions();
+                        java.util.ArrayList<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> fresh =
+                                new java.util.ArrayList<>();
+                        boolean pageKnown = true;
+                        for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension r : pageExt) {
+                            if (r == null) continue;
+                            String key = mamStanzaKey(r);
+                            if (key != null && seenKeys.add(key)) fresh.add(r);
+                            // A page we already show entirely means the walk
+                            // reached continuous local history: keep going would
+                            // re-download the whole room on every open.
+                            if (key == null || com.haligali.messenger.data.ChatStore.getMessage(target, key) == null) {
+                                pageKnown = false;
+                            }
+                        }
+                        knownRun = pageKnown ? knownRun + 1 : 0;
+                        ext.addAll(0, fresh);
+                        pages++;
+                        if (knownRun >= 2) break;
+                    }
+                    long nowMs = System.currentTimeMillis();
+                    long since = Math.min(prefs.getLong("mam_since", 0L), nowMs);
+                    long cutoff = since <= 0L ? nowMs - 5 * 60 * 1000L : since;
+                    injectRoomRecipient(ext, target);
+                    insertArchiveBatch(target, ext, cutoff);
+                    com.haligali.messenger.util.DiagLog.i("MAM",
+                            "room sync room=" + target + " fetched=" + ext.size() + " pages=" + (pages + 1));
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("MAM", "room sync failed room=" + target + ": " + t);
+                }
+            }
+        }, "mam-room-sync").start();
+    }
+
+    /** Nick that a replayed room stanza should carry, or null to keep its From. */
+    public static String roomReplayNick(String roomBare, String fromJid) {
+        if (roomBare == null || roomBare.isEmpty() || fromJid == null || fromJid.isEmpty()) return null;
+        String fromBare = bare(fromJid);
+        // Already an occupant JID (room/nick): the archive kept the nick.
+        if (fromBare.equalsIgnoreCase(roomBare)) return null;
+        // A bare real JID tells us nothing about the occupant nick, but this app
+        // always joins a room under the account localpart, so that is the nick.
+        String nick = localpart(fromBare, "");
+        if (nick.isEmpty() || nick.equalsIgnoreCase(roomBare)) return null;
+        return nick;
+    }
+
+    /**
+     * Rewrite replayed room-archive stanzas into the shape the shared handler
+     * expects. Two things are missing on a MUC replay:
+     *
+     * <ul>
+     *   <li>the recipient — the archived copy was addressed to the room, not to
+     *       this client, so {@code to} is empty and the handler cannot tell
+     *       "who received it";</li>
+     *   <li>the occupant JID — some servers hand back the real full JID of the
+     *       sender ({@code alice@host/res}) instead of
+     *       {@code room/nick}.</li>
+     * </ul>
+     *
+     * The recipient must be OUR bare JID, never the room: the handler drops
+     * stanzas whose {@code from} and {@code to} are the same bare JID, so
+     * stamping the room (which equals {@code from}'s bare JID on a MUC replay)
+     * silently threw every archived post away. With {@code from = room/nick}
+     * and {@code to = us} the peer resolves to the room, the occupant nick
+     * becomes the author, and our own posts are recognized through the nick.
+     */
+    private void injectRoomRecipient(
+            java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> ext,
+            String roomJid) {
+        if (ext == null || roomJid == null || roomJid.isEmpty()) return;
+        org.jxmpp.jid.Jid room;
+        org.jxmpp.jid.Jid self;
+        try { room = org.jxmpp.jid.impl.JidCreate.entityBareFrom(roomJid); } catch (Throwable t) { return; }
+        try { self = org.jxmpp.jid.impl.JidCreate.entityBareFrom(ownBareJid()); } catch (Throwable t) { return; }
+        final String roomBare = room.toString();
+        for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension r : ext) {
+            if (r == null || r.getForwarded() == null) continue;
+            try {
+                org.jivesoftware.smack.packet.Stanza fwd = r.getForwarded().getForwardedStanza();
+                if (!(fwd instanceof org.jivesoftware.smack.packet.Message)) continue;
+                String fromStr = fwd.getFrom() == null ? "" : fwd.getFrom().toString();
+                String nick = roomReplayNick(roomBare, fromStr);
+                if (nick != null) {
+                    fwd.setFrom(org.jxmpp.jid.impl.JidCreate.entityFullFrom(roomBare + "/" + nick));
+                }
+                if (fwd.getTo() == null || roomBare.equalsIgnoreCase(bare(fwd.getTo().toString()))) {
+                    fwd.setTo(self);
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
+
     public void syncArchiveNow() {
         AbstractXMPPConnection c = conn;
         if (c != null) syncMam(c);
+    }
+
+    /**
+     * Fetch history for one conversation, choosing the right archive: a room
+     * keeps its messages in the MUC archive, everything else in the user
+     * archive. Calling the user-archive variant for a room returns nothing but
+     * our own echoed control stanzas, which is why channel history looked
+     * empty.
+     */
+    public void syncArchiveForChat(String peer) {
+        if (peer == null || peer.isEmpty()) return;
+        if (isConferenceJid(peer)) syncArchiveForRoom(peer);
+        else syncArchiveForPeer(peer);
     }
 
     /** Global MAM cursor (newest archived timestamp seen by the tail sync). */
@@ -4107,7 +4323,7 @@ public class XmppManager {
                     if (!stale.isEmpty()) {
                         com.haligali.messenger.util.DiagLog.i("MAM", "auto-heal peers=" + stale.size());
                         new Thread(() -> {
-                            for (String p : stale) syncArchiveForPeer(p);
+                            for (String p : stale) syncArchiveForChat(p);
                         }, "mam-autoheal").start();
                     }
                 } catch (Throwable ignored) {}
@@ -7431,11 +7647,28 @@ public class XmppManager {
         // Synced emoji reaction / repost counters (1-1 path). Room reactions
         // arrive here too via the global stanza listener, but only the MUC
         // listener knows the occupant JID, so just swallow them here instead
-        // of falling through to store+notify as a plain message.
+        // of falling through to store+notify as a plain message. Archive
+        // replays have no MUC listener, so apply them here with the same
+        // occupant key the live path uses (room/nick) — otherwise reactions
+        // disappeared whenever history came from the room archive.
         if (body.startsWith(REACT_PREFIX)) {
-            if (isConferenceJid(peer)) return;
             String rest = body.substring(REACT_PREFIX.length());
             int sep = rest.indexOf(':');
+            if (isConferenceJid(peer)) {
+                String nick = mucSenderNick(m);
+                if (sep > 0 && nick != null && !nick.isEmpty()) {
+                    String targetId = rest.substring(0, sep).trim();
+                    String emoji = rest.substring(sep + 1).trim();
+                    if (!targetId.isEmpty()) {
+                        boolean changed = com.haligali.messenger.data.ChatStore.applyReaction(
+                                peer, targetId, peer + "/" + nick, emoji, myReactionKey(peer));
+                        com.haligali.messenger.util.DiagLog.i("REACT",
+                                "archived MUC reaction room=" + peer + " id=" + targetId
+                                        + " from=" + nick + " emoji=" + emoji + " changed=" + changed);
+                    }
+                }
+                return;
+            }
             if (sep > 0) {
                 String targetId = rest.substring(0, sep).trim();
                 String emoji = rest.substring(sep + 1).trim();
@@ -7449,8 +7682,20 @@ public class XmppManager {
             return;
         }
         if (body.startsWith(VIEW_PREFIX)) {
-            if (isConferenceJid(peer)) return;
+            // Same reasoning as reactions: an archived room view counter has to
+            // be replayed with the live occupant key (room/nick), otherwise the
+            // same reader is counted twice after every history sync.
             String postId = body.substring(VIEW_PREFIX.length()).trim();
+            if (isConferenceJid(peer)) {
+                String nick = mucSenderNick(m);
+                if (!postId.isEmpty() && nick != null && !nick.isEmpty()) {
+                    int n = com.haligali.messenger.util.ViewStore.addViewer(ctx, postId, peer + "/" + nick);
+                    ChatStore.notifyPollChanged();
+                    com.haligali.messenger.util.DiagLog.i("VIEW",
+                            "archived MUC view room=" + peer + " id=" + postId + " from=" + nick + " count=" + n);
+                }
+                return;
+            }
             if (!postId.isEmpty() && !fromBare.isEmpty()) {
                 int n = com.haligali.messenger.util.ViewStore.addViewer(ctx, postId, fromBare);
                 ChatStore.notifyPollChanged();
@@ -7460,9 +7705,25 @@ public class XmppManager {
             return;
         }
         if (body.startsWith(VOTE_PREFIX)) {
-            if (isConferenceJid(peer)) return;
             String rest = body.substring(VOTE_PREFIX.length());
             int sep = rest.indexOf(':');
+            if (isConferenceJid(peer)) {
+                // Archived room votes use the live occupant key for the same
+                // reason as reactions: one voter must stay one entry.
+                String nick = mucSenderNick(m);
+                if (sep > 0 && nick != null && !nick.isEmpty()) {
+                    String pollId = rest.substring(0, sep).trim();
+                    String csv = rest.substring(sep + 1).trim();
+                    if (!pollId.isEmpty()) {
+                        com.haligali.messenger.util.PollStore.applyVote(pollId, peer + "/" + nick, csv);
+                        ChatStore.notifyPollChanged();
+                        com.haligali.messenger.util.DiagLog.i("POLL",
+                                "archived MUC vote room=" + peer + " id=" + pollId
+                                        + " from=" + nick + " choices=" + csv);
+                    }
+                }
+                return;
+            }
             if (sep > 0) {
                 String pollId = rest.substring(0, sep).trim();
                 String csv = rest.substring(sep + 1).trim();
@@ -7476,9 +7737,25 @@ public class XmppManager {
             return;
         }
         if (body.startsWith(REPOST_PREFIX)) {
-            if (isConferenceJid(peer)) return;
             String rest = body.substring(REPOST_PREFIX.length());
             int sep = rest.indexOf(':');
+            if (isConferenceJid(peer)) {
+                // Archived room reposts: keep the same identity the live MUC
+                // listener uses (room/nick), not the bare JID.
+                String nick = mucSenderNick(m);
+                if (sep > 0 && nick != null && !nick.isEmpty()) {
+                    String targetId = rest.substring(0, sep).trim();
+                    String repostTarget = rest.substring(sep + 1).trim();
+                    if (!targetId.isEmpty()) {
+                        String key = peer + "/" + nick + "@" + repostTarget;
+                        boolean changed = com.haligali.messenger.data.ChatStore.applyRepost(peer, targetId, key);
+                        com.haligali.messenger.util.DiagLog.i("REPOST",
+                                "archived MUC repost room=" + peer + " id=" + targetId
+                                        + " from=" + nick + " target=" + repostTarget + " changed=" + changed);
+                    }
+                }
+                return;
+            }
             if (sep > 0) {
                 String targetId = rest.substring(0, sep).trim();
                 String target = rest.substring(sep + 1).trim();
