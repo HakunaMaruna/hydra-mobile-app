@@ -12,6 +12,7 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.ListView;
 import android.widget.TextView;
+import android.widget.EditText;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -595,9 +596,9 @@ public class CommunityActivity extends AppCompatActivity {
                     for (com.haligali.messenger.model.Msg m : com.haligali.messenger.data.ChatStore.messagesFor(peer)) {
                         if (m == null || m.deletedForAll) continue;
                         if (m.mediaKind != null || m.mediaUrl != null || m.mediaLocalPath != null || m.imageUri != null) {
-                            String name = m.fileName == null || m.fileName.isEmpty()
+                            String displayName = m.fileName == null || m.fileName.isEmpty()
                                     ? (m.mediaKind == null ? "media" : m.mediaKind) : m.fileName;
-                            items.add(spacePeerLabel(peer) + " · " + name);
+                            items.add(spacePeerLabel(peer) + " · " + displayName);
                         }
                     }
                 } catch (Throwable ignored) {}
@@ -620,7 +621,7 @@ public class CommunityActivity extends AppCompatActivity {
             long week = now - 7L * 24 * 60 * 60 * 1000;
             long month = now - 30L * 24 * 60 * 60 * 1000;
             int chats = CommunityStore.orderedPeers(c).size();
-            int members = c.members == null ? 0 : c.members.size();
+            int memberCount = c.members == null ? 0 : c.members.size();
             int msgWeek = 0, msgMonth = 0;
             java.util.Map<String, Integer> counts = new java.util.TreeMap<>();
             for (String peer : CommunityStore.orderedPeers(c)) {
