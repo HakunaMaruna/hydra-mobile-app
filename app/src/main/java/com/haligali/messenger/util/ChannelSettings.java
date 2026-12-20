@@ -43,6 +43,22 @@ public final class ChannelSettings {
 
     /** Comments are opt-in per channel: the owner/admin enables them in channel settings. */
     public static boolean commentsEnabled(Context ctx, String peer) { return sp(ctx).getBoolean(k(peer, "comments"), false); }
+    /**
+     * True when comments may be shown for this channel.
+     * Locally enabled comments always win. For an open channel comments may exist
+     * on the server even when the local flag is still unknown, so discovery can
+     * confirm them. For a private (invite-only) channel only a member may see
+     * comments.
+     */
+    public static boolean commentsMayShow(Context ctx, String peer) {
+        if (peer == null || ctx == null) return false;
+        if (commentsEnabled(ctx, peer)) return true;
+        if (commentsExplicitlyDisabled(ctx, peer)) return false;
+        // Private channel: comments are for members only.
+        if (inviteOnly(ctx, peer) && !isMember(ctx, peer)) return false;
+        // Open channel: the discussion room may exist server-side; probe it.
+        return true;
+    }
     /** True when the toggle was ever set on this device (distinguishes explicit OFF from no record). */
     public static boolean hasCommentsSetting(Context ctx, String peer) { return sp(ctx).contains(k(peer, "comments")); }
     /** Server/event time of the latest comments observation (0 = legacy/unknown). */

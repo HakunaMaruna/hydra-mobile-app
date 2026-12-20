@@ -262,7 +262,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (nm == null || !isStableId(nm.id)
                     || !com.haligali.messenger.data.ChatStore.isChannel(nm.peer)) continue;
             boolean enabled = hostContext != null
-                    && com.haligali.messenger.util.ChannelSettings.commentsEnabled(hostContext, nm.peer);
+                    && com.haligali.messenger.util.ChannelSettings.commentsMayShow(hostContext, nm.peer);
             int st = (enabled ? 1000000 : 0)
                     + (enabled ? com.haligali.messenger.data.ChatStore.commentCount(nm.peer, nm.id) : 0);
             nowFooter.put(nm.id, st);
@@ -5565,7 +5565,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         Context ctx = h.itemView.getContext();
         boolean show = !commentsMode && m != null && !m.deletedForAll
                 && com.haligali.messenger.data.ChatStore.isChannel(m.peer)
-                && com.haligali.messenger.util.ChannelSettings.commentsEnabled(ctx, m.peer);
+                && com.haligali.messenger.util.ChannelSettings.commentsMayShow(ctx, m.peer);
         row.setVisibility(show ? View.VISIBLE : View.GONE);
         if (divider != null) divider.setVisibility(show ? View.VISIBLE : View.GONE);
         if (!show) {

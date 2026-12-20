@@ -252,7 +252,7 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
 
     private void openComments(Msg msg) {
         if (msg == null || msg.peer == null || msg.id == null) return;
-        if (!ChannelSettings.commentsEnabled(this, msg.peer)) {
+        if (!ChannelSettings.commentsMayShow(this, msg.peer)) {
             android.widget.Toast.makeText(this, R.string.channel_comments_disabled, android.widget.Toast.LENGTH_SHORT).show();
             return;
         }

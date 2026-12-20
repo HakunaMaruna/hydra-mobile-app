@@ -1765,7 +1765,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         private void openComments(Msg msg) {
             if (msg == null || msg.peer == null || msg.id == null) return;
-            if (!com.haligali.messenger.util.ChannelSettings.commentsEnabled(this, msg.peer)) {
+            if (!com.haligali.messenger.util.ChannelSettings.commentsMayShow(this, msg.peer)) {
                 Toast.makeText(this, R.string.channel_comments_disabled, Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -4286,16 +4286,28 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         /** Probe server-side discussion room when local comments setting is unknown. */
         private void maybeDiscoverComments() {
             if (peer == null || !com.haligali.messenger.data.ChatStore.isChannel(peer)) return;
-            // Skip only an authoritative local state. Unknown/legacy state is
-            // probed by a direct join because private discussion rooms may not
-            // answer disco#info to channel subscribers.
+            // Already known locally: nothing to discover.
             if (com.haligali.messenger.util.ChannelSettings.commentsEnabled(this, peer)
                     || com.haligali.messenger.util.ChannelSettings.commentsExplicitlyDisabled(this, peer)) return;
+            // Open channel: comments may exist on the server even without a
+            // local flag. Private (invite-only) channel: only members may see
+            // comments, and they must have joined the room already.
+            boolean openChannel = !com.haligali.messenger.util.ChannelSettings.inviteOnly(this, peer);
+            if (!openChannel && !com.haligali.messenger.util.ChannelSettings.isMember(this, peer)) return;
             final String roomPeer = peer;
             new Thread(() -> {
                 try {
                     com.haligali.messenger.XmppManager xm = com.haligali.messenger.XmppManager.get(ChatKitChatActivity.this);
                     boolean joined = xm.discoverDiscussionRoom(roomPeer);
+                    if (!joined) {
+                        // Retry once after a short delay: network may not be
+                        // ready yet when the chat first opens.
+                        java.lang.Thread.sleep(1500);
+                        try {
+                            xm = com.haligali.messenger.XmppManager.get(ChatKitChatActivity.this);
+                            joined = xm.discoverDiscussionRoom(roomPeer);
+                        } catch (Throwable ignored) {}
+                    }
                     if (!joined) return;
                     runOnUiThread(() -> {
                         if (isFinishing()) return;

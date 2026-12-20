@@ -1260,7 +1260,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
 
     private void sendCommentSticker(com.haligali.messenger.util.StickerStore.Sticker st) {
         if (st == null) return;
-        if (!ChannelSettings.commentsEnabled(this, channelJid)) {
+        if (!ChannelSettings.commentsMayShow(this, channelJid)) {
             Toast.makeText(this, R.string.channel_comments_disabled, Toast.LENGTH_SHORT).show();
             return;
         }
@@ -1408,7 +1408,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
 
     private void onMediaPicked(Uri uri, String kind) {
         if (uri == null || kind == null) return;
-        if (!ChannelSettings.commentsEnabled(this, channelJid)) {
+        if (!ChannelSettings.commentsMayShow(this, channelJid)) {
             Toast.makeText(this, R.string.channel_comments_disabled, Toast.LENGTH_SHORT).show();
             return;
         }
@@ -1441,7 +1441,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
 
     private void startRecording() {
         if (recording || recordPreview) return;
-        if (!ChannelSettings.commentsEnabled(this, channelJid)) {
+        if (!ChannelSettings.commentsMayShow(this, channelJid)) {
             Toast.makeText(this, R.string.channel_comments_disabled, Toast.LENGTH_SHORT).show();
             return;
         }
@@ -1756,7 +1756,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
         if (input == null) return;
         String plain = input.getText() == null ? "" : input.getText().toString().trim();
         if (plain.isEmpty()) return;
-        if (!ChannelSettings.commentsEnabled(this, channelJid)) {
+        if (!ChannelSettings.commentsMayShow(this, channelJid)) {
             Toast.makeText(this, R.string.channel_comments_disabled, Toast.LENGTH_SHORT).show();
             return;
         }
@@ -1787,7 +1787,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
 
     private void refresh() {
         if (adapter == null || discussionJid == null) return;
-        boolean enabled = ChannelSettings.commentsEnabled(this, channelJid);
+        boolean enabled = ChannelSettings.commentsMayShow(this, channelJid);
         if (!enabled && (recording || recordPreview)) cancelRecording();
         if (composer != null && !recording && !recordPreview) {
             composer.setVisibility(enabled ? View.VISIBLE : View.GONE);
