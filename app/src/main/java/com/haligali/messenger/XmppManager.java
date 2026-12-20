@@ -6861,12 +6861,14 @@ public class XmppManager {
         }
         // Call signaling is a plaintext control body between two users. It
         // must reach the call manager and never become a chat message, an
-        // unread counter or a reaction target.
+        // unread counter or a reaction target. Only LIVE stanzas may start a
+        // call: archived/MAM replays and history syncs must never resurrect
+        // old offers as phantom calls.
         if (body != null && body.startsWith(CALL_PREFIX)) {
-            if (!outgoing && !conference) {
+            if (!outgoing && !conference && !archived && !fromArchive) {
                 try {
                     com.haligali.messenger.call.CallManager.get(ctx)
-                            .onSignal(peer, body.substring(CALL_PREFIX.length()).trim());
+                            .onSignal(peer, body.substring(CALL_PREFIX.length()).trim(), timestampOverride);
                 } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.w("CALL", "signal handling failed: " + t);
                 }

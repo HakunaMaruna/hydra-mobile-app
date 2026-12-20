@@ -91,6 +91,11 @@ public final class CallManager {
     private AudioTrack track;
     private String pendingOffer;
 
+    // Guards against replayed/duplicate incoming offers (MAM, offline queue,
+    // reconnect) turning into phantom calls. Bounded to avoid unbounded growth.
+    private final java.util.Set<String> seenIncomingSessions =
+            java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<String>());
+
     private Runnable ringTimeout;
 
     private CallManager(Context ctx) {
@@ -175,6 +180,10 @@ public final class CallManager {
      * The body after the marker is one JSON object.
      */
     public void onSignal(String fromPeer, String payload) {
+        onSignal(fromPeer, payload, 0L);
+    }
+
+    public void onSignal(String fromPeer, String payload, long timestampOverride) {
         try {
             JSONObject o = new JSONObject(payload);
             String action = o.optString("a", "");
@@ -182,7 +191,7 @@ public final class CallManager {
             String sdp = o.optString("sdp", "");
             DiagLog.i("CALL", "signal action=" + action + " from=" + fromPeer);
             switch (action) {
-                case "offer": onRemoteOffer(fromPeer, sid, sdp); break;
+                case "offer": onRemoteOffer(fromPeer, sid, sdp, timestampOverride); break;
                 case "answer": onRemoteAnswer(fromPeer, sid, sdp); break;
                 case "decline": remoteEnd(fromPeer, "declined"); break;
                 case "busy": remoteEnd(fromPeer, "busy"); break;
@@ -194,8 +203,30 @@ public final class CallManager {
         }
     }
 
-    private void onRemoteOffer(String fromPeer, String sid, String sdp) {
+    private void onRemoteOffer(String fromPeer, String sid, String sdp, long ts) {
         if (sdp == null || sdp.isEmpty()) return;
+        final String key = (sid == null || sid.trim().isEmpty())
+                ? (fromPeer + "#" + sdp.hashCode()) : sid.trim();
+        // Drop replayed/duplicate offers so a stale stanza cannot start a call.
+        if (!seenIncomingSessions.add(key)) {
+            DiagLog.i("CALL", "duplicate offer ignored sid=" + key);
+            return;
+        }
+        // Bound memory: keep only the most recent entries.
+        synchronized (seenIncomingSessions) {
+            while (seenIncomingSessions.size() > 128) {
+                java.util.Iterator<String> it = seenIncomingSessions.iterator();
+                if (it.hasNext()) { it.next(); it.remove(); }
+                else break;
+            }
+        }
+        // Stale offer (delivered late from an offline queue / old session):
+        // do not ring; record a missed call instead.
+        if (ts > 0L && ts < System.currentTimeMillis() - 45_000L) {
+            DiagLog.i("CALL", "stale offer ignored peer=" + fromPeer + " ts=" + ts);
+            logMissedCall(fromPeer, true);
+            return;
+        }
         if (state != State.IDLE && state != State.ENDED && state != State.FAILED) {
             // Already on a call: tell the other side instead of stealing the slot.
             sendSignalTo(fromPeer, sid, "busy", null);
@@ -300,6 +331,24 @@ public final class CallManager {
             audioManager.setSpeakerphoneOn(speaker);
         } catch (Throwable ignored) {}
         notifyChanged();
+    }
+
+    /** Records a missed/unanswered call into the chat thread (Telegram-style). */
+    private void logMissedCall(final String missedPeer, final boolean incomingMissed) {
+        if (missedPeer == null) return;
+        main.post(() -> {
+            try {
+                ChatStore.init(ctx);
+                ChatStore.ensureThread(missedPeer, null);
+                String text = incomingMissed
+                        ? ctx.getString(R.string.call_status_missed)
+                        : ctx.getString(R.string.call_status_no_answer);
+                ChatStore.addMessage(new Msg(missedPeer, !incomingMissed,
+                        "\ud83d\udcde " + text, false));
+            } catch (Throwable ex) {
+                com.haligali.messenger.util.DiagLog.w("CALL", "missed-call log failed: " + ex);
+            }
+        });
     }
 
     private void remoteEnd(String fromPeer, String reason) {
