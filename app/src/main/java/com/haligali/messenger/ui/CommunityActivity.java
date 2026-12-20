@@ -1124,25 +1124,33 @@ public class CommunityActivity extends AppCompatActivity {
         scroll.addView(box);
         for (final String member : members) {
             String local = XmppManager.displayName(member);
-            String roleRes = member.equalsIgnoreCase(cm.owner) ? getString(R.string.community_role_owner)
-                    : cm.admins.contains(member) || containsIgnoreCase(cm.admins, member)
-                    ? getString(R.string.community_role_admin) : getString(R.string.community_role_member);
+            String roleRes;
+            if (member.equalsIgnoreCase(cm.owner)) {
+                roleRes = getString(R.string.community_role_owner);
+            } else if (cm.admins.contains(member) || containsIgnoreCase(cm.admins, member)) {
+                roleRes = getString(R.string.community_role_admin);
+            } else if (containsIgnoreCase(cm == null ? null : cm.moderators, member)) {
+                roleRes = getString(R.string.tag_moderator);
+            } else {
+                roleRes = getString(R.string.community_role_member);
+            }
             android.widget.TextView row = new android.widget.TextView(this);
             row.setText((local == null || local.isEmpty() ? member : local) + " · " + roleRes);
             row.setTextSize(15f);
             row.setPadding(pad, dp(12), pad, dp(12));
             row.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_primary));
             boolean self = me != null && member.equalsIgnoreCase(me);
-            boolean targetAdmin = containsIgnoreCase(cm.admins, member);
             boolean isTargetOwner = cm.owner != null && member.equalsIgnoreCase(cm.owner);
+            String actorRole = CommunityStore.roleOf(cm, me);
+            String targetRole = CommunityStore.roleOf(cm, member);
             boolean canAct = canEdit && !self && !isTargetOwner
-                    && (owner || !targetAdmin);
+                    && Permissions.canModerateTarget(actorRole, targetRole);
             if (canAct) {
                 final String target = member;
                 row.setClickable(true);
                 row.setFocusable(true);
                 row.setForeground(this.getResources().getDrawable(R.drawable.tab_ripple, getTheme()));
-                row.setOnClickListener(v -> showMemberActions(cm, target, local, targetAdmin));
+                row.setOnClickListener(v -> showMemberActions(cm, target, local));
             }
             box.addView(row);
         }
@@ -1161,21 +1169,30 @@ public class CommunityActivity extends AppCompatActivity {
     }
 
     private void showMemberActions(CommunityStore.Community cm, String target,
-                                   String display, boolean targetAdmin) {
+                                   String display) {
         final boolean owner = isOwner(cm);
+        final String actorRole = CommunityStore.roleOf(cm, XmppManager.get(this).ownBareJid());
+        final String targetRole = CommunityStore.roleOf(cm, target);
+        if (!Permissions.canModerateTarget(actorRole, targetRole)) return;
         final java.util.List<Integer> actions = new java.util.ArrayList<>();
         final java.util.List<String> labels = new java.util.ArrayList<>();
         if (owner) {
             actions.add(1);
-            labels.add(getString(targetAdmin ? R.string.community_revoke_admin : R.string.community_make_admin));
+            labels.add(getString(Permissions.ADMIN.equals(targetRole)
+                    ? R.string.community_revoke_admin : R.string.community_make_admin));
+            actions.add(5);
+            labels.add(getString(Permissions.MODERATOR.equals(targetRole)
+                    ? R.string.community_revoke_moderator : R.string.community_make_moderator));
             actions.add(2);
             labels.add(getString(R.string.community_transfer_owner));
         }
-        if (owner || !targetAdmin) {
+        if (Permissions.canKick(actorRole)) {
             actions.add(3);
             labels.add(getString(R.string.community_remove_member));
+        }
+        if (Permissions.canBan(actorRole)) {
             actions.add(4);
-            labels.add(getString(R.string.community_ban_member));
+            labels.add(getString(R.string.room_member_ban));
         }
         if (labels.isEmpty()) return;
         com.haligali.messenger.ui.modal.AppDialogs.builder(this)
@@ -1183,8 +1200,11 @@ public class CommunityActivity extends AppCompatActivity {
                 .setItems(labels.toArray(new String[0]), (d, which) -> {
                     int action = actions.get(which);
                     if (action == 1) {
-                        String role = targetAdmin ? "member" : "admin";
+                        String role = Permissions.ADMIN.equals(targetRole) ? "member" : "admin";
                         memberAction("space-role", target, role, null);
+                    } else if (action == 5) {
+                        memberAction("space-role", target,
+                                Permissions.MODERATOR.equals(targetRole) ? "member" : "moderator", null);
                     } else if (action == 2) {
                         com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                                 .setTitle(R.string.community_transfer_owner)
@@ -1198,11 +1218,11 @@ public class CommunityActivity extends AppCompatActivity {
                         memberAction("space-remove-member", target, null, "remove");
                     } else if (action == 4) {
                         com.haligali.messenger.ui.modal.AppDialogs.builder(this)
-                                .setTitle(R.string.community_ban_member)
+                                .setTitle(R.string.room_member_ban)
                                 .setMessage(getString(R.string.community_ban_confirm, cm.name,
                                         display == null || display.isEmpty() ? target : display))
                                 .setNegativeButton(android.R.string.cancel, null)
-                                .setPositiveButton(R.string.community_ban_member,
+                                .setPositiveButton(R.string.room_member_ban,
                                         (dd, w) -> memberAction("space-ban", target, null, "ban"))
                                 .show();
                     }

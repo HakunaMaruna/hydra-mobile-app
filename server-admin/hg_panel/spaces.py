@@ -1170,6 +1170,10 @@ def ban_member(actor, slug, target):
                 conn.rollback()
                 conn.close()
                 return None, "cannot_ban_self"
+            if target not in (space.get("members") or []):
+                conn.rollback()
+                conn.close()
+                return None, "not_member"
             if not _can_moderate(space, actor, target):
                 conn.rollback()
                 conn.close()

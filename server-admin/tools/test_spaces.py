@@ -319,6 +319,128 @@ class SpacesTest(unittest.TestCase):
         self.assertIn("joined", types)
         self.assertTrue(all(event.get("at", 0) > 0 for event in view["events"]))
 
+    def test_moderator_invite_requests_not_settings(self):
+        spaces.upsert_space("alice@localhost", {
+            "slug": "mod_space", "name": "Модератор", "visibility": "private",
+            "joinMode": "open", "peers": [],
+        })
+        _, token = spaces.rotate_invite("alice@localhost", "mod_space")
+        spaces.join_space("bob@localhost", "mod_space", token)
+        spaces.update_member_role("alice@localhost", "mod_space", "bob@localhost", "moderator")
+        # moderator may create and revoke invites
+        record, tok, error = spaces.create_invite("bob@localhost", "mod_space", 0, 0)
+        self.assertIsNone(error)
+        _, error = spaces.revoke_invite("bob@localhost", "mod_space", record["invites"][0]["id"])
+        self.assertIsNone(error)
+        # moderator may NOT change settings
+        _, error, _ = spaces.upsert_space("bob@localhost", {
+            "slug": "mod_space", "name": "Другое", "visibility": "private", "peers": [],
+        })
+        self.assertEqual("forbidden", error)
+        # moderator may NOT ban
+        _, error = spaces.ban_member("bob@localhost", "mod_space", "carol@localhost")
+        self.assertEqual("forbidden", error)
+
+    def test_hierarchy_admin_cannot_touch_equal_or_higher(self):
+        spaces.upsert_space("alice@localhost", {
+            "slug": "hier_space", "name": "Иерархия", "visibility": "private", "peers": [],
+        })
+        _, token = spaces.rotate_invite("alice@localhost", "hier_space")
+        spaces.join_space("bob@localhost", "hier_space", token)
+        spaces.join_space("dave@localhost", "hier_space", token)
+        spaces.update_member_role("alice@localhost", "hier_space", "bob@localhost", "admin")
+        spaces.update_member_role("alice@localhost", "hier_space", "dave@localhost", "admin")
+        # admin cannot remove another admin (equal)
+        _, error = spaces.remove_member("bob@localhost", "hier_space", "dave@localhost")
+        self.assertEqual("forbidden", error)
+        # admin cannot remove owner
+        _, error = spaces.remove_member("bob@localhost", "hier_space", "alice@localhost")
+        self.assertEqual("cannot_remove_owner", error)
+        # owner can remove admin
+        removed, error = spaces.remove_member("alice@localhost", "hier_space", "bob@localhost")
+        self.assertIsNone(error)
+        self.assertNotIn("bob@localhost", removed["admins"])
+        # admin cannot ban owner
+        _, error = spaces.ban_member("dave@localhost", "hier_space", "alice@localhost")
+        self.assertEqual("cannot_ban_owner", error)
+        # admin may ban a member below
+        spaces.join_space("erin@localhost", "hier_space", token)
+        view, error = spaces.ban_member("dave@localhost", "hier_space", "erin@localhost")
+        self.assertIsNone(error)
+        self.assertIn("erin@localhost", view["banned"])
+
+    def test_role_changes_only_owner_and_cleanup_on_kick_ban(self):
+        spaces.upsert_space("alice@localhost", {
+            "slug": "role_space", "name": "Роли", "visibility": "private", "peers": [],
+        })
+        _, token = spaces.rotate_invite("alice@localhost", "role_space")
+        spaces.join_space("bob@localhost", "role_space", token)
+        spaces.join_space("carol@localhost", "role_space", token)
+        spaces.update_member_role("alice@localhost", "role_space", "bob@localhost", "admin")
+        spaces.update_member_role("alice@localhost", "role_space", "carol@localhost", "moderator")
+        # non-owner cannot change roles
+        _, error = spaces.update_member_role("bob@localhost", "role_space", "carol@localhost", "admin")
+        self.assertEqual("forbidden", error)
+        # owner changes bob admin -> moderator
+        updated, error = spaces.update_member_role("alice@localhost", "role_space", "bob@localhost", "moderator")
+        self.assertIsNone(error)
+        self.assertIn("bob@localhost", updated["moderators"])
+        self.assertNotIn("bob@localhost", updated["admins"])
+        # kick removes from role lists
+        removed, error = spaces.remove_member("alice@localhost", "role_space", "carol@localhost")
+        self.assertIsNone(error)
+        self.assertNotIn("carol@localhost", removed["moderators"])
+        self.assertNotIn("carol@localhost", removed["members"])
+        # ban removes from members/admins and adds to banned
+        view, error = spaces.ban_member("alice@localhost", "role_space", "bob@localhost")
+        self.assertIsNone(error)
+        self.assertNotIn("bob@localhost", view["members"])
+        self.assertNotIn("bob@localhost", view["moderators"])
+        self.assertIn("bob@localhost", view["banned"])
+
+    def test_transfer_ownership_only_owner(self):
+        spaces.upsert_space("alice@localhost", {
+            "slug": "xfer_space", "name": "Передача", "visibility": "private", "peers": [],
+        })
+        _, token = spaces.rotate_invite("alice@localhost", "xfer_space")
+        spaces.join_space("bob@localhost", "xfer_space", token)
+        spaces.update_member_role("alice@localhost", "xfer_space", "bob@localhost", "moderator")
+        # moderator cannot transfer ownership
+        _, error = spaces.transfer_ownership("bob@localhost", "xfer_space", "alice@localhost")
+        self.assertEqual("forbidden", error)
+        # owner transfers to moderator
+        updated, error = spaces.transfer_ownership("alice@localhost", "xfer_space", "bob@localhost")
+        self.assertIsNone(error)
+        self.assertEqual("bob@localhost", updated["owner"])
+        self.assertIn("alice@localhost", updated["admins"])
+        self.assertNotIn("bob@localhost", updated["moderators"])
+
+    def test_revoked_invite_and_kick_block_rejoin(self):
+        spaces.upsert_space("alice@localhost", {
+            "slug": "revoke_space", "name": "Отзыв", "visibility": "private", "peers": [],
+        })
+        _, token = spaces.rotate_invite("alice@localhost", "revoke_space")
+        spaces.join_space("bob@localhost", "revoke_space", token)
+        # rotate revokes previous token
+        _, new_token = spaces.rotate_invite("alice@localhost", "revoke_space")
+        self.assertEqual((None, "not_found"), spaces.get_space_for_link("revoke_space", token))
+        # kicked member cannot rejoin with old token
+        spaces.remove_member("alice@localhost", "revoke_space", "bob@localhost")
+        self.assertEqual((None, "not_found"), spaces.join_space("bob@localhost", "revoke_space", token))
+        # but may rejoin with a fresh token
+        joined, error = spaces.join_space("bob@localhost", "revoke_space", new_token)
+        self.assertIsNone(error)
+        self.assertIn("bob@localhost", joined["members"])
+
+    def test_unknown_target_kick_ban_rejected(self):
+        spaces.upsert_space("alice@localhost", {
+            "slug": "unk_space", "name": "Неизвестная цель", "visibility": "private", "peers": [],
+        })
+        _, error = spaces.remove_member("alice@localhost", "unk_space", "nobody@localhost")
+        self.assertEqual("not_member", error)
+        _, error = spaces.ban_member("alice@localhost", "unk_space", "nobody@localhost")
+        self.assertEqual("not_member", error)
+
 
 if __name__ == "__main__":
     unittest.main()
