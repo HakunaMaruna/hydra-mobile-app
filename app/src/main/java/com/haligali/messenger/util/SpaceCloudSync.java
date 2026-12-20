@@ -93,11 +93,14 @@ public final class SpaceCloudSync {
     }
 
     private static List<String> members(JSONObject obj) {
+        return stringList(obj == null ? null : obj.optJSONArray("members"));
+    }
+
+    private static List<String> stringList(JSONArray arr) {
         List<String> out = new ArrayList<>();
-        JSONArray arr = obj == null ? null : obj.optJSONArray("members");
         if (arr != null) for (int i = 0; i < arr.length(); i++) {
-            String member = arr.optString(i, "");
-            if (!member.isEmpty()) out.add(member);
+            String value = arr.optString(i, "");
+            if (!value.isEmpty()) out.add(value);
         }
         return out;
     }
@@ -142,6 +145,7 @@ public final class SpaceCloudSync {
             JSONObject remote = response.optJSONObject("space");
             if (remote == null) return null;
             String token = response.optString("inviteToken", "");
+            CommunityStore.applyPublishedPeers(ctx, cm.id, stringList(remote.optJSONArray("peers")));
             String tokenUpdate = "public".equals(visibility) ? "" : (token.isEmpty() ? null : token);
             CommunityStore.setSharing(ctx, cm.id, slug, visibility,
                     remote.optString("owner", ""), tokenUpdate, members(remote));

@@ -171,6 +171,22 @@ public final class CommunityStore {
         save(c, keep);
     }
 
+    /** Apply server-side visibility filtering without losing owner-only entries. */
+    public static synchronized void applyPublishedPeers(Context c, String id,
+                                                        List<String> acceptedPeers) {
+        if (c == null || id == null || acceptedPeers == null) return;
+        List<Community> items = list(c);
+        for (Community cm : items) if (id.equals(cm.id)) {
+            List<String> requested = new ArrayList<>(cm.peers);
+            cm.peers.clear();
+            for (String peer : acceptedPeers) if (peer != null && !cm.peers.contains(peer)) cm.peers.add(peer);
+            for (String peer : requested) {
+                if (!cm.peers.contains(peer) && !cm.localPeers.contains(peer)) cm.localPeers.add(peer);
+            }
+        }
+        save(c, items);
+    }
+
     public static synchronized void setSharing(Context c, String id, String slug,
                                                String visibility, String owner,
                                                String inviteToken, List<String> members) {
