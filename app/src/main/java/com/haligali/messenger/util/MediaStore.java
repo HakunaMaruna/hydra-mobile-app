@@ -327,12 +327,14 @@ public final class MediaStore {
                         throw new IOException("media exceeds limit of " + maxBytes + " bytes");
                     }
                     byte[] plainChunk = cipher.update(buf, 0, n);
-                    if (plainChunk != null && plainChunk.length > 0) {
-                        fos.write(plainChunk);
-                        if (progress != null && totalCipher > 0) {
-                            progress.onProgress((int) Math.min(progressMax,
-                                    (got * progressMax) / totalCipher));
-                        }
+                    if (plainChunk != null && plainChunk.length > 0) fos.write(plainChunk);
+                    // Report progress from the number of bytes downloaded, not
+                    // from the decrypted chunk: AES-GCM holds the whole body
+                    // back until the tag is verified, so update() may return
+                    // nothing for the entire stream and the bar would never move.
+                    if (progress != null && totalCipher > 0) {
+                        progress.onProgress((int) Math.min(progressMax,
+                                (got * progressMax) / totalCipher));
                     }
                 }
                 if (got < GCM_TAG_BYTES) throw new IOException("media too short");
