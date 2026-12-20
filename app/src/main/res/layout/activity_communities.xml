@@ -17,23 +17,30 @@
             android:layout_weight="1" android:layout_marginStart="8dp"
             android:text="@string/communities_title" android:textColor="@color/text_primary"
             android:textSize="18sp" android:textStyle="bold"/>
-        <ImageButton android:id="@+id/archiveSpaces" android:layout_width="48dp"
-            android:layout_height="48dp" android:src="@drawable/ic_archive"
-            android:background="@drawable/bg_chat_header_island_circle"
-            android:padding="12dp" android:tint="@color/chats_text_primary"
-            android:scaleType="centerInside" android:layout_marginEnd="6dp"
-            android:contentDescription="@string/community_archive_title"/>
-        <ImageButton android:id="@+id/catalogSpaces" android:layout_width="48dp"
-            android:layout_height="48dp" android:src="@drawable/ic_search"
-            android:background="@drawable/bg_chat_header_island_circle"
-            android:padding="12dp" android:tint="@color/chats_text_primary"
-            android:scaleType="centerInside" android:layout_marginEnd="6dp"
-            android:contentDescription="@string/community_catalog_open"/>
-        <ImageButton android:id="@+id/addCommunity" android:layout_width="48dp"
-            android:layout_height="48dp" android:src="@drawable/ic_plus"
-            android:background="@drawable/bg_chat_header_island_circle"
-            android:padding="12dp" android:tint="@color/chats_text_primary"
-            android:scaleType="centerInside" android:contentDescription="@string/community_new"/>
+        <LinearLayout android:id="@+id/communityHeaderActions"
+            android:layout_width="wrap_content" android:layout_height="48dp"
+            android:orientation="horizontal" android:gravity="center_vertical"
+            android:background="@drawable/bg_chat_header_island"
+            android:padding="4dp" android:elevation="6dp">
+            <ImageButton android:id="@+id/archiveSpaces" android:layout_width="40dp"
+                android:layout_height="40dp" android:src="@drawable/ic_archive"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:padding="9dp" android:tint="@color/chats_text_primary"
+                android:scaleType="centerInside"
+                android:contentDescription="@string/community_archive_title"/>
+            <ImageButton android:id="@+id/catalogSpaces" android:layout_width="40dp"
+                android:layout_height="40dp" android:src="@drawable/ic_search"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:padding="9dp" android:tint="@color/chats_text_primary"
+                android:scaleType="centerInside"
+                android:contentDescription="@string/community_catalog_open"/>
+            <ImageButton android:id="@+id/addCommunity" android:layout_width="40dp"
+                android:layout_height="40dp" android:src="@drawable/ic_plus"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:padding="9dp" android:tint="@color/chats_text_primary"
+                android:scaleType="centerInside"
+                android:contentDescription="@string/community_new"/>
+        </LinearLayout>
     </LinearLayout>
 
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
