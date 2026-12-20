@@ -54,6 +54,11 @@ def _ensure_space(space):
         if admin and admin in space["members"] and admin != owner and admin not in admins:
             admins.append(admin)
     space["admins"] = sorted(admins)
+    space["moderators"] = sorted({
+        _normalize_user(raw) for raw in space.get("moderators") or []
+        if _normalize_user(raw) in members and _normalize_user(raw) != owner
+        and _normalize_user(raw) not in admins
+    })
     if not isinstance(space.get("description"), str):
         space["description"] = ""
     if space.get("joinMode") not in ("open", "approval"):
@@ -181,9 +186,16 @@ def _member_role(space, user):
         return "owner"
     if user in (space.get("admins") or []):
         return "admin"
+    if user in (space.get("moderators") or []):
+        return "moderator"
     if user in (space.get("members") or []):
         return "member"
     return ""
+
+
+def _can_moderate(space, actor, target):
+    ranks = {"owner": 4, "admin": 3, "moderator": 2, "member": 1, "": 0}
+    return ranks[_member_role(space, actor)] > ranks[_member_role(space, target)]
 
 
 def _log_event(space, actor, kind, target="", detail=""):
@@ -273,8 +285,9 @@ def _member_record(space, viewer=None):
     out = _public_record(space)
     out["owner"] = space.get("owner", "")
     out["admins"] = list(space.get("admins") or [])
+    out["moderators"] = list(space.get("moderators") or [])
     out["members"] = sorted(space.get("members") or [])
-    privileged = viewer is None or _member_role(space, viewer) in ("owner", "admin")
+    privileged = viewer is None or _member_role(space, viewer) in ("owner", "admin", "moderator")
     out["invites"] = _public_invites(space) if privileged else []
     out["joinRequests"] = list(space.get("joinRequests") or []) if privileged else []
     out["banned"] = list(space.get("banned") or []) if privileged else []
@@ -425,10 +438,12 @@ def _insert_space(conn, space):
     if owner:
         members.add(owner)
     admins = set(space.get("admins") or [])
+    moderators = set(space.get("moderators") or [])
     for m in members:
         if not m:
             continue
-        role = "owner" if m == owner else ("admin" if m in admins else "member")
+        role = "owner" if m == owner else ("admin" if m in admins else
+                                           "moderator" if m in moderators else "member")
         conn.execute(
             "INSERT OR REPLACE INTO space_members (space_slug, user, role, joined_at) VALUES (?,?,?,?)",
             (slug, m, role, int(time.time() * 1000)),
@@ -485,6 +500,7 @@ def _get_space(conn, slug):
     mrows = conn.execute("SELECT user, role FROM space_members WHERE space_slug = ?", (slug,)).fetchall()
     space["members"] = sorted(r["user"] for r in mrows)
     space["admins"] = sorted(r["user"] for r in mrows if r["role"] == "admin")
+    space["moderators"] = sorted(r["user"] for r in mrows if r["role"] == "moderator")
     brows = conn.execute("SELECT user FROM space_bans WHERE space_slug = ?", (slug,)).fetchall()
     space["banned"] = sorted(r["user"] for r in brows)
     prows = conn.execute("SELECT peer_jid FROM space_peers WHERE space_slug = ? ORDER BY position", (slug,)).fetchall()
@@ -700,7 +716,8 @@ def join_space(user, slug, token=""):
                 conn.rollback()
                 conn.close()
                 return None, "not_found"
-            if space.get("visibility") != "public" and not _token_matches(space, token):
+            if (space.get("visibility") != "public" and not _member_role(space, user)
+                    and not _token_matches(space, token)):
                 conn.rollback()
                 conn.close()
                 return None, "not_found"
@@ -762,7 +779,7 @@ def rotate_invite(actor, slug):
                 conn.rollback()
                 conn.close()
                 return None, "not_found"
-            if _member_role(space, actor) not in ("owner", "admin"):
+            if _member_role(space, actor) not in ("owner", "admin", "moderator"):
                 conn.rollback()
                 conn.close()
                 return None, "forbidden"
@@ -817,7 +834,7 @@ def create_invite(actor, slug, expires_in_hours=0, max_uses=0):
                 conn.rollback()
                 conn.close()
                 return None, None, "not_found"
-            if _member_role(space, actor) not in ("owner", "admin"):
+            if _member_role(space, actor) not in ("owner", "admin", "moderator"):
                 conn.rollback()
                 conn.close()
                 return None, None, "forbidden"
@@ -862,7 +879,7 @@ def revoke_invite(actor, slug, invite_id):
                 conn.rollback()
                 conn.close()
                 return None, "not_found"
-            if _member_role(space, actor) not in ("owner", "admin"):
+            if _member_role(space, actor) not in ("owner", "admin", "moderator"):
                 conn.rollback()
                 conn.close()
                 return None, "forbidden"
@@ -903,7 +920,7 @@ def approve_join_request(actor, slug, user):
                 conn.rollback()
                 conn.close()
                 return None, "not_found"
-            if _member_role(space, actor) not in ("owner", "admin"):
+            if _member_role(space, actor) not in ("owner", "admin", "moderator"):
                 conn.rollback()
                 conn.close()
                 return None, "forbidden"
@@ -950,7 +967,7 @@ def reject_join_request(actor, slug, user):
                 conn.rollback()
                 conn.close()
                 return None, "not_found"
-            if _member_role(space, actor) not in ("owner", "admin"):
+            if _member_role(space, actor) not in ("owner", "admin", "moderator"):
                 conn.rollback()
                 conn.close()
                 return None, "forbidden"
@@ -980,7 +997,7 @@ def update_member_role(actor, slug, target, role):
     target = _normalize_user(target)
     slug = _normalize_slug(slug)
     role = str(role or "").strip().lower()
-    if role not in ("admin", "member") or not target:
+    if role not in ("admin", "moderator", "member") or not target:
         return None, "bad_request"
     with _SPACE_LOCK:
         conn = _connect()
@@ -1004,11 +1021,15 @@ def update_member_role(actor, slug, target, role):
                 conn.close()
                 return None, "not_member"
             admins = [a for a in (space.get("admins") or []) if a != target]
-            was_admin = target in (space.get("admins") or [])
+            moderators = [m for m in (space.get("moderators") or []) if m != target]
+            previous_role = _member_role(space, target)
             if role == "admin":
                 admins.append(target)
+            if role == "moderator":
+                moderators.append(target)
             space["admins"] = sorted(admins)
-            if was_admin != (role == "admin"):
+            space["moderators"] = sorted(moderators)
+            if previous_role != role:
                 _log_event(space, actor, "role", target=target, detail=role)
             space["updatedAt"] = int(time.time() * 1000)
             _insert_space(conn, space)
@@ -1040,7 +1061,7 @@ def remove_member(actor, slug, target):
                 conn.close()
                 return None, "not_found"
             actor_role = _member_role(space, actor)
-            if actor_role not in ("owner", "admin"):
+            if actor_role not in ("owner", "admin", "moderator"):
                 conn.rollback()
                 conn.close()
                 return None, "forbidden"
@@ -1052,12 +1073,13 @@ def remove_member(actor, slug, target):
                 conn.rollback()
                 conn.close()
                 return None, "not_member"
-            if target in (space.get("admins") or []) and actor_role != "owner":
+            if not _can_moderate(space, actor, target):
                 conn.rollback()
                 conn.close()
                 return None, "forbidden"
             space["members"] = [m for m in space.get("members", []) if m != target]
             space["admins"] = [a for a in space.get("admins", []) if a != target]
+            space["moderators"] = [m for m in space.get("moderators", []) if m != target]
             space["joinRequests"] = [r for r in (space.get("joinRequests") or []) if r != target]
             _log_event(space, actor, "member_removed", target=target)
             space["updatedAt"] = int(time.time() * 1000)
@@ -1148,12 +1170,13 @@ def ban_member(actor, slug, target):
                 conn.rollback()
                 conn.close()
                 return None, "cannot_ban_self"
-            if target in (space.get("admins") or []) and actor_role != "owner":
+            if not _can_moderate(space, actor, target):
                 conn.rollback()
                 conn.close()
                 return None, "forbidden"
             space["members"] = [m for m in (space.get("members") or []) if m != target]
             space["admins"] = [a for a in (space.get("admins") or []) if a != target]
+            space["moderators"] = [m for m in (space.get("moderators") or []) if m != target]
             space["joinRequests"] = [r for r in (space.get("joinRequests") or []) if r != target]
             banned = list(space.get("banned") or [])
             if target not in banned:
@@ -1297,6 +1320,7 @@ def leave_space(user, slug):
                 return None, "owner_cannot_leave"
             space["members"] = [m for m in space.get("members", []) if m != user]
             space["admins"] = [a for a in space.get("admins", []) if a != user]
+            space["moderators"] = [m for m in space.get("moderators", []) if m != user]
             _log_event(space, user, "left", target=user)
             space["updatedAt"] = int(time.time() * 1000)
             _insert_space(conn, space)

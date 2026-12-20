@@ -24,6 +24,7 @@ import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.data.ChatStore;
 import com.haligali.messenger.model.Conversation;
 import com.haligali.messenger.util.CommunityStore;
+import com.haligali.messenger.util.Permissions;
 import com.haligali.messenger.util.SpacePrefs;
 
 import java.util.ArrayList;
@@ -200,6 +201,14 @@ public class CommunityActivity extends AppCompatActivity {
         return cm.owner != null && me != null && cm.owner.equalsIgnoreCase(me);
     }
 
+    private String spaceRole(CommunityStore.Community cm) {
+        return CommunityStore.roleOf(cm, XmppManager.get(this).ownBareJid());
+    }
+
+    private boolean canInviteToSpace(CommunityStore.Community cm) {
+        return canEditSpace(cm) || Permissions.canInvite(spaceRole(cm));
+    }
+
     private void syncSharedIfOwner(CommunityStore.Community cm) {
         if (cm == null || cm.slug == null || cm.slug.isEmpty() || sharedSyncing || !canEditSpace(cm)) return;
         sharedSyncing = true;
@@ -216,7 +225,19 @@ public class CommunityActivity extends AppCompatActivity {
 
     private void showShareDialog() {
         CommunityStore.Community cm = CommunityStore.get(this, communityId);
-        if (cm == null) return;
+        if (cm == null || !canInviteToSpace(cm)) return;
+        if (!canEditSpace(cm)) {
+            if ("private".equals(cm.visibility)) {
+                showInvitesDialog();
+            } else {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_TEXT,
+                        com.haligali.messenger.util.SpaceCloudSync.webLink(cm.slug, null));
+                startActivity(Intent.createChooser(send, getString(R.string.community_share_title)));
+            }
+            return;
+        }
         View content = getLayoutInflater().inflate(R.layout.dialog_community_share, null, false);
         androidx.appcompat.app.AlertDialog dialog = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setView(content).create();
@@ -382,14 +403,21 @@ public class CommunityActivity extends AppCompatActivity {
         boolean owner = isOwner(cm);
         boolean canEdit = canEditSpace(cm);
         boolean shared = cm.slug != null && !cm.slug.isEmpty();
+        boolean canInvite = canInviteToSpace(cm);
+        boolean canBan = Permissions.canBan(spaceRole(cm));
         name.setEnabled(canEdit);
         desc.setEnabled(canEdit);
+        if (pinnedPost != null) pinnedPost.setEnabled(canEdit);
         joinOpen.setEnabled(canEdit);
         joinApproval.setEnabled(canEdit);
         if ("approval".equals(cm.joinMode)) joinApproval.setChecked(true);
         else joinOpen.setChecked(true);
         save.setVisibility(canEdit ? View.VISIBLE : View.GONE);
-        share.setVisibility(canEdit ? View.VISIBLE : View.GONE);
+        share.setVisibility(canInvite ? View.VISIBLE : View.GONE);
+        View qr = content.findViewById(R.id.communitySettingsQr);
+        if (qr != null) qr.setVisibility(canInvite && shared ? View.VISIBLE : View.GONE);
+        View inviteNick = content.findViewById(R.id.communitySettingsInviteNick);
+        if (inviteNick != null) inviteNick.setVisibility(canInvite && shared ? View.VISIBLE : View.GONE);
         remove.setText(owner ? R.string.community_delete : R.string.community_leave);
         if (photoRow != null) photoRow.setOnClickListener(v -> {
             if (!canEdit) {
@@ -439,7 +467,7 @@ public class CommunityActivity extends AppCompatActivity {
             listedBox.setEnabled(canEdit);
         }
         if (bannedRow != null) {
-            if (canEdit && shared && !cm.banned.isEmpty()) {
+            if (canBan && shared && !cm.banned.isEmpty()) {
                 bannedRow.setText(getString(R.string.community_banned_title_n, cm.banned.size()));
                 bannedRow.setVisibility(View.VISIBLE);
             } else {
@@ -447,18 +475,20 @@ public class CommunityActivity extends AppCompatActivity {
             }
         }
         if (eventsRow != null) {
-            if (canEdit && shared) {
+            if (canInvite && shared) {
                 eventsRow.setText(getString(R.string.community_events_n, cm.events.size()));
                 eventsRow.setVisibility(View.VISIBLE);
             } else {
                 eventsRow.setVisibility(View.GONE);
             }
         }
-        if (canEdit && shared && !cm.joinRequests.isEmpty()) {
+        requests.setVisibility(View.GONE);
+        invites.setVisibility(View.GONE);
+        if (canInvite && shared && !cm.joinRequests.isEmpty()) {
             requests.setText(getString(R.string.community_join_requests_n, cm.joinRequests.size()));
             requests.setVisibility(View.VISIBLE);
         }
-        if (canEdit && shared && "private".equals(cm.visibility)) {
+        if (canInvite && shared && "private".equals(cm.visibility)) {
             int active = 0;
             for (CommunityStore.SpaceInvite invite : cm.invites) if (invite.active) active++;
             invites.setText(getString(R.string.community_invites_n, active));
@@ -477,6 +507,7 @@ public class CommunityActivity extends AppCompatActivity {
             showInvitesDialog();
         });
         save.setOnClickListener(v -> {
+            if (!canEditSpace(CommunityStore.get(this, communityId))) return;
             String value = name.getText() == null ? "" : name.getText().toString().trim();
             if (value.isEmpty()) {
                 name.setError(getString(R.string.community_name_hint));
@@ -534,8 +565,13 @@ public class CommunityActivity extends AppCompatActivity {
         TextView qrRow = content.findViewById(R.id.communitySettingsQr);
         if (qrRow != null) qrRow.setOnClickListener(v -> {
             CommunityStore.Community c = CommunityStore.get(this, communityId);
+            if (!canInviteToSpace(c)) return;
             if (c == null || c.slug == null || c.slug.isEmpty()) {
                 Toast.makeText(this, R.string.community_share_failed, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if ("private".equals(c.visibility) && (c.inviteToken == null || c.inviteToken.isEmpty())) {
+                showInvitesDialog();
                 return;
             }
             String link = com.haligali.messenger.util.SpaceCloudSync.webLink(c.slug,
@@ -545,11 +581,16 @@ public class CommunityActivity extends AppCompatActivity {
         TextView inviteNickRow = content.findViewById(R.id.communitySettingsInviteNick);
         if (inviteNickRow != null) inviteNickRow.setOnClickListener(v -> {
             CommunityStore.Community c = CommunityStore.get(this, communityId);
+            if (!canInviteToSpace(c)) return;
             if (c == null || c.slug == null || c.slug.isEmpty()) {
                 Toast.makeText(this, R.string.community_share_failed, Toast.LENGTH_SHORT).show();
                 return;
             }
-                                                        final android.widget.EditText input = new android.widget.EditText(this);
+            if ("private".equals(c.visibility) && (c.inviteToken == null || c.inviteToken.isEmpty())) {
+                showInvitesDialog();
+                return;
+            }
+            final android.widget.EditText input = new android.widget.EditText(this);
             input.setHint(R.string.community_invite_nick_hint);
             input.setSingleLine(true);
             com.haligali.messenger.ui.modal.AppDialogs.builder(this)
@@ -793,7 +834,7 @@ public class CommunityActivity extends AppCompatActivity {
 
     private void showBannedDialog() {
         CommunityStore.Community cm = CommunityStore.get(this, communityId);
-        if (cm == null) return;
+        if (cm == null || !Permissions.canBan(spaceRole(cm))) return;
         final java.util.List<String> banned = new java.util.ArrayList<>(cm.banned);
         if (banned.isEmpty()) return;
         final String[] labels = new String[banned.size()];
@@ -838,7 +879,7 @@ public class CommunityActivity extends AppCompatActivity {
 
     private void showEventsDialog() {
         CommunityStore.Community cm = CommunityStore.get(this, communityId);
-        if (cm == null) return;
+        if (cm == null || !canInviteToSpace(cm)) return;
         android.widget.LinearLayout box = new android.widget.LinearLayout(this);
         box.setOrientation(android.widget.LinearLayout.VERTICAL);
         int pad = dp(14);
@@ -881,7 +922,7 @@ public class CommunityActivity extends AppCompatActivity {
 
     private void showRequestsDialog() {
         CommunityStore.Community cm = CommunityStore.get(this, communityId);
-        if (cm == null || cm.joinRequests.isEmpty()) return;
+        if (cm == null || !canInviteToSpace(cm) || cm.joinRequests.isEmpty()) return;
         final java.util.List<String> pending = new java.util.ArrayList<>(cm.joinRequests);
         String[] labels = new String[pending.size()];
         for (int i = 0; i < pending.size(); i++) {
@@ -930,7 +971,8 @@ public class CommunityActivity extends AppCompatActivity {
 
     private void showInvitesDialog() {
         CommunityStore.Community current = CommunityStore.get(this, communityId);
-        if (current == null || current.slug == null || current.slug.isEmpty()) return;
+        if (current == null || !canInviteToSpace(current)
+                || current.slug == null || current.slug.isEmpty()) return;
         final String slug = current.slug;
         View content = getLayoutInflater().inflate(R.layout.dialog_community_invites, null, false);
         androidx.appcompat.app.AlertDialog dialog = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
@@ -1209,7 +1251,7 @@ public class CommunityActivity extends AppCompatActivity {
                 }
                 refresh();
                 if ("unban".equals(kind)) showBannedDialog();
-                else showMembersDialog();
+                else startActivity(CommunityMembersActivity.intent(this, communityId));
             });
         }, threadName).start();
     }
@@ -1266,7 +1308,7 @@ public class CommunityActivity extends AppCompatActivity {
         }
         boolean canEdit = canEditSpace(cm);
         if (addChatButton != null) addChatButton.setVisibility(canEdit ? View.VISIBLE : View.GONE);
-        if (shareSpaceButton != null) shareSpaceButton.setVisibility(canEdit ? View.VISIBLE : View.GONE);
+        if (shareSpaceButton != null) shareSpaceButton.setVisibility(canInviteToSpace(cm) ? View.VISIBLE : View.GONE);
         if (settingsButton != null) settingsButton.setVisibility(View.VISIBLE);
 
         chats.clear();

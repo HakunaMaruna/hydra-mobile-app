@@ -19,6 +19,7 @@ import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.util.AvatarStore;
 import com.haligali.messenger.util.CommunityStore;
+import com.haligali.messenger.util.Permissions;
 import com.haligali.messenger.util.SpaceCloudSync;
 
 import java.util.ArrayList;
@@ -77,7 +78,11 @@ public class CommunityRequestsActivity extends AppCompatActivity {
 
     private void load() {
         CommunityStore.Community cm = CommunityStore.get(this, communityId);
-        if (cm == null) return;
+        if (cm == null || !Permissions.canInvite(
+                CommunityStore.roleOf(cm, XmppManager.get(this).ownBareJid()))) {
+            finish();
+            return;
+        }
         pending.clear();
         pending.addAll(cm.joinRequests);
         applyFilter();
@@ -100,7 +105,8 @@ public class CommunityRequestsActivity extends AppCompatActivity {
 
     private void handle(String target, boolean approve) {
         CommunityStore.Community cm = CommunityStore.get(this, communityId);
-        if (cm == null || cm.slug == null) return;
+        if (cm == null || cm.slug == null || !Permissions.canInvite(
+                CommunityStore.roleOf(cm, XmppManager.get(this).ownBareJid()))) return;
         final String slug = cm.slug;
         new Thread(() -> {
             CommunityStore.Community updated = approve

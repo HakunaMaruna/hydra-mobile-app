@@ -19,6 +19,7 @@ import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.util.AvatarStore;
 import com.haligali.messenger.util.CommunityStore;
+import com.haligali.messenger.util.Permissions;
 import com.haligali.messenger.util.SpaceCloudSync;
 
 import java.util.ArrayList;
@@ -117,28 +118,31 @@ public class CommunityMembersActivity extends AppCompatActivity {
     private boolean canEditSpace(CommunityStore.Community cm) {
         if (cm == null) return false;
         if (cm.slug == null || cm.slug.isEmpty()) return true;
-        if (isOwner(cm)) return true;
         String me = XmppManager.get(this).ownBareJid();
-        if (me == null) return false;
-        for (String admin : cm.admins) {
-            if (admin != null && admin.equalsIgnoreCase(me)) return true;
-        }
-        return false;
+        return Permissions.canKick(CommunityStore.roleOf(cm, me));
     }
 
     private void showMemberActions(CommunityStore.Community cm, String target, String display, boolean targetAdmin) {
         final boolean owner = isOwner(cm);
+        final String actorRole = CommunityStore.roleOf(cm, XmppManager.get(this).ownBareJid());
+        final String targetRole = CommunityStore.roleOf(cm, target);
+        if (!Permissions.canModerateTarget(actorRole, targetRole)) return;
         final List<Integer> actions = new ArrayList<>();
         final List<String> labels = new ArrayList<>();
         if (owner) {
             actions.add(1);
             labels.add(getString(targetAdmin ? R.string.community_revoke_admin : R.string.community_make_admin));
+            actions.add(5);
+            labels.add(getString(Permissions.MODERATOR.equals(targetRole)
+                    ? R.string.community_revoke_moderator : R.string.community_make_moderator));
             actions.add(2);
             labels.add(getString(R.string.community_transfer_owner));
         }
-        if (owner || !targetAdmin) {
+        if (Permissions.canKick(actorRole)) {
             actions.add(3);
             labels.add(getString(R.string.community_remove_member));
+        }
+        if (Permissions.canBan(actorRole)) {
             actions.add(4);
             labels.add(getString(R.string.community_ban_member));
         }
@@ -150,6 +154,8 @@ public class CommunityMembersActivity extends AppCompatActivity {
                     if (action == 1) {
                         String role = targetAdmin ? "member" : "admin";
                         memberAction(target, role, null);
+                    } else if (action == 5) {
+                        memberAction(target, Permissions.MODERATOR.equals(targetRole) ? "member" : "moderator", null);
                     } else if (action == 2) {
                         com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                                 .setTitle(R.string.community_transfer_owner)
@@ -279,7 +285,9 @@ public class CommunityMembersActivity extends AppCompatActivity {
             String roleRes = (cm != null && cm.owner != null && member.equalsIgnoreCase(cm.owner))
                     ? getString(R.string.community_role_owner)
                     : (cm != null && (cm.admins.contains(member) || containsIgnoreCase(cm.admins, member))
-                    ? getString(R.string.community_role_admin) : getString(R.string.community_role_member));
+                    ? getString(R.string.community_role_admin)
+                    : containsIgnoreCase(cm == null ? null : cm.moderators, member)
+                    ? getString(R.string.tag_moderator) : getString(R.string.community_role_member));
             h.name.setText(local == null || local.isEmpty() ? member : local);
             if (h.avatar != null && h.avatarPhoto != null) {
                 String seed = (local == null || local.isEmpty()) ? member : local;
@@ -307,7 +315,8 @@ public class CommunityMembersActivity extends AppCompatActivity {
             boolean targetAdmin = cm != null && containsIgnoreCase(cm.admins, member);
             boolean isTargetOwner = cm != null && cm.owner != null && member.equalsIgnoreCase(cm.owner);
             boolean canEdit = canEditSpace(cm);
-            boolean canAct = canEdit && !self && !isTargetOwner && (isOwner(cm) || !targetAdmin);
+            boolean canAct = canEdit && !self && !isTargetOwner && Permissions.canModerateTarget(
+                    CommunityStore.roleOf(cm, me), CommunityStore.roleOf(cm, member));
             if (canAct && cm != null) {
                 final CommunityStore.Community cmf = cm;
                 final boolean targetAdminF = targetAdmin;
