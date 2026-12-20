@@ -286,7 +286,7 @@ public class CallActivity extends AppCompatActivity {
     private void startTones() {
         if (toneGen != null) return;
         try {
-            toneGen = new ToneGenerator(AudioManager.STREAM_RING, 80);
+            toneGen = new ToneGenerator(AudioManager.STREAM_VOICE_CALL, 100);
         } catch (Throwable t) {
             toneGen = null;
             return;
