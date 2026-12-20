@@ -83,6 +83,12 @@ jobs:
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: ${{ runner.os }}-gradle-
 
+      - name: Run unit tests
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew :app:testAliceDebugUnitTest --no-daemon 2>&1 | tee /tmp/gradle-build.log
+
       - name: Build debug APK (retry on transient Maven 429 / network)
         shell: bash
         run: |

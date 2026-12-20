@@ -28,6 +28,13 @@ public final class BotPreviewLoader {
 
     private static final ConcurrentHashMap<String, Long> LAST_REQUEST = new ConcurrentHashMap<>();
 
+    // Test hooks: production values stay fixed, tests override them to point at
+    // a local HTTP server and to shorten timeouts.
+    static String baseUrl = "https://panel.hydrachat.online/api/public/bots/";
+    static int connectTimeoutMs = 5000;
+    static int readTimeoutMs = 15000;
+    static int maxBodyBytes = 1_048_576;
+
     /** Async callback for bot metadata. */
     public interface Callback {
         void onBotMetadata(JSONObject metadata);
@@ -40,11 +47,11 @@ public final class BotPreviewLoader {
             return;
         }
         String canonical = botName.trim().toLowerCase();
-        String key = (userId != null ? userId : "anon") + ":" + canonical;
+        String key = cacheKey(userId, canonical);
 
         // Check cache (fail-closed: missing or expired -> load fresh)
         Long ttl = CACHE_TTL.get(key);
-        if (ttl != null && System.currentTimeMillis() - ttl < TTL_MS) {
+        if (ttl != null && isCacheFresh(ttl, System.currentTimeMillis())) {
             JSONObject cached = CACHE.get(key);
             if (cached != null) {
                 if (cb != null) cb.onBotMetadata(cached);
@@ -54,7 +61,7 @@ public final class BotPreviewLoader {
 
         // Client-side rate limiting
         Long last = LAST_REQUEST.get(key);
-        if (last != null && System.currentTimeMillis() - last < MIN_INTERVAL_MS) {
+        if (last != null && isThrottled(last, System.currentTimeMillis())) {
             if (cb != null) cb.onBotMetadata(null);
             return;
         }
@@ -64,23 +71,23 @@ public final class BotPreviewLoader {
             JSONObject value = null;
             HttpURLConnection conn = null;
             try {
-                String url = "https://panel.hydrachat.online/api/public/bots/" + URLEncoder.encode(canonical, StandardCharsets.UTF_8);
+                String url = baseUrl + URLEncoder.encode(canonical, StandardCharsets.UTF_8);
                 conn = (HttpURLConnection) new URL(url).openConnection();
                 conn.setRequestMethod("GET");
-                conn.setConnectTimeout(5000);
-                conn.setReadTimeout(15000);
+                conn.setConnectTimeout(connectTimeoutMs);
+                conn.setReadTimeout(readTimeoutMs);
                 conn.setRequestProperty("Accept", "application/json");
                 conn.setRequestProperty("User-Agent", "HydraBotPreview/1.0");
 
                 int code = conn.getResponseCode();
-                if (code == 200) {
+                if (isSuccessResponse(code)) {
                     StringBuilder body = new StringBuilder();
                     try (BufferedReader reader = new BufferedReader(
                             new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
                         String line;
                         while ((line = reader.readLine()) != null) {
                             body.append(line);
-                            if (body.length() > 1_048_576) { // 1 MB hard limit
+                            if (!isWithinBodyLimit(body.length())) { // 1 MB hard limit
                                 break;
                             }
                         }
@@ -107,6 +114,35 @@ public final class BotPreviewLoader {
             }
             if (cb != null) cb.onBotMetadata(value);
         }, "bot-preview-loader").start();
+    }
+
+    // ---- pure helpers (unit-tested on the JVM, no Android runtime needed) ----
+
+    /** Cache/rate-limit key: one entry per (user, bot) pair. */
+    static String cacheKey(String userId, String botName) {
+        String user = (userId == null || userId.isEmpty()) ? "anon" : userId;
+        String bot = botName == null ? "" : botName.trim().toLowerCase();
+        return user + ":" + bot;
+    }
+
+    /** True while a cached entry is younger than the 24 h TTL. */
+    static boolean isCacheFresh(long cachedAt, long now) {
+        return now - cachedAt < TTL_MS;
+    }
+
+    /** True while a second request for the same bot is still rate-limited (10 s). */
+    static boolean isThrottled(long lastRequestAt, long now) {
+        return now - lastRequestAt < MIN_INTERVAL_MS;
+    }
+
+    /** Only HTTP 200 carries usable bot metadata (404 and errors are a miss). */
+    static boolean isSuccessResponse(int code) {
+        return code == 200;
+    }
+
+    /** Stops reading a response body past the 1 MB hard limit. */
+    static boolean isWithinBodyLimit(int length) {
+        return length <= maxBodyBytes;
     }
 
     /** Clear cache for a user (e.g. on logout). */

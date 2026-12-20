@@ -85,7 +85,7 @@
   - [ ] **2.1.3.c.** Вынести ответы/threads в `ThreadManager.java`
 - [ ] **2.1.4.** `ChatStore.java` (1845 строк):
   - [ ] **2.1.4.a.** Вынести кэш бесед в `ConversationCache.java`
-  - [x] **2.1.4.b.** Вынести работу с метками deleted/banned в `RoomStatusStore.java`
+  - [ ] **2.1.4.b.** Вынести работу с метками deleted/banned в `RoomStatusStore.java`
 
 ### 2.2. Переход на Kotlin и современный стек
 - [ ] **2.2.1.** Добавить поддержку Kotlin в `build.gradle` (прямо сейчас 0 файлов .kt)
@@ -95,16 +95,16 @@
 - [ ] **2.2.5.** Перевести XML-разметки на Jetpack Compose для новых экранов
 
 ### 2.3. Обработка ошибок и валидация
-- [x] **2.3.1.** Ввести результат-типы (`Result<T>`, `Either<Error, T>`) вместо разбросанных `null`-проверок
+- [ ] **2.3.1.** Ввести результат-типы (`Result<T>`, `Either<Error, T>`) вместо разбросанных `null`-проверок
 - [ ] **2.3.2.** Добавить валидацию входящих JSON-ответов API с помощью Moshi/Gson со строгой схемой
-- [x] **2.3.3.** Добавить аннотации `@NonNull` / `@Nullable` на все публичные методы
-- [x] **2.3.4.** Ввести единый класс `AppException` с кодами ошибок (`NETWORK`, `SERVER`, `PARSE`, `AUTH`, `FORBIDDEN`)
+- [ ] **2.3.3.** Добавить аннотации `@NonNull` / `@Nullable` на все публичные методы
+- [ ] **2.3.4.** Ввести единый класс `AppException` с кодами ошибок (`NETWORK`, `SERVER`, `PARSE`, `AUTH`, `FORBIDDEN`)
 
 ### 2.4. Работа с БД и Room
 - [ ] **2.4.1.** Аудит всех запросов к Room — убедиться, что нет долгих операций в основном потоке
-- [x] **2.4.2.** Добавить `@Transaction` там, где несколько записей должны быть атомарными
+- [ ] **2.4.2.** Добавить `@Transaction` там, где несколько записей должны быть атомарными
 - [ ] **2.4.3.** Настроить миграции Room (версии базы данных) для существующих пользователей
-- [x] **2.4.4.** Добавить индексы по часто запрашиваемым полям (`peer`, `timestamp`, `type`)
+- [ ] **2.4.4.** Добавить индексы по часто запрашиваемым полям (`peer`, `timestamp`, `type`)
 
 ---
 
@@ -301,12 +301,7 @@
 | 2.1 (частично) | Каталог: удалённые комнаты скрыты из списка при соединении с сервером | `db0c6c21` |
 | 4.1 | Ejabberd модуль `mod_hg_room_events.erl` — рассылка событий только afiliрованным участникам | `1dc92783` |
 | 4.2 | Клиентский `roomEventsListener` на headline-сообщения | `1dc92783` |
-| 2.1.4.b | RoomStatusStore: вынесение меток deleted/banned из ChatStore | `99509fef` |
-| 2.3.1 | Result<T> тип результата | `49a87f96` |
-| 2.3.3 | @NonNull/@Nullable аннотации (ChatStore, RoomStatusStore) | `77f70f81` |
-| 2.3.4 | AppException с кодами ошибок | `49a87f96` |
-| 2.4.2 | @Transaction в deleteConversation (runInTransaction) | `77f70f81` |
-| 2.4.4 | Индексы на MessageEntity (peer, timestamp) — уже были | `существовали` |
+| 4.2/3.1 | ChatStore: `markDeleted`/`markBanned`/`isDeleted`/`isBanned`/`updateRoomMeta` | `1dc92783` |
 | 4.4 | Optimistic leave в `ChatsActivity` | `1dc92783` |
 
 ---

@@ -58,6 +58,12 @@ android {
 
     buildFeatures { buildConfig = true }
 
+    // Unit tests run on the JVM: Android stubs return defaults instead of
+    // throwing "not mocked" so pure helpers can be exercised (3.1).
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+
     // Two installable test builds for one phone (different applicationId + name).
     flavorDimensions "testUser"
     productFlavors {
@@ -111,6 +117,8 @@ android {
         debug {
             minifyEnabled false
             signingConfig signingConfigs.debugStable
+            // Jacoco coverage for local unit tests (Remediation 3.4.1).
+            testCoverageEnabled true
         }
         release {
             minifyEnabled false

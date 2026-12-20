@@ -886,7 +886,7 @@ public final class ChatStore {
             if (peer != null && appCtx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, peer)) continue;
             if (isDeleted(peer) || isBanned(peer)) continue;
             // Discussion rooms are comment storage for a channel, not standalone chats.
-            if (com.haligali.messenger.util.ChannelSettings.isDiscussionJid(peer)) continue;
+            if (isHiddenConversationPeer(peer)) continue;
             List<Msg> list = e.getValue();
             Msg last = list.isEmpty() ? null : list.get(list.size() - 1);
             String title = titles.getOrDefault(peer, peer);
@@ -1124,7 +1124,7 @@ public final class ChatStore {
         return appCtx.getSharedPreferences(DELETED_PREF, android.content.Context.MODE_PRIVATE);
     }
 
-    private static String deletedContentKey(Msg m) {
+    static String deletedContentKey(Msg m) {
         if (m == null) return "";
         String text = m.text == null ? "" : m.text;
         String kind = m.mediaKind == null ? "" : m.mediaKind;
@@ -1191,15 +1191,25 @@ public final class ChatStore {
     public static synchronized boolean isDeleted(Msg m) {
         if (appCtx == null || m == null) return false;
         try {
-            if (m.id != null && !m.id.isEmpty()) {
-                java.util.Set<String> ids = deletedSp().getStringSet("ids", null);
-                if (ids != null && ids.contains(m.id)) return true;
-            } else {
-                java.util.Set<String> sigs = deletedSp().getStringSet("sigs", null);
-                if (sigs != null && sigs.contains(deletedContentKey(m))) return true;
-            }
+            java.util.Set<String> ids = deletedSp().getStringSet("ids", null);
+            java.util.Set<String> sigs = deletedSp().getStringSet("sigs", null);
+            return tombstoneMatches(ids, sigs, m);
         } catch (Throwable ignored) {}
         return false;
+    }
+
+    /** Pure tombstone check: a stable id wins; id-less copies match by content signature. */
+    static boolean tombstoneMatches(java.util.Set<String> ids, java.util.Set<String> sigs, Msg m) {
+        if (m == null) return false;
+        if (m.id != null && !m.id.isEmpty()) {
+            return ids != null && ids.contains(m.id);
+        }
+        return sigs != null && sigs.contains(deletedContentKey(m));
+    }
+
+    /** Comment/discussion rooms are storage for a channel and never a chat-list row. */
+    static boolean isHiddenConversationPeer(String peer) {
+        return peer != null && com.haligali.messenger.util.ChannelSettings.isDiscussionJid(peer);
     }
 
     /** Migrate legacy tombstones on load so already-deleted messages stay gone. */
