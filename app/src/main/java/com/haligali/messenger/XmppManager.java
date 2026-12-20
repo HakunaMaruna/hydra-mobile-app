@@ -337,6 +337,23 @@ public class XmppManager {
         if (ok) {
             if (ctx != null) {
                 try { com.haligali.messenger.util.DeletedChatsStore.forget(ctx, roomJid); } catch (Throwable ignored) {}
+                // Set room type after join. joinChannel() may call detectRoomType()
+                // via onRoomJoined(), but if the type was never stored or was wrong,
+                // we need to ensure it's correct now. A stored GROUP/CHANNEL is
+                // authoritative and not overwritten; only DIRECT-type rooms get
+                // a fresh detection. This fixes channels that appear as GROUP
+                // after re-joining (type was never stored or was stale).
+                com.haligali.messenger.model.ChatType storedType = com.haligali.messenger.data.ChatStore.typeOf(roomJid);
+                if (storedType != com.haligali.messenger.model.ChatType.CHANNEL
+                        && storedType != com.haligali.messenger.model.ChatType.GROUP) {
+                    com.haligali.messenger.model.ChatType detectedType = detectRoomType(roomJid);
+                    if (detectedType == com.haligali.messenger.model.ChatType.CHANNEL
+                            || detectedType == com.haligali.messenger.model.ChatType.GROUP) {
+                        com.haligali.messenger.data.ChatStore.setType(roomJid, detectedType);
+                        com.haligali.messenger.util.DiagLog.i("MUC",
+                                "room kind set on joinAsMember room=" + roomJid + " type=" + detectedType);
+                    }
+                }
             }
             markRoomMember(roomJid);
             emitSocialChanged();
@@ -779,6 +796,24 @@ public class XmppManager {
                             ChatStore.setType(room, com.haligali.messenger.model.ChatType.GROUP);
                             type = com.haligali.messenger.model.ChatType.GROUP;
                             com.haligali.messenger.util.DiagLog.i("MUC", "room kind repaired on join (unmoderated) room=" + room);
+                        }
+                    }
+                } else if (type == com.haligali.messenger.model.ChatType.GROUP) {
+                    // A GROUP that should be a CHANNEL: server reports moderated=true
+                    // and we're not in admins-only mode. This happens when a channel
+                    // was mistakenly typed as GROUP (old bug) or the stored type is stale.
+                    // Only repair if we're a member (not banned) - otherwise the room
+                    // type doesn't matter since we can't interact anyway.
+                    String role = channelRole(room);
+                    boolean member = "OWNER".equals(role) || "ADMIN".equals(role) || "SUBSCRIBER".equals(role);
+                    if (member) {
+                        Boolean moderated = roomModeratedFlag(room);
+                        boolean adminsOnly = ctx != null
+                                && com.haligali.messenger.util.ChannelSettings.adminsOnly(ctx, room);
+                        if (moderated != null && moderated.booleanValue() && !adminsOnly) {
+                            ChatStore.setType(room, com.haligali.messenger.model.ChatType.CHANNEL);
+                            type = com.haligali.messenger.model.ChatType.CHANNEL;
+                            com.haligali.messenger.util.DiagLog.i("MUC", "room kind repaired on join (group->channel) room=" + room);
                         }
                     }
                 }
