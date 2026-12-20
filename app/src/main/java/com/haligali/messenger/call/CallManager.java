@@ -356,9 +356,11 @@ public final class CallManager {
             DiagLog.w("CALL", "stun server rejected: " + t);
         }
         String turnUser = ctx.getSharedPreferences("haligali_prefs", Context.MODE_PRIVATE)
-                .getString("call_turn_user", "");
+                .getString("call_turn_user", "hydra");
         String turnPass = ctx.getSharedPreferences("haligali_prefs", Context.MODE_PRIVATE)
-                .getString("call_turn_pass", "");
+                .getString("call_turn_pass", "HydraTurn2026!");
+        if (turnUser == null || turnUser.trim().isEmpty()) turnUser = "hydra";
+        if (turnPass == null || turnPass.trim().isEmpty()) turnPass = "HydraTurn2026!";
         if (turnUser != null && !turnUser.isEmpty() && turnPass != null && !turnPass.isEmpty()) {
             try {
                 ice.add(PeerConnection.IceServer.builder(Arrays.asList(TURN_URLS))
