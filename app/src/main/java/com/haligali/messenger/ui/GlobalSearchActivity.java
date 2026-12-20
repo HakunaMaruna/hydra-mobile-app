@@ -407,14 +407,46 @@ public class GlobalSearchActivity extends AppCompatActivity {
                 h.title.setText(s.name);
                 h.subtitle.setText(s.description == null ? "" : s.description);
                 h.itemView.setOnClickListener(v -> {
-                    // open space by joining? Just open community if exists locally
-                    try {
-                        com.haligali.messenger.util.CommunityStore.Community cm =
-                                com.haligali.messenger.util.CommunityStore.get(GlobalSearchActivity.this, s.slug);
-                        if (cm != null) {
-                            startActivity(com.haligali.messenger.ui.CommunityActivity.intent(GlobalSearchActivity.this, cm.id));
+                    com.haligali.messenger.util.CommunityStore.Community cm =
+                            com.haligali.messenger.util.CommunityStore.bySlug(GlobalSearchActivity.this, s.slug);
+                    if (cm != null) {
+                        startActivity(com.haligali.messenger.ui.CommunityActivity.intent(
+                                GlobalSearchActivity.this, cm.id));
+                        return;
+                    }
+                    new Thread(() -> {
+                        try {
+                            org.json.JSONObject response =
+                                    com.haligali.messenger.util.SpaceCloudSync.requestJoin(
+                                            getApplicationContext(), s.slug, "");
+                            org.json.JSONObject space = response == null ? null : response.optJSONObject("space");
+                            boolean pending = response != null && space != null
+                                    && (response.optBoolean("pending", false)
+                                    || space.optBoolean("pending", false));
+                            final com.haligali.messenger.util.CommunityStore.Community joined =
+                                    (!pending && space != null)
+                                            ? com.haligali.messenger.util.CommunityStore.mergeRemote(
+                                                    getApplicationContext(), space) : null;
+                            ui.post(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                if (pending) {
+                                    Toast.makeText(GlobalSearchActivity.this,
+                                            R.string.community_join_requested,
+                                            Toast.LENGTH_LONG).show();
+                                } else if (joined == null) {
+                                    Toast.makeText(GlobalSearchActivity.this,
+                                            R.string.community_join_failed,
+                                            Toast.LENGTH_LONG).show();
+                                } else {
+                                    startActivity(com.haligali.messenger.ui.CommunityActivity.intent(
+                                            GlobalSearchActivity.this, joined.id));
+                                }
+                            });
+                        } catch (Throwable t) {
+                            ui.post(() -> Toast.makeText(GlobalSearchActivity.this,
+                                    R.string.community_join_failed, Toast.LENGTH_LONG).show());
                         }
-                    } catch (Throwable ignored) {}
+                    }, "gs-space-join").start();
                 });
             } else if (o instanceof MsgItem) {
                 MsgItem m = (MsgItem) o;
