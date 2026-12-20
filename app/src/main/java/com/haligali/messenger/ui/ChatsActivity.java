@@ -67,6 +67,14 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
 
         list = findViewById(R.id.list);
         empty = findViewById(R.id.empty);
+        // Empty state offers an action instead of a dead text line.
+        if (empty != null) {
+            empty.setText(getString(R.string.no_chats) + "\n\n" + getString(R.string.chats_empty_action));
+            empty.setOnClickListener(v -> {
+                View compose = findViewById(R.id.newChat);
+                if (compose != null) showNewChatMenu(compose);
+            });
+        }
         me = null; // the "Вы alice / E2E" row was removed from the header
 
         // Edge-to-edge list: keep it scrollable behind floating top/bottom islands.

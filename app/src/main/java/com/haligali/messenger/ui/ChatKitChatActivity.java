@@ -5421,6 +5421,40 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             fRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
             fRow.setPadding(0, dp(8), 0, 0);
             items.addView(fRow);
+            // Date chips: any date, today, last 7 days, last 30 days.
+            final String[] dateKey = {"any"};
+            final String[] dKeys = {"any", "today", "7", "30"};
+            final int[] dLabels = {R.string.search_date_any, R.string.search_date_today,
+                    R.string.search_date_week, R.string.search_date_month};
+            final TextView[] dChips = new TextView[dKeys.length];
+            android.widget.HorizontalScrollView dScroll = new android.widget.HorizontalScrollView(this);
+            dScroll.setHorizontalScrollBarEnabled(false);
+            android.widget.LinearLayout dRow = new android.widget.LinearLayout(this);
+            dRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            dRow.setPadding(0, dp(6), 0, 0);
+            dScroll.addView(dRow);
+            items.addView(dScroll);
+            // Author chip: any author, you, or one of the senders in this chat.
+            final String[] authorKey = {""};
+            final java.util.LinkedHashMap<String, String> authors = new java.util.LinkedHashMap<>();
+            for (Msg m : msgs) {
+                if (m == null || m.deletedForAll) continue;
+                String key = m.outgoing ? "me"
+                        : (m.author != null && !m.author.trim().isEmpty() ? m.author.trim() : peer);
+                if (!authors.containsKey(key)) {
+                    authors.put(key, "me".equals(key) ? getString(R.string.search_author_me) : key);
+                }
+            }
+            final TextView authorChip = new TextView(this);
+            authorChip.setTextSize(12f);
+            authorChip.setPadding(dp(12), dp(6), dp(12), dp(6));
+            android.widget.LinearLayout.LayoutParams alp = new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            alp.setMarginEnd(dp(6));
+            alp.topMargin = dp(6);
+            authorChip.setLayoutParams(alp);
+            items.addView(authorChip);
             final android.widget.LinearLayout results = new android.widget.LinearLayout(this);
             results.setOrientation(android.widget.LinearLayout.VERTICAL);
             results.setPadding(0, dp(6), 0, 0);
@@ -5440,14 +5474,45 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                             sel ? R.color.hg_primary : R.color.hg_surface_2));
                     tv.setBackground(bg);
                 }
+                // Author chip repaint.
+                boolean authorOn = !authorKey[0].isEmpty();
+                authorChip.setText(authorOn ? authors.get(authorKey[0]) : getString(R.string.search_author_any));
+                authorChip.setTextColor(ContextCompat.getColor(ChatKitChatActivity.this,
+                        authorOn ? R.color.hg_on_primary : R.color.hg_primary_text));
+                {
+                    android.graphics.drawable.GradientDrawable abg = new android.graphics.drawable.GradientDrawable();
+                    abg.setCornerRadius(dp(14));
+                    abg.setColor(ContextCompat.getColor(ChatKitChatActivity.this,
+                            authorOn ? R.color.hg_primary : R.color.hg_surface_2));
+                    authorChip.setBackground(abg);
+                }
+                for (int k = 0; k < dKeys.length; k++) {
+                    TextView tv = dChips[k];
+                    if (tv == null) continue;
+                    boolean sel = dKeys[k].equals(dateKey[0]);
+                    tv.setTextColor(ContextCompat.getColor(ChatKitChatActivity.this,
+                            sel ? R.color.hg_on_primary : R.color.hg_primary_text));
+                    android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                    bg.setCornerRadius(dp(14));
+                    bg.setColor(ContextCompat.getColor(ChatKitChatActivity.this,
+                            sel ? R.color.hg_primary : R.color.hg_surface_2));
+                    tv.setBackground(bg);
+                }
                 String q = queryField.getText() == null ? ""
                         : queryField.getText().toString().trim().toLowerCase(Locale.getDefault());
-                if (q.isEmpty() && "all".equals(filter[0])) return;
+                if (q.isEmpty() && "all".equals(filter[0])
+                        && "any".equals(dateKey[0]) && authorKey[0].isEmpty()) return;
                 int shown = 0;
                 for (int i = msgs.size() - 1; i >= 0 && shown < 40; i--) {
                     final Msg m = msgs.get(i);
                     if (m == null || m.deletedForAll) continue;
                     if (!matchesSearchFilter(m, q, filter[0])) continue;
+                    if (!matchesSearchDate(m, dateKey[0])) continue;
+                    if (!authorKey[0].isEmpty()) {
+                        String mk = m.outgoing ? "me"
+                                : (m.author != null && !m.author.trim().isEmpty() ? m.author.trim() : peer);
+                        if (!authorKey[0].equals(mk)) continue;
+                    }
                     String text = msgPreview(m);
                     if (text == null) text = "";
                     shown++;
@@ -5470,6 +5535,36 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 fChips[k] = tv;
                 fRow.addView(tv);
             }
+            for (int k = 0; k < dKeys.length; k++) {
+                final String key = dKeys[k];
+                TextView tv = new TextView(this);
+                tv.setText(dLabels[k]);
+                tv.setTextSize(12f);
+                tv.setPadding(dp(12), dp(6), dp(12), dp(6));
+                android.widget.LinearLayout.LayoutParams clp = new android.widget.LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                clp.setMarginEnd(dp(6));
+                tv.setLayoutParams(clp);
+                tv.setOnClickListener(v -> { dateKey[0] = key; render.run(); });
+                dChips[k] = tv;
+                dRow.addView(tv);
+            }
+            authorChip.setOnClickListener(v -> {
+                java.util.List<String> labels = new java.util.ArrayList<>();
+                final java.util.List<String> keys = new java.util.ArrayList<>();
+                labels.add(getString(R.string.search_author_any));
+                keys.add("");
+                for (java.util.Map.Entry<String, String> e : authors.entrySet()) {
+                    labels.add(e.getValue());
+                    keys.add(e.getKey());
+                }
+                com.haligali.messenger.ui.modal.ModalUi.showListPicker(ChatKitChatActivity.this,
+                        list != null ? list : root, getString(R.string.search_author_any), labels, which -> {
+                            authorKey[0] = which >= 0 && which < keys.size() ? keys.get(which) : "";
+                            render.run();
+                        });
+            });
             field.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
                 @Override public void afterTextChanged(Editable s) {}
@@ -5482,6 +5577,22 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             popup.showAtLocation(list != null ? list : root,
                     android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL, 0, dp(80));
             field.requestFocus();
+        }
+
+        /** True when a message falls inside the chosen date window. */
+        private boolean matchesSearchDate(Msg m, String dateKey) {
+            if (dateKey == null || "any".equals(dateKey)) return true;
+            java.util.Calendar from = java.util.Calendar.getInstance();
+            if ("today".equals(dateKey)) {
+                from.set(java.util.Calendar.HOUR_OF_DAY, 0);
+                from.set(java.util.Calendar.MINUTE, 0);
+                from.set(java.util.Calendar.SECOND, 0);
+                from.set(java.util.Calendar.MILLISECOND, 0);
+            } else {
+                int days = "7".equals(dateKey) ? 7 : 30;
+                from.add(java.util.Calendar.DAY_OF_YEAR, -days);
+            }
+            return m.timestamp >= from.getTimeInMillis();
         }
 
         /** True when a message fits the chosen in-chat search filter and query. */

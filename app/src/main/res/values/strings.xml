@@ -753,6 +753,13 @@
     <string name="search_filter_photo">Фото</string>
     <string name="search_filter_files">Файлы</string>
     <string name="search_filter_links">Ссылки</string>
+    <string name="search_date_any">Любая дата</string>
+    <string name="search_date_today">Сегодня</string>
+    <string name="search_date_week">7 дней</string>
+    <string name="search_date_month">30 дней</string>
+    <string name="search_author_any">Все авторы</string>
+    <string name="search_author_me">Вы</string>
+    <string name="chats_empty_action">Начать новый чат</string>
     <string name="scheduled_will_send">Отправлю в %1$s</string>
     <string name="scheduled_cancel">Отменить отправку</string>
     <string name="scheduled_cancelled">Отложенное сообщение отменено</string>
