@@ -198,16 +198,16 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
         }, "channel-catalog-load").start();
     }
 
-    /** Merge panel-side room tags (owner-set, server canonical) by room
-     *  name. Best-effort: on any failure the local ChannelSettings mirror
-     *  populated by listChannelCatalog() still applies. */
+    /** Merge panel-side room data (tags, subscriber counts) by room name.
+     *  Best-effort: on any failure the local/XMPP data still applies. */
     private void mergePanelTags(List<Channel> channels) {
         try {
             String text = fetchText("https://panel.hydrachat.online/api/public/rooms");
             if (text == null) return;
             org.json.JSONArray arr = new org.json.JSONObject(text).optJSONArray("rooms");
             if (arr == null) return;
-            java.util.Map<String, List<String>> byName = new java.util.HashMap<>();
+            java.util.Map<String, List<String>> tagsByName = new java.util.HashMap<>();
+            java.util.Map<String, Integer> subsByName = new java.util.HashMap<>();
             for (int i = 0; i < arr.length(); i++) {
                 org.json.JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;
@@ -215,19 +215,27 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
                 if (nm.isEmpty()) {
                     nm = SearchTokens.fold(Usernames.localpart(o.optString("jid", "")));
                 }
+                if (nm.isEmpty()) continue;
                 org.json.JSONArray ta = o.optJSONArray("tags");
-                if (nm.isEmpty() || ta == null) continue;
-                List<String> tags = new ArrayList<>();
-                for (int t = 0; t < ta.length(); t++) {
-                    String tag = SearchTokens.normTag(ta.optString(t, ""));
-                    if (!tag.isEmpty() && !tags.contains(tag)) tags.add(tag);
+                if (ta != null) {
+                    List<String> tags = new ArrayList<>();
+                    for (int t = 0; t < ta.length(); t++) {
+                        String tag = SearchTokens.normTag(ta.optString(t, ""));
+                        if (!tag.isEmpty() && !tags.contains(tag)) tags.add(tag);
+                    }
+                    if (!tags.isEmpty()) tagsByName.put(nm, tags);
                 }
-                if (!tags.isEmpty()) byName.put(nm, tags);
+                if (o.has("subscribers") && !o.isNull("subscribers")) {
+                    subsByName.put(nm, Math.max(0, o.optInt("subscribers", 0)));
+                }
             }
             for (Channel ch : channels) {
                 if (ch == null || ch.jid == null) continue;
-                List<String> pt = byName.get(SearchTokens.fold(Usernames.localpart(ch.jid)));
+                String key = SearchTokens.fold(Usernames.localpart(ch.jid));
+                List<String> pt = tagsByName.get(key);
                 if (pt != null && !pt.isEmpty()) ch.tags = new ArrayList<>(pt);
+                Integer subs = subsByName.get(key);
+                if (subs != null) ch.subscriberCount = subs;
             }
         } catch (Throwable ignored) {}
     }
