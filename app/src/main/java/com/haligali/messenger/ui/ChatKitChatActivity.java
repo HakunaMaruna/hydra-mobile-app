@@ -2883,7 +2883,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     if (tokenPick || li < 0) return true;
                     final boolean fav = com.haligali.messenger.util.PickerRecent.isFavoriteSticker(
                         ctx, e.pack.name, li);
-                    new androidx.appcompat.app.AlertDialog.Builder(ctx)
+                    com.haligali.messenger.ui.modal.AppDialogs.builder(ctx)
                         .setItems(new String[]{getString(fav
                                 ? R.string.picker_remove_favorite
                                 : R.string.picker_add_favorite)}, (d, w) -> {
@@ -4109,7 +4109,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }
             android.widget.ScrollView scroll = new android.widget.ScrollView(this);
             scroll.addView(box);
-            android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+            androidx.appcompat.app.AlertDialog dialog = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                     .setTitle(R.string.pinned_list_title)
                     .setView(scroll)
                     .create();
