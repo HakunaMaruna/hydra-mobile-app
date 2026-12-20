@@ -2192,9 +2192,47 @@ public class XmppManager {
                         muc.getConfigurationForm().getFillableForm();
                 form.setAnswer("muc#roomconfig_moderatedroom", Boolean.FALSE);
                 form.setAnswer("muc#roomconfig_publicroom", Boolean.FALSE);
-                form.setAnswer("muc#roomconfig_membersonly", Boolean.FALSE);
+                form.setAnswer("muc#roomconfig_membersonly", Boolean.TRUE);  // Only channel members
                 form.setAnswer("muc#roomconfig_roomname", title);
                 muc.sendConfigurationForm(form);
+                // Add all channel members to the discussion room so they can join.
+                // We need to grant membership (not just invite) because a member
+                // with no affiliation in a members-only room can still be granted
+                // membership and join. This also works for groups where members
+                // have "member" affiliation.
+                String ownJid = ownBareJid();
+                java.util.List<String> channelMembers = new java.util.ArrayList<>();
+                try {
+                    org.jivesoftware.smackx.muc.MultiUserChat channelMuc = mucFor(channelJid);
+                    if (channelMuc != null && channelMuc.isJoined()) {
+                        for (org.jxmpp.jid.EntityFullJid full : channelMuc.getOccupants()) {
+                            try {
+                                org.jivesoftware.smackx.muc.Occupant occ = channelMuc.getOccupant(full);
+                                if (occ != null) {
+                                    org.jxmpp.jid.Jid realJid = occ.getJid();
+                                    if (realJid != null) {
+                                        String memberJid = realJid.asBareJid().toString();
+                                        if (memberJid != null && !memberJid.isEmpty() && !memberJid.equalsIgnoreCase(ownJid)) {
+                                            channelMembers.add(memberJid);
+                                        }
+                                    }
+                                }
+                            } catch (Throwable ignored) {}
+                        }
+                    }
+                } catch (Throwable ignored) {}
+                // Grant membership to all members so they can join the discussion room.
+                for (String memberJid : channelMembers) {
+                    try {
+                        org.jxmpp.jid.EntityBareJid bare = org.jxmpp.jid.impl.JidCreate.entityBareFrom(memberJid);
+                        muc.grantMembership(bare);
+                        com.haligali.messenger.util.DiagLog.i("COMMENT",
+                                "granted membership to discussion room member=" + memberJid);
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("COMMENT",
+                                "grant membership failed member=" + memberJid + ": " + t);
+                    }
+                }
             } catch (Throwable t) {
                 // The room may exist but be private/unlisted, making disco#info
                 // unavailable; after create conflict, try joining the known JID.
