@@ -250,7 +250,7 @@ public class RoomMembersActivity extends AppCompatActivity {
             ok.setTextColor(getColor(R.color.hg_danger_text));
         }
         final androidx.appcompat.app.AlertDialog dlg =
-                new androidx.appcompat.app.AlertDialog.Builder(this).setView(v).create();
+                com.haligali.messenger.ui.modal.AppDialogs.builder(this).setView(v).create();
         if (dlg.getWindow() != null) {
             dlg.getWindow().setBackgroundDrawable(
                     new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
@@ -294,7 +294,7 @@ public class RoomMembersActivity extends AppCompatActivity {
 
     private void showMuteMenu(String jid) {
         String[] items = {getString(R.string.room_member_mute), getString(R.string.room_member_unmute)};
-        new androidx.appcompat.app.AlertDialog.Builder(this)
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setItems(items, (d, w) -> {
                     final boolean voice = w == 1;
                     new Thread(() -> {

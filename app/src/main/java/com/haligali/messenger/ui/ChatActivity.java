@@ -165,7 +165,7 @@ public class ChatActivity extends AppCompatActivity implements XmppManager.XmppL
 
     private void showAttachMenu() {
         String[] items = new String[]{getString(R.string.attach_photo), getString(R.string.attach_document), getString(R.string.attach_video_file)};
-        new androidx.appcompat.app.AlertDialog.Builder(this)
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setTitle(R.string.attach)
                 .setItems(items, (d, which) -> toast(getString(R.string.demo_suffix, items[which])))
                 .setNegativeButton(android.R.string.cancel, null)
@@ -174,7 +174,7 @@ public class ChatActivity extends AppCompatActivity implements XmppManager.XmppL
 
     private void showEmojiPicker() {
         String[] emojis = new String[]{"😀","😂","😍","👍","🔥","🎉","😮","😢","🙏","❤️"};
-        new androidx.appcompat.app.AlertDialog.Builder(this)
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setTitle(R.string.emoji)
                 .setItems(emojis, (d, which) -> insert(emojis[which]))
                 .show();
@@ -227,7 +227,7 @@ public class ChatActivity extends AppCompatActivity implements XmppManager.XmppL
             TextView time = new TextView(ctx);
             time.setText(timeFmt.format(new Date(m.timestamp)));
             time.setTextSize(11);
-            time.setTextColor(m.outgoing ? Color.argb(180,255,255,255) : ctx.getColor(R.color.text_secondary));
+            time.setTextColor(m.outgoing ? ctx.getColor(R.color.hg_meta_on_primary) : ctx.getColor(R.color.text_secondary));
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             tlp.setMargins((int)(4*d), 0, 0, 0);

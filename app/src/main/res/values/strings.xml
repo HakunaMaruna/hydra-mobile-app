@@ -176,11 +176,11 @@
     <string name="photo_sent_demo">Фото добавлено (демо, локально)</string>
     <string name="app_name">Hydra</string>
     <string name="app_name_short">HG</string>
-    <string name="app_tagline">Мессенджер + витрины магазинов поверх XMPP</string>
+    <string name="app_tagline">Мессенджер + витрины магазинов</string>
 
     <string name="login_title">Вход</string>
     <string name="register_title">Регистрация</string>
-    <string name="field_server">Сервер XMPP</string>
+    <string name="field_server">Сервер Hydra</string>
     <string name="field_server_hint">например, example.com</string>
     <string name="field_host">Адрес хоста</string>
     <string name="field_host_hint">IP или домен, например 192.168.1.10</string>
@@ -287,7 +287,7 @@
     <string name="channel_invite_by_jid">Поиск пользователя</string>
     <string name="channel_invite_search_hint">Поиск пользователя</string>
     <string name="channel_invite_empty">Друзья не найдены</string>
-    <string name="channel_invite_jid_hint">jid@server</string>
+    <string name="channel_invite_jid_hint">логин@сервер</string>
     <string name="channel_invite_selected">Пригласить выбранных (%1$d)</string>
     <string name="channel_invite_picked_count">Выбрано: %1$d</string>
     <string name="channel_invite_sending">Отправка…</string>
@@ -508,7 +508,7 @@
     <string name="checkout">Оформить заказ</string>
     <string name="open_storefront">Открыть витрину</string>
     <string name="cart_empty">Корзина пуста</string>
-    <string name="order_sent">Заказ отправлен магазину по XMPP (зашифровано)</string>
+    <string name="order_sent">Заказ отправлен магазину (зашифровано)</string>
     <string name="price_label">Цена</string>
     <string name="in_stock">В наличии</string>
     <string name="total_label">Итого</string>
@@ -612,11 +612,11 @@
     <string name="settings_diagnostics">Диагностика</string>
     <string name="settings_logs">Логи приложения</string>
     <string name="settings_logs_hint">Отправить или сохранить файл с логами</string>
-    <string name="settings_about_desc">XMPP + OMEMO (XEP-0384). Встроенный сервер. Сообщения end-to-end.</string>
+    <string name="settings_about_desc">Защищённый чат. Встроенный сервер. Сообщения end-to-end.</string>
     <string name="storefront_write">Написать магазину</string>
     <string name="storefront_products">Товары</string>
     <string name="login_server_notice">Встроенный сервер: %1$s. Ничего вводить не нужно — только логин (до @) и пароль.</string>
-    <string name="register_server_notice">Сервер: %1$s · JID = логин@%2$s (виден только логин)</string>
+    <string name="register_server_notice">Сервер: %1$s · адрес = логин@%2$s (виден только логин)</string>
     <string name="err_password_short">Пароль слишком короткий (минимум 6 символов)</string>
     <string name="err_login_taken">Этот логин уже занят. Выберите другой.</string>
     <string name="err_username_empty">Введите логин</string>
@@ -1285,7 +1285,7 @@
     <string name="wall_open_catalog">Открыть каталог каналов</string>
     <string name="wall_catalog_short">Каталог</string>
     <string name="contacts_title">Телефонная книга</string>
-    <string name="contacts_search_hint">Поиск по имени или JID</string>
+    <string name="contacts_search_hint">Поиск по имени или адресу</string>
     <string name="contacts_empty">Контактов пока нет</string>
     <string name="contacts_invite">Пригласить друзей</string>
     <string name="contacts_invite_text">Добавь меня в Hydra: %1$s</string>

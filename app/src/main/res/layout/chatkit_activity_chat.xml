@@ -518,13 +518,13 @@
             android:paddingStart="16dp" android:paddingEnd="16dp"
             android:paddingTop="12dp" android:paddingBottom="12dp">
             <ImageView android:layout_width="20dp" android:layout_height="20dp"
-                android:src="@drawable/ic_lock_off" android:tint="#FFFFFF"
+                android:src="@drawable/ic_lock_off" android:tint="@color/white"
                 android:layout_marginEnd="10dp" android:importantForAccessibility="no"/>
             <TextView android:id="@+id/warningText"
                 android:layout_width="0dp" android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/warning_overlay_text"
-                android:textColor="#FFFFFF" android:textSize="15sp"
+                android:textColor="@color/white" android:textSize="15sp"
                 android:maxLines="4" android:ellipsize="end"/>
             <Button android:id="@+id/warningBtn"
                 android:layout_width="wrap_content"
@@ -543,7 +543,7 @@
             <ImageButton android:id="@+id/warningCloseBtn"
                 android:layout_width="28dp" android:layout_height="28dp"
                 android:layout_marginStart="8dp"
-                android:src="@drawable/ic_close" android:tint="#FFFFFF"
+                android:src="@drawable/ic_close" android:tint="@color/white"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:scaleType="centerInside"
                 android:contentDescription="@string/close"/>

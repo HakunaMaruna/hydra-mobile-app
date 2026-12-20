@@ -30,8 +30,9 @@ public final class QrUtil {
         ((android.widget.TextView) v.findViewById(com.haligali.messenger.R.id.qrTitle)).setText(title == null ? "" : title);
         ((android.widget.TextView) v.findViewById(com.haligali.messenger.R.id.qrLink)).setText(link);
         ((android.widget.ImageView) v.findViewById(com.haligali.messenger.R.id.qrImage)).setImageBitmap(bmp);
-        androidx.appcompat.app.AlertDialog d = new androidx.appcompat.app.AlertDialog.Builder(act)
+        androidx.appcompat.app.AlertDialog d = com.haligali.messenger.ui.modal.AppDialogs.builder(act)
                 .setView(v).create();
+        v.findViewById(com.haligali.messenger.R.id.qrClose).setOnClickListener(x -> d.dismiss());
         v.findViewById(com.haligali.messenger.R.id.qrCancel).setOnClickListener(x -> d.dismiss());
         v.findViewById(com.haligali.messenger.R.id.qrShare).setOnClickListener(x -> {
             d.dismiss();

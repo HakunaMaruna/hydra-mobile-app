@@ -88,7 +88,7 @@ public final class StickerPreview {
         install.setEnabled(!installed);
         if (installed) install.setAlpha(0.6f);
 
-        final AlertDialog dlg = new AlertDialog.Builder(activity).setView(v).create();
+        final AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(activity).setView(v).create();
         if (dlg.getWindow() != null) {
             dlg.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         }
@@ -260,7 +260,7 @@ public final class StickerPreview {
         lp.topMargin = dp(activity, 12);
         box.addView(tv, lp);
 
-        AlertDialog dlg = new AlertDialog.Builder(activity, R.style.ThemeOverlay_HG_AppDialog).setView(box).create();
+        AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(activity).setView(box).create();
         if (dlg.getWindow() != null) {
             dlg.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         }

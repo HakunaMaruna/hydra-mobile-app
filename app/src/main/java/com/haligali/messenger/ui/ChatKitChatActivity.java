@@ -1407,7 +1407,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         private void showRetryDialog(Msg msg) {
             if (msg == null) return;
-            new AlertDialog.Builder(this)
+            com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                     .setTitle(R.string.retry_title)
                     .setMessage(msg.text == null ? "" : msg.text)
                     .setPositiveButton(R.string.retry, (d,w) -> {
@@ -2536,13 +2536,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 java.util.ArrayList<String> actions = new java.util.ArrayList<>();
                 actions.add(getString(R.string.sticker_pack_share));
                 if (!p.builtIn) actions.add(getString(R.string.pack_delete));
-                new AlertDialog.Builder(this)
+                com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                         .setTitle(p.name)
                         .setItems(actions.toArray(new String[0]), (d, w) -> {
                             if (w == 0) {
                                 offerSharePack(p);
                             } else {
-                                new AlertDialog.Builder(this)
+                                com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                                         .setTitle(R.string.pack_delete)
                                         .setMessage(p.name)
                                         .setPositiveButton(R.string.clear, (dd, ww) -> {
@@ -2631,7 +2631,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         private void showPackAddCreateChooser() {
             View v = getLayoutInflater().inflate(R.layout.dialog_pack_chooser, null, false);
-            final AlertDialog dlg = new AlertDialog.Builder(this).setView(v).create();
+            final AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this).setView(v).create();
             if (dlg.getWindow() != null) {
                 dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
             }
@@ -3261,7 +3261,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             zipName.setVisibility(View.GONE);
             android.widget.Button createBtn = v.findViewById(R.id.packCreateBtn);
             createBtn.setText(createMode ? R.string.sticker_pack_create_btn : R.string.sticker_pack_install);
-            final AlertDialog dlg = new AlertDialog.Builder(this).setView(v).create();
+            final AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this).setView(v).create();
             if (dlg.getWindow() != null) {
                 dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
             }
@@ -3300,7 +3300,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (title != null) title.setText(titleRes);
             TextView msgView = v.findViewById(R.id.infoMessage);
             if (msgView != null) msgView.setText(message == null ? "" : message);
-            final AlertDialog dlg = new AlertDialog.Builder(this).setView(v).create();
+            final AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this).setView(v).create();
             if (dlg.getWindow() != null) {
                 dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
             }
@@ -3320,7 +3320,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             View v = getLayoutInflater().inflate(R.layout.dialog_sticker_progress, null, false);
             TextView t = v.findViewById(R.id.stickerProgressTitle);
             if (t != null && title != null) t.setText(title);
-            final AlertDialog dlg = new AlertDialog.Builder(this).setView(v).setCancelable(false).create();
+            final AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this).setView(v).setCancelable(false).create();
             if (dlg.getWindow() != null) {
                 dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
             }
@@ -4754,7 +4754,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 return;
             }
             if (recording) {
-                new androidx.appcompat.app.AlertDialog.Builder(this)
+                com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                     .setMessage(R.string.record_cancel_confirm)
                     .setPositiveButton(android.R.string.ok, (d, w) -> { cancelRecording(); super.onBackPressed(); })
                     .setNegativeButton(android.R.string.cancel, null)

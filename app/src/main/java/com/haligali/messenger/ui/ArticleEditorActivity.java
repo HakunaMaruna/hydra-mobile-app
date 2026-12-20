@@ -188,7 +188,7 @@ public class ArticleEditorActivity extends AppCompatActivity {
                 input.setSingleLine(true);
                 input.setHint("https://");
                 final boolean[] done = {false};
-                AlertDialog dialog = new AlertDialog.Builder(ArticleEditorActivity.this)
+                AlertDialog dialog = com.haligali.messenger.ui.modal.AppDialogs.builder(ArticleEditorActivity.this)
                         .setTitle(message)
                         .setView(input)
                         .setPositiveButton(android.R.string.ok, (d, w) -> {
@@ -541,7 +541,7 @@ public class ArticleEditorActivity extends AppCompatActivity {
         box.setPadding(pad, pad / 2, pad, 0);
         box.addView(rows);
         box.addView(cols);
-        new AlertDialog.Builder(this)
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setTitle(R.string.article_table_insert)
                 .setView(box)
                 .setPositiveButton(android.R.string.ok, (d, w) -> {
@@ -631,7 +631,7 @@ public class ArticleEditorActivity extends AppCompatActivity {
         });
         applyLayoutVisibility.run();
 
-        new AlertDialog.Builder(this)
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setTitle(R.string.article_buttons_title)
                 .setView(scroll)
                 .setPositiveButton(android.R.string.ok, (d, w) -> {

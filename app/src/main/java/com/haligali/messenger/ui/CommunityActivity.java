@@ -134,7 +134,7 @@ public class CommunityActivity extends AppCompatActivity {
                                         if (idx < 0) return;
                                         if (idx == options.size() - 2) {
                                             final android.widget.EditText input = new android.widget.EditText(this);
-                                            new androidx.appcompat.app.AlertDialog.Builder(this)
+                                            com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                                                     .setTitle(R.string.community_category_new)
                                                     .setView(input)
                                                     .setNegativeButton(android.R.string.cancel, null)
@@ -556,7 +556,7 @@ public class CommunityActivity extends AppCompatActivity {
                                                         final android.widget.EditText input = new android.widget.EditText(this);
             input.setHint(R.string.community_invite_nick_hint);
             input.setSingleLine(true);
-            new androidx.appcompat.app.AlertDialog.Builder(this)
+            com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                     .setTitle(R.string.community_invite_by_nick)
                     .setView(input)
                     .setNegativeButton(android.R.string.cancel, null)
@@ -650,7 +650,7 @@ public class CommunityActivity extends AppCompatActivity {
                 sb.append(e.getKey()).append(" — ").append(e.getValue()).append("\n");
                 shown++;
             }
-            new androidx.appcompat.app.AlertDialog.Builder(this)
+            com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                     .setTitle(R.string.community_stats)
                     .setMessage(sb.toString().trim())
                     .setPositiveButton(android.R.string.ok, null)

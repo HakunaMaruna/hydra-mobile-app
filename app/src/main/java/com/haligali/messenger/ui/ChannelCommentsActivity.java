@@ -792,7 +792,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
             if (pos != null) pickerGridView.smoothScrollToPosition(pos);
         };
         pickerRailAdapter.onLongPress = p -> {
-            new androidx.appcompat.app.AlertDialog.Builder(this)
+            com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                     .setTitle(R.string.pack_delete)
                     .setMessage(p.name)
                     .setPositiveButton(R.string.clear, (d, w) -> {
@@ -1080,7 +1080,7 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
                 if (tokenPick || li < 0) return true;
                 final boolean fav = com.haligali.messenger.util.PickerRecent.isFavoriteSticker(
                     ctx, e.pack.name, li);
-                new androidx.appcompat.app.AlertDialog.Builder(ctx)
+                com.haligali.messenger.ui.modal.AppDialogs.builder(ctx)
                     .setItems(new String[]{getString(fav
                             ? R.string.picker_remove_favorite
                             : R.string.picker_add_favorite)}, (d, w) -> {

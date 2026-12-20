@@ -857,7 +857,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 String[] items = new String[]{
                         getString(adm ? R.string.room_member_remove_admin : R.string.room_member_make_admin),
                         getString(R.string.room_member_kick)};
-                new AlertDialog.Builder(this)
+                com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                         .setTitle(XmppManager.displayName(jid))
                         .setItems(items, (d, which) -> {
                             if (which == 0) {

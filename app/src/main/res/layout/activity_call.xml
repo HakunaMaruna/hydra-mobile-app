@@ -13,14 +13,14 @@
         <ImageButton android:id="@+id/callBack"
             android:layout_width="44dp" android:layout_height="44dp"
             android:layout_gravity="start" android:src="@drawable/ic_back"
-            android:tint="#FFFFFF" android:background="@drawable/bg_call_circle"
+            android:tint="@color/white" android:background="@drawable/bg_call_circle"
             android:padding="12dp" android:scaleType="centerInside"
             android:contentDescription="@string/back"/>
 
         <TextView android:id="@+id/callKind"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="28dp" android:text="@string/call_kind_voice"
-            android:textColor="#B3FFFFFF" android:textSize="14sp"
+            android:textColor="@color/hg_wave_out_unplayed" android:textSize="14sp"
             android:letterSpacing="0.04"/>
 
         <FrameLayout android:layout_width="132dp" android:layout_height="132dp"
@@ -28,7 +28,7 @@
             <TextView android:id="@+id/callAvatar"
                 android:layout_width="132dp" android:layout_height="132dp"
                 android:background="@drawable/bg_call_avatar" android:gravity="center"
-                android:textColor="#FFFFFF" android:textSize="52sp"
+                android:textColor="@color/white" android:textSize="52sp"
                 android:textStyle="bold" android:importantForAccessibility="no"/>
             <ImageView android:id="@+id/callPhoto"
                 android:layout_width="132dp" android:layout_height="132dp"
@@ -42,13 +42,13 @@
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="20dp" android:maxLines="2"
             android:gravity="center" android:ellipsize="end"
-            android:textColor="#FFFFFF" android:textSize="26sp"
+            android:textColor="@color/white" android:textSize="26sp"
             android:textStyle="bold"/>
 
         <TextView android:id="@+id/callStatus"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="8dp" android:gravity="center"
-            android:maxLines="2" android:textColor="#CCFFFFFF"
+            android:maxLines="2" android:textColor="@color/hg_meta_on_primary"
             android:textSize="15sp" android:fontFeatureSettings="tnum"/>
 
         <View android:layout_width="0dp" android:layout_height="0dp"
@@ -62,13 +62,13 @@
             <ImageButton android:id="@+id/callMute"
                 android:layout_width="64dp" android:layout_height="64dp"
                 android:layout_marginEnd="20dp" android:src="@drawable/ic_mic"
-                android:tint="#FFFFFF" android:background="@drawable/bg_call_circle"
+                android:tint="@color/white" android:background="@drawable/bg_call_circle"
                 android:padding="18dp" android:scaleType="centerInside"
                 android:contentDescription="@string/call_mic"/>
 
             <ImageButton android:id="@+id/callEnd"
                 android:layout_width="72dp" android:layout_height="72dp"
-                android:src="@drawable/ic_call_end" android:tint="#FFFFFF"
+                android:src="@drawable/ic_call_end" android:tint="@color/white"
                 android:background="@drawable/bg_call_decline"
                 android:padding="20dp" android:scaleType="centerInside"
                 android:contentDescription="@string/call_end"/>
@@ -76,7 +76,7 @@
             <ImageButton android:id="@+id/callSpeaker"
                 android:layout_width="64dp" android:layout_height="64dp"
                 android:layout_marginStart="20dp" android:src="@drawable/ic_volume_off"
-                android:tint="#FFFFFF" android:background="@drawable/bg_call_circle"
+                android:tint="@color/white" android:background="@drawable/bg_call_circle"
                 android:padding="18dp" android:scaleType="centerInside"
                 android:contentDescription="@string/call_speaker"/>
         </LinearLayout>
@@ -91,20 +91,20 @@
             <ImageButton android:id="@+id/callSpeakerIncoming"
                 android:layout_width="64dp" android:layout_height="64dp"
                 android:layout_marginEnd="24dp" android:src="@drawable/ic_volume_off"
-                android:tint="#FFFFFF" android:background="@drawable/bg_call_circle"
+                android:tint="@color/white" android:background="@drawable/bg_call_circle"
                 android:padding="18dp" android:scaleType="centerInside"
                 android:contentDescription="@string/call_speaker"/>
 
             <ImageButton android:id="@+id/callAccept"
                 android:layout_width="72dp" android:layout_height="72dp"
                 android:layout_marginEnd="24dp" android:src="@drawable/ic_phone"
-                android:tint="#FFFFFF" android:background="@drawable/bg_call_accept"
+                android:tint="@color/white" android:background="@drawable/bg_call_accept"
                 android:padding="20dp" android:scaleType="centerInside"
                 android:contentDescription="@string/call_accept"/>
 
             <ImageButton android:id="@+id/callDecline"
                 android:layout_width="72dp" android:layout_height="72dp"
-                android:src="@drawable/ic_call_end" android:tint="#FFFFFF"
+                android:src="@drawable/ic_call_end" android:tint="@color/white"
                 android:background="@drawable/bg_call_decline"
                 android:padding="20dp" android:scaleType="centerInside"
                 android:contentDescription="@string/call_decline"/>

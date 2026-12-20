@@ -5066,7 +5066,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final String name = (m.fileName != null && !m.fileName.isEmpty()) ? m.fileName : (m.mediaKind == null ? "file" : m.mediaKind);
         nameTv.setText(name);
 
-        final androidx.appcompat.app.AlertDialog dlg = new androidx.appcompat.app.AlertDialog.Builder(ctx)
+        final androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(ctx)
                 .setView(v)
                 .setCancelable(false)
                 .create();

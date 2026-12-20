@@ -204,7 +204,7 @@
                 android:layout_marginBottom="6dp"
                 android:singleLine="true"
                 android:ellipsize="end"
-                android:textColor="#E2E5F0"
+                android:textColor="@color/hg_bubble_out_text"
                 android:textSize="13sp"
                 android:textStyle="bold"
                 android:visibility="gone"/>
@@ -221,7 +221,7 @@
                     android:layout_height="40dp"
                     android:background="@drawable/bg_voice_btn"
                     android:src="@drawable/ic_play"
-                    android:tint="#E2E5F0"
+                    android:tint="@color/hg_bubble_out_text"
                     android:padding="10dp"
                     android:scaleType="centerInside"
                     android:contentDescription="@string/play" />
@@ -247,7 +247,7 @@
                     android:paddingTop="4dp"
                     android:paddingBottom="4dp"
                     android:text="1×"
-                    android:textColor="#E2E5F0"
+                    android:textColor="@color/hg_bubble_out_text"
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:singleLine="true"
@@ -403,7 +403,7 @@
                     android:contentDescription="@null"
                     android:importantForAccessibility="no"/>
                 <View android:layout_width="match_parent" android:layout_height="match_parent"
-                    android:background="#59000000"/>
+                    android:background="@color/hg_image_scrim"/>
                 <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_gravity="center" android:orientation="horizontal"
                     android:gravity="center_vertical"
@@ -411,12 +411,12 @@
                     android:paddingTop="8dp" android:paddingBottom="8dp"
                     android:background="@drawable/bg_space_private_lock">
                     <ImageView android:layout_width="18dp" android:layout_height="18dp"
-                        android:src="@drawable/ic_lock" android:tint="#FFFFFF"
+                        android:src="@drawable/ic_lock" android:tint="@color/white"
                         android:importantForAccessibility="no"/>
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
                         android:text="@string/community_private_preview"
-                        android:textColor="#FFFFFF" android:textSize="13sp"
+                        android:textColor="@color/white" android:textSize="13sp"
                         android:textStyle="bold" android:maxLines="1"/>
                 </LinearLayout>
             </FrameLayout>

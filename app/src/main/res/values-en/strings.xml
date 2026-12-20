@@ -120,7 +120,7 @@
     <string name="channel_invite_by_jid">Search user</string>
     <string name="channel_invite_search_hint">Search user</string>
     <string name="channel_invite_empty">No friends found</string>
-    <string name="channel_invite_jid_hint">jid@server</string>
+    <string name="channel_invite_jid_hint">login@server</string>
     <string name="channel_invite_selected">Invite selected (%1$d)</string>
     <string name="channel_invite_picked_count">Selected: %1$d</string>
 
@@ -299,7 +299,7 @@
     <string name="wall_open_catalog">Open the channel catalog</string>
     <string name="wall_catalog_short">Catalog</string>
     <string name="contacts_title">Phone book</string>
-    <string name="contacts_search_hint">Search by name or JID</string>
+    <string name="contacts_search_hint">Search by name or address</string>
     <string name="contacts_empty">No contacts yet</string>
     <string name="contacts_invite">Invite friends</string>
     <string name="contacts_invite_text">Add me on Hydra: %1$s</string>
