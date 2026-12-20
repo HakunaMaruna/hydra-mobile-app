@@ -6,7 +6,10 @@ import android.media.AudioManager;
 import android.os.Handler;
 import android.os.Looper;
 
+import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
+import com.haligali.messenger.data.ChatStore;
+import com.haligali.messenger.model.Msg;
 import com.haligali.messenger.ui.CallActivity;
 import com.haligali.messenger.util.DiagLog;
 
@@ -525,6 +528,25 @@ public final class CallManager {
             try { if (p != null) p.dispose(); } catch (Throwable ignored) {}
         });
         resetAudio();
+        // Log a missed call into the chat thread, like Telegram's call history.
+        final String missedPeer = peer;
+        final String missedReason = reason == null ? "" : reason;
+        if (missedPeer != null && ("missed".equals(missedReason) || "no_answer".equals(missedReason))) {
+            final boolean incomingMissed = "missed".equals(missedReason);
+            main.post(() -> {
+                try {
+                    ChatStore.init(ctx);
+                    ChatStore.ensureThread(missedPeer, null);
+                    String text = incomingMissed
+                            ? ctx.getString(R.string.call_status_missed)
+                            : ctx.getString(R.string.call_status_no_answer);
+                    ChatStore.addMessage(new Msg(missedPeer, !incomingMissed,
+                            "\ud83d\udcde " + text, false));
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("CALL", "missed-call log failed: " + t);
+                }
+            });
+        }
         muted = false;
         speaker = false;
         pendingOffer = null;
