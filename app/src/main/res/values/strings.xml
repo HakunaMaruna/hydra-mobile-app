@@ -1002,6 +1002,11 @@
     <string name="community_description_hint">Описание пространства</string>
     <string name="community_members_title">Участники</string>
     <string name="community_members_title_n">Участники (%1$d)</string>
+    <string name="community_members_search">Поиск участников</string>
+    <string name="community_members_empty">Нет участников</string>
+    <string name="community_requests_title">Заявки</string>
+    <string name="community_requests_search">Поиск заявок</string>
+    <string name="community_requests_empty">Нет заявок</string>
     <string name="community_role_owner">Владелец</string>
     <string name="community_role_admin">Администратор</string>
     <string name="community_role_member">Участник</string>

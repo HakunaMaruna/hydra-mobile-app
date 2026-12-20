@@ -470,11 +470,11 @@ public class CommunityActivity extends AppCompatActivity {
         }
         members.setOnClickListener(v -> {
             dialog.dismiss();
-            showMembersDialog();
+            startActivity(CommunityMembersActivity.intent(this, communityId));
         });
         requests.setOnClickListener(v -> {
             dialog.dismiss();
-            showRequestsDialog();
+            startActivity(CommunityRequestsActivity.intent(this, communityId));
         });
         invites.setOnClickListener(v -> {
             dialog.dismiss();
