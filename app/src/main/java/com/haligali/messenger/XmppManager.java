@@ -6866,9 +6866,10 @@ public class XmppManager {
         // old offers as phantom calls.
         if (body != null && body.startsWith(CALL_PREFIX)) {
             if (!outgoing && !conference && !archived && !fromArchive) {
+                long callTs = timestampOverride > 0L ? timestampOverride : tsOf(m);
                 try {
                     com.haligali.messenger.call.CallManager.get(ctx)
-                            .onSignal(peer, body.substring(CALL_PREFIX.length()).trim(), timestampOverride);
+                            .onSignal(peer, body.substring(CALL_PREFIX.length()).trim(), callTs);
                 } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.w("CALL", "signal handling failed: " + t);
                 }

@@ -220,10 +220,11 @@ public final class CallManager {
                 else break;
             }
         }
-        // Stale offer (delivered late from an offline queue / old session):
-        // do not ring; record a missed call instead.
-        if (ts > 0L && ts < System.currentTimeMillis() - 45_000L) {
-            DiagLog.i("CALL", "stale offer ignored peer=" + fromPeer + " ts=" + ts);
+        // Any delayed/offline/archived offer is never a live call: do not ring,
+        // just record a missed call. Only a truly live stanza (no delay stamp)
+        // may start ringing.
+        if (ts > 0L) {
+            DiagLog.i("CALL", "delayed offer treated as missed peer=" + fromPeer + " ts=" + ts);
             logMissedCall(fromPeer, true);
             return;
         }
