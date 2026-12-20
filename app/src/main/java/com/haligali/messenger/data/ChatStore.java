@@ -32,9 +32,6 @@ public final class ChatStore {
     private static final Map<String, Integer> unread = new HashMap<>();
     private static final Map<String, Integer> mentions = new HashMap<>();
     private static final Map<String, Long> typingUntil = new HashMap<>();
-    /** Server-reported time until which a room is deleted/banned (epoch ms). */
-    private static final Map<String, Long> deletedUntil = new HashMap<>();
-    private static final Map<String, Long> bannedUntil = new HashMap<>();
     /** Message ids whose server timestamp was already adopted (stop flip-flopping). */
     private static final java.util.Set<String> reconciledIds = new java.util.HashSet<>();
     private static final List<StoreListener> listeners = new ArrayList<>();
@@ -836,55 +833,45 @@ public final class ChatStore {
     }
 
     /** Called by XMPP room-event listener when the server destroys a room. */
+    @Deprecated
     public static synchronized void markDeleted(String peer, long ts) {
-        if (peer == null) return;
-        deletedUntil.put(peer, ts);
-        bannedUntil.remove(peer);
+        RoomStatusStore.init(appCtx);
+        RoomStatusStore.markDeleted(peer, ts);
         notifyChanged();
     }
 
     /** Called by XMPP room-event listener when the server bans a room. */
+    @Deprecated
     public static synchronized void markBanned(String peer, long ts) {
-        if (peer == null) return;
-        bannedUntil.put(peer, ts);
-        deletedUntil.remove(peer);
+        RoomStatusStore.init(appCtx);
+        RoomStatusStore.markBanned(peer, ts);
         notifyChanged();
     }
 
+    @Deprecated
     public static synchronized boolean isDeleted(String peer) {
-        return peer != null && deletedUntil.containsKey(peer);
+        RoomStatusStore.init(appCtx);
+        return RoomStatusStore.isDeleted(peer);
     }
 
+    @Deprecated
     public static synchronized void unmarkDeleted(String peer) {
-        if (peer == null) return;
-        deletedUntil.remove(peer);
+        RoomStatusStore.init(appCtx);
+        RoomStatusStore.unmarkDeleted(peer);
         notifyChanged();
     }
 
+    @Deprecated
     public static synchronized boolean isBanned(String peer) {
-        return peer != null && bannedUntil.containsKey(peer);
+        RoomStatusStore.init(appCtx);
+        return RoomStatusStore.isBanned(peer);
     }
 
     /** Apply server-sent room settings (title, description, tags, …) from a room event. */
+    @Deprecated
     public static synchronized void updateRoomMeta(String peer, org.json.JSONObject fields) {
-        if (peer == null || fields == null) return;
-        if (fields.has("title")) {
-            try { setTitle(peer, fields.getString("title")); } catch (Throwable ignored) {}
-        }
-        if (fields.has("description")) {
-            try {
-                String desc = fields.getString("description");
-                com.haligali.messenger.util.ChannelSettings.setDescription(appCtx, peer, desc);
-            } catch (Throwable ignored) {}
-        }
-        if (fields.has("tags")) {
-            try {
-                org.json.JSONArray arr = fields.getJSONArray("tags");
-                java.util.List<String> tags = new java.util.ArrayList<>();
-                for (int i = 0; i < arr.length(); i++) tags.add(arr.getString(i));
-                com.haligali.messenger.util.ChannelSettings.setTags(appCtx, peer, tags);
-            } catch (Throwable ignored) {}
-        }
+        RoomStatusStore.init(appCtx);
+        RoomStatusStore.updateRoomMeta(peer, fields);
         notifyChanged();
     }
 

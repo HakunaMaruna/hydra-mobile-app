@@ -4732,14 +4732,46 @@ public class XmppManager {
                 return null;
             }
             org.jivesoftware.smackx.omemo.OmemoMessage.Received r;
-            synchronized (mgr) {
-                r = mgr.decrypt(real.asBareJid(), el);
+            // The same room post can arrive live (through Smack's MUC listener)
+            // and again from MAM. Its message key is single-use, so a second
+            // decrypt can only fail; skip it instead of logging a fake error.
+            com.haligali.messenger.util.OmemoDecryptLedger ledger = omemo.decryptLedger();
+            String ledgerKey = com.haligali.messenger.util.OmemoDecryptLedger.key(
+                    stanza.getFrom() != null ? stanza.getFrom().asBareJid().toString() : roomJid,
+                    stanza.getStanzaId());
+            if (!ledger.begin(ledgerKey)) {
+                com.haligali.messenger.util.DiagLog.i("Omemo",
+                        "archived muc post already decrypted room=" + roomJid
+                                + " id=" + stanza.getStanzaId());
+                return null;
             }
-            if (r == null) return null;
-            if (!omemo.verifySender(r)) return null;
-            if (r.isKeyTransportMessage()) return null;
+            try {
+                synchronized (mgr) {
+                    r = mgr.decrypt(real.asBareJid(), el);
+                }
+            } catch (Throwable decryptFailure) {
+                ledger.endFailed(ledgerKey);
+                throw decryptFailure;
+            }
+            if (r == null) {
+                ledger.endConsumed(ledgerKey);
+                return null;
+            }
+            if (!omemo.verifySender(r)) {
+                ledger.endConsumed(ledgerKey);
+                return null;
+            }
+            if (r.isKeyTransportMessage()) {
+                ledger.endConsumed(ledgerKey);
+                return null;
+            }
             String text = r.getBody();
-            return (text == null || text.isEmpty()) ? null : text;
+            if (text == null || text.isEmpty()) {
+                ledger.endConsumed(ledgerKey);
+                return null;
+            }
+            ledger.endDelivered(ledgerKey);
+            return text;
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("Omemo",
                     "archived muc decrypt failed room=" + roomJid + ": " + t);
@@ -5496,13 +5528,13 @@ public class XmppManager {
             if (jid.isEmpty()) return;
             switch (op) {
                 case "destroy":
-                    com.haligali.messenger.data.ChatStore.markDeleted(jid, ts);
+                    com.haligali.messenger.data.RoomStatusStore.markDeleted(jid, ts);
                     break;
                 case "ban":
-                    com.haligali.messenger.data.ChatStore.markBanned(jid, ts);
+                    com.haligali.messenger.data.RoomStatusStore.markBanned(jid, ts);
                     break;
                 case "settings":
-                    com.haligali.messenger.data.ChatStore.updateRoomMeta(jid, evt.optJSONObject("fields"));
+                    com.haligali.messenger.data.RoomStatusStore.updateRoomMeta(jid, evt.optJSONObject("fields"));
                     break;
                 default:
                     break;
