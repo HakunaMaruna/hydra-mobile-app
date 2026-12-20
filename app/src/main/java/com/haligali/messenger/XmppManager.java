@@ -2185,6 +2185,17 @@ public class XmppManager {
         }
         try {
             if (muc.isJoined() || joinChannel(discussionJid)) {
+                // Repair legacy discussion rooms that were created members-only:
+                // make sure late joiners can read/write comments.
+                try {
+                    org.jivesoftware.smackx.xdata.form.FillableForm cfg =
+                            muc.getConfigurationForm().getFillableForm();
+                    if (cfg != null) {
+                        cfg.setAnswer("muc#roomconfig_publicroom", Boolean.TRUE);
+                        cfg.setAnswer("muc#roomconfig_membersonly", Boolean.FALSE);
+                        muc.sendConfigurationForm(cfg);
+                    }
+                } catch (Throwable ignored) {}
                 ChatStore.ensureThread(discussionJid, title, com.haligali.messenger.model.ChatType.GROUP);
                 if (ctx != null) {
                     long stateTs = com.haligali.messenger.util.ChannelSettings.commentsChangedAt(ctx, channelJid);
