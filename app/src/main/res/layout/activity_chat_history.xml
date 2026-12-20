@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" 
+    android:layout_height="match_parent"
+    android:orientation="vertical" 
+    android:background="@color/screen_bg">
+    
+    <LinearLayout 
+        android:layout_width="match_parent" 
+        android:layout_height="wrap_content"
+        android:orientation="horizontal" 
+        android:gravity="center_vertical"
+        android:paddingStart="16dp" 
+        android:paddingEnd="16dp" 
+        android:minHeight="64dp"
+        android:paddingTop="8dp" 
+        android:paddingBottom="8dp">
+        
+        <ImageButton 
+            android:id="@+id/back" 
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_chat_header_island_circle"
+            android:src="@drawable/ic_back"
+            android:contentDescription="@string/back" 
+            android:padding="13dp"
+            android:tint="@color/chats_text_primary" 
+            android:scaleType="centerInside"
+            android:elevation="6dp"/>
+            
+        <TextView 
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:text="@string/chat_history"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:textColor="@color/chats_text_primary"/>
+    </LinearLayout>
+    
+    <LinearLayout 
+        android:layout_width="match_parent" 
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingStart="16dp" 
+        android:paddingEnd="16dp" 
+        android:paddingBottom="8dp"
+        android:background="@color/chats_bg">
+        
+        <TextView 
+            android:id="@+id/tab_all"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="@string/all"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:textColor="@color/chats_accent"
+            android:background="@drawable/bg_chats_tab_active"/>
+            
+        <TextView 
+            android:id="@+id/tab_photos"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="@string/photos"
+            android:textSize="14sp"
+            android:textColor="@color/chats_text_secondary"
+            android:background="@drawable/bg_chats_tab"/>
+            
+        <TextView 
+            android:id="@+id/tab_docs"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="@string/documents"
+            android:textSize="14sp"
+            android:textColor="@color/chats_text_secondary"
+            android:background="@drawable/bg_chats_tab"/>
+    </LinearLayout> 
+    
+    <androidx.recyclerview.widget.RecyclerView 
+        android:id="@+id/list"
+        android:layout_width="match_parent" 
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:padding="8dp"/>
+</LinearLayout>

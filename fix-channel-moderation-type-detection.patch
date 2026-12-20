@@ -1,0 +1,19 @@
+diff --git a/app/src/main/java/com/haligali/messenger/XmppManager.java b/app/src/main/java/com/haligali/messenger/XmppManager.java
+index 7c89b78..0b31903 100644
+--- a/app/src/main/java/com/haligali/messenger/XmppManager.java
++++ b/app/src/main/java/com/haligali/messenger/XmppManager.java
+@@ -2794,6 +2794,12 @@ public class XmppManager implements org.jivesoftware.smack.ConnectionListen
+             if (me.getRole() == org.jivesoftware.smackx.muc.MUCRole.participant) {
+                 return com.haligali.messenger.model.ChatType.GROUP;
+             }
++            // Explicitly check if this is a regular member with a moderation room
++            // type detection, to avoid treating real channels as groups.
++            if (me.getRole() == org.jivesoftware.smackx.muc.MUCRole.participant && 
++                moderated != null && moderated.booleanValue() && 
++                me.getAffiliation() != org.jivesoftware.smackx.muc.MUCRole.participant) {
++                // Member in a moderated room is a regular CHANNEL member
++                return com.haligali.messenger.model.ChatType.CHANNEL;
++            }
+             Boolean moderated = roomModeratedFlag(roomJid);
+             if (moderated != null) {
+                 if (!moderated.booleanValue()) return com.haligali.messenger.model.ChatType.GROUP;
