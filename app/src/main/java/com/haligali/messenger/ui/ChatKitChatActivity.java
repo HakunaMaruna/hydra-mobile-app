@@ -382,11 +382,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         // Pinned bar needs the message list + adapter to exist (isNearBottom).
         setupPinnedBar();
 
-        muteButton = findViewById(R.id.mute);
-        if (muteButton != null) {
-            muteButton.setOnClickListener(v -> toggleMute());
-            updateMuteIcon();
-        }
+        muteButton = null;
+        updateMuteIcon();
         // Audio call button: direct chats only. Calls are not wired yet.
         View callButton = findViewById(R.id.call);
         if (callButton != null) {
@@ -3797,8 +3794,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             // The chat menu and "jump to unread" only make sense outside multi-select.
             View menuButton = findViewById(R.id.chatMenu);
             if (menuButton != null) menuButton.setVisibility(on ? View.GONE : View.VISIBLE);
-            View muteBtn = findViewById(R.id.mute);
-            if (muteBtn != null) muteBtn.setVisibility(on ? View.GONE : View.VISIBLE);
+            // mute button removed from header; mute is available in the chat menu.
             // Keep the capsule island itself hidden in multi-select: selectionActions overlays it.
             View headerActions = findViewById(R.id.headerActions);
             if (headerActions != null) headerActions.setVisibility(on ? View.GONE : View.VISIBLE);
