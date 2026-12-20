@@ -991,6 +991,12 @@
     <string name="community_rotate_invite">Отозвать старую ссылку и создать новую</string>
     <string name="community_share_failed">Не удалось создать ссылку. Проверьте соединение и адрес.</string>
     <string name="community_settings">Настройки пространства</string>
+    <string name="community_section_profile">Профиль пространства</string>
+    <string name="community_section_access">Доступ и участники</string>
+    <string name="community_section_personal">Личные настройки</string>
+    <string name="community_section_sharing">Ссылка и приглашения</string>
+    <string name="community_section_content">Контент и статистика</string>
+    <string name="community_section_danger">Опасная зона</string>
     <string name="community_save">Сохранить</string>
     <string name="community_manage_link">Настроить ссылку и доступ</string>
     <string name="community_description_hint">Описание пространства</string>
