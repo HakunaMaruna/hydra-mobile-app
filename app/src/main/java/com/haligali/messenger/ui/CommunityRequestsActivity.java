@@ -6,6 +6,8 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -15,6 +17,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
+import com.haligali.messenger.util.AvatarStore;
 import com.haligali.messenger.util.CommunityStore;
 import com.haligali.messenger.util.SpaceCloudSync;
 
@@ -129,6 +132,26 @@ public class CommunityRequestsActivity extends AppCompatActivity {
             row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
             row.setGravity(android.view.Gravity.CENTER_VERTICAL);
             row.setPadding(dp(16), dp(10), dp(16), dp(10));
+
+            android.widget.FrameLayout avatarBox = new android.widget.FrameLayout(CommunityRequestsActivity.this);
+            android.widget.LinearLayout.LayoutParams avatarBoxLp = new android.widget.LinearLayout.LayoutParams(dp(40), dp(40));
+            avatarBoxLp.setMarginEnd(dp(12));
+            avatarBox.setLayoutParams(avatarBoxLp);
+            avatarBox.setBackgroundResource(R.drawable.avatar_bg);
+            TextView avatar = new TextView(CommunityRequestsActivity.this);
+            avatar.setLayoutParams(new android.widget.FrameLayout.LayoutParams(dp(40), dp(40)));
+            avatar.setGravity(android.view.Gravity.CENTER);
+            avatar.setTextColor(getColor(R.color.white));
+            avatar.setTextSize(16);
+            avatar.setTypeface(null, android.graphics.Typeface.BOLD);
+            ImageView avatarPhoto = new ImageView(CommunityRequestsActivity.this);
+            avatarPhoto.setLayoutParams(new android.widget.FrameLayout.LayoutParams(dp(40), dp(40)));
+            avatarPhoto.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            avatarPhoto.setVisibility(View.GONE);
+            avatarBox.addView(avatar);
+            avatarBox.addView(avatarPhoto);
+            row.addView(avatarBox);
+
             TextView name = new TextView(CommunityRequestsActivity.this);
             android.widget.LinearLayout.LayoutParams nameLp = new android.widget.LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -153,13 +176,32 @@ public class CommunityRequestsActivity extends AppCompatActivity {
 
             View divider = new View(CommunityRequestsActivity.this);
             // no divider for simplicity
-            return new Holder(row, name, approve, reject);
+            return new Holder(row, name, approve, reject, avatar, avatarPhoto);
         }
 
         @Override public void onBindViewHolder(Holder h, int pos) {
             final String target = filtered.get(pos);
             String local = XmppManager.displayName(target);
             h.name.setText(local == null || local.isEmpty() ? target : local);
+            if (h.avatar != null && h.avatarPhoto != null) {
+                String seed = (local == null || local.isEmpty()) ? target : local;
+                h.avatar.setText(seed.substring(0, 1).toUpperCase(Locale.getDefault()));
+                android.graphics.Bitmap bmp = AvatarStore.load(CommunityRequestsActivity.this, target);
+                int sys = AvatarStore.systemBotAvatarRes(target);
+                if (bmp != null) {
+                    h.avatarPhoto.setImageBitmap(bmp);
+                    h.avatarPhoto.setVisibility(View.VISIBLE);
+                    h.avatar.setVisibility(View.GONE);
+                } else if (sys != 0) {
+                    h.avatarPhoto.setImageResource(sys);
+                    h.avatarPhoto.setVisibility(View.VISIBLE);
+                    h.avatar.setVisibility(View.GONE);
+                } else {
+                    h.avatarPhoto.setVisibility(View.GONE);
+                    h.avatar.setVisibility(View.VISIBLE);
+                    try { XmppManager.get(CommunityRequestsActivity.this).fetchAvatar(target); } catch (Throwable ignored) {}
+                }
+            }
             h.approve.setOnClickListener(v -> handle(target, true));
             h.reject.setOnClickListener(v -> handle(target, false));
         }
@@ -167,8 +209,10 @@ public class CommunityRequestsActivity extends AppCompatActivity {
         class Holder extends RecyclerView.ViewHolder {
             final View row; final TextView name;
             final android.widget.Button approve; final android.widget.Button reject;
-            Holder(View r, TextView n, android.widget.Button a, android.widget.Button rej) {
-                super(r); row = r; name = n; approve = a; reject = rej;
+            final TextView avatar; final ImageView avatarPhoto;
+            Holder(View r, TextView n, android.widget.Button a, android.widget.Button rej,
+                   TextView av, ImageView ap) {
+                super(r); row = r; name = n; approve = a; reject = rej; avatar = av; avatarPhoto = ap;
             }
         }
     }
