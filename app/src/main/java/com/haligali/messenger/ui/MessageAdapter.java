@@ -2245,7 +2245,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         int secondColor = ContextCompat.getColor(ctx,
                 m.outgoing ? R.color.hg_meta_on_primary : R.color.hg_text_2);
         int accent = ContextCompat.getColor(ctx, R.color.hg_primary);
-        int dividerColor = Color.argb(38, 255, 255, 255);
+        int dividerColor = ContextCompat.getColor(ctx, R.color.hg_tick_on_primary_dim);
 
         TextView qv = new TextView(ctx);
         qv.setText(q);
