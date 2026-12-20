@@ -660,6 +660,11 @@ public class CommunityActivity extends AppCompatActivity {
             dialog.dismiss();
             confirmDeleteOrLeave(cm);
         });
+        if (dialog.getWindow() != null) {
+            int dp = (int) (340 * getResources().getDisplayMetrics().density);
+            int max = getResources().getDisplayMetrics().widthPixels - (int) (32 * getResources().getDisplayMetrics().density);
+            dialog.getWindow().setLayout(Math.min(dp, max), android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
         dialog.show();
     }
 
