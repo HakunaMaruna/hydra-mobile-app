@@ -4,6 +4,14 @@
 P2: ядро вынесено в hg_panel/core.py, feature-блоки — в hg_panel/*.
 Этот файл импортирует их обратно и держит Handler + __main__."""
 
+import sys as _sys, os as _os
+_opt = '/opt/haligali-server-admin'
+# Prefer /opt/haligali-server-admin over script dir (avoids stale /usr/local/bin/hg_panel shadowing).
+if _opt in _sys.path:
+    _sys.path.remove(_opt)
+_sys.path.insert(0, _opt)
+
+
 from hg_panel.core import *  # noqa: F401,F403
 from hg_panel.core import BACKUP_DIR  # noqa: F401
 
@@ -50,7 +58,8 @@ from hg_panel.alerts import (  # noqa: F401
     _alert_state, _deliver_alert, _dns_sync_batch, _dns_sync_note,
     _dns_sync_state, _dns_sync_state_lock, _event_watch_lock, _event_watch_state,
     _format_alert, _panel_link, _plain_alert_text, _reports_new_count,
-    _short_list, alert_event, alert_failed_login_burst, alert_login_failed, alert_login_success, alert_panel_action,
+    _short_list, alert_event, alert_failed_login_burst, alert_login_failed,
+    alert_login_success, alert_panel_action,
     alerts_enabled, alerts_history, alerts_status, check_alerts,
     dns_watcher_resync, dns_watcher_status, send_alert_now, watch_snapshot_events,
 )
@@ -60,6 +69,17 @@ from hg_panel.reports import (  # noqa: F401
     _REPORT_REASON_LABELS, _load_reports_raw, _load_report_status_overrides,
     _save_report_status_overrides, _clean_report, reports_snapshot,
     set_report_status, watch_reports_events,
+)
+
+# ---------------- Tickets (P2: hg_panel/tickets.py) ----------------
+from hg_panel.tickets import (  # noqa: F401
+    tickets_list, ticket_create, ticket_answer, ticket_get, ticket_delete, tickets_count,
+)
+
+# ---------------- Files (panel file manager) ----------------
+from hg_panel.files import (  # noqa: F401
+    list_files, save_upload, delete_file, ensure_uploads_dir,
+    MAX_UPLOAD_SIZE, ALLOWED_EXT,
 )
 
 # ---------------- Background cache warmer (P2: hg_panel/warmer.py) ----------------
@@ -95,12 +115,13 @@ from hg_panel.public_api import (  # noqa: F401
     _rate_hit, _sticker_load, _sticker_lock, _sticker_path,
     REGISTRATION_INVITE_REQUIRED, _REGISTRATION_INVITE_FILE,
     _REGISTRATION_INVITE_TOKENS_ENV, _invite_ok, _registration_invite_tokens,
-    _sticker_save, make_captcha, normalize_tags, public_bot_avatar, public_bots,
+    _sticker_save, bot_favorite_set, bot_favorites, make_captcha, my_bots,
+    public_bot_avatar, public_bots,
     public_roles, public_rooms, public_sticker_install, public_sticker_list,
     public_sticker_publish, public_users, register_public, room_tags_set,
     verify_captcha,
-    my_bots, bot_favorites, bot_favorite_set,
 )
+
 from hg_panel.spaces import (  # noqa: F401
     approve_join_request, ban_member, create_invite, get_space_for_link,
     get_space_photo, get_space_photo_for_member, join_space,
@@ -124,85 +145,6 @@ from hg_panel.auth import (  # noqa: F401
 )
 
 _ME_AUTH_FAILS = {}
-
-# ================= File Manager (MEDIA_DIR, isolated) =================
-MEDIA_DIR = os.environ.get("MEDIA_DIR", "/srv/updates/assets/").rstrip("/") + "/"
-MAX_UPLOAD_BYTES = int(os.environ.get("MEDIA_MAX_UPLOAD_MB", "50")) * 1024 * 1024  # 50 MB default
-
-def _safe_media_name(name):
-    """Вернуть безопасное имя файла внутри MEDIA_DIR, защищая от traversal."""
-    base = os.path.realpath(MEDIA_DIR)
-    target = os.path.realpath(os.path.join(base, name))
-    if target != base and not target.startswith(base + os.sep):
-        return None
-    return target
-
-def _list_media_files():
-    """Список файлов в MEDIA_DIR (только файлы, без поддиректорий)."""
-    try:
-        entries = []
-        for entry in os.listdir(MEDIA_DIR):
-            full = os.path.join(MEDIA_DIR, entry)
-            if os.path.isfile(full):
-                st = os.stat(full)
-                entries.append({
-                    "name": entry,
-                    "size": st.st_size,
-                    "mtime": int(st.st_mtime * 1000),
-                })
-        entries.sort(key=lambda x: x["mtime"], reverse=True)
-        return entries
-    except FileNotFoundError:
-        return []
-    except Exception:
-        return []
-
-def _parse_multipart(headers, rfile):
-    """Распарсить multipart/form-data из тела запроса. Вернуть dict поля -> значение/файл."""
-    content_type = headers.get("Content-Type", "")
-    if not content_type.startswith("multipart/form-data"):
-        return None
-    boundary_match = re.search(r'boundary=([^\s;]+)', content_type)
-    if not boundary_match:
-        return None
-    boundary = boundary_match.group(1).encode("utf-8")
-    if boundary.startswith(b'"') and boundary.endswith(b'"'):
-        boundary = boundary[1:-1]
-    content_length = int(headers.get("Content-Length", 0))
-    if content_length > MAX_UPLOAD_BYTES + 1024 * 1024:
-        return None
-    data = rfile.read(content_length)
-    parts = data.split(b"--" + boundary)
-    fields = {}
-    files = {}
-    for part in parts:
-        if part.strip() in (b"", b"--"):
-            continue
-        if part.endswith(b"\r\n"):
-            part = part[:-2]
-        if b"\r\n\r\n" not in part:
-            continue
-        head, body = part.split(b"\r\n\r\n", 1)
-        head_text = head.decode("utf-8", "replace")
-        name_match = re.search(r'name="([^"]+)"', head_text)
-        filename_match = re.search(r'filename="([^"]*)"', head_text)
-        if not name_match:
-            continue
-        field_name = name_match.group(1)
-        if filename_match and filename_match.group(1):
-            files[field_name] = {
-                "filename": os.path.basename(filename_match.group(1)),
-                "content": body,
-            }
-        else:
-            fields[field_name] = body.decode("utf-8", "replace")
-    return fields, files
-
-# --- Media dir validation on import ---
-try:
-    os.makedirs(MEDIA_DIR, exist_ok=True)
-except Exception:
-    pass
 
 # --- Server invite tokens (mod_hg_invites, roadmap V2 phase 2) ---
 # ejabberdctl hg-invite-* commands. Tokens are bearer secrets: they are
@@ -253,30 +195,16 @@ def _invite_token_ok(token):
 class Handler(BaseHTTPRequestHandler):
     timeout = 60  # drop connections that stall (slowloris)
     def log_message(self, fmt, *args): pass
-
-    def _security_headers(self):
-        return {
-            "X-Content-Type-Options": "nosniff",
-            "X-Frame-Options": "DENY",
-            "Content-Security-Policy": "default-src 'self'; script-src 'self'; object-src 'none'; style-src 'self'",
-            "Referrer-Policy": "strict-origin-when-cross-origin",
-        }
-
     def send_json(self, obj, status=200):
         body = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(status); self.send_header("Content-Type","application/json; charset=utf-8")
-        self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body)))
-        for k, v in self._security_headers().items():
-            self.send_header(k, v)
-        self.end_headers(); self.wfile.write(body)
+        self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
 
     def send_image(self, raw, mime, cache_control="private, max-age=3600"):
         self.send_response(200)
         self.send_header("Content-Type", mime)
         self.send_header("Cache-Control", cache_control)
         self.send_header("Content-Length", str(len(raw)))
-        for k, v in self._security_headers().items():
-            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(raw)
 
@@ -298,8 +226,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Disposition", 'attachment; filename="%s"' % filename)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
-        for k, v in self._security_headers().items():
-            self.send_header(k, v)
         self.end_headers(); self.wfile.write(body)
 
     def send_csv(self, filename, rows):
@@ -391,6 +317,46 @@ class Handler(BaseHTTPRequestHandler):
     def _reject_unauthorized(self):
         self.send_json({"error": "unauthorized"}, 401)
 
+    def _me_user_bare(self):
+        """Verify HTTP Basic credentials against the account store via
+        ejabberdctl check_password. Returns the bare address or ''. Failures
+        are throttled per user+ip; passwords are never logged."""
+        import base64 as _b64
+        import subprocess as _sp
+        auth = self.headers.get("Authorization") or ""
+        if not auth.startswith("Basic "):
+            return ""
+        try:
+            raw = _b64.b64decode(auth[6:].strip()).decode("utf-8", "replace")
+            user, _, pw = raw.partition(":")
+        except Exception:
+            return ""
+        user = user.strip().lower().split("@")[0]
+        if not user or not pw:
+            return ""
+        # The name goes to ejabberdctl as an argument: reject anything that
+        # is not a plausible localpart, and never a leading '-' (option-like).
+        if not valid_localpart(user) or user.startswith("-"):
+            return ""
+        key = user + "|" + self.client_ip()
+        now = time.time()
+        fails = [t for t in (_ME_AUTH_FAILS.get(key) or []) if now - t < 300]
+        if len(fails) >= 5:
+            _ME_AUTH_FAILS[key] = fails
+            return ""
+        try:
+            p = _sp.run(["docker", "exec", CONTAINER, "ejabberdctl", "check_password", user, DOMAIN, pw],
+                        capture_output=True, text=True, timeout=10)
+            ok = p.returncode == 0
+        except Exception:
+            ok = False
+        if not ok:
+            fails.append(now)
+            _ME_AUTH_FAILS[key] = fails[-10:]
+            return ""
+        _ME_AUTH_FAILS.pop(key, None)
+        return user + "@" + DOMAIN
+
     def _check_auth(self, method, path):
         """Return True if request is allowed. Handles /api/login, /api/session, /api/health publicly."""
         if not path.startswith("/api/"):
@@ -400,22 +366,27 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if method == "GET" and path.startswith("/api/public/"):
             return True
-        # Per-account bot endpoints authenticate inside the handlers with the
-        # caller's own account credentials (Basic), not an admin session.
-        if path == "/api/me/bots" and method == "GET":
-            return True
-        if path == "/api/me/bots/favorites" and method in ("GET", "POST"):
-            return True
-        if path in ("/api/me/spaces", "/api/me/spaces/photo") and method in ("GET", "POST"):
-            return True
-        if path.startswith("/api/me/spaces/") and method in ("POST", "DELETE"):
-            return True
         if path in ("/api/login", "/api/login/totp") and method == "POST":
             return True
         if path == "/api/auth/register" and method == "POST":
             return True
         if method == "POST" and (path == "/api/public/stickers"
                                  or re.fullmatch(r"/api/public/stickers/[a-z0-9]{6,32}/install", path)):
+            return True
+        # Per-account space endpoints authenticate inside the handlers with
+        # the caller's own account credentials (Basic), not an admin session.
+        if path in ("/api/me/spaces", "/api/me/spaces/photo") and method in ("GET", "POST"):
+            return True
+        if path.startswith("/api/me/spaces/") and method in ("POST", "DELETE"):
+            return True
+        # Same for the app's per-account bot list, favorites and room tags:
+        # they are authenticated with the caller's own credentials inside
+        # the handlers, so an admin session must not be required.
+        if path == "/api/me/bots" and method == "GET":
+            return True
+        if path == "/api/me/bots/favorites" and method in ("GET", "POST"):
+            return True
+        if path == "/api/me/rooms/tags" and method == "POST":
             return True
         _token, sess = self._auth_session()
         if not sess:
@@ -475,46 +446,6 @@ class Handler(BaseHTTPRequestHandler):
                     pass
         return True
 
-    def _me_user_bare(self):
-        """Verify HTTP Basic credentials against the account store via
-        ejabberdctl check_password. Returns the bare address or ''. Failures
-        are throttled per user+ip; passwords are never logged."""
-        import base64 as _b64
-        import subprocess as _sp
-        auth = self.headers.get("Authorization") or ""
-        if not auth.startswith("Basic "):
-            return ""
-        try:
-            raw = _b64.b64decode(auth[6:].strip()).decode("utf-8", "replace")
-            user, _, pw = raw.partition(":")
-        except Exception:
-            return ""
-        user = user.strip().lower().split("@")[0]
-        if not user or not pw:
-            return ""
-        # The name goes to ejabberdctl as an argument: reject anything that
-        # is not a plausible localpart, and never a leading '-' (option-like).
-        if not valid_localpart(user) or user.startswith("-"):
-            return ""
-        key = user + "|" + self.client_ip()
-        now = time.time()
-        fails = [t for t in (_ME_AUTH_FAILS.get(key) or []) if now - t < 300]
-        if len(fails) >= 5:
-            _ME_AUTH_FAILS[key] = fails
-            return ""
-        try:
-            p = _sp.run(["docker", "exec", CONTAINER, "ejabberdctl", "check_password", user, DOMAIN, pw],
-                        capture_output=True, text=True, timeout=10)
-            ok = p.returncode == 0
-        except Exception:
-            ok = False
-        if not ok:
-            fails.append(now)
-            _ME_AUTH_FAILS[key] = fails[-10:]
-            return ""
-        _ME_AUTH_FAILS.pop(key, None)
-        return user + "@" + DOMAIN
-
     def _set_session_cookie(self, token, max_age):
         parts = [f"{COOKIE_NAME}={urllib.parse.quote(token)}", "Path=/", "HttpOnly", "SameSite=Strict", f"Max-Age={int(max_age)}"]
         if REQUIRE_SECURE_COOKIE:
@@ -544,10 +475,7 @@ class Handler(BaseHTTPRequestHandler):
         elif target.endswith(".svg"): ctype = "image/svg+xml"
         with open(target, "rb") as f: body = f.read()
         self.send_response(200); self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body))); self.send_header("Cache-Control", "no-store")
-        for k, v in self._security_headers().items():
-            self.send_header(k, v)
-        self.end_headers(); self.wfile.write(body)
+        self.send_header("Content-Length", str(len(body))); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(body)
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -581,31 +509,6 @@ class Handler(BaseHTTPRequestHandler):
                 if not _me:
                     return self.send_json({"error": "unauthorized"}, 401)
                 return self.send_json({"spaces": list_spaces_for(_me)})
-            if path == "/api/public/spaces":
-                if not _rate_hit("public_space_catalog", self.client_ip(), 60, 60):
-                    return self.send_json({"error": "rate_limited"}, 429)
-                _qs = urllib.parse.parse_qs(parsed.query)
-                _q = (_qs.get("q") or [""])[0]
-                _limit = (_qs.get("limit") or ["50"])[0]
-                return self.send_json({"spaces": list_public_catalog(_q, _limit)})
-            if path.startswith("/api/public/spaces/") and path.endswith("/photo"):
-                if not _rate_hit("public_space_photo", self.client_ip(), 120, 60):
-                    return self.send_json({"error": "rate_limited"}, 429)
-                _slug = urllib.parse.unquote(path[len("/api/public/spaces/"):-len("/photo")].strip("/"))
-                _token = (urllib.parse.parse_qs(parsed.query).get("t") or [""])[0]
-                _raw, _mime, _err = get_space_photo(_slug, _token)
-                if _err:
-                    return self.send_json({"error": _err}, 404)
-                return self.send_image(_raw, _mime, "public, max-age=3600")
-            if path.startswith("/api/public/spaces/"):
-                if not _rate_hit("public_spaces", self.client_ip(), 60, 60):
-                    return self.send_json({"error": "rate_limited"}, 429)
-                _slug = urllib.parse.unquote(path[len("/api/public/spaces/"):])
-                _token = (urllib.parse.parse_qs(parsed.query).get("t") or [""])[0]
-                _space, _err = get_space_for_link(_slug, _token)
-                if _err:
-                    return self.send_json({"error": _err}, 404)
-                return self.send_json({"space": _space})
             if path == "/api/me/spaces/photo":
                 if not _rate_hit("me_space_photo", self.client_ip(), 120, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
@@ -715,6 +618,22 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(reports_snapshot(
                     status=(_rq("status", "new") or "new").strip().lower(),
                     q=(_rq("q", "") or "")[:100], limit=_limit, offset=_offset))
+            elif path == "/api/tickets":
+                qs = urllib.parse.parse_qs(parsed.query)
+                def _rq(name, default=""):
+                    return (qs.get(name) or [default])[0]
+                try:
+                    _limit = int(_rq("limit", "50") or 50)
+                    _offset = int(_rq("offset", "0") or 0)
+                except ValueError:
+                    _limit, _offset = 50, 0
+                items, total = tickets_list(status=_rq("status"), q=_rq("q"), limit=_limit, offset=_offset)
+                self.send_json({"items": items, "total": total, "limit": _limit, "offset": _offset})
+
+            elif path == "/api/files":
+                self.send_json(list_files())
+
+
             elif path == "/api/backups":
                 self.send_json(list_backups())
             elif path == "/api/backups/download":
@@ -800,7 +719,32 @@ class Handler(BaseHTTPRequestHandler):
                 if not _rate_hit("public_read", self.client_ip(), 300, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
                 rest = path[len("/api/public/"):]
-                if rest == "roles":
+                if rest == "spaces":
+                    if not _rate_hit("public_space_catalog", self.client_ip(), 60, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _qs = urllib.parse.parse_qs(parsed.query)
+                    _q = (_qs.get("q") or [""])[0]
+                    _limit = (_qs.get("limit") or ["50"])[0]
+                    self.send_json({"spaces": list_public_catalog(_q, _limit)})
+                elif rest.startswith("spaces/") and rest.endswith("/photo"):
+                    if not _rate_hit("public_space_photo", self.client_ip(), 120, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _slug = urllib.parse.unquote(rest[len("spaces/"):-len("/photo")].strip("/"))
+                    _token = (urllib.parse.parse_qs(parsed.query).get("t") or [""])[0]
+                    _raw, _mime, _err = get_space_photo(_slug, _token)
+                    if _err:
+                        return self.send_json({"error": _err}, 404)
+                    self.send_image(_raw, _mime, "public, max-age=3600")
+                elif rest.startswith("spaces/"):
+                    if not _rate_hit("public_spaces", self.client_ip(), 60, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _slug = urllib.parse.unquote(rest[len("spaces/"):])
+                    _token = (urllib.parse.parse_qs(parsed.query).get("t") or [""])[0]
+                    _space, _err = get_space_for_link(_slug, _token)
+                    if _err:
+                        return self.send_json({"error": _err}, 404)
+                    self.send_json({"space": _space})
+                elif rest == "roles":
                     self.send_json(public_roles())
                 elif rest == "bots":
                     self.send_json(public_bots())
@@ -1046,11 +990,72 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path); path = parsed.path.rstrip("/")
+
+        # File upload: raw body (not JSON), larger limit, auth required.
+        if path == "/api/files/upload":
+            if not self._check_auth("POST", path):
+                return
+            try:
+                n = int(self.headers.get("Content-Length", "0") or "0")
+            except Exception:
+                n = 0
+            if n <= 0:
+                return self.send_json({"error": "empty"}, 400)
+            if n > MAX_UPLOAD_SIZE:
+                return self.send_json({"error": "too_large", "limit": MAX_UPLOAD_SIZE}, 413)
+            raw = self.rfile.read(n)
+            # filename from query ?name=... or header X-Filename
+            qs = urllib.parse.parse_qs(parsed.query)
+            fname = (qs.get("name") or [""])[0] or self.headers.get("X-Filename") or "upload.bin"
+            fname = urllib.parse.unquote(fname)
+            try:
+                result = save_upload(fname, raw)
+            except ValueError as e:
+                code = 413 if str(e) == "too_large" else 400
+                return self.send_json({"error": str(e)}, code)
+            except Exception as e:
+                return self.send_json({"error": "upload_failed", "detail": str(e)[:200]}, 500)
+            self.audit("file.upload", result.get("name",""), details="size=" + str(result.get("size",0)))
+            return self.send_json(result)
+
         try:
             body = self.read_json()
         except ValueError:
             return self.send_json({"error": "body_too_large"}, 413)
         try:
+            if path == "/api/files/delete":
+                name = (body.get("name") or body.get("file") or "").strip()
+                if not name:
+                    return self.send_json({"error": "bad_name"}, 400)
+                ok = delete_file(name)
+                if not ok:
+                    return self.send_json({"error": "not_found"}, 404)
+                self.audit("file.delete", name)
+                return self.send_json({"ok": True, "name": name})
+            if path == "/api/tickets":
+                subject = (body.get("subject") or "").strip()
+                message = (body.get("message") or body.get("text") or "").strip()
+                jid = (body.get("jid") or "").strip() or "panel"
+                if not subject:
+                    return self.send_json({"error": "subject_required"}, 400)
+                tid = ticket_create(jid, subject, is_anon=False, response=message or None)
+                if not tid:
+                    return self.send_json({"error": "create_failed"}, 500)
+                self.audit("ticket.create", str(tid), details=subject[:120])
+                return self.send_json({"ok": True, "ticket": str(tid)})
+            _ticket_parts = [x for x in path.split("/") if x]
+            if len(_ticket_parts) == 4 and _ticket_parts[:2] == ["api", "tickets"] and _ticket_parts[3] == "status":
+                _ticket_id = urllib.parse.unquote(_ticket_parts[2] or "").strip()
+                _status = (body.get("status") or "in_progress").strip().lower()
+                _response = (body.get("response") or body.get("answer") or "").strip()
+                valid_statuses = {"open", "in_progress", "resolved", "closed"}
+                if _status not in valid_statuses:
+                    _status = "in_progress"
+                success = ticket_answer(_ticket_id, _response, _status)
+                if success:
+                    self.audit("ticket.status", str(_ticket_id), details="status=" + _status)
+                    return self.send_json({"ok": True, "ticket": str(_ticket_id), "status": _status})
+                return self.send_json({"error": "ticket_not_found"}, 404)
             if path == "/api/login":
                 ip = self.client_ip()
                 username = (body.get("username") or body.get("user") or "").strip()
@@ -1146,26 +1151,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Set-Cookie", self._set_session_cookie("", 0)); self.end_headers(); self.wfile.write(body); return
             if not self._check_auth("POST", path):
                 return
-            if path == "/api/auth/register":
-                if not _rate_hit("register", self.client_ip(), 5, 3600):
-                    return self.send_json({"error": "rate_limited"}, 429)
-                err_key, reg_user = register_public(body)
-                if err_key:
-                    code = 409 if err_key == "login_taken" else (429 if err_key == "rate_limited" else 400)
-                    return self.send_json({"error": err_key}, code)
-                self.audit("user.register_public", reg_user)
-                return self.send_json({"ok": True, "username": reg_user})
-            if path == "/api/me/bots/favorites":
-                if not _rate_hit("me_fav_post", self.client_ip(), 60, 60):
-                    return self.send_json({"error": "rate_limited"}, 429)
-                _me = self._me_user_bare()
-                if not _me:
-                    return self.send_json({"error": "unauthorized"}, 401)
-                _name = str(body.get("name") or "").strip().lower()
-                _fav = body.get("favorite")
-                if not _name or not isinstance(_fav, bool):
-                    return self.send_json({"error": "bad_request"}, 400)
-                return self.send_json({"ok": True, "favorites": bot_favorite_set(_me, _name, _fav)})
             if path.startswith("/api/me/spaces/") and not _rate_hit(
                     "me_spaces_action", self.client_ip(), 60, 60):
                 return self.send_json({"error": "rate_limited"}, 429)
@@ -1319,6 +1304,26 @@ class Handler(BaseHTTPRequestHandler):
                              "not_requested": 404}.get(_err, 400)
                     return self.send_json({"error": _err}, _code)
                 return self.send_json({"space": _space})
+            if path == "/api/auth/register":
+                if not _rate_hit("register", self.client_ip(), 5, 3600):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                err_key, reg_user = register_public(body)
+                if err_key:
+                    code = 409 if err_key == "login_taken" else (429 if err_key == "rate_limited" else 400)
+                    return self.send_json({"error": err_key}, code)
+                self.audit("user.register_public", reg_user)
+                return self.send_json({"ok": True, "username": reg_user})
+            if path == "/api/me/bots/favorites":
+                if not _rate_hit("me_fav_post", self.client_ip(), 60, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _name = str(body.get("name") or "").strip().lower()
+                _fav = body.get("favorite")
+                if not _name or not isinstance(_fav, bool):
+                    return self.send_json({"error": "bad_request"}, 400)
+                return self.send_json({"ok": True, "favorites": bot_favorite_set(_me, _name, _fav)})
             if path == "/api/me/rooms/tags":
                 if not _rate_hit("me_room_tags", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
@@ -1792,7 +1797,7 @@ class Handler(BaseHTTPRequestHandler):
                 ej(["register", name, DOMAIN, token], timeout=15)
                 if name not in lines(ej(["registered_users", DOMAIN], timeout=15)):
                     return self.send_json({"error": "register_failed"}, 502)
-                bots[name] = {"owner": owner, "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "token": token, "token_sha256": hashlib.sha256(token.encode()).hexdigest(), "webhook_url": None, "webhook_secret": None, "public": False, "tags": []}
+                bots[name] = {"owner": owner, "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "token": token, "token_sha256": hashlib.sha256(token.encode()).hexdigest(), "webhook_url": None, "webhook_secret": None}
                 bots_save(bots)
                 _dns_sync_batch("bot", [name])
                 self.audit("bot.create", name)
@@ -1997,64 +2002,6 @@ class Handler(BaseHTTPRequestHandler):
                 bots_save(bots)
                 self.audit("bot.webhook", name)
                 return self.send_json({"ok": True})
-            if path == "/api/files":
-                files = _list_media_files()
-                return self.send_json({"ok": True, "files": files, "dir": MEDIA_DIR})
-            if path.startswith("/api/files/download/"):
-                name = urllib.parse.unquote(path[len("/api/files/download/"):])
-                target = _safe_media_name(name)
-                if not target or not os.path.isfile(target):
-                    return self.send_json({"error": "file_not_found"}, 404)
-                with open(target, "rb") as f:
-                    body = f.read()
-                ctype = "application/octet-stream"
-                if name.lower().endswith(".jpg") or name.lower().endswith(".jpeg"):
-                    ctype = "image/jpeg"
-                elif name.lower().endswith(".png"):
-                    ctype = "image/png"
-                elif name.lower().endswith(".gif"):
-                    ctype = "image/gif"
-                elif name.lower().endswith(".svg"):
-                    ctype = "image/svg+xml"
-                elif name.lower().endswith(".mp4"):
-                    ctype = "video/mp4"
-                elif name.lower().endswith(".webm"):
-                    ctype = "video/webm"
-                elif name.lower().endswith(".mp3"):
-                    ctype = "audio/mpeg"
-                elif name.lower().endswith(".ogg"):
-                    ctype = "audio/ogg"
-                self.send_response(200)
-                self.send_header("Content-Type", ctype)
-                self.send_header("Content-Length", str(len(body)))
-                self.send_header("Content-Disposition", 'attachment; filename="%s"' % name)
-                self.send_header("Cache-Control", "no-store")
-                for k, v in self._security_headers().items():
-                    self.send_header(k, v)
-                self.end_headers()
-                self.wfile.write(body)
-                return
-            if path == "/api/files/upload":
-                parsed_fields = _parse_multipart(self.headers, self.rfile)
-                if not parsed_fields:
-                    return self.send_json({"error": "bad_multipart"}, 400)
-                fields, files = parsed_fields
-                up = files.get("file")
-                if not up:
-                    return self.send_json({"error": "no_file"}, 400)
-                fname = up["filename"] or "upload"
-                # Защита от опасных имён
-                if "/" in fname or "\\" in fname or fname in (".", "..") or not fname:
-                    return self.send_json({"error": "bad_filename"}, 400)
-                if len(up["content"]) > MAX_UPLOAD_BYTES:
-                    return self.send_json({"error": "file_too_large", "maxBytes": MAX_UPLOAD_BYTES}, 413)
-                target = _safe_media_name(fname)
-                if not target:
-                    return self.send_json({"error": "forbidden_path"}, 403)
-                with open(target, "wb") as f:
-                    f.write(up["content"])
-                self.audit("media.upload", fname, details="size=%d" % len(up["content"]))
-                return self.send_json({"ok": True, "name": fname, "size": len(up["content"])})
             return self.send_json({"error":"not_found","path":path},404)
         except Exception as e:
             try:
@@ -2137,14 +2084,6 @@ class Handler(BaseHTTPRequestHandler):
                     bots[name]["webhook_secret"] = None
                     bots_save(bots)
                 self.audit("bot.webhook_clear", name)
-                return self.send_json({"ok": True})
-            if len(parts) == 3 and parts[:2] == ["api", "files"]:
-                name = urllib.parse.unquote(parts[2])
-                target = _safe_media_name(name)
-                if not target or not os.path.isfile(target):
-                    return self.send_json({"error": "file_not_found"}, 404)
-                os.remove(target)
-                self.audit("media.delete", name)
                 return self.send_json({"ok": True})
             return self.send_json({"error":"not_found"},404)
         except Exception as e:

@@ -57,6 +57,7 @@ _EJ_READ_TTL = {
     "get_offline_count": 120,
     "muc_online_rooms": 60,
     "get_room_occupants_number": 60,
+    "get_room_affiliations": 60,
     "get_room_options": 300,
     "get_loglevel": 300,
     "modules_installed": 900,
@@ -192,6 +193,35 @@ def ej_result(args, timeout=8):
     if ttl:
         _cache_put(_ej_cache, key, ttl, res)
     return res
+
+_LOG_NOISE_RE = re.compile(
+    r"^\s*(=ERROR REPORT|inet_config:|Error:|Commands to start|Commands to interact|"
+    r"Optional parameters|Usage:|ejabberdctl\b)",
+    re.IGNORECASE,
+)
+
+
+def _is_log_noise(line):
+    """Filter stderr/help text that can leak into ejabberdctl output."""
+    s = (line or "").strip()
+    if not s:
+        return True
+    if _LOG_NOISE_RE.match(s):
+        return True
+    if "ERROR REPORT" in s.upper() or "inet_config:" in s.lower():
+        return True
+    # A JID localpart / room name can never contain whitespace; lines with
+    # spaces are almost always stderr or help text mixed into stdout.
+    if any(c.isspace() for c in s):
+        return True
+    # ejabberdctl can leak the atom `error` as a host when a command fails;
+    # passing it to SQL produces Q51436382 and a pgsql crash.
+    if "@" in s:
+        host = s.rsplit("@", 1)[1]
+        if host.lower() in ("error", "false", "undefined"):
+            return True
+    return False
+
 
 def lines(s):
     return [x.strip() for x in (s or "").splitlines() if x.strip() and not x.startswith("Unhandled exception")]
@@ -461,7 +491,7 @@ def connected_users():
     return users
 
 def registered_users():
-    users = lines(ej(["registered_users", DOMAIN]))
+    users = [u for u in lines(ej(["registered_users", DOMAIN])) if not _is_log_noise(u)]
     return [u if "@" in u else u + "@" + DOMAIN for u in users]
 
 
@@ -740,19 +770,37 @@ def parse_opts(raw):
 def rooms():
     raw = ej(["muc_online_rooms", MUC_SERVICE])
     def one_room(r):
+        r = r.strip()
+        if _is_log_noise(r) or "@" not in r:
+            return None
         jid = r.split("\t")[0].strip(); name=jid.split("@")[0]
+        if not name or _is_log_noise(name):
+            return None
         occupants = None
         # count only if server command succeeds
         cnt = ej(["get_room_occupants_number", name, MUC_SERVICE])
         try: occupants = int(lines(cnt)[-1])
         except Exception: occupants = None
+        # Subscribers are room affiliations (owner/admin/member), not only
+        # occupants who are online right now. The public catalog needs the
+        # total, so ej() caches this per room for 60s.
+        subscribers = 0
+        for line in lines(ej(["get_room_affiliations", name, MUC_SERVICE])):
+            parts = line.split("\t")
+            if not parts or "@" not in parts[0]:
+                continue
+            aff = parts[1].strip().lower() if len(parts) > 1 else ""
+            if aff in ("", "none", "remove"):
+                continue
+            subscribers += 1
         opts=parse_opts(ej(["get_room_options", name, MUC_SERVICE]))
         return {"jid": jid, "name": name, "title": opts.get("title") or name,
                 "description": opts.get("description") or "", "occupants": occupants,
+                "subscribers": subscribers,
                 "public": opts.get("public")=="true", "membersOnly": opts.get("members_only")=="true",
                 "persistent": opts.get("persistent")=="true",
                 "moderated": opts.get("moderated")=="true", "mam": opts.get("mam")=="true"}
-    return parallel_map(one_room, lines(raw))
+    return [r for r in parallel_map(one_room, lines(raw)) if r is not None]
 
 
 def room_detail(name):
@@ -868,7 +916,7 @@ def messages_snapshot():
     }
 
 def registered_users_for_host(host):
-    users = lines(ej(["registered_users", host]))
+    users = [x for x in lines(ej(["registered_users", host])) if not _is_log_noise(x)]
     return [x if "@" in x else x + "@" + host for x in users]
 
 def vhost_rows():

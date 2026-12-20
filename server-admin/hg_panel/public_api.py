@@ -232,6 +232,7 @@ def public_rooms():
             "description": r.get("description") or "",
             "moderated": bool(r.get("moderated")),
             "occupants": r.get("occupants"),
+            "subscribers": r.get("subscribers"),
             "membersOnly": bool(r.get("membersOnly")),
             # Private/unlisted rooms never reach this list, so their tags
             # cannot leak through tag search either.

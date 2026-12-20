@@ -10,25 +10,25 @@ xmpp.h2onetwork.pro {
 		X-Frame-Options DENY
 		Referrer-Policy same-origin
 	}
-    @api path /api/* /s/*
+	@api path /api/* /s/*
 
-    handle @api {
-        reverse_proxy 172.17.0.1:8787
-    }
+	handle @api {
+		reverse_proxy 172.17.0.1:8787
+	}
 
-    @bot path /bot*
-    # Bot tokens live in the URL path: keep them out of the access log (#18).
-    log_skip @bot
+	@bot path /bot*
+	# Bot tokens live in the URL path: keep them out of the access log (#18).
+	log_skip @bot
 
-    handle @bot {
-        reverse_proxy 172.17.0.1:8789
-    }
+	handle @bot {
+		reverse_proxy 172.17.0.1:8789
+	}
 
-    handle {
-        root * /srv
-        file_server
-        encode zstd gzip
-    }
+	handle {
+		root * /srv
+		file_server
+		encode zstd gzip
+	}
 }
 
 hydra.h2onetwork.pro {
@@ -37,36 +37,36 @@ hydra.h2onetwork.pro {
 		X-Frame-Options DENY
 		Referrer-Policy same-origin
 	}
-    @assetlinks path /.well-known/assetlinks.json
-    handle @assetlinks {
-        header Content-Type application/json
-        respond `[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.haligali.messenger.alice","sha256_cert_fingerprints":["cb:88:3b:98:77:e0:a3:fb:c6:71:c7:1b:eb:bf:49:a7:07:97:8b:ab:59:be:37:7f:51:cd:4d:c7:37:94:45:8c"]}},{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.haligali.messenger.bob","sha256_cert_fingerprints":["cb:88:3b:98:77:e0:a3:fb:c6:71:c7:1b:eb:bf:49:a7:07:97:8b:ab:59:be:37:7f:51:cd:4d:c7:37:94:45:8c"]}}]` 200
-    }
-    root * /srv/landing
+	@assetlinks path /.well-known/assetlinks.json
+	handle @assetlinks {
+		header Content-Type application/json
+		respond `[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.haligali.messenger.alice","sha256_cert_fingerprints":["cb:88:3b:98:77:e0:a3:fb:c6:71:c7:1b:eb:bf:49:a7:07:97:8b:ab:59:be:37:7f:51:cd:4d:c7:37:94:45:8c"]}},{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.haligali.messenger.bob","sha256_cert_fingerprints":["cb:88:3b:98:77:e0:a3:fb:c6:71:c7:1b:eb:bf:49:a7:07:97:8b:ab:59:be:37:7f:51:cd:4d:c7:37:94:45:8c"]}}]` 200
+	}
+	root * /srv/landing
 
-    @auth path /api/auth/captcha /api/auth/register
-    handle @auth {
-        reverse_proxy 172.17.0.1:8787
-    }
+	@auth path /api/auth/captcha /api/auth/register
+	handle @auth {
+		reverse_proxy 172.17.0.1:8787
+	}
 
-    @link path /c/* /join/* /chat/* /u/* /b/* /s/* /share
-    handle @link {
-        reverse_proxy 172.17.0.1:8787
-    }
+	@link path /c/* /join/* /chat/* /u/* /b/* /s/* /share
+	handle @link {
+		reverse_proxy 172.17.0.1:8787
+	}
 
-    # Media store (haligali-media on :8081) behind TLS: clients must never
-    # use cleartext HTTP (manifest forbids it), and /files/<id> URLs stored
-    # in old messages are rewritten to this host by the client.
-    @media path /upload /files/*
-    handle @media {
-        reverse_proxy 172.17.0.1:8081
-    }
+	# Media store (haligali-media on :8081) behind TLS: clients must never
+	# use cleartext HTTP (manifest forbids it), and /files/<id> URLs stored
+	# in old messages are rewritten to this host by the client.
+	@media path /upload /files/*
+	handle @media {
+		reverse_proxy 172.17.0.1:8081
+	}
 
-    handle {
-        file_server
-    }
+	handle {
+		file_server
+	}
 
-    encode zstd gzip
+	encode zstd gzip
 }
 
 panel.hydrachat.online {
@@ -75,21 +75,21 @@ panel.hydrachat.online {
 		X-Frame-Options DENY
 		Referrer-Policy same-origin
 	}
-    @api path /api/* /s/*
-    handle @api {
-        reverse_proxy 172.17.0.1:8787
-    }
-    @bot path /bot*
-    # Bot tokens live in the URL path: keep them out of the access log (#18).
-    log_skip @bot
-    handle @bot {
-        reverse_proxy 172.17.0.1:8789
-    }
-    handle {
-        root * /srv
-        file_server
-        encode zstd gzip
-    }
+	@api path /api/* /s/*
+	handle @api {
+		reverse_proxy 172.17.0.1:8787
+	}
+	@bot path /bot*
+	# Bot tokens live in the URL path: keep them out of the access log (#18).
+	log_skip @bot
+	handle @bot {
+		reverse_proxy 172.17.0.1:8789
+	}
+	handle {
+		root * /srv
+		file_server
+		encode zstd gzip
+	}
 }
 
 hydrachat.online {
@@ -98,28 +98,32 @@ hydrachat.online {
 		X-Frame-Options DENY
 		Referrer-Policy same-origin
 	}
-    @assetlinks path /.well-known/assetlinks.json
-    handle @assetlinks {
-        header Content-Type application/json
-        respond `[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.haligali.messenger.alice","sha256_cert_fingerprints":["cb:88:3b:98:77:e0:a3:fb:c6:71:c7:1b:eb:bf:49:a7:07:97:8b:ab:59:be:37:7f:51:cd:4d:c7:37:94:45:8c"]}},{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.haligali.messenger.bob","sha256_cert_fingerprints":["cb:88:3b:98:77:e0:a3:fb:c6:71:c7:1b:eb:bf:49:a7:07:97:8b:ab:59:be:37:7f:51:cd:4d:c7:37:94:45:8c"]}}]` 200
-    }
-    root * /srv/landing
-    @auth path /api/auth/captcha /api/auth/register
-    handle @auth {
-        reverse_proxy 172.17.0.1:8787
-    }
-    @link path /c/* /join/* /chat/* /u/* /b/* /s/* /share
-    handle @link {
-        reverse_proxy 172.17.0.1:8787
-    }
-    handle {
-        file_server
-    }
-    encode zstd gzip
+	@assetlinks path /.well-known/assetlinks.json
+	handle @assetlinks {
+		header Content-Type application/json
+		respond `[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.haligali.messenger.alice","sha256_cert_fingerprints":["cb:88:3b:98:77:e0:a3:fb:c6:71:c7:1b:eb:bf:49:a7:07:97:8b:ab:59:be:37:7f:51:cd:4d:c7:37:94:45:8c"]}},{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.haligali.messenger.bob","sha256_cert_fingerprints":["cb:88:3b:98:77:e0:a3:fb:c6:71:c7:1b:eb:bf:49:a7:07:97:8b:ab:59:be:37:7f:51:cd:4d:c7:37:94:45:8c"]}}]` 200
+	}
+	root * /srv/landing
+	@auth path /api/auth/captcha /api/auth/register
+	handle @auth {
+		reverse_proxy 172.17.0.1:8787
+	}
+	@link path /c/* /join/* /chat/* /u/* /b/* /s/* /share
+	handle @link {
+		reverse_proxy 172.17.0.1:8787
+	}
+	@media path /upload /files/*
+	handle @media {
+		reverse_proxy 172.17.0.1:8081
+	}
+	handle {
+		file_server
+	}
+	encode zstd gzip
 }
 
 www.hydrachat.online {
-    redir https://hydrachat.online{uri} permanent
+	redir https://hydrachat.online{uri} permanent
 }
 
 *.channel.hydrachat.online {
@@ -198,4 +202,32 @@ xmpp.hydrachat.online {
 	handle {
 		respond "ok" 200
 	}
+}
+
+backup.h2onetwork.pro {
+	encode gzip
+	@json path /updates/*.json /bots/*.json
+	header @json Cache-Control "no-cache, must-revalidate"
+	@apk path /updates/*.apk
+	header @apk Cache-Control "public, max-age=86400"
+	handle_path /updates/* {
+		root * /hostsrv/updates
+		try_files {path} =404
+		file_server
+	}
+	handle_path /bots/* {
+		header Access-Control-Allow-Origin "*"
+		root * /hostsrv/bots
+		try_files {path} =404
+		file_server
+	}
+	respond "Hydra update mirror: /updates/latest.json" 200
+}
+
+msc.h2onetwork.pro {
+	reverse_proxy 172.17.0.1:4096
+}
+
+turn.hydrachat.online {
+	respond "turn ok" 200
 }
