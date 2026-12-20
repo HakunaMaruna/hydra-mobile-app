@@ -5066,6 +5066,18 @@ public class XmppManager {
         if (conn != null) attachMessageListener(conn);
     }
 
+    private String missingDirectKeyError(String peer, String item) {
+        try {
+            if (ctx != null && !com.haligali.messenger.util.FriendsStore.isFriend(ctx, peer)
+                    && com.haligali.messenger.util.FriendsStore.hasOutgoing(ctx, peer)) {
+                return "Заявка в друзья отправлена. Дождитесь её принятия, затем повторите отправку: "
+                        + item + " не отправлено, ключ шифрования пока не получен.";
+            }
+        } catch (Throwable ignored) {}
+        return "Шифрование недоступно — " + item
+                + " не отправлено (запрошен ключ, повторите отправку).";
+    }
+
     /** Send a chat message; encrypts end-to-end if we have the recipient's key. */
     public boolean sendMessage(String toBareJid, String text) {
         return sendMessage(toBareJid, text, null, null, false);
@@ -5175,7 +5187,7 @@ public class XmppManager {
                 } else {
                     com.haligali.messenger.util.DiagLog.w("SEND", "no key for peer, not sending plaintext");
                     announceKey(peer, true);
-                    emitError("Шифрование недоступно — сообщение не отправлено (запрошен ключ, повторите отправку)");
+                    emitError(missingDirectKeyError(peer, "сообщение"));
                     return false;
                 }
             } else {
@@ -5510,7 +5522,7 @@ public class XmppManager {
                 com.haligali.messenger.util.DiagLog.w("SEND", "no key for media peer, not sending plaintext");
                 announceKey(peer, true);
                 com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
-                emitError("Шифрование недоступно — вложение не отправлено (запрошен ключ, повторите)");
+                emitError(missingDirectKeyError(peer, "вложение"));
                 return out;
             } else { wire = body; encrypted = false; }
             String stanzaId = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
@@ -5842,7 +5854,7 @@ public class XmppManager {
                 com.haligali.messenger.util.DiagLog.w("SEND", "no key for media peer, not sending plaintext");
                 announceKey(peer, true);
                 com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
-                emitError("Шифрование недоступно — вложение не отправлено (запрошен ключ, повторите)");
+                emitError(missingDirectKeyError(peer, "вложение"));
                 return out;
             } else { wire = body; encrypted = false; }
             String stanzaId = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
@@ -5921,7 +5933,7 @@ public class XmppManager {
                 // Fail closed (audit #3): a retry must not degrade to plaintext either.
                 com.haligali.messenger.util.DiagLog.w("SEND", "no key on media retry, not sending plaintext");
                 announceKey(peer, true);
-                emitError("Шифрование недоступно — вложение не отправлено (запрошен ключ, повторите)");
+                emitError(missingDirectKeyError(peer, "вложение"));
                 return false;
             } else wire = body;
             String stanzaId = (msg.id != null && !msg.id.isEmpty()) ? msg.id : java.util.UUID.randomUUID().toString();
@@ -5975,6 +5987,16 @@ public class XmppManager {
             if (c == null || !c.isConnected() || !c.isAuthenticated()) return false;
             String peer = normalizeJid(m.peer);
             boolean encryptOn = com.haligali.messenger.util.ChannelSettings.chatEncryption(ctx, peer);
+            if (encryptOn && com.haligali.messenger.util.OmemoSupport.get().contactSupportsOmemo(peer)) {
+                String preview = m.replyPreview == null ? null : xmlSafe(m.replyPreview);
+                if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(
+                        c, peer, m.text, stanzaId, m.replyToId, peer, preview, m.expiresAt)) {
+                    com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, 0);
+                    announceKey(peer);
+                    com.haligali.messenger.util.DiagLog.i("SEND", "resent existing via OMEMO id=" + stanzaId);
+                    return true;
+                }
+            }
             PublicKey recipient = encryptOn ? contactPublicKey(peer) : null;
             String body;
             if (recipient != null) {

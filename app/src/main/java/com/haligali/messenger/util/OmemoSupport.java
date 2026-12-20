@@ -68,6 +68,9 @@ public final class OmemoSupport {
     private volatile OmemoManager configuredManager;
     private volatile long lastInitAttemptAt;
     private static final long INIT_RETRY_INTERVAL_MS = 15_000L;
+    private static final long DEVICE_LIST_PROBE_INTERVAL_MS = 30_000L;
+    private final java.util.concurrent.ConcurrentHashMap<String, Long> deviceListProbeAt =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     private static volatile OmemoSupport instance;
 
@@ -287,7 +290,26 @@ public final class OmemoSupport {
         if (!available || m == null || peerBare == null) return false;
         try {
             BareJid to = JidCreate.bareFrom(peerBare);
-            return m.contactSupportsOmemo(to);
+            if (m.contactSupportsOmemo(to)) return true;
+
+            // A fresh peer's device list is often absent from Smack's cache. The
+            // send paths used this negative cache result to skip sendOmemo(),
+            // so its own refresh/recheck never ran and we fell straight through
+            // to the legacy key exchange. Refresh at a bounded rate, then
+            // recheck before selecting the fallback cipher.
+            String key = to.toString();
+            long now = System.currentTimeMillis();
+            Long last = deviceListProbeAt.putIfAbsent(key, now);
+            if (last == null || now - last >= DEVICE_LIST_PROBE_INTERVAL_MS) {
+                deviceListProbeAt.put(key, now);
+                try {
+                    m.requestDeviceListUpdateFor(to);
+                } catch (Throwable t) {
+                    DiagLog.w("Omemo", "device list refresh failed peer=" + key + ": " + t);
+                }
+                return m.contactSupportsOmemo(to);
+            }
+            return false;
         } catch (Throwable t) {
             DiagLog.w("Omemo", "contactSupportsOmemo probe failed peer=" + peerBare + ": " + t);
             return false;
