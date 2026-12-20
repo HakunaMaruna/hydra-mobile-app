@@ -1217,11 +1217,15 @@ public class XmppManager {
      */
     private java.util.List<Channel> withLocalChannels(java.util.List<Channel> remote) {
         java.util.List<Channel> out = new java.util.ArrayList<>(remote);
+        // Сервер доступен — не вписываем в каталог локальные "призраки",
+        // которых больше нет в списке комнат конференции (удалены с сервера).
+        boolean serverReachable = conn != null;
         try {
             for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {
                 if (c == null || c.peer == null) continue;
                 if (!ChatStore.isChannel(c.peer)
                         && !c.peer.toLowerCase().contains("conference")) continue;
+                // Уже в серверном списке — не дублируем.
                 boolean known = false;
                 for (Channel ch : out) {
                     if (ch != null && ch.jid != null && ch.jid.equalsIgnoreCase(c.peer)) {
@@ -1230,6 +1234,9 @@ public class XmppManager {
                     }
                 }
                 if (known) continue;
+                // Сервер отвечает, а комнаты нет в его списке — значит она
+                // удалена с сервера, не добавляем в каталог.
+                if (serverReachable) continue;
                 // Never force CHANNEL here: private/hidden groups are absent
                 // from the server list and were re-poisoned on every catalog
                 // open. Kind comes from detectRoomType/invite data only.
