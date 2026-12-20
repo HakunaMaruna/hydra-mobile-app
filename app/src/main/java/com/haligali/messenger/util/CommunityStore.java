@@ -23,6 +23,16 @@ public final class CommunityStore {
         public boolean active = true;
     }
 
+    /** Moderation/activity log entry for a shared space. */
+    public static final class SpaceEvent {
+        public String id = "";
+        public long at;
+        public String actor = "";
+        public String type = "";
+        public String target = "";
+        public String detail = "";
+    }
+
     public static final class Community {
         public String id;
         public String name;
@@ -41,6 +51,12 @@ public final class CommunityStore {
         public final List<String> joinRequests = new ArrayList<>();
         /** Invite links metadata (visible to owner/admin). */
         public final List<SpaceInvite> invites = new ArrayList<>();
+        /** Whether a public space is shown in the public catalog. */
+        public boolean listed;
+        /** Banned accounts (visible to owner/admin). */
+        public final List<String> banned = new ArrayList<>();
+        /** Recent moderation events (visible to owner/admin). */
+        public final List<SpaceEvent> events = new ArrayList<>();
         /** Server-side photo version (0 when the space has no photo). */
         public long photoUpdatedAt;
         /** Photo version already downloaded or uploaded on this device. */
@@ -115,6 +131,29 @@ public final class CommunityStore {
                         if (!inv.id.isEmpty()) cm.invites.add(inv);
                     }
                 }
+                cm.listed = o.optBoolean("listed", false);
+                JSONArray banned = o.optJSONArray("banned");
+                if (banned != null) {
+                    for (int j = 0; j < banned.length(); j++) {
+                        String user = banned.optString(j, "");
+                        if (!user.isEmpty() && !cm.banned.contains(user)) cm.banned.add(user);
+                    }
+                }
+                JSONArray events = o.optJSONArray("events");
+                if (events != null) {
+                    for (int j = 0; j < events.length(); j++) {
+                        JSONObject eo = events.optJSONObject(j);
+                        if (eo == null) continue;
+                        SpaceEvent ev = new SpaceEvent();
+                        ev.id = eo.optString("id", "");
+                        ev.at = eo.optLong("at", 0L);
+                        ev.actor = eo.optString("actor", "");
+                        ev.type = eo.optString("type", "");
+                        ev.target = eo.optString("target", "");
+                        ev.detail = eo.optString("detail", "");
+                        if (!ev.type.isEmpty()) cm.events.add(ev);
+                    }
+                }
                 JSONArray admins = o.optJSONArray("admins");
                 if (admins != null) {
                     for (int j = 0; j < admins.length(); j++) {
@@ -162,6 +201,20 @@ public final class CommunityStore {
                 o.put("slug", cm.slug == null ? "" : cm.slug);
                 o.put("visibility", cm.visibility == null ? "local" : cm.visibility);
                 o.put("joinMode", cm.joinMode == null ? "open" : cm.joinMode);
+                o.put("listed", cm.listed);
+                o.put("banned", new JSONArray(cm.banned));
+                JSONArray eventsArr = new JSONArray();
+                for (SpaceEvent ev : cm.events) {
+                    JSONObject eo = new JSONObject();
+                    eo.put("id", ev.id);
+                    eo.put("at", ev.at);
+                    eo.put("actor", ev.actor);
+                    eo.put("type", ev.type);
+                    eo.put("target", ev.target);
+                    eo.put("detail", ev.detail);
+                    eventsArr.put(eo);
+                }
+                o.put("events", eventsArr);
                 o.put("photoUpdatedAt", cm.photoUpdatedAt);
                 o.put("photoSyncedAt", cm.photoSyncedAt);
                 o.put("order", new JSONArray(cm.order));
@@ -227,6 +280,35 @@ public final class CommunityStore {
         if (remote.has("joinMode")) target.joinMode = remote.optString("joinMode", "open");
         if (target.joinMode == null || target.joinMode.isEmpty()) target.joinMode = "open";
         if (remote.has("photoUpdatedAt")) target.photoUpdatedAt = remote.optLong("photoUpdatedAt", 0L);
+        if (remote.has("listed")) target.listed = remote.optBoolean("listed", false);
+        if (remote.has("banned")) {
+            target.banned.clear();
+            JSONArray remoteBanned = remote.optJSONArray("banned");
+            if (remoteBanned != null) {
+                for (int i = 0; i < remoteBanned.length(); i++) {
+                    String user = remoteBanned.optString(i, "");
+                    if (!user.isEmpty() && !target.banned.contains(user)) target.banned.add(user);
+                }
+            }
+        }
+        if (remote.has("events")) {
+            target.events.clear();
+            JSONArray remoteEvents = remote.optJSONArray("events");
+            if (remoteEvents != null) {
+                for (int i = 0; i < remoteEvents.length(); i++) {
+                    JSONObject eo = remoteEvents.optJSONObject(i);
+                    if (eo == null) continue;
+                    SpaceEvent ev = new SpaceEvent();
+                    ev.id = eo.optString("id", "");
+                    ev.at = eo.optLong("at", 0L);
+                    ev.actor = eo.optString("actor", "");
+                    ev.type = eo.optString("type", "");
+                    ev.target = eo.optString("target", "");
+                    ev.detail = eo.optString("detail", "");
+                    if (!ev.type.isEmpty()) target.events.add(ev);
+                }
+            }
+        }
         target.owner = emptyToNull(remote.optString("owner", ""));
         if (remote.has("description")) target.description = remote.optString("description", "");
         if (remote.has("joinRequests")) {
@@ -343,6 +425,13 @@ public final class CommunityStore {
         if (c == null || id == null) return;
         List<Community> items = list(c);
         for (Community cm : items) if (id.equals(cm.id)) cm.description = description == null ? "" : description;
+        save(c, items);
+    }
+
+    public static synchronized void setListed(Context c, String id, boolean listed) {
+        if (c == null || id == null) return;
+        List<Community> items = list(c);
+        for (Community cm : items) if (id.equals(cm.id)) cm.listed = listed;
         save(c, items);
     }
 

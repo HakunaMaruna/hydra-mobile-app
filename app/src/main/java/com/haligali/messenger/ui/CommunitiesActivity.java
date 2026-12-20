@@ -21,7 +21,11 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.util.CommunityStore;
+import com.haligali.messenger.util.SpaceCloudSync;
 import com.haligali.messenger.util.SpacePrefs;
+import com.haligali.messenger.util.Usernames;
+
+import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -34,6 +38,8 @@ public class CommunitiesActivity extends AppCompatActivity {
     private TextView empty;
     private CommunityAdapter adapter;
     private boolean remoteSyncing;
+    private final android.os.Handler catalogHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable catalogPending;
 
     /** Photo picked in the create dialog, saved once the space exists. */
     private Uri pendingPhoto;
@@ -59,6 +65,8 @@ public class CommunitiesActivity extends AppCompatActivity {
         findViewById(R.id.back).setOnClickListener(v -> finish());
         ImageButton add = findViewById(R.id.addCommunity);
         if (add != null) add.setOnClickListener(v -> showCreateDialog());
+        ImageButton catalog = findViewById(R.id.catalogSpaces);
+        if (catalog != null) catalog.setOnClickListener(v -> showCatalogDialog());
 
         list = findViewById(R.id.communitiesList);
         empty = findViewById(R.id.communitiesEmpty);
@@ -74,6 +82,12 @@ public class CommunitiesActivity extends AppCompatActivity {
             showSpaceActions(items.get(position));
             return true;
         });
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (catalogPending != null) catalogHandler.removeCallbacks(catalogPending);
+        super.onDestroy();
     }
 
     @Override
@@ -139,6 +153,196 @@ public class CommunitiesActivity extends AppCompatActivity {
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    private void showCatalogDialog() {
+        View content = getLayoutInflater().inflate(R.layout.dialog_space_catalog, null, false);
+        final androidx.appcompat.app.AlertDialog dialog = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setView(content)
+                .create();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(
+                    new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        }
+        com.haligali.messenger.ui.modal.ModalUi.styleCard(content);
+        com.haligali.messenger.ui.modal.ModalUi.addCloseButton(
+                content.findViewById(R.id.catalogHeader), dialog::dismiss);
+
+        android.widget.EditText search = content.findViewById(R.id.catalogSearch);
+        android.view.View progress = content.findViewById(R.id.catalogProgress);
+        TextView status = content.findViewById(R.id.catalogStatus);
+        android.widget.ListView listView = content.findViewById(R.id.catalogList);
+        final List<JSONObject> rows = new ArrayList<>();
+        final android.widget.BaseAdapter catalogAdapter = new android.widget.BaseAdapter() {
+            @Override public int getCount() { return rows.size(); }
+            @Override public Object getItem(int position) { return rows.get(position); }
+            @Override public long getItemId(int position) { return position; }
+            @Override public android.view.View getView(int position, android.view.View convertView,
+                                                       android.view.ViewGroup parent) {
+                android.widget.LinearLayout box;
+                TextView title;
+                TextView subtitle;
+                if (convertView instanceof android.widget.LinearLayout) {
+                    box = (android.widget.LinearLayout) convertView;
+                    title = (TextView) box.getChildAt(0);
+                    subtitle = (TextView) box.getChildAt(1);
+                } else {
+                    box = new android.widget.LinearLayout(CommunitiesActivity.this);
+                    box.setOrientation(android.widget.LinearLayout.VERTICAL);
+                    int pad = dp(10);
+                    box.setPadding(pad, pad, pad, pad);
+                    box.setBackgroundResource(R.drawable.tab_ripple);
+                    title = new TextView(CommunitiesActivity.this);
+                    title.setTextColor(androidx.core.content.ContextCompat.getColor(
+                            CommunitiesActivity.this, R.color.text_primary));
+                    title.setTextSize(15f);
+                    title.setTypeface(null, android.graphics.Typeface.BOLD);
+                    subtitle = new TextView(CommunitiesActivity.this);
+                    subtitle.setTextColor(androidx.core.content.ContextCompat.getColor(
+                            CommunitiesActivity.this, R.color.text_secondary));
+                    subtitle.setTextSize(13f);
+                    box.addView(title);
+                    box.addView(subtitle);
+                }
+                JSONObject item = rows.get(position);
+                String name = item.optString("name", "");
+                title.setText(name.isEmpty() ? item.optString("slug", "") : name);
+                String desc = item.optString("description", "").trim();
+                String mode = "approval".equals(item.optString("joinMode", "open"))
+                        ? getString(R.string.community_catalog_join_approval)
+                        : getString(R.string.community_catalog_join_open);
+                subtitle.setText(desc.isEmpty() ? mode : desc + " · " + mode);
+                return box;
+            }
+        };
+        listView.setAdapter(catalogAdapter);
+        listView.setOnItemClickListener((parent, view, position, id) -> {
+            if (position < 0 || position >= rows.size()) return;
+            String slug = rows.get(position).optString("slug", "");
+            dialog.dismiss();
+            openCatalogSpace(slug);
+        });
+
+        final Runnable load = new Runnable() {
+            private void fetch(String query) {
+                progress.setVisibility(View.VISIBLE);
+                status.setVisibility(View.GONE);
+                new Thread(() -> {
+                    final List<JSONObject> result;
+                    try {
+                        result = SpaceCloudSync.fetchCatalog(getApplicationContext(), query);
+                    } catch (Throwable t) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            progress.setVisibility(View.GONE);
+                            status.setText(R.string.community_catalog_failed);
+                            status.setVisibility(View.VISIBLE);
+                        });
+                        return;
+                    }
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed() || !dialog.isShowing()) return;
+                        progress.setVisibility(View.GONE);
+                        rows.clear();
+                        if (result != null) rows.addAll(result);
+                        catalogAdapter.notifyDataSetChanged();
+                        if (result == null) {
+                            status.setText(R.string.community_catalog_failed);
+                            status.setVisibility(View.VISIBLE);
+                        } else if (rows.isEmpty()) {
+                            status.setText(R.string.community_catalog_empty);
+                            status.setVisibility(View.VISIBLE);
+                        } else {
+                            status.setVisibility(View.GONE);
+                        }
+                    });
+                }, "space-catalog").start();
+            }
+            void runQuery() {
+                String q = search.getText() == null ? "" : search.getText().toString().trim();
+                fetch(q);
+            }
+            @Override public void run() { runQuery(); }
+        };
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                if (catalogPending != null) catalogHandler.removeCallbacks(catalogPending);
+                catalogPending = load;
+                catalogHandler.postDelayed(load, 350);
+            }
+            @Override public void afterTextChanged(android.text.Editable s) {}
+        });
+        search.setOnEditorActionListener((v, actionId, event) -> {
+            if (catalogPending != null) catalogHandler.removeCallbacks(catalogPending);
+            load.run();
+            return true;
+        });
+        content.findViewById(R.id.catalogSearchButton).setOnClickListener(v -> {
+            if (catalogPending != null) catalogHandler.removeCallbacks(catalogPending);
+            load.run();
+        });
+        dialog.setOnShowListener(d -> load.run());
+        dialog.show();
+    }
+
+    private void openCatalogSpace(String rawSlug) {
+        final String slug = Usernames.spaceSlug(rawSlug);
+        if (!Usernames.isValidSpaceSlug(slug)) {
+            Toast.makeText(this, R.string.community_catalog_bad_slug, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        CommunityStore.Community existing = CommunityStore.bySlug(this, slug);
+        if (existing != null) {
+            startActivity(CommunityActivity.intent(this, existing.id));
+            return;
+        }
+        new Thread(() -> {
+            JSONObject preview = SpaceCloudSync.preview(getApplicationContext(), slug, "");
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (preview == null) {
+                    Toast.makeText(this, R.string.community_join_failed, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                String name = preview.optString("name", "@" + slug);
+                String desc = preview.optString("description", "").trim();
+                org.json.JSONArray peers = preview.optJSONArray("peers");
+                int count = peers == null ? 0 : peers.length();
+                boolean needsApproval = "approval".equals(preview.optString("joinMode", "open"));
+                String previewMessage = getString(R.string.community_join_preview, count);
+                if (!desc.isEmpty()) previewMessage = desc + "\n\n" + previewMessage;
+                com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                        .setTitle(getString(R.string.community_join_title, name))
+                        .setMessage(previewMessage)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(needsApproval ? R.string.community_request_join
+                                : R.string.community_join, (d, w) -> new Thread(() -> {
+                            JSONObject response = SpaceCloudSync.requestJoin(
+                                    getApplicationContext(), slug, "");
+                            JSONObject space = response == null ? null : response.optJSONObject("space");
+                            boolean pending = response != null && space != null
+                                    && (response.optBoolean("pending", false)
+                                    || space.optBoolean("pending", false));
+                            final CommunityStore.Community joined = !pending && space != null
+                                    ? CommunityStore.mergeRemote(getApplicationContext(), space) : null;
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                if (pending) {
+                                    Toast.makeText(this, R.string.community_join_requested,
+                                            Toast.LENGTH_LONG).show();
+                                } else if (joined == null) {
+                                    Toast.makeText(this, R.string.community_join_failed,
+                                            Toast.LENGTH_LONG).show();
+                                } else {
+                                    refresh();
+                                    startActivity(CommunityActivity.intent(this, joined.id));
+                                }
+                            });
+                        }, "space-join").start())
+                        .show();
+            });
+        }, "space-preview").start();
     }
 
     private void showCreateDialog() {

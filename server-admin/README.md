@@ -25,6 +25,11 @@ spaces are readable at `/api/public/spaces/<slug>` and contain only public
 room references. Private links add `?t=<invite-token>`; the server stores only
 SHA-256 of that random token. Join, leave, owner deletion, and private-token
 rotation are handled by `/api/me/spaces/{join,leave,delete,rotate-token}`.
+Join requests (`joinMode=approval`) use `/api/me/spaces/requests/{approve,reject}`,
+and private invites use `/api/me/spaces/invites/{create,revoke}`. Moderation
+adds `/api/me/spaces/members/{ban,unban}`, a bounded event log (`events`) visible
+to owners/admins, and the public catalog at `GET /api/public/spaces?q=...` which
+lists only public spaces with `listed=true`.
 
 The persistent file defaults to `/var/lib/hg-server-admin/spaces.json`; set
 `SPACES_FILE` to override it. Space photos live next to it in `space-photos/`
@@ -33,4 +38,4 @@ The persistent file defaults to `/var/lib/hg-server-admin/spaces.json`; set
 exclude personal chats and unlisted/private rooms. The Android deep link is
 `hydra://my_space/<slug>`; private invites append `?t=<token>`. Deploying the
 mobile app alone is not enough: deploy the updated `api.py` and `hg_panel/`
-package before shared links can resolve on the live service.
+package before shared links, catalog and moderation can work on the live service.

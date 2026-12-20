@@ -246,6 +246,65 @@ class SpacesTest(unittest.TestCase):
         spaces.remove_space("alice@localhost", "auto_space")
         self.assertFalse(os.path.exists(path))
 
+    def test_public_catalog_requires_listed_public_space(self):
+        spaces.upsert_space("alice@localhost", {
+            "slug": "auto_space", "name": "Автомобили", "description": "Машины",
+            "visibility": "public", "listed": True, "peers": [],
+        })
+        spaces.upsert_space("alice@localhost", {
+            "slug": "hidden_space", "name": "Скрытое", "visibility": "public",
+            "listed": False, "peers": [],
+        })
+        spaces.upsert_space("alice@localhost", {
+            "slug": "secret_space", "name": "Секретное", "visibility": "private",
+            "listed": True, "peers": [],
+        })
+        catalog = spaces.list_public_catalog("")
+        self.assertEqual(["auto_space"], [item["slug"] for item in catalog])
+        self.assertTrue(catalog[0]["listed"])
+        self.assertNotIn("members", catalog[0])
+        self.assertNotIn("banned", catalog[0])
+        self.assertEqual([], spaces.list_public_catalog("секрет"))
+        self.assertEqual([], spaces.list_public_catalog("скрыт"))
+
+    def test_ban_unban_and_moderation_events(self):
+        spaces.upsert_space("alice@localhost", {
+            "slug": "auto_space", "name": "Автомобили", "visibility": "public",
+            "peers": [],
+        })
+        _, error = spaces.join_space("bob@localhost", "auto_space", "")
+        self.assertIsNone(error)
+        _, error = spaces.update_member_role("alice@localhost", "auto_space", "bob@localhost", "admin")
+        self.assertIsNone(error)
+        _, error = spaces.join_space("charlie@localhost", "auto_space", "")
+        self.assertIsNone(error)
+        _, error = spaces.update_member_role("charlie@localhost", "auto_space", "bob@localhost", "admin")
+        self.assertEqual("forbidden", error)
+        _, error = spaces.ban_member("bob@localhost", "auto_space", "alice@localhost")
+        self.assertEqual("cannot_ban_owner", error)
+        view, error = spaces.ban_member("alice@localhost", "auto_space", "bob@localhost")
+        self.assertIsNone(error)
+        self.assertIn("bob@localhost", view["banned"])
+        self.assertNotIn("bob@localhost", view["members"])
+        self.assertEqual("banned", spaces.join_space("bob@localhost", "auto_space", "")[1])
+        _, error = spaces.ban_member("charlie@localhost", "auto_space", "alice@localhost")
+        self.assertEqual("forbidden", error)
+        member_view = spaces.list_spaces_for("charlie@localhost")[0]
+        self.assertEqual([], member_view["banned"])
+        self.assertEqual([], member_view["events"])
+        view, error = spaces.unban_member("alice@localhost", "auto_space", "bob@localhost")
+        self.assertIsNone(error)
+        self.assertNotIn("bob@localhost", view["banned"])
+        joined, error = spaces.join_space("bob@localhost", "auto_space", "")
+        self.assertIsNone(error)
+        types = [event["type"] for event in view["events"]]
+        self.assertIn("created", types)
+        self.assertIn("role", types)
+        self.assertIn("banned", types)
+        self.assertIn("unbanned", types)
+        self.assertIn("joined", types)
+        self.assertTrue(all(event.get("at", 0) > 0 for event in view["events"]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -79,6 +79,21 @@
         android:textSize="15sp" android:clickable="true" android:focusable="true"
         android:visibility="gone"/>
 
+    <CheckBox android:id="@+id/communitySettingsListed" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="4dp"
+        android:text="@string/community_listed_toggle" android:textColor="@color/text_primary"
+        android:buttonTint="@color/hg_primary" android:textSize="15sp"/>
+    <TextView android:id="@+id/communitySettingsBanned" android:layout_width="match_parent"
+        android:layout_height="44dp" android:gravity="center_vertical"
+        android:text="@string/community_banned_title" android:textColor="@color/text_primary"
+        android:textSize="15sp" android:clickable="true" android:focusable="true"
+        android:visibility="gone"/>
+    <TextView android:id="@+id/communitySettingsEvents" android:layout_width="match_parent"
+        android:layout_height="44dp" android:gravity="center_vertical"
+        android:text="@string/community_events_title" android:textColor="@color/text_primary"
+        android:textSize="15sp" android:clickable="true" android:focusable="true"
+        android:visibility="gone"/>
+
     <TextView android:id="@+id/communitySettingsOrder" android:layout_width="match_parent"
         android:layout_height="44dp" android:gravity="center_vertical"
         android:text="@string/community_order_title" android:textColor="@color/text_primary"

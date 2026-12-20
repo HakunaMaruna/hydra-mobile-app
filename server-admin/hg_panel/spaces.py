@@ -103,6 +103,33 @@ def _ensure_space(space):
         space["photoUpdatedAt"] = 0
     if not isinstance(space.get("photoMime"), str):
         space["photoMime"] = ""
+    space["listed"] = bool(space.get("listed")) and space.get("visibility") == "public"
+    banned = []
+    for raw in space.get("banned") or []:
+        target = _normalize_user(raw)
+        if target and target != owner and target not in banned:
+            banned.append(target)
+    space["banned"] = sorted(banned)
+    events = []
+    for raw in space.get("events") or []:
+        if not isinstance(raw, dict):
+            continue
+        kind = str(raw.get("type") or "").strip()
+        if not kind:
+            continue
+        try:
+            at = int(raw.get("at") or 0)
+        except (TypeError, ValueError):
+            at = 0
+        events.append({
+            "id": str(raw.get("id") or secrets.token_hex(4)),
+            "at": at,
+            "actor": _normalize_user(raw.get("actor")),
+            "type": kind,
+            "target": str(raw.get("target") or "")[:160],
+            "detail": str(raw.get("detail") or "")[:160],
+        })
+    space["events"] = events[-200:]
     invites = []
     for raw in space.get("invites") or []:
         if not isinstance(raw, dict):
@@ -192,6 +219,7 @@ def _public_record(space):
         "description": space.get("description", ""),
         "visibility": space["visibility"],
         "joinMode": space.get("joinMode", "open"),
+        "listed": bool(space.get("listed")),
         "photoUpdatedAt": int(space.get("photoUpdatedAt") or 0),
         "peers": list(space.get("peers") or []),
         "updatedAt": int(space.get("updatedAt") or 0),
@@ -231,7 +259,23 @@ def _member_record(space, viewer=None):
     privileged = viewer is None or _member_role(space, viewer) in ("owner", "admin")
     out["invites"] = _public_invites(space) if privileged else []
     out["joinRequests"] = list(space.get("joinRequests") or []) if privileged else []
+    out["banned"] = list(space.get("banned") or []) if privileged else []
+    out["events"] = list(space.get("events") or []) if privileged else []
     return out
+
+
+def _log_event(space, actor, kind, target="", detail=""):
+    """Append a moderation event to the space log (bounded to 200 entries)."""
+    events = list(space.get("events") or [])
+    events.append({
+        "id": secrets.token_hex(4),
+        "at": int(time.time() * 1000),
+        "actor": _normalize_user(actor),
+        "type": str(kind or "")[:40],
+        "target": str(target or "")[:160],
+        "detail": str(detail or "")[:160],
+    })
+    space["events"] = events[-200:]
 
 
 def _match_invite(space, token):
@@ -328,6 +372,7 @@ def set_space_photo(actor, slug, data_b64, _mime=""):
             raise
         space["photoUpdatedAt"] = now_ms
         space["photoMime"] = mime
+        _log_event(space, actor, "photo")
         space["updatedAt"] = now_ms
         data[slug] = space
         return _member_record(space, actor), None
@@ -392,6 +437,9 @@ def upsert_space(owner, body):
     name = str((body or {}).get("name") or "").strip()
     visibility = str((body or {}).get("visibility") or "private").strip().lower()
     join_mode = str((body or {}).get("joinMode") or "").strip().lower()
+    listed_input = (body or {}).get("listed")
+    if listed_input is not None and not isinstance(listed_input, bool):
+        return None, "bad_listed", None
     if not owner or not SPACE_SLUG_RE.fullmatch(slug):
         return None, "bad_slug", None
     if not name or len(name) > 80:
@@ -414,6 +462,7 @@ def upsert_space(owner, body):
         else:
             space = {"slug": slug, "owner": owner, "members": [owner],
                      "admins": [], "description": "", "joinMode": "open",
+                     "listed": False, "banned": [], "events": [],
                      "invites": [], "joinRequests": []}
 
     peers = _clean_peers((body or {}).get("peers", []), visibility)
@@ -422,6 +471,7 @@ def upsert_space(owner, body):
 
     with _locked(write=True) as data:
         existing = data.get(slug)
+        was_existing = existing is not None
         if existing:
             _ensure_space(existing)
             role = _member_role(existing, owner)
@@ -430,10 +480,23 @@ def upsert_space(owner, body):
             if role == "member":
                 return None, "forbidden", None
             space = existing
+        before = {
+            "name": space.get("name", ""),
+            "description": space.get("description", ""),
+            "visibility": space.get("visibility", ""),
+            "joinMode": space.get("joinMode", "open"),
+            "listed": bool(space.get("listed")),
+            "peers": list(space.get("peers") or []),
+        }
         if "description" in (body or {}):
             space["description"] = _clean_description(body.get("description"))
         if join_mode:
             space["joinMode"] = join_mode
+        if visibility == "public":
+            if listed_input is not None:
+                space["listed"] = bool(listed_input)
+        else:
+            space["listed"] = False
         space.update({"name": name, "visibility": visibility,
                       "peers": peers, "updatedAt": int(time.time() * 1000)})
         if visibility == "public":
@@ -442,6 +505,20 @@ def upsert_space(owner, body):
         elif not space.get("inviteHash") and not space.get("invites"):
             invite_token = secrets.token_urlsafe(24)
             space["inviteHash"] = hashlib.sha256(invite_token.encode("utf-8")).hexdigest()
+        after = {
+            "name": space.get("name", ""),
+            "description": space.get("description", ""),
+            "visibility": space.get("visibility", ""),
+            "joinMode": space.get("joinMode", "open"),
+            "listed": bool(space.get("listed")),
+            "peers": list(space.get("peers") or []),
+        }
+        if not was_existing:
+            _log_event(space, owner, "created")
+        else:
+            changed = [key for key in before if before.get(key) != after.get(key)]
+            if changed:
+                _log_event(space, owner, "settings", detail=",".join(changed))
         data[slug] = space
         result = _member_record(space, owner)
     return result, None, invite_token
@@ -489,12 +566,15 @@ def join_space(user, slug, token=""):
         _ensure_space(space)
         if space.get("visibility") != "public" and not _token_matches(space, token):
             return None, "not_found"
+        if user in (space.get("banned") or []):
+            return None, "banned"
         if user in (space.get("members") or []):
             return _member_record(space, user), None
         if space.get("joinMode") == "approval":
             requests = list(space.get("joinRequests") or [])
             if user not in requests:
                 requests.append(user)
+                _log_event(space, user, "requested")
             _consume_token(space, token)
             space["joinRequests"] = sorted(requests)
             space["updatedAt"] = int(time.time() * 1000)
@@ -508,6 +588,7 @@ def join_space(user, slug, token=""):
         _consume_token(space, token)
         space["members"] = sorted(m for m in members if m)
         space["joinRequests"] = [r for r in (space.get("joinRequests") or []) if r != user]
+        _log_event(space, user, "joined")
         space["updatedAt"] = int(time.time() * 1000)
         data[slug] = space
         return _member_record(space, user), None
@@ -529,6 +610,7 @@ def rotate_invite(actor, slug):
         if space.get("visibility") != "private":
             return None, "not_private"
         space["inviteHash"] = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        _log_event(space, actor, "invite_rotated")
         space["updatedAt"] = int(time.time() * 1000)
         data[slug] = space
         return _member_record(space, actor), token
@@ -571,6 +653,7 @@ def create_invite(actor, slug, expires_in_hours=0, max_uses=0):
             return None, None, "too_many_invites"
         invites.append(invite)
         space["invites"] = invites
+        _log_event(space, actor, "invite_created", target=invite["id"])
         space["updatedAt"] = now_ms
         data[slug] = space
         return _member_record(space, actor), token, None
@@ -594,6 +677,7 @@ def revoke_invite(actor, slug, invite_id):
         if len(kept) == len(invites):
             return None, "not_found"
         space["invites"] = kept
+        _log_event(space, actor, "invite_revoked", target=invite_id)
         space["updatedAt"] = int(time.time() * 1000)
         data[slug] = space
         return _member_record(space, actor), None
@@ -612,6 +696,8 @@ def approve_join_request(actor, slug, user):
         _ensure_space(space)
         if _member_role(space, actor) not in ("owner", "admin"):
             return None, "forbidden"
+        if target in (space.get("banned") or []):
+            return None, "banned"
         requests = list(space.get("joinRequests") or [])
         if target not in requests:
             return None, "not_requested"
@@ -619,6 +705,7 @@ def approve_join_request(actor, slug, user):
         members.add(target)
         space["members"] = sorted(m for m in members if m)
         space["joinRequests"] = [r for r in requests if r != target]
+        _log_event(space, actor, "request_approved", target=target)
         space["updatedAt"] = int(time.time() * 1000)
         data[slug] = space
         return _member_record(space, actor), None
@@ -641,6 +728,7 @@ def reject_join_request(actor, slug, user):
         if target not in requests:
             return None, "not_requested"
         space["joinRequests"] = [r for r in requests if r != target]
+        _log_event(space, actor, "request_rejected", target=target)
         space["updatedAt"] = int(time.time() * 1000)
         data[slug] = space
         return _member_record(space, actor), None
@@ -665,9 +753,12 @@ def update_member_role(actor, slug, target, role):
         if target not in (space.get("members") or []):
             return None, "not_member"
         admins = [a for a in (space.get("admins") or []) if a != target]
+        was_admin = target in (space.get("admins") or [])
         if role == "admin":
             admins.append(target)
         space["admins"] = sorted(admins)
+        if was_admin != (role == "admin"):
+            _log_event(space, actor, "role", target=target, detail=role)
         space["updatedAt"] = int(time.time() * 1000)
         data[slug] = space
         return _member_record(space, actor), None
@@ -696,6 +787,7 @@ def remove_member(actor, slug, target):
         space["members"] = [m for m in space.get("members", []) if m != target]
         space["admins"] = [a for a in space.get("admins", []) if a != target]
         space["joinRequests"] = [r for r in (space.get("joinRequests") or []) if r != target]
+        _log_event(space, actor, "member_removed", target=target)
         space["updatedAt"] = int(time.time() * 1000)
         data[slug] = space
         return _member_record(space, actor), None
@@ -722,9 +814,88 @@ def transfer_ownership(actor, slug, target):
         admins.append(actor)
         space["owner"] = target
         space["admins"] = sorted(a for a in set(admins) if a in space["members"])
+        _log_event(space, actor, "transferred", target=target)
         space["updatedAt"] = int(time.time() * 1000)
         data[slug] = space
         return _member_record(space, actor), None
+
+
+def ban_member(actor, slug, target):
+    actor = _normalize_user(actor)
+    target = _normalize_user(target)
+    slug = _normalize_slug(slug)
+    if not target:
+        return None, "bad_request"
+    with _locked(write=True) as data:
+        space = data.get(slug)
+        if not space:
+            return None, "not_found"
+        _ensure_space(space)
+        actor_role = _member_role(space, actor)
+        if actor_role not in ("owner", "admin"):
+            return None, "forbidden"
+        if target == space.get("owner"):
+            return None, "cannot_ban_owner"
+        if target == actor:
+            return None, "cannot_ban_self"
+        if target in (space.get("admins") or []) and actor_role != "owner":
+            return None, "forbidden"
+        space["members"] = [m for m in (space.get("members") or []) if m != target]
+        space["admins"] = [a for a in (space.get("admins") or []) if a != target]
+        space["joinRequests"] = [r for r in (space.get("joinRequests") or []) if r != target]
+        banned = list(space.get("banned") or [])
+        if target not in banned:
+            banned.append(target)
+        space["banned"] = sorted(banned)
+        _log_event(space, actor, "banned", target=target)
+        space["updatedAt"] = int(time.time() * 1000)
+        data[slug] = space
+        return _member_record(space, actor), None
+
+
+def unban_member(actor, slug, target):
+    actor = _normalize_user(actor)
+    target = _normalize_user(target)
+    slug = _normalize_slug(slug)
+    if not target:
+        return None, "bad_request"
+    with _locked(write=True) as data:
+        space = data.get(slug)
+        if not space:
+            return None, "not_found"
+        _ensure_space(space)
+        if _member_role(space, actor) not in ("owner", "admin"):
+            return None, "forbidden"
+        banned = list(space.get("banned") or [])
+        if target not in banned:
+            return None, "not_banned"
+        space["banned"] = [item for item in banned if item != target]
+        _log_event(space, actor, "unbanned", target=target)
+        space["updatedAt"] = int(time.time() * 1000)
+        data[slug] = space
+        return _member_record(space, actor), None
+
+
+def list_public_catalog(query="", limit=50):
+    q = str(query or "").strip().casefold()[:100]
+    try:
+        limit = max(1, min(int(limit or 50), 100))
+    except (TypeError, ValueError):
+        limit = 50
+    with _locked() as data:
+        out = []
+        for space in data.values():
+            _ensure_space(space)
+            if space.get("visibility") != "public" or not space.get("listed"):
+                continue
+            if q:
+                hay = " ".join([space.get("name", ""), space.get("slug", ""),
+                                space.get("description", "")]).casefold()
+                if q not in hay:
+                    continue
+            out.append(_public_record(space))
+    out.sort(key=lambda item: (item.get("name", "").casefold(), item.get("slug", "")))
+    return out[:limit]
 
 
 def remove_space(owner, slug):
@@ -759,5 +930,7 @@ def leave_space(user, slug):
             return None, "owner_cannot_leave"
         space["members"] = [m for m in space.get("members", []) if m != user]
         space["admins"] = [a for a in space.get("admins", []) if a != user]
+        _log_event(space, user, "left", target=user)
+        space["updatedAt"] = int(time.time() * 1000)
         data[slug] = space
         return {"slug": slug}, None

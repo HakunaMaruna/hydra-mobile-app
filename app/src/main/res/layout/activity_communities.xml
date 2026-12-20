@@ -17,6 +17,12 @@
             android:layout_weight="1" android:layout_marginStart="8dp"
             android:text="@string/communities_title" android:textColor="@color/text_primary"
             android:textSize="18sp" android:textStyle="bold"/>
+        <ImageButton android:id="@+id/catalogSpaces" android:layout_width="48dp"
+            android:layout_height="48dp" android:src="@drawable/ic_search"
+            android:background="@drawable/bg_chat_header_island_circle"
+            android:padding="12dp" android:tint="@color/chats_text_primary"
+            android:scaleType="centerInside" android:layout_marginEnd="6dp"
+            android:contentDescription="@string/community_catalog_open"/>
         <ImageButton android:id="@+id/addCommunity" android:layout_width="48dp"
             android:layout_height="48dp" android:src="@drawable/ic_plus"
             android:background="@drawable/bg_chat_header_island_circle"

@@ -151,6 +151,7 @@ public final class SpaceCloudSync {
                     .put("name", prepared.name)
                     .put("description", prepared.description == null ? "" : prepared.description)
                     .put("joinMode", prepared.joinMode == null ? "open" : prepared.joinMode)
+                    .put("listed", prepared.listed)
                     .put("visibility", visibility)
                     .put("peers", peers);
             JSONObject response = request(ctx, "POST", "/me/spaces", body, true);
@@ -181,6 +182,30 @@ public final class SpaceCloudSync {
         } finally {
             if (!saved) CommunityStore.restoreLocalContent(ctx, cm.id,
                     oldVisibility, oldPeers, oldLocalPeers);
+        }
+    }
+
+    /** Search public spaces listed by their owners. Returns null on network failure. */
+    public static List<JSONObject> fetchCatalog(Context ctx, String query) {
+        List<JSONObject> out = new ArrayList<>();
+        try {
+            String route = "/public/spaces";
+            if (query != null && !query.trim().isEmpty()) {
+                route += "?q=" + URLEncoder.encode(query.trim(), "UTF-8");
+            }
+            JSONObject response = request(ctx, "GET", route, null, false);
+            JSONArray arr = response == null ? null : response.optJSONArray("spaces");
+            if (response == null) return null;
+            if (arr != null) {
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject row = arr.optJSONObject(i);
+                    if (row != null) out.add(row);
+                }
+            }
+            return out;
+        } catch (Throwable t) {
+            DiagLog.w("SPACE", "catalog failed: " + t);
+            return null;
         }
     }
 
@@ -328,6 +353,14 @@ public final class SpaceCloudSync {
 
     public static CommunityStore.Community rejectRequest(Context ctx, String slug, String member) {
         return memberAction(ctx, "/me/spaces/requests/reject", slug, member, null);
+    }
+
+    public static CommunityStore.Community banMember(Context ctx, String slug, String member) {
+        return memberAction(ctx, "/me/spaces/members/ban", slug, member, null);
+    }
+
+    public static CommunityStore.Community unbanMember(Context ctx, String slug, String member) {
+        return memberAction(ctx, "/me/spaces/members/unban", slug, member, null);
     }
 
     private static byte[] encodeSpacePhoto(String path) {

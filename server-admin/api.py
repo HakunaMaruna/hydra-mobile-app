@@ -102,11 +102,12 @@ from hg_panel.public_api import (  # noqa: F401
     my_bots, bot_favorites, bot_favorite_set,
 )
 from hg_panel.spaces import (  # noqa: F401
-    approve_join_request, create_invite, get_space_for_link,
+    approve_join_request, ban_member, create_invite, get_space_for_link,
     get_space_photo, get_space_photo_for_member, join_space,
-    leave_space, list_spaces_for, reject_join_request, remove_member,
-    remove_space, revoke_invite, rotate_invite, set_space_photo,
-    transfer_ownership, update_member_role, upsert_space,
+    leave_space, list_public_catalog, list_spaces_for, reject_join_request,
+    remove_member, remove_space, revoke_invite, rotate_invite,
+    set_space_photo, transfer_ownership, unban_member,
+    update_member_role, upsert_space,
 )
 
 # ---------------- Admin auth (P2: hg_panel/auth.py) ----------------
@@ -580,6 +581,13 @@ class Handler(BaseHTTPRequestHandler):
                 if not _me:
                     return self.send_json({"error": "unauthorized"}, 401)
                 return self.send_json({"spaces": list_spaces_for(_me)})
+            if path == "/api/public/spaces":
+                if not _rate_hit("public_space_catalog", self.client_ip(), 60, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _qs = urllib.parse.parse_qs(parsed.query)
+                _q = (_qs.get("q") or [""])[0]
+                _limit = (_qs.get("limit") or ["50"])[0]
+                return self.send_json({"spaces": list_public_catalog(_q, _limit)})
             if path.startswith("/api/public/spaces/") and path.endswith("/photo"):
                 if not _rate_hit("public_space_photo", self.client_ip(), 120, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
@@ -1192,7 +1200,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "unauthorized"}, 401)
                 _space, _err = join_space(_me, body.get("slug"), body.get("token"))
                 if _err:
-                    return self.send_json({"error": _err}, 404 if _err == "not_found" else 400)
+                    _code = 404 if _err == "not_found" else 403 if _err == "banned" else 400
+                    return self.send_json({"error": _err}, _code)
                 return self.send_json({"space": _space,
                                        "pending": bool((_space or {}).get("pending"))})
             if path == "/api/me/spaces/rotate-token":
@@ -1238,6 +1247,26 @@ class Handler(BaseHTTPRequestHandler):
                 if _err:
                     _code = {"forbidden": 403, "not_found": 404, "not_member": 404,
                              "cannot_remove_owner": 409}.get(_err, 400)
+                    return self.send_json({"error": _err}, _code)
+                return self.send_json({"space": _space})
+            if path == "/api/me/spaces/members/ban":
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _space, _err = ban_member(_me, body.get("slug"), body.get("member"))
+                if _err:
+                    _code = {"forbidden": 403, "not_found": 404,
+                             "cannot_ban_owner": 409, "cannot_ban_self": 409}.get(_err, 400)
+                    return self.send_json({"error": _err}, _code)
+                return self.send_json({"space": _space})
+            if path == "/api/me/spaces/members/unban":
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _space, _err = unban_member(_me, body.get("slug"), body.get("member"))
+                if _err:
+                    _code = {"forbidden": 403, "not_found": 404,
+                             "not_banned": 404}.get(_err, 400)
                     return self.send_json({"error": _err}, _code)
                 return self.send_json({"space": _space})
             if path == "/api/me/spaces/transfer":

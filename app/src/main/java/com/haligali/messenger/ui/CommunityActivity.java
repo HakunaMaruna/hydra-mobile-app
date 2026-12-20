@@ -315,6 +315,9 @@ public class CommunityActivity extends AppCompatActivity {
         TextView orderRow = content.findViewById(R.id.communitySettingsOrder);
         TextView pinRow = content.findViewById(R.id.communitySettingsPin);
         TextView muteRow = content.findViewById(R.id.communitySettingsMute);
+        android.widget.CheckBox listedBox = content.findViewById(R.id.communitySettingsListed);
+        TextView bannedRow = content.findViewById(R.id.communitySettingsBanned);
+        TextView eventsRow = content.findViewById(R.id.communitySettingsEvents);
         pendingSettingsPhoto = null;
         if (settingsPhotoLetterView != null) {
             settingsPhotoLetterView.setText(CommunityUi.monogram(cm.name));
@@ -384,6 +387,36 @@ public class CommunityActivity extends AppCompatActivity {
             dialog.dismiss();
             showOrderDialog();
         });
+        if (bannedRow != null) bannedRow.setOnClickListener(v -> {
+            dialog.dismiss();
+            showBannedDialog();
+        });
+        if (eventsRow != null) eventsRow.setOnClickListener(v -> {
+            dialog.dismiss();
+            showEventsDialog();
+        });
+        if (listedBox != null) {
+            boolean publicSpace = shared && "public".equals(cm.visibility);
+            listedBox.setVisibility(canEdit && publicSpace ? View.VISIBLE : View.GONE);
+            listedBox.setChecked(cm.listed);
+            listedBox.setEnabled(canEdit);
+        }
+        if (bannedRow != null) {
+            if (canEdit && shared && !cm.banned.isEmpty()) {
+                bannedRow.setText(getString(R.string.community_banned_title_n, cm.banned.size()));
+                bannedRow.setVisibility(View.VISIBLE);
+            } else {
+                bannedRow.setVisibility(View.GONE);
+            }
+        }
+        if (eventsRow != null) {
+            if (canEdit && shared) {
+                eventsRow.setText(getString(R.string.community_events_n, cm.events.size()));
+                eventsRow.setVisibility(View.VISIBLE);
+            } else {
+                eventsRow.setVisibility(View.GONE);
+            }
+        }
         if (canEdit && shared && !cm.joinRequests.isEmpty()) {
             requests.setText(getString(R.string.community_join_requests_n, cm.joinRequests.size()));
             requests.setVisibility(View.VISIBLE);
@@ -414,6 +447,8 @@ public class CommunityActivity extends AppCompatActivity {
             }
             String descriptionValue = desc.getText() == null ? "" : desc.getText().toString().trim();
             String joinModeValue = joinApproval.isChecked() ? "approval" : "open";
+            final boolean listedValue = listedBox != null && listedBox.isChecked();
+            final boolean publicSpace = "public".equals(cm.visibility);
             final boolean photoChanged = pendingSettingsPhoto != null;
             if (photoChanged) {
                 String savedPath = CommunityUi.savePhoto(this, communityId, pendingSettingsPhoto);
@@ -423,6 +458,7 @@ public class CommunityActivity extends AppCompatActivity {
             CommunityStore.rename(this, communityId, value);
             CommunityStore.setDescription(this, communityId, descriptionValue);
             CommunityStore.setJoinMode(this, communityId, joinModeValue);
+            if (publicSpace) CommunityStore.setListed(this, communityId, listedValue);
             final CommunityStore.Community updated = CommunityStore.get(this, communityId);
             if (updated != null && updated.slug != null && !updated.slug.isEmpty()
                     && canEditSpace(updated)) {
@@ -509,6 +545,99 @@ public class CommunityActivity extends AppCompatActivity {
                             .setNegativeButton(android.R.string.cancel, null)
                             .show();
                 })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private String memberLabel(String jid) {
+        String name = XmppManager.displayName(jid);
+        return name == null || name.isEmpty() ? (jid == null ? "" : jid) : name;
+    }
+
+    private void showBannedDialog() {
+        CommunityStore.Community cm = CommunityStore.get(this, communityId);
+        if (cm == null) return;
+        final java.util.List<String> banned = new java.util.ArrayList<>(cm.banned);
+        if (banned.isEmpty()) return;
+        final String[] labels = new String[banned.size()];
+        for (int i = 0; i < banned.size(); i++) labels[i] = memberLabel(banned.get(i));
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(getString(R.string.community_banned_title_n, banned.size()))
+                .setItems(labels, (d, which) -> {
+                    final String target = banned.get(which);
+                    com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                            .setTitle(R.string.community_unban_member)
+                            .setMessage(getString(R.string.community_unban_confirm, cm.name,
+                                    memberLabel(target)))
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .setPositiveButton(R.string.community_unban_member,
+                                    (dd, w) -> memberAction("space-unban", target, null, "unban"))
+                            .show();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private String spaceEventText(CommunityStore.SpaceEvent ev) {
+        String type = ev.type == null ? "" : ev.type;
+        if ("created".equals(type)) return getString(R.string.community_event_created);
+        if ("settings".equals(type)) return getString(R.string.community_event_settings, ev.detail);
+        if ("photo".equals(type)) return getString(R.string.community_event_photo);
+        if ("joined".equals(type)) return getString(R.string.community_event_joined);
+        if ("left".equals(type)) return getString(R.string.community_event_left);
+        if ("requested".equals(type)) return getString(R.string.community_event_requested);
+        if ("request_approved".equals(type)) return getString(R.string.community_event_request_approved);
+        if ("request_rejected".equals(type)) return getString(R.string.community_event_request_rejected);
+        if ("invite_created".equals(type)) return getString(R.string.community_event_invite_created);
+        if ("invite_revoked".equals(type)) return getString(R.string.community_event_invite_revoked);
+        if ("invite_rotated".equals(type)) return getString(R.string.community_event_invite_rotated);
+        if ("role".equals(type)) return getString(R.string.community_event_role, ev.detail);
+        if ("member_removed".equals(type)) return getString(R.string.community_event_member_removed);
+        if ("transferred".equals(type)) return getString(R.string.community_event_transferred);
+        if ("banned".equals(type)) return getString(R.string.community_event_banned);
+        if ("unbanned".equals(type)) return getString(R.string.community_event_unbanned);
+        return getString(R.string.community_event_other, type);
+    }
+
+    private void showEventsDialog() {
+        CommunityStore.Community cm = CommunityStore.get(this, communityId);
+        if (cm == null) return;
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = dp(14);
+        box.setPadding(pad, dp(8), pad, dp(8));
+        if (cm.events.isEmpty()) {
+            TextView none = new TextView(this);
+            none.setText(R.string.community_events_empty);
+            none.setTextSize(14f);
+            none.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_secondary));
+            box.addView(none);
+        } else {
+            java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault());
+            for (int i = cm.events.size() - 1; i >= 0; i--) {
+                CommunityStore.SpaceEvent ev = cm.events.get(i);
+                TextView row = new TextView(this);
+                String when = ev.at > 0 ? fmt.format(new java.util.Date(ev.at)) : "";
+                String who = ev.actor == null || ev.actor.isEmpty() ? "" : memberLabel(ev.actor);
+                String line = spaceEventText(ev);
+                if (!ev.target.isEmpty() && !"role".equals(ev.type)) {
+                    String targetLabel = "settings".equals(ev.type) ? ev.target : memberLabel(ev.target);
+                    if (!targetLabel.isEmpty()) line = line + " · " + targetLabel;
+                }
+                if (!who.isEmpty()) line = who + ": " + line;
+                if (!when.isEmpty()) line = when + "  " + line;
+                row.setText(line);
+                row.setTextSize(14f);
+                row.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_primary));
+                row.setPadding(0, dp(8), 0, dp(8));
+                box.addView(row);
+            }
+        }
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(box);
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(getString(R.string.community_events_n, cm.events.size()))
+                .setView(scroll)
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }
@@ -766,6 +895,8 @@ public class CommunityActivity extends AppCompatActivity {
         if (owner || !targetAdmin) {
             actions.add(3);
             labels.add(getString(R.string.community_remove_member));
+            actions.add(4);
+            labels.add(getString(R.string.community_ban_member));
         }
         if (labels.isEmpty()) return;
         com.haligali.messenger.ui.modal.AppDialogs.builder(this)
@@ -786,6 +917,15 @@ public class CommunityActivity extends AppCompatActivity {
                                 .show();
                     } else if (action == 3) {
                         memberAction("space-remove-member", target, null, "remove");
+                    } else if (action == 4) {
+                        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                                .setTitle(R.string.community_ban_member)
+                                .setMessage(getString(R.string.community_ban_confirm, cm.name,
+                                        display == null || display.isEmpty() ? target : display))
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .setPositiveButton(R.string.community_ban_member,
+                                        (dd, w) -> memberAction("space-ban", target, null, "ban"))
+                                .show();
                     }
                 })
                 .show();
@@ -806,6 +946,12 @@ public class CommunityActivity extends AppCompatActivity {
             } else if ("remove".equals(kind)) {
                 updated = com.haligali.messenger.util.SpaceCloudSync.removeMember(
                         getApplicationContext(), slug, target);
+            } else if ("ban".equals(kind)) {
+                updated = com.haligali.messenger.util.SpaceCloudSync.banMember(
+                        getApplicationContext(), slug, target);
+            } else if ("unban".equals(kind)) {
+                updated = com.haligali.messenger.util.SpaceCloudSync.unbanMember(
+                        getApplicationContext(), slug, target);
             } else {
                 updated = null;
             }
@@ -813,11 +959,20 @@ public class CommunityActivity extends AppCompatActivity {
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 if (!ok) {
-                    Toast.makeText(this, R.string.community_member_action_failed, Toast.LENGTH_LONG).show();
+                    int failed = ("ban".equals(kind) || "unban".equals(kind))
+                            ? R.string.community_ban_action_failed
+                            : R.string.community_member_action_failed;
+                    Toast.makeText(this, failed, Toast.LENGTH_LONG).show();
                     return;
                 }
+                if ("ban".equals(kind)) {
+                    Toast.makeText(this, R.string.community_ban_done, Toast.LENGTH_SHORT).show();
+                } else if ("unban".equals(kind)) {
+                    Toast.makeText(this, R.string.community_unban_done, Toast.LENGTH_SHORT).show();
+                }
                 refresh();
-                showMembersDialog();
+                if ("unban".equals(kind)) showBannedDialog();
+                else showMembersDialog();
             });
         }, threadName).start();
     }
