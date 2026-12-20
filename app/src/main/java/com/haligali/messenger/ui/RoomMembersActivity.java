@@ -17,7 +17,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.util.ChannelInviteStore;
-import com.haligali.messenger.util.RoleStore;
+import com.haligali.messenger.util.Permissions;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -28,8 +28,8 @@ import java.util.Set;
 
 /**
  * Searchable members page for a room, sectioned like Telegram:
- * administrators, participants, banned. Managers tap to ban/unban and
- * long-press to mute/unmute; everyone else opens the member profile.
+ * administrators, participants, banned. Room moderators receive actions
+ * according to their room role and the target's position in the hierarchy.
  */
 public class RoomMembersActivity extends AppCompatActivity {
     public static final String EXTRA_ROOM = "room";
@@ -51,6 +51,8 @@ public class RoomMembersActivity extends AppCompatActivity {
     private String roomJid;
     private boolean isChannelRoom;
     private boolean isMgr;
+    private String ownRole = "";
+    private final java.util.Map<String, String> memberRoles = new java.util.HashMap<>();
     private final List<String> admins = new ArrayList<>();
     private final Set<String> owners = new HashSet<>();
     private final List<String> participants = new ArrayList<>();
@@ -98,7 +100,6 @@ public class RoomMembersActivity extends AppCompatActivity {
             startActivity(i);
         });
 
-        try { RoleStore.refreshAsync(this); } catch (Throwable ignored) {}
         load();
     }
 
@@ -134,6 +135,8 @@ public class RoomMembersActivity extends AppCompatActivity {
             Set<String> banSet = new LinkedHashSet<>();
             Set<String> pend = new HashSet<>();
             boolean mgr = false;
+            String actorRole = "";
+            java.util.Map<String, String> roles = new java.util.HashMap<>();
             try {
                 XmppManager xmpp = XmppManager.get(this);
                 try {
@@ -163,10 +166,14 @@ public class RoomMembersActivity extends AppCompatActivity {
                 partSet.addAll(present);
                 List<String> p = ChannelInviteStore.sent(this, roomJid);
                 if (p != null) for (String j : p) pend.add(j.toLowerCase(Locale.ROOT));
-                String own = xmpp.ownBareJid();
-                // Management and admin appointment belong to the creator (owner) only.
-                mgr = (own != null && ownerSet.contains(own.toLowerCase(Locale.ROOT)))
-                        || "OWNER".equals(xmpp.channelRole(roomJid));
+                actorRole = xmpp.channelRole(roomJid);
+                mgr = Permissions.canKick(actorRole);
+                Set<String> targets = new HashSet<>(partSet);
+                targets.addAll(adminList);
+                targets.addAll(ownerSet);
+                for (String target : targets) {
+                    roles.put(target.toLowerCase(Locale.ROOT), xmpp.roomMemberRole(roomJid, target));
+                }
             } catch (Throwable ignored) {}
             // Banned, owners and admins are not participants even if an old
             // affiliation lingers. The admins section lists owners first
@@ -189,8 +196,11 @@ public class RoomMembersActivity extends AppCompatActivity {
             final List<String> fBanned = new ArrayList<>(banSet);
             final Set<String> fPend = pend;
             final boolean fmgr = mgr;
+            final String fRole = actorRole;
             runOnUiThread(() -> {
                 isMgr = fmgr;
+                ownRole = fRole;
+                memberRoles.clear(); memberRoles.putAll(roles);
                 View invite = findViewById(R.id.inviteFriends);
                 if (invite != null) invite.setVisibility(fmgr ? View.VISIBLE : View.GONE);
                 com.haligali.messenger.util.DiagLog.i("CHANNEL",
@@ -276,18 +286,55 @@ public class RoomMembersActivity extends AppCompatActivity {
         showConfirmDialog(R.string.room_member_kick, R.string.room_member_kick_confirm,
                 R.string.room_member_kick, true, () -> {
                     new Thread(() -> {
-                        try { XmppManager.get(this).removeRoomMember(roomJid, jid); } catch (Throwable ignored) {}
-                        runOnUiThread(this::load);
+                        boolean ok = XmppManager.get(this).kickRoomMember(roomJid, jid);
+                        runOnUiThread(() -> moderationFinished(ok));
                     }, "member-kick").start();
                 });
+    }
+
+    private void confirmBan(String jid) {
+        showConfirmDialog(R.string.room_member_ban, R.string.room_member_ban_confirm,
+                R.string.room_member_ban, true, () -> new Thread(() -> {
+                    boolean ok = XmppManager.get(this).banRoomMember(roomJid, jid);
+                    runOnUiThread(() -> moderationFinished(ok));
+                }, "member-ban").start());
+    }
+
+    private void moderationFinished(boolean ok) {
+        if (isFinishing() || isDestroyed()) return;
+        android.widget.Toast.makeText(this, ok ? R.string.room_member_moderation_done
+                : R.string.room_member_kick_failed, android.widget.Toast.LENGTH_SHORT).show();
+        if (ok) load();
+    }
+
+    private void showMemberActions(String jid) {
+        if (banned.contains(jid.toLowerCase(Locale.ROOT))) {
+            if (Permissions.canBan(ownRole)) confirmUnban(jid);
+            else openProfile(jid);
+            return;
+        }
+        String target = memberRoles.get(jid.toLowerCase(Locale.ROOT));
+        if (!Permissions.canModerateTarget(ownRole, target)) {
+            openProfile(jid);
+            return;
+        }
+        List<String> labels = new ArrayList<>();
+        labels.add(getString(R.string.room_member_kick));
+        if (Permissions.canBan(ownRole)) labels.add(getString(R.string.room_member_ban));
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(XmppManager.displayName(jid))
+                .setItems(labels.toArray(new String[0]), (dialog, which) -> {
+                    if (which == 0) confirmKick(jid);
+                    else confirmBan(jid);
+                }).show();
     }
 
     private void confirmUnban(String jid) {
         showConfirmDialog(R.string.room_member_unban, R.string.room_member_unban_confirm,
                 R.string.room_member_unban, false, () -> {
                     new Thread(() -> {
-                        try { XmppManager.get(this).unbanRoomUser(roomJid, jid); } catch (Throwable ignored) {}
-                        runOnUiThread(this::load);
+                        boolean ok = XmppManager.get(this).unbanRoomUser(roomJid, jid);
+                        runOnUiThread(() -> moderationFinished(ok));
                     }, "member-unban").start();
                 });
     }
@@ -411,7 +458,7 @@ public class RoomMembersActivity extends AppCompatActivity {
             } else if (adminsContains(lower)) {
                 mark = "  ·  " + getString(R.string.room_admin_label);
             }
-            if (RoleStore.isModerator(RoomMembersActivity.this, jid)) {
+            if (Permissions.MODERATOR.equals(memberRoles.get(lower))) {
                 mark += "  ·  " + getString(R.string.tag_moderator);
             }
             if (mark.isEmpty() && pending.contains(lower)) {
@@ -423,10 +470,11 @@ public class RoomMembersActivity extends AppCompatActivity {
                     mark.isEmpty() ? R.color.text_secondary : R.color.hg_accent));
             if (isMgr) {
                 h.row.setOnClickListener(v -> {
-                    if (banned.contains(lower)) confirmUnban(jid);
-                    else confirmKick(jid);
+                    showMemberActions(jid);
                 });
                 h.row.setOnLongClickListener(v -> {
+                    if (banned.contains(lower)
+                            || !Permissions.canModerateTarget(ownRole, memberRoles.get(lower))) return false;
                     showMuteMenu(jid);
                     return true;
                 });

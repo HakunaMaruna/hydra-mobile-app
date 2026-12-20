@@ -1469,6 +1469,10 @@ public class XmppManager {
                 return false;
             }
             if (!muc.isJoined()) joinChannel(roomJid);
+            if (!com.haligali.messenger.util.Permissions.canInvite(channelRole(roomJid))) {
+                if (errorOut != null && errorOut.length > 0) errorOut[0] = "Недостаточно прав";
+                return false;
+            }
             org.jxmpp.jid.EntityBareJid jid =
                     org.jxmpp.jid.impl.JidCreate.entityBareFrom(invitee);
             // Grant membership only for invite-only (members-only) rooms. For
@@ -1478,7 +1482,7 @@ public class XmppManager {
             boolean inviteOnly = ctx != null
                     && ChannelSettings.inviteOnly(ctx, roomJid);
             if (inviteOnly) {
-                try { muc.grantMembership(jid.asBareJid()); } catch (Throwable ignored) {}
+                muc.grantMembership(jid.asBareJid());
             }
             // Carry the room kind in the invite reason so the other device
             // does not have to guess channel vs group from occupant roles.
@@ -1978,7 +1982,7 @@ public class XmppManager {
             isChannel = true;
         }
         if (isChannel) {
-            // Channel: only the creator (owner), an admin or a moderator may post.
+            // Channel: only owner/admin affiliations may publish.
             return manager;
         }
         // Fail closed on the server-side moderation flag too: a channel whose
@@ -2023,6 +2027,7 @@ public class XmppManager {
     /** Public switching for channels: members-only (private) or open (public). */
     public boolean setChannelPrivate(String roomJid, boolean isPrivate) {
         if (roomJid == null) return false;
+        if (!"OWNER".equals(channelRole(roomJid))) return false;
         ChatStore.init(ctx);
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
@@ -2116,6 +2121,7 @@ public class XmppManager {
      *  seeing the room in the catalog when it is unpublished. */
     public boolean setRoomPublished(String roomJid, boolean published) {
         if (roomJid == null) return false;
+        if (!"OWNER".equals(channelRole(roomJid))) return false;
         ChatStore.init(ctx);
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
@@ -2138,6 +2144,7 @@ public class XmppManager {
     /** "Admins only post" mode for group chats: toggles room moderation. */
     public boolean setAdminsOnly(String roomJid, boolean onlyAdmins) {
         if (roomJid == null) return false;
+        if (!"OWNER".equals(channelRole(roomJid))) return false;
         LAST_ADMINS_ONLY_CHANGE.put(roomJid, System.currentTimeMillis());
         ChatStore.init(ctx);
         try {
@@ -2896,25 +2903,83 @@ public class XmppManager {
         try { return prefs.getLong("mam_since", 0L); } catch (Throwable t) { return 0L; }
     }
 
-    /** Remove a member and BAN them (outcast affiliation): unlike a plain
-     *  affiliation revoke, a banned user cannot rejoin even a public room. */
+    /** Remove an online occupant without banning or revoking membership. */
     public boolean removeRoomMember(String roomJid, String jid) {
+        return kickRoomMember(roomJid, jid);
+    }
+
+    /** Server presence identifies the target; never guess a nickname from a username. */
+    private org.jxmpp.jid.EntityFullJid roomOccupantJid(String roomJid, String jid) {
+        org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+        if (muc == null || jid == null) return null;
+        String target = normalizeJid(jid);
+        for (org.jxmpp.jid.EntityFullJid full : muc.getOccupants()) {
+            org.jivesoftware.smackx.muc.Occupant occupant = muc.getOccupant(full);
+            if (occupant != null && occupant.getJid() != null
+                    && target.equalsIgnoreCase(occupant.getJid().asBareJid().toString())) return full;
+        }
+        return null;
+    }
+
+    /** Role of another user, resolved by exact identity; unknown fails closed. */
+    public String roomMemberRole(String roomJid, String jid) {
+        if (roomJid == null || jid == null) return "";
+        try {
+            if (normalizeJid(jid).equalsIgnoreCase(ownBareJid())) {
+                String role = channelRole(roomJid);
+                if ("SUBSCRIBER".equals(role)) return "MEMBER";
+                return role;
+            }
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return "";
+            String affiliation = com.haligali.messenger.util.ChannelRoles.affiliationOf(muc, normalizeJid(jid));
+            if ("owner".equals(affiliation)) return "OWNER";
+            if ("admin".equals(affiliation)) return "ADMIN";
+            org.jxmpp.jid.EntityFullJid full = roomOccupantJid(roomJid, jid);
+            if (full != null && muc.getOccupant(full).getRole()
+                    == org.jivesoftware.smackx.muc.MUCRole.moderator) return "MODERATOR";
+            if (affiliation != null) return "MEMBER";
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "target role failed: " + t);
+        }
+        return "";
+    }
+
+    public boolean kickRoomMember(String roomJid, String jid) {
         if (roomJid == null || jid == null) return false;
         try {
-            if (!"OWNER".equals(channelRole(roomJid))) return false;
+            String actor = channelRole(roomJid);
+            if (!com.haligali.messenger.util.Permissions.canKick(actor)
+                    || !com.haligali.messenger.util.Permissions.canModerateTarget(actor, roomMemberRole(roomJid, jid))) return false;
+            if (normalizeJid(jid).equalsIgnoreCase(ownBareJid())) return false;
+            org.jxmpp.jid.EntityFullJid occupant = roomOccupantJid(roomJid, jid);
+            if (occupant == null) return false;
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
+            if (muc == null) return false;
+            muc.kickParticipant(occupant.getResourcepart(), "removed by moderator");
+            return true;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC", "kick failed " + jid + ": " + t);
+            return false;
+        }
+    }
+
+    /** One acknowledged affiliation operation: no partial revoke followed by a hidden failure. */
+    public boolean banRoomMember(String roomJid, String jid) {
+        if (roomJid == null || jid == null) return false;
+        try {
+            String actor = channelRole(roomJid);
+            if (!com.haligali.messenger.util.Permissions.canBan(actor)
+                    || !com.haligali.messenger.util.Permissions.canModerateTarget(actor, roomMemberRole(roomJid, jid))) return false;
+            if (normalizeJid(jid).equalsIgnoreCase(ownBareJid())) return false;
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
             if (muc == null) return false;
             org.jxmpp.jid.EntityBareJid bare = org.jxmpp.jid.impl.JidCreate
                     .entityBareFrom(normalizeJid(jid));
-            try { muc.revokeAdmin(bare); } catch (Throwable ignored) {}
-            try { muc.revokeMembership(bare); } catch (Throwable ignored) {}
-            boolean banned = false;
-            try { muc.banUser(bare.asBareJid(), "removed by admin"); banned = true; }
-            catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("MUC", "ban failed " + bare + ": " + t); }
-            com.haligali.messenger.util.DiagLog.i("MUC", "removed member " + bare + " from " + roomJid + " banned=" + banned);
+            muc.banUser(bare.asBareJid(), "banned by admin");
             return true;
         } catch (Throwable t) {
-            com.haligali.messenger.util.DiagLog.w("MUC", "remove member failed " + jid + ": " + t);
+            com.haligali.messenger.util.DiagLog.w("MUC", "ban failed " + jid + ": " + t);
             return false;
         }
     }
@@ -2954,51 +3019,8 @@ public class XmppManager {
 
     /** Owner/admin AFFILIATION check (no occupant-role fallback): true manager rights. */
     public boolean isRoomManager(String roomJid, String jid) {
-        if (roomJid == null || jid == null) return false;
-        try {
-            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
-            if (muc == null) return false;
-            String want = normalizeJid(jid).toLowerCase(java.util.Locale.US);
-            for (org.jivesoftware.smackx.muc.Affiliate a : muc.getOwners()) {
-                if (a.getJid() != null && a.getJid().toString().equalsIgnoreCase(want)) return true;
-            }
-            for (org.jivesoftware.smackx.muc.Affiliate a : muc.getAdmins()) {
-                if (a.getJid() != null && a.getJid().toString().equalsIgnoreCase(want)) return true;
-            }
-            // Fallback when affiliation lists are denied: the occupant's own
-            // affiliation/role from MUC presence (owner/admin/moderator only —
-            // a plain subscriber has affiliation "none" and stays excluded).
-            // Occupants are matched by real JID when the server exposes it,
-            // otherwise by resource: this app joins with resource = username,
-            // so the localpart of the wanted bare JID identifies the occupant.
-            // (Comparing full.asBareJid() here was the bug: for an occupant
-            // that is always the ROOM bare JID, never the user's.)
-            String wantLocal = want.contains("@") ? want.substring(0, want.indexOf('@')) : want;
-            for (org.jxmpp.jid.EntityFullJid full : muc.getOccupants()) {
-                org.jivesoftware.smackx.muc.Occupant occ = muc.getOccupant(full);
-                if (occ == null) continue;
-                boolean sameUser = false;
-                try {
-                    org.jxmpp.jid.Jid real = occ.getJid();
-                    if (real != null && real.asBareJid() != null
-                            && want.equalsIgnoreCase(real.asBareJid().toString())) sameUser = true;
-                } catch (Throwable ignored) {}
-                if (!sameUser) {
-                    try {
-                        if (full.getResourcepart() != null
-                                && wantLocal.equalsIgnoreCase(full.getResourcepart().toString())) {
-                            sameUser = true;
-                        }
-                    } catch (Throwable ignored) {}
-                }
-                if (!sameUser) continue;
-                org.jivesoftware.smackx.muc.MUCAffiliation aff = occ.getAffiliation();
-                if (aff == org.jivesoftware.smackx.muc.MUCAffiliation.owner
-                        || aff == org.jivesoftware.smackx.muc.MUCAffiliation.admin) return true;
-                if (occ.getRole() == org.jivesoftware.smackx.muc.MUCRole.moderator) return true;
-            }
-        } catch (Throwable ignored) {}
-        return false;
+        String role = roomMemberRole(roomJid, jid);
+        return com.haligali.messenger.util.Permissions.canDeleteOthers(role);
     }
 
     /** Own occupant entry in the room, or null when not (yet) listed. */
@@ -6856,11 +6878,12 @@ public class XmppManager {
     public boolean unbanRoomUser(String roomJid, String jid) {
         if (roomJid == null || jid == null) return false;
         try {
+            if (!com.haligali.messenger.util.Permissions.canBan(channelRole(roomJid))) return false;
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
             if (muc == null) return false;
             if (!muc.isJoined()) joinChannel(roomJid);
             org.jxmpp.jid.EntityBareJid bare = org.jxmpp.jid.impl.JidCreate.entityBareFrom(normalizeJid(jid));
-            muc.grantMembership(bare);
+            muc.revokeMembership(bare);
             com.haligali.messenger.util.DiagLog.i("MUC", "unbanned " + bare + " in " + roomJid);
             return true;
         } catch (Throwable t) {
@@ -6873,20 +6896,18 @@ public class XmppManager {
     public boolean setRoomVoice(String roomJid, String jid, boolean voice) {
         if (roomJid == null || jid == null) return false;
         try {
+            String actor = channelRole(roomJid);
+            if (!com.haligali.messenger.util.Permissions.canKick(actor)
+                    || !com.haligali.messenger.util.Permissions.canModerateTarget(actor, roomMemberRole(roomJid, jid))) return false;
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
             if (muc == null) return false;
             if (!muc.isJoined()) joinChannel(roomJid);
-            String nick = jid;
-            int slash = nick.indexOf('/');
-            if (slash >= 0) nick = nick.substring(slash + 1);
-            else {
-                int at = nick.indexOf('@');
-                if (at > 0) nick = nick.substring(0, at);
-            }
-            org.jxmpp.jid.parts.Resourcepart rp = org.jxmpp.jid.parts.Resourcepart.from(nick);
+            org.jxmpp.jid.EntityFullJid occupant = roomOccupantJid(roomJid, jid);
+            if (occupant == null) return false;
+            org.jxmpp.jid.parts.Resourcepart rp = occupant.getResourcepart();
             if (voice) muc.grantVoice(rp);
             else muc.revokeVoice(rp);
-            com.haligali.messenger.util.DiagLog.i("MUC", (voice ? "unmuted " : "muted ") + nick + " in " + roomJid);
+            com.haligali.messenger.util.DiagLog.i("MUC", (voice ? "unmuted " : "muted ") + rp + " in " + roomJid);
             return true;
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("MUC", "voice toggle failed " + jid + ": " + t);

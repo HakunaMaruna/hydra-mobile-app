@@ -1905,8 +1905,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 new Thread(() -> {
                     boolean mgr = false;
                     try {
-                        mgr = XmppManager.get(ChatKitChatActivity.this).isRoomManager(peer, XmppManager.get(ChatKitChatActivity.this).ownBareJid())
-                                || "OWNER".equals(channelRole) || "ADMIN".equals(channelRole);
+                        mgr = XmppManager.get(ChatKitChatActivity.this).isRoomManager(
+                                peer, XmppManager.get(ChatKitChatActivity.this).ownBareJid());
                     } catch (Throwable ignored) {}
                     com.haligali.messenger.util.DiagLog.i("DELETE",
                             "delete gate peer=" + peer + " manager=" + mgr + " role=" + channelRole);
@@ -3857,8 +3857,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 new Thread(() -> {
                     boolean mgr = false;
                     try {
-                        mgr = XmppManager.get(ChatKitChatActivity.this).isRoomManager(peer, XmppManager.get(ChatKitChatActivity.this).ownBareJid())
-                                || "OWNER".equals(channelRole) || "ADMIN".equals(channelRole);
+                        mgr = XmppManager.get(ChatKitChatActivity.this).isRoomManager(
+                                peer, XmppManager.get(ChatKitChatActivity.this).ownBareJid());
                     } catch (Throwable ignored) {}
                     com.haligali.messenger.util.DiagLog.i("DELETE",
                             "delete gate peer=" + peer + " manager=" + mgr + " role=" + channelRole);

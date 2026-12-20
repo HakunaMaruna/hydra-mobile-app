@@ -76,6 +76,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     private TextView membersTitle;
     private boolean isGroupRoom;
     private boolean managerRole;
+    private boolean canInvite;
     private boolean roomOwner;
     private boolean bindingPublished;
     private boolean bindingAdminsOnly;
@@ -644,7 +645,7 @@ public class ChannelSettingsActivity extends AppCompatActivity {
 
     /** Open the full-screen invite list: invitations only, never a direct add. */
     private void openInviteScreen() {
-        if (!managerRole) {
+        if (!canInvite) {
             Toast.makeText(this, R.string.channel_admins_only, Toast.LENGTH_SHORT).show();
             return;
         }
@@ -695,14 +696,14 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                 // Managers are still recognized reliably: ChannelRoles reads the
                 // own occupant affiliation from presence, which every joined
                 // owner/admin carries.
-                // Only the creator (owner) manages the room and its settings.
-                // Admins and moderators may post in the channel, but do not
-                // change settings or appoint other admins.
+                // Settings and role appointment belong to the owner.
                 boolean owner = "OWNER".equals(r);
                 boolean admin = owner || "ADMIN".equals(r);
+                canInvite = com.haligali.messenger.util.Permissions.canInvite(r);
                 if (roleLabel != null) {
                     roleLabel.setText(owner ? named(R.string.channel_role_owner, R.string.group_role_owner)
                             : admin ? named(R.string.channel_role_admin, R.string.group_role_admin)
+                            : "MODERATOR".equals(r) ? R.string.tag_moderator
                             : "SUBSCRIBER".equals(r) ? named(R.string.channel_role_subscriber, R.string.group_role_member)
                             : named(R.string.channel_role_unknown, R.string.group_role_unknown));
                     roleLabel.setVisibility(View.VISIBLE);
@@ -738,19 +739,19 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                     addAdminButton.setVisibility(owner ? View.VISIBLE : View.GONE);
                 }
                 if (inviteLinksCard != null) {
-                    inviteLinksCard.setVisibility(owner ? View.VISIBLE : View.GONE);
+                    inviteLinksCard.setVisibility(canInvite ? View.VISIBLE : View.GONE);
                 }
                 if (signatureCard != null) signatureCard.setVisibility(owner && !isGroupRoom ? View.VISIBLE : View.GONE);
                 if (protectedCard != null) protectedCard.setVisibility(owner && !isGroupRoom ? View.VISIBLE : View.GONE);
                 if (commentsCard != null) commentsCard.setVisibility(owner && !isGroupRoom ? View.VISIBLE : View.GONE);
                 // A plain member does not browse the member list of a channel.
-                // In groups every member sees the member list; management stays owner-only.
+                // In groups every member sees the member list.
                 android.view.View membersRow = findViewById(R.id.membersOpenRow);
                 if (membersRow != null) {
-                    membersRow.setVisibility((!isGroupRoom && !admin) ? View.GONE : View.VISIBLE);
+                    membersRow.setVisibility((!isGroupRoom && !canInvite) ? View.GONE : View.VISIBLE);
                 }
                 android.view.View inviteBtn = findViewById(R.id.inviteButton);
-                if (inviteBtn != null) inviteBtn.setVisibility(owner ? View.VISIBLE : View.GONE);
+                if (inviteBtn != null) inviteBtn.setVisibility(canInvite ? View.VISIBLE : View.GONE);
                 renderAdmins(a, owner);
             });
         }, "channel-role").start();
@@ -850,17 +851,32 @@ public class ChannelSettingsActivity extends AppCompatActivity {
     }
 
     private void showMemberActions(String jid) {
-        if (!managerRole) return;
         new Thread(() -> {
-            final boolean adm = xmpp.isRoomAdmin(roomJid, jid);
+            String actor = xmpp.channelRole(roomJid);
+            String target = xmpp.roomMemberRole(roomJid, jid);
+            if (!com.haligali.messenger.util.Permissions.canModerateTarget(actor, target)) return;
+            final boolean adm = "ADMIN".equals(target);
+            List<String> labels = new ArrayList<>();
+            List<Integer> actions = new ArrayList<>();
+            if ("OWNER".equals(actor)) {
+                labels.add(getString(adm ? R.string.room_member_remove_admin : R.string.room_member_make_admin));
+                actions.add(0);
+            }
+            if (com.haligali.messenger.util.Permissions.canKick(actor)) {
+                labels.add(getString(R.string.room_member_kick));
+                actions.add(1);
+            }
+            if (com.haligali.messenger.util.Permissions.canBan(actor)) {
+                labels.add(getString(R.string.room_member_ban));
+                actions.add(2);
+            }
+            if (labels.isEmpty()) return;
             runOnUiThread(() -> {
-                String[] items = new String[]{
-                        getString(adm ? R.string.room_member_remove_admin : R.string.room_member_make_admin),
-                        getString(R.string.room_member_kick)};
                 com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                         .setTitle(XmppManager.displayName(jid))
-                        .setItems(items, (d, which) -> {
-                            if (which == 0) {
+                        .setItems(labels.toArray(new String[0]), (d, which) -> {
+                            int action = actions.get(which);
+                            if (action == 0) {
                                 new Thread(() -> {
                                     boolean ok = false;
                                     try { ok = xmpp.setRoomAdmin(roomJid, jid, !adm); } catch (Throwable ignored) {}
@@ -872,10 +888,11 @@ public class ChannelSettingsActivity extends AppCompatActivity {
                             } else {
                                 new Thread(() -> {
                                     boolean ok = false;
-                                    try { ok = xmpp.removeRoomMember(roomJid, jid); } catch (Throwable ignored) {}
+                                    try { ok = action == 2 ? xmpp.banRoomMember(roomJid, jid)
+                                            : xmpp.kickRoomMember(roomJid, jid); } catch (Throwable ignored) {}
                                     final boolean done = ok;
                                     runOnUiThread(() -> {
-                                        Toast.makeText(this, done ? R.string.room_member_banned
+                                        Toast.makeText(this, done ? R.string.room_member_moderation_done
                                                 : R.string.room_member_kick_failed, Toast.LENGTH_SHORT).show();
                                         if (done) loadMembers();
                                     });
