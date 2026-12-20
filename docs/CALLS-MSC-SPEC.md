@@ -230,12 +230,12 @@ stale-nonce=600
 - [x] Создать DNS `turn.hydrachat.online` (и `stun.hydrachat.online` опц.)
 - [x] Выпустить TLS cert для `turn.hydrachat.online`
 - [x] Настроить `turnserver.conf` (realm, secret, certs, relay ports)
-- [ ] В приложении добавить ICE servers (STUN/TURN/TURNS)
-- [ ] Реализовать Jingle signaling поверх XMPP-клиента
-- [ ] Реализовать WebRTC PeerConnection (audio 1:1)
-- [ ] Поддержать incoming/outgoing call UI и состояния звонка
-- [ ] Обработать terminate/reject/timeout/network errors
-- [ ] Добавить логи ICE/Jingle для отладки
+- [x] В приложении добавить ICE servers (STUN/TURN/TURNS)
+- [x] Реализовать сигнализацию поверх XMPP-клиента (HGCALL1)
+- [x] Реализовать WebRTC PeerConnection (audio 1:1)
+- [x] Поддержать incoming/outgoing call UI и состояния звонка
+- [x] Обработать terminate/reject/timeout/network errors
+- [x] Добавить логи ICE/сигнализации для отладки
 - [ ] Протестировать сценарии: Wi‑Fi↔Wi‑Fi, Wi‑Fi↔LTE, строгий NAT
 
 ---
