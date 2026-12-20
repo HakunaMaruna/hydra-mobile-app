@@ -542,8 +542,8 @@ public final class CallManager {
                             : ctx.getString(R.string.call_status_no_answer);
                     ChatStore.addMessage(new Msg(missedPeer, !incomingMissed,
                             "\ud83d\udcde " + text, false));
-                } catch (Throwable t) {
-                    com.haligali.messenger.util.DiagLog.w("CALL", "missed-call log failed: " + t);
+                } catch (Throwable ex) {
+                    com.haligali.messenger.util.DiagLog.w("CALL", "missed-call log failed: " + ex);
                 }
             });
         }
