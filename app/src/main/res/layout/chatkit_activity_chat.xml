@@ -554,7 +554,7 @@
          room they declined (or left) and then accepted via an invite link. -->
     <FrameLayout android:id="@+id/inviteBlurOverlay"
         android:layout_width="match_parent" android:layout_height="match_parent"
-        android:background="#4D000000"
+        android:background="@color/hg_image_scrim"
         android:elevation="8dp"
         android:clickable="true"
         android:focusable="true"

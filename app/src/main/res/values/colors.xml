@@ -120,6 +120,13 @@
     <color name="hg_progress_track_stroke">#80FFFFFF</color>
     <color name="hg_progress_face">#A0FFFFFF</color>
 
+    <!-- Polls -->
+    <color name="hg_poll_row_selected">#2420A56A</color>
+    <color name="hg_poll_stroke">#78FFFFFF</color>
+    <color name="hg_poll_tally_selected">#8EE6B8</color>
+    <color name="hg_poll_icon_bg">#28FFFFFF</color>
+    <color name="hg_poll_icon_stroke">#A0FFFFFF</color>
+
     <!-- Transparent helpers -->
     <color name="hg_transparent">#00000000</color>
 

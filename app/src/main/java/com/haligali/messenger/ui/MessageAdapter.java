@@ -2283,7 +2283,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
             android.graphics.drawable.GradientDrawable rowBg = new android.graphics.drawable.GradientDrawable();
             rowBg.setCornerRadius(dp(h, 10));
-            rowBg.setColor(chosen ? Color.argb(36, 32, 165, 106) : Color.TRANSPARENT);
+            rowBg.setColor(chosen ? ContextCompat.getColor(ctx, R.color.hg_poll_row_selected) : Color.TRANSPARENT);
             row.setBackground(rowBg);
 
             android.widget.LinearLayout top = new android.widget.LinearLayout(ctx);
@@ -2299,7 +2299,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             check.setTextColor(Color.WHITE);
             android.graphics.drawable.GradientDrawable box = new android.graphics.drawable.GradientDrawable();
             box.setCornerRadius(dp(h, 6));
-            box.setStroke(Math.max(1, dp(h, 1)), chosen ? accent : Color.argb(120, 255, 255, 255));
+            box.setStroke(Math.max(1, dp(h, 1)), chosen ? accent : ContextCompat.getColor(ctx, R.color.hg_poll_stroke));
             box.setColor(chosen ? accent : Color.TRANSPARENT);
             check.setBackground(box);
             android.widget.LinearLayout.LayoutParams checkLp = new android.widget.LinearLayout.LayoutParams(dp(h, 20), dp(h, 20));
@@ -2322,7 +2322,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             tally.setText(hasVoted || total > 0 ? (pct + "%") : "");
             tally.setTextSize(12f);
             tally.setTypeface(null, android.graphics.Typeface.BOLD);
-            tally.setTextColor(chosen ? Color.parseColor("#8EE6B8") : secondColor);
+            tally.setTextColor(chosen ? ContextCompat.getColor(ctx, R.color.hg_poll_tally_selected) : secondColor);
             tally.setGravity(android.view.Gravity.END);
             top.addView(tally, new android.widget.LinearLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -2345,8 +2345,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 android.graphics.drawable.LayerDrawable ld = (android.graphics.drawable.LayerDrawable) prog;
                 android.graphics.drawable.Drawable bg = ld.findDrawableByLayerId(android.R.id.background);
                 android.graphics.drawable.Drawable pr = ld.findDrawableByLayerId(android.R.id.progress);
-                if (bg != null) bg.setTint(Color.argb(40, 255, 255, 255));
-                if (pr != null) pr.setTint(chosen ? accent : Color.argb(160, 255, 255, 255));
+                if (bg != null) bg.setTint(ContextCompat.getColor(ctx, R.color.hg_poll_icon_bg));
+                if (pr != null) pr.setTint(chosen ? accent : ContextCompat.getColor(ctx, R.color.hg_poll_icon_stroke));
             }
             android.widget.LinearLayout.LayoutParams barLp = new android.widget.LinearLayout.LayoutParams(
                     0, dp(h, 4), 1f);
