@@ -3,6 +3,9 @@ package com.haligali.messenger.data;
 import android.content.Context;
 import android.util.Log;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import com.haligali.messenger.util.ChannelSettings;
 import com.haligali.messenger.util.DiagLog;
 
@@ -29,7 +32,7 @@ public final class RoomStatusStore {
     }
 
     /** Called by XMPP room-event listener when the server destroys a room. */
-    public static synchronized void markDeleted(String peer, long ts) {
+    public static synchronized void markDeleted(@NonNull String peer, long ts) {
         if (peer == null) return;
         deletedUntil.put(peer, ts);
         bannedUntil.remove(peer);
@@ -37,29 +40,29 @@ public final class RoomStatusStore {
     }
 
     /** Called by XMPP room-event listener when the server bans a room. */
-    public static synchronized void markBanned(String peer, long ts) {
+    public static synchronized void markBanned(@NonNull String peer, long ts) {
         if (peer == null) return;
         bannedUntil.put(peer, ts);
         deletedUntil.remove(peer);
         notifyChanged();
     }
 
-    public static synchronized boolean isDeleted(String peer) {
+    public static synchronized boolean isDeleted(@Nullable String peer) {
         return peer != null && deletedUntil.containsKey(peer);
     }
 
-    public static synchronized void unmarkDeleted(String peer) {
+    public static synchronized void unmarkDeleted(@Nullable String peer) {
         if (peer == null) return;
         deletedUntil.remove(peer);
         notifyChanged();
     }
 
-    public static synchronized boolean isBanned(String peer) {
+    public static synchronized boolean isBanned(@Nullable String peer) {
         return peer != null && bannedUntil.containsKey(peer);
     }
 
     /** Apply server-sent room settings (title, description, tags, …) from a room event. */
-    public static synchronized void updateRoomMeta(String peer, JSONObject fields) {
+    public static synchronized void updateRoomMeta(@Nullable String peer, @Nullable JSONObject fields) {
         if (peer == null || fields == null || appCtx == null) return;
         if (fields.has("title")) {
             try { setTitle(peer, fields.getString("title")); } catch (Throwable ignored) {}

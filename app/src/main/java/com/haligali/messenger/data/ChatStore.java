@@ -3,6 +3,9 @@ package com.haligali.messenger.data;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import com.haligali.messenger.db.AppDatabase;
 import com.haligali.messenger.db.ConversationEntity;
 import com.haligali.messenger.db.MessageEntity;
@@ -57,13 +60,13 @@ public final class ChatStore {
 
     private ChatStore() {}
 
-    public static synchronized void init(Context ctx) {
+    public static synchronized void init(@Nullable Context ctx) {
         if (ctx != null) appCtx = ctx.getApplicationContext();
         if (!loaded && appCtx != null) load();
     }
 
-    public static synchronized void add(StoreListener l) { if (!listeners.contains(l)) listeners.add(l); }
-    public static synchronized void remove(StoreListener l) { listeners.remove(l); }
+    public static synchronized void add(@NonNull StoreListener l) { if (!listeners.contains(l)) listeners.add(l); }
+    public static synchronized void remove(@Nullable StoreListener l) { listeners.remove(l); }
 
     /** Open a batch so many {@link #addMessage(Msg)} calls sort and notify only once. */
     public static synchronized void beginBatch() {
@@ -825,7 +828,7 @@ public final class ChatStore {
         return n;
     }
 
-    public static synchronized void setTitle(String peer, String title) {
+    public static synchronized void setTitle(@NonNull String peer, @NonNull String title) {
         if (isFavoritesPeer(peer)) return; // fixed title
         titles.put(peer, title);
         upsertConversationFor(peer);
@@ -834,7 +837,7 @@ public final class ChatStore {
 
     /** Called by XMPP room-event listener when the server destroys a room. */
     @Deprecated
-    public static synchronized void markDeleted(String peer, long ts) {
+    public static synchronized void markDeleted(@NonNull String peer, long ts) {
         RoomStatusStore.init(appCtx);
         RoomStatusStore.markDeleted(peer, ts);
         notifyChanged();
@@ -842,40 +845,40 @@ public final class ChatStore {
 
     /** Called by XMPP room-event listener when the server bans a room. */
     @Deprecated
-    public static synchronized void markBanned(String peer, long ts) {
+    public static synchronized void markBanned(@NonNull String peer, long ts) {
         RoomStatusStore.init(appCtx);
         RoomStatusStore.markBanned(peer, ts);
         notifyChanged();
     }
 
     @Deprecated
-    public static synchronized boolean isDeleted(String peer) {
+    public static synchronized boolean isDeleted(@Nullable String peer) {
         RoomStatusStore.init(appCtx);
         return RoomStatusStore.isDeleted(peer);
     }
 
     @Deprecated
-    public static synchronized void unmarkDeleted(String peer) {
+    public static synchronized void unmarkDeleted(@Nullable String peer) {
         RoomStatusStore.init(appCtx);
         RoomStatusStore.unmarkDeleted(peer);
         notifyChanged();
     }
 
     @Deprecated
-    public static synchronized boolean isBanned(String peer) {
+    public static synchronized boolean isBanned(@Nullable String peer) {
         RoomStatusStore.init(appCtx);
         return RoomStatusStore.isBanned(peer);
     }
 
     /** Apply server-sent room settings (title, description, tags, …) from a room event. */
     @Deprecated
-    public static synchronized void updateRoomMeta(String peer, org.json.JSONObject fields) {
+    public static synchronized void updateRoomMeta(@Nullable String peer, @Nullable org.json.JSONObject fields) {
         RoomStatusStore.init(appCtx);
         RoomStatusStore.updateRoomMeta(peer, fields);
         notifyChanged();
     }
 
-    public static synchronized List<Conversation> conversations() {
+    public static synchronized @NonNull List<Conversation> conversations() {
         init(appCtx);
         List<Conversation> out = new ArrayList<>();
         for (Map.Entry<String, List<Msg>> e : threads.entrySet()) {
@@ -1311,7 +1314,7 @@ public final class ChatStore {
         }
     }
     /** Delete a whole conversation locally (messages + thread metadata). */
-    public static synchronized void deleteConversation(String peer) {
+    public static synchronized void deleteConversation(@NonNull String peer) {
         if (peer == null) return;
         init(appCtx);
         threads.remove(peer);
@@ -1322,8 +1325,11 @@ public final class ChatStore {
         statuses.remove(peer);
         typingUntil.remove(peer);
         if (appCtx != null) {
-            try { AppDatabase.get(appCtx).messages().deleteByPeer(peer); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "deleteConversation messages failed peer=" + peer + ": " + t); }
-            try { AppDatabase.get(appCtx).conversations().deleteByPeer(peer); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "deleteConversation row failed peer=" + peer + ": " + t); }
+            AppDatabase db = AppDatabase.get(appCtx);
+            db.runInTransaction(() -> {
+                try { db.messages().deleteByPeer(peer); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "deleteConversation messages failed peer=" + peer + ": " + t); }
+                try { db.conversations().deleteByPeer(peer); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "deleteConversation row failed peer=" + peer + ": " + t); }
+            });
             try { com.haligali.messenger.util.DeletedChatsStore.markDeleted(appCtx, peer); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "markDeleted failed peer=" + peer + ": " + t); }
             // Also stop old history from being re-imported by the next MAM sync:
             // a live message clears the "deleted" marker (a new chat may start),
