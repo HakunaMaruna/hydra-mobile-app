@@ -13,7 +13,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Loads bot metadata (description, commands, tags) from the public API and caches it. */
+/** Loads bot metadata (description, commands, tags) from the public API and caches it per-user. */
 public final class BotPreviewLoader {
     private BotPreviewLoader() {}
 
@@ -23,56 +23,98 @@ public final class BotPreviewLoader {
     /** TTL for bot metadata cache: 24 hours. */
     private static final long TTL_MS = 24L * 60 * 60 * 1000L;
 
+    /** Client-side rate limit: one request per bot per 10 seconds. */
+    private static final long MIN_INTERVAL_MS = 10L * 1000L;
+
+    private static final ConcurrentHashMap<String, Long> LAST_REQUEST = new ConcurrentHashMap<>();
+
     /** Async callback for bot metadata. */
     public interface Callback {
         void onBotMetadata(JSONObject metadata);
     }
 
-    /** Load bot metadata from /api/public/bots/<name>. */
-    public static void load(Context ctx, String botName, Callback cb) {
+    /** Load bot metadata from /api/public/bots/<name>. Cache key is user-bot pair. */
+    public static void load(Context ctx, String userId, String botName, Callback cb) {
         if (botName == null || botName.isEmpty() || ctx == null) {
             if (cb != null) cb.onBotMetadata(null);
             return;
         }
         String canonical = botName.trim().toLowerCase();
-        Long ttl = CACHE_TTL.get(canonical);
+        String key = (userId != null ? userId : "anon") + ":" + canonical;
+
+        // Check cache (fail-closed: missing or expired -> load fresh)
+        Long ttl = CACHE_TTL.get(key);
         if (ttl != null && System.currentTimeMillis() - ttl < TTL_MS) {
-            JSONObject cached = CACHE.get(canonical);
+            JSONObject cached = CACHE.get(key);
             if (cached != null) {
                 if (cb != null) cb.onBotMetadata(cached);
                 return;
             }
         }
+
+        // Client-side rate limiting
+        Long last = LAST_REQUEST.get(key);
+        if (last != null && System.currentTimeMillis() - last < MIN_INTERVAL_MS) {
+            if (cb != null) cb.onBotMetadata(null);
+            return;
+        }
+        LAST_REQUEST.put(key, System.currentTimeMillis());
+
         new Thread(() -> {
             JSONObject value = null;
+            HttpURLConnection conn = null;
             try {
                 String url = "https://panel.hydrachat.online/api/public/bots/" + URLEncoder.encode(canonical, StandardCharsets.UTF_8);
-                HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+                conn = (HttpURLConnection) new URL(url).openConnection();
                 conn.setRequestMethod("GET");
-                conn.setConnectTimeout(10000);
+                conn.setConnectTimeout(5000);
                 conn.setReadTimeout(15000);
                 conn.setRequestProperty("Accept", "application/json");
+                conn.setRequestProperty("User-Agent", "HydraBotPreview/1.0");
+
                 int code = conn.getResponseCode();
                 if (code == 200) {
                     StringBuilder body = new StringBuilder();
-                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                    try (BufferedReader reader = new BufferedReader(
+                            new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
                         String line;
                         while ((line = reader.readLine()) != null) {
                             body.append(line);
+                            if (body.length() > 1_048_576) { // 1 MB hard limit
+                                break;
+                            }
                         }
                     }
                     JSONObject root = new JSONObject(body.toString());
                     JSONObject bot = root.optJSONObject("bot");
-                    value = bot;
+                    if (bot != null) {
+                        value = bot;
+                    }
+                } else {
+                    Log.w("BOT_PREVIEW", "HTTP " + code + " for bot " + canonical);
                 }
             } catch (Throwable t) {
                 Log.w("BOT_PREVIEW", "Failed to load bot metadata for " + canonical + ": " + t);
+            } finally {
+                if (conn != null) {
+                    try { conn.disconnect(); } catch (Throwable ignored) {}
+                }
             }
+
             if (value != null) {
-                CACHE.put(canonical, value);
-                CACHE_TTL.put(canonical, System.currentTimeMillis());
+                CACHE.put(key, value);
+                CACHE_TTL.put(key, System.currentTimeMillis());
             }
             if (cb != null) cb.onBotMetadata(value);
         }, "bot-preview-loader").start();
+    }
+
+    /** Clear cache for a user (e.g. on logout). */
+    public static void clearCache(String userId) {
+        if (userId == null) return;
+        String prefix = userId + ":";
+        CACHE.keySet().removeIf(k -> k.startsWith(prefix));
+        CACHE_TTL.keySet().removeIf(k -> k.startsWith(prefix));
+        LAST_REQUEST.keySet().removeIf(k -> k.startsWith(prefix));
     }
 }

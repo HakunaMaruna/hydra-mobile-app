@@ -2823,11 +2823,25 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
             // Bot preview metadata: fetch description/commands/tags from the public API.
             if ("b".equals(ent.section) || com.haligali.messenger.util.Usernames.isBot(ent.jid)) {
-                final String botName = ent.name;
                 final H botHolder = h;
                 final Msg botMsg = m;
-                com.haligali.messenger.util.BotPreviewLoader.load(ctx, ent.name, preview -> {
+                final String botName = ent.name;
+                String meTmp = "";
+                try {
+                    String lp = com.haligali.messenger.XmppManager.get(ctx).ownLocalpart();
+                    if (lp != null) meTmp = lp;
+                } catch (Throwable ignored) {}
+                final String ownLocalpart = meTmp;
+
+                // Fail-closed: show rich preview only for members of private bots or any public bot.
+                com.haligali.messenger.util.BotPreviewLoader.load(ctx, ownLocalpart, botName, preview -> {
                     if (preview == null) return;
+                    try {
+                        Boolean isPublic = preview.optBoolean("public", false);
+                        if (!isPublic && !ownLocalpart.equalsIgnoreCase(preview.optString("owner", ""))) {
+                            return; // not authorized to see rich preview of a private bot
+                        }
+                    } catch (Throwable ignored) {}
                     botHolder.itemView.post(() -> {
                         if (botHolder.getBindingAdapterPosition() != h.getBindingAdapterPosition()) return;
                         try {
