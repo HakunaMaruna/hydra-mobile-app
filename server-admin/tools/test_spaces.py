@@ -86,6 +86,62 @@ class SpacesTest(unittest.TestCase):
         _, error = spaces.remove_space("bob@localhost", "auto_space")
         self.assertEqual("forbidden", error)
 
+    def test_description_is_stored_and_visible_in_public_preview(self):
+        space, error, _ = spaces.upsert_space("alice@localhost", {
+            "slug": "auto_space", "name": "Автомобили", "visibility": "public",
+            "description": "  Всё про машины  ", "peers": [],
+        })
+        self.assertIsNone(error)
+        self.assertEqual("Всё про машины", space["description"])
+        preview, error = spaces.get_space_for_link("auto_space")
+        self.assertIsNone(error)
+        self.assertEqual("Всё про машины", preview["description"])
+
+    def test_roles_admin_permissions_and_remove_member(self):
+        spaces.upsert_space("alice@localhost", {
+            "slug": "auto_space", "name": "Автомобили", "visibility": "private", "peers": [],
+        })
+        joined, error = spaces.join_space("bob@localhost", "auto_space", "")
+        self.assertEqual("not_found", error)
+        _, token = spaces.rotate_invite("alice@localhost", "auto_space")
+        joined, error = spaces.join_space("bob@localhost", "auto_space", token)
+        self.assertIsNone(error)
+        spaces.join_space("charlie@localhost", "auto_space", token)
+        updated, error = spaces.update_member_role("alice@localhost", "auto_space",
+                                                   "bob@localhost", "admin")
+        self.assertIsNone(error)
+        self.assertIn("bob@localhost", updated["admins"])
+        updated, error, _ = spaces.upsert_space("bob@localhost", {
+            "slug": "auto_space", "name": "Авто", "visibility": "private",
+            "description": "Новое описание", "peers": [],
+        })
+        self.assertIsNone(error)
+        self.assertEqual("Новое описание", updated["description"])
+        _, rotated = spaces.rotate_invite("bob@localhost", "auto_space")
+        self.assertTrue(rotated)
+        removed, error = spaces.remove_member("bob@localhost", "auto_space", "charlie@localhost")
+        self.assertIsNone(error)
+        self.assertNotIn("charlie@localhost", removed["members"])
+        _, error = spaces.update_member_role("bob@localhost", "auto_space",
+                                            "charlie@localhost", "admin")
+        self.assertEqual("forbidden", error)
+        _, error = spaces.remove_member("bob@localhost", "auto_space", "alice@localhost")
+        self.assertEqual("cannot_remove_owner", error)
+
+    def test_transfer_ownership_demotes_old_owner_to_admin(self):
+        spaces.upsert_space("alice@localhost", {
+            "slug": "auto_space", "name": "Автомобили", "visibility": "public", "peers": [],
+        })
+        spaces.join_space("bob@localhost", "auto_space", "")
+        updated, error = spaces.transfer_ownership("alice@localhost", "auto_space", "bob@localhost")
+        self.assertIsNone(error)
+        self.assertEqual("bob@localhost", updated["owner"])
+        self.assertIn("alice@localhost", updated["admins"])
+        _, error = spaces.remove_space("alice@localhost", "auto_space")
+        self.assertEqual("forbidden", error)
+        _, error = spaces.transfer_ownership("alice@localhost", "auto_space", "bob@localhost")
+        self.assertEqual("forbidden", error)
+
 
 if __name__ == "__main__":
     unittest.main()

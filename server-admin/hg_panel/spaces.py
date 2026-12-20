@@ -1,4 +1,4 @@
-"""Shareable spaces: public aliases and private invitation links."""
+"""Shareable spaces: public aliases, members/roles and invitation links."""
 import fcntl
 import hashlib
 import json
@@ -14,6 +14,7 @@ from hg_panel.core import DOMAIN, MUC_SERVICE, rooms
 SPACES_FILE = os.environ.get("SPACES_FILE", "/var/lib/hg-server-admin/spaces.json")
 SPACE_SLUG_RE = re.compile(r"^[a-z][a-z0-9_]{1,21}_space$")
 PEER_RE = re.compile(r"^[a-z0-9._-]{1,64}@[a-z0-9.-]{1,128}$")
+MAX_DESCRIPTION = 500
 _SPACE_LOCK = threading.RLock()
 
 
@@ -60,6 +61,53 @@ def _normalize_user(user):
     return str(user or "").strip().lower().split("/")[0]
 
 
+def _normalize_slug(raw):
+    slug = str(raw or "").strip().lower().lstrip("@")
+    if slug and not slug.endswith("_space"):
+        slug += "_space"
+    return slug
+
+
+def _clean_description(raw):
+    return str(raw or "").strip()[:MAX_DESCRIPTION]
+
+
+def _ensure_space(space):
+    """Fill defaults for records written by older versions of the API."""
+    if not isinstance(space, dict):
+        return space
+    owner = _normalize_user(space.get("owner"))
+    space["owner"] = owner
+    members = []
+    for raw in [owner] + list(space.get("members") or []):
+        member = _normalize_user(raw)
+        if member and member not in members:
+            members.append(member)
+    space["members"] = sorted(members)
+    admins = []
+    for raw in space.get("admins") or []:
+        admin = _normalize_user(raw)
+        if admin and admin in space["members"] and admin != owner and admin not in admins:
+            admins.append(admin)
+    space["admins"] = sorted(admins)
+    if not isinstance(space.get("description"), str):
+        space["description"] = ""
+    return space
+
+
+def _member_role(space, user):
+    user = _normalize_user(user)
+    if not user or not isinstance(space, dict):
+        return ""
+    if space.get("owner") == user:
+        return "owner"
+    if user in (space.get("admins") or []):
+        return "admin"
+    if user in (space.get("members") or []):
+        return "member"
+    return ""
+
+
 def _clean_peer(raw):
     peer = str(raw or "").strip().lower().split("/")[0]
     if len(peer) > 160 or not PEER_RE.fullmatch(peer):
@@ -99,17 +147,12 @@ def _clean_peers(raw, visibility):
     return out
 
 
-def _normalize_slug(raw):
-    slug = str(raw or "").strip().lower().lstrip("@")
-    if slug and not slug.endswith("_space"):
-        slug += "_space"
-    return slug
-
-
 def _public_record(space):
+    _ensure_space(space)
     return {
         "slug": space["slug"],
         "name": space["name"],
+        "description": space.get("description", ""),
         "visibility": space["visibility"],
         "peers": list(space.get("peers") or []),
         "updatedAt": int(space.get("updatedAt") or 0),
@@ -117,8 +160,10 @@ def _public_record(space):
 
 
 def _member_record(space):
+    _ensure_space(space)
     out = _public_record(space)
     out["owner"] = space.get("owner", "")
+    out["admins"] = list(space.get("admins") or [])
     out["members"] = sorted(space.get("members") or [])
     return out
 
@@ -142,17 +187,37 @@ def upsert_space(owner, body):
         return None, "bad_name", None
     if visibility not in ("public", "private"):
         return None, "bad_visibility", None
-    peers = _clean_peers((body or {}).get("peers", []), visibility)
-    if peers is None:
-        return None, "bad_peers", None
 
     invite_token = None
     with _locked(write=True) as data:
         space = data.get(slug)
-        if space and space.get("owner") != owner:
-            return None, "slug_taken", None
-        if not space:
-            space = {"slug": slug, "owner": owner, "members": [owner]}
+        if space:
+            _ensure_space(space)
+            role = _member_role(space, owner)
+            if not role:
+                return None, "slug_taken", None
+            if role == "member":
+                return None, "forbidden", None
+        else:
+            space = {"slug": slug, "owner": owner, "members": [owner],
+                     "admins": [], "description": ""}
+
+    peers = _clean_peers((body or {}).get("peers", []), visibility)
+    if peers is None:
+        return None, "bad_peers", None
+
+    with _locked(write=True) as data:
+        existing = data.get(slug)
+        if existing:
+            _ensure_space(existing)
+            role = _member_role(existing, owner)
+            if not role:
+                return None, "slug_taken", None
+            if role == "member":
+                return None, "forbidden", None
+            space = existing
+        if "description" in (body or {}):
+            space["description"] = _clean_description(body.get("description"))
         space.update({"name": name, "visibility": visibility,
                       "peers": peers, "updatedAt": int(time.time() * 1000)})
         if visibility == "public":
@@ -170,8 +235,11 @@ def list_spaces_for(user):
     if not user:
         return []
     with _locked() as data:
-        out = [_member_record(space) for space in data.values()
-               if user == space.get("owner") or user in (space.get("members") or [])]
+        out = []
+        for space in data.values():
+            _ensure_space(space)
+            if user == space.get("owner") or user in (space.get("members") or []):
+                out.append(_member_record(space))
     return sorted(out, key=lambda x: (x.get("name", "").casefold(), x.get("slug", "")))
 
 
@@ -183,6 +251,7 @@ def get_space_for_link(slug, token=""):
         space = data.get(slug)
         if not space:
             return None, "not_found"
+        _ensure_space(space)
         if space.get("visibility") == "public":
             return _public_record(space), None
         if not _token_matches(space, token):
@@ -199,6 +268,7 @@ def join_space(user, slug, token=""):
         space = data.get(slug)
         if not space:
             return None, "not_found"
+        _ensure_space(space)
         if space.get("visibility") != "public" and not _token_matches(space, token):
             return None, "not_found"
         members = set(space.get("members") or [])
@@ -210,17 +280,18 @@ def join_space(user, slug, token=""):
         return _member_record(space), None
 
 
-def rotate_invite(owner, slug):
-    owner = _normalize_user(owner)
+def rotate_invite(actor, slug):
+    actor = _normalize_user(actor)
     slug = _normalize_slug(slug)
-    if not owner or not SPACE_SLUG_RE.fullmatch(slug):
+    if not actor or not SPACE_SLUG_RE.fullmatch(slug):
         return None, "bad_request"
     token = secrets.token_urlsafe(24)
     with _locked(write=True) as data:
         space = data.get(slug)
         if not space:
             return None, "not_found"
-        if space.get("owner") != owner:
+        _ensure_space(space)
+        if _member_role(space, actor) not in ("owner", "admin"):
             return None, "forbidden"
         if space.get("visibility") != "private":
             return None, "not_private"
@@ -230,6 +301,86 @@ def rotate_invite(owner, slug):
         return _member_record(space), token
 
 
+def update_member_role(actor, slug, target, role):
+    actor = _normalize_user(actor)
+    target = _normalize_user(target)
+    slug = _normalize_slug(slug)
+    role = str(role or "").strip().lower()
+    if role not in ("admin", "member") or not target:
+        return None, "bad_request"
+    with _locked(write=True) as data:
+        space = data.get(slug)
+        if not space:
+            return None, "not_found"
+        _ensure_space(space)
+        if _member_role(space, actor) != "owner":
+            return None, "forbidden"
+        if target == space.get("owner"):
+            return None, "cannot_change_owner"
+        if target not in (space.get("members") or []):
+            return None, "not_member"
+        admins = [a for a in (space.get("admins") or []) if a != target]
+        if role == "admin":
+            admins.append(target)
+        space["admins"] = sorted(admins)
+        space["updatedAt"] = int(time.time() * 1000)
+        data[slug] = space
+        return _member_record(space), None
+
+
+def remove_member(actor, slug, target):
+    actor = _normalize_user(actor)
+    target = _normalize_user(target)
+    slug = _normalize_slug(slug)
+    if not target:
+        return None, "bad_request"
+    with _locked(write=True) as data:
+        space = data.get(slug)
+        if not space:
+            return None, "not_found"
+        _ensure_space(space)
+        actor_role = _member_role(space, actor)
+        if actor_role not in ("owner", "admin"):
+            return None, "forbidden"
+        if target == space.get("owner"):
+            return None, "cannot_remove_owner"
+        if target not in (space.get("members") or []):
+            return None, "not_member"
+        if target in (space.get("admins") or []) and actor_role != "owner":
+            return None, "forbidden"
+        space["members"] = [m for m in space.get("members", []) if m != target]
+        space["admins"] = [a for a in space.get("admins", []) if a != target]
+        space["updatedAt"] = int(time.time() * 1000)
+        data[slug] = space
+        return _member_record(space), None
+
+
+def transfer_ownership(actor, slug, target):
+    actor = _normalize_user(actor)
+    target = _normalize_user(target)
+    slug = _normalize_slug(slug)
+    if not target:
+        return None, "bad_request"
+    with _locked(write=True) as data:
+        space = data.get(slug)
+        if not space:
+            return None, "not_found"
+        _ensure_space(space)
+        if _member_role(space, actor) != "owner":
+            return None, "forbidden"
+        if target == actor:
+            return None, "already_owner"
+        if target not in (space.get("members") or []):
+            return None, "not_member"
+        admins = [a for a in (space.get("admins") or []) if a not in (target, actor)]
+        admins.append(actor)
+        space["owner"] = target
+        space["admins"] = sorted(a for a in set(admins) if a in space["members"])
+        space["updatedAt"] = int(time.time() * 1000)
+        data[slug] = space
+        return _member_record(space), None
+
+
 def remove_space(owner, slug):
     owner = _normalize_user(owner)
     slug = _normalize_slug(slug)
@@ -237,6 +388,7 @@ def remove_space(owner, slug):
         space = data.get(slug)
         if not space:
             return None, "not_found"
+        _ensure_space(space)
         if space.get("owner") != owner:
             return None, "forbidden"
         del data[slug]
@@ -250,8 +402,10 @@ def leave_space(user, slug):
         space = data.get(slug)
         if not space:
             return None, "not_found"
+        _ensure_space(space)
         if space.get("owner") == user:
             return None, "owner_cannot_leave"
         space["members"] = [m for m in space.get("members", []) if m != user]
+        space["admins"] = [a for a in space.get("admins", []) if a != user]
         data[slug] = space
         return {"slug": slug}, None

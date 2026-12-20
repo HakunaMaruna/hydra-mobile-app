@@ -96,6 +96,10 @@ public final class SpaceCloudSync {
         return stringList(obj == null ? null : obj.optJSONArray("members"));
     }
 
+    private static List<String> admins(JSONObject obj) {
+        return stringList(obj == null ? null : obj.optJSONArray("admins"));
+    }
+
     private static List<String> stringList(JSONArray arr) {
         List<String> out = new ArrayList<>();
         if (arr != null) for (int i = 0; i < arr.length(); i++) {
@@ -138,6 +142,7 @@ public final class SpaceCloudSync {
             JSONObject body = new JSONObject()
                     .put("slug", slug)
                     .put("name", prepared.name)
+                    .put("description", prepared.description == null ? "" : prepared.description)
                     .put("visibility", visibility)
                     .put("peers", peers);
             JSONObject response = request(ctx, "POST", "/me/spaces", body, true);
@@ -148,8 +153,11 @@ public final class SpaceCloudSync {
             CommunityStore.applyPublishedPeers(ctx, cm.id, stringList(remote.optJSONArray("peers")));
             String tokenUpdate = "public".equals(visibility) ? "" : (token.isEmpty() ? null : token);
             String canonicalSlug = remote.optString("slug", slug);
+            String description = remote.has("description")
+                    ? remote.optString("description", "") : prepared.description;
             CommunityStore.setSharing(ctx, cm.id, canonicalSlug, visibility,
-                    remote.optString("owner", ""), tokenUpdate, members(remote));
+                    remote.optString("owner", ""), tokenUpdate, members(remote),
+                    admins(remote), description);
             saved = true;
             return response;
         } catch (Throwable t) {
@@ -195,7 +203,8 @@ public final class SpaceCloudSync {
             if (token.isEmpty() || remote == null) return null;
             CommunityStore.Community cm = CommunityStore.mergeRemote(ctx, remote);
             if (cm == null) return null;
-            CommunityStore.setSharing(ctx, cm.id, slug, "private", cm.owner, token, cm.members);
+            CommunityStore.setSharing(ctx, cm.id, slug, "private", cm.owner, token,
+                    cm.members, cm.admins, cm.description);
             return token;
         } catch (Throwable t) {
             DiagLog.w("SPACE", "invite rotation failed: " + t);
@@ -211,6 +220,50 @@ public final class SpaceCloudSync {
             DiagLog.w("SPACE", "server delete failed: " + t);
             return false;
         }
+    }
+
+    public static CommunityStore.Community refreshSpace(Context ctx, String slug) {
+        JSONObject response = request(ctx, "GET", "/me/spaces", null, true);
+        JSONArray arr = response == null ? null : response.optJSONArray("spaces");
+        if (arr == null) return null;
+        String wanted = Usernames.spaceSlug(slug);
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject row = arr.optJSONObject(i);
+            if (row == null) continue;
+            if (Usernames.spaceSlug(row.optString("slug", "")).equals(wanted)) {
+                return CommunityStore.mergeRemote(ctx, row);
+            }
+        }
+        return null;
+    }
+
+    private static CommunityStore.Community memberAction(Context ctx, String route,
+                                                         String slug, String member,
+                                                         String role) {
+        try {
+            JSONObject body = new JSONObject().put("slug", slug).put("member", member);
+            if (role != null) body.put("role", role);
+            JSONObject response = request(ctx, "POST", route, body, true);
+            JSONObject remote = response == null ? null : response.optJSONObject("space");
+            return remote == null ? null : CommunityStore.mergeRemote(ctx, remote);
+        } catch (Throwable t) {
+            DiagLog.w("SPACE", "member action failed: " + t);
+            return null;
+        }
+    }
+
+    public static CommunityStore.Community setMemberRole(Context ctx, String slug,
+                                                         String member, String role) {
+        return memberAction(ctx, "/me/spaces/members/role", slug, member, role);
+    }
+
+    public static CommunityStore.Community removeMember(Context ctx, String slug, String member) {
+        return memberAction(ctx, "/me/spaces/members/remove", slug, member, null);
+    }
+
+    public static CommunityStore.Community transferOwnership(Context ctx, String slug,
+                                                             String member) {
+        return memberAction(ctx, "/me/spaces/transfer", slug, member, null);
     }
 
     public static boolean leave(Context ctx, String slug) {

@@ -1513,11 +1513,14 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                     return;
                 }
                 String name = preview.optString("name", "@" + slug);
+                String desc = preview.optString("description", "").trim();
                 org.json.JSONArray peers = preview.optJSONArray("peers");
                 int count = peers == null ? 0 : peers.length();
+                String previewMessage = getString(R.string.community_join_preview, count);
+                if (!desc.isEmpty()) previewMessage = desc + "\n\n" + previewMessage;
                 com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                         .setTitle(getString(R.string.community_join_title, name))
-                        .setMessage(getString(R.string.community_join_preview, count))
+                        .setMessage(previewMessage)
                         .setNegativeButton(android.R.string.cancel, null)
                         .setPositiveButton(R.string.community_join, (d, w) -> new Thread(() -> {
                             CommunityStore.Community joined = com.haligali.messenger.util.SpaceCloudSync

@@ -35,6 +35,13 @@
             android:scaleType="centerInside" android:contentDescription="@string/community_add_chat"/>
     </LinearLayout>
 
+    <TextView android:id="@+id/communityDescription"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingStart="16dp" android:paddingEnd="16dp"
+        android:paddingBottom="8dp" android:textColor="@color/text_secondary"
+        android:textSize="13sp" android:maxLines="3" android:ellipsize="end"
+        android:visibility="gone"/>
+
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1">
         <ListView android:id="@+id/communityChats" android:layout_width="match_parent"

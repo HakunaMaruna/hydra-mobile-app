@@ -103,7 +103,8 @@ from hg_panel.public_api import (  # noqa: F401
 )
 from hg_panel.spaces import (  # noqa: F401
     get_space_for_link, join_space, leave_space, list_spaces_for,
-    remove_space, rotate_invite, upsert_space,
+    remove_member, remove_space, rotate_invite, transfer_ownership,
+    update_member_role, upsert_space,
 )
 
 # ---------------- Admin auth (P2: hg_panel/auth.py) ----------------
@@ -1171,6 +1172,37 @@ class Handler(BaseHTTPRequestHandler):
                 if _err:
                     return self.send_json({"error": _err}, 403 if _err == "forbidden" else 404)
                 return self.send_json({"ok": True})
+            if path == "/api/me/spaces/members/role":
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _space, _err = update_member_role(_me, body.get("slug"),
+                                                  body.get("member"), body.get("role"))
+                if _err:
+                    _code = {"forbidden": 403, "not_found": 404, "not_member": 404,
+                             "cannot_change_owner": 409}.get(_err, 400)
+                    return self.send_json({"error": _err}, _code)
+                return self.send_json({"space": _space})
+            if path == "/api/me/spaces/members/remove":
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _space, _err = remove_member(_me, body.get("slug"), body.get("member"))
+                if _err:
+                    _code = {"forbidden": 403, "not_found": 404, "not_member": 404,
+                             "cannot_remove_owner": 409}.get(_err, 400)
+                    return self.send_json({"error": _err}, _code)
+                return self.send_json({"space": _space})
+            if path == "/api/me/spaces/transfer":
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _space, _err = transfer_ownership(_me, body.get("slug"), body.get("member"))
+                if _err:
+                    _code = {"forbidden": 403, "not_found": 404, "not_member": 404,
+                             "already_owner": 409}.get(_err, 400)
+                    return self.send_json({"error": _err}, _code)
+                return self.send_json({"space": _space})
             if path == "/api/me/rooms/tags":
                 if not _rate_hit("me_room_tags", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)

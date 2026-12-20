@@ -32,6 +32,7 @@ public class CommunityActivity extends AppCompatActivity {
     private ListView list;
     private TextView empty;
     private TextView title;
+    private TextView description;
     private ImageButton addChatButton;
     private ImageButton shareSpaceButton;
     private ImageButton settingsButton;
@@ -58,6 +59,7 @@ public class CommunityActivity extends AppCompatActivity {
 
         findViewById(R.id.back).setOnClickListener(v -> finish());
         title = findViewById(R.id.communityTitle);
+        description = findViewById(R.id.communityDescription);
         list = findViewById(R.id.communityChats);
         empty = findViewById(R.id.communityEmpty);
 
@@ -102,10 +104,23 @@ public class CommunityActivity extends AppCompatActivity {
         refresh();
     }
 
-    private boolean canEditSpace(CommunityStore.Community cm) {
-        if (cm == null || cm.slug == null || cm.slug.isEmpty()) return true;
+    private boolean isOwner(CommunityStore.Community cm) {
+        if (cm == null) return false;
+        if (cm.slug == null || cm.slug.isEmpty()) return true;
         String me = XmppManager.get(this).ownBareJid();
         return cm.owner != null && me != null && cm.owner.equalsIgnoreCase(me);
+    }
+
+    private boolean canEditSpace(CommunityStore.Community cm) {
+        if (cm == null) return false;
+        if (cm.slug == null || cm.slug.isEmpty()) return true;
+        if (isOwner(cm)) return true;
+        String me = XmppManager.get(this).ownBareJid();
+        if (me == null) return false;
+        for (String admin : cm.admins) {
+            if (admin != null && admin.equalsIgnoreCase(me)) return true;
+        }
+        return false;
     }
 
     private void syncSharedIfOwner(CommunityStore.Community cm) {
@@ -251,27 +266,46 @@ public class CommunityActivity extends AppCompatActivity {
         com.haligali.messenger.ui.modal.ModalUi.addCloseButton(
                 content.findViewById(R.id.communitySettingsHeader), dialog::dismiss);
         android.widget.EditText name = content.findViewById(R.id.communitySettingsName);
+        android.widget.EditText desc = content.findViewById(R.id.communitySettingsDescription);
+        TextView members = content.findViewById(R.id.communitySettingsMembers);
         TextView save = content.findViewById(R.id.communitySettingsSave);
         TextView share = content.findViewById(R.id.communitySettingsShare);
         TextView remove = content.findViewById(R.id.communitySettingsRemove);
         name.setText(cm.name);
-        boolean owner = canEditSpace(cm);
-        name.setEnabled(owner);
-        save.setVisibility(owner ? View.VISIBLE : View.GONE);
-        share.setVisibility(owner ? View.VISIBLE : View.GONE);
+        desc.setText(cm.description == null ? "" : cm.description);
+        members.setText(getString(R.string.community_members_title_n, cm.members.size()));
+        boolean owner = isOwner(cm);
+        boolean canEdit = canEditSpace(cm);
+        name.setEnabled(canEdit);
+        desc.setEnabled(canEdit);
+        save.setVisibility(canEdit ? View.VISIBLE : View.GONE);
+        share.setVisibility(canEdit ? View.VISIBLE : View.GONE);
         remove.setText(owner ? R.string.community_delete : R.string.community_leave);
+        members.setOnClickListener(v -> {
+            dialog.dismiss();
+            showMembersDialog();
+        });
         save.setOnClickListener(v -> {
             String value = name.getText() == null ? "" : name.getText().toString().trim();
             if (value.isEmpty()) {
                 name.setError(getString(R.string.community_name_hint));
                 return;
             }
+            String descriptionValue = desc.getText() == null ? "" : desc.getText().toString().trim();
             CommunityStore.rename(this, communityId, value);
+            CommunityStore.setDescription(this, communityId, descriptionValue);
             CommunityStore.Community updated = CommunityStore.get(this, communityId);
             if (updated != null && updated.slug != null && canEditSpace(updated)) {
-                new Thread(() -> com.haligali.messenger.util.SpaceCloudSync.publish(
-                        getApplicationContext(), updated, updated.slug, updated.visibility),
-                        "space-settings-sync").start();
+                sharedSyncing = true;
+                new Thread(() -> {
+                    try {
+                        com.haligali.messenger.util.SpaceCloudSync.publish(
+                                getApplicationContext(), updated, updated.slug, updated.visibility);
+                    } catch (Throwable ignored) {
+                    } finally {
+                        sharedSyncing = false;
+                    }
+                }, "space-settings-sync").start();
             }
             dialog.dismiss();
             refresh();
@@ -287,9 +321,131 @@ public class CommunityActivity extends AppCompatActivity {
         dialog.show();
     }
 
+    private void showMembersDialog() {
+        CommunityStore.Community cm = CommunityStore.get(this, communityId);
+        if (cm == null) return;
+        final java.util.List<String> members = new java.util.ArrayList<>(cm.members);
+        if (members.isEmpty() && cm.owner != null) members.add(cm.owner);
+        final String me = XmppManager.get(this).ownBareJid();
+        final boolean owner = isOwner(cm);
+        final boolean canEdit = canEditSpace(cm);
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = dp(12);
+        box.setPadding(pad, dp(8), pad, dp(8));
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(box);
+        for (final String member : members) {
+            String local = XmppManager.displayName(member);
+            String roleRes = member.equalsIgnoreCase(cm.owner) ? getString(R.string.community_role_owner)
+                    : cm.admins.contains(member) || containsIgnoreCase(cm.admins, member)
+                    ? getString(R.string.community_role_admin) : getString(R.string.community_role_member);
+            android.widget.TextView row = new android.widget.TextView(this);
+            row.setText((local == null || local.isEmpty() ? member : local) + " · " + roleRes);
+            row.setTextSize(15f);
+            row.setPadding(pad, dp(12), pad, dp(12));
+            row.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_primary));
+            boolean self = me != null && member.equalsIgnoreCase(me);
+            boolean targetAdmin = containsIgnoreCase(cm.admins, member);
+            boolean isTargetOwner = cm.owner != null && member.equalsIgnoreCase(cm.owner);
+            boolean canAct = canEdit && !self && !isTargetOwner
+                    && (owner || !targetAdmin);
+            if (canAct) {
+                final String target = member;
+                row.setClickable(true);
+                row.setFocusable(true);
+                row.setForeground(this.getResources().getDrawable(R.drawable.tab_ripple, getTheme()));
+                row.setOnClickListener(v -> showMemberActions(cm, target, local, targetAdmin));
+            }
+            box.addView(row);
+        }
+        androidx.appcompat.app.AlertDialog dialog = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(getString(R.string.community_members_title_n, members.size()))
+                .setView(scroll)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        dialog.show();
+    }
+
+    private static boolean containsIgnoreCase(java.util.List<String> list, String value) {
+        if (list == null || value == null) return false;
+        for (String item : list) if (value.equalsIgnoreCase(item)) return true;
+        return false;
+    }
+
+    private void showMemberActions(CommunityStore.Community cm, String target,
+                                   String display, boolean targetAdmin) {
+        final boolean owner = isOwner(cm);
+        final java.util.List<Integer> actions = new java.util.ArrayList<>();
+        final java.util.List<String> labels = new java.util.ArrayList<>();
+        if (owner) {
+            actions.add(1);
+            labels.add(getString(targetAdmin ? R.string.community_revoke_admin : R.string.community_make_admin));
+            actions.add(2);
+            labels.add(getString(R.string.community_transfer_owner));
+        }
+        if (owner || !targetAdmin) {
+            actions.add(3);
+            labels.add(getString(R.string.community_remove_member));
+        }
+        if (labels.isEmpty()) return;
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(display == null || display.isEmpty() ? target : display)
+                .setItems(labels.toArray(new String[0]), (d, which) -> {
+                    int action = actions.get(which);
+                    if (action == 1) {
+                        String role = targetAdmin ? "member" : "admin";
+                        memberAction("space-role", target, role, null);
+                    } else if (action == 2) {
+                        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                                .setTitle(R.string.community_transfer_owner)
+                                .setMessage(getString(R.string.community_transfer_confirm,
+                                        cm.name, display == null ? target : display))
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .setPositiveButton(R.string.community_transfer_owner,
+                                        (dd, w) -> memberAction("space-transfer", target, null, "transfer"))
+                                .show();
+                    } else if (action == 3) {
+                        memberAction("space-remove-member", target, null, "remove");
+                    }
+                })
+                .show();
+    }
+
+    private void memberAction(String threadName, String target, String role, String kind) {
+        CommunityStore.Community cm = CommunityStore.get(this, communityId);
+        if (cm == null || cm.slug == null) return;
+        final String slug = cm.slug;
+        new Thread(() -> {
+            CommunityStore.Community updated;
+            if (role != null) {
+                updated = com.haligali.messenger.util.SpaceCloudSync.setMemberRole(
+                        getApplicationContext(), slug, target, role);
+            } else if ("transfer".equals(kind)) {
+                updated = com.haligali.messenger.util.SpaceCloudSync.transferOwnership(
+                        getApplicationContext(), slug, target);
+            } else if ("remove".equals(kind)) {
+                updated = com.haligali.messenger.util.SpaceCloudSync.removeMember(
+                        getApplicationContext(), slug, target);
+            } else {
+                updated = null;
+            }
+            final boolean ok = updated != null;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (!ok) {
+                    Toast.makeText(this, R.string.community_member_action_failed, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                refresh();
+                showMembersDialog();
+            });
+        }, threadName).start();
+    }
+
     private void confirmDeleteOrLeave(CommunityStore.Community cm) {
         boolean shared = cm.slug != null && !cm.slug.isEmpty();
-        boolean owner = canEditSpace(cm);
+        boolean owner = isOwner(cm);
         int message = shared ? R.string.community_delete_shared_confirm : R.string.community_delete_confirm;
         int title = !shared ? R.string.community_delete
                 : owner ? R.string.community_delete_shared : R.string.community_leave;
@@ -327,6 +483,11 @@ public class CommunityActivity extends AppCompatActivity {
         CommunityStore.Community cm = CommunityStore.get(this, communityId);
         if (cm == null) { finish(); return; }
         if (title != null) title.setText(cm.name);
+        if (description != null) {
+            String desc = cm.description == null ? "" : cm.description.trim();
+            description.setText(desc);
+            description.setVisibility(desc.isEmpty() ? View.GONE : View.VISIBLE);
+        }
         boolean canEdit = canEditSpace(cm);
         if (addChatButton != null) addChatButton.setVisibility(canEdit ? View.VISIBLE : View.GONE);
         if (shareSpaceButton != null) shareSpaceButton.setVisibility(canEdit ? View.VISIBLE : View.GONE);

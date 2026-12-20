@@ -20,9 +20,13 @@ public final class CommunityStore {
         public String photo;
         /** Server alias once this local space is shared. */
         public String slug;
+        /** Space description shown on the card and in settings. */
+        public String description = "";
         /** local, public or private. */
         public String visibility = "local";
         public String owner;
+        /** Members with administrator rights (owner is not listed here). */
+        public final List<String> admins = new ArrayList<>();
         /** Private invite bearer token, persisted only in encrypted form. */
         public String inviteToken;
         public final List<String> members = new ArrayList<>();
@@ -56,6 +60,14 @@ public final class CommunityStore {
                 cm.slug = emptyToNull(o.optString("slug", ""));
                 cm.visibility = o.optString("visibility", "local");
                 cm.owner = emptyToNull(o.optString("owner", ""));
+                cm.description = o.optString("description", "");
+                JSONArray admins = o.optJSONArray("admins");
+                if (admins != null) {
+                    for (int j = 0; j < admins.length(); j++) {
+                        String admin = admins.optString(j, "");
+                        if (!admin.isEmpty() && !cm.admins.contains(admin)) cm.admins.add(admin);
+                    }
+                }
                 String tokenEnc = o.optString("inviteTokenEnc", "");
                 cm.inviteToken = tokenEnc.isEmpty() ? null : SecretBox.decrypt(tokenEnc);
                 JSONArray localPeers = o.optJSONArray("localPeers");
@@ -96,6 +108,8 @@ public final class CommunityStore {
                 o.put("slug", cm.slug == null ? "" : cm.slug);
                 o.put("visibility", cm.visibility == null ? "local" : cm.visibility);
                 o.put("owner", cm.owner == null ? "" : cm.owner);
+                o.put("description", cm.description == null ? "" : cm.description);
+                o.put("admins", new JSONArray(cm.admins));
                 String tokenEnc = cm.inviteToken == null ? null : SecretBox.encrypt(cm.inviteToken);
                 o.put("inviteTokenEnc", tokenEnc == null ? "" : tokenEnc);
                 o.put("members", new JSONArray(cm.members));
@@ -140,6 +154,17 @@ public final class CommunityStore {
         target.name = remote.optString("name", target.name == null ? slug : target.name);
         target.visibility = remote.optString("visibility", "public");
         target.owner = emptyToNull(remote.optString("owner", ""));
+        if (remote.has("description")) target.description = remote.optString("description", "");
+        if (remote.has("admins")) {
+            target.admins.clear();
+            JSONArray remoteAdmins = remote.optJSONArray("admins");
+            if (remoteAdmins != null) {
+                for (int i = 0; i < remoteAdmins.length(); i++) {
+                    String admin = remoteAdmins.optString(i, "");
+                    if (!admin.isEmpty() && !target.admins.contains(admin)) target.admins.add(admin);
+                }
+            }
+        }
         target.peers.clear();
         JSONArray remotePeers = remote.optJSONArray("peers");
         if (remotePeers != null) {
@@ -189,7 +214,8 @@ public final class CommunityStore {
 
     public static synchronized void setSharing(Context c, String id, String slug,
                                                String visibility, String owner,
-                                               String inviteToken, List<String> members) {
+                                               String inviteToken, List<String> members,
+                                               List<String> admins, String description) {
         if (c == null || id == null) return;
         List<Community> items = list(c);
         for (Community cm : items) {
@@ -202,7 +228,19 @@ public final class CommunityStore {
                 cm.members.clear();
                 for (String member : members) if (member != null && !member.isEmpty()) cm.members.add(member);
             }
+            if (admins != null) {
+                cm.admins.clear();
+                for (String admin : admins) if (admin != null && !admin.isEmpty()) cm.admins.add(admin);
+            }
+            if (description != null) cm.description = description;
         }
+        save(c, items);
+    }
+
+    public static synchronized void setDescription(Context c, String id, String description) {
+        if (c == null || id == null) return;
+        List<Community> items = list(c);
+        for (Community cm : items) if (id.equals(cm.id)) cm.description = description == null ? "" : description;
         save(c, items);
     }
 
