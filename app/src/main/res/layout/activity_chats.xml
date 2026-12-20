@@ -53,7 +53,7 @@
                 android:singleLine="true"/>
 
             <LinearLayout android:id="@+id/deviceSwitch"
-                android:layout_width="162dp" android:layout_height="44dp"
+                android:layout_width="112dp" android:layout_height="44dp"
                 android:layout_gravity="end|center_vertical"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
@@ -79,16 +79,6 @@
                     android:scaleType="centerInside"
                     android:clickable="true" android:focusable="true"
                     android:contentDescription="@string/downloads_title"/>
-
-                <ImageView android:id="@+id/btnCommunities"
-                    android:layout_width="0dp" android:layout_height="36dp"
-                    android:layout_weight="1"
-                    android:src="@drawable/ic_group"
-                    android:tint="@color/chats_icon_active"
-                    android:padding="8dp"
-                    android:scaleType="centerInside"
-                    android:clickable="true" android:focusable="true"
-                    android:contentDescription="@string/communities_title"/>
             </LinearLayout>
         </FrameLayout>
 

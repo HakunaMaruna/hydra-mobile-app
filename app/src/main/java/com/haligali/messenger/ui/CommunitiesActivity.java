@@ -1,17 +1,21 @@
 package com.haligali.messenger.ui;
 
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.ImageButton;
-import android.widget.LinearLayout;
+import android.widget.ImageView;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.haligali.messenger.R;
@@ -20,7 +24,7 @@ import com.haligali.messenger.util.CommunityStore;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Communities: named groups of channels and chats, kept on this device. */
+/** Spaces: named groups of channels and chats, kept on this device. */
 public class CommunitiesActivity extends AppCompatActivity {
 
     private final List<CommunityStore.Community> items = new ArrayList<>();
@@ -28,10 +32,26 @@ public class CommunitiesActivity extends AppCompatActivity {
     private TextView empty;
     private CommunityAdapter adapter;
 
+    /** Photo picked in the create dialog, saved once the space exists. */
+    private Uri pendingPhoto;
+    private ImageView dialogPhoto;
+    private View dialogLetter;
+    private ActivityResultLauncher<String> photoPicker;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_communities);
+
+        photoPicker = registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
+            if (uri == null) return;
+            pendingPhoto = uri;
+            if (dialogPhoto != null) {
+                dialogPhoto.setImageURI(uri);
+                dialogPhoto.setVisibility(View.VISIBLE);
+            }
+            if (dialogLetter != null) dialogLetter.setVisibility(View.GONE);
+        });
 
         findViewById(R.id.back).setOnClickListener(v -> finish());
         ImageButton add = findViewById(R.id.addCommunity);
@@ -76,9 +96,31 @@ public class CommunitiesActivity extends AppCompatActivity {
                     new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         }
         com.haligali.messenger.ui.modal.ModalUi.styleCard(content);
-        LinearLayout header = content.findViewById(R.id.communityHeader);
-        com.haligali.messenger.ui.modal.ModalUi.addCloseButton(header, dlg::dismiss);
-        EditText name = content.findViewById(R.id.communityName);
+        com.haligali.messenger.ui.modal.ModalUi.addCloseButton(
+                content.findViewById(R.id.communityHeader), dlg::dismiss);
+
+        final EditText name = content.findViewById(R.id.communityName);
+        pendingPhoto = null;
+        dialogPhoto = content.findViewById(R.id.communityPhoto);
+        dialogLetter = content.findViewById(R.id.communityPhotoLetter);
+        View photoRow = content.findViewById(R.id.communityPhotoRow);
+        if (photoRow != null) photoRow.setOnClickListener(v -> {
+            try { photoPicker.launch("image/*"); } catch (Throwable ignored) {}
+        });
+        final TextView letter = content.findViewById(R.id.communityPhotoLetter);
+        dialogLetter = letter;
+        if (letter != null) letter.setText(CommunityUi.monogram(""));
+        if (name != null && letter != null) {
+            name.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+                @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                    if (pendingPhoto != null) return;
+                    letter.setText(CommunityUi.monogram(s == null ? "" : s.toString()));
+                }
+                @Override public void afterTextChanged(android.text.Editable s) {}
+            });
+        }
+
         content.findViewById(R.id.communityCreate).setOnClickListener(v -> {
             String value = name == null ? "" : name.getText().toString().trim();
             if (value.isEmpty()) {
@@ -86,6 +128,10 @@ public class CommunitiesActivity extends AppCompatActivity {
                 return;
             }
             CommunityStore.Community cm = CommunityStore.create(this, value);
+            if (cm != null && pendingPhoto != null) {
+                String path = CommunityUi.savePhoto(this, cm.id, pendingPhoto);
+                if (path != null) CommunityStore.setPhoto(this, cm.id, path);
+            }
             dlg.dismiss();
             refresh();
             if (cm != null) startActivity(CommunityActivity.intent(this, cm.id));
@@ -112,33 +158,10 @@ public class CommunitiesActivity extends AppCompatActivity {
 
         @Override
         public View getView(int position, View convertView, ViewGroup parent) {
-            LinearLayout row = new LinearLayout(CommunitiesActivity.this);
-            row.setOrientation(LinearLayout.VERTICAL);
-            row.setBackgroundResource(R.drawable.bg_card);
-            int p = dp(14);
-            row.setPadding(p, p, p, p);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.topMargin = dp(6);
-            lp.leftMargin = dp(8);
-            lp.rightMargin = dp(8);
-            row.setLayoutParams(lp);
-
-            CommunityStore.Community cm = items.get(position);
-            TextView title = new TextView(CommunitiesActivity.this);
-            title.setText(cm.name);
-            title.setTextColor(getResources().getColor(R.color.text_primary));
-            title.setTextSize(16f);
-            title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
-            row.addView(title);
-
-            TextView count = new TextView(CommunitiesActivity.this);
-            count.setText(getString(R.string.community_count, cm.peers.size()));
-            count.setTextColor(getResources().getColor(R.color.text_secondary));
-            count.setTextSize(13f);
-            count.setPadding(0, dp(2), 0, 0);
-            row.addView(count);
-            return row;
+            View row = convertView;
+            if (row == null) row = LayoutInflater.from(CommunitiesActivity.this)
+                    .inflate(R.layout.item_chat, parent, false);
+            return CommunityUi.bindSpaceRow(row, items.get(position), dp(1));
         }
     }
 

@@ -87,7 +87,7 @@ public class ThreadActivity extends AppCompatActivity implements ChatStore.Store
         if (XmppManager.isConferenceJid(peer)) adapter.setGroupMode(true);
         adapter.setActionListener(new MessageAdapter.ActionListener() {
             @Override public void onRetry(Msg msg) {}
-            @Override public void onMessageAction(Msg msg, View anchor) {}
+            @Override public void onMessageAction(Msg msg, View anchor) { showReplyActions(msg, anchor); }
             @Override public void onReplyJump(String replyToId) { jumpTo(replyToId); }
             @Override public void onLike(Msg msg, View anchor) {}
             @Override public void onThreadOpen(Msg msg) {}
@@ -149,6 +149,39 @@ public class ThreadActivity extends AppCompatActivity implements ChatStore.Store
                         R.string.thread_send_failed, Toast.LENGTH_SHORT).show());
             }
         }, "send-thread-reply").start();
+    }
+
+    /** Long-press on a reply opens the standard themed action list. */
+    private void showReplyActions(Msg msg, View anchor) {
+        java.util.List<String> actions = new java.util.ArrayList<>();
+        actions.add(getString(R.string.thread_action_reply));
+        actions.add(getString(R.string.thread_action_copy));
+        actions.add(getString(R.string.thread_open_chat));
+        com.haligali.messenger.ui.modal.ModalUi.showListPicker(this, list,
+                getString(R.string.thread_title), actions, which -> {
+                    if (which == 0) {
+                        if (input != null) {
+                            input.requestFocus();
+                            input.post(() -> {
+                                android.view.inputmethod.InputMethodManager im =
+                                        (android.view.inputmethod.InputMethodManager)
+                                                getSystemService(INPUT_METHOD_SERVICE);
+                                if (im != null) im.showSoftInput(input, 0);
+                            });
+                        }
+                    } else if (which == 1) {
+                        String text = msg.text == null ? ""
+                                : com.haligali.messenger.ui.RichText.toPlain(msg.text);
+                        android.content.ClipboardManager cm =
+                                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        if (cm != null) {
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("text", text));
+                            Toast.makeText(this, R.string.thread_copied, Toast.LENGTH_SHORT).show();
+                        }
+                    } else {
+                        finish();
+                    }
+                });
     }
 
     private void jumpTo(String id) {

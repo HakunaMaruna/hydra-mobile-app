@@ -155,9 +155,6 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 new Intent(this, FavoritesActivity.class)));
         View dl = findViewById(R.id.btnDownloads);
         if (dl != null) dl.setOnClickListener(v -> openDownloads());
-        View communities = findViewById(R.id.btnCommunities);
-        if (communities != null) communities.setOnClickListener(v -> startActivity(
-                new Intent(this, CommunitiesActivity.class)));
     }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
@@ -457,6 +454,11 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             menu.findViewById(R.id.actionNewChannel).setOnClickListener(v -> {
                 popup.dismiss();
                 showNewChannelDialog(false);
+            });
+            View spaces = menu.findViewById(R.id.actionCommunities);
+            if (spaces != null) spaces.setOnClickListener(v -> {
+                popup.dismiss();
+                startActivity(new Intent(this, CommunitiesActivity.class));
             });
             View scanQr = menu.findViewById(R.id.actionScanQr);
             if (scanQr != null) scanQr.setOnClickListener(v -> {

@@ -16,6 +16,8 @@ public final class CommunityStore {
     public static final class Community {
         public String id;
         public String name;
+        /** Local file path of the space photo, or null. */
+        public String photo;
         public final List<String> peers = new ArrayList<>();
     }
 
@@ -39,6 +41,8 @@ public final class CommunityStore {
                 Community cm = new Community();
                 cm.id = o.optString("id", "");
                 cm.name = o.optString("name", "");
+                String ph = o.optString("photo", "");
+                cm.photo = ph.isEmpty() ? null : ph;
                 JSONArray peers = o.optJSONArray("peers");
                 if (peers != null) {
                     for (int j = 0; j < peers.length(); j++) {
@@ -59,6 +63,7 @@ public final class CommunityStore {
                 JSONObject o = new JSONObject();
                 o.put("id", cm.id);
                 o.put("name", cm.name);
+                o.put("photo", cm.photo == null ? "" : cm.photo);
                 o.put("peers", new JSONArray(cm.peers));
                 arr.put(o);
             } catch (Throwable ignored) {}
@@ -109,6 +114,13 @@ public final class CommunityStore {
             if (!id.equals(cm.id)) continue;
             cm.peers.remove(peer);
         }
+        save(c, items);
+    }
+
+    public static synchronized void setPhoto(Context c, String id, String path) {
+        if (c == null || id == null) return;
+        List<Community> items = list(c);
+        for (Community cm : items) if (id.equals(cm.id)) cm.photo = path;
         save(c, items);
     }
 

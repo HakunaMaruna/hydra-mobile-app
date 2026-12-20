@@ -3,11 +3,11 @@ package com.haligali.messenger.ui;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.ImageButton;
-import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -22,7 +22,7 @@ import com.haligali.messenger.util.CommunityStore;
 import java.util.ArrayList;
 import java.util.List;
 
-/** One community: its chats, with tap-to-open and add/remove. */
+/** One space: its chats, drawn exactly like the chats tab, plus add/remove. */
 public class CommunityActivity extends AppCompatActivity {
 
     private static final String EXTRA_ID = "communityId";
@@ -70,9 +70,13 @@ public class CommunityActivity extends AppCompatActivity {
         list.setOnItemLongClickListener((parent, view, position, id) -> {
             if (position < 0 || position >= chats.size()) return true;
             Conversation c = chats.get(position);
-            CommunityStore.removePeer(this, communityId, c.peer);
-            Toast.makeText(this, R.string.community_remove, Toast.LENGTH_SHORT).show();
-            refresh();
+            com.haligali.messenger.ui.modal.ModalUi.showListPicker(this, list,
+                    getString(R.string.community_add_chat), java.util.Collections.singletonList(
+                            getString(R.string.community_remove)), which -> {
+                                CommunityStore.removePeer(this, communityId, c.peer);
+                                Toast.makeText(this, R.string.community_remove, Toast.LENGTH_SHORT).show();
+                                refresh();
+                            });
             return true;
         });
     }
@@ -112,6 +116,8 @@ public class CommunityActivity extends AppCompatActivity {
         final List<String> labels = new ArrayList<>();
         for (Conversation c : ChatStore.conversations()) {
             if (cm.peers.contains(c.peer)) continue;
+            if (c.type == com.haligali.messenger.model.ChatType.FAVORITES
+                    || ChatStore.isFavoritesPeer(c.peer)) continue;
             available.add(c);
             labels.add(c.title == null || c.title.isEmpty() ? c.peer : c.title);
         }
@@ -119,14 +125,12 @@ public class CommunityActivity extends AppCompatActivity {
             Toast.makeText(this, R.string.community_no_chats, Toast.LENGTH_SHORT).show();
             return;
         }
-        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
-                .setTitle(R.string.community_add_chat)
-                .setItems(labels.toArray(new String[0]), (d, which) -> {
+        com.haligali.messenger.ui.modal.ModalUi.showListPicker(this, list,
+                getString(R.string.community_add_chat), labels, which -> {
+                    if (which < 0 || which >= available.size()) return;
                     CommunityStore.addPeer(this, communityId, available.get(which).peer);
                     refresh();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                });
     }
 
     private final class ChatAdapter extends BaseAdapter {
@@ -136,34 +140,10 @@ public class CommunityActivity extends AppCompatActivity {
 
         @Override
         public View getView(int position, View convertView, ViewGroup parent) {
-            LinearLayout row = new LinearLayout(CommunityActivity.this);
-            row.setOrientation(LinearLayout.VERTICAL);
-            row.setBackgroundResource(R.drawable.bg_card);
-            int p = dp(14);
-            row.setPadding(p, p, p, p);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.topMargin = dp(6);
-            lp.leftMargin = dp(8);
-            lp.rightMargin = dp(8);
-            row.setLayoutParams(lp);
-
-            Conversation c = chats.get(position);
-            TextView name = new TextView(CommunityActivity.this);
-            name.setText(c.title == null || c.title.isEmpty() ? c.peer : c.title);
-            name.setTextColor(getResources().getColor(R.color.text_primary));
-            name.setTextSize(16f);
-            name.setTypeface(name.getTypeface(), android.graphics.Typeface.BOLD);
-            row.addView(name);
-
-            TextView kind = new TextView(CommunityActivity.this);
-            kind.setText(c.type == com.haligali.messenger.model.ChatType.CHANNEL
-                    ? R.string.channel_settings : R.string.chat_menu_title);
-            kind.setTextColor(getResources().getColor(R.color.text_secondary));
-            kind.setTextSize(13f);
-            kind.setPadding(0, dp(2), 0, 0);
-            row.addView(kind);
-            return row;
+            View row = convertView;
+            if (row == null) row = LayoutInflater.from(CommunityActivity.this)
+                    .inflate(R.layout.item_chat, parent, false);
+            return CommunityUi.bindChatRow(row, chats.get(position));
         }
     }
 

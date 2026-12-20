@@ -13,6 +13,31 @@
             android:textStyle="bold"/>
     </LinearLayout>
 
+    <!-- Space photo: tap the circle to pick an image. -->
+    <LinearLayout android:id="@+id/communityPhotoRow"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="12dp" android:orientation="horizontal"
+        android:gravity="center_vertical" android:clickable="true" android:focusable="true"
+        android:background="@drawable/tab_ripple" android:padding="6dp">
+
+        <FrameLayout android:layout_width="56dp" android:layout_height="56dp">
+            <TextView android:id="@+id/communityPhotoLetter"
+                android:layout_width="56dp" android:layout_height="56dp"
+                android:background="@drawable/avatar_bg" android:gravity="center"
+                android:textColor="@color/hg_on_primary" android:textSize="18sp"
+                android:textStyle="bold" android:importantForAccessibility="no"/>
+            <ImageView android:id="@+id/communityPhoto"
+                android:layout_width="56dp" android:layout_height="56dp"
+                android:background="@drawable/avatar_bg" android:outlineProvider="background"
+                android:clipToOutline="true" android:scaleType="centerCrop"
+                android:visibility="gone" android:importantForAccessibility="no"/>
+        </FrameLayout>
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="12dp" android:text="@string/community_photo_pick"
+            android:textColor="@color/text_primary" android:textSize="15sp"/>
+    </LinearLayout>
+
     <EditText android:id="@+id/communityName" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:layout_marginTop="10dp"
         android:background="@drawable/bg_chats_search" android:paddingStart="14dp"

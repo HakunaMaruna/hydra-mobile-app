@@ -58,6 +58,18 @@
             android:textColor="@color/text_primary" android:textSize="15sp"/>
     </LinearLayout>
 
+    <LinearLayout android:id="@+id/actionCommunities"
+        android:layout_width="match_parent" android:layout_height="52dp"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/tab_ripple" android:clickable="true" android:focusable="true"
+        android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
+        <ImageView android:layout_width="24dp" android:layout_height="24dp"
+            android:src="@drawable/ic_group" android:importantForAccessibility="no"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/communities_title"
+            android:textColor="@color/text_primary" android:textSize="15sp"/>
+    </LinearLayout>
+
     <LinearLayout android:id="@+id/actionBrowseChannels"
         android:layout_width="match_parent" android:layout_height="52dp"
         android:orientation="horizontal" android:gravity="center_vertical"

@@ -1,0 +1,253 @@
+package com.haligali.messenger.ui;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
+import android.view.View;
+import android.widget.ImageView;
+import android.widget.TextView;
+
+import com.haligali.messenger.R;
+import com.haligali.messenger.XmppManager;
+import com.haligali.messenger.data.ChatStore;
+import com.haligali.messenger.model.Conversation;
+import com.haligali.messenger.util.AvatarStore;
+import com.haligali.messenger.util.ChatPins;
+import com.haligali.messenger.util.CommunityStore;
+import com.haligali.messenger.util.DraftStore;
+import com.haligali.messenger.util.MuteStore;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.Locale;
+
+/**
+ * Shared drawing for spaces: their photo file, the space rows and the chat
+ * rows. Chat rows reuse {@code item_chat} so a chat inside a space looks
+ * exactly like it does in the "Chats" tab (photo, counters, mute, pin).
+ */
+public final class CommunityUi {
+
+    private CommunityUi() {}
+
+    public static File photoFile(Context ctx, String id) {
+        File dir = new File(ctx.getApplicationContext().getFilesDir(), "space_photos");
+        if (!dir.exists()) dir.mkdirs();
+        return new File(dir, (id == null ? "space" : id) + ".img");
+    }
+
+    /** Copies the picked image into app storage and returns its path. */
+    public static String savePhoto(Context ctx, String id, Uri uri) {
+        if (ctx == null || id == null || uri == null) return null;
+        try (InputStream in = ctx.getContentResolver().openInputStream(uri)) {
+            if (in == null) return null;
+            File out = photoFile(ctx, id);
+            try (FileOutputStream fos = new FileOutputStream(out)) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
+            }
+            return out.getAbsolutePath();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    public static Bitmap loadPhoto(Context ctx, String path) {
+        if (ctx == null || path == null) return null;
+        try {
+            File f = new File(path);
+            if (!f.exists()) return null;
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(path, o);
+            int size = Math.max(1, Math.min(o.outWidth, o.outHeight));
+            int sample = Math.max(1, size / 192);
+            o.inJustDecodeBounds = false;
+            o.inSampleSize = sample;
+            return BitmapFactory.decodeFile(path, o);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** Two-letter monogram for a space without a photo. */
+    public static String monogram(String name) {
+        String t = name == null ? "" : name.trim();
+        while (t.startsWith("@")) t = t.substring(1).trim();
+        if (t.isEmpty()) return "?";
+        if (t.codePointCount(0, t.length()) >= 2) {
+            return t.substring(0, t.offsetByCodePoints(0, 2)).toUpperCase(Locale.getDefault());
+        }
+        return t.toUpperCase(Locale.getDefault());
+    }
+
+    /** Binds one space row (name, chat count, photo or monogram). */
+    public static View bindSpaceRow(View row, CommunityStore.Community cm, int dp) {
+        if (row == null || cm == null) return row;
+        TextView avatar = row.findViewById(R.id.avatar);
+        ImageView photo = row.findViewById(R.id.avatarPhoto);
+        TextView title = row.findViewById(R.id.title);
+        TextView preview = row.findViewById(R.id.preview);
+        TextView time = row.findViewById(R.id.time);
+        TextView unread = row.findViewById(R.id.unreadBadge);
+        TextView mention = row.findViewById(R.id.mentionBadge);
+        View presence = row.findViewById(R.id.presenceDot);
+
+        if (presence != null) presence.setVisibility(View.GONE);
+        if (time != null) time.setText("");
+        if (unread != null) unread.setVisibility(View.GONE);
+        if (mention != null) mention.setVisibility(View.GONE);
+
+        if (title != null) title.setText(cm.name);
+        if (preview != null) {
+            preview.setText(row.getContext().getString(R.string.community_count, cm.peers.size()));
+        }
+        Bitmap bmp = loadPhoto(row.getContext(), cm.photo);
+        if (photo != null && avatar != null) {
+            if (bmp != null) {
+                photo.setImageBitmap(bmp);
+                photo.setVisibility(View.VISIBLE);
+                avatar.setVisibility(View.GONE);
+            } else {
+                photo.setVisibility(View.GONE);
+                String letter = monogram(cm.name);
+                avatar.setText(letter);
+                avatar.setTextSize(letter.codePointCount(0, letter.length()) >= 2 ? 13f : 18f);
+                avatar.setVisibility(View.VISIBLE);
+            }
+        }
+        return row;
+    }
+
+    /** Binds one chat row with the same layout and data as the chats tab. */
+    public static View bindChatRow(View row, Conversation c) {
+        if (row == null || c == null) return row;
+        Context ctx = row.getContext();
+        TextView avatar = row.findViewById(R.id.avatar);
+        ImageView avatarPhoto = row.findViewById(R.id.avatarPhoto);
+        ImageView presenceDot = row.findViewById(R.id.presenceDot);
+        TextView title = row.findViewById(R.id.title);
+        TextView preview = row.findViewById(R.id.preview);
+        TextView time = row.findViewById(R.id.time);
+        TextView unreadBadge = row.findViewById(R.id.unreadBadge);
+        TextView mentionBadge = row.findViewById(R.id.mentionBadge);
+        ImageView muteIcon = row.findViewById(R.id.muteIcon);
+        ImageView pinIcon = row.findViewById(R.id.pinIcon);
+        TextView memberCount = row.findViewById(R.id.memberCount);
+        TextView tag = row.findViewById(R.id.tag);
+        TextView visibilityBadge = row.findViewById(R.id.visibilityBadge);
+
+        if (tag != null) tag.setVisibility(View.GONE);
+        if (visibilityBadge != null) visibilityBadge.setVisibility(View.GONE);
+        if (memberCount != null) memberCount.setVisibility(View.GONE);
+
+        String letter = c.title == null || c.title.trim().isEmpty()
+                ? monogram(c.peer) : monogram(XmppManager.displayName(c.title));
+        Bitmap av = AvatarStore.load(ctx, c.peer);
+        int sysAvatar = AvatarStore.systemBotAvatarRes(c.peer);
+        if (avatar != null && avatarPhoto != null) {
+            if (av != null) {
+                avatarPhoto.setImageBitmap(av);
+                avatarPhoto.setVisibility(View.VISIBLE);
+                avatar.setVisibility(View.GONE);
+            } else if (sysAvatar != 0) {
+                avatarPhoto.setImageResource(sysAvatar);
+                avatarPhoto.setVisibility(View.VISIBLE);
+                avatar.setVisibility(View.GONE);
+            } else {
+                avatarPhoto.setVisibility(View.GONE);
+                avatar.setText(letter);
+                avatar.setTextSize(letter.codePointCount(0, letter.length()) >= 2 ? 13f : 18f);
+                avatar.setVisibility(View.VISIBLE);
+            }
+        }
+
+        if (presenceDot != null) {
+            String st = null;
+            if (c.type == com.haligali.messenger.model.ChatType.DIRECT && !c.isShop) {
+                st = ChatStore.getStatus(c.peer);
+            }
+            if (ChatStore.STATUS_ONLINE.equals(st)) {
+                presenceDot.setImageResource(R.drawable.status_online);
+                presenceDot.setVisibility(View.VISIBLE);
+            } else if (ChatStore.STATUS_AWAY.equals(st)) {
+                presenceDot.setImageResource(R.drawable.status_away);
+                presenceDot.setVisibility(View.VISIBLE);
+            } else {
+                presenceDot.setVisibility(View.GONE);
+            }
+        }
+
+        String titleText = c.title == null || c.title.isEmpty() ? c.peer : c.title;
+        if (title != null) title.setText(XmppManager.displayName(titleText));
+
+        String previewText = c.lastMessage == null ? ""
+                : RichText.toPlain(c.lastMessage).replace('\n', ' ');
+        boolean typing = c.type != com.haligali.messenger.model.ChatType.CHANNEL
+                && ChatStore.isTyping(c.peer);
+        if (typing) previewText = ctx.getString(R.string.chat_typing_subtitle);
+        String draft = c.type != com.haligali.messenger.model.ChatType.CHANNEL
+                ? DraftStore.get(ctx, c.peer) : null;
+        if (!typing && draft != null && !draft.trim().isEmpty()) {
+            previewText = ctx.getString(R.string.draft_prefix,
+                    RichText.toPlain(draft).replace('\n', ' ').trim());
+        }
+        if (preview != null) preview.setText(previewText);
+        if (time != null) time.setText(listTime(c.lastTimestamp));
+
+        if (muteIcon != null) {
+            muteIcon.setVisibility(MuteStore.isMuted(ctx, c.peer) ? View.VISIBLE : View.GONE);
+        }
+        if (pinIcon != null) {
+            pinIcon.setVisibility(ChatPins.isPinned(ctx, c.peer) ? View.VISIBLE : View.GONE);
+        }
+
+        int unread = ChatStore.unreadCount(c.peer);
+        if (unreadBadge != null) {
+            if (unread > 0) {
+                unreadBadge.setVisibility(View.VISIBLE);
+                unreadBadge.setText(unread > 99 ? "99+" : String.valueOf(unread));
+            } else {
+                unreadBadge.setVisibility(View.GONE);
+            }
+        }
+        int mentions = ChatStore.mentionCount(c.peer);
+        if (mentionBadge != null) {
+            if (mentions > 0 && unread > 0) {
+                mentionBadge.setVisibility(View.VISIBLE);
+                mentionBadge.setText("@" + (mentions > 99 ? "99+" : String.valueOf(mentions)));
+            } else {
+                mentionBadge.setVisibility(View.GONE);
+            }
+        }
+        return row;
+    }
+
+    /** Short list timestamp: time today, then date. */
+    public static String listTime(long ts) {
+        if (ts <= 0) return "";
+        Calendar now = Calendar.getInstance();
+        Calendar then = Calendar.getInstance();
+        then.setTimeInMillis(ts);
+        if (now.get(Calendar.YEAR) == then.get(Calendar.YEAR)
+                && now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)) {
+            return new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(ts));
+        }
+        Calendar yesterday = Calendar.getInstance();
+        yesterday.add(Calendar.DAY_OF_YEAR, -1);
+        if (yesterday.get(Calendar.YEAR) == then.get(Calendar.YEAR)
+                && yesterday.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)) {
+            return "вчера";
+        }
+        if (now.get(Calendar.YEAR) == then.get(Calendar.YEAR)) {
+            return new SimpleDateFormat("d MMM", Locale.getDefault()).format(new Date(ts));
+        }
+        return new SimpleDateFormat("dd.MM.yy", Locale.getDefault()).format(new Date(ts));
+    }
+}

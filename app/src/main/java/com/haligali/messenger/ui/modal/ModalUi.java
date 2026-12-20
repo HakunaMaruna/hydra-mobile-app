@@ -89,6 +89,43 @@ public final class ModalUi {
         return c.getString(R.string.msg_status_received_at, time);
     }
 
+    /**
+     * Standard list picker: themed card, title, close button and one row per
+     * label. Used for "choose one of these" lists instead of the plain
+     * system list dialog.
+     */
+    public static void showListPicker(Activity activity, View anchor, String title,
+                                      java.util.List<String> labels,
+                                      java.util.function.IntConsumer onPick) {
+        if (activity == null || labels == null || labels.isEmpty()) return;
+        View menu = activity.getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
+        PopupWindow popup = new PopupWindow(menu,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        TextView titleView = menu.findViewById(R.id.menuTitle);
+        if (titleView != null) titleView.setText(title == null ? "" : title);
+        View close = menu.findViewById(R.id.menuClose);
+        if (close != null) close.setOnClickListener(v -> popup.dismiss());
+        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
+        int pad = dp(activity, 12);
+        for (int i = 0; i < labels.size(); i++) {
+            final int index = i;
+            TextView row = new TextView(activity);
+            row.setText(labels.get(i));
+            row.setTextSize(15f);
+            row.setTextColor(androidx.core.content.ContextCompat.getColor(activity, R.color.text_primary));
+            row.setPadding(pad, pad, pad, pad);
+            row.setBackgroundResource(R.drawable.tab_ripple);
+            row.setOnClickListener(v -> {
+                popup.dismiss();
+                if (onPick != null) onPick.accept(index);
+            });
+            items.addView(row);
+        }
+        View root = anchor != null ? anchor : activity.getWindow().getDecorView();
+        showCentered(activity, root, menu, popup);
+    }
+
     public static void showAnchored(Activity activity, View anchor, View content, PopupWindow popup) {
         popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
