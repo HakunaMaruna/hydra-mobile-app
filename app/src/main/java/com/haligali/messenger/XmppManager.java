@@ -2899,10 +2899,24 @@ public class XmppManager {
             return com.haligali.messenger.model.ChatType.GROUP;
         }
         try {
+            // В модерируемой комнате (канале) участники имеют роль participant, а не visitor.
+            // В обычной группе (неподдерживаемой moderation) участники тоже participant,
+            // но там moderated=false. ПроверяемModerated флаг, чтобы отличить канал от группы.
+            Boolean moderated = roomModeratedFlag(roomJid);
+            if (moderated != null && moderated.booleanValue()) {
+                // Moderated=true => канал (или admins-only group, проверено выше в adminsOnly)
+                // Участник в модерируемой комнате — это подписчик канала, а не группа
+                return com.haligali.messenger.model.ChatType.CHANNEL;
+            }
             if (me.getRole() == org.jivesoftware.smackx.muc.MUCRole.participant) {
+                // Не модерируемая комната + participant = группа
                 return com.haligali.messenger.model.ChatType.GROUP;
             }
-            Boolean moderated = roomModeratedFlag(roomJid);
+            // Повторный запрос moderator флага (на всякий случай, если первый был null)
+            // но уже внутри try-catch после других проверок
+            if (moderated == null) {
+                moderated = roomModeratedFlag(roomJid);
+            }
             if (moderated != null) {
                 if (!moderated.booleanValue()) return com.haligali.messenger.model.ChatType.GROUP;
                 // moderated=true: channel or admins-only group.
