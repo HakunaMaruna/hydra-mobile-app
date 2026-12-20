@@ -88,9 +88,16 @@
             android:orientation="horizontal" android:gravity="center_vertical"
             android:visibility="gone">
 
+            <ImageButton android:id="@+id/callSpeakerIncoming"
+                android:layout_width="64dp" android:layout_height="64dp"
+                android:layout_marginEnd="24dp" android:src="@drawable/ic_volume_off"
+                android:tint="#FFFFFF" android:background="@drawable/bg_call_circle"
+                android:padding="18dp" android:scaleType="centerInside"
+                android:contentDescription="@string/call_speaker"/>
+
             <ImageButton android:id="@+id/callAccept"
                 android:layout_width="72dp" android:layout_height="72dp"
-                android:layout_marginEnd="48dp" android:src="@drawable/ic_phone"
+                android:layout_marginEnd="24dp" android:src="@drawable/ic_phone"
                 android:tint="#FFFFFF" android:background="@drawable/bg_call_accept"
                 android:padding="20dp" android:scaleType="centerInside"
                 android:contentDescription="@string/call_accept"/>

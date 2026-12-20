@@ -45,6 +45,7 @@ public class CallActivity extends AppCompatActivity {
     private ImageView photo;
     private ImageButton btnMute;
     private ImageButton btnSpeaker;
+    private ImageButton btnSpeakerIncoming;
     private ImageButton btnEnd;
     private ImageButton btnAccept;
     private ImageButton btnDecline;
@@ -88,6 +89,7 @@ public class CallActivity extends AppCompatActivity {
         photo = findViewById(R.id.callPhoto);
         btnMute = findViewById(R.id.callMute);
         btnSpeaker = findViewById(R.id.callSpeaker);
+        btnSpeakerIncoming = findViewById(R.id.callSpeakerIncoming);
         btnEnd = findViewById(R.id.callEnd);
         btnAccept = findViewById(R.id.callAccept);
         btnDecline = findViewById(R.id.callDecline);
@@ -100,6 +102,7 @@ public class CallActivity extends AppCompatActivity {
         });
         btnMute.setOnClickListener(v -> calls.toggleMute());
         btnSpeaker.setOnClickListener(v -> calls.toggleSpeaker());
+        if (btnSpeakerIncoming != null) btnSpeakerIncoming.setOnClickListener(v -> calls.toggleSpeaker());
         btnEnd.setOnClickListener(v -> {
             calls.hangup();
             finish();
@@ -198,8 +201,9 @@ public class CallActivity extends AppCompatActivity {
         btnEnd.setVisibility(ringing ? View.GONE : View.VISIBLE);
 
         btnMute.setImageResource(calls.muted() ? R.drawable.ic_mic_off : R.drawable.ic_mic);
-        btnSpeaker.setImageResource(calls.speakerOn()
-                ? R.drawable.ic_volume_on : R.drawable.ic_volume_off);
+        int spIcon = calls.speakerOn() ? R.drawable.ic_volume_on : R.drawable.ic_volume_off;
+        btnSpeaker.setImageResource(spIcon);
+        if (btnSpeakerIncoming != null) btnSpeakerIncoming.setImageResource(spIcon);
 
         status.setText(statusText(s));
 
