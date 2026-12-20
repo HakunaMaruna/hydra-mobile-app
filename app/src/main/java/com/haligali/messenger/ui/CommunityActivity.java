@@ -637,7 +637,7 @@ public class CommunityActivity extends AppCompatActivity {
                 counts.put(spacePeerLabel(peer), n);
             }
             StringBuilder sb = new StringBuilder();
-            sb.append(getString(R.string.community_stats_members, members)).append("\n");
+            sb.append(getString(R.string.community_stats_members, memberCount)).append("\n");
             sb.append(getString(R.string.community_stats_chats, chats)).append("\n");
             sb.append(getString(R.string.community_stats_week, msgWeek)).append("\n");
             sb.append(getString(R.string.community_stats_month, msgMonth)).append("\n\n");
