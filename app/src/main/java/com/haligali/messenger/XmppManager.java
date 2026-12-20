@@ -157,7 +157,10 @@ public class XmppManager {
     public void addListener(XmppListener l) { listeners.add(l); }
     public void removeListener(XmppListener l) { listeners.remove(l); }
 
-    private void emitConnected(String jid) { for (XmppListener l : listeners) safe(() -> l.onConnected(jid)); }
+    /** Epoch millis of the most recent successful (re)connect; used to ignore
+     *  call offers that arrive during the initial sync window. */
+    public static volatile long lastConnectedAt = 0L;
+    private void emitConnected(String jid) { lastConnectedAt = System.currentTimeMillis(); for (XmppListener l : listeners) safe(() -> l.onConnected(jid)); }
     private void emitDisconnected(String r) { for (XmppListener l : listeners) safe(() -> l.onDisconnected(r)); }
     private void emitMessage(Msg m) { for (XmppListener l : listeners) safe(() -> l.onMessage(m)); }
     private void emitKeyUpdate(String p) { for (XmppListener l : listeners) safe(() -> l.onKeyUpdate(p)); }
@@ -6865,7 +6868,11 @@ public class XmppManager {
         // call: archived/MAM replays and history syncs must never resurrect
         // old offers as phantom calls.
         if (body != null && body.startsWith(CALL_PREFIX)) {
-            if (!outgoing && !conference && !archived && !fromArchive) {
+            // Ignore offers that arrive during the first seconds after a
+            // (re)connect: that is the offline/MAM sync window, not a live call.
+            boolean initialSyncWindow = System.currentTimeMillis()
+                    - com.haligali.messenger.XmppManager.lastConnectedAt < 15_000L;
+            if (!outgoing && !conference && !archived && !fromArchive && !initialSyncWindow) {
                 long callTs = timestampOverride > 0L ? timestampOverride : tsOf(m);
                 try {
                     com.haligali.messenger.call.CallManager.get(ctx)
