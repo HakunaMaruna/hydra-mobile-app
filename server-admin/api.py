@@ -101,6 +101,10 @@ from hg_panel.public_api import (  # noqa: F401
     verify_captcha,
     my_bots, bot_favorites, bot_favorite_set,
 )
+from hg_panel.spaces import (  # noqa: F401
+    get_space_for_link, join_space, leave_space, list_spaces_for,
+    remove_space, rotate_invite, upsert_space,
+)
 
 # ---------------- Admin auth (P2: hg_panel/auth.py) ----------------
 from hg_panel.auth import (  # noqa: F401
@@ -388,6 +392,10 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if path == "/api/me/bots/favorites" and method in ("GET", "POST"):
             return True
+        if path == "/api/me/spaces" and method in ("GET", "POST"):
+            return True
+        if path.startswith("/api/me/spaces/") and method in ("POST", "DELETE"):
+            return True
         if path in ("/api/login", "/api/login/totp") and method == "POST":
             return True
         if path == "/api/auth/register" and method == "POST":
@@ -552,6 +560,22 @@ class Handler(BaseHTTPRequestHandler):
                 if not _me:
                     return self.send_json({"error": "unauthorized"}, 401)
                 return self.send_json({"favorites": bot_favorites(_me)})
+            if path == "/api/me/spaces":
+                if not _rate_hit("me_spaces", self.client_ip(), 60, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                return self.send_json({"spaces": list_spaces_for(_me)})
+            if path.startswith("/api/public/spaces/"):
+                if not _rate_hit("public_spaces", self.client_ip(), 60, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _slug = urllib.parse.unquote(path[len("/api/public/spaces/"):])
+                _token = (urllib.parse.parse_qs(parsed.query).get("t") or [""])[0]
+                _space, _err = get_space_for_link(_slug, _token)
+                if _err:
+                    return self.send_json({"error": _err}, 404)
+                return self.send_json({"space": _space})
             if path == "/api/dashboard": self.send_json(cached("snapshot", 10, snapshot))
             elif path == "/api/dashboard/history":
                 qs = urllib.parse.parse_qs(parsed.query)
@@ -1100,6 +1124,53 @@ class Handler(BaseHTTPRequestHandler):
                 if not _name or not isinstance(_fav, bool):
                     return self.send_json({"error": "bad_request"}, 400)
                 return self.send_json({"ok": True, "favorites": bot_favorite_set(_me, _name, _fav)})
+            if path.startswith("/api/me/spaces/") and not _rate_hit(
+                    "me_spaces_action", self.client_ip(), 60, 60):
+                return self.send_json({"error": "rate_limited"}, 429)
+            if path == "/api/me/spaces":
+                if not _rate_hit("me_spaces_post", self.client_ip(), 30, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _space, _err, _invite = upsert_space(_me, body)
+                if _err:
+                    return self.send_json({"error": _err}, 409 if _err == "slug_taken" else 400)
+                return self.send_json({"space": _space, "inviteToken": _invite or ""})
+            if path == "/api/me/spaces/join":
+                if not _rate_hit("me_spaces_join", self.client_ip(), 30, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _space, _err = join_space(_me, body.get("slug"), body.get("token"))
+                if _err:
+                    return self.send_json({"error": _err}, 404 if _err == "not_found" else 400)
+                return self.send_json({"space": _space})
+            if path == "/api/me/spaces/rotate-token":
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _space, _token = rotate_invite(_me, body.get("slug"))
+                if _token == "forbidden": return self.send_json({"error": _token}, 403)
+                if _token: return self.send_json({"space": _space, "inviteToken": _token})
+                return self.send_json({"error": _token or "not_found"}, 404)
+            if path == "/api/me/spaces/leave":
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _res, _err = leave_space(_me, body.get("slug"))
+                if _err:
+                    return self.send_json({"error": _err}, 409 if _err == "owner_cannot_leave" else 404)
+                return self.send_json({"ok": True})
+            if path == "/api/me/spaces/delete":
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _res, _err = remove_space(_me, body.get("slug"))
+                if _err:
+                    return self.send_json({"error": _err}, 403 if _err == "forbidden" else 404)
+                return self.send_json({"ok": True})
             if path == "/api/me/rooms/tags":
                 if not _rate_hit("me_room_tags", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)

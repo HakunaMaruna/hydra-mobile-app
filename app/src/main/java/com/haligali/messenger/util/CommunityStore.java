@@ -18,6 +18,16 @@ public final class CommunityStore {
         public String name;
         /** Local file path of the space photo, or null. */
         public String photo;
+        /** Server alias once this local space is shared. */
+        public String slug;
+        /** local, public or private. */
+        public String visibility = "local";
+        public String owner;
+        /** Private invite bearer token, persisted only in encrypted form. */
+        public String inviteToken;
+        public final List<String> members = new ArrayList<>();
+        /** Owner-only entries excluded from an open shared space (DMs/private rooms). */
+        public final List<String> localPeers = new ArrayList<>();
         public final List<String> peers = new ArrayList<>();
     }
 
@@ -43,6 +53,25 @@ public final class CommunityStore {
                 cm.name = o.optString("name", "");
                 String ph = o.optString("photo", "");
                 cm.photo = ph.isEmpty() ? null : ph;
+                cm.slug = emptyToNull(o.optString("slug", ""));
+                cm.visibility = o.optString("visibility", "local");
+                cm.owner = emptyToNull(o.optString("owner", ""));
+                String tokenEnc = o.optString("inviteTokenEnc", "");
+                cm.inviteToken = tokenEnc.isEmpty() ? null : SecretBox.decrypt(tokenEnc);
+                JSONArray localPeers = o.optJSONArray("localPeers");
+                if (localPeers != null) {
+                    for (int j = 0; j < localPeers.length(); j++) {
+                        String p = localPeers.optString(j, "");
+                        if (!p.isEmpty() && !cm.localPeers.contains(p)) cm.localPeers.add(p);
+                    }
+                }
+                JSONArray members = o.optJSONArray("members");
+                if (members != null) {
+                    for (int j = 0; j < members.length(); j++) {
+                        String member = members.optString(j, "");
+                        if (!member.isEmpty()) cm.members.add(member);
+                    }
+                }
                 JSONArray peers = o.optJSONArray("peers");
                 if (peers != null) {
                     for (int j = 0; j < peers.length(); j++) {
@@ -64,6 +93,13 @@ public final class CommunityStore {
                 o.put("id", cm.id);
                 o.put("name", cm.name);
                 o.put("photo", cm.photo == null ? "" : cm.photo);
+                o.put("slug", cm.slug == null ? "" : cm.slug);
+                o.put("visibility", cm.visibility == null ? "local" : cm.visibility);
+                o.put("owner", cm.owner == null ? "" : cm.owner);
+                String tokenEnc = cm.inviteToken == null ? null : SecretBox.encrypt(cm.inviteToken);
+                o.put("inviteTokenEnc", tokenEnc == null ? "" : tokenEnc);
+                o.put("members", new JSONArray(cm.members));
+                o.put("localPeers", new JSONArray(cm.localPeers));
                 o.put("peers", new JSONArray(cm.peers));
                 arr.put(o);
             } catch (Throwable ignored) {}
@@ -75,6 +111,83 @@ public final class CommunityStore {
         if (id == null) return null;
         for (Community cm : list(c)) if (id.equals(cm.id)) return cm;
         return null;
+    }
+
+    private static String emptyToNull(String value) {
+        return value == null || value.isEmpty() ? null : value;
+    }
+
+    public static synchronized Community bySlug(Context c, String slug) {
+        if (slug == null) return null;
+        for (Community cm : list(c)) if (slug.equalsIgnoreCase(cm.slug)) return cm;
+        return null;
+    }
+
+    /** Merge a server space into the local cache, preserving its local photo/id. */
+    public static synchronized Community mergeRemote(Context c, JSONObject remote) {
+        if (c == null || remote == null) return null;
+        String slug = remote.optString("slug", "").trim().toLowerCase(java.util.Locale.ROOT);
+        if (slug.isEmpty()) return null;
+        List<Community> items = list(c);
+        Community target = null;
+        for (Community cm : items) if (slug.equalsIgnoreCase(cm.slug)) { target = cm; break; }
+        if (target == null) {
+            target = new Community();
+            target.id = "remote:" + slug;
+            items.add(target);
+        }
+        target.slug = slug;
+        target.name = remote.optString("name", target.name == null ? slug : target.name);
+        target.visibility = remote.optString("visibility", "public");
+        target.owner = emptyToNull(remote.optString("owner", ""));
+        target.peers.clear();
+        JSONArray remotePeers = remote.optJSONArray("peers");
+        if (remotePeers != null) {
+            for (int i = 0; i < remotePeers.length(); i++) {
+                String peer = remotePeers.optString(i, "");
+                if (!peer.isEmpty() && !target.peers.contains(peer)) target.peers.add(peer);
+            }
+        }
+        target.members.clear();
+        JSONArray remoteMembers = remote.optJSONArray("members");
+        if (remoteMembers != null) {
+            for (int i = 0; i < remoteMembers.length(); i++) {
+                String member = remoteMembers.optString(i, "");
+                if (!member.isEmpty()) target.members.add(member);
+            }
+        }
+        save(c, items);
+        return target;
+    }
+
+    public static synchronized void reconcileRemote(Context c, java.util.Set<String> remoteSlugs) {
+        if (c == null || remoteSlugs == null) return;
+        List<Community> keep = new ArrayList<>();
+        for (Community cm : list(c)) {
+            boolean shared = cm.slug != null && !cm.slug.isEmpty()
+                    && cm.visibility != null && !"local".equals(cm.visibility);
+            if (!shared || remoteSlugs.contains(cm.slug)) keep.add(cm);
+        }
+        save(c, keep);
+    }
+
+    public static synchronized void setSharing(Context c, String id, String slug,
+                                               String visibility, String owner,
+                                               String inviteToken, List<String> members) {
+        if (c == null || id == null) return;
+        List<Community> items = list(c);
+        for (Community cm : items) {
+            if (!id.equals(cm.id)) continue;
+            cm.slug = emptyToNull(slug);
+            cm.visibility = visibility == null ? "local" : visibility;
+            cm.owner = emptyToNull(owner);
+            if (inviteToken != null) cm.inviteToken = emptyToNull(inviteToken);
+            if (members != null) {
+                cm.members.clear();
+                for (String member : members) if (member != null && !member.isEmpty()) cm.members.add(member);
+            }
+        }
+        save(c, items);
     }
 
     public static synchronized Community create(Context c, String name) {
@@ -97,12 +210,21 @@ public final class CommunityStore {
         save(c, keep);
     }
 
+    private static boolean locallyPrivatePeer(Context c, String peer) {
+        if (peer == null) return true;
+        String p = peer.toLowerCase(java.util.Locale.ROOT);
+        if (!p.contains("@conference.")) return true;
+        return c != null && !ChannelSettings.published(c, p);
+    }
+
     public static synchronized void addPeer(Context c, String id, String peer) {
         if (c == null || id == null || peer == null || peer.isEmpty()) return;
         List<Community> items = list(c);
         for (Community cm : items) {
             if (!id.equals(cm.id)) continue;
-            if (!cm.peers.contains(peer)) cm.peers.add(peer);
+            List<String> target = "public".equals(cm.visibility) && locallyPrivatePeer(c, peer)
+                    ? cm.localPeers : cm.peers;
+            if (!target.contains(peer)) target.add(peer);
         }
         save(c, items);
     }
@@ -113,8 +235,50 @@ public final class CommunityStore {
         for (Community cm : items) {
             if (!id.equals(cm.id)) continue;
             cm.peers.remove(peer);
+            cm.localPeers.remove(peer);
         }
         save(c, items);
+    }
+
+    public static synchronized void restoreLocalContent(Context c, String id, String visibility,
+                                                         List<String> peers, List<String> localPeers) {
+        if (c == null || id == null) return;
+        List<Community> items = list(c);
+        for (Community cm : items) if (id.equals(cm.id)) {
+            cm.visibility = visibility == null ? "local" : visibility;
+            cm.peers.clear();
+            if (peers != null) cm.peers.addAll(peers);
+            cm.localPeers.clear();
+            if (localPeers != null) cm.localPeers.addAll(localPeers);
+        }
+        save(c, items);
+    }
+
+    /** Partition entries before sharing: open spaces publish only public rooms. */
+    public static synchronized Community prepareForShare(Context c, String id, String visibility) {
+        if (c == null || id == null) return null;
+        List<Community> items = list(c);
+        Community found = null;
+        for (Community cm : items) {
+            if (!id.equals(cm.id)) continue;
+            found = cm;
+            if ("public".equals(visibility)) {
+                for (String peer : new ArrayList<>(cm.peers)) {
+                    if (locallyPrivatePeer(c, peer)) {
+                        cm.peers.remove(peer);
+                        if (!cm.localPeers.contains(peer)) cm.localPeers.add(peer);
+                    }
+                }
+            } else if ("private".equals(visibility)) {
+                for (String peer : new ArrayList<>(cm.localPeers)) {
+                    if (!cm.peers.contains(peer)) cm.peers.add(peer);
+                }
+                cm.localPeers.clear();
+            }
+            cm.visibility = visibility;
+        }
+        save(c, items);
+        return found;
     }
 
     public static synchronized void setPhoto(Context c, String id, String path) {

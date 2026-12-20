@@ -18,6 +18,11 @@
             android:layout_marginStart="8dp" android:textColor="@color/text_primary"
             android:textSize="18sp" android:textStyle="bold" android:singleLine="true"
             android:ellipsize="end"/>
+        <ImageButton android:id="@+id/shareSpace" android:layout_width="48dp"
+            android:layout_height="48dp" android:src="@drawable/ic_share"
+            android:background="@drawable/bg_chat_header_island_circle"
+            android:padding="12dp" android:tint="@color/chats_text_primary"
+            android:scaleType="centerInside" android:contentDescription="@string/community_share_title"/>
         <ImageButton android:id="@+id/addChat" android:layout_width="48dp"
             android:layout_height="48dp" android:src="@drawable/ic_plus"
             android:background="@drawable/bg_chat_header_island_circle"

@@ -24,6 +24,7 @@ import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.data.ChatStore;
 import com.haligali.messenger.data.ShopSampleData;
 import com.haligali.messenger.model.Conversation;
+import com.haligali.messenger.util.CommunityStore;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
@@ -1494,13 +1495,59 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         else show.run();
     }
 
-    /** hydra:// and https://hydrachat.online deep links: /c/, /join/, /chat/, /u/, /share. */
+    private void openSpaceDeepLink(String rawSlug, String token) {
+        String slug = rawSlug == null ? "" : rawSlug.trim().toLowerCase(Locale.ROOT).replaceFirst("^@", "");
+        if (!com.haligali.messenger.util.Usernames.isValid(slug)) return;
+        CommunityStore.Community existing = CommunityStore.bySlug(this, slug);
+        if (existing != null) {
+            startActivity(CommunityActivity.intent(this, existing.id));
+            return;
+        }
+        new Thread(() -> {
+            org.json.JSONObject preview = com.haligali.messenger.util.SpaceCloudSync
+                    .preview(getApplicationContext(), slug, token);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (preview == null) {
+                    Toast.makeText(this, R.string.community_join_failed, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                String name = preview.optString("name", "@" + slug);
+                org.json.JSONArray peers = preview.optJSONArray("peers");
+                int count = peers == null ? 0 : peers.length();
+                com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                        .setTitle(getString(R.string.community_join_title, name))
+                        .setMessage(getString(R.string.community_join_preview, count))
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(R.string.community_join, (d, w) -> new Thread(() -> {
+                            CommunityStore.Community joined = com.haligali.messenger.util.SpaceCloudSync
+                                    .join(getApplicationContext(), slug, token);
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                if (joined == null) {
+                                    Toast.makeText(this, R.string.community_join_failed, Toast.LENGTH_LONG).show();
+                                } else {
+                                    startActivity(CommunityActivity.intent(this, joined.id));
+                                }
+                            });
+                        }, "space-join").start())
+                        .show();
+            });
+        }, "space-preview").start();
+    }
+
+    /** hydra:// and https://hydrachat.online deep links, including shared spaces. */
     private void handleDeepLink(Intent intent) {
         if (intent == null || intent.getData() == null) return;
         try {
             android.net.Uri uri = intent.getData();
             String host = uri.getHost();
             String path = uri.getPath() == null ? "" : uri.getPath();
+            if ("my_space".equalsIgnoreCase(host)) {
+                String slug = path.replaceFirst("^/", "").split("/", 2)[0];
+                openSpaceDeepLink(slug, uri.getQueryParameter("t"));
+                return;
+            }
             // Sticker packs: hydra://stickerpack?id=... (published) or ?d=...
             if ("stickerpack".equalsIgnoreCase(host)) {
                 // Log shape only, never the query: ?d= carries a base64 pack
@@ -1518,7 +1565,9 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             String section = seg.length > 1 ? seg[1] : "";
             String arg = seg.length > 2 ? seg[2] : "";
             if (section.isEmpty()) return;
-            if ("c".equals(section) && !arg.isEmpty()) {
+            if ("my_space".equals(section) && !arg.isEmpty()) {
+                openSpaceDeepLink(arg, uri.getQueryParameter("t"));
+            } else if ("c".equals(section) && !arg.isEmpty()) {
                 final String roomName = arg.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9._-]", "");
                 if (roomName.isEmpty()) return;
                 final String room = roomName + "@conference.localhost";

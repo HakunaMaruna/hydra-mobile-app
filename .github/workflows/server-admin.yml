@@ -28,6 +28,12 @@ jobs:
           HTMLParser().feed(open('server-admin/index.html').read())
           PY
           node -c server-admin/app.js
+          python3 - <<'PY'
+          import ast
+          for path in ('server-admin/api.py', 'server-admin/hg_panel/spaces.py'):
+              ast.parse(open(path, encoding='utf-8').read(), filename=path)
+          PY
+          cd server-admin && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 tools/test_spaces.py
       - name: Upload static admin artifact
         uses: actions/upload-artifact@v4
         with:

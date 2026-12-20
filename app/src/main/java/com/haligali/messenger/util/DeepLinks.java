@@ -25,6 +25,9 @@ public final class DeepLinks {
     /** Emoji pack: {@code hydra://emoji/<pack_name>}. */
     public static final String EMOJI_HOST = "emoji";
 
+    /** Shared space: {@code hydra://my_space/<slug>[?t=<private-invite-token>]}. */
+    public static final String MY_SPACE_HOST = "my_space";
+
     /** Legacy scheme kept for backward compatibility with old links. */
     public static final String LEGACY_SCHEME = "haligali";
 }

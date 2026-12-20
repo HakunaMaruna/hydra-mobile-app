@@ -19,6 +19,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.haligali.messenger.R;
+import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.util.CommunityStore;
 
 import java.util.ArrayList;
@@ -31,6 +32,7 @@ public class CommunitiesActivity extends AppCompatActivity {
     private ListView list;
     private TextView empty;
     private CommunityAdapter adapter;
+    private boolean remoteSyncing;
 
     /** Photo picked in the create dialog, saved once the space exists. */
     private Uri pendingPhoto;
@@ -77,6 +79,16 @@ public class CommunitiesActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         refresh();
+        if (remoteSyncing) return;
+        remoteSyncing = true;
+        new Thread(() -> {
+            try { com.haligali.messenger.util.SpaceCloudSync.fetchJoined(this); }
+            catch (Throwable ignored) {}
+            runOnUiThread(() -> {
+                remoteSyncing = false;
+                if (!isFinishing() && !isDestroyed()) refresh();
+            });
+        }, "spaces-sync").start();
     }
 
     private void refresh() {
@@ -140,12 +152,34 @@ public class CommunitiesActivity extends AppCompatActivity {
     }
 
     private void confirmDelete(CommunityStore.Community cm) {
+        boolean shared = cm.slug != null && !cm.slug.isEmpty();
+        boolean owner = shared && XmppManager.get(this).ownBareJid() != null
+                && XmppManager.get(this).ownBareJid().equalsIgnoreCase(cm.owner == null ? "" : cm.owner);
+        int message = shared ? R.string.community_delete_shared_confirm : R.string.community_delete_confirm;
         com.haligali.messenger.ui.modal.AppDialogs.builder(this)
-                .setTitle(R.string.community_delete)
-                .setMessage(getString(R.string.community_delete_confirm, cm.name))
-                .setPositiveButton(R.string.community_delete, (d, w) -> {
-                    CommunityStore.delete(this, cm.id);
-                    refresh();
+                .setTitle(owner ? R.string.community_delete_shared : R.string.community_delete)
+                .setMessage(getString(message, cm.name))
+                .setPositiveButton(owner ? R.string.community_delete_shared
+                        : shared ? R.string.community_leave : R.string.community_delete, (d, w) -> {
+                    if (!shared) {
+                        CommunityStore.delete(this, cm.id);
+                        refresh();
+                        return;
+                    }
+                    new Thread(() -> {
+                        boolean ok = owner
+                                ? com.haligali.messenger.util.SpaceCloudSync.removeFromServer(getApplicationContext(), cm.slug)
+                                : com.haligali.messenger.util.SpaceCloudSync.leave(getApplicationContext(), cm.slug);
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            if (!ok) {
+                                Toast.makeText(this, R.string.community_share_failed, Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            CommunityStore.delete(this, cm.id);
+                            refresh();
+                        });
+                    }, "space-remove").start();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();

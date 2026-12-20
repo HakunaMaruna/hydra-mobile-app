@@ -16,3 +16,19 @@ with the whole `hg_panel/` package. The systemd service imports
 `hg_panel` from its script directory (`/usr/local/bin`) first, so keep
 `/usr/local/bin/hg_panel/` and `/opt/haligali-server-admin/hg_panel/`
 in sync, then restart `hg-server-admin-api`.
+
+## Shared spaces API
+
+The mobile app stores a local cache and syncs shared spaces through
+`/api/me/spaces` (HTTPS Basic auth checked against the Hydra account). Open
+spaces are readable at `/api/public/spaces/<slug>` and contain only public
+room references. Private links add `?t=<invite-token>`; the server stores only
+SHA-256 of that random token. Join, leave, owner deletion, and private-token
+rotation are handled by `/api/me/spaces/{join,leave,delete,rotate-token}`.
+
+The persistent file defaults to `/var/lib/hg-server-admin/spaces.json`; set
+`SPACES_FILE` to override it. Public records deliberately exclude personal
+chats and unlisted/private rooms. The Android deep link is
+`hydra://my_space/<slug>`; private invites append `?t=<token>`. Deploying the
+mobile app alone is not enough: deploy the updated `api.py` and `hg_panel/`
+package before shared links can resolve on the live service.

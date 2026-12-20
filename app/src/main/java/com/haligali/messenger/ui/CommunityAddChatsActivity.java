@@ -131,7 +131,7 @@ public class CommunityAddChatsActivity extends AppCompatActivity {
         if (cm == null) { finish(); return; }
         for (Conversation c : ChatStore.conversations()) {
             if (c == null || c.peer == null || c.peer.isEmpty()) continue;
-            if (cm.peers.contains(c.peer)) continue;
+            if (cm.peers.contains(c.peer) || cm.localPeers.contains(c.peer)) continue;
             if (c.type == ChatType.FAVORITES || ChatStore.isFavoritesPeer(c.peer)) continue;
             all.add(c);
         }

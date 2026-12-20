@@ -33,7 +33,8 @@ public final class EntityLinks {
             this.link = link;
             this.token = token == null ? "" : token;
             boolean room = "c".equals(section) || "join".equals(section);
-            this.jid = room ? name + "@conference.localhost" : name + "@localhost";
+            this.jid = "space".equals(section) ? ""
+                    : room ? name + "@conference.localhost" : name + "@localhost";
         }
 
         public boolean isRoom() {
@@ -44,10 +45,10 @@ public final class EntityLinks {
     private static final String NAME = "([a-z0-9_]{2,64})";
     private static final Pattern WEB = Pattern.compile(
             "https?://(?:hydrachat\\.online|panel\\.hydrachat\\.online|(?:hydra|xmpp)\\.h2onetwork\\.pro)"
-                    + "/(c|chat|u|b|join|sticker|app|emoji)/" + NAME + "(?:\\?t=([0-9a-zA-Z]+))?",
+                    + "/(c|chat|u|b|join|sticker|app|emoji|my_space)/" + NAME + "(?:\\?t=([0-9a-zA-Z_-]+))?",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern HYDRA = Pattern.compile(
-            "(?:hydra|haligali)://(c|u|b|chat|join|sticker|app|emoji)/" + NAME + "(?:\\?t=([0-9a-zA-Z]+))?",
+            "(?:hydra|haligali)://(c|u|b|chat|join|sticker|app|emoji|my_space)/" + NAME + "(?:\\?t=([0-9a-zA-Z_-]+))?",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern SUBDOMAIN = Pattern.compile(
             "https?://" + NAME + "\\.(channel|member|bot|sticker|app|emoji)\\.hydrachat\\.online\\b",
@@ -83,8 +84,10 @@ public final class EntityLinks {
     private static Entity fromParts(String section, String name, String link, String token) {
         if (name == null || name.isEmpty()) return null;
         String s = section == null ? "" : section.toLowerCase(Locale.ROOT);
+        if ("my_space".equals(s)) s = "space";
         if (!(s.equals("c") || s.equals("u") || s.equals("b") || s.equals("chat")
-                || s.equals("join") || s.equals("sticker") || s.equals("app") || s.equals("emoji"))) {
+                || s.equals("join") || s.equals("sticker") || s.equals("app") || s.equals("emoji")
+                || s.equals("space"))) {
             return null;
         }
         return new Entity(s, name.toLowerCase(Locale.ROOT), link, token);
@@ -98,6 +101,7 @@ public final class EntityLinks {
         if ("s".equals(section)) return "hydra://sticker/" + name;
         if ("a".equals(section)) return "hydra://app/" + name;
         if ("e".equals(section)) return "hydra://emoji/" + name;
+        if ("space".equals(section)) return com.haligali.messenger.util.SpaceCloudSync.deeplink(name, null);
         return "https://hydrachat.online/chat/" + name;
     }
 }
