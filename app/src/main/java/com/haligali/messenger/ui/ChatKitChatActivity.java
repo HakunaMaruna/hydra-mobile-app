@@ -4158,6 +4158,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         private void bindHeaderStatus() {
             TextView sub = findViewById(R.id.subtitle);
+            if (sub != null) sub.setVisibility(View.VISIBLE);
             boolean channel = ChatStore.isChannel(peer)
                     || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
             if (channel) hideEncryptionBanner();
