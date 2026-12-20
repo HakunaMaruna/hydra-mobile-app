@@ -12,6 +12,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
+import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.ListView;
@@ -104,7 +105,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         com.haligali.messenger.util.Notifier.ensurePermission(this);
         handleDeepLink(getIntent());
         list.setOnItemClickListener((parent, view, position, id) -> {
-            Conversation c = adapter.getItem(position);
+            Conversation c = adapter.conversationAt(position);
             if (c == null) return;
             Intent i = new Intent(this, chatActivityClass());
             i.putExtra(ChatActivity.EXTRA_PEER, c.peer);
@@ -112,7 +113,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             startActivity(i);
         });
         list.setOnItemLongClickListener((parent, view, position, id) -> {
-            Conversation c = adapter.getItem(position);
+            Conversation c = adapter.conversationAt(position);
             if (c == null) return true;
             com.haligali.messenger.util.UiHaptics.longPress(view);
             showChatMenu(view, c);
@@ -874,13 +875,12 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                     .append(com.haligali.messenger.util.DraftStore.get(this, c.peer)).append('\n');
         }
         String signature = sig.toString();
-        if (signature.equals(renderedSignature) && adapter.getCount() == filtered.size()) {
+        if (signature.equals(renderedSignature) && adapter.chatCount() == filtered.size()) {
             empty.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
             return;
         }
         renderedSignature = signature;
-        adapter.clear();
-        adapter.addAll(filtered);
+        adapter.setItems(filtered);
         adapter.notifyDataSetChanged();
         empty.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
     }
@@ -1219,12 +1219,74 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     }
 
     // ---- adapter ----
-    class ConversationAdapter extends ArrayAdapter<Conversation> {
-        ConversationAdapter(Context ctx) { super(ctx, 0); }
+
+    /**
+     * Chat list with two sections: pinned chats first, then all others.
+     * A section header is a plain String row; a chat row is a Conversation
+     * drawn with item_chat, exactly as before.
+     */
+    class ConversationAdapter extends BaseAdapter {
+        private final java.util.List<Object> rows = new java.util.ArrayList<>();
+
+        ConversationAdapter(Context ctx) {}
+
+        Context getContext() { return ChatsActivity.this; }
+
+        /** Rebuilds the rows: pinned header, pinned chats, all header, rest. */
+        void setItems(List<Conversation> items) {
+            rows.clear();
+            java.util.List<Conversation> pinned = new java.util.ArrayList<>();
+            java.util.List<Conversation> rest = new java.util.ArrayList<>();
+            for (Conversation c : items) {
+                if (c == null) continue;
+                if (com.haligali.messenger.util.ChatPins.isPinned(getContext(), c.peer)) pinned.add(c);
+                else rest.add(c);
+            }
+            if (!pinned.isEmpty()) {
+                rows.add(getString(R.string.section_pinned));
+                rows.addAll(pinned);
+                if (!rest.isEmpty()) rows.add(getString(R.string.section_all));
+            }
+            rows.addAll(rest);
+        }
+
+        /** Chat rows only, without the section headers. */
+        int chatCount() {
+            int n = 0;
+            for (Object o : rows) if (o instanceof Conversation) n++;
+            return n;
+        }
+
+        Conversation conversationAt(int position) {
+            if (position < 0 || position >= rows.size()) return null;
+            Object o = rows.get(position);
+            return o instanceof Conversation ? (Conversation) o : null;
+        }
+
+        @Override public int getCount() { return rows.size(); }
+        @Override public Object getItem(int position) { return rows.get(position); }
+        @Override public long getItemId(int position) { return position; }
+        @Override public int getViewTypeCount() { return 2; }
+        @Override public int getItemViewType(int position) { return getItem(position) instanceof String ? 0 : 1; }
+        @Override public boolean isEnabled(int position) { return getItem(position) instanceof Conversation; }
+
+        private View headerView(String label, View convertView, ViewGroup parent) {
+            TextView tv = convertView instanceof TextView ? (TextView) convertView : new TextView(getContext());
+            tv.setText(label);
+            tv.setTextSize(12f);
+            tv.setTextColor(getResources().getColor(R.color.chats_text_muted));
+            tv.setPadding(dp(20), dp(14), dp(20), dp(4));
+            tv.setTypeface(tv.getTypeface(), android.graphics.Typeface.BOLD);
+            tv.setLetterSpacing(0.04f);
+            return tv;
+        }
 
         @Override public View getView(int position, View convertView, ViewGroup parent) {
-            if (convertView == null) convertView = LayoutInflater.from(getContext()).inflate(R.layout.item_chat, parent, false);
-            Conversation c = getItem(position);
+            Object row = getItem(position);
+            if (row instanceof String) return headerView((String) row, convertView, parent);
+            if (convertView == null)
+                convertView = LayoutInflater.from(getContext()).inflate(R.layout.item_chat, parent, false);
+            Conversation c = (Conversation) row;
             TextView avatar = convertView.findViewById(R.id.avatar);
             ImageView avatarPhoto = convertView.findViewById(R.id.avatarPhoto);
             ImageView presenceDot = convertView.findViewById(R.id.presenceDot);

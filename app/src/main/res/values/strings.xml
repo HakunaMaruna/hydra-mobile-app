@@ -760,6 +760,8 @@
     <string name="search_author_any">Все авторы</string>
     <string name="search_author_me">Вы</string>
     <string name="chats_empty_action">Начать новый чат</string>
+    <string name="section_pinned">Закреплённые</string>
+    <string name="section_all">Все чаты</string>
     <string name="scheduled_will_send">Отправлю в %1$s</string>
     <string name="scheduled_cancel">Отменить отправку</string>
     <string name="scheduled_cancelled">Отложенное сообщение отменено</string>
