@@ -553,7 +553,7 @@ public class CommunityActivity extends AppCompatActivity {
                 Toast.makeText(this, R.string.community_share_failed, Toast.LENGTH_SHORT).show();
                 return;
             }
-            final EditText input = new EditText(this);
+                                                        final android.widget.EditText input = new android.widget.EditText(this);
             input.setHint(R.string.community_invite_nick_hint);
             input.setSingleLine(true);
             new androidx.appcompat.app.AlertDialog.Builder(this)
@@ -677,7 +677,7 @@ public class CommunityActivity extends AppCompatActivity {
         if (title != null) title.setText(R.string.search_in_space);
         android.widget.LinearLayout items = root.findViewById(R.id.menuItems);
         if (items == null) return;
-        final EditText field = new EditText(this);
+        final android.widget.EditText field = new android.widget.EditText(this);
         field.setHint(R.string.search_in_chat_hint);
         field.setSingleLine(true);
         field.setTextSize(15f);
