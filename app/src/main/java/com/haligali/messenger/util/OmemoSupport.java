@@ -56,7 +56,11 @@ public final class OmemoSupport {
     public void setMucReceiver(MucReceiver receiver) { this.mucReceiver = receiver; }
 
     private OmemoManager omemoManager;
+    private final OmemoDecryptLedger decryptLedger = new OmemoDecryptLedger();
     public volatile boolean available;
+
+    /** Ledger that stops the same room post from being decrypted twice. */
+    public OmemoDecryptLedger decryptLedger() { return decryptLedger; }
 
     /** Connection the current OMEMO manager is bound to (null if unbound). */
     private volatile AbstractXMPPConnection boundConn;
