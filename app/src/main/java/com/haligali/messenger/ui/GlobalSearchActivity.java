@@ -1,0 +1,494 @@
+package com.haligali.messenger.ui;
+
+import android.content.Intent;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.haligali.messenger.R;
+import com.haligali.messenger.XmppManager;
+import com.haligali.messenger.data.ChatStore;
+import com.haligali.messenger.model.Conversation;
+import com.haligali.messenger.util.AvatarStore;
+import com.haligali.messenger.util.SearchTokens;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+public class GlobalSearchActivity extends AppCompatActivity {
+
+    private static final String[] TABS = {"Чаты", "Каналы", "Приложения", "Люди", "Пространства", "Сообщения"};
+
+    private EditText search;
+    private View clearBtn;
+    private ProgressBar progress;
+    private TextView status;
+    private RecyclerView list;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+
+    private int currentTab = 0;
+    private final List<TextView> tabViews = new ArrayList<>();
+
+    // Data sources
+    private final List<Conversation> chatItems = new ArrayList<>();
+    private final List<com.haligali.messenger.model.Channel> channelItems = new ArrayList<>();
+    private final List<BotRow> botItems = new ArrayList<>();
+    private final List<String> userItems = new ArrayList<>();
+    private final List<SpaceRow> spaceItems = new ArrayList<>();
+    private final List<MsgItem> messageItems = new ArrayList<>();
+
+    private final List<Object> results = new ArrayList<>();
+    private ResultAdapter adapter;
+
+    private final Runnable searchRunnable = new Runnable() {
+        @Override public void run() { apply(); }
+    };
+
+    private String query = "";
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_global_search);
+
+        findViewById(R.id.back).setOnClickListener(v -> finish());
+        search = findViewById(R.id.search);
+        clearBtn = findViewById(R.id.clear);
+        progress = findViewById(R.id.progress);
+        status = findViewById(R.id.status);
+        list = findViewById(R.id.list);
+
+        list.setLayoutManager(new LinearLayoutManager(this));
+        adapter = new ResultAdapter();
+        list.setAdapter(adapter);
+
+        android.widget.LinearLayout tabsLayout = findViewById(R.id.tabs);
+        for (int i = 0; i < TABS.length; i++) {
+            final int idx = i;
+            TextView tv = new TextView(this);
+            tv.setText(TABS[i]);
+            tv.setPadding(dp(14), dp(8), dp(14), dp(8));
+            tv.setTextSize(14);
+            tv.setOnClickListener(v -> { currentTab = idx; updateTabs(); apply(); });
+            tabsLayout.addView(tv);
+            tabViews.add(tv);
+        }
+        updateTabs();
+
+        if (clearBtn != null) clearBtn.setOnClickListener(v -> {
+            search.setText("");
+            search.requestFocus();
+        });
+
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                query = s == null ? "" : s.toString();
+                updateClear();
+                ui.removeCallbacks(searchRunnable);
+                ui.postDelayed(searchRunnable, 250);
+            }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+
+        chatItems.addAll(ChatStore.conversations());
+
+        loadChannels();
+        loadBots();
+        loadSpaces();
+    }
+
+    private void updateTabs() {
+        for (int i = 0; i < tabViews.size(); i++) {
+            TextView tv = tabViews.get(i);
+            if (i == currentTab) {
+                tv.setTextColor(getColor(R.color.chats_accent));
+                tv.setTypeface(null, android.graphics.Typeface.BOLD);
+            } else {
+                tv.setTextColor(getColor(R.color.text_secondary));
+                tv.setTypeface(null, android.graphics.Typeface.NORMAL);
+            }
+        }
+    }
+
+    private void updateClear() {
+        if (clearBtn == null) return;
+        clearBtn.setVisibility((query != null && query.length() > 0) ? View.VISIBLE : View.GONE);
+    }
+
+    private void loadChannels() {
+        new Thread(() -> {
+            List<com.haligali.messenger.model.Channel> res = new ArrayList<>();
+            try {
+                List<com.haligali.messenger.model.Channel> r = XmppManager.get(this).listChannelCatalog();
+                if (r != null) res.addAll(r);
+            } catch (Throwable ignored) {}
+            ui.post(() -> { channelItems.clear(); channelItems.addAll(res); if (currentTab == 1) apply(); });
+        }, "gs-channels").start();
+    }
+
+    private void loadBots() {
+        new Thread(() -> {
+            List<BotRow> res = new ArrayList<>();
+            try {
+                java.net.HttpURLConnection hc = (java.net.HttpURLConnection)
+                        new java.net.URL("https://panel.hydrachat.online/api/public/bots").openConnection();
+                hc.setConnectTimeout(8000);
+                hc.setReadTimeout(8000);
+                hc.setRequestProperty("Accept", "application/json");
+                if (hc.getResponseCode() >= 200 && hc.getResponseCode() < 300) {
+                    StringBuilder sb = new StringBuilder();
+                    try (java.io.BufferedReader r = new java.io.BufferedReader(
+                            new java.io.InputStreamReader(hc.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = r.readLine()) != null) sb.append(line);
+                    }
+                    JSONArray arr = new JSONObject(sb.toString()).optJSONArray("bots");
+                    if (arr != null) {
+                        for (int i = 0; i < arr.length(); i++) {
+                            JSONObject o = arr.optJSONObject(i);
+                            if (o == null) continue;
+                            BotRow b = new BotRow();
+                            b.name = o.optString("name", "").trim();
+                            if (b.name.isEmpty()) continue;
+                            b.jid = o.optString("jid", b.name + "@localhost");
+                            b.displayName = o.optString("displayName", b.name);
+                            if (b.displayName.isEmpty()) b.displayName = b.name;
+                            b.description = o.optString("description", "");
+                            b.pub = o.optBoolean("public", false);
+                            if (!b.pub && !"botfather".equals(b.name) && !"support".equals(b.name) && !"hgmonitor_bot".equals(b.name)) continue;
+                            res.add(b);
+                        }
+                    }
+                }
+                hc.disconnect();
+            } catch (Throwable ignored) {}
+            ui.post(() -> { botItems.clear(); botItems.addAll(res); if (currentTab == 2) apply(); });
+        }, "gs-bots").start();
+    }
+
+    private void loadSpaces() {
+        new Thread(() -> {
+            List<SpaceRow> res = new ArrayList<>();
+            try {
+                java.net.HttpURLConnection hc = (java.net.HttpURLConnection)
+                        new java.net.URL("https://panel.hydrachat.online/api/public/spaces").openConnection();
+                hc.setConnectTimeout(8000);
+                hc.setReadTimeout(8000);
+                hc.setRequestProperty("Accept", "application/json");
+                if (hc.getResponseCode() >= 200 && hc.getResponseCode() < 300) {
+                    StringBuilder sb = new StringBuilder();
+                    try (java.io.BufferedReader r = new java.io.BufferedReader(
+                            new java.io.InputStreamReader(hc.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = r.readLine()) != null) sb.append(line);
+                    }
+                    JSONArray arr = new JSONObject(sb.toString()).optJSONArray("spaces");
+                    if (arr != null) {
+                        for (int i = 0; i < arr.length(); i++) {
+                            JSONObject o = arr.optJSONObject(i);
+                            if (o == null) continue;
+                            SpaceRow s = new SpaceRow();
+                            s.slug = o.optString("slug", "");
+                            s.name = o.optString("name", s.slug);
+                            s.description = o.optString("description", "");
+                            if (s.name.isEmpty()) continue;
+                            res.add(s);
+                        }
+                    }
+                }
+                hc.disconnect();
+            } catch (Throwable ignored) {}
+            ui.post(() -> { spaceItems.clear(); spaceItems.addAll(res); if (currentTab == 4) apply(); });
+        }, "gs-spaces").start();
+    }
+
+    private void loadUsers(String q) {
+        if (q.trim().isEmpty()) {
+            userItems.clear();
+            if (currentTab == 3) apply();
+            return;
+        }
+        new Thread(() -> {
+            List<String> res = new ArrayList<>();
+            try {
+                res.addAll(XmppManager.get(this).searchUsers(q));
+            } catch (Throwable ignored) {}
+            ui.post(() -> {
+                userItems.clear();
+                userItems.addAll(res);
+                if (currentTab == 3) apply();
+            });
+        }, "gs-users").start();
+    }
+
+    private void apply() {
+        String q = query.trim();
+        results.clear();
+        switch (currentTab) {
+            case 0: // chats
+                for (Conversation c : chatItems) {
+                    String name = c.title == null ? "" : c.title;
+                    String user = com.haligali.messenger.util.Usernames.atName(c.peer);
+                    String desc = c.lastMessage == null ? "" : c.lastMessage;
+                    if (q.isEmpty() || SearchTokens.matches(q, name, user, SearchTokens.noTags(), desc)) {
+                        results.add(c);
+                    }
+                }
+                break;
+            case 1: // channels
+                for (com.haligali.messenger.model.Channel ch : channelItems) {
+                    String name = ch.name == null ? "" : ch.name;
+                    String user = com.haligali.messenger.util.Usernames.localpart(ch.jid);
+                    String desc = ch.description == null ? "" : ch.description;
+                    if (q.isEmpty() || SearchTokens.matches(q, name, user, ch.tags == null ? SearchTokens.noTags() : ch.tags, desc)) {
+                        results.add(ch);
+                    }
+                }
+                break;
+            case 2: // bots (apps)
+                for (BotRow b : botItems) {
+                    if (q.isEmpty() || SearchTokens.matches(q, b.displayName, b.name, b.tags, b.description)) {
+                        results.add(b);
+                    }
+                }
+                break;
+            case 3: // users
+                if (!q.isEmpty()) loadUsers(q);
+                for (String jid : userItems) {
+                    String name = XmppManager.displayName(jid);
+                    if (q.isEmpty() || name.toLowerCase(Locale.ROOT).contains(q.toLowerCase(Locale.ROOT))
+                            || jid.toLowerCase(Locale.ROOT).contains(q.toLowerCase(Locale.ROOT))) {
+                        results.add(jid);
+                    }
+                }
+                break;
+            case 4: // spaces
+                for (SpaceRow s : spaceItems) {
+                    if (q.isEmpty() || s.name.toLowerCase(Locale.ROOT).contains(q.toLowerCase(Locale.ROOT))
+                            || s.description.toLowerCase(Locale.ROOT).contains(q.toLowerCase(Locale.ROOT))
+                            || s.slug.toLowerCase(Locale.ROOT).contains(q.toLowerCase(Locale.ROOT))) {
+                        results.add(s);
+                    }
+                }
+                break;
+            case 5: // messages
+                if (!q.isEmpty()) {
+                    messageItems.clear();
+                    String ql = q.toLowerCase(Locale.ROOT);
+                    for (Conversation c : chatItems) {
+                        try {
+                            List<com.haligali.messenger.model.Msg> msgs = ChatStore.messagesFor(c.peer);
+                            for (com.haligali.messenger.model.Msg m : msgs) {
+                                if (m == null || m.text == null) continue;
+                                if (m.text.toLowerCase(Locale.ROOT).contains(ql)) {
+                                    messageItems.add(new MsgItem(c.peer, c.title, m.text, m.timestamp, m.id));
+                                    if (messageItems.size() >= 50) break;
+                                }
+                            }
+                        } catch (Throwable ignored) {}
+                        if (messageItems.size() >= 50) break;
+                    }
+                } else {
+                    messageItems.clear();
+                }
+                results.addAll(messageItems);
+                break;
+        }
+
+        if (results.isEmpty()) {
+            if (q.isEmpty() && (currentTab == 3 || currentTab == 5)) {
+                showStatus(getString(R.string.channel_catalog_empty));
+            } else if (q.isEmpty()) {
+                // show all handled; if still empty (no data loaded)
+                showStatus(channelItems.isEmpty() && botItems.isEmpty() && spaceItems.isEmpty()
+                        ? getString(R.string.channel_catalog_empty) : "");
+            } else {
+                showStatus(getString(R.string.channel_catalog_not_found));
+            }
+        } else {
+            hideStatus();
+        }
+        if (adapter != null) adapter.notifyDataSetChanged();
+    }
+
+    private void showStatus(String text) {
+        if (status == null) return;
+        if (text == null || text.isEmpty()) { status.setVisibility(View.GONE); return; }
+        status.setText(text);
+        status.setVisibility(View.VISIBLE);
+    }
+
+    private void hideStatus() {
+        if (status == null) return;
+        status.setVisibility(View.GONE);
+    }
+
+    private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
+
+    // ---- data rows ----
+    static class BotRow {
+        String name, jid, displayName, description;
+        boolean pub;
+        final List<String> tags = new ArrayList<>();
+    }
+    static class SpaceRow {
+        String slug, name, description;
+    }
+    static class MsgItem {
+        String peer, chatName, text, msgId;
+        long timestamp;
+        MsgItem(String p, String n, String t, long ts, String id) { peer = p; chatName = n; text = t; timestamp = ts; msgId = id; }
+    }
+
+    // ---- adapter ----
+    private class ResultAdapter extends RecyclerView.Adapter<ResultAdapter.Holder> {
+        @Override public int getItemCount() { return results.size(); }
+
+        @Override public Holder onCreateViewHolder(ViewGroup parent, int vt) {
+            View v = getLayoutInflater().inflate(R.layout.item_global_search_result, parent, false);
+            return new Holder(v);
+        }
+
+        @Override public void onBindViewHolder(Holder h, int pos) {
+            Object o = results.get(pos);
+            if (o instanceof Conversation) {
+                Conversation c = (Conversation) o;
+                bindChatLike(h, c.peer, c.title == null || c.title.isEmpty() ? c.peer : c.title);
+            } else if (o instanceof com.haligali.messenger.model.Channel) {
+                com.haligali.messenger.model.Channel ch = (com.haligali.messenger.model.Channel) o;
+                String title = ch.name == null || ch.name.isEmpty() ? ch.jid : ch.name;
+                bindChatLike(h, ch.jid, title);
+                h.subtitle.setText(ch.subscriberCount >= 0 ? ch.subscriberCount + " подписчиков" : "");
+                h.itemView.setOnClickListener(v -> openChannel(ch));
+            } else if (o instanceof BotRow) {
+                BotRow b = (BotRow) o;
+                bindChatLike(h, b.jid, b.displayName);
+                h.subtitle.setText(b.description == null ? "" : b.description);
+                h.itemView.setOnClickListener(v -> {
+                    Intent i = new Intent(GlobalSearchActivity.this, BotProfileActivity.class);
+                    i.putExtra(BotProfileActivity.EXTRA_NAME, b.name);
+                    i.putExtra(BotProfileActivity.EXTRA_JID, b.jid);
+                    i.putExtra(BotProfileActivity.EXTRA_DISPLAY_NAME, b.displayName);
+                    i.putExtra(BotProfileActivity.EXTRA_DESCRIPTION, b.description == null ? "" : b.description);
+                    startActivity(i);
+                });
+            } else if (o instanceof String) {
+                String jid = (String) o;
+                String name = XmppManager.displayName(jid);
+                bindChatLike(h, jid, name == null || name.isEmpty() ? jid : name);
+                h.subtitle.setText(jid);
+                h.itemView.setOnClickListener(v -> {
+                    Intent i = new Intent(GlobalSearchActivity.this, ProfileActivity.class);
+                    i.putExtra(ProfileActivity.EXTRA_JID, jid);
+                    i.putExtra(ProfileActivity.EXTRA_TITLE, name == null || name.isEmpty() ? jid : name);
+                    startActivity(i);
+                });
+            } else if (o instanceof SpaceRow) {
+                SpaceRow s = (SpaceRow) o;
+                bindLetter(h, s.name);
+                h.title.setText(s.name);
+                h.subtitle.setText(s.description == null ? "" : s.description);
+                h.itemView.setOnClickListener(v -> {
+                    // open space by joining? Just open community if exists locally
+                    try {
+                        com.haligali.messenger.util.CommunityStore.Community cm =
+                                com.haligali.messenger.util.CommunityStore.get(GlobalSearchActivity.this, s.slug);
+                        if (cm != null) {
+                            startActivity(com.haligali.messenger.ui.CommunityActivity.intent(GlobalSearchActivity.this, cm.id));
+                        }
+                    } catch (Throwable ignored) {}
+                });
+            } else if (o instanceof MsgItem) {
+                MsgItem m = (MsgItem) o;
+                String name = m.chatName == null || m.chatName.isEmpty() ? m.peer : m.chatName;
+                bindChatLike(h, m.peer, name);
+                h.subtitle.setText(m.text == null ? "" : m.text);
+                h.itemView.setOnClickListener(v -> {
+                    Intent i = new Intent(GlobalSearchActivity.this, ChatKitChatActivity.class);
+                    i.putExtra(ChatActivity.EXTRA_PEER, m.peer);
+                    i.putExtra(ChatActivity.EXTRA_TITLE, name);
+                    startActivity(i);
+                });
+            }
+        }
+
+        private void bindChatLike(Holder h, String jid, String title) {
+            h.title.setText(title == null ? "" : title);
+            android.graphics.Bitmap bmp = AvatarStore.load(GlobalSearchActivity.this, jid);
+            int sys = AvatarStore.systemBotAvatarRes(jid);
+            if (bmp != null) {
+                h.avatarPhoto.setImageBitmap(bmp);
+                h.avatarPhoto.setVisibility(View.VISIBLE);
+                h.avatar.setVisibility(View.GONE);
+            } else if (sys != 0) {
+                h.avatarPhoto.setImageResource(sys);
+                h.avatarPhoto.setVisibility(View.VISIBLE);
+                h.avatar.setVisibility(View.GONE);
+            } else {
+                h.avatarPhoto.setVisibility(View.GONE);
+                String seed = (title == null || title.isEmpty()) ? jid : title;
+                h.avatar.setText(seed.substring(0, 1).toUpperCase(Locale.getDefault()));
+                h.avatar.setVisibility(View.VISIBLE);
+                try { XmppManager.get(GlobalSearchActivity.this).fetchAvatar(jid); } catch (Throwable ignored) {}
+            }
+            h.subtitle.setText(jid);
+        }
+
+        private void bindLetter(Holder h, String name) {
+            h.avatarPhoto.setVisibility(View.GONE);
+            String seed = (name == null || name.isEmpty()) ? "?" : name;
+            h.avatar.setText(seed.substring(0, 1).toUpperCase(Locale.getDefault()));
+            h.avatar.setVisibility(View.VISIBLE);
+        }
+
+        class Holder extends RecyclerView.ViewHolder {
+            final TextView avatar, title, subtitle;
+            final ImageView avatarPhoto;
+            Holder(View v) {
+                super(v);
+                avatar = v.findViewById(R.id.avatar);
+                title = v.findViewById(R.id.title);
+                subtitle = v.findViewById(R.id.subtitle);
+                avatarPhoto = v.findViewById(R.id.avatarPhoto);
+            }
+        }
+    }
+
+    private void openChannel(com.haligali.messenger.model.Channel ch) {
+        String roomJid = ch.jid;
+        new Thread(() -> {
+            com.haligali.messenger.model.ChatType storedType = ChatStore.typeOf(roomJid);
+            com.haligali.messenger.model.ChatType detectedType =
+                    (storedType == com.haligali.messenger.model.ChatType.CHANNEL
+                            || storedType == com.haligali.messenger.model.ChatType.GROUP)
+                            ? storedType : XmppManager.get(this).detectRoomType(roomJid);
+            ChatStore.ensureThread(roomJid, ch.name == null || ch.name.isEmpty() ? roomJid : ch.name, detectedType);
+            ChatStore.setType(roomJid, detectedType);
+            ui.post(() -> {
+                Intent i = new Intent(this, ChatKitChatActivity.class);
+                i.putExtra(ChatActivity.EXTRA_PEER, roomJid);
+                i.putExtra(ChatActivity.EXTRA_TITLE, ch.name == null || ch.name.isEmpty() ? roomJid : ch.name);
+                i.putExtra(ChatKitChatActivity.EXTRA_INVITE_LINK, true);
+                startActivity(i);
+            });
+        }, "gs-open-channel").start();
+    }
+}

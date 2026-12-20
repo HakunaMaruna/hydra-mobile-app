@@ -223,6 +223,8 @@
             android:label="@string/community_members_title" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.CommunityRequestsActivity" android:exported="false"
             android:label="@string/community_requests_title" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.GlobalSearchActivity" android:exported="false"
+            android:label="@string/menu_search" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.CommunityAddChatsActivity" android:exported="false"
             android:label="@string/community_add_title" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.VideoViewerActivity" android:exported="false"

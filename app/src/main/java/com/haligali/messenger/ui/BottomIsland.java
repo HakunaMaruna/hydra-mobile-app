@@ -61,7 +61,7 @@ public final class BottomIsland {
                 }
                 action.setContentDescription(a.getString(R.string.menu_search));
                 action.setOnClickListener(v -> {
-                    a.startActivity(new Intent(a, ChannelCatalogActivity.class));
+                    a.startActivity(new Intent(a, GlobalSearchActivity.class));
                     applyTabTransition(a);
                 });
             }
