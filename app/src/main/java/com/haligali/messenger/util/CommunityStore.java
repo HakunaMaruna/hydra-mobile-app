@@ -41,6 +41,12 @@ public final class CommunityStore {
         public final List<String> joinRequests = new ArrayList<>();
         /** Invite links metadata (visible to owner/admin). */
         public final List<SpaceInvite> invites = new ArrayList<>();
+        /** Server-side photo version (0 when the space has no photo). */
+        public long photoUpdatedAt;
+        /** Photo version already downloaded or uploaded on this device. */
+        public long photoSyncedAt;
+        /** Local ordering of peers inside this space. */
+        public final List<String> order = new ArrayList<>();
         /** Members with administrator rights (owner is not listed here). */
         public final List<String> admins = new ArrayList<>();
         /** Private invite bearer token, persisted only in encrypted form. */
@@ -76,6 +82,15 @@ public final class CommunityStore {
                 cm.slug = emptyToNull(o.optString("slug", ""));
                 cm.visibility = o.optString("visibility", "local");
                 cm.joinMode = o.optString("joinMode", "open");
+                cm.photoUpdatedAt = o.optLong("photoUpdatedAt", 0L);
+                cm.photoSyncedAt = o.optLong("photoSyncedAt", 0L);
+                JSONArray order = o.optJSONArray("order");
+                if (order != null) {
+                    for (int j = 0; j < order.length(); j++) {
+                        String peer = order.optString(j, "");
+                        if (!peer.isEmpty() && !cm.order.contains(peer)) cm.order.add(peer);
+                    }
+                }
                 cm.owner = emptyToNull(o.optString("owner", ""));
                 cm.description = o.optString("description", "");
                 JSONArray requests = o.optJSONArray("joinRequests");
@@ -147,6 +162,9 @@ public final class CommunityStore {
                 o.put("slug", cm.slug == null ? "" : cm.slug);
                 o.put("visibility", cm.visibility == null ? "local" : cm.visibility);
                 o.put("joinMode", cm.joinMode == null ? "open" : cm.joinMode);
+                o.put("photoUpdatedAt", cm.photoUpdatedAt);
+                o.put("photoSyncedAt", cm.photoSyncedAt);
+                o.put("order", new JSONArray(cm.order));
                 o.put("owner", cm.owner == null ? "" : cm.owner);
                 o.put("description", cm.description == null ? "" : cm.description);
                 o.put("admins", new JSONArray(cm.admins));
@@ -208,6 +226,7 @@ public final class CommunityStore {
         target.visibility = remote.optString("visibility", "public");
         if (remote.has("joinMode")) target.joinMode = remote.optString("joinMode", "open");
         if (target.joinMode == null || target.joinMode.isEmpty()) target.joinMode = "open";
+        if (remote.has("photoUpdatedAt")) target.photoUpdatedAt = remote.optLong("photoUpdatedAt", 0L);
         target.owner = emptyToNull(remote.optString("owner", ""));
         if (remote.has("description")) target.description = remote.optString("description", "");
         if (remote.has("joinRequests")) {
@@ -370,6 +389,7 @@ public final class CommunityStore {
             List<String> target = "public".equals(cm.visibility) && locallyPrivatePeer(c, peer)
                     ? cm.localPeers : cm.peers;
             if (!target.contains(peer)) target.add(peer);
+            if (!cm.order.contains(peer)) cm.order.add(peer);
         }
         save(c, items);
     }
@@ -381,6 +401,7 @@ public final class CommunityStore {
             if (!id.equals(cm.id)) continue;
             cm.peers.remove(peer);
             cm.localPeers.remove(peer);
+            cm.order.remove(peer);
         }
         save(c, items);
     }
@@ -424,6 +445,58 @@ public final class CommunityStore {
         }
         save(c, items);
         return found;
+    }
+
+    public static synchronized void setPhotoSyncedAt(Context c, String id, long version) {
+        if (c == null || id == null) return;
+        List<Community> items = list(c);
+        for (Community cm : items) if (id.equals(cm.id)) cm.photoSyncedAt = version;
+        save(c, items);
+    }
+
+    /** Peers in explicit local order, then any remaining peers. */
+    public static synchronized List<String> orderedPeers(Community cm) {
+        List<String> out = new ArrayList<>();
+        if (cm == null) return out;
+        List<String> all = new ArrayList<>(cm.peers);
+        for (String peer : cm.localPeers) if (!all.contains(peer)) all.add(peer);
+        for (String peer : cm.order) {
+            if (all.contains(peer) && !out.contains(peer)) out.add(peer);
+        }
+        for (String peer : all) if (!out.contains(peer)) out.add(peer);
+        return out;
+    }
+
+    public static synchronized void setOrder(Context c, String id, List<String> order) {
+        if (c == null || id == null || order == null) return;
+        List<Community> items = list(c);
+        for (Community cm : items) {
+            if (!id.equals(cm.id)) continue;
+            cm.order.clear();
+            for (String peer : order) {
+                if (peer != null && !peer.isEmpty() && !cm.order.contains(peer)) cm.order.add(peer);
+            }
+        }
+        save(c, items);
+    }
+
+    /** Move a peer one position up (negative delta) or down (positive). */
+    public static synchronized boolean movePeer(Context c, String id, String peer, int delta) {
+        if (c == null || id == null || peer == null || delta == 0) return false;
+        List<Community> items = list(c);
+        for (Community cm : items) {
+            if (!id.equals(cm.id)) continue;
+            List<String> ordered = orderedPeers(cm);
+            int index = ordered.indexOf(peer);
+            int next = index + delta;
+            if (index < 0 || next < 0 || next >= ordered.size()) return false;
+            java.util.Collections.swap(ordered, index, next);
+            cm.order.clear();
+            cm.order.addAll(ordered);
+            save(c, items);
+            return true;
+        }
+        return false;
     }
 
     public static synchronized void setPhoto(Context c, String id, String path) {

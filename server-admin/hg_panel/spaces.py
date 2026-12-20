@@ -1,4 +1,6 @@
 """Shareable spaces: public aliases, members/roles and invitation links."""
+import base64
+import binascii
 import fcntl
 import hashlib
 import json
@@ -15,6 +17,7 @@ SPACES_FILE = os.environ.get("SPACES_FILE", "/var/lib/hg-server-admin/spaces.jso
 SPACE_SLUG_RE = re.compile(r"^[a-z][a-z0-9_]{1,21}_space$")
 PEER_RE = re.compile(r"^[a-z0-9._-]{1,64}@[a-z0-9.-]{1,128}$")
 MAX_DESCRIPTION = 500
+MAX_PHOTO_BYTES = 256 * 1024
 _SPACE_LOCK = threading.RLock()
 
 
@@ -94,6 +97,12 @@ def _ensure_space(space):
         space["description"] = ""
     if space.get("joinMode") not in ("open", "approval"):
         space["joinMode"] = "open"
+    try:
+        space["photoUpdatedAt"] = int(space.get("photoUpdatedAt") or 0)
+    except (TypeError, ValueError):
+        space["photoUpdatedAt"] = 0
+    if not isinstance(space.get("photoMime"), str):
+        space["photoMime"] = ""
     invites = []
     for raw in space.get("invites") or []:
         if not isinstance(raw, dict):
@@ -183,6 +192,7 @@ def _public_record(space):
         "description": space.get("description", ""),
         "visibility": space["visibility"],
         "joinMode": space.get("joinMode", "open"),
+        "photoUpdatedAt": int(space.get("photoUpdatedAt") or 0),
         "peers": list(space.get("peers") or []),
         "updatedAt": int(space.get("updatedAt") or 0),
     }
@@ -251,6 +261,129 @@ def _consume_token(space, token):
     if isinstance(matched, dict):
         matched["uses"] = int(matched.get("uses") or 0) + 1
     return matched is not None
+
+
+def _photo_dir():
+    return os.path.join(os.path.dirname(SPACES_FILE), "space-photos")
+
+
+def _photo_path(slug):
+    slug = _normalize_slug(slug)
+    if not SPACE_SLUG_RE.fullmatch(slug):
+        return ""
+    return os.path.join(_photo_dir(), slug + ".img")
+
+
+def _sniff_image(data):
+    if not isinstance(data, (bytes, bytearray)) or not data:
+        return ""
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return ""
+
+
+def set_space_photo(actor, slug, data_b64, _mime=""):
+    actor = _normalize_user(actor)
+    slug = _normalize_slug(slug)
+    if not actor or not SPACE_SLUG_RE.fullmatch(slug):
+        return None, "bad_request"
+    try:
+        raw = base64.b64decode(str(data_b64 or ""), validate=True)
+    except (binascii.Error, ValueError):
+        return None, "bad_photo"
+    if not raw or len(raw) > MAX_PHOTO_BYTES:
+        return None, "photo_too_large" if raw else "bad_photo"
+    mime = _sniff_image(raw)
+    if not mime:
+        return None, "bad_photo"
+    path = _photo_path(slug)
+    if not path:
+        return None, "bad_slug"
+    with _locked(write=True) as data:
+        space = data.get(slug)
+        if not space:
+            return None, "not_found"
+        _ensure_space(space)
+        if _member_role(space, actor) not in ("owner", "admin"):
+            return None, "forbidden"
+        now_ms = int(time.time() * 1000)
+        os.makedirs(_photo_dir(), mode=0o700, exist_ok=True)
+        tmp = path + ".tmp-%d" % os.getpid()
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(raw)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, path)
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except Exception:
+                pass
+            raise
+        space["photoUpdatedAt"] = now_ms
+        space["photoMime"] = mime
+        space["updatedAt"] = now_ms
+        data[slug] = space
+        return _member_record(space, actor), None
+
+
+def get_space_photo(slug, token=""):
+    slug = _normalize_slug(slug)
+    if not SPACE_SLUG_RE.fullmatch(slug):
+        return None, "", "bad_slug"
+    with _locked() as data:
+        space = data.get(slug)
+        if not space:
+            return None, "", "not_found"
+        _ensure_space(space)
+        if space.get("visibility") != "public" and not _token_matches(space, token):
+            return None, "", "not_found"
+        mime = str(space.get("photoMime") or "")
+        updated = int(space.get("photoUpdatedAt") or 0)
+    path = _photo_path(slug)
+    if not updated or not path or not os.path.isfile(path):
+        return None, "", "not_found"
+    try:
+        with open(path, "rb") as f:
+            raw = f.read(MAX_PHOTO_BYTES + 1)
+    except OSError:
+        return None, "", "not_found"
+    if not raw or len(raw) > MAX_PHOTO_BYTES:
+        return None, "", "not_found"
+    return raw, mime or _sniff_image(raw), None
+
+
+def get_space_photo_for_member(user, slug):
+    user = _normalize_user(user)
+    slug = _normalize_slug(slug)
+    if not user or not SPACE_SLUG_RE.fullmatch(slug):
+        return None, "", "bad_request"
+    with _locked() as data:
+        space = data.get(slug)
+        if not space:
+            return None, "", "not_found"
+        _ensure_space(space)
+        if _member_role(space, user) not in ("owner", "admin", "member"):
+            return None, "", "not_found"
+        mime = str(space.get("photoMime") or "")
+        updated = int(space.get("photoUpdatedAt") or 0)
+    path = _photo_path(slug)
+    if not updated or not path or not os.path.isfile(path):
+        return None, "", "not_found"
+    try:
+        with open(path, "rb") as f:
+            raw = f.read(MAX_PHOTO_BYTES + 1)
+    except OSError:
+        return None, "", "not_found"
+    if not raw or len(raw) > MAX_PHOTO_BYTES:
+        return None, "", "not_found"
+    return raw, mime or _sniff_image(raw), None
 
 
 def upsert_space(owner, body):
@@ -605,6 +738,12 @@ def remove_space(owner, slug):
         if space.get("owner") != owner:
             return None, "forbidden"
         del data[slug]
+        path = _photo_path(slug)
+        if path:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
         return {"slug": slug}, None
 
 

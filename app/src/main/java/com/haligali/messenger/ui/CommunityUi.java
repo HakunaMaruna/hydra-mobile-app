@@ -17,6 +17,7 @@ import com.haligali.messenger.util.ChatPins;
 import com.haligali.messenger.util.CommunityStore;
 import com.haligali.messenger.util.DraftStore;
 import com.haligali.messenger.util.MuteStore;
+import com.haligali.messenger.util.SpacePrefs;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -107,6 +108,16 @@ public final class CommunityUi {
         if (title != null) title.setText(cm.name);
         if (preview != null) {
             preview.setText(row.getContext().getString(R.string.community_count, cm.peers.size()));
+        }
+        ImageView muteIcon = row.findViewById(R.id.muteIcon);
+        if (muteIcon != null) {
+            muteIcon.setVisibility(SpacePrefs.isMuted(row.getContext(), cm.id)
+                    ? View.VISIBLE : View.GONE);
+        }
+        ImageView pinIcon = row.findViewById(R.id.pinIcon);
+        if (pinIcon != null) {
+            pinIcon.setVisibility(SpacePrefs.isPinned(row.getContext(), cm.id)
+                    ? View.VISIBLE : View.GONE);
         }
         Bitmap bmp = loadPhoto(row.getContext(), cm.photo);
         if (photo != null && avatar != null) {

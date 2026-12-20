@@ -175,7 +175,9 @@ public final class Notifier {
             if (!canNotify(ctx)) return;
             String active = ChatStore.getActivePeer();
             if (active != null && active.equalsIgnoreCase(peer)) return;
-            boolean muted = MuteStore.isMuted(ctx, peer) || silentPost;
+            boolean muted = MuteStore.isMuted(ctx, peer)
+                    || com.haligali.messenger.util.SpacePrefs.isPeerMuted(ctx, peer)
+                    || silentPost;
 
             String title = XmppManager.displayName(peer);
             int unread = Math.max(1, ChatStore.unreadCount(peer));

@@ -1,3 +1,5 @@
+import base64
+import os
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -207,6 +209,42 @@ class SpacesTest(unittest.TestCase):
         self.assertEqual("forbidden", error)
         _, _, error = spaces.create_invite("alice@localhost", "auto_space", 99999, 0)
         self.assertEqual("bad_request", error)
+
+    def test_photo_upload_member_access_and_limits(self):
+        raw = b"\xff\xd8\xff\xe0" + b"0" * 32
+        encoded = base64.b64encode(raw).decode("ascii")
+        spaces.upsert_space("alice@localhost", {
+            "slug": "auto_space", "name": "Автомобили", "visibility": "private", "peers": [],
+        })
+        _, token, error = spaces.create_invite("alice@localhost", "auto_space", 0, 0)
+        self.assertIsNone(error)
+        joined, error = spaces.join_space("bob@localhost", "auto_space", token)
+        self.assertIsNone(error)
+        updated, error = spaces.set_space_photo("alice@localhost", "auto_space", encoded, "image/png")
+        self.assertIsNone(error)
+        self.assertGreater(updated["photoUpdatedAt"], 0)
+        photo, mime, error = spaces.get_space_photo("auto_space", token)
+        self.assertIsNone(error)
+        self.assertEqual(raw, photo)
+        self.assertEqual("image/jpeg", mime)
+        self.assertEqual((None, "", "not_found"), spaces.get_space_photo("auto_space", ""))
+        member_photo, mime, error = spaces.get_space_photo_for_member("bob@localhost", "auto_space")
+        self.assertIsNone(error)
+        self.assertEqual(raw, member_photo)
+        self.assertEqual((None, "", "not_found"),
+                         spaces.get_space_photo_for_member("charlie@localhost", "auto_space"))
+        _, error = spaces.set_space_photo("bob@localhost", "auto_space", encoded, "image/jpeg")
+        self.assertEqual("forbidden", error)
+        _, error = spaces.set_space_photo("alice@localhost", "auto_space",
+                                          base64.b64encode(b"not an image").decode("ascii"), "image/jpeg")
+        self.assertEqual("bad_photo", error)
+        big = base64.b64encode(b"\xff\xd8\xff" + b"0" * (spaces.MAX_PHOTO_BYTES + 1)).decode("ascii")
+        _, error = spaces.set_space_photo("alice@localhost", "auto_space", big, "image/jpeg")
+        self.assertEqual("photo_too_large", error)
+        path = spaces._photo_path("auto_space")
+        self.assertTrue(os.path.isfile(path))
+        spaces.remove_space("alice@localhost", "auto_space")
+        self.assertFalse(os.path.exists(path))
 
 
 if __name__ == "__main__":

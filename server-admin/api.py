@@ -102,10 +102,11 @@ from hg_panel.public_api import (  # noqa: F401
     my_bots, bot_favorites, bot_favorite_set,
 )
 from hg_panel.spaces import (  # noqa: F401
-    approve_join_request, create_invite, get_space_for_link, join_space,
+    approve_join_request, create_invite, get_space_for_link,
+    get_space_photo, get_space_photo_for_member, join_space,
     leave_space, list_spaces_for, reject_join_request, remove_member,
-    remove_space, revoke_invite, rotate_invite, transfer_ownership,
-    update_member_role, upsert_space,
+    remove_space, revoke_invite, rotate_invite, set_space_photo,
+    transfer_ownership, update_member_role, upsert_space,
 )
 
 # ---------------- Admin auth (P2: hg_panel/auth.py) ----------------
@@ -268,6 +269,16 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers(); self.wfile.write(body)
 
+    def send_image(self, raw, mime, cache_control="private, max-age=3600"):
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Cache-Control", cache_control)
+        self.send_header("Content-Length", str(len(raw)))
+        for k, v in self._security_headers().items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(raw)
+
     def _csv_safe(self, v):
         s = str(v if v is not None else "")
         return "'" + s if s[:1] in ("=", "+", "-", "@", "\t", "\r") else s
@@ -394,7 +405,7 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if path == "/api/me/bots/favorites" and method in ("GET", "POST"):
             return True
-        if path == "/api/me/spaces" and method in ("GET", "POST"):
+        if path in ("/api/me/spaces", "/api/me/spaces/photo") and method in ("GET", "POST"):
             return True
         if path.startswith("/api/me/spaces/") and method in ("POST", "DELETE"):
             return True
@@ -569,6 +580,15 @@ class Handler(BaseHTTPRequestHandler):
                 if not _me:
                     return self.send_json({"error": "unauthorized"}, 401)
                 return self.send_json({"spaces": list_spaces_for(_me)})
+            if path.startswith("/api/public/spaces/") and path.endswith("/photo"):
+                if not _rate_hit("public_space_photo", self.client_ip(), 120, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _slug = urllib.parse.unquote(path[len("/api/public/spaces/"):-len("/photo")].strip("/"))
+                _token = (urllib.parse.parse_qs(parsed.query).get("t") or [""])[0]
+                _raw, _mime, _err = get_space_photo(_slug, _token)
+                if _err:
+                    return self.send_json({"error": _err}, 404)
+                return self.send_image(_raw, _mime, "public, max-age=3600")
             if path.startswith("/api/public/spaces/"):
                 if not _rate_hit("public_spaces", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
@@ -578,6 +598,18 @@ class Handler(BaseHTTPRequestHandler):
                 if _err:
                     return self.send_json({"error": _err}, 404)
                 return self.send_json({"space": _space})
+            if path == "/api/me/spaces/photo":
+                if not _rate_hit("me_space_photo", self.client_ip(), 120, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _qs = urllib.parse.parse_qs(parsed.query)
+                _slug = (_qs.get("slug") or [""])[0]
+                _raw, _mime, _err = get_space_photo_for_member(_me, _slug)
+                if _err:
+                    return self.send_json({"error": _err}, 404)
+                return self.send_image(_raw, _mime, "private, max-age=3600")
             if path == "/api/dashboard": self.send_json(cached("snapshot", 10, snapshot))
             elif path == "/api/dashboard/history":
                 qs = urllib.parse.parse_qs(parsed.query)
@@ -1139,6 +1171,19 @@ class Handler(BaseHTTPRequestHandler):
                 if _err:
                     return self.send_json({"error": _err}, 409 if _err == "slug_taken" else 400)
                 return self.send_json({"space": _space, "inviteToken": _invite or ""})
+            if path == "/api/me/spaces/photo":
+                if not _rate_hit("me_space_photo_set", self.client_ip(), 30, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _space, _err = set_space_photo(_me, body.get("slug"),
+                                               body.get("data"), body.get("mime"))
+                if _err:
+                    _code = {"forbidden": 403, "not_found": 404,
+                             "photo_too_large": 413}.get(_err, 400)
+                    return self.send_json({"error": _err}, _code)
+                return self.send_json({"space": _space})
             if path == "/api/me/spaces/join":
                 if not _rate_hit("me_spaces_join", self.client_ip(), 30, 60):
                     return self.send_json({"error": "rate_limited"}, 429)

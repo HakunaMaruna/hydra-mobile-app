@@ -21,6 +21,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.util.CommunityStore;
+import com.haligali.messenger.util.SpacePrefs;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -70,7 +71,7 @@ public class CommunitiesActivity extends AppCompatActivity {
         });
         list.setOnItemLongClickListener((parent, view, position, id) -> {
             if (position < 0 || position >= items.size()) return true;
-            confirmDelete(items.get(position));
+            showSpaceActions(items.get(position));
             return true;
         });
     }
@@ -93,9 +94,51 @@ public class CommunitiesActivity extends AppCompatActivity {
 
     private void refresh() {
         items.clear();
-        items.addAll(CommunityStore.list(this));
+        List<CommunityStore.Community> pinned = new ArrayList<>();
+        List<CommunityStore.Community> regular = new ArrayList<>();
+        for (CommunityStore.Community cm : CommunityStore.list(this)) {
+            if (SpacePrefs.isPinned(this, cm.id)) pinned.add(cm);
+            else regular.add(cm);
+        }
+        items.addAll(pinned);
+        items.addAll(regular);
         adapter.notifyDataSetChanged();
         if (empty != null) empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    private void showSpaceActions(CommunityStore.Community cm) {
+        boolean pinned = SpacePrefs.isPinned(this, cm.id);
+        boolean muted = SpacePrefs.isMuted(this, cm.id);
+        boolean shared = cm.slug != null && !cm.slug.isEmpty();
+        boolean owner = shared && XmppManager.get(this).ownBareJid() != null
+                && XmppManager.get(this).ownBareJid().equalsIgnoreCase(cm.owner == null ? "" : cm.owner);
+        String removeLabel = !shared ? getString(R.string.community_delete)
+                : owner ? getString(R.string.community_delete_shared)
+                : getString(R.string.community_leave);
+        String[] labels = new String[]{
+                getString(pinned ? R.string.community_unpin_space : R.string.community_pin_space),
+                getString(muted ? R.string.community_unmute_space : R.string.community_mute_space),
+                removeLabel
+        };
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(cm.name)
+                .setItems(labels, (d, which) -> {
+                    if (which == 0) {
+                        boolean now = SpacePrefs.togglePinned(this, cm.id);
+                        Toast.makeText(this, now ? R.string.community_space_pinned
+                                : R.string.community_space_unpinned, Toast.LENGTH_SHORT).show();
+                        refresh();
+                    } else if (which == 1) {
+                        boolean now = SpacePrefs.toggleMuted(this, cm.id);
+                        Toast.makeText(this, now ? R.string.community_space_muted
+                                : R.string.community_space_unmuted, Toast.LENGTH_SHORT).show();
+                        refresh();
+                    } else {
+                        confirmDelete(cm);
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void showCreateDialog() {
@@ -156,11 +199,14 @@ public class CommunitiesActivity extends AppCompatActivity {
         boolean owner = shared && XmppManager.get(this).ownBareJid() != null
                 && XmppManager.get(this).ownBareJid().equalsIgnoreCase(cm.owner == null ? "" : cm.owner);
         int message = shared ? R.string.community_delete_shared_confirm : R.string.community_delete_confirm;
+        int title = !shared ? R.string.community_delete
+                : owner ? R.string.community_delete_shared : R.string.community_leave;
+        int positive = !shared ? R.string.community_delete
+                : owner ? R.string.community_delete_shared : R.string.community_leave;
         com.haligali.messenger.ui.modal.AppDialogs.builder(this)
-                .setTitle(owner ? R.string.community_delete_shared : R.string.community_delete)
+                .setTitle(title)
                 .setMessage(getString(message, cm.name))
-                .setPositiveButton(owner ? R.string.community_delete_shared
-                        : shared ? R.string.community_leave : R.string.community_delete, (d, w) -> {
+                .setPositiveButton(positive, (d, w) -> {
                     if (!shared) {
                         CommunityStore.delete(this, cm.id);
                         refresh();

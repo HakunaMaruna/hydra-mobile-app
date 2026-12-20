@@ -1,6 +1,8 @@
 package com.haligali.messenger.util;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 
 import com.haligali.messenger.XmppManager;
 
@@ -8,6 +10,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -124,6 +128,9 @@ public final class SpaceCloudSync {
             }
         }
         CommunityStore.reconcileRemote(ctx, slugs);
+        for (CommunityStore.Community cm : out) {
+            try { syncPhoto(ctx, cm); } catch (Throwable ignored) {}
+        }
         return out;
     }
 
@@ -161,6 +168,12 @@ public final class SpaceCloudSync {
                     admins(remote), description);
             CommunityStore.mergeRemote(ctx, remote);
             saved = true;
+            if (remote.has("photoUpdatedAt") && remote.optLong("photoUpdatedAt", 0L) == 0L) {
+                CommunityStore.Community after = CommunityStore.bySlug(ctx, canonicalSlug);
+                if (after != null && after.photo != null) {
+                    uploadPhoto(ctx, canonicalSlug, after.photo);
+                }
+            }
             return response;
         } catch (Throwable t) {
             DiagLog.w("SPACE", "publish failed: " + t);
@@ -315,6 +328,110 @@ public final class SpaceCloudSync {
 
     public static CommunityStore.Community rejectRequest(Context ctx, String slug, String member) {
         return memberAction(ctx, "/me/spaces/requests/reject", slug, member, null);
+    }
+
+    private static byte[] encodeSpacePhoto(String path) {
+        try {
+            Bitmap src = BitmapFactory.decodeFile(path);
+            if (src == null) return null;
+            int w = src.getWidth();
+            int h = src.getHeight();
+            if (w <= 0 || h <= 0) return null;
+            int max = 512;
+            float scale = Math.min(1f, max / (float) Math.max(w, h));
+            Bitmap scaled = scale < 1f
+                    ? Bitmap.createScaledBitmap(src, Math.max(1, Math.round(w * scale)),
+                            Math.max(1, Math.round(h * scale)), true)
+                    : src;
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            int quality = 82;
+            scaled.compress(Bitmap.CompressFormat.JPEG, quality, out);
+            while (out.size() > 180 * 1024 && quality > 30) {
+                out.reset();
+                quality -= 10;
+                scaled.compress(Bitmap.CompressFormat.JPEG, quality, out);
+            }
+            if (out.size() > 200 * 1024) return null;
+            return out.toByteArray();
+        } catch (Throwable t) {
+            DiagLog.w("SPACE", "photo encode failed: " + t);
+            return null;
+        }
+    }
+
+    /** Upload the local space photo; server keeps a compact 512px JPEG. */
+    public static boolean uploadPhoto(Context ctx, String slug, String path) {
+        if (ctx == null || slug == null || slug.isEmpty() || path == null || path.isEmpty()) return false;
+        try {
+            byte[] raw = encodeSpacePhoto(path);
+            if (raw == null || raw.length == 0) return false;
+            JSONObject body = new JSONObject()
+                    .put("slug", Usernames.spaceSlug(slug))
+                    .put("mime", "image/jpeg")
+                    .put("data", android.util.Base64.encodeToString(raw, android.util.Base64.NO_WRAP));
+            JSONObject response = request(ctx, "POST", "/me/spaces/photo", body, true);
+            JSONObject remote = response == null ? null : response.optJSONObject("space");
+            if (remote == null) return false;
+            CommunityStore.Community cm = CommunityStore.mergeRemote(ctx, remote);
+            if (cm == null) return false;
+            CommunityStore.setPhoto(ctx, cm.id, path);
+            CommunityStore.setPhotoSyncedAt(ctx, cm.id, cm.photoUpdatedAt);
+            return true;
+        } catch (Throwable t) {
+            DiagLog.w("SPACE", "photo upload failed: " + t);
+            return false;
+        }
+    }
+
+    /** Download a newer server photo when the local copy is missing or stale. */
+    public static boolean syncPhoto(Context ctx, CommunityStore.Community cm) {
+        if (ctx == null || cm == null || cm.slug == null || cm.slug.isEmpty()) return false;
+        if (cm.photoUpdatedAt <= 0 || cm.photoSyncedAt == cm.photoUpdatedAt) return false;
+        HttpURLConnection conn = null;
+        try {
+            String route = "/me/spaces/photo?slug=" + URLEncoder.encode(cm.slug, "UTF-8");
+            conn = (HttpURLConnection) new URL(API + route).openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(15000);
+            String[] creds = credentials(ctx);
+            if (creds == null) return false;
+            String basic = java.util.Base64.getEncoder().encodeToString(
+                    (creds[0] + ":" + creds[1]).getBytes(StandardCharsets.UTF_8));
+            conn.setRequestProperty("Authorization", "Basic " + basic);
+            int code = conn.getResponseCode();
+            if (code != 200) return false;
+            byte[] data;
+            try (InputStream in = conn.getInputStream();
+                 ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) >= 0) {
+                    if (out.size() + n > MAX_RESPONSE) return false;
+                    out.write(buf, 0, n);
+                }
+                data = out.toByteArray();
+            }
+            if (data.length == 0) return false;
+            File target = com.haligali.messenger.ui.CommunityUi.photoFile(ctx, cm.id);
+            File tmp = new File(target.getAbsolutePath() + ".tmp");
+            try (FileOutputStream fos = new FileOutputStream(tmp)) { fos.write(data); }
+            if (target.exists() && !target.delete()) {
+                // Best-effort replace; writing directly still updates content on Linux/Android.
+                try (FileOutputStream fos = new FileOutputStream(target)) { fos.write(data); }
+            } else if (!tmp.renameTo(target)) {
+                try (FileOutputStream fos = new FileOutputStream(target)) { fos.write(data); }
+            }
+            try { if (tmp.exists()) tmp.delete(); } catch (Throwable ignored) {}
+            CommunityStore.setPhoto(ctx, cm.id, target.getAbsolutePath());
+            CommunityStore.setPhotoSyncedAt(ctx, cm.id, cm.photoUpdatedAt);
+            return true;
+        } catch (Throwable t) {
+            DiagLog.w("SPACE", "photo sync failed: " + t);
+            return false;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
     }
 
     public static boolean leave(Context ctx, String slug) {
