@@ -35,3 +35,4 @@ ghtok
 
 # built artifacts (kept out of VCS; CI rebuilds)
 dist/
+__pycache__/
