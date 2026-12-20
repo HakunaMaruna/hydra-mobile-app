@@ -32,7 +32,7 @@
                 android:padding="9dp" android:tint="@color/chats_text_primary"
                 android:scaleType="centerInside" android:contentDescription="@string/community_share_title"/>
             <ImageButton android:id="@+id/spaceSettings" android:layout_width="40dp"
-                android:layout_height="40dp" android:src="@drawable/ic_settings"
+                android:layout_height="40dp"                 android:src="@drawable/ic_settings"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:padding="9dp" android:tint="@color/chats_text_primary"
                 android:scaleType="centerInside" android:contentDescription="@string/community_settings"/>

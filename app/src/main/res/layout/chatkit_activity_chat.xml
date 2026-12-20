@@ -401,8 +401,9 @@
             </FrameLayout>
 
             <FrameLayout
-                android:layout_width="128dp"
-                android:layout_height="48dp">
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginStart="8dp">
                 <LinearLayout android:id="@+id/headerActions"
                     android:layout_width="wrap_content"
                     android:layout_height="48dp"
@@ -421,19 +422,10 @@
                         android:padding="9dp"
                         android:scaleType="centerInside"
                         android:contentDescription="@string/call_voice"/>
-                    <ImageButton android:id="@+id/mute"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:src="@drawable/ic_volume_on"
-                        android:tint="@color/chats_text_primary"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        android:padding="9dp"
-                        android:scaleType="centerInside"
-                        android:contentDescription="@string/mute_chat"/>
                     <ImageButton android:id="@+id/chatMenu"
                         android:layout_width="40dp"
                         android:layout_height="40dp"
-                        android:src="@drawable/ic_settings"
+                        android:src="@drawable/ic_more_vert"
                         android:tint="@color/chats_text_primary"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:padding="9dp"
