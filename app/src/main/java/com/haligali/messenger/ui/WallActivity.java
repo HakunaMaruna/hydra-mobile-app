@@ -441,9 +441,6 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
     private interface Toggle { void onChange(boolean checked); }
 
     private void showSettings() {
-        final Dialog dlg = new Dialog(this);
-        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
-
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundResource(R.drawable.island_bg);
@@ -495,13 +492,17 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         close.setTextColor(ContextCompat.getColor(this, R.color.hg_primary_text));
         close.setPadding(0, dp(12), 0, dp(8));
         close.setGravity(android.view.Gravity.END);
+        final androidx.appcompat.app.AlertDialog[] dlgHolder = new androidx.appcompat.app.AlertDialog[1];
         close.setOnClickListener(v -> {
-            dlg.dismiss();
+            if (dlgHolder[0] != null) dlgHolder[0].dismiss();
             recreate();
         });
         root.addView(close);
 
-        dlg.setContentView(root);
+        androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setView(root)
+                .create();
+        dlgHolder[0] = dlg;
         Window win = dlg.getWindow();
         if (win != null) {
             win.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
