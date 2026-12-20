@@ -58,6 +58,8 @@ public class XmppManager {
     public static final String VIEW_PREFIX = "HGVIEW1:";
     /** Control body: "HGEDIT1:{json id,text}" replaces the text of a sent message. */
     public static final String EDIT_PREFIX = "HGEDIT1:";
+    /** Call signaling body: "HGCALL1\n{json}" (offer/answer/decline/busy/end). */
+    public static final String CALL_PREFIX = "HGCALL1\n";
     /** Visible placeholder for a room OMEMO post this client could not decrypt. */
     public static final String OMEMO_PLACEHOLDER =
             "⚠️ [зашифрованное сообщение — не удалось расшифровать]";
@@ -6833,6 +6835,20 @@ public class XmppManager {
         // a blocked user must not edit, delete, react, or message into view.
         if (!outgoing && !isConferenceJid(peer) && isBlockedPeer(peer)) {
             com.haligali.messenger.util.DiagLog.i("BLOCK", "dropped incoming from blocked peer=" + peer);
+            return;
+        }
+        // Call signaling is a plaintext control body between two users. It
+        // must reach the call manager and never become a chat message, an
+        // unread counter or a reaction target.
+        if (body != null && body.startsWith(CALL_PREFIX)) {
+            if (!outgoing && !conference) {
+                try {
+                    com.haligali.messenger.call.CallManager.get(ctx)
+                            .onSignal(peer, body.substring(CALL_PREFIX.length()).trim());
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("CALL", "signal handling failed: " + t);
+                }
+            }
             return;
         }
         // OMEMO stanzas must never fall through to plain handling: their

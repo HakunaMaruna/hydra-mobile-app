@@ -1,0 +1,240 @@
+package com.haligali.messenger.ui;
+
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
+
+import com.haligali.messenger.R;
+import com.haligali.messenger.XmppManager;
+import com.haligali.messenger.call.CallManager;
+import com.haligali.messenger.data.ChatStore;
+import com.haligali.messenger.util.AvatarStore;
+
+import java.util.Locale;
+
+/**
+ * Full-screen call screen, Telegram style: photo, name, one status line and
+ * round buttons over a dark gradient. Two button sets swap by state:
+ * answer/decline while ringing, mic/speaker/hang-up otherwise.
+ */
+public class CallActivity extends AppCompatActivity {
+
+    private CallManager calls;
+    private TextView name;
+    private TextView status;
+    private TextView letter;
+    private ImageView photo;
+    private ImageButton btnMute;
+    private ImageButton btnSpeaker;
+    private ImageButton btnEnd;
+    private ImageButton btnAccept;
+    private ImageButton btnDecline;
+
+    private final Handler ticker = new Handler(Looper.getMainLooper());
+    private boolean finishPending;
+    private String pendingPeer;
+
+    private final CallManager.Listener listener = this::render;
+
+    private final ActivityResultLauncher<String> micPermission =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+                if (!granted) {
+                    Toast.makeText(this, R.string.call_mic_denied, Toast.LENGTH_LONG).show();
+                    if (calls != null) calls.hangup();
+                    finish();
+                    return;
+                }
+                if (calls != null && calls.state() == CallManager.State.RINGING) calls.accept();
+            });
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        setContentView(R.layout.activity_call);
+
+        calls = CallManager.get(this);
+        if (calls.state() == CallManager.State.IDLE) { finish(); return; }
+        pendingPeer = calls.peer();
+
+        name = findViewById(R.id.callName);
+        status = findViewById(R.id.callStatus);
+        letter = findViewById(R.id.callAvatar);
+        photo = findViewById(R.id.callPhoto);
+        btnMute = findViewById(R.id.callMute);
+        btnSpeaker = findViewById(R.id.callSpeaker);
+        btnEnd = findViewById(R.id.callEnd);
+        btnAccept = findViewById(R.id.callAccept);
+        btnDecline = findViewById(R.id.callDecline);
+
+        findViewById(R.id.callBack).setOnClickListener(v -> {
+            calls.hangup();
+            finish();
+        });
+        btnMute.setOnClickListener(v -> calls.toggleMute());
+        btnSpeaker.setOnClickListener(v -> calls.toggleSpeaker());
+        btnEnd.setOnClickListener(v -> {
+            calls.hangup();
+            finish();
+        });
+        btnAccept.setOnClickListener(v -> acceptWithPermission());
+        btnDecline.setOnClickListener(v -> {
+            calls.decline();
+            finish();
+        });
+
+        bindPeer();
+        render();
+
+        if (calls.state() == CallManager.State.RINGING
+                && !hasMicPermission()) {
+            micPermission.launch(Manifest.permission.RECORD_AUDIO);
+        }
+        startTicker();
+    }
+
+    private boolean hasMicPermission() {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void acceptWithPermission() {
+        if (!hasMicPermission()) {
+            micPermission.launch(Manifest.permission.RECORD_AUDIO);
+            return;
+        }
+        calls.accept();
+        render();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        calls.addListener(listener);
+        render();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        calls.removeListener(listener);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        ticker.removeCallbacksAndMessages(null);
+    }
+
+    /** Photo, monogram and the display name of the other side. */
+    private void bindPeer() {
+        String peer = calls.peer();
+        String shown = peer == null ? "" : peer;
+        try {
+            shown = XmppManager.displayName(ChatStore.titleFor(peer));
+            String at = com.haligali.messenger.util.Usernames.atName(peer);
+            if (!at.isEmpty()) shown = at;
+        } catch (Throwable ignored) {}
+        if (name != null) name.setText(shown);
+        if (letter != null) {
+            String mono = CommunityUi.monogram(shown);
+            letter.setText(mono);
+            letter.setTextSize(mono.codePointCount(0, mono.length()) >= 2 ? 40f : 52f);
+        }
+        Bitmap avatar = null;
+        try { avatar = AvatarStore.load(this, peer); } catch (Throwable ignored) {}
+        if (photo != null && letter != null) {
+            if (avatar != null) {
+                photo.setImageBitmap(avatar);
+                photo.setVisibility(View.VISIBLE);
+                letter.setVisibility(View.GONE);
+            } else {
+                photo.setVisibility(View.GONE);
+                letter.setVisibility(View.VISIBLE);
+            }
+        }
+    }
+
+    private void render() {
+        CallManager.State s = calls.state();
+        boolean ringing = s == CallManager.State.RINGING;
+
+        btnAccept.setVisibility(ringing ? View.VISIBLE : View.GONE);
+        btnDecline.setVisibility(ringing ? View.VISIBLE : View.GONE);
+        btnMute.setVisibility(ringing ? View.GONE : View.VISIBLE);
+        btnSpeaker.setVisibility(ringing ? View.GONE : View.VISIBLE);
+        btnEnd.setVisibility(ringing ? View.GONE : View.VISIBLE);
+
+        btnMute.setImageResource(calls.muted() ? R.drawable.ic_mic_off : R.drawable.ic_mic);
+        btnSpeaker.setImageResource(calls.speakerOn()
+                ? R.drawable.ic_volume_on : R.drawable.ic_volume_off);
+
+        status.setText(statusText(s));
+
+        if ((s == CallManager.State.ENDED || s == CallManager.State.FAILED) && !finishPending) {
+            finishPending = true;
+            ticker.postDelayed(() -> {
+                if (!isFinishing()) finish();
+            }, 1500L);
+        }
+    }
+
+    private String statusText(CallManager.State s) {
+        switch (s) {
+            case DIALING: return getString(R.string.call_status_calling);
+            case RINGING: return getString(R.string.call_status_incoming);
+            case CONNECTING: return getString(R.string.call_status_connecting);
+            case CONNECTED: return elapsed();
+            case ENDED: return endText(calls.endReason(), false);
+            case FAILED: return endText(calls.endReason(), true);
+            default: return "";
+        }
+    }
+
+    private String endText(String reason, boolean failed) {
+        if (reason == null) reason = "";
+        switch (reason) {
+            case "declined": return getString(R.string.call_status_declined);
+            case "busy": return getString(R.string.call_status_busy);
+            case "no_answer": return getString(R.string.call_status_no_answer);
+            case "missed": return getString(R.string.call_status_missed);
+            case "network": return getString(R.string.call_status_failed);
+            default: return getString(failed ? R.string.call_status_failed : R.string.call_status_ended);
+        }
+    }
+
+    /** Duration like Telegram: mm:ss, then h:mm:ss after an hour. */
+    private String elapsed() {
+        long started = calls.connectedAt();
+        long sec = started <= 0 ? 0 : Math.max(0, (System.currentTimeMillis() - started) / 1000);
+        if (sec >= 3600) {
+            return String.format(Locale.getDefault(), "%d:%02d:%02d", sec / 3600, (sec % 3600) / 60, sec % 60);
+        }
+        return String.format(Locale.getDefault(), "%02d:%02d", sec / 60, sec % 60);
+    }
+
+    private void startTicker() {
+        ticker.post(new Runnable() {
+            @Override public void run() {
+                if (calls.state() == CallManager.State.CONNECTED && status != null) {
+                    status.setText(elapsed());
+                }
+                ticker.postDelayed(this, 500L);
+            }
+        });
+    }
+}

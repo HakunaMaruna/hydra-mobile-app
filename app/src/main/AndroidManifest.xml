@@ -193,6 +193,16 @@
             android:theme="@style/AppThemeChatKit"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Full-screen call: shows over the lock screen and wakes it. -->
+        <activity android:name=".ui.CallActivity"
+            android:exported="false"
+            android:theme="@style/AppThemeChatKit"
+            android:launchMode="singleTop"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
         <activity android:name=".ui.BotsActivity" android:exported="false"
             android:label="@string/bots_title" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.BotProfileActivity" android:exported="false"

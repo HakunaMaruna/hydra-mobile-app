@@ -70,6 +70,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private EditText input;
     private RichTextPanel richPanel;
     private ImageButton muteButton;
+    /** Microphone permission launcher for an outgoing call. */
+    private androidx.activity.result.ActivityResultLauncher<String> callPermissionLauncher;
+    /** Peer waiting for the microphone permission result. */
+    private String pendingCallPeer;
     /** Cached audience size (subscribers for a channel, members for a group). */
     private volatile int roomAudienceCount = -1;
     private volatile String roomAudiencePeer = null;
@@ -247,6 +251,19 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         super.onCreate(savedInstanceState);
         com.haligali.messenger.data.ChatStore.init(this);
         setContentView(R.layout.chatkit_activity_chat);
+        callPermissionLauncher = registerForActivityResult(
+                new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                granted -> {
+                    String target = pendingCallPeer;
+                    pendingCallPeer = null;
+                    if (!granted) {
+                        Toast.makeText(this, R.string.call_mic_denied, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (target != null) {
+                        com.haligali.messenger.call.CallManager.get(this).startCall(target);
+                    }
+                });
         // Edge-to-edge chat: wallpaper and messages extend under the system bars,
         // while the header and the composer keep the needed insets.
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -381,8 +398,18 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 direct = false;
             }
             if (direct) {
-                callButton.setOnClickListener(v -> Toast.makeText(this,
-                        R.string.call_not_ready, Toast.LENGTH_SHORT).show());
+                callButton.setOnClickListener(v -> {
+                    if (androidx.core.content.ContextCompat.checkSelfPermission(this,
+                            android.Manifest.permission.RECORD_AUDIO)
+                            == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        com.haligali.messenger.call.CallManager.get(this).startCall(peer);
+                    } else {
+                        pendingCallPeer = peer;
+                        if (callPermissionLauncher != null) {
+                            callPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO);
+                        }
+                    }
+                });
             } else {
                 callButton.setVisibility(View.GONE);
             }

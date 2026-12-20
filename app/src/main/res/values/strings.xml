@@ -538,6 +538,22 @@
     <string name="call_voice_soon">Аудиозвонок (скоро)</string>
     <string name="call_voice">Аудиозвонок</string>
     <string name="call_not_ready">Звонки скоро появятся</string>
+    <string name="call_kind_voice">Аудиозвонок</string>
+    <string name="call_status_calling">Звоним…</string>
+    <string name="call_status_incoming">Входящий звонок</string>
+    <string name="call_status_connecting">Соединение…</string>
+    <string name="call_status_ended">Звонок завершён</string>
+    <string name="call_status_declined">Звонок отклонён</string>
+    <string name="call_status_busy">Абонент занят</string>
+    <string name="call_status_no_answer">Нет ответа</string>
+    <string name="call_status_missed">Пропущенный звонок</string>
+    <string name="call_status_failed">Не удалось соединиться</string>
+    <string name="call_mic">Микрофон</string>
+    <string name="call_speaker">Динамик</string>
+    <string name="call_accept">Ответить</string>
+    <string name="call_decline">Отклонить</string>
+    <string name="call_end">Завершить</string>
+    <string name="call_mic_denied">Без доступа к микрофону звонок невозможен</string>
 
     <!-- HG Aurora: chat actions and media hints -->
     <string name="attach_limit_photos">Отправлено первые %1$d фото</string>
