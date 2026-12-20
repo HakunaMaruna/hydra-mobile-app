@@ -552,7 +552,7 @@ public final class CallManager {
     }
 
     /** Minimal SDP callback: every call site handles only what it needs. */
-    private static abstract class Sdp implements SdpObserver {
+    private static class Sdp implements SdpObserver {
         @Override public void onCreateSuccess(SessionDescription sdp) {}
         @Override public void onSetSuccess() {}
         @Override public void onCreateFailure(String error) {}
