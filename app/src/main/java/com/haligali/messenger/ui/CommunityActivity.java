@@ -33,6 +33,9 @@ public class CommunityActivity extends AppCompatActivity {
     private TextView title;
     private ChatAdapter adapter;
     private final List<Conversation> chats = new ArrayList<>();
+    /** Audience sizes for channel/group rows, like in the chats tab. */
+    private final java.util.Map<String, Integer> memberCounts = new java.util.HashMap<>();
+    private volatile boolean memberCountsFetching;
 
     public static Intent intent(Context ctx, String communityId) {
         Intent i = new Intent(ctx, CommunityActivity.class);
@@ -105,8 +108,33 @@ public class CommunityActivity extends AppCompatActivity {
                 chats.add(c);
             }
         }
+        ensureMemberCounts();
         adapter.notifyDataSetChanged();
         if (empty != null) empty.setVisibility(chats.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    /** Counts channel/group audiences off the UI thread, then redraws rows. */
+    private void ensureMemberCounts() {
+        if (memberCountsFetching) return;
+        final List<String> missing = new ArrayList<>();
+        for (Conversation c : chats) {
+            if (c == null || c.peer == null) continue;
+            if (c.type != com.haligali.messenger.model.ChatType.CHANNEL
+                    && c.type != com.haligali.messenger.model.ChatType.GROUP) continue;
+            if (!memberCounts.containsKey(c.peer)) missing.add(c.peer);
+        }
+        if (missing.isEmpty()) return;
+        memberCountsFetching = true;
+        new Thread(() -> {
+            for (String peer : missing) {
+                int n = CommunityUi.audienceCount(getApplicationContext(), peer);
+                memberCounts.put(peer, n);
+            }
+            memberCountsFetching = false;
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed()) adapter.notifyDataSetChanged();
+            });
+        }, "space-member-counts").start();
     }
 
     private void showAddPicker() {
@@ -143,7 +171,8 @@ public class CommunityActivity extends AppCompatActivity {
             View row = convertView;
             if (row == null) row = LayoutInflater.from(CommunityActivity.this)
                     .inflate(R.layout.item_chat, parent, false);
-            return CommunityUi.bindChatRow(row, chats.get(position));
+            Conversation c = chats.get(position);
+            return CommunityUi.bindChatRow(row, c, memberCounts.getOrDefault(c.peer, 0));
         }
     }
 

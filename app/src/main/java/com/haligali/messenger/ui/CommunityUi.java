@@ -125,8 +125,46 @@ public final class CommunityUi {
         return row;
     }
 
+    /**
+     * Audience size of a channel or group, counted like in the chats tab
+     * (members + admins + owners, occupants when the lists are hidden).
+     * Blocking call: run it off the UI thread.
+     */
+    public static int audienceCount(Context ctx, String peer) {
+        if (ctx == null || peer == null) return 0;
+        java.util.Set<String> audience = new java.util.HashSet<>();
+        try {
+            XmppManager xmpp = XmppManager.get(ctx);
+            try {
+                for (String j : xmpp.channelMembers(peer)) audience.add(j.toLowerCase(Locale.ROOT));
+            } catch (Throwable ignored) {}
+            try {
+                for (String j : xmpp.channelAdmins(peer)) audience.add(j.toLowerCase(Locale.ROOT));
+            } catch (Throwable ignored) {}
+            try {
+                for (String j : xmpp.channelOwners(peer)) audience.add(j.toLowerCase(Locale.ROOT));
+            } catch (Throwable ignored) {}
+            if (audience.isEmpty()) {
+                try {
+                    for (String j : xmpp.roomOccupantBareJids(peer)) {
+                        audience.add(j.toLowerCase(Locale.ROOT));
+                    }
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {}
+        return audience.size();
+    }
+
     /** Binds one chat row with the same layout and data as the chats tab. */
     public static View bindChatRow(View row, Conversation c) {
+        return bindChatRow(row, c, 0);
+    }
+
+    /**
+     * Binds one chat row with the same layout and data as the chats tab,
+     * including the member count of a channel or group.
+     */
+    public static View bindChatRow(View row, Conversation c, int audience) {
         if (row == null || c == null) return row;
         Context ctx = row.getContext();
         TextView avatar = row.findViewById(R.id.avatar);
@@ -185,7 +223,12 @@ public final class CommunityUi {
         }
 
         String titleText = c.title == null || c.title.isEmpty() ? c.peer : c.title;
-        if (title != null) title.setText(XmppManager.displayName(titleText));
+        titleText = XmppManager.displayName(titleText);
+        if (!c.isShop && c.type != com.haligali.messenger.model.ChatType.FAVORITES) {
+            String at = com.haligali.messenger.util.Usernames.atName(c.peer);
+            if (!at.isEmpty()) titleText = at;
+        }
+        if (title != null) title.setText(titleText);
 
         String previewText = c.lastMessage == null ? ""
                 : RichText.toPlain(c.lastMessage).replace('\n', ' ');
@@ -197,6 +240,14 @@ public final class CommunityUi {
         if (!typing && draft != null && !draft.trim().isEmpty()) {
             previewText = ctx.getString(R.string.draft_prefix,
                     RichText.toPlain(draft).replace('\n', ' ').trim());
+        }
+        if (audience > 0) {
+            // Same plural and "N · preview" shape as the chats tab.
+            String countText = ctx.getResources().getQuantityString(
+                    c.type == com.haligali.messenger.model.ChatType.CHANNEL
+                            ? R.plurals.channel_subscribers_count
+                            : R.plurals.channel_members_count, audience, audience);
+            previewText = previewText.isEmpty() ? countText : countText + " · " + previewText;
         }
         if (preview != null) preview.setText(previewText);
         if (time != null) time.setText(listTime(c.lastTimestamp));
