@@ -989,6 +989,9 @@
     <string name="community_share_create_link">Создать ссылку</string>
     <string name="community_rotate_invite">Отозвать старую ссылку и создать новую</string>
     <string name="community_share_failed">Не удалось создать ссылку. Проверьте соединение и адрес.</string>
+    <string name="community_settings">Настройки пространства</string>
+    <string name="community_save">Сохранить</string>
+    <string name="community_manage_link">Настроить ссылку и доступ</string>
     <string name="community_share_copied">Ссылка пространства скопирована</string>
     <string name="community_join_title">Пространство «%1$s»</string>
     <string name="community_join_preview">Внутри чатов: %1$d. Вступить и добавить пространство в ваш список?</string>

@@ -1496,8 +1496,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     }
 
     private void openSpaceDeepLink(String rawSlug, String token) {
-        String slug = rawSlug == null ? "" : rawSlug.trim().toLowerCase(Locale.ROOT).replaceFirst("^@", "");
-        if (!com.haligali.messenger.util.Usernames.isValid(slug)) return;
+        String slug = com.haligali.messenger.util.Usernames.spaceSlug(rawSlug);
+        if (!com.haligali.messenger.util.Usernames.isValidSpaceSlug(slug)) return;
         CommunityStore.Community existing = CommunityStore.bySlug(this, slug);
         if (existing != null) {
             startActivity(CommunityActivity.intent(this, existing.id));

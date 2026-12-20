@@ -90,7 +90,11 @@ public final class EntityLinks {
                 || s.equals("space"))) {
             return null;
         }
-        return new Entity(s, name.toLowerCase(Locale.ROOT), link, token);
+        String canonicalName = "space".equals(s)
+                ? Usernames.spaceSlug(name)
+                : name.toLowerCase(Locale.ROOT);
+        if (canonicalName.isEmpty()) return null;
+        return new Entity(s, canonicalName, link, token);
     }
 
     /** Synthetic public link for a bare @mention (tap target + card identity). */

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:paddingStart="16dp" android:paddingEnd="16dp"
+    android:paddingTop="10dp" android:paddingBottom="12dp">
+
+    <LinearLayout android:id="@+id/communitySettingsHeader" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:orientation="horizontal"
+        android:gravity="center_vertical">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="@string/community_settings"
+            android:textColor="@color/text_primary" android:textSize="17sp"
+            android:textStyle="bold"/>
+    </LinearLayout>
+
+    <EditText android:id="@+id/communitySettingsName" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="12dp"
+        android:background="@drawable/bg_chats_search" android:paddingStart="14dp"
+        android:paddingEnd="14dp" android:minHeight="48dp" android:singleLine="true"
+        android:hint="@string/community_name_hint" android:textColor="@color/text_primary"
+        android:textColorHint="@color/text_secondary" android:textSize="16sp"/>
+
+    <TextView android:id="@+id/communitySettingsSave" android:layout_width="match_parent"
+        android:layout_height="48dp" android:layout_marginTop="10dp" android:gravity="center"
+        android:background="@drawable/bg_select_pill" android:text="@string/community_save"
+        android:textColor="@color/hg_primary_text" android:textSize="15sp"
+        android:textStyle="bold" android:clickable="true" android:focusable="true"/>
+    <TextView android:id="@+id/communitySettingsShare" android:layout_width="match_parent"
+        android:layout_height="44dp" android:layout_marginTop="4dp" android:gravity="center"
+        android:text="@string/community_manage_link" android:textColor="@color/text_primary"
+        android:textSize="14sp" android:clickable="true" android:focusable="true"/>
+    <TextView android:id="@+id/communitySettingsRemove" android:layout_width="match_parent"
+        android:layout_height="44dp" android:layout_marginTop="4dp" android:gravity="center"
+        android:textColor="@color/hg_danger_text" android:textSize="14sp"
+        android:clickable="true" android:focusable="true"/>
+</LinearLayout>

@@ -37,6 +37,14 @@ class SpacesTest(unittest.TestCase):
         self.assertNotIn("owner", public)
         self.assertNotIn("members", public)
 
+    def test_space_alias_gets_canonical_suffix(self):
+        space, error, _ = spaces.upsert_space("alice@localhost", {
+            "slug": "auto", "name": "Автомобили", "visibility": "public", "peers": [],
+        })
+        self.assertIsNone(error)
+        self.assertEqual("auto_space", space["slug"])
+        self.assertIsNotNone(spaces.get_space_for_link("auto")[0])
+
     def test_private_space_requires_invite_token_and_join(self):
         space, error, token = spaces.upsert_space("alice@localhost", {
             "slug": "auto_space", "name": "Автомобили", "visibility": "private",

@@ -147,7 +147,8 @@ public final class SpaceCloudSync {
             String token = response.optString("inviteToken", "");
             CommunityStore.applyPublishedPeers(ctx, cm.id, stringList(remote.optJSONArray("peers")));
             String tokenUpdate = "public".equals(visibility) ? "" : (token.isEmpty() ? null : token);
-            CommunityStore.setSharing(ctx, cm.id, slug, visibility,
+            String canonicalSlug = remote.optString("slug", slug);
+            CommunityStore.setSharing(ctx, cm.id, canonicalSlug, visibility,
                     remote.optString("owner", ""), tokenUpdate, members(remote));
             saved = true;
             return response;
@@ -223,14 +224,16 @@ public final class SpaceCloudSync {
     }
 
     public static String deeplink(String slug, String token) {
-        if (slug == null || slug.trim().isEmpty()) return "";
-        return "hydra://my_space/" + slug.trim().toLowerCase(java.util.Locale.ROOT)
+        String canonical = Usernames.spaceSlug(slug);
+        if (canonical.isEmpty()) return "";
+        return "hydra://my_space/" + canonical
                 + (token == null || token.isEmpty() ? "" : "?t=" + token);
     }
 
     public static String webLink(String slug, String token) {
-        if (slug == null || slug.trim().isEmpty()) return "";
-        return "https://hydrachat.online/my_space/" + slug.trim().toLowerCase(java.util.Locale.ROOT)
+        String canonical = Usernames.spaceSlug(slug);
+        if (canonical.isEmpty()) return "";
+        return "https://hydrachat.online/my_space/" + canonical
                 + (token == null || token.isEmpty() ? "" : "?t=" + token);
     }
 }

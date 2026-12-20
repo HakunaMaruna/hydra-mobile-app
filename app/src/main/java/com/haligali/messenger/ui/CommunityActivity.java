@@ -34,6 +34,7 @@ public class CommunityActivity extends AppCompatActivity {
     private TextView title;
     private ImageButton addChatButton;
     private ImageButton shareSpaceButton;
+    private ImageButton settingsButton;
     private ChatAdapter adapter;
     private final List<Conversation> chats = new ArrayList<>();
     /** Audience sizes for channel/group rows, like in the chats tab. */
@@ -62,6 +63,8 @@ public class CommunityActivity extends AppCompatActivity {
 
         shareSpaceButton = findViewById(R.id.shareSpace);
         if (shareSpaceButton != null) shareSpaceButton.setOnClickListener(v -> showShareDialog());
+        settingsButton = findViewById(R.id.spaceSettings);
+        if (settingsButton != null) settingsButton.setOnClickListener(v -> showSettingsDialog());
         addChatButton = findViewById(R.id.addChat);
         if (addChatButton != null) addChatButton.setOnClickListener(v ->
                 startActivity(CommunityAddChatsActivity.intent(this, communityId)));
@@ -136,12 +139,16 @@ public class CommunityActivity extends AppCompatActivity {
         android.widget.RadioGroup visibility = content.findViewById(R.id.communityShareVisibility);
         TextView save = content.findViewById(R.id.communityShareSave);
         TextView rotate = content.findViewById(R.id.communityShareRotate);
-        String suggested = cm.slug;
+        String suggested = cm.slug == null || cm.slug.isEmpty()
+                ? null : com.haligali.messenger.util.Usernames.spaceSlug(cm.slug);
         if (suggested == null || suggested.isEmpty()) {
-            suggested = com.haligali.messenger.util.Usernames.suggestSlug(cm.name);
-            if (suggested.isEmpty()) suggested = "space_" + cm.id.replaceAll("[^A-Za-z0-9]", "").toLowerCase(java.util.Locale.ROOT);
-            if (suggested.length() < 3) suggested = "space_" + suggested;
-            if (suggested.length() > 30) suggested = suggested.substring(0, 30);
+            suggested = com.haligali.messenger.util.Usernames.spaceSlug(cm.name);
+            if (suggested.isEmpty()) {
+                String fallback = cm.id.replaceAll("[^A-Za-z0-9]", "").toLowerCase(java.util.Locale.ROOT);
+                if (fallback.length() > 12) fallback = fallback.substring(0, 12);
+                suggested = com.haligali.messenger.util.Usernames.spaceSlug("space_" + fallback);
+            }
+            if (suggested.isEmpty()) suggested = "my_space";
         }
         slugInput.setText(suggested);
         if (cm.slug != null && !cm.slug.isEmpty()) slugInput.setEnabled(false);
@@ -183,8 +190,9 @@ public class CommunityActivity extends AppCompatActivity {
             }, "space-invite-rotate").start();
         });
         save.setOnClickListener(v -> {
-            String slug = slugInput.getText() == null ? "" : slugInput.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
-            if (!com.haligali.messenger.util.Usernames.isValid(slug)) {
+            String rawSlug = slugInput.getText() == null ? "" : slugInput.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+            final String slug = com.haligali.messenger.util.Usernames.spaceSlug(rawSlug);
+            if (!com.haligali.messenger.util.Usernames.isValidSpaceSlug(slug)) {
                 slugInput.setError(getString(R.string.community_share_alias_hint));
                 return;
             }
@@ -229,6 +237,92 @@ public class CommunityActivity extends AppCompatActivity {
         dialog.show();
     }
 
+    private void showSettingsDialog() {
+        CommunityStore.Community cm = CommunityStore.get(this, communityId);
+        if (cm == null) return;
+        View content = getLayoutInflater().inflate(R.layout.dialog_community_settings, null, false);
+        androidx.appcompat.app.AlertDialog dialog = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setView(content).create();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(
+                    new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        }
+        com.haligali.messenger.ui.modal.ModalUi.styleCard(content);
+        com.haligali.messenger.ui.modal.ModalUi.addCloseButton(
+                content.findViewById(R.id.communitySettingsHeader), dialog::dismiss);
+        android.widget.EditText name = content.findViewById(R.id.communitySettingsName);
+        TextView save = content.findViewById(R.id.communitySettingsSave);
+        TextView share = content.findViewById(R.id.communitySettingsShare);
+        TextView remove = content.findViewById(R.id.communitySettingsRemove);
+        name.setText(cm.name);
+        boolean owner = canEditSpace(cm);
+        name.setEnabled(owner);
+        save.setVisibility(owner ? View.VISIBLE : View.GONE);
+        share.setVisibility(owner ? View.VISIBLE : View.GONE);
+        remove.setText(owner ? R.string.community_delete : R.string.community_leave);
+        save.setOnClickListener(v -> {
+            String value = name.getText() == null ? "" : name.getText().toString().trim();
+            if (value.isEmpty()) {
+                name.setError(getString(R.string.community_name_hint));
+                return;
+            }
+            CommunityStore.rename(this, communityId, value);
+            CommunityStore.Community updated = CommunityStore.get(this, communityId);
+            if (updated != null && updated.slug != null && canEditSpace(updated)) {
+                new Thread(() -> com.haligali.messenger.util.SpaceCloudSync.publish(
+                        getApplicationContext(), updated, updated.slug, updated.visibility),
+                        "space-settings-sync").start();
+            }
+            dialog.dismiss();
+            refresh();
+        });
+        share.setOnClickListener(v -> {
+            dialog.dismiss();
+            showShareDialog();
+        });
+        remove.setOnClickListener(v -> {
+            dialog.dismiss();
+            confirmDeleteOrLeave(cm);
+        });
+        dialog.show();
+    }
+
+    private void confirmDeleteOrLeave(CommunityStore.Community cm) {
+        boolean shared = cm.slug != null && !cm.slug.isEmpty();
+        boolean owner = canEditSpace(cm);
+        int message = shared ? R.string.community_delete_shared_confirm : R.string.community_delete_confirm;
+        int title = !shared ? R.string.community_delete
+                : owner ? R.string.community_delete_shared : R.string.community_leave;
+        int positive = !shared ? R.string.community_delete
+                : owner ? R.string.community_delete_shared : R.string.community_leave;
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(title)
+                .setMessage(getString(message, cm.name))
+                .setPositiveButton(positive, (d, w) -> {
+                    if (!shared) {
+                        CommunityStore.delete(this, cm.id);
+                        finish();
+                        return;
+                    }
+                    new Thread(() -> {
+                        boolean ok = owner
+                                ? com.haligali.messenger.util.SpaceCloudSync.removeFromServer(getApplicationContext(), cm.slug)
+                                : com.haligali.messenger.util.SpaceCloudSync.leave(getApplicationContext(), cm.slug);
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            if (!ok) {
+                                Toast.makeText(this, R.string.community_share_failed, Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            CommunityStore.delete(this, cm.id);
+                            finish();
+                        });
+                    }, "space-settings-remove").start();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
     private void refresh() {
         CommunityStore.Community cm = CommunityStore.get(this, communityId);
         if (cm == null) { finish(); return; }
@@ -236,6 +330,7 @@ public class CommunityActivity extends AppCompatActivity {
         boolean canEdit = canEditSpace(cm);
         if (addChatButton != null) addChatButton.setVisibility(canEdit ? View.VISIBLE : View.GONE);
         if (shareSpaceButton != null) shareSpaceButton.setVisibility(canEdit ? View.VISIBLE : View.GONE);
+        if (settingsButton != null) settingsButton.setVisibility(View.VISIBLE);
 
         chats.clear();
         List<String> allSpacePeers = new ArrayList<>(cm.peers);

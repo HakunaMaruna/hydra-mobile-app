@@ -27,8 +27,9 @@ SHA-256 of that random token. Join, leave, owner deletion, and private-token
 rotation are handled by `/api/me/spaces/{join,leave,delete,rotate-token}`.
 
 The persistent file defaults to `/var/lib/hg-server-admin/spaces.json`; set
-`SPACES_FILE` to override it. Public records deliberately exclude personal
-chats and unlisted/private rooms. The Android deep link is
+`SPACES_FILE` to override it. Space slugs use the canonical `_space` suffix
+(`auto` is stored as and addressed by `auto_space`). Public records deliberately
+exclude personal chats and unlisted/private rooms. The Android deep link is
 `hydra://my_space/<slug>`; private invites append `?t=<token>`. Deploying the
 mobile app alone is not enough: deploy the updated `api.py` and `hg_panel/`
 package before shared links can resolve on the live service.

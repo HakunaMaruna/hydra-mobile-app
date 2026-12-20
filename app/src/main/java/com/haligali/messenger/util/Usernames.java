@@ -21,6 +21,8 @@ import java.util.regex.Pattern;
 public final class Usernames {
     public static final Pattern USERNAME_RE = Pattern.compile("^[a-z][a-z0-9_]{2,29}$");
     public static final Pattern BOT_RE = Pattern.compile("^[a-z][a-z0-9_]{1,25}_bot$");
+    /** Canonical deep-link handle for a space, e.g. auto_space. */
+    public static final Pattern SPACE_RE = Pattern.compile("^[a-z][a-z0-9_]{1,21}_space$");
     /** Word-boundary @mention in message text (group 1 = username without @). */
     public static final Pattern MENTION_RE =
             Pattern.compile("(?<![a-z0-9_])@([a-z][a-z0-9_]{2,29})(?![a-z0-9_])", Pattern.CASE_INSENSITIVE);
@@ -91,5 +93,22 @@ public final class Usernames {
         if (title == null) return "";
         String s = title.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "");
         return s;
+    }
+
+    /** Convert a human space name or legacy alias to the canonical space handle. */
+    public static String spaceSlug(String value) {
+        String raw = value == null ? "" : value.trim();
+        while (raw.startsWith("@")) raw = raw.substring(1);
+        String slug = normalize(raw).replaceAll("[^a-z0-9_]", "");
+        if (slug.isEmpty()) return "";
+        if (slug.endsWith("_space")) slug = slug.substring(0, slug.length() - "_space".length());
+        if (slug.isEmpty()) return "";
+        if (slug.length() > 22) slug = slug.substring(0, 22);
+        return slug + "_space";
+    }
+
+    public static boolean isValidSpaceSlug(String value) {
+        String slug = spaceSlug(value);
+        return SPACE_RE.matcher(slug).matches() && !RESERVED.contains(slug);
     }
 }

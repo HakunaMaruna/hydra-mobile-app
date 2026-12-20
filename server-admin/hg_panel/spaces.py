@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from hg_panel.core import DOMAIN, MUC_SERVICE, rooms
 
 SPACES_FILE = os.environ.get("SPACES_FILE", "/var/lib/hg-server-admin/spaces.json")
-SPACE_SLUG_RE = re.compile(r"^[a-z][a-z0-9_]{2,29}$")
+SPACE_SLUG_RE = re.compile(r"^[a-z][a-z0-9_]{1,21}_space$")
 PEER_RE = re.compile(r"^[a-z0-9._-]{1,64}@[a-z0-9.-]{1,128}$")
 _SPACE_LOCK = threading.RLock()
 
@@ -99,6 +99,13 @@ def _clean_peers(raw, visibility):
     return out
 
 
+def _normalize_slug(raw):
+    slug = str(raw or "").strip().lower().lstrip("@")
+    if slug and not slug.endswith("_space"):
+        slug += "_space"
+    return slug
+
+
 def _public_record(space):
     return {
         "slug": space["slug"],
@@ -126,7 +133,7 @@ def _token_matches(space, token):
 
 def upsert_space(owner, body):
     owner = _normalize_user(owner)
-    slug = str((body or {}).get("slug") or "").strip().lower().lstrip("@")
+    slug = _normalize_slug((body or {}).get("slug"))
     name = str((body or {}).get("name") or "").strip()
     visibility = str((body or {}).get("visibility") or "private").strip().lower()
     if not owner or not SPACE_SLUG_RE.fullmatch(slug):
@@ -169,7 +176,7 @@ def list_spaces_for(user):
 
 
 def get_space_for_link(slug, token=""):
-    slug = str(slug or "").strip().lower().lstrip("@")
+    slug = _normalize_slug(slug)
     if not SPACE_SLUG_RE.fullmatch(slug):
         return None, "bad_slug"
     with _locked() as data:
@@ -185,7 +192,7 @@ def get_space_for_link(slug, token=""):
 
 def join_space(user, slug, token=""):
     user = _normalize_user(user)
-    slug = str(slug or "").strip().lower().lstrip("@")
+    slug = _normalize_slug(slug)
     if not user or not SPACE_SLUG_RE.fullmatch(slug):
         return None, "bad_request"
     with _locked(write=True) as data:
@@ -205,7 +212,7 @@ def join_space(user, slug, token=""):
 
 def rotate_invite(owner, slug):
     owner = _normalize_user(owner)
-    slug = str(slug or "").strip().lower().lstrip("@")
+    slug = _normalize_slug(slug)
     if not owner or not SPACE_SLUG_RE.fullmatch(slug):
         return None, "bad_request"
     token = secrets.token_urlsafe(24)
@@ -225,7 +232,7 @@ def rotate_invite(owner, slug):
 
 def remove_space(owner, slug):
     owner = _normalize_user(owner)
-    slug = str(slug or "").strip().lower().lstrip("@")
+    slug = _normalize_slug(slug)
     with _locked(write=True) as data:
         space = data.get(slug)
         if not space:
@@ -238,7 +245,7 @@ def remove_space(owner, slug):
 
 def leave_space(user, slug):
     user = _normalize_user(user)
-    slug = str(slug or "").strip().lower().lstrip("@")
+    slug = _normalize_slug(slug)
     with _locked(write=True) as data:
         space = data.get(slug)
         if not space:
