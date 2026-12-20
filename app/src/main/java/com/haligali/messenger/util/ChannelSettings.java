@@ -42,7 +42,11 @@ public final class ChannelSettings {
     }
 
     /** Comments are opt-in per channel: the owner/admin enables them in channel settings. */
-    public static boolean commentsEnabled(Context ctx, String peer) { return sp(ctx).getBoolean(k(peer, "comments"), false); }
+    public static boolean commentsEnabled(Context ctx, String peer) {
+        // Hydra News always has comments enabled.
+        if (peer != null && peer.toLowerCase().contains("hydranews")) return true;
+        return sp(ctx).getBoolean(k(peer, "comments"), false);
+    }
     /**
      * True when comments may be shown for this channel.
      * Locally enabled comments always win. For an open channel comments may exist

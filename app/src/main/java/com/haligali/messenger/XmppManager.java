@@ -599,6 +599,24 @@ public class XmppManager {
                     try { applyChannelCommentMetadata(msg, m, roomJid); } catch (Throwable ignored) {}
                     m.expiresAt = expiryOf(msg);
                     if (m.expiresAt <= 0L) m.expiresAt = messageExpiry(roomJid, m.timestamp);
+                    // Ensure the room has a proper type so channel posts reach the wall.
+                    try {
+                        com.haligali.messenger.model.ChatType rt = ChatStore.typeOf(roomJid);
+                        if (rt != com.haligali.messenger.model.ChatType.CHANNEL
+                                && rt != com.haligali.messenger.model.ChatType.GROUP) {
+                            if (roomJid.toLowerCase().contains("hydranews")) {
+                                ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.CHANNEL);
+                            } else {
+                                final String rj = roomJid;
+                                new Thread(() -> {
+                                    try {
+                                        com.haligali.messenger.model.ChatType detected = detectRoomType(rj);
+                                        ChatStore.setType(rj, detected);
+                                    } catch (Throwable ignored) {}
+                                }, "room-type-detect").start();
+                            }
+                        }
+                    } catch (Throwable ignored) {}
                     ChatStore.addMessage(m);
                     if (mucMedia && m.mediaUrl != null && m.mediaKey != null) {
                         final com.haligali.messenger.model.Msg mediaMsg = m;
@@ -1180,6 +1198,24 @@ public class XmppManager {
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("MUC", "catalog local merge failed: " + t);
         }
+        // Always expose Hydra News in the catalog even if it never appeared in
+        // the conference service listing (empty/offline rooms).
+        try {
+            String newsJid = "hydranews@conference." + domain;
+            boolean known = false;
+            for (Channel ch : out) {
+                if (ch != null && ch.jid != null && ch.jid.equalsIgnoreCase(newsJid)) { known = true; break; }
+            }
+            if (!known) {
+                Channel ch = new Channel();
+                ch.jid = newsJid;
+                ch.name = "Hydra News";
+                try { ch.subscribed = isRoomMember(newsJid); } catch (Throwable ignored) { ch.subscribed = false; }
+                String d = com.haligali.messenger.util.ChannelSettings.description(ctx, ch.jid);
+                if (d != null && !d.trim().isEmpty()) ch.description = d.trim();
+                out.add(ch);
+            }
+        } catch (Throwable ignored) {}
         return out;
     }
 
@@ -2714,6 +2750,17 @@ public class XmppManager {
         prefs.edit().putBoolean("room_kind_repair_v1", true).apply();
         final Context appCtx = ctx;
         final String newsJid = "hydranews@conference." + domain;
+        // Make sure Hydra News exists locally even if the user never opened it.
+        try {
+            boolean hasNews = false;
+            for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {
+                if (c != null && c.peer != null && c.peer.equalsIgnoreCase(newsJid)) { hasNews = true; break; }
+            }
+            if (!hasNews) {
+                ChatStore.ensureThread(newsJid, "Hydra News", com.haligali.messenger.model.ChatType.CHANNEL);
+                ChatStore.setType(newsJid, com.haligali.messenger.model.ChatType.CHANNEL);
+            }
+        } catch (Throwable ignored) {}
         new Thread(() -> {
             try {
                 for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {
@@ -2799,6 +2846,10 @@ public class XmppManager {
      * should avoid poisoning stored type when evidence is weak.
      */
     public com.haligali.messenger.model.ChatType detectRoomType(String roomJid) {
+        // Hydra News is always a channel, regardless of server disco flags.
+        if (roomJid != null && roomJid.toLowerCase().contains("hydranews")) {
+            return com.haligali.messenger.model.ChatType.CHANNEL;
+        }
         com.haligali.messenger.model.ChatType stored = ChatStore.typeOf(roomJid);
         if (stored == com.haligali.messenger.model.ChatType.CHANNEL
                 || stored == com.haligali.messenger.model.ChatType.GROUP) {
@@ -4175,6 +4226,23 @@ public class XmppManager {
             ChatStore.init(ctx);
             if (com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, room)) return;
             ChatStore.ensureThread(room, null);
+            try {
+                com.haligali.messenger.model.ChatType rt = ChatStore.typeOf(room);
+                if (rt != com.haligali.messenger.model.ChatType.CHANNEL
+                        && rt != com.haligali.messenger.model.ChatType.GROUP) {
+                    if (room.toLowerCase().contains("hydranews")) {
+                        ChatStore.setType(room, com.haligali.messenger.model.ChatType.CHANNEL);
+                    } else {
+                        final String rj = room;
+                        new Thread(() -> {
+                            try {
+                                com.haligali.messenger.model.ChatType detected = detectRoomType(rj);
+                                ChatStore.setType(rj, detected);
+                            } catch (Throwable ignored) {}
+                        }, "room-type-detect-omemo").start();
+                    }
+                }
+            } catch (Throwable ignored) {}
             String sid = null;
             if (stanza instanceof Message) sid = ((Message) stanza).getStanzaId();
             if (sid != null && !sid.isEmpty() && ChatStore.isDeletedId(sid)) return;

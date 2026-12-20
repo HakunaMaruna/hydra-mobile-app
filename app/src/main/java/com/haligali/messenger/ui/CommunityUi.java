@@ -107,7 +107,11 @@ public final class CommunityUi {
 
         if (title != null) title.setText(cm.name);
         if (preview != null) {
-            preview.setText(row.getContext().getString(R.string.community_count, cm.peers.size()));
+            String base = row.getContext().getString(R.string.community_count, cm.peers.size());
+            if (cm.joinRequests != null && !cm.joinRequests.isEmpty()) {
+                base = base + " · " + cm.joinRequests.size() + " заявок";
+            }
+            preview.setText(base);
         }
         ImageView muteIcon = row.findViewById(R.id.muteIcon);
         if (muteIcon != null) {
