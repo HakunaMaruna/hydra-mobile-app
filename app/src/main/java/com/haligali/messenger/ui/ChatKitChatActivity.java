@@ -4259,22 +4259,17 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         /** Probe server-side discussion room when local comments setting is unknown. */
         private void maybeDiscoverComments() {
             if (peer == null || !com.haligali.messenger.data.ChatStore.isChannel(peer)) return;
-            // Skip only when the local state is authoritative: either timestamped,
-            // or a legacy ON. A legacy OFF was written by old posts/archive and
-            // must not block discovery of the owner's discussion room.
-            if (com.haligali.messenger.util.ChannelSettings.hasCommentsSetting(this, peer)
-                    && (com.haligali.messenger.util.ChannelSettings.commentsChangedAt(this, peer) > 0L
-                    || com.haligali.messenger.util.ChannelSettings.commentsEnabled(this, peer))) return;
+            // Skip only an authoritative local state. Unknown/legacy state is
+            // probed by a direct join because private discussion rooms may not
+            // answer disco#info to channel subscribers.
+            if (com.haligali.messenger.util.ChannelSettings.commentsEnabled(this, peer)
+                    || com.haligali.messenger.util.ChannelSettings.commentsExplicitlyDisabled(this, peer)) return;
             final String roomPeer = peer;
             new Thread(() -> {
                 try {
                     com.haligali.messenger.XmppManager xm = com.haligali.messenger.XmppManager.get(ChatKitChatActivity.this);
-                    String discussion = com.haligali.messenger.util.ChannelSettings.discussionJid(roomPeer);
-                    if (discussion == null || discussion.isEmpty()) return;
-                    if (!xm.roomExists(discussion)) return;
-                    com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ChatKitChatActivity.this, roomPeer, true);
-                    // Join discussion room so comment counts/messages can load.
-                    try { xm.joinChannel(discussion); } catch (Throwable ignored) {}
+                    boolean joined = xm.discoverDiscussionRoom(roomPeer);
+                    if (!joined) return;
                     runOnUiThread(() -> {
                         if (isFinishing()) return;
                         refresh();

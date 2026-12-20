@@ -530,18 +530,18 @@ public class XmppManager {
                         boolean mgr = isMucManagerSender(roomJid, msg);
                         com.haligali.messenger.util.DiagLog.i("COMMENT", "MUC config room=" + roomJid
                                 + " enabled=" + enabled + " manager=" + mgr);
-                        // Channel rooms are moderated server-side, so only a
-                        // manager can post this control message. Members still
-                        // must learn the switch: corroborate with the
-                        // discussion room's existence (it is created only
-                        // when the channel's comments are enabled).
-                        boolean apply = mgr || (enabled && discussionRoomExists(roomJid));
-                        if (apply && ctx != null) {
+                        if (mgr && ctx != null) {
                             long cfgTs = tsOf(msg);
                             if (cfgTs <= 0L) cfgTs = System.currentTimeMillis();
-                            com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ctx, roomJid, enabled, cfgTs);
+                            com.haligali.messenger.util.ChannelSettings.setCommentsEnabledFromConfig(
+                                    ctx, roomJid, enabled, cfgTs);
                             try { ChatStore.setType(roomJid, ChatStore.typeOf(roomJid)); } catch (Throwable ignored) {}
                             if (enabled) joinDiscussionRoomIfCommentsEnabled(roomJid);
+                        } else if (enabled) {
+                            // A private discussion room may not answer disco#info
+                            // to non-members; try its deterministic JID directly.
+                            // A successful join is the proof that the room exists.
+                            discoverDiscussionRoomIfNeeded(roomJid);
                         }
                         return;
                     }
@@ -653,6 +653,8 @@ public class XmppManager {
             new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Map<String, Long> LAST_ADMINS_ONLY_CHANGE =
             new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Set<String> DISCUSSION_PROBE_INFLIGHT =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
     /**
      * Join the discussion room of a channel when its comments are enabled
@@ -666,25 +668,38 @@ public class XmppManager {
             String discussionJid = com.haligali.messenger.util.ChannelSettings.discussionJid(channelJid);
             if (discussionJid == null || discussionJid.isEmpty()) return;
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(discussionJid);
-            if (muc == null || !muc.isJoined()) {
-                joinChannel(discussionJid);
-            }
+            boolean joined = muc != null && muc.isJoined();
+            if (!joined) joined = joinChannel(discussionJid);
+            if (joined) syncArchiveForPeer(discussionJid);
         } catch (Throwable ignored) {}
     }
 
     /**
-     * True when the channel's discussion room exists on the server. Such a
-     * room is created only when the channel's comments are enabled.
+     * Probe the deterministic discussion JID directly for channels whose local
+     * comments flag is not authoritative. Private MUC rooms may deny disco#info
+     * to non-members, but a normal join is allowed because the room is not
+     * members-only. A successful join proves that the discussion room exists.
      */
-    private boolean discussionRoomExists(String channelJid) {
-        try {
-            String discussionJid =
-                    com.haligali.messenger.util.ChannelSettings.discussionJid(channelJid);
-            if (discussionJid == null || discussionJid.isEmpty()) return false;
-            return roomExists(discussionJid);
-        } catch (Throwable ignored) {
-            return false;
+    private void discoverDiscussionRoomIfNeeded(String channelJid) {
+        if (channelJid == null || ctx == null || !ChatStore.isChannel(channelJid)) return;
+        boolean enabled = com.haligali.messenger.util.ChannelSettings.commentsEnabled(ctx, channelJid);
+        if (com.haligali.messenger.util.ChannelSettings.commentsExplicitlyDisabled(ctx, channelJid)) return;
+        if (enabled) {
+            joinDiscussionRoomIfCommentsEnabled(channelJid);
+            return;
         }
+        synchronized (DISCUSSION_PROBE_INFLIGHT) {
+            if (!DISCUSSION_PROBE_INFLIGHT.add(channelJid)) return;
+        }
+        new Thread(() -> {
+            try { ensureDiscussionRoom(channelJid, false); }
+            catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("COMMENT", "discussion probe failed channel="
+                        + channelJid + ": " + t);
+            } finally {
+                DISCUSSION_PROBE_INFLIGHT.remove(channelJid);
+            }
+        }, "comment-room-probe").start();
     }
 
     /**
@@ -697,7 +712,8 @@ public class XmppManager {
      */
     private void onRoomJoined(String roomJid) {
         if (roomJid == null) return;
-        joinDiscussionRoomIfCommentsEnabled(roomJid);
+        if (ChatStore.isChannel(roomJid)) discoverDiscussionRoomIfNeeded(roomJid);
+        else joinDiscussionRoomIfCommentsEnabled(roomJid);
         try {
             if (ctx != null && com.haligali.messenger.util.AvatarStore.load(ctx, roomJid) == null) {
                 fetchRoomAvatar(roomJid);
@@ -925,19 +941,10 @@ public class XmppManager {
             for (String peer : ChatStore.channelPeers()) {
                 try {
                     if (com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, peer)) continue;
-                    boolean knownState = com.haligali.messenger.util.ChannelSettings.hasCommentsSetting(ctx, peer)
-                            && (com.haligali.messenger.util.ChannelSettings.commentsChangedAt(ctx, peer) > 0L
-                            || com.haligali.messenger.util.ChannelSettings.commentsEnabled(ctx, peer));
-                    if (knownState) {
-                        if (!com.haligali.messenger.util.ChannelSettings.commentsEnabled(ctx, peer)) continue;
-                    } else {
-                        String discussion = com.haligali.messenger.util.ChannelSettings.discussionJid(peer);
-                        if (!roomExists(discussion)) continue;
-                        com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ctx, peer, true);
-                        com.haligali.messenger.util.DiagLog.i("COMMENT",
-                                "comments restored from server discussion room=" + peer);
-                        try { ChatStore.setType(peer, ChatStore.typeOf(peer)); } catch (Throwable ignored) {}
-                    }
+                    if (com.haligali.messenger.util.ChannelSettings.commentsExplicitlyDisabled(ctx, peer)) continue;
+                    // Do not rely on disco#info: the discussion room is
+                    // intentionally private/unlisted. ensureDiscussionRoom
+                    // attempts a direct join and never creates when false.
                     ensureDiscussionRoom(peer, false);
                 } catch (Throwable ignored) {}
             }
@@ -2063,6 +2070,11 @@ public class XmppManager {
         return ensureDiscussionRoom(channelJid, true);
     }
 
+    /** Join the channel's discussion room if it already exists; never create it. */
+    public synchronized boolean discoverDiscussionRoom(String channelJid) {
+        return ensureDiscussionRoom(channelJid, false);
+    }
+
     private synchronized boolean ensureDiscussionRoom(String channelJid, boolean createIfMissing) {
         if (conn == null || channelJid == null) return false;
         ChatStore.init(ctx);
@@ -2079,33 +2091,50 @@ public class XmppManager {
         try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
         org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(discussionJid);
         if (muc == null) return false;
+        if (!createIfMissing
+                && com.haligali.messenger.util.ChannelSettings.commentsExplicitlyDisabled(ctx, channelJid)) {
+            return false; // never override an explicit OFF while probing
+        }
         try {
-            if (muc.isJoined()) {
+            if (muc.isJoined() || joinChannel(discussionJid)) {
                 ChatStore.ensureThread(discussionJid, title, com.haligali.messenger.model.ChatType.GROUP);
+                if (ctx != null) {
+                    long stateTs = com.haligali.messenger.util.ChannelSettings.commentsChangedAt(ctx, channelJid);
+                    long discoveryTs = Math.max(System.currentTimeMillis(), stateTs + 1L);
+                    com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(
+                            ctx, channelJid, true, discoveryTs);
+                }
+                syncArchiveForPeer(discussionJid);
                 return true;
             }
-            boolean exists = roomExists(discussionJid);
-            if (!exists && !createIfMissing) return false;
+            if (!createIfMissing) return false;
             ChatStore.ensureThread(discussionJid, title, com.haligali.messenger.model.ChatType.GROUP);
-            if (!exists) {
+            try {
                 String resource = (username == null || username.trim().isEmpty()) ? "user" : username;
                 muc.create(org.jxmpp.jid.parts.Resourcepart.from(resource));
+                org.jivesoftware.smackx.xdata.form.FillableForm form =
+                        muc.getConfigurationForm().getFillableForm();
+                form.setAnswer("muc#roomconfig_moderatedroom", Boolean.FALSE);
+                form.setAnswer("muc#roomconfig_publicroom", Boolean.FALSE);
+                form.setAnswer("muc#roomconfig_membersonly", Boolean.FALSE);
+                form.setAnswer("muc#roomconfig_roomname", title);
+                muc.sendConfigurationForm(form);
+            } catch (Throwable t) {
+                // The room may exist but be private/unlisted, making disco#info
+                // unavailable; after create conflict, try joining the known JID.
+                com.haligali.messenger.util.DiagLog.w("COMMENT", "discussion create/config failed " + discussionJid + ": " + t);
                 try {
-                    org.jivesoftware.smackx.xdata.form.FillableForm form =
-                            muc.getConfigurationForm().getFillableForm();
-                    form.setAnswer("muc#roomconfig_moderatedroom", Boolean.FALSE);
-                    form.setAnswer("muc#roomconfig_publicroom", Boolean.FALSE);
-                    form.setAnswer("muc#roomconfig_membersonly", Boolean.FALSE);
-                    form.setAnswer("muc#roomconfig_roomname", title);
-                    muc.sendConfigurationForm(form);
-                } catch (Throwable t) {
-                    com.haligali.messenger.util.DiagLog.w("COMMENT", "discussion configure failed " + discussionJid + ": " + t);
-                }
-                mucRooms.put(discussionJid, muc);
-                ChatStore.ensureThread(discussionJid, title, com.haligali.messenger.model.ChatType.GROUP);
-                return muc.isJoined();
+                    if (joinChannel(discussionJid)) {
+                        ChatStore.ensureThread(discussionJid, title, com.haligali.messenger.model.ChatType.GROUP);
+                        syncArchiveForPeer(discussionJid);
+                        return true;
+                    }
+                } catch (Throwable ignored) {}
+                throw t;
             }
-            return joinChannel(discussionJid);
+            mucRooms.put(discussionJid, muc);
+            ChatStore.ensureThread(discussionJid, title, com.haligali.messenger.model.ChatType.GROUP);
+            return muc.isJoined();
         } catch (Throwable t) {
             lastMucJoinError = String.valueOf(t);
             com.haligali.messenger.util.DiagLog.w("COMMENT", "ensure discussion failed channel=" + channelJid + ": " + t);
@@ -2136,7 +2165,7 @@ public class XmppManager {
             return false;
         }
         if (ctx != null) {
-            com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ctx, roomJid, enabled,
+            com.haligali.messenger.util.ChannelSettings.setCommentsEnabledFromConfig(ctx, roomJid, enabled,
                     System.currentTimeMillis());
             try { ChatStore.setType(roomJid, ChatStore.typeOf(roomJid)); } catch (Throwable ignored) {}
         }
@@ -6937,7 +6966,8 @@ public class XmppManager {
                 boolean mgr = isMucManagerSender(peer, m);
                 boolean serverAcceptedArchive = (archived || fromArchive) && isConferenceJid(peer);
                 if (mgr || serverAcceptedArchive) {
-                    com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ctx, peer, enabled, cfgTs);
+                    com.haligali.messenger.util.ChannelSettings.setCommentsEnabledFromConfig(
+                            ctx, peer, enabled, cfgTs);
                     try { ChatStore.setType(peer, ChatStore.typeOf(peer)); } catch (Throwable ignored) {}
                     if (enabled) joinDiscussionRoomIfCommentsEnabled(peer);
                     com.haligali.messenger.util.DiagLog.i("COMMENT", "config applied peer=" + peer

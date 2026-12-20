@@ -45,8 +45,20 @@ public final class ChannelSettings {
     public static boolean commentsEnabled(Context ctx, String peer) { return sp(ctx).getBoolean(k(peer, "comments"), false); }
     /** True when the toggle was ever set on this device (distinguishes explicit OFF from no record). */
     public static boolean hasCommentsSetting(Context ctx, String peer) { return sp(ctx).contains(k(peer, "comments")); }
-    /** Server/event time of the last comments switch that changed the stored state (0 = legacy/unknown). */
+    /** Server/event time of the latest comments observation (0 = legacy/unknown). */
     public static long commentsChangedAt(Context ctx, String peer) { return sp(ctx).getLong(k(peer, "comments_ts"), 0L); }
+    /** Timestamp of an actual owner/admin comments switch (not an old channel post's metadata). */
+    public static long commentsConfigChangedAt(Context ctx, String peer) {
+        return sp(ctx).getLong(k(peer, "comments_config_ts"), 0L);
+    }
+    /** True when the latest authoritative switch is OFF and no newer post metadata supersedes it. */
+    public static boolean commentsExplicitlyDisabled(Context ctx, String peer) {
+        SharedPreferences p = sp(ctx);
+        long configTs = p.getLong(k(peer, "comments_config_ts"), 0L);
+        long stateTs = p.getLong(k(peer, "comments_ts"), 0L);
+        return configTs > 0L && configTs >= stateTs
+                && !p.getBoolean(k(peer, "comments_config_on"), false);
+    }
     public static void setCommentsEnabled(Context ctx, String peer, boolean on) { setCommentsEnabled(ctx, peer, on, 0L); }
     /**
      * Apply a comments switch only when it is newer than the stored one.
@@ -68,6 +80,21 @@ public final class ChannelSettings {
         p.edit()
                 .putBoolean(k(peer, "comments"), on)
                 .putLong(k(peer, "comments_ts"), changedAtMs)
+                .apply();
+    }
+
+    /** Record a server-confirmed owner/admin comments switch separately from per-post metadata. */
+    public static synchronized void setCommentsEnabledFromConfig(Context ctx, String peer,
+                                                                  boolean on, long changedAtMs) {
+        if (ctx == null || peer == null) return;
+        setCommentsEnabled(ctx, peer, on, changedAtMs);
+        if (changedAtMs <= 0L) return;
+        SharedPreferences p = sp(ctx);
+        long previous = p.getLong(k(peer, "comments_config_ts"), 0L);
+        if (changedAtMs < previous) return;
+        p.edit()
+                .putBoolean(k(peer, "comments_config_on"), on)
+                .putLong(k(peer, "comments_config_ts"), changedAtMs)
                 .apply();
     }
 
