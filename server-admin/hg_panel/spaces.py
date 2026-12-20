@@ -1,12 +1,12 @@
 """Shareable spaces: public aliases, members/roles and invitation links."""
 import base64
 import binascii
-import fcntl
 import hashlib
 import json
 import os
 import re
 import secrets
+import sqlite3
 import threading
 import time
 from contextlib import contextmanager
@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from hg_panel.core import DOMAIN, MUC_SERVICE, rooms
 
 SPACES_FILE = os.environ.get("SPACES_FILE", "/var/lib/hg-server-admin/spaces.json")
+SPACES_DB = os.environ.get("SPACES_DB", "/var/lib/hg-server-admin/spaces.db")
 SPACE_SLUG_RE = re.compile(r"^[a-z][a-z0-9_]{1,21}_space$")
 PEER_RE = re.compile(r"^[a-z0-9._-]{1,64}@[a-z0-9.-]{1,128}$")
 MAX_DESCRIPTION = 500
@@ -21,43 +22,115 @@ MAX_PHOTO_BYTES = 256 * 1024
 _SPACE_LOCK = threading.RLock()
 
 
-def _load_unlocked():
+def _db_connect():
+    parent = os.path.dirname(SPACES_DB) or "."
+    os.makedirs(parent, mode=0o700, exist_ok=True)
+    conn = sqlite3.connect(SPACES_DB, timeout=10)
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+    except Exception:
+        pass
+    return conn
+
+
+def _db_init(conn):
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS spaces (
+            slug TEXT PRIMARY KEY,
+            name TEXT NOT NULL DEFAULT '',
+            visibility TEXT NOT NULL DEFAULT 'private',
+            listed INTEGER NOT NULL DEFAULT 0,
+            owner TEXT NOT NULL DEFAULT '',
+            updated_at INTEGER NOT NULL DEFAULT 0,
+            photo_updated_at INTEGER NOT NULL DEFAULT 0,
+            data TEXT NOT NULL
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_spaces_visibility_listed ON spaces(visibility, listed)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_spaces_owner ON spaces(owner)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_spaces_updated ON spaces(updated_at)")
+
+
+def _db_migrate_from_json(conn):
+    count = conn.execute("SELECT COUNT(*) FROM spaces").fetchone()[0]
+    if count:
+        return
     try:
         with open(SPACES_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        return data if isinstance(data, dict) else {}
+            raw = json.load(f)
     except Exception:
-        return {}
+        return
+    if not isinstance(raw, dict):
+        return
+    for slug, space in raw.items():
+        if not isinstance(space, dict):
+            continue
+        _db_persist(conn, space)
 
 
-def _save_unlocked(data):
-    os.makedirs(os.path.dirname(SPACES_FILE), exist_ok=True)
-    tmp = SPACES_FILE + ".tmp-%d" % os.getpid()
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+def _db_persist(conn, space):
+    if not isinstance(space, dict):
+        return
+    space = _ensure_space(space)
+    slug = str(space.get("slug") or "").strip()
+    if not slug:
+        return
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, sort_keys=True)
-            f.flush()
-            os.fsync(f.fileno())
-    except Exception:
-        try:
-            os.unlink(tmp)
-        except Exception:
-            pass
-        raise
-    os.replace(tmp, SPACES_FILE)
+        listed = 1 if space.get("listed") else 0
+        updated_at = int(space.get("updatedAt") or 0)
+        photo_updated_at = int(space.get("photoUpdatedAt") or 0)
+    except (TypeError, ValueError):
+        listed = 0
+        updated_at = 0
+        photo_updated_at = 0
+    blob = json.dumps(space, ensure_ascii=False, sort_keys=True)
+    conn.execute(
+        "INSERT OR REPLACE INTO spaces (slug, name, visibility, listed, owner, updated_at, photo_updated_at, data) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (slug, str(space.get("name") or "")[:80], str(space.get("visibility") or "private"),
+         listed, str(space.get("owner") or ""), updated_at, photo_updated_at, blob),
+    )
 
 
 @contextmanager
 def _locked(write=False):
     with _SPACE_LOCK:
-        os.makedirs(os.path.dirname(SPACES_FILE), exist_ok=True)
-        with open(SPACES_FILE + ".lock", "a+") as lock_f:
-            fcntl.flock(lock_f, fcntl.LOCK_EX if write else fcntl.LOCK_SH)
-            data = _load_unlocked()
+        conn = _db_connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            _db_init(conn)
+            _db_migrate_from_json(conn)
+            rows = conn.execute("SELECT data FROM spaces").fetchall()
+            data = {}
+            for row in rows:
+                try:
+                    space = json.loads(row["data"])
+                except Exception:
+                    continue
+                space = _ensure_space(space)
+                slug = str(space.get("slug") or "").strip()
+                if slug:
+                    data[slug] = space
             yield data
             if write:
-                _save_unlocked(data)
+                existing = {r[0] for r in conn.execute("SELECT slug FROM spaces").fetchall()}
+                for slug, space in data.items():
+                    _db_persist(conn, space)
+                for slug in existing - set(data.keys()):
+                    conn.execute("DELETE FROM spaces WHERE slug = ?", (slug,))
+            conn.commit()
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            raise
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 
 def _normalize_user(user):

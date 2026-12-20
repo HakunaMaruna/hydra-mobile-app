@@ -37,8 +37,10 @@ Deploy note (msc): the `hg-server-admin-api` unit executes
 place changed modules under `/opt/haligali-server-admin/hg_panel/`, run
 `py_compile`, then `systemctl restart hg-server-admin-api`.
 
-The persistent file defaults to `/var/lib/hg-server-admin/spaces.json`; set
-`SPACES_FILE` to override it. Space photos live next to it in `space-photos/`
+Spaces are stored in SQLite (`/var/lib/hg-server-admin/spaces.db`); set
+`SPACES_DB` to override it. On first run, data is migrated from the legacy
+`spaces.json` (path overridable via `SPACES_FILE`). Space photos live next to
+it in `space-photos/`
 (JPEG/PNG/WebP, up to 256 KB). Space slugs use the canonical `_space` suffix
 (`auto` is stored as and addressed by `auto_space`). Public records deliberately
 exclude personal chats and unlisted/private rooms. The Android deep link is

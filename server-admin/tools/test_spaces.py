@@ -1,5 +1,6 @@
 import base64
 import os
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -12,6 +13,8 @@ class SpacesTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.path_patch = patch.object(spaces, "SPACES_FILE", self.temp.name + "/spaces.json")
         self.path_patch.start()
+        self.db_patch = patch.object(spaces, "SPACES_DB", self.temp.name + "/spaces.db")
+        self.db_patch.start()
         self.rooms_patch = patch.object(spaces, "rooms", return_value=[
             {"jid": "cars@conference.localhost", "name": "cars", "public": True},
             {"jid": "private@conference.localhost", "name": "private", "public": False},
@@ -21,6 +24,7 @@ class SpacesTest(unittest.TestCase):
 
     def tearDown(self):
         self.rooms_patch.stop()
+        self.db_patch.stop()
         self.path_patch.stop()
         self.temp.cleanup()
 
@@ -54,8 +58,12 @@ class SpacesTest(unittest.TestCase):
         })
         self.assertIsNone(error)
         self.assertTrue(token)
-        with open(spaces.SPACES_FILE, "r", encoding="utf-8") as f:
-            self.assertNotIn(token, f.read())
+        conn = sqlite3.connect(spaces.SPACES_DB)
+        try:
+            rows = conn.execute("SELECT data FROM spaces").fetchall()
+            self.assertNotIn(token, "".join(row[0] for row in rows))
+        finally:
+            conn.close()
         self.assertEqual((None, "not_found"), spaces.get_space_for_link("auto_space"))
         preview, error = spaces.get_space_for_link("auto_space", token)
         self.assertIsNone(error)
