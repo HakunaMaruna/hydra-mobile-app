@@ -568,9 +568,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         View channelMuteBar = findViewById(R.id.channelMuteBar);
         if (channelMuteBar != null) {
             channelMuteBar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListBottomPadding());
-            View channelMuteBtn = findViewById(R.id.channelMuteBtn);
-            if (channelMuteBtn != null) channelMuteBtn.setOnClickListener(v -> toggleMute());
-        }
+            }
         View joinBar = findViewById(R.id.channelJoinBar);
         if (joinBar != null) {
             joinBar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListBottomPadding());
@@ -5116,17 +5114,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         /** Bottom bar of a channel subscriber: the label names the action. */
         private void updateChannelMuteButton() {
-            View btn = findViewById(R.id.channelMuteBtn);
-            if (!(btn instanceof TextView)) return;
-            boolean muted = com.haligali.messenger.util.MuteStore.isMuted(this, peer);
-            TextView tv = (TextView) btn;
-            tv.setText(muted ? R.string.unmute_chat : R.string.mute_chat);
-            tv.setCompoundDrawablesWithIntrinsicBounds(
-                    muted ? R.drawable.ic_volume_off : R.drawable.ic_volume_on, 0, 0, 0);
-            tv.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(
-                    androidx.core.content.ContextCompat.getColor(this, R.color.chats_accent)));
-            btn.setContentDescription(getString(muted ? R.string.unmute_chat : R.string.mute_chat));
-            btn.setSelected(muted);
+            // Channel mute bar removed per user request.
         }
 
         private void onQuickLike(Msg msg, View anchor) {

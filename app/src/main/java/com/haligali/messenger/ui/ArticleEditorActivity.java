@@ -130,7 +130,6 @@ public class ArticleEditorActivity extends AppCompatActivity {
         sendButton = findViewById(R.id.articleSend);
         toolbarView = findViewById(R.id.articleToolbar);
         panelView = findViewById(R.id.articleBottomPanel);
-        collapseButton = findViewById(R.id.articleCollapse);
         if (savedInstanceState != null) zenMode = savedInstanceState.getBoolean("hg_zen", false);
         wireToolbar();
         if (collapseButton != null) {
