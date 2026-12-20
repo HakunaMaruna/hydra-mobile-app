@@ -1516,18 +1516,30 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 String desc = preview.optString("description", "").trim();
                 org.json.JSONArray peers = preview.optJSONArray("peers");
                 int count = peers == null ? 0 : peers.length();
+                boolean needsApproval = "approval".equals(preview.optString("joinMode", "open"));
                 String previewMessage = getString(R.string.community_join_preview, count);
                 if (!desc.isEmpty()) previewMessage = desc + "\n\n" + previewMessage;
                 com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                         .setTitle(getString(R.string.community_join_title, name))
                         .setMessage(previewMessage)
                         .setNegativeButton(android.R.string.cancel, null)
-                        .setPositiveButton(R.string.community_join, (d, w) -> new Thread(() -> {
-                            CommunityStore.Community joined = com.haligali.messenger.util.SpaceCloudSync
-                                    .join(getApplicationContext(), slug, token);
+                        .setPositiveButton(needsApproval ? R.string.community_request_join
+                                : R.string.community_join, (d, w) -> new Thread(() -> {
+                            org.json.JSONObject response = com.haligali.messenger.util.SpaceCloudSync
+                                    .requestJoin(getApplicationContext(), slug, token);
+                            org.json.JSONObject space = response == null ? null
+                                    : response.optJSONObject("space");
+                            boolean pending = response != null && space != null
+                                    && (response.optBoolean("pending", false)
+                                    || space.optBoolean("pending", false));
+                            final CommunityStore.Community joined = !pending && space != null
+                                    ? CommunityStore.mergeRemote(getApplicationContext(), space) : null;
                             runOnUiThread(() -> {
                                 if (isFinishing() || isDestroyed()) return;
-                                if (joined == null) {
+                                if (pending) {
+                                    Toast.makeText(this, R.string.community_join_requested,
+                                            Toast.LENGTH_LONG).show();
+                                } else if (joined == null) {
                                     Toast.makeText(this, R.string.community_join_failed, Toast.LENGTH_LONG).show();
                                 } else {
                                     startActivity(CommunityActivity.intent(this, joined.id));

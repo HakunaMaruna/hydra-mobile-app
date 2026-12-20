@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:paddingStart="16dp" android:paddingEnd="16dp"
+    android:paddingTop="10dp" android:paddingBottom="12dp">
+
+    <LinearLayout android:id="@+id/communityInvitesHeader" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:orientation="horizontal"
+        android:gravity="center_vertical">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="@string/community_invites_title"
+            android:textColor="@color/text_primary" android:textSize="17sp"
+            android:textStyle="bold"/>
+    </LinearLayout>
+
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="8dp" android:text="@string/community_invite_hours_hint"
+        android:textColor="@color/text_secondary" android:textSize="13sp"/>
+    <EditText android:id="@+id/communityInviteHours" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="4dp"
+        android:background="@drawable/bg_chats_search" android:paddingStart="14dp"
+        android:paddingEnd="14dp" android:minHeight="48dp" android:singleLine="true"
+        android:inputType="number" android:hint="@string/community_invite_hours_value"
+        android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
+        android:textSize="15sp"/>
+
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="8dp" android:text="@string/community_invite_uses_hint"
+        android:textColor="@color/text_secondary" android:textSize="13sp"/>
+    <EditText android:id="@+id/communityInviteMaxUses" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="4dp"
+        android:background="@drawable/bg_chats_search" android:paddingStart="14dp"
+        android:paddingEnd="14dp" android:minHeight="48dp" android:singleLine="true"
+        android:inputType="number" android:hint="@string/community_invite_uses_value"
+        android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
+        android:textSize="15sp"/>
+
+    <TextView android:id="@+id/communityInviteCreate" android:layout_width="match_parent"
+        android:layout_height="48dp" android:layout_marginTop="10dp" android:gravity="center"
+        android:background="@drawable/bg_select_pill"
+        android:text="@string/community_invite_create" android:textColor="@color/hg_primary_text"
+        android:textSize="15sp" android:textStyle="bold" android:clickable="true"
+        android:focusable="true"/>
+
+    <ScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="8dp">
+        <LinearLayout android:id="@+id/communityInviteList" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical"/>
+    </ScrollView>
+</LinearLayout>

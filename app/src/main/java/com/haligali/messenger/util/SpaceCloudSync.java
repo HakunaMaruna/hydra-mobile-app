@@ -143,6 +143,7 @@ public final class SpaceCloudSync {
                     .put("slug", slug)
                     .put("name", prepared.name)
                     .put("description", prepared.description == null ? "" : prepared.description)
+                    .put("joinMode", prepared.joinMode == null ? "open" : prepared.joinMode)
                     .put("visibility", visibility)
                     .put("peers", peers);
             JSONObject response = request(ctx, "POST", "/me/spaces", body, true);
@@ -158,6 +159,7 @@ public final class SpaceCloudSync {
             CommunityStore.setSharing(ctx, cm.id, canonicalSlug, visibility,
                     remote.optString("owner", ""), tokenUpdate, members(remote),
                     admins(remote), description);
+            CommunityStore.mergeRemote(ctx, remote);
             saved = true;
             return response;
         } catch (Throwable t) {
@@ -181,14 +183,54 @@ public final class SpaceCloudSync {
         }
     }
 
-    public static CommunityStore.Community join(Context ctx, String slug, String token) {
+    public static JSONObject requestJoin(Context ctx, String slug, String token) {
         try {
             JSONObject body = new JSONObject().put("slug", slug).put("token", token == null ? "" : token);
-            JSONObject response = request(ctx, "POST", "/me/spaces/join", body, true);
+            return request(ctx, "POST", "/me/spaces/join", body, true);
+        } catch (Throwable t) {
+            DiagLog.w("SPACE", "join failed: " + t);
+            return null;
+        }
+    }
+
+    public static CommunityStore.Community join(Context ctx, String slug, String token) {
+        JSONObject response = requestJoin(ctx, slug, token);
+        JSONObject remote = response == null ? null : response.optJSONObject("space");
+        if (remote == null || response.optBoolean("pending", false)
+                || remote.optBoolean("pending", false)) return null;
+        return CommunityStore.mergeRemote(ctx, remote);
+    }
+
+    public static String createInvite(Context ctx, String slug, int expiresInHours, int maxUses) {
+        try {
+            JSONObject body = new JSONObject().put("slug", slug)
+                    .put("expiresInHours", Math.max(0, expiresInHours))
+                    .put("maxUses", Math.max(0, maxUses));
+            JSONObject response = request(ctx, "POST", "/me/spaces/invites/create", body, true);
+            if (response == null) return null;
+            String token = response.optString("inviteToken", "");
+            JSONObject remote = response.optJSONObject("space");
+            if (token.isEmpty() || remote == null) return null;
+            CommunityStore.Community cm = CommunityStore.mergeRemote(ctx, remote);
+            if (cm == null) return null;
+            CommunityStore.setSharing(ctx, cm.id, cm.slug, "private", cm.owner, token,
+                    cm.members, cm.admins, cm.description);
+            CommunityStore.mergeRemote(ctx, remote);
+            return token;
+        } catch (Throwable t) {
+            DiagLog.w("SPACE", "create invite failed: " + t);
+            return null;
+        }
+    }
+
+    public static CommunityStore.Community revokeInvite(Context ctx, String slug, String inviteId) {
+        try {
+            JSONObject body = new JSONObject().put("slug", slug).put("invite", inviteId);
+            JSONObject response = request(ctx, "POST", "/me/spaces/invites/revoke", body, true);
             JSONObject remote = response == null ? null : response.optJSONObject("space");
             return remote == null ? null : CommunityStore.mergeRemote(ctx, remote);
         } catch (Throwable t) {
-            DiagLog.w("SPACE", "join failed: " + t);
+            DiagLog.w("SPACE", "revoke invite failed: " + t);
             return null;
         }
     }
@@ -205,6 +247,7 @@ public final class SpaceCloudSync {
             if (cm == null) return null;
             CommunityStore.setSharing(ctx, cm.id, slug, "private", cm.owner, token,
                     cm.members, cm.admins, cm.description);
+            CommunityStore.mergeRemote(ctx, remote);
             return token;
         } catch (Throwable t) {
             DiagLog.w("SPACE", "invite rotation failed: " + t);
@@ -264,6 +307,14 @@ public final class SpaceCloudSync {
     public static CommunityStore.Community transferOwnership(Context ctx, String slug,
                                                              String member) {
         return memberAction(ctx, "/me/spaces/transfer", slug, member, null);
+    }
+
+    public static CommunityStore.Community approveRequest(Context ctx, String slug, String member) {
+        return memberAction(ctx, "/me/spaces/requests/approve", slug, member, null);
+    }
+
+    public static CommunityStore.Community rejectRequest(Context ctx, String slug, String member) {
+        return memberAction(ctx, "/me/spaces/requests/reject", slug, member, null);
     }
 
     public static boolean leave(Context ctx, String slug) {

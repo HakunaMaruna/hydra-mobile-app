@@ -142,6 +142,72 @@ class SpacesTest(unittest.TestCase):
         _, error = spaces.transfer_ownership("alice@localhost", "auto_space", "bob@localhost")
         self.assertEqual("forbidden", error)
 
+    def test_join_by_request_and_admin_approval(self):
+        space, error, token = spaces.upsert_space("alice@localhost", {
+            "slug": "auto_space", "name": "Автомобили", "visibility": "private",
+            "joinMode": "approval", "peers": [],
+        })
+        self.assertIsNone(error)
+        self.assertEqual("approval", space["joinMode"])
+        preview, error = spaces.get_space_for_link("auto_space", token)
+        self.assertIsNone(error)
+        self.assertEqual("approval", preview["joinMode"])
+        pending, error = spaces.join_space("bob@localhost", "auto_space", token)
+        self.assertIsNone(error)
+        self.assertTrue(pending.get("pending"))
+        self.assertNotIn("bob@localhost", spaces.list_spaces_for("bob@localhost") and
+                         [r["slug"] for r in spaces.list_spaces_for("bob@localhost")])
+        owner_view = spaces.list_spaces_for("alice@localhost")[0]
+        self.assertEqual(["bob@localhost"], owner_view["joinRequests"])
+        updated, error = spaces.approve_join_request("alice@localhost", "auto_space", "bob@localhost")
+        self.assertIsNone(error)
+        self.assertIn("bob@localhost", updated["members"])
+        self.assertEqual([], updated["joinRequests"])
+        self.assertTrue(any(r["slug"] == "auto_space" for r in spaces.list_spaces_for("bob@localhost")))
+        member_view = spaces.list_spaces_for("bob@localhost")[0]
+        self.assertEqual([], member_view["joinRequests"])
+        self.assertFalse(member_view["invites"])
+        pending, error = spaces.join_space("charlie@localhost", "auto_space", token)
+        self.assertTrue(pending.get("pending"))
+        _, error = spaces.reject_join_request("bob@localhost", "auto_space", "charlie@localhost")
+        self.assertEqual("forbidden", error)
+        updated, error = spaces.reject_join_request("alice@localhost", "auto_space", "charlie@localhost")
+        self.assertIsNone(error)
+        self.assertNotIn("charlie@localhost", updated["members"])
+        self.assertEqual([], updated["joinRequests"])
+        _, error = spaces.approve_join_request("bob@localhost", "auto_space", "charlie@localhost")
+        self.assertEqual("forbidden", error)
+
+    def test_multiple_invites_with_limits_and_revocation(self):
+        spaces.upsert_space("alice@localhost", {
+            "slug": "auto_space", "name": "Автомобили", "visibility": "private", "peers": [],
+        })
+        record, one_token, error = spaces.create_invite("alice@localhost", "auto_space",
+                                                        expires_in_hours=24, max_uses=1)
+        self.assertIsNone(error)
+        self.assertTrue(one_token)
+        self.assertEqual(1, len(record["invites"]))
+        self.assertEqual(1, [i for i in record["invites"] if i["active"]][0]["maxUses"])
+        self.assertNotIn("hash", record["invites"][0])
+        _, two_token, error = spaces.create_invite("alice@localhost", "auto_space", 0, 0)
+        self.assertIsNone(error)
+        self.assertNotEqual(one_token, two_token)
+        joined, error = spaces.join_space("bob@localhost", "auto_space", one_token)
+        self.assertIsNone(error)
+        self.assertEqual("not_found", spaces.join_space("charlie@localhost", "auto_space", one_token)[1])
+        joined, error = spaces.join_space("charlie@localhost", "auto_space", two_token)
+        self.assertIsNone(error)
+        self.assertIn("charlie@localhost", joined["members"])
+        owner_view = spaces.list_spaces_for("alice@localhost")[0]
+        invite_id = owner_view["invites"][0]["id"]
+        revoked, error = spaces.revoke_invite("alice@localhost", "auto_space", invite_id)
+        self.assertIsNone(error)
+        self.assertEqual("not_found", spaces.join_space("dave@localhost", "auto_space", two_token)[1])
+        _, _, error = spaces.create_invite("bob@localhost", "auto_space", 0, 0)
+        self.assertEqual("forbidden", error)
+        _, _, error = spaces.create_invite("alice@localhost", "auto_space", 99999, 0)
+        self.assertEqual("bad_request", error)
+
 
 if __name__ == "__main__":
     unittest.main()

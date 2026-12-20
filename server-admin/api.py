@@ -102,8 +102,9 @@ from hg_panel.public_api import (  # noqa: F401
     my_bots, bot_favorites, bot_favorite_set,
 )
 from hg_panel.spaces import (  # noqa: F401
-    get_space_for_link, join_space, leave_space, list_spaces_for,
-    remove_member, remove_space, rotate_invite, transfer_ownership,
+    approve_join_request, create_invite, get_space_for_link, join_space,
+    leave_space, list_spaces_for, reject_join_request, remove_member,
+    remove_space, revoke_invite, rotate_invite, transfer_ownership,
     update_member_role, upsert_space,
 )
 
@@ -1147,7 +1148,8 @@ class Handler(BaseHTTPRequestHandler):
                 _space, _err = join_space(_me, body.get("slug"), body.get("token"))
                 if _err:
                     return self.send_json({"error": _err}, 404 if _err == "not_found" else 400)
-                return self.send_json({"space": _space})
+                return self.send_json({"space": _space,
+                                       "pending": bool((_space or {}).get("pending"))})
             if path == "/api/me/spaces/rotate-token":
                 _me = self._me_user_bare()
                 if not _me:
@@ -1201,6 +1203,46 @@ class Handler(BaseHTTPRequestHandler):
                 if _err:
                     _code = {"forbidden": 403, "not_found": 404, "not_member": 404,
                              "already_owner": 409}.get(_err, 400)
+                    return self.send_json({"error": _err}, _code)
+                return self.send_json({"space": _space})
+            if path == "/api/me/spaces/invites/create":
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _space, _token, _err = create_invite(
+                    _me, body.get("slug"), body.get("expiresInHours"), body.get("maxUses"))
+                if _err:
+                    _code = {"forbidden": 403, "not_found": 404,
+                             "not_private": 409, "too_many_invites": 409}.get(_err, 400)
+                    return self.send_json({"error": _err}, _code)
+                return self.send_json({"space": _space, "inviteToken": _token})
+            if path == "/api/me/spaces/invites/revoke":
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _space, _err = revoke_invite(_me, body.get("slug"), body.get("invite"))
+                if _err:
+                    _code = {"forbidden": 403, "not_found": 404}.get(_err, 400)
+                    return self.send_json({"error": _err}, _code)
+                return self.send_json({"space": _space})
+            if path == "/api/me/spaces/requests/approve":
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _space, _err = approve_join_request(_me, body.get("slug"), body.get("member"))
+                if _err:
+                    _code = {"forbidden": 403, "not_found": 404,
+                             "not_requested": 404}.get(_err, 400)
+                    return self.send_json({"error": _err}, _code)
+                return self.send_json({"space": _space})
+            if path == "/api/me/spaces/requests/reject":
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _space, _err = reject_join_request(_me, body.get("slug"), body.get("member"))
+                if _err:
+                    _code = {"forbidden": 403, "not_found": 404,
+                             "not_requested": 404}.get(_err, 400)
                     return self.send_json({"error": _err}, _code)
                 return self.send_json({"space": _space})
             if path == "/api/me/rooms/tags":

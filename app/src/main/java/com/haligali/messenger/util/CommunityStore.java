@@ -13,6 +13,16 @@ import java.util.UUID;
 /** Local communities: a named group of channels and chats. */
 public final class CommunityStore {
 
+    /** One private invite link created on the server (metadata only, no token). */
+    public static final class SpaceInvite {
+        public String id = "";
+        public long createdAt;
+        public long expiresAt;
+        public int maxUses;
+        public int uses;
+        public boolean active = true;
+    }
+
     public static final class Community {
         public String id;
         public String name;
@@ -22,9 +32,15 @@ public final class CommunityStore {
         public String slug;
         /** Space description shown on the card and in settings. */
         public String description = "";
+        /** open or approval: whether joining needs owner/admin approval. */
+        public String joinMode = "open";
         /** local, public or private. */
         public String visibility = "local";
         public String owner;
+        /** Pending join requests (visible to owner/admin). */
+        public final List<String> joinRequests = new ArrayList<>();
+        /** Invite links metadata (visible to owner/admin). */
+        public final List<SpaceInvite> invites = new ArrayList<>();
         /** Members with administrator rights (owner is not listed here). */
         public final List<String> admins = new ArrayList<>();
         /** Private invite bearer token, persisted only in encrypted form. */
@@ -59,8 +75,31 @@ public final class CommunityStore {
                 cm.photo = ph.isEmpty() ? null : ph;
                 cm.slug = emptyToNull(o.optString("slug", ""));
                 cm.visibility = o.optString("visibility", "local");
+                cm.joinMode = o.optString("joinMode", "open");
                 cm.owner = emptyToNull(o.optString("owner", ""));
                 cm.description = o.optString("description", "");
+                JSONArray requests = o.optJSONArray("joinRequests");
+                if (requests != null) {
+                    for (int j = 0; j < requests.length(); j++) {
+                        String req = requests.optString(j, "");
+                        if (!req.isEmpty() && !cm.joinRequests.contains(req)) cm.joinRequests.add(req);
+                    }
+                }
+                JSONArray invites = o.optJSONArray("invites");
+                if (invites != null) {
+                    for (int j = 0; j < invites.length(); j++) {
+                        JSONObject in = invites.optJSONObject(j);
+                        if (in == null) continue;
+                        SpaceInvite inv = new SpaceInvite();
+                        inv.id = in.optString("id", "");
+                        inv.createdAt = in.optLong("createdAt", 0L);
+                        inv.expiresAt = in.optLong("expiresAt", 0L);
+                        inv.maxUses = in.optInt("maxUses", 0);
+                        inv.uses = in.optInt("uses", 0);
+                        inv.active = in.optBoolean("active", true);
+                        if (!inv.id.isEmpty()) cm.invites.add(inv);
+                    }
+                }
                 JSONArray admins = o.optJSONArray("admins");
                 if (admins != null) {
                     for (int j = 0; j < admins.length(); j++) {
@@ -107,9 +146,23 @@ public final class CommunityStore {
                 o.put("photo", cm.photo == null ? "" : cm.photo);
                 o.put("slug", cm.slug == null ? "" : cm.slug);
                 o.put("visibility", cm.visibility == null ? "local" : cm.visibility);
+                o.put("joinMode", cm.joinMode == null ? "open" : cm.joinMode);
                 o.put("owner", cm.owner == null ? "" : cm.owner);
                 o.put("description", cm.description == null ? "" : cm.description);
                 o.put("admins", new JSONArray(cm.admins));
+                o.put("joinRequests", new JSONArray(cm.joinRequests));
+                JSONArray inviteArr = new JSONArray();
+                for (SpaceInvite inv : cm.invites) {
+                    JSONObject in = new JSONObject();
+                    in.put("id", inv.id);
+                    in.put("createdAt", inv.createdAt);
+                    in.put("expiresAt", inv.expiresAt);
+                    in.put("maxUses", inv.maxUses);
+                    in.put("uses", inv.uses);
+                    in.put("active", inv.active);
+                    inviteArr.put(in);
+                }
+                o.put("invites", inviteArr);
                 String tokenEnc = cm.inviteToken == null ? null : SecretBox.encrypt(cm.inviteToken);
                 o.put("inviteTokenEnc", tokenEnc == null ? "" : tokenEnc);
                 o.put("members", new JSONArray(cm.members));
@@ -153,8 +206,38 @@ public final class CommunityStore {
         target.slug = slug;
         target.name = remote.optString("name", target.name == null ? slug : target.name);
         target.visibility = remote.optString("visibility", "public");
+        if (remote.has("joinMode")) target.joinMode = remote.optString("joinMode", "open");
+        if (target.joinMode == null || target.joinMode.isEmpty()) target.joinMode = "open";
         target.owner = emptyToNull(remote.optString("owner", ""));
         if (remote.has("description")) target.description = remote.optString("description", "");
+        if (remote.has("joinRequests")) {
+            target.joinRequests.clear();
+            JSONArray remoteRequests = remote.optJSONArray("joinRequests");
+            if (remoteRequests != null) {
+                for (int i = 0; i < remoteRequests.length(); i++) {
+                    String req = remoteRequests.optString(i, "");
+                    if (!req.isEmpty() && !target.joinRequests.contains(req)) target.joinRequests.add(req);
+                }
+            }
+        }
+        if (remote.has("invites")) {
+            target.invites.clear();
+            JSONArray remoteInvites = remote.optJSONArray("invites");
+            if (remoteInvites != null) {
+                for (int i = 0; i < remoteInvites.length(); i++) {
+                    JSONObject in = remoteInvites.optJSONObject(i);
+                    if (in == null) continue;
+                    SpaceInvite inv = new SpaceInvite();
+                    inv.id = in.optString("id", "");
+                    inv.createdAt = in.optLong("createdAt", 0L);
+                    inv.expiresAt = in.optLong("expiresAt", 0L);
+                    inv.maxUses = in.optInt("maxUses", 0);
+                    inv.uses = in.optInt("uses", 0);
+                    inv.active = in.optBoolean("active", true);
+                    if (!inv.id.isEmpty()) target.invites.add(inv);
+                }
+            }
+        }
         if (remote.has("admins")) {
             target.admins.clear();
             JSONArray remoteAdmins = remote.optJSONArray("admins");
@@ -241,6 +324,14 @@ public final class CommunityStore {
         if (c == null || id == null) return;
         List<Community> items = list(c);
         for (Community cm : items) if (id.equals(cm.id)) cm.description = description == null ? "" : description;
+        save(c, items);
+    }
+
+    public static synchronized void setJoinMode(Context c, String id, String joinMode) {
+        if (c == null || id == null) return;
+        List<Community> items = list(c);
+        String mode = "approval".equals(joinMode) ? "approval" : "open";
+        for (Community cm : items) if (id.equals(cm.id)) cm.joinMode = mode;
         save(c, items);
     }
 

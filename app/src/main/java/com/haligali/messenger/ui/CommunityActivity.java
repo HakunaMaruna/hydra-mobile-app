@@ -267,7 +267,12 @@ public class CommunityActivity extends AppCompatActivity {
                 content.findViewById(R.id.communitySettingsHeader), dialog::dismiss);
         android.widget.EditText name = content.findViewById(R.id.communitySettingsName);
         android.widget.EditText desc = content.findViewById(R.id.communitySettingsDescription);
+        android.widget.RadioGroup joinMode = content.findViewById(R.id.communitySettingsJoinMode);
+        android.widget.RadioButton joinOpen = content.findViewById(R.id.communitySettingsJoinOpen);
+        android.widget.RadioButton joinApproval = content.findViewById(R.id.communitySettingsJoinApproval);
         TextView members = content.findViewById(R.id.communitySettingsMembers);
+        TextView requests = content.findViewById(R.id.communitySettingsRequests);
+        TextView invites = content.findViewById(R.id.communitySettingsInvites);
         TextView save = content.findViewById(R.id.communitySettingsSave);
         TextView share = content.findViewById(R.id.communitySettingsShare);
         TextView remove = content.findViewById(R.id.communitySettingsRemove);
@@ -276,14 +281,37 @@ public class CommunityActivity extends AppCompatActivity {
         members.setText(getString(R.string.community_members_title_n, cm.members.size()));
         boolean owner = isOwner(cm);
         boolean canEdit = canEditSpace(cm);
+        boolean shared = cm.slug != null && !cm.slug.isEmpty();
         name.setEnabled(canEdit);
         desc.setEnabled(canEdit);
+        joinOpen.setEnabled(canEdit);
+        joinApproval.setEnabled(canEdit);
+        if ("approval".equals(cm.joinMode)) joinApproval.setChecked(true);
+        else joinOpen.setChecked(true);
         save.setVisibility(canEdit ? View.VISIBLE : View.GONE);
         share.setVisibility(canEdit ? View.VISIBLE : View.GONE);
         remove.setText(owner ? R.string.community_delete : R.string.community_leave);
+        if (canEdit && shared && !cm.joinRequests.isEmpty()) {
+            requests.setText(getString(R.string.community_join_requests_n, cm.joinRequests.size()));
+            requests.setVisibility(View.VISIBLE);
+        }
+        if (canEdit && shared && "private".equals(cm.visibility)) {
+            int active = 0;
+            for (CommunityStore.SpaceInvite invite : cm.invites) if (invite.active) active++;
+            invites.setText(getString(R.string.community_invites_n, active));
+            invites.setVisibility(View.VISIBLE);
+        }
         members.setOnClickListener(v -> {
             dialog.dismiss();
             showMembersDialog();
+        });
+        requests.setOnClickListener(v -> {
+            dialog.dismiss();
+            showRequestsDialog();
+        });
+        invites.setOnClickListener(v -> {
+            dialog.dismiss();
+            showInvitesDialog();
         });
         save.setOnClickListener(v -> {
             String value = name.getText() == null ? "" : name.getText().toString().trim();
@@ -292,8 +320,10 @@ public class CommunityActivity extends AppCompatActivity {
                 return;
             }
             String descriptionValue = desc.getText() == null ? "" : desc.getText().toString().trim();
+            String joinModeValue = joinApproval.isChecked() ? "approval" : "open";
             CommunityStore.rename(this, communityId, value);
             CommunityStore.setDescription(this, communityId, descriptionValue);
+            CommunityStore.setJoinMode(this, communityId, joinModeValue);
             CommunityStore.Community updated = CommunityStore.get(this, communityId);
             if (updated != null && updated.slug != null && canEditSpace(updated)) {
                 sharedSyncing = true;
@@ -319,6 +349,193 @@ public class CommunityActivity extends AppCompatActivity {
             confirmDeleteOrLeave(cm);
         });
         dialog.show();
+    }
+
+    private void showRequestsDialog() {
+        CommunityStore.Community cm = CommunityStore.get(this, communityId);
+        if (cm == null || cm.joinRequests.isEmpty()) return;
+        final java.util.List<String> pending = new java.util.ArrayList<>(cm.joinRequests);
+        String[] labels = new String[pending.size()];
+        for (int i = 0; i < pending.size(); i++) {
+            String local = XmppManager.displayName(pending.get(i));
+            labels[i] = local == null || local.isEmpty() ? pending.get(i) : local;
+        }
+        final String slug = cm.slug;
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(getString(R.string.community_join_requests_n, pending.size()))
+                .setItems(labels, (d, which) -> {
+                    String target = pending.get(which);
+                    String label = labels[which];
+                    com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                            .setTitle(label)
+                            .setItems(new String[]{getString(R.string.community_approve_request),
+                                    getString(R.string.community_reject_request)}, (dd, action) -> {
+                                boolean approve = action == 0;
+                                new Thread(() -> {
+                                    CommunityStore.Community updated = approve
+                                            ? com.haligali.messenger.util.SpaceCloudSync.approveRequest(
+                                                    getApplicationContext(), slug, target)
+                                            : com.haligali.messenger.util.SpaceCloudSync.rejectRequest(
+                                                    getApplicationContext(), slug, target);
+                                    runOnUiThread(() -> {
+                                        if (isFinishing() || isDestroyed()) return;
+                                        if (updated == null) {
+                                            Toast.makeText(this, R.string.community_request_action_failed,
+                                                    Toast.LENGTH_LONG).show();
+                                            return;
+                                        }
+                                        Toast.makeText(this, approve
+                                                ? R.string.community_request_approved
+                                                : R.string.community_request_rejected,
+                                                Toast.LENGTH_SHORT).show();
+                                        refresh();
+                                        showRequestsDialog();
+                                    });
+                                }, approve ? "space-approve" : "space-reject").start();
+                            })
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void showInvitesDialog() {
+        CommunityStore.Community current = CommunityStore.get(this, communityId);
+        if (current == null || current.slug == null || current.slug.isEmpty()) return;
+        final String slug = current.slug;
+        View content = getLayoutInflater().inflate(R.layout.dialog_community_invites, null, false);
+        androidx.appcompat.app.AlertDialog dialog = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setView(content).create();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(
+                    new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        }
+        com.haligali.messenger.ui.modal.ModalUi.styleCard(content);
+        com.haligali.messenger.ui.modal.ModalUi.addCloseButton(
+                content.findViewById(R.id.communityInvitesHeader), dialog::dismiss);
+        android.widget.EditText hours = content.findViewById(R.id.communityInviteHours);
+        android.widget.EditText maxUses = content.findViewById(R.id.communityInviteMaxUses);
+        TextView create = content.findViewById(R.id.communityInviteCreate);
+        android.widget.LinearLayout list = content.findViewById(R.id.communityInviteList);
+        populateInvites(list, dialog);
+        create.setOnClickListener(v -> {
+            int h;
+            int m;
+            try {
+                String hs = hours.getText() == null ? "0" : hours.getText().toString().trim();
+                String ms = maxUses.getText() == null ? "0" : maxUses.getText().toString().trim();
+                h = hs.isEmpty() ? 0 : Integer.parseInt(hs);
+                m = ms.isEmpty() ? 0 : Integer.parseInt(ms);
+            } catch (NumberFormatException e) {
+                Toast.makeText(this, R.string.community_invite_action_failed, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (h < 0 || h > 8760 || m < 0 || m > 10000) {
+                Toast.makeText(this, R.string.community_invite_action_failed, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            final int expiryHours = h;
+            final int uses = m;
+            create.setEnabled(false);
+            new Thread(() -> {
+                String token = com.haligali.messenger.util.SpaceCloudSync.createInvite(
+                        getApplicationContext(), slug, expiryHours, uses);
+                final String link = token == null ? null
+                        : com.haligali.messenger.util.SpaceCloudSync.webLink(slug, token);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    create.setEnabled(true);
+                    if (link == null) {
+                        Toast.makeText(this, R.string.community_invite_action_failed,
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                            getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (clipboard != null) clipboard.setPrimaryClip(
+                            android.content.ClipData.newPlainText("Hydra space", link));
+                    hours.setText("0");
+                    maxUses.setText("0");
+                    Toast.makeText(this, R.string.community_invite_created,
+                            Toast.LENGTH_SHORT).show();
+                    populateInvites(list, dialog);
+                    refresh();
+                });
+            }, "space-invite-create").start();
+        });
+        dialog.show();
+    }
+
+    private void populateInvites(android.widget.LinearLayout container,
+                                 androidx.appcompat.app.AlertDialog parentDialog) {
+        if (container == null) return;
+        container.removeAllViews();
+        CommunityStore.Community cm = CommunityStore.get(this, communityId);
+        if (cm == null) return;
+        if (cm.invites.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(R.string.community_invites_empty);
+            empty.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_secondary));
+            empty.setTextSize(14f);
+            empty.setPadding(0, dp(8), 0, dp(8));
+            container.addView(empty);
+            return;
+        }
+        java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",
+                java.util.Locale.getDefault());
+        for (final CommunityStore.SpaceInvite inv : cm.invites) {
+            String shortId = inv.id.length() > 6 ? inv.id.substring(0, 6) : inv.id;
+            String uses = inv.maxUses > 0
+                    ? getString(R.string.community_invite_uses, inv.uses, inv.maxUses)
+                    : getString(R.string.community_invite_uses_unlimited, inv.uses);
+            String expiry = inv.expiresAt <= 0
+                    ? getString(R.string.community_invite_never)
+                    : getString(R.string.community_invite_expires,
+                            fmt.format(new java.util.Date(inv.expiresAt)));
+            String text = "#" + shortId + " · " + uses + " · " + expiry;
+            if (!inv.active) text += " · " + getString(R.string.community_invite_inactive);
+            TextView row = new TextView(this);
+            row.setText(text);
+            row.setTextSize(14f);
+            row.setPadding(0, dp(10), 0, dp(10));
+            row.setTextColor(androidx.core.content.ContextCompat.getColor(this,
+                    inv.active ? R.color.text_primary : R.color.text_secondary));
+            row.setClickable(true);
+            row.setFocusable(true);
+            row.setOnClickListener(v -> com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                    .setTitle("#" + shortId)
+                    .setMessage(R.string.community_invite_revoke)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.community_invite_revoke, (d, w) -> {
+                        CommunityStore.Community space = CommunityStore.get(this, communityId);
+                        if (space == null || space.slug == null) return;
+                        final String slug = space.slug;
+                        new Thread(() -> {
+                            CommunityStore.Community updated = com.haligali.messenger.util.SpaceCloudSync
+                                    .revokeInvite(getApplicationContext(), slug, inv.id);
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                if (updated == null) {
+                                    Toast.makeText(this, R.string.community_invite_action_failed,
+                                            Toast.LENGTH_LONG).show();
+                                    return;
+                                }
+                                Toast.makeText(this, R.string.community_invite_revoked,
+                                        Toast.LENGTH_SHORT).show();
+                                refresh();
+                                if (parentDialog != null && parentDialog.isShowing()) {
+                                    parentDialog.dismiss();
+                                }
+                                if (isFinishing() || isDestroyed()) return;
+                                // Reopen invites dialog to show the updated list.
+                                showInvitesDialog();
+                            });
+                        }, "space-invite-revoke").start();
+                    })
+                    .show());
+            container.addView(row);
+        }
     }
 
     private void showMembersDialog() {
