@@ -4068,7 +4068,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             note.setTextSize(12);
             note.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
             box.addView(note);
-            final android.app.AlertDialog[] holder = new android.app.AlertDialog[1];
+                         final androidx.appcompat.app.AlertDialog[] holder = new androidx.appcompat.app.AlertDialog[1];
             for (final Msg m : msgs) {
                 android.widget.LinearLayout row = new android.widget.LinearLayout(this);
                 row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
