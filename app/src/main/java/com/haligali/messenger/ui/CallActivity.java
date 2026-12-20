@@ -3,6 +3,11 @@ package com.haligali.messenger.ui;
 import android.Manifest;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.media.AudioManager;
+import android.media.MediaPlayer;
+import android.media.RingtoneManager;
+import android.media.ToneGenerator;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -43,9 +48,15 @@ public class CallActivity extends AppCompatActivity {
     private ImageButton btnEnd;
     private ImageButton btnAccept;
     private ImageButton btnDecline;
+    private View activeRow;
+    private View incomingRow;
 
     private final Handler ticker = new Handler(Looper.getMainLooper());
+    private final Handler soundHandler = new Handler(Looper.getMainLooper());
     private boolean finishPending;
+    private MediaPlayer ringPlayer;
+    private ToneGenerator toneGen;
+    private Runnable toneLoop;
     private String pendingPeer;
 
     private final CallManager.Listener listener = this::render;
@@ -80,6 +91,8 @@ public class CallActivity extends AppCompatActivity {
         btnEnd = findViewById(R.id.callEnd);
         btnAccept = findViewById(R.id.callAccept);
         btnDecline = findViewById(R.id.callDecline);
+        activeRow = findViewById(R.id.callActiveRow);
+        incomingRow = findViewById(R.id.callIncomingRow);
 
         findViewById(R.id.callBack).setOnClickListener(v -> {
             calls.hangup();
@@ -132,12 +145,15 @@ public class CallActivity extends AppCompatActivity {
     protected void onStop() {
         super.onStop();
         calls.removeListener(listener);
+        stopAllSound();
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
         ticker.removeCallbacksAndMessages(null);
+        soundHandler.removeCallbacksAndMessages(null);
+        stopAllSound();
     }
 
     /** Photo, monogram and the display name of the other side. */
@@ -173,6 +189,8 @@ public class CallActivity extends AppCompatActivity {
         CallManager.State s = calls.state();
         boolean ringing = s == CallManager.State.RINGING;
 
+        if (incomingRow != null) incomingRow.setVisibility(ringing ? View.VISIBLE : View.GONE);
+        if (activeRow != null) activeRow.setVisibility(ringing ? View.GONE : View.VISIBLE);
         btnAccept.setVisibility(ringing ? View.VISIBLE : View.GONE);
         btnDecline.setVisibility(ringing ? View.VISIBLE : View.GONE);
         btnMute.setVisibility(ringing ? View.GONE : View.VISIBLE);
@@ -184,6 +202,8 @@ public class CallActivity extends AppCompatActivity {
                 ? R.drawable.ic_volume_on : R.drawable.ic_volume_off);
 
         status.setText(statusText(s));
+
+        updateSound(s);
 
         if ((s == CallManager.State.ENDED || s == CallManager.State.FAILED) && !finishPending) {
             finishPending = true;
@@ -225,6 +245,71 @@ public class CallActivity extends AppCompatActivity {
             return String.format(Locale.getDefault(), "%d:%02d:%02d", sec / 3600, (sec % 3600) / 60, sec % 60);
         }
         return String.format(Locale.getDefault(), "%02d:%02d", sec / 60, sec % 60);
+    }
+
+    private void updateSound(CallManager.State s) {
+        if (s == CallManager.State.RINGING) {
+            stopTones();
+            startRingtone();
+        } else if (s == CallManager.State.DIALING) {
+            stopRingtone();
+            startTones();
+        } else {
+            stopAllSound();
+        }
+    }
+
+    private void startRingtone() {
+        if (ringPlayer != null) return;
+        try {
+            Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+            if (uri == null) uri = Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.hydra_notify);
+            ringPlayer = new MediaPlayer();
+            ringPlayer.setDataSource(this, uri);
+            ringPlayer.setAudioStreamType(AudioManager.STREAM_RING);
+            ringPlayer.setLooping(true);
+            ringPlayer.prepare();
+            ringPlayer.start();
+        } catch (Throwable t) {
+            try { if (ringPlayer != null) ringPlayer.release(); } catch (Throwable ignored) {}
+            ringPlayer = null;
+        }
+    }
+
+    private void stopRingtone() {
+        if (ringPlayer == null) return;
+        try { ringPlayer.stop(); } catch (Throwable ignored) {}
+        try { ringPlayer.release(); } catch (Throwable ignored) {}
+        ringPlayer = null;
+    }
+
+    private void startTones() {
+        if (toneGen != null) return;
+        try {
+            toneGen = new ToneGenerator(AudioManager.STREAM_RING, 80);
+        } catch (Throwable t) {
+            toneGen = null;
+            return;
+        }
+        toneLoop = new Runnable() {
+            @Override public void run() {
+                if (toneGen == null || calls == null || calls.state() != CallManager.State.DIALING) return;
+                try { toneGen.startTone(ToneGenerator.TONE_SUP_RINGTONE, 1500); } catch (Throwable ignored) {}
+                soundHandler.postDelayed(this, 3000);
+            }
+        };
+        soundHandler.post(toneLoop);
+    }
+
+    private void stopTones() {
+        soundHandler.removeCallbacksAndMessages(null);
+        if (toneLoop != null) { soundHandler.removeCallbacks(toneLoop); toneLoop = null; }
+        if (toneGen != null) { try { toneGen.release(); } catch (Throwable ignored) {} toneGen = null; }
+    }
+
+    private void stopAllSound() {
+        stopRingtone();
+        stopTones();
     }
 
     private void startTicker() {
