@@ -530,11 +530,18 @@ public class XmppManager {
                         boolean mgr = isMucManagerSender(roomJid, msg);
                         com.haligali.messenger.util.DiagLog.i("COMMENT", "MUC config room=" + roomJid
                                 + " enabled=" + enabled + " manager=" + mgr);
-                        if (mgr && ctx != null) {
+                        // Channel rooms are moderated server-side, so only a
+                        // manager can post this control message. Members still
+                        // must learn the switch: corroborate with the
+                        // discussion room's existence (it is created only
+                        // when the channel's comments are enabled).
+                        boolean apply = mgr || (enabled && discussionRoomExists(roomJid));
+                        if (apply && ctx != null) {
                             long cfgTs = tsOf(msg);
                             if (cfgTs <= 0L) cfgTs = System.currentTimeMillis();
                             com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ctx, roomJid, enabled, cfgTs);
                             try { ChatStore.setType(roomJid, ChatStore.typeOf(roomJid)); } catch (Throwable ignored) {}
+                            if (enabled) joinDiscussionRoomIfCommentsEnabled(roomJid);
                         }
                         return;
                     }
@@ -648,6 +655,39 @@ public class XmppManager {
             new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
+     * Join the discussion room of a channel when its comments are enabled
+     * locally. Channel members need the discussion room joined to see
+     * comment counts/list and to be able to write comments.
+     */
+    private void joinDiscussionRoomIfCommentsEnabled(String channelJid) {
+        try {
+            if (channelJid == null || ctx == null) return;
+            if (!com.haligali.messenger.util.ChannelSettings.commentsEnabled(ctx, channelJid)) return;
+            String discussionJid = com.haligali.messenger.util.ChannelSettings.discussionJid(channelJid);
+            if (discussionJid == null || discussionJid.isEmpty()) return;
+            org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(discussionJid);
+            if (muc == null || !muc.isJoined()) {
+                joinChannel(discussionJid);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    /**
+     * True when the channel's discussion room exists on the server. Such a
+     * room is created only when the channel's comments are enabled.
+     */
+    private boolean discussionRoomExists(String channelJid) {
+        try {
+            String discussionJid =
+                    com.haligali.messenger.util.ChannelSettings.discussionJid(channelJid);
+            if (discussionJid == null || discussionJid.isEmpty()) return false;
+            return roomExists(discussionJid);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
      * After a successful join: fetch the room photo into the local cache and
      * repair rooms created with the old broken config submit. Such groups
      * stayed server-moderated, so an invited member joined as a visitor and
@@ -657,6 +697,7 @@ public class XmppManager {
      */
     private void onRoomJoined(String roomJid) {
         if (roomJid == null) return;
+        joinDiscussionRoomIfCommentsEnabled(roomJid);
         try {
             if (ctx != null && com.haligali.messenger.util.AvatarStore.load(ctx, roomJid) == null) {
                 fetchRoomAvatar(roomJid);
@@ -6898,6 +6939,7 @@ public class XmppManager {
                 if (mgr || serverAcceptedArchive) {
                     com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ctx, peer, enabled, cfgTs);
                     try { ChatStore.setType(peer, ChatStore.typeOf(peer)); } catch (Throwable ignored) {}
+                    if (enabled) joinDiscussionRoomIfCommentsEnabled(peer);
                     com.haligali.messenger.util.DiagLog.i("COMMENT", "config applied peer=" + peer
                             + " enabled=" + enabled + " ts=" + cfgTs + " mgr=" + mgr
                             + " archive=" + serverAcceptedArchive);
@@ -7837,6 +7879,7 @@ public class XmppManager {
                     boolean on = "1".equals(enabled) || "true".equalsIgnoreCase(enabled);
                     long changedAt = msgObj.timestamp > 0L ? msgObj.timestamp : 0L;
                     com.haligali.messenger.util.ChannelSettings.setCommentsEnabled(ctx, peer, on, changedAt);
+                    if (on) joinDiscussionRoomIfCommentsEnabled(peer);
                 }
             }
             org.jivesoftware.smack.packet.XmlElement comment =
