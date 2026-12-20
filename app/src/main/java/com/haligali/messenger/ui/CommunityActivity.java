@@ -552,7 +552,7 @@ public class CommunityActivity extends AppCompatActivity {
                 Toast.makeText(this, R.string.community_share_failed, Toast.LENGTH_SHORT).show();
                 return;
             }
-            final EditText input = new EditText(this);
+                                                        final android.widget.EditText input = new android.widget.EditText(this);
             input.setHint(R.string.community_invite_nick_hint);
             input.setSingleLine(true);
             new androidx.appcompat.app.AlertDialog.Builder(this)
@@ -595,8 +595,9 @@ public class CommunityActivity extends AppCompatActivity {
                     for (com.haligali.messenger.model.Msg m : com.haligali.messenger.data.ChatStore.messagesFor(peer)) {
                         if (m == null || m.deletedForAll) continue;
                         if (m.mediaKind != null || m.mediaUrl != null || m.mediaLocalPath != null || m.imageUri != null) {
-                            String name = m.fileName == null || m.fileName.isEmpty()
+                            String mediaName = m.fileName == null || m.fileName.isEmpty()
                                     ? (m.mediaKind == null ? "media" : m.mediaKind) : m.fileName;
+                            items.add(spacePeerLabel(peer) + " · " + mediaName);
                             items.add(spacePeerLabel(peer) + " · " + name);
                         }
                     }
@@ -620,7 +621,7 @@ public class CommunityActivity extends AppCompatActivity {
             long week = now - 7L * 24 * 60 * 60 * 1000;
             long month = now - 30L * 24 * 60 * 60 * 1000;
             int chats = CommunityStore.orderedPeers(c).size();
-            int members = c.members == null ? 0 : c.members.size();
+            int memberCount = c.members == null ? 0 : c.members.size();
             int msgWeek = 0, msgMonth = 0;
             java.util.Map<String, Integer> counts = new java.util.TreeMap<>();
             for (String peer : CommunityStore.orderedPeers(c)) {
@@ -636,7 +637,7 @@ public class CommunityActivity extends AppCompatActivity {
                 counts.put(spacePeerLabel(peer), n);
             }
             StringBuilder sb = new StringBuilder();
-            sb.append(getString(R.string.community_stats_members, members)).append("\n");
+            sb.append(getString(R.string.community_stats_members, memberCount)).append("\n");
             sb.append(getString(R.string.community_stats_chats, chats)).append("\n");
             sb.append(getString(R.string.community_stats_week, msgWeek)).append("\n");
             sb.append(getString(R.string.community_stats_month, msgMonth)).append("\n\n");
@@ -676,7 +677,7 @@ public class CommunityActivity extends AppCompatActivity {
         if (title != null) title.setText(R.string.search_in_space);
         android.widget.LinearLayout items = root.findViewById(R.id.menuItems);
         if (items == null) return;
-        final EditText field = new EditText(this);
+        final android.widget.EditText field = new android.widget.EditText(this);
         field.setHint(R.string.search_in_chat_hint);
         field.setSingleLine(true);
         field.setTextSize(15f);
