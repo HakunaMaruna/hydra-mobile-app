@@ -908,6 +908,11 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             try {
                 XmppManager xmpp = XmppManager.get(appCtx);
                 for (String peer : missing) {
+                    int serverCount = xmpp.publicRoomSubscriberCount(peer);
+                    if (serverCount >= 0) {
+                        memberCounts.put(peer, serverCount);
+                        continue;
+                    }
                     java.util.Set<String> audience = new java.util.HashSet<>();
                     try {
                         for (String j : xmpp.channelMembers(peer)) audience.add(j.toLowerCase(Locale.ROOT));

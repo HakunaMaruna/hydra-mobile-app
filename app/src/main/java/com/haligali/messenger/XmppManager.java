@@ -114,6 +114,12 @@ public class XmppManager {
     private Crypto crypto = new Crypto();
     private SharedPreferences prefs;      // account
     private SharedPreferences keyPrefs;   // contact keys + own key
+    // Cache of the public rooms list from the panel (jid -> subscribers count).
+    private volatile long publicRoomsCacheAt = 0L;
+    private volatile java.util.Map<String, Integer> publicRoomsSubscribers =
+            new java.util.HashMap<>();
+    private volatile java.util.Set<String> publicRoomsModerated =
+            new java.util.HashSet<>();
     private volatile boolean registeredSelfKey; // did we announce our key this session
 
     // connection params
@@ -969,6 +975,7 @@ public class XmppManager {
         repairLegacyRoomKinds();
         repairRoomKindsV2();
         repairRoomKindsV4();
+        repairRoomKindsV5();
         // Rejoin every MUC room: channels AND groups. Without the join the
         // room has no MUC listener, so messages neither arrive nor can be
         // sent (sendChannelMessage requires muc.isJoined()).
@@ -1094,6 +1101,10 @@ public class XmppManager {
             if (ctx != null) {
                 com.haligali.messenger.util.ChannelSettings.setPublished(ctx, roomJid, true);
                 com.haligali.messenger.util.ChannelSettings.setAdminsOnly(ctx, roomJid, false);
+            }
+            // Channels get comments enabled by default so readers can discuss posts.
+            if (!group) {
+                try { setChannelCommentsEnabled(roomJid, true); } catch (Throwable ignored) {}
             }
             return roomJid;
         } catch (Throwable t) {
@@ -2947,6 +2958,108 @@ public class XmppManager {
     }
 
     /**
+     * One-time repair v5: use the authoritative server-side public rooms list
+     * to reclassify moderated rooms to CHANNEL, even on a fresh device where
+     * the MUC disco#info is unavailable. Also runs when v4 did not catch the
+     * room (new prefs flag so it re-runs once).
+     */
+    private void repairRoomKindsV5() {
+        if (ctx == null || prefs == null) return;
+        if (prefs.getBoolean("room_kind_repair_v5", false)) return;
+        prefs.edit().putBoolean("room_kind_repair_v5", true).apply();
+        final Context appCtx = ctx;
+        new Thread(() -> {
+            try {
+                refreshPublicRooms();
+                for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {
+                    if (c == null || c.peer == null || !isConferenceJid(c.peer)) continue;
+                    if (c.type != com.haligali.messenger.model.ChatType.GROUP) continue;
+                    if (com.haligali.messenger.util.ChannelSettings.adminsOnly(appCtx, c.peer)) continue;
+                    if (com.haligali.messenger.util.ChannelSettings.isDiscussionJid(c.peer)) continue;
+                    if (!isPublicModeratedRoom(c.peer)) continue;
+                    ChatStore.setType(c.peer, com.haligali.messenger.model.ChatType.CHANNEL);
+                    com.haligali.messenger.util.DiagLog.i("MUC",
+                            "room kind repaired v5 to channel room=" + c.peer);
+                }
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("MUC", "room kind repair v5 failed: " + t);
+            }
+        }, "room-kind-repair-v5").start();
+    }
+
+    /**
+     * Refresh the cached public-rooms list from the panel. Blocking: call from
+     * a background thread. Returns true on success.
+     */
+    public boolean refreshPublicRooms() {
+        try {
+            java.net.HttpURLConnection connHttp = null;
+            try {
+                connHttp = (java.net.HttpURLConnection) new java.net.URL(
+                        "https://panel.hydrachat.online/api/public/rooms").openConnection();
+                connHttp.setConnectTimeout(15000);
+                connHttp.setReadTimeout(20000);
+                connHttp.setRequestProperty("Accept", "application/json");
+                int code = connHttp.getResponseCode();
+                if (code < 200 || code >= 300) return false;
+                java.io.InputStream in = connHttp.getInputStream();
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    if (out.size() + n > 512 * 1024) break;
+                    out.write(buf, 0, n);
+                }
+                in.close();
+                String text = out.toString("UTF-8");
+                org.json.JSONObject obj = new org.json.JSONObject(text);
+                org.json.JSONArray arr = obj.optJSONArray("rooms");
+                if (arr == null) return false;
+                java.util.Map<String, Integer> subs = new java.util.HashMap<>();
+                java.util.Set<String> mod = new java.util.HashSet<>();
+                for (int i = 0; i < arr.length(); i++) {
+                    org.json.JSONObject o = arr.optJSONObject(i);
+                    if (o == null) continue;
+                    String jid = o.optString("jid", "");
+                    if (jid.isEmpty()) continue;
+                    subs.put(jid.toLowerCase(java.util.Locale.ROOT), o.optInt("subscribers", 0));
+                    if (o.optBoolean("moderated", false)) {
+                        mod.add(jid.toLowerCase(java.util.Locale.ROOT));
+                    }
+                }
+                publicRoomsSubscribers = subs;
+                publicRoomsModerated = mod;
+                publicRoomsCacheAt = System.currentTimeMillis();
+                return true;
+            } finally {
+                if (connHttp != null) try { connHttp.disconnect(); } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** Best-effort cached refresh; refreshes if cache older than 5 minutes. */
+    public void ensurePublicRoomsCached() {
+        if (System.currentTimeMillis() - publicRoomsCacheAt > 5L * 60L * 1000L) {
+            refreshPublicRooms();
+        }
+    }
+
+    public int publicRoomSubscriberCount(String roomJid) {
+        if (roomJid == null) return -1;
+        ensurePublicRoomsCached();
+        Integer v = publicRoomsSubscribers.get(roomJid.toLowerCase(java.util.Locale.ROOT));
+        return (v == null) ? -1 : v.intValue();
+    }
+
+    public boolean isPublicModeratedRoom(String roomJid) {
+        if (roomJid == null) return false;
+        ensurePublicRoomsCached();
+        return publicRoomsModerated.contains(roomJid.toLowerCase(java.util.Locale.ROOT));
+    }
+
+    /**
      * Best-effort room kind for a room with no stored kind yet.
      * A stored CHANNEL/GROUP is authoritative and is never overwritten by heuristics.
      *
@@ -2980,6 +3093,9 @@ public class XmppManager {
                 if (!reclassify && !adminsOnly) {
                     Boolean moderated = roomModeratedFlag(roomJid);
                     if (moderated != null && moderated.booleanValue()) reclassify = true;
+                }
+                if (!reclassify && !adminsOnly) {
+                    try { if (isPublicModeratedRoom(roomJid)) reclassify = true; } catch (Throwable ignored) {}
                 }
                 if (reclassify) {
                     try { com.haligali.messenger.data.ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.CHANNEL); } catch (Throwable ignored) {}
@@ -3021,6 +3137,9 @@ public class XmppManager {
         }
         if (me == null) {
             Boolean moderated = roomModeratedFlag(roomJid);
+            if (moderated == null) {
+                try { if (isPublicModeratedRoom(roomJid)) moderated = Boolean.TRUE; } catch (Throwable ignored) {}
+            }
             if (moderated != null) {
                 if (!moderated.booleanValue()) return com.haligali.messenger.model.ChatType.GROUP;
                 // moderated=true is ambiguous (channel or admins-only group).
