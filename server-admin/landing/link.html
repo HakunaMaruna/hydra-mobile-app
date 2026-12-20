@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Hydra — открыть ссылку</title>
+  <meta name="theme-color" content="#090c14">
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#090c14;color:#edf1f7;font-family:Manrope,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+    .bg{position:fixed;inset:auto auto 10% -10%;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(110,231,216,.16),transparent 68%);filter:blur(40px);pointer-events:none}
+    .card{position:relative;width:100%;max-width:440px;padding:28px 24px;border-radius:22px;border:1px solid #20283a;background:linear-gradient(180deg,#141b2a,#101623);text-align:center;box-shadow:0 24px 80px rgba(0,0,0,.35)}
+    .avatarWrap{width:96px;height:96px;margin:0 auto 14px;border-radius:50%;background:linear-gradient(135deg,#1d4b45,#23406e);border:1px solid #2b3a55;display:grid;place-items:center;overflow:hidden}
+    .avatarWrap img{width:100%;height:100%;object-fit:cover;display:none}
+    .avatarLetter{font-size:38px;font-weight:800;color:#dff3ff}
+    .kind{display:inline-block;padding:3px 10px;border-radius:999px;border:1px solid #2b3a55;background:#171f31;color:#9ec7ff;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+    h1{margin:10px 0 6px;font-size:23px;letter-spacing:-.01em;word-break:break-word}
+    .pill{display:inline-flex;align-items:center;gap:7px;margin:2px auto 10px;padding:7px 14px;border-radius:999px;border:1px solid #2b3a55;background:#171f31;color:#edf1f7;font-size:14px;font-weight:700;cursor:pointer;text-decoration:none}
+    .pill:hover{border-color:#3a4d70}
+    .pill svg{width:14px;height:14px;flex:none;opacity:.75}
+    p{margin:0 0 14px;color:#98a3b8;font-size:14px;line-height:1.65;word-break:break-word}
+    .stats{color:#748099;font-size:12.5px;margin:-4px 0 16px}
+    .btn{display:block;width:100%;padding:14px 16px;border-radius:12px;margin:0 0 10px;font-size:15px;font-weight:700;text-decoration:none;transition:transform .12s,box-shadow .15s;text-align:center}
+    .btn:hover{transform:translateY(-1px)}
+    .primary{background:linear-gradient(135deg,#5fdccb,#6ea0ff);color:#07111a;box-shadow:0 8px 28px rgba(110,231,216,.18)}
+    .secondary{background:#171f31;color:#edf1f7;border:1px solid #20283a}
+    .dlrow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .dlrow .btn{margin-bottom:0;font-size:13.5px;padding:12px 8px}
+    .hint{margin-top:14px;font-size:12px;color:#748099;line-height:1.6}
+    .foot{margin-top:18px;font-size:12px;color:#748099}
+    .foot a{color:#9ec7ff;text-decoration:none}
+    .packGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:2px 0 16px}
+    .packCell{aspect-ratio:1;border-radius:12px;background:#171f31;border:1px solid #20283a;display:grid;place-items:center;font-size:26px;overflow:hidden}
+    .packCell img{width:100%;height:100%;object-fit:contain}
+    @media (max-width:520px){
+      body{padding:12px}
+      .card{padding:22px 16px;border-radius:18px}
+      .avatarWrap{width:84px;height:84px;margin-bottom:10px}
+      .avatarLetter{font-size:32px}
+      h1{font-size:20px}
+      .pill{font-size:13px;padding:6px 12px;max-width:100%}
+      .pill span{overflow-wrap:anywhere}
+      p{font-size:13.5px}
+      .btn{padding:13px 12px;font-size:14.5px}
+      .hint{font-size:11.5px}
+    }
+  </style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="card">
+  <div class="avatarWrap">
+    <span class="avatarLetter" id="avatarLetter">H</span>
+    <img id="avatarImg" alt="">
+  </div>
+  <div><span class="kind" id="kindBadge">Hydra</span></div>
+  <h1 id="title">Hydra</h1>
+  <div><a class="pill" id="usernamePill" href="#" title="Скопировать адрес">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+    <span id="usernameText">@hydra</span>
+  </a></div>
+  <p id="desc">Откройте ссылку в приложении Hydra.</p>
+  <div class="stats" id="stats"></div>
+  <div class="packGrid" id="packGrid" style="display:none"></div>
+  <a id="openApp" class="btn primary" href="hydra://">Открыть в приложении</a>
+  <a id="joinBtn" class="btn primary" href="#" style="display:none">Войти в канал</a>
+  <a class="btn secondary" href="https://github.com/HakunaMaruna/hydra-mobile-app/releases/download/apk-latest/app-alice-debug.apk">Скачать приложение</a>
+  <div class="hint">Если приложения ещё нет — установите его и нажмите «Открыть в приложении» ещё раз.</div>
+  <div class="foot"><a href="https://hydra.h2onetwork.pro/">hydra.h2onetwork.pro</a></div>
+</div>
+<script>
+(function(){
+  var parts = location.pathname.split('/').filter(Boolean);
+  var kind = parts[0] || '';
+  var name = (parts[1] || '').replace(/^@/, '');
+  var params = new URLSearchParams(location.search);
+  var title = document.getElementById('title');
+  var desc = document.getElementById('desc');
+  var statsEl = document.getElementById('stats');
+  var badge = document.getElementById('kindBadge');
+  var openApp = document.getElementById('openApp');
+  var joinBtn = document.getElementById('joinBtn');
+  var pill = document.getElementById('usernamePill');
+  var pillText = document.getElementById('usernameText');
+  var letter = document.getElementById('avatarLetter');
+  var img = document.getElementById('avatarImg');
+  var BOTS_URL = 'https://backup.h2onetwork.pro/bots/catalog.json';
+  var ROOMS_URL = 'https://xmpp.h2onetwork.pro/api/public/rooms';
+  var AVATAR_BASE = 'https://xmpp.h2onetwork.pro/api/public/bots/';
+  var STICKERS_URL = 'https://xmpp.h2onetwork.pro/api/public/stickers/';
+  var packGrid = document.getElementById('packGrid');
+
+  function deeplink(path){ return 'hydra://' + path; }
+  function setLetter(text){
+    letter.textContent = (text || 'H').trim().charAt(0).toUpperCase() || 'H';
+    letter.style.display = '';
+    img.style.display = 'none';
+  }
+  function setPhoto(url, fallbackText){
+    if (!url) { setLetter(fallbackText); return; }
+    img.onload = function(){ img.style.display = 'block'; letter.style.display = 'none'; };
+    img.onerror = function(){ setLetter(fallbackText); };
+    img.src = url;
+  }
+  function setPill(address){
+    pillText.textContent = address;
+    pill.style.display = '';
+    pill.onclick = function(ev){
+      ev.preventDefault();
+      copyText(address);
+    };
+  }
+  function copyText(text){
+    function done(){
+      var old = pillText.textContent;
+      pillText.textContent = 'Скопировано ✓';
+      setTimeout(function(){ pillText.textContent = old; }, 1400);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function(){ fallbackCopy(text); done(); });
+    } else { fallbackCopy(text); done(); }
+  }
+  function fallbackCopy(text){
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch(e) {}
+    document.body.removeChild(ta);
+  }
+  function renderBot(bot){
+    var display = bot.displayName || bot.name;
+    badge.textContent = 'Бот';
+    title.textContent = display;
+    desc.textContent = bot.description || bot.about || 'Бот Hydra.';
+    setLetter(display);
+    setPhoto(AVATAR_BASE + encodeURIComponent(bot.name) + '/avatar', display);
+    setPill('@' + bot.name);
+    var st = bot.stats || {}, rating = bot.rating || {};
+    var parts = [];
+    var installs = st.installs || st.users;
+    if (installs) parts.push(installs + ' польз.');
+    if (rating.count) parts.push('★ ' + Number(rating.avg).toFixed(1) + ' (' + rating.count + ')');
+    statsEl.textContent = parts.join(' · ');
+    openApp.href = deeplink('b/' + encodeURIComponent(bot.name));
+  }
+  function renderPack(id){
+    badge.textContent = 'Набор стикеров';
+    title.textContent = 'Набор стикеров';
+    desc.textContent = 'Загружаем набор…';
+    setLetter('H');
+    pill.style.display = 'none';
+    openApp.href = deeplink('stickerpack?id=' + encodeURIComponent(id));
+    fetchJson(STICKERS_URL + encodeURIComponent(id)).then(function(pack){
+      var items = pack.items || [];
+      title.textContent = pack.name || 'Набор стикеров';
+      desc.textContent = pack.description || ('Набор из ' + items.length + ' стикеров');
+      var parts = [];
+      if (items.length) parts.push(items.length + ' стикеров');
+      if (pack.installs) parts.push(pack.installs + ' установок');
+      statsEl.textContent = parts.join(' · ');
+      openApp.href = deeplink('stickerpack?id=' + encodeURIComponent(pack.id || id));
+      var shown = 0;
+      packGrid.innerHTML = '';
+      for (var i = 0; i < items.length && shown < 12; i++) {
+        var it = items[i] || {};
+        var cell = document.createElement('div');
+        cell.className = 'packCell';
+        if (it.type === 'emoji' && it.value) {
+          cell.textContent = it.value;
+        } else if (it.url) {
+          var img = document.createElement('img');
+          img.src = it.url; img.alt = ''; img.loading = 'lazy';
+          cell.appendChild(img);
+        } else { continue; }
+        packGrid.appendChild(cell);
+        shown++;
+      }
+      packGrid.style.display = shown ? 'grid' : 'none';
+    }).catch(function(){
+      desc.textContent = 'Набор стикеров Hydra. Откройте ссылку в приложении.';
+      statsEl.textContent = '';
+    });
+  }
+  function fetchJson(url){
+    return fetch(url, {headers:{'Accept':'application/json'}}).then(function(r){
+      if (!r.ok) throw new Error('http ' + r.status);
+      return r.json();
+    });
+  }
+  function renderUserOrBot(){
+    badge.textContent = 'Пользователь';
+    title.textContent = '@' + name;
+    desc.textContent = 'Пользователь Hydra. Откройте диалог в приложении.';
+    setLetter(name);
+    setPill('@' + name);
+    openApp.href = deeplink('chat/' + encodeURIComponent(name));
+    // If this username is actually a bot, upgrade the page to the bot card.
+    fetchJson(BOTS_URL).then(function(data){
+      var bot = (data.bots || []).filter(function(b){ return b.name === name; })[0];
+      if (bot) renderBot(bot);
+    }).catch(function(){});
+  }
+  function renderRoom(room, isJoin){
+    var isChannel = !!room.moderated;
+    badge.textContent = isChannel ? 'Канал' : 'Группа';
+    title.textContent = room.title || ('@' + name);
+    desc.textContent = room.description || (isChannel ? 'Канал Hydra.' : 'Группа Hydra.');
+    setLetter(room.title || name);
+    setPill('@' + name);
+    if (room.occupants) statsEl.textContent = room.occupants + (isChannel ? ' подписчиков' : ' участников');
+    var t = params.get('t');
+    var dl = deeplink((isJoin ? 'join/' : 'c/') + encodeURIComponent(name) + (t ? '?t=' + encodeURIComponent(t) : ''));
+    openApp.href = dl;
+    if (isJoin) {
+      joinBtn.href = dl;
+      joinBtn.style.display = 'block';
+      joinBtn.textContent = 'Войти в ' + (isChannel ? 'канал' : 'группу') + ' @' + name;
+    }
+  }
+
+  if ((kind === 'b' || kind === 'u' || kind === 'chat') && name) {
+    if (kind === 'b') {
+      badge.textContent = 'Бот';
+      title.textContent = '@' + name;
+      desc.textContent = 'Бот Hydra.';
+      setLetter(name);
+      setPill('@' + name);
+      setPhoto(AVATAR_BASE + encodeURIComponent(name) + '/avatar', name);
+      openApp.href = deeplink('b/' + encodeURIComponent(name));
+      fetchJson(BOTS_URL).then(function(data){
+        var bot = (data.bots || []).filter(function(b){ return b.name === name; })[0];
+        if (bot) renderBot(bot);
+      }).catch(function(){});
+    } else {
+      renderUserOrBot();
+    }
+  } else if ((kind === 'c' || kind === 'join') && name) {
+    badge.textContent = kind === 'join' ? 'Приглашение' : 'Канал';
+    title.textContent = '@' + name;
+    desc.textContent = 'Откройте ' + (kind === 'join' ? 'канал по приглашению' : 'канал') + ' в приложении Hydra.';
+    setLetter(name);
+    setPill('@' + name);
+    var t0 = params.get('t');
+    openApp.href = deeplink(kind + '/' + encodeURIComponent(name) + (t0 ? '?t=' + encodeURIComponent(t0) : ''));
+    if (kind === 'join') {
+      joinBtn.href = openApp.href;
+      joinBtn.style.display = 'block';
+      joinBtn.textContent = 'Войти в канал @' + name;
+    }
+    fetchJson(ROOMS_URL).then(function(data){
+      var room = (data.rooms || []).filter(function(r){ return r.name === name; })[0];
+      if (room) renderRoom(room, kind === 'join');
+    }).catch(function(){});
+  } else if (kind === 's' && name) {
+    renderPack(name);
+  } else if (kind === 'share') {
+    var text = params.get('text') || '';
+    badge.textContent = 'Поделиться';
+    title.textContent = 'Поделиться';
+    desc.textContent = text || 'Откройте приложение Hydra.';
+    setLetter('H');
+    pill.style.display = 'none';
+    openApp.href = deeplink('share' + (text ? '?text=' + encodeURIComponent(text) : ''));
+  } else {
+    badge.textContent = 'Hydra';
+    title.textContent = 'Hydra';
+    desc.textContent = 'Откройте ссылку в приложении Hydra.';
+    setLetter('H');
+    pill.style.display = 'none';
+    openApp.href = 'hydra://';
+  }
+})();
+</script>
+</body>
+</html>
