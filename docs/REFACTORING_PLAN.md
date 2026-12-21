@@ -79,11 +79,17 @@ app/
 - [x] **P0-07** Подтверждение плана пользователем (стоп-точка).
 
 ## Фаза 1 — Инфраструктура (behavior-preserving)
-- [ ] **P1-01** Проверить/добавить lint-проверки (Android Lint/ktlint/detekt) — только если не ломает CI.
-- [ ] **P1-02** Зафиксировать базовые типы: `Result<T>/AppException` (есть) + недостающие error/dispatcher abstractions.
-- [ ] **P1-03** Ввести интерфейс `XmppClient`/адаптер вокруг текущего `XmppManager` (без смены поведения).
-- [ ] **P1-04** Стандартизовать логирование (DiagLog/Timber-адаптер), убрать `println`/сырой `Log` из нового кода.
-- [ ] **P1-05** Определить DI-стратегию перехода: текущий singleton -> адаптер -> Hilt-модуль (поэтапно).
+- [x] **P1-01** Проверить/добавить lint-проверки (Android Lint/ktlint/detekt) — только если не ломает CI.
+  - Добавлен baseline `app/lint.xml` (permissive для legacy; security/correctness видимы). Полный ktlint/detekt/CI lint-gate отложен: требует отдельного подключения плагинов и тюнинга legacy-нарушений (риск сломать CI).
+- [x] **P1-02** Зафиксировать базовые типы: `Result<T>/AppException` (есть) + недостающие error/dispatcher abstractions.
+  - `app/src/main/java/com/haligali/messenger/util/AppResult.kt` + `AppException.kt` (Kotlin, typed error codes). JVM тест: `AppResultTest.kt`.
+  - Dispatcher abstraction не добавлялась: coroutines не подключены в `app/build.gradle`; добавлять зависимость/класс без использования — лишний риск (зафиксировано в DI strategy).
+- [x] **P1-03** Ввести интерфейс `XmppClient`/адаптер вокруг текущего `XmppManager` (без смены поведения).
+  - `XmppClient.kt` (узкий контракт) + `XmppManagerClientAdapter.kt` (делегирование). Structural test: `XmppClientContractTest.java`.
+- [x] **P1-04** Стандартизовать логирование (DiagLog/Timber-адаптер), убрать `println`/сырой `Log` из нового кода.
+  - В `DiagLog` добавлен `d(...)`. `WebMiniApp.kt` переведён с `android.util.Log.d` на `DiagLog.d` (behavior-preserving). Полная замена legacy `Log.*` по проекту — отдельная инкрементальная волна.
+- [x] **P1-05** Определить DI-стратегию перехода: текущий singleton -> адаптер -> Hilt-модуль (поэтапно).
+  - Док: `docs/DI_STRATEGY_P1_05.md`.
 
 ## Фаза 2 — Дробление God-классов (по одному за итерацию)
 - [ ] **P2-00** Шаблон итерации: карта ответственностей → characterization tests → выделение → тесты/CI → коммит.

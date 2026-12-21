@@ -390,7 +390,8 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun log(message: String) {
-        android.util.Log.d("WebMiniApp", "[${app.id}] $message")
+        // Use DiagLog for consistent on-device logging (P1-04).
+        com.haligali.messenger.util.DiagLog.d("WebMiniApp", "[${app.id}] $message")
     }
 
     // ---------- Вспомогательные ----------

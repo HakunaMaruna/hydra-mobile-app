@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Baseline lint config (P1-01). Kept permissive for legacy codebase.
+  Goal: enable lint checks without breaking CI; tighten incrementally.
+-->
+<lint>
+    <!-- Legacy project: avoid failing on old/third-party constraints -->
+    <issue id="OldTargetApi" severity="warning" />
+    <issue id="GradleDependency" severity="warning" />
+    <issue id="ObsoleteLintCustomCheck" severity="warning" />
+    <issue id="MissingTranslation" severity="warning" />
+    <issue id="ExtraTranslation" severity="warning" />
+
+    <!-- Security/correctness: keep visible -->
+    <issue id="HardcodedDebugMode" severity="error" />
+    <issue id="SetJavaScriptEnabled" severity="warning" />
+    <issue id="TrustAllX509TrustManager" severity="warning" />
+</lint>

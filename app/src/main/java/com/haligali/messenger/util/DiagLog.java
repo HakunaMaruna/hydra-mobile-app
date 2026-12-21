@@ -94,6 +94,7 @@ public final class DiagLog {
         } catch (Throwable ignored) {}
     }
 
+    public static void d(@NonNull String tag, @NonNull String message) { write('D', tag, message); }
     public static void i(@NonNull String tag, @NonNull String message) { write('I', tag, message); }
     public static void w(@NonNull String tag, @NonNull String message) { write('W', tag, message); }
     public static void e(@NonNull String tag, @NonNull String message) { write('E', tag, message); }
