@@ -378,7 +378,7 @@
 ### 11.3. Контрактные тесты API
 - [x] **11.3.1.** Contract tests для `/api/public/rooms` (пагинация, since, version, hasMore, поля) — покрыто `server-admin/tools/test_public_rooms.py` (6 тестов: full list, paging, limit cap/bad values, cursor не прыгает дальше unseen, since no-change, changed room returns).
 - [x] **11.3.2.** Contract tests для `/api/metrics/client` и `/api/dashboard/kpi` (валидация schema, unknown keys reject, auth, агрегаты) — `server-admin/tools/test_kpi_dashboard.py` (7 тестов: schema/missing/bad payload, unknown key reject, ingest+summary, multi-install aggregation, messages/day delta, summary shape). Auth проверяется на уровне `_check_auth` в `api.py` (HTTP-level auth smoke остаётся в 11.2.1/ручной проверке).
-- [ ] **11.3.3.** Contract tests для room events JSON (`op=batch`, dedup ts, unknown op safe).
+- [x] **11.3.3.** Contract tests для room events JSON (`op=batch`, dedup ts, unknown op safe) — `server-admin/tools/test_room_events_contract.py` (7 тестов на канонические payload: destroy/member/settings/role_changed/batch/unknown-op/ts). Клиентская dedup-логика покрыта `RoomEventRulesTest`; серверная сборка JSON — `hg_room_events_json_tests` (CI).
 
 ### 11.4. Покрытие и отчётность
 - [ ] **11.4.1.** Включить JaCoCo XML/HTML отчёт в CI артефакт.
