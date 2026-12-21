@@ -406,26 +406,28 @@ prune_seen(Now) ->
      || {Key, Ts} <- ets:tab2list(?SEEN), Now - Ts >= ?DEDUPE_MS],
     ok.
 
-%% Send one headline message to one bare JID.
+%% Send one headline message to one bare JID. ejabberd_router:route/1 reads
+%% the addresses back as jid records, so the packet carries records, not raw
+%% binaries.
 deliver(To, Events) ->
-    Payload = hg_room_events_json:build_payload(Events),
-    Packet = #message{
-        type = headline,
-        from = <<"events@", (host_part(To))/binary>>,
-        to = To,
-        body = [#text{data = Payload}]
-    },
-    try
-        ejabberd_router:route(Packet)
-    catch Class:Reason ->
-        %% A vanished session must not stop the rest of the batch.
-        logger:warning("mod_hg_room_events: route to ~ts failed: ~p:~p",
-                      [To, Class, Reason]),
-        ok
-    end.
-
-host_part(Jid) ->
-    case binary:split(Jid, <<"@">>) of
-        [_User, Host] -> Host;
-        _ -> <<"localhost">>
+    case jid:from_binary(To) of
+        #jid{} = ToJid ->
+            Payload = hg_room_events_json:build_payload(Events),
+            From = jid:make(<<"events">>, ToJid#jid.lserver, <<>>),
+            Packet = #message{
+                type = headline,
+                from = From,
+                to = ToJid,
+                body = [#text{data = Payload}]
+            },
+            try
+                ejabberd_router:route(Packet)
+            catch Class:Reason ->
+                %% A vanished session must not stop the rest of the batch.
+                logger:warning("mod_hg_room_events: route to ~ts failed: ~p:~p",
+                              [To, Class, Reason]),
+                ok
+            end;
+        _ ->
+            ok
     end.

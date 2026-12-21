@@ -52,8 +52,12 @@ jobs:
           curl -fsSL -o ejabberd-src.tar.gz \
             https://github.com/processone/ejabberd/archive/refs/tags/26.09.tar.gz
           tar xzf ejabberd-src.tar.gz
-          erlc -I ejabberd-26.09/include -I ejabberd-26.09/src -o beams \
-               server/ejabberd/mod_hg_room_events.erl
+          # The stanza records (#message, #muc_item, #xdata, ...) come from the
+          # xmpp library that ejabberd 26.09 links, not from its own source.
+          curl -fsSL -o xmpp.tar https://repo.hex.pm/tarballs/xmpp-1.13.5.tar
+          mkdir -p xmpp && tar xf xmpp.tar -C xmpp && tar xzf xmpp/contents.tar.gz -C xmpp
+          erlc -I xmpp/include -I ejabberd-26.09/include -I ejabberd-26.09/src \
+               -o beams server/ejabberd/mod_hg_room_events.erl
           ls -la beams
 
       - uses: actions/upload-artifact@v4
