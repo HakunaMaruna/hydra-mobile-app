@@ -76,7 +76,7 @@
   - [x] **2.1.1.d.** (commit 6558cdc2) Вынести обработку входящих сообщений в `MessageProcessor.java`
   - [x] **2.1.1.e.** (commit 850d5a22) Вынести управление подключением в `ConnectionManager.java`
 - [ ] **2.1.2.** `MessageAdapter.java` (5799 строк):
-  - [ ] **2.1.2.a.** Вынести рендер превью ссылок в `LinkPreviewViewHolder.java`
+  - [x] **2.1.2.a.** (commit 53bcc761) Вынести рендер превью ссылок в `LinkPreviewViewHolder.java`
   - [ ] **2.1.2.b.** Вынести рендер бота в `BotPreviewViewHolder.java`
   - [ ] **2.1.2.c.** Вынести рендер пространства в `SpacePreviewViewHolder.java`
 - [ ] **2.1.3.** `ChatKitChatActivity.java` (6166 строк):
