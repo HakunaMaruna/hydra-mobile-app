@@ -62,7 +62,7 @@ public final class RoleStore {
             boolean primed = cached != null;
             if (primed && System.currentTimeMillis() - last < REFRESH_MS) return;
         } catch (Throwable ignored) {}
-        new Thread(() -> {
+        CoroutineHelper.background(() -> {
             try {
                 String text = fetchText(URL, 128 * 1024);
                 JSONObject root = new JSONObject(text);
@@ -85,7 +85,7 @@ public final class RoleStore {
             } catch (Throwable t) {
                 DiagLog.w("ROLES", "fetch failed: " + t);
             }
-        }, "roles-fetch").start();
+        });
     }
 
     private static String fetchText(String url, int maxBytes) throws Exception {

@@ -68,12 +68,14 @@ public final class SpaceLinkPreview {
                 return;
             }
         }
-        new Thread(() -> {
+        CoroutineHelper.background(() -> {
             JSONObject value = SpaceCloudSync.preview(app, canonical, token);
             if (CACHE.size() >= 96) CACHE.clear();
             CACHE.put(key, new Cached(value, System.currentTimeMillis()));
-            if (cb != null) cb.onPreview(value);
-        }, "space-link-preview").start();
+            CoroutineHelper.main(() -> {
+                if (cb != null) cb.onPreview(value);
+            });
+        });
     }
 
     /** Public endpoint serving the space photo; private links require their invite token. */

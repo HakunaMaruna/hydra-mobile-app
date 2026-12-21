@@ -72,7 +72,7 @@ public final class BotPreviewLoader {
         }
         LAST_REQUEST.put(key, System.currentTimeMillis());
 
-        new Thread(() -> {
+        CoroutineHelper.background(() -> {
             JSONObject value = null;
             HttpURLConnection conn = null;
             try {
@@ -136,8 +136,11 @@ public final class BotPreviewLoader {
                 CACHE.put(key, value);
                 CACHE_TTL.put(key, System.currentTimeMillis());
             }
-            if (cb != null) cb.onBotMetadata(value);
-        }, "bot-preview-loader").start();
+            final JSONObject result = value;
+            CoroutineHelper.main(() -> {
+                if (cb != null) cb.onBotMetadata(result);
+            });
+        });
     }
 
     // ---- pure helpers (unit-tested on the JVM, no Android runtime needed) ----
