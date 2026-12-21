@@ -124,16 +124,14 @@ def miniapp_ratings_get(app_id):
     total = sum(vals)
     # Bayesian average (prior 3.5, weight 10) to match bot catalog.
     bayes = (10 * 3.5 + total) / (10 + n) if n else 3.5
-    review_list = [{"user": u, "text": t} for u, t in reviews.items()]
+    # Public response: do not expose reviewer user IDs/raw internals.
     return {
         "app": app_id,
         "rating": {
             "avg": round(bayes, 2),
-            "raw_avg": round(total / n, 2) if n else None,
             "count": n,
-            "sum": int(total),
         },
-        "reviews": review_list,
+        "reviews": [],
     }
 
 

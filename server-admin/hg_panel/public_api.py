@@ -230,6 +230,8 @@ def public_bot_avatar(name):
 
 def public_users(q):
     q = str(q or "").strip().lower().lstrip("@")
+    # Defensive bound: keep min length 2 (anti-enumeration) and cap query size.
+    q = q[:64]
     if len(q) < 2:
         return {"users": []}
     out = []
@@ -295,8 +297,17 @@ def public_rooms(since=None, limit=None, offset=None):
     never see the rooms of the later pages.
     """
     since_ms = _int_or_zero(since)
-    limit = max(0, min(MAX_ROOMS_PAGE, _int_or_zero(limit)))
-    offset = max(0, _int_or_zero(offset))
+    raw_limit = _int_or_zero(limit)
+    # Backward compat: existing Android clients request /api/public/rooms without
+    # limit and do not paginate. Keep uncapped default for no-limit requests, but
+    # apply a hard safety ceiling; explicit limit is capped to MAX_ROOMS_PAGE.
+    hard_max = 2000
+    if raw_limit > 0:
+        limit = min(MAX_ROOMS_PAGE, raw_limit)
+    else:
+        limit = hard_max
+    # Bound offset to avoid pathological deep scans from untrusted input.
+    offset = max(0, min(100000, _int_or_zero(offset)))
     rows = cached("rooms", 10, rooms)
     store = _room_tags_load()
     versions = _room_versions_load()
@@ -447,7 +458,15 @@ def _sticker_save(pack):
     os.replace(tmp, path)
     return True
 
-def public_sticker_list():
+MAX_STICKERS_PAGE = 500
+
+def public_sticker_list(limit=None):
+    # Bound catalog size to avoid returning an unbounded sticker list.
+    try:
+        limit_n = int(limit) if limit is not None and str(limit) != "" else MAX_STICKERS_PAGE
+    except Exception:
+        limit_n = MAX_STICKERS_PAGE
+    limit_n = max(1, min(MAX_STICKERS_PAGE, limit_n))
     out = []
     try:
         names = sorted(os.listdir(STICKERS_DIR))
@@ -461,6 +480,8 @@ def public_sticker_list():
             out.append({"id": pack.get("id"), "name": pack.get("name"),
                         "description": pack.get("description") or "",
                         "installs": int(pack.get("installs") or 0)})
+            if len(out) >= limit_n:
+                break
     return {"stickers": out}
 
 def _is_public_http_url(url, cache=None):

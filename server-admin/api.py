@@ -766,8 +766,16 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send_json({"error": _err}, 404)
                     self.send_json({"space": _space})
                 elif rest == "roles":
+                    # Small public list endpoint; cap abuse separately from the
+                    # shared public_read bucket.
+                    if not _rate_hit("public_roles", self.client_ip(), 120, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
                     self.send_json(public_roles())
                 elif rest == "bots":
+                    # Public catalog list; keep a dedicated bucket so one noisy
+                    # client cannot burn the whole public_read quota alone.
+                    if not _rate_hit("public_bots", self.client_ip(), 120, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
                     self.send_json(public_bots())
                 elif rest.startswith("bots/") and rest.endswith("/avatar"):
                     # Per-name bucket: the shared public_read bucket (300/min)
@@ -803,20 +811,37 @@ class Handler(BaseHTTPRequestHandler):
                     qs = urllib.parse.parse_qs(parsed.query)
                     self.send_json(public_users((qs.get("q") or [""])[0]))
                 elif rest == "rooms":
+                    # Public room directory: dedicated rate limit + bounded page
+                    # in public_rooms() to avoid huge catalog dumps.
+                    if not _rate_hit("public_rooms", self.client_ip(), 120, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
                     # ?since=<ms> returns only rooms changed after that point;
                     # ?limit=&offset= page the list (5.1.3).
-                    self.send_json(public_rooms(since=_p("since"),
-                                                limit=_p("limit"),
-                                                offset=_p("offset")))
+                    _qs_rooms = urllib.parse.parse_qs(parsed.query)
+                    self.send_json(public_rooms(since=(_qs_rooms.get("since") or [None])[0],
+                                                limit=(_qs_rooms.get("limit") or [None])[0],
+                                                offset=(_qs_rooms.get("offset") or [None])[0]))
                 elif rest == "stickers":
-                    self.send_json(public_sticker_list())
+                    # Public sticker catalog list: separate bucket; response is
+                    # bounded inside public_sticker_list().
+                    if not _rate_hit("public_stickers", self.client_ip(), 120, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _qs = urllib.parse.parse_qs(parsed.query)
+                    self.send_json(public_sticker_list((_qs.get("limit") or [None])[0]))
                 elif rest.startswith("stickers/"):
+                    # Per-pack detail lookup; cap separately from list reads.
+                    if not _rate_hit("public_sticker_get", self.client_ip(), 180, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
                     sid = urllib.parse.unquote(rest[len("stickers/"):])
                     pack = _sticker_load(sid)
                     if pack is None:
                         return self.send_json({"error": "not_found"}, 404)
                     self.send_json(pack)
                 elif rest.startswith("miniapps/") and rest.endswith("/ratings"):
+                    # Public ratings summary; cheap but still rate-limited to
+                    # prevent scraping/noisy polling.
+                    if not _rate_hit("public_miniapp_ratings", self.client_ip(), 120, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
                     app_id = urllib.parse.unquote(rest[len("miniapps/"):-len("/ratings")].strip("/"))
                     data = miniapp_ratings_get(app_id)
                     if data is None:

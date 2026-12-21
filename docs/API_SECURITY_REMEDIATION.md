@@ -16,7 +16,7 @@
 - [x] 4. API ошибки: не возвращать `str(e)` наружу в 500-ответах; логировать detail на сервере.
   - Факт: `server-admin/api.py` — generic `{"error":"internal_error"}` для 500 в общих handler-ах + server log; captcha ошибка тоже без `details`.
 - [x] 5. Клиент/контракт метрик: задокументировать рассинхрон (`/api/metrics/client` требует admin session+CSRF, клиент шлёт без auth). Кодовый фикс требует отдельного server-side ingestion дизайна.
-  - Факт: сервер `api.py:POST /api/metrics/client` -> `_check_auth` (admin+CSRF). Клиент `app/src/main/java/com/haligali/messenger/util/MetricsReporter.java` шлёт POST JSON без auth cookie/CSRF на `.../api/admin/metrics/client`.
+  - Факт: сервер `api.py:POST /api/metrics/client` -> `_check_auth` (admin+CSRF). Клиент `app/src/main/java/com/haligali/messenger/util/MetricsReporter.java` по умолчанию шлёт POST JSON без auth cookie/CSRF на `.../api/admin/metrics/client`; при наличии локального токена (SharedPreferences `hg_metrics` / `ingest_token`, fallback system property `hg.metrics.token`) добавляет header `X-Metrics-Token` (значение не логируется).
   - Решение: нужен отдельный ingestion endpoint/токен (device/install signature или ограниченный shared token) + rate limit + schema allowlist; не использовать admin session для фонового клиента.
 - [x] 6. Секреты в argv (`check_password/register/change_password` через `ejabberdctl` args) — убраны из host argv.
   - Факт: `server-admin/hg_panel/core.py` добавлен `ej_secret_result/ej_secret` (пароль передаётся через stdin в `docker exec -i ... sh -c`, host argv не содержит секрет).
@@ -24,7 +24,9 @@
   - Ограничение: ejabberdctl внутри контейнера всё ещё получает пароль позиционным аргументом (ограничение CLI); риск снижен на хосте/в audit процессов хоста.
 - [~] 7. Публичный каталог (`/api/public/*`): минимальный hardening без ломающего продукт изменения.
   - Факт: добавлен отдельный rate limit на `/api/public/users` (60/60s на IP) поверх общего `public_read`.
-  - Осталось (продуктовое): минимизация полей/anti-scraping/ограничение выдачи по политике — согласовать, какие поля обязательны для клиентов.
+  - Факт (2026-04-15, T4): в `server-admin/api.py` добавлены отдельные rate-limit buckets для публичных list/detail GET endpoint-ов, где не было per-endpoint лимита: `public_roles` (120/60s), `public_bots` (120/60s), `public_rooms` (120/60s), `public_stickers` (120/60s), `public_sticker_get` (180/60s), `public_miniapp_ratings` (120/60s). Существующие лимиты для spaces list/detail/photo, bot avatar/detail, users сохранены.
+  - Факт (bounds, без удаления полей ответов): `public_rooms()` (`hg_panel/public_api.py`) cap-ает явный `limit` до `MAX_ROOMS_PAGE=200`; для legacy-клиентов без `limit` сохранена совместимость (без пагинации), но добавлен hard safety ceiling 2000; `offset` ограничен до 100000. `public_sticker_list()` ограничен `MAX_STICKERS_PAGE=500` (опциональный `limit` query поддержан); `public_users()` сохраняет min длину `q=2` и max результат 50, добавлен defensive cap длины `q` до 64 символов; `list_public_catalog()` для spaces уже ограничивал `limit<=100` и `q<=100`.
+  - Осталось (продуктовое): минимизация полей/anti-scraping/политика выдачи по согласованному контракту клиентов; при необходимости отдельный пагинационный контракт для stickers list (сейчас только ограничение размера ответа).
 - [x] 8. Прогнать таргетные проверки, обновить этот документ статусами/заметками, подготовить отчёт.
   - Проверка: `python3 -m py_compile server-admin/api.py server-admin/hg_panel/miniapps.py server-admin/hg_panel/files.py server-admin/hg_panel/kpi.py server-admin/hg_panel/public_api.py server-admin/hg_panel/auth.py` — OK.
   - APK не собирался локально. Сервер не деплоился.
@@ -39,6 +41,7 @@
 - [x] `MINIAPP_SECRET` настроен в `/etc/hg-server-admin/panel.env` на `msc` (chmod 600) и подключён через systemd drop-in `EnvironmentFile`; значение не выводилось.
 - [ ] Проверить реальные клиенты miniapp: они должны присылать подписанный `initData` с `hash` и `user`.
 - [x] Спроектировать безопасный metrics ingestion (п.5): server token (`METRICS_INGEST_TOKEN`) + rate limit + schema allowlist; admin fallback сохранён.
+- [ ] Настроить/раскатать клиентский metrics ingest token (prefs `hg_metrics.ingest_token`) и подтвердить совместимость endpoint/контракта на реальном клиенте (без APK-сборки в этом чате).
 - [ ] Убрать секреты из argv ejabberdctl (п.6), проверить на `msc`.
 - [ ] Доработать политику публичного каталога (п.7): согласовать минимальный набор полей и anti-scraping.
 - [x] Задеплоен `server-admin/` на `msc` по SSH (tarball + `deploy_remote.sh` на сервере). Health OK (`/api/health`), сервис `hg-server-admin-api` active. Проверено наличие фиксов в `/usr/local/bin/hg-ejabberd-admin-api.py` и `/opt/haligali-server-admin/hg_panel/*`.
