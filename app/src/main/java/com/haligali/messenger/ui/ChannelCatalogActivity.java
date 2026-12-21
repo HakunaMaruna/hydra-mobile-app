@@ -192,6 +192,7 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
         progress.setVisibility(View.VISIBLE);
         hideStatus();
         adapter.notifyDataSetChanged();
+        final long started = System.currentTimeMillis();
         new Thread(() -> {
             List<Channel> res = new ArrayList<>();
             try { res = XmppManager.get(this).listChannelCatalog(); } catch (Throwable ignored) {}
@@ -204,6 +205,8 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
                 String bn = b.name == null ? "" : b.name;
                 return an.compareToIgnoreCase(bn);
             });
+            final long took = System.currentTimeMillis() - started;
+            com.haligali.messenger.util.Metrics.catalogOpened(took);
             ui.post(() -> {
                 progress.setVisibility(View.GONE);
                 all.clear();

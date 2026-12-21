@@ -486,6 +486,7 @@ public final class OmemoSupport {
         String detail = String.valueOf(t.getMessage());
         Integer own = safeDeviceId(m);
         String state = own == null ? "device-id-unknown" : OmemoDiag.describe(detail, own);
+        Metrics.omemoDecryptFail(senderBare, state);
         DiagLog.w("Omemo", "decrypt failed peer=" + senderBare + " own=" + own
                 + " state=" + state + " cause=" + t + "\n" + stackTrace(t));
         if (own == null || !OmemoDiag.addressedTo(detail, own)) {

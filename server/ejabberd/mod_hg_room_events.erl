@@ -158,7 +158,7 @@ room_iq_event(SubEls, IQ, StateData) ->
             case SubEls of
                 [#muc_owner{config = #xdata{type = submit, fields = Fields}}] ->
                     case room_affiliation(From, StateData) of
-                        owner -> emit_settings(RoomJid, Members, Fields, Ts);
+                        owner -> emit_settings(RoomJid, Members, Fields, From, Ts);
                         _ -> ok
                     end;
                 %% A destroy removes every occupant, and the room_destroyed
@@ -167,7 +167,7 @@ room_iq_event(SubEls, IQ, StateData) ->
                 %% event is dropped by the dedupe key {destroy, RoomJid}.
                 [#muc_owner{destroy = #muc_destroy{}}] ->
                     case room_affiliation(From, StateData) of
-                        owner -> emit_destroy(RoomJid, Members, Ts);
+                        owner -> emit_destroy(RoomJid, Members, From, Ts);
                         _ -> ok
                     end;
                 [#muc_admin{items = Items}] ->
@@ -191,12 +191,14 @@ room_affiliation(From, StateData) ->
 %% A config submit carries the whole form, so the title and the description
 %% are reported on every save. Applying the same value twice is harmless on
 %% the client, and the buffer drops an identical event for 30 seconds.
-emit_destroy(RoomJid, Members, Ts) ->
-    Event = hg_room_events_json:single_event(destroy, RoomJid, Ts),
+emit_destroy(RoomJid, Members, ByJid, Ts) ->
+    By = to_bin(jid:encode(jid:remove_resource(ByJid))),
+    Event = hg_room_events_json:event(destroy, RoomJid, Ts, [{by, By}]),
     enqueue(Members, {destroy, RoomJid}, Event),
-    log_event(destroy, RoomJid, length(Members), Ts).
+    log_event(destroy, RoomJid, length(Members), Ts, By).
 
-emit_settings(RoomJid, Members, Fields, Ts) ->
+emit_settings(RoomJid, Members, Fields, ByJid, Ts) ->
+    By = to_bin(jid:encode(jid:remove_resource(ByJid))),
     Changed = lists:append([settings_change(Var, first_value(Vals))
                             || #xdata_field{var = Var, values = Vals} <- Fields]),
     case Changed of
@@ -205,7 +207,7 @@ emit_settings(RoomJid, Members, Fields, Ts) ->
         _ ->
             Event = hg_room_events_json:settings_event(RoomJid, Ts, Changed),
             enqueue(Members, {settings, RoomJid, Changed}, Event),
-            log_event(settings, RoomJid, length(Members), Ts)
+            log_event(settings, RoomJid, length(Members), Ts, By)
     end.
 
 first_value([V | _]) -> V;
@@ -234,7 +236,7 @@ emit_items(RoomJid, Members, Items, From, StateData, Ts) ->
                                 Ban = hg_room_events_json:event(ban, RoomJid, Ts,
                                                                 [{by, By}]),
                                 enqueue([TargetBare], {ban, RoomJid}, Ban),
-                                log_event(ban, RoomJid, 1, Ts);
+                                log_event(ban, RoomJid, 1, Ts, By);
                             _ ->
                                 ok
                         end
@@ -247,7 +249,7 @@ emit_role(RoomJid, Members, Target, AffBin, By, Ts) ->
     Role = string:uppercase(AffBin),
     Event = hg_room_events_json:role_event(RoomJid, Ts, Target, AffBin, Role, By),
     enqueue(lists:usort([Target | Members]), {role_changed, RoomJid, Target, AffBin}, Event),
-    log_event(role_changed, RoomJid, length(Members), Ts).
+    log_event(role_changed, RoomJid, length(Members), Ts, By).
 
 %% room_destroyed gained a fourth argument (Persistent) in ejabberd 24.10.
 destroy_arity() ->
@@ -273,10 +275,11 @@ on_room_set_affiliation(RoomName, Server, _Nick, Jid, Affiliation) ->
             outcast ->
                 RoomJid = room_jid(RoomName, Server),
                 Ts = erlang:system_time(millisecond),
+                By = to_bin(Jid),
                 Event = hg_room_events_json:event(<<"ban">>, RoomJid, Ts,
-                                                  [{<<"by">>, to_bin(Jid)}]),
-                enqueue([to_bin(Jid)], {ban, RoomJid}, Event),
-                log_event(ban, RoomJid, 1, Ts),
+                                                  [{<<"by">>, By}]),
+                enqueue([By], {ban, RoomJid}, Event),
+                log_event(ban, RoomJid, 1, Ts, By),
                 ok;
             _ ->
                 ok
@@ -309,7 +312,7 @@ send_membership(Op, RoomName, Server, Jid, Delta) ->
                                           [{<<"by">>, Bare},
                                            {<<"count">>, Count}]),
         enqueue(lists:usort([Bare | Members]), {Op, RoomJid}, Event),
-        log_event(Op, RoomJid, Count, Ts),
+        log_event(Op, RoomJid, Count, Ts, Bare),
         ok
     catch Class:Reason ->
         logger:warning("mod_hg_room_events ~p failed: ~p:~p", [Op, Class, Reason]),
@@ -345,10 +348,14 @@ to_bin(V) when is_atom(V) -> atom_to_binary(V, utf8);
 to_bin(V) when is_list(V) -> list_to_binary(V);
 to_bin(#jid{} = V) -> jid:encode(V).
 
-%% 4.1.5: every outgoing event leaves a log line for debugging.
+%% 4.1.5 / 9.1.3: every outgoing event leaves a log line for debugging.
 log_event(Op, RoomJid, Count, Ts) ->
     logger:info("mod_hg_room_events op=~p room=~ts recipients=~p ts=~p",
                 [Op, RoomJid, Count, Ts]).
+
+log_event(Op, RoomJid, Count, Ts, By) ->
+    logger:info("mod_hg_room_events op=~p room=~ts recipients=~p ts=~p by=~ts",
+                [Op, RoomJid, Count, Ts, By]).
 
 %% ---------------------------------------------------------------------------
 %% Buffering

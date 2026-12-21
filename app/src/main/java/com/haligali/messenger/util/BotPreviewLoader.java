@@ -32,6 +32,7 @@ public final class BotPreviewLoader {
     private static final long MIN_INTERVAL_MS = 10L * 1000L;
 
     private static final ConcurrentHashMap<String, Long> LAST_REQUEST = new ConcurrentHashMap<>();
+    private static final java.util.concurrent.atomic.AtomicLong RATE_LIMIT_HITS = new java.util.concurrent.atomic.AtomicLong();
 
     // Test hooks: production values stay fixed, tests override them to point at
     // a local HTTP server and to shorten timeouts.
@@ -67,6 +68,10 @@ public final class BotPreviewLoader {
         // Client-side rate limiting
         Long last = LAST_REQUEST.get(key);
         if (last != null && isThrottled(last, System.currentTimeMillis())) {
+            long hits = RATE_LIMIT_HITS.incrementAndGet();
+            DiagLog.w("RATE_LIMIT", "bot preview throttled endpoint=/api/public/bots/" + canonical
+                    + " user=" + (userId == null ? "anon" : userId)
+                    + " totalHits=" + hits);
             if (cb != null) cb.onBotMetadata(null);
             return;
         }

@@ -95,6 +95,27 @@ public final class DiagLog {
     public static void w(String tag, String message) { write('W', tag, message); }
     public static void e(String tag, String message) { write('E', tag, message); }
 
+    /** Log a warning with full stack trace (centralized for 9.1.1 / 1.1.4). */
+    public static void w(String tag, String message, Throwable t) {
+        write('W', tag, message + "\n" + stackOf(t));
+    }
+
+    /** Log an error with full stack trace (centralized for 9.1.1 / 1.1.4). */
+    public static void e(String tag, String message, Throwable t) {
+        write('E', tag, message + "\n" + stackOf(t));
+    }
+
+    private static String stackOf(Throwable t) {
+        if (t == null) return "(no throwable)";
+        try {
+            StringWriter sw = new StringWriter();
+            t.printStackTrace(new PrintWriter(sw));
+            return sw.toString();
+        } catch (Throwable ignored) {
+            return String.valueOf(t);
+        }
+    }
+
     private static void write(char level, String tag, String message) {
         try {
             Log.println(level == 'E' ? Log.ERROR : level == 'W' ? Log.WARN : Log.INFO,

@@ -3634,10 +3634,12 @@ public class XmppManager {
                 return null;
             }
             ledger.endDelivered(ledgerKey);
+            com.haligali.messenger.util.Metrics.omemoDecryptOk();
             return text;
         } catch (Throwable t) {
+            com.haligali.messenger.util.Metrics.omemoDecryptFail(roomJid, String.valueOf(t));
             com.haligali.messenger.util.DiagLog.w("Omemo",
-                    "archived muc decrypt failed room=" + roomJid + ": " + t);
+                    "archived muc decrypt failed room=" + roomJid, t);
             return null;
         }
     }

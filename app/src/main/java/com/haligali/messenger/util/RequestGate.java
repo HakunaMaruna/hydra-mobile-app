@@ -31,6 +31,8 @@ public final class RequestGate {
 
     private final Semaphore permits;
     private final ConcurrentHashMap<String, Boolean> inFlight = new ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicLong rejectedInFlight = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong rejectedLimit = new java.util.concurrent.atomic.AtomicLong();
 
     public RequestGate(int maxConcurrent) {
         this.permits = new Semaphore(Math.max(1, maxConcurrent), true);
@@ -43,9 +45,16 @@ public final class RequestGate {
      */
     public boolean tryBegin(String key) {
         if (key == null) return false;
-        if (inFlight.putIfAbsent(key, Boolean.TRUE) != null) return false;
+        if (inFlight.putIfAbsent(key, Boolean.TRUE) != null) {
+            long hits = rejectedInFlight.incrementAndGet();
+            DiagLog.w("RATE_LIMIT", "request deduped key=" + key + " inFlightHits=" + hits);
+            return false;
+        }
         if (!permits.tryAcquire()) {
             inFlight.remove(key);
+            long hits = rejectedLimit.incrementAndGet();
+            DiagLog.w("RATE_LIMIT", "request limited key=" + key + " limitHits=" + hits
+                    + " available=" + permits.availablePermits());
             return false;
         }
         return true;
