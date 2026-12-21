@@ -2591,6 +2591,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 ctx.startActivity(i);
                 return true;
             }
+            if ("a".equals(section) || "app".equals(section)) {
+                com.haligali.messenger.miniapp.MiniApp app =
+                        com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.byId(arg);
+                if (app != null) { app.open(ctx); return true; }
+            }
             if ("b".equals(section) || "u".equals(section) || "chat".equals(section)) {
                 String user = arg + "@localhost";
                 Intent i = new Intent(ctx, ChatKitChatActivity.class);

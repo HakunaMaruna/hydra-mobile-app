@@ -209,6 +209,8 @@
 
         <activity android:name=".ui.BotsActivity" android:exported="false"
             android:label="@string/bots_title" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.WeatherMiniAppActivity" android:exported="false"
+            android:label="Погода" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.BotProfileActivity" android:exported="false"
             android:label="@string/bot_username_label" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.ChannelCommentsActivity" android:exported="false"

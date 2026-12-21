@@ -150,7 +150,13 @@ public class BotsActivity extends AppCompatActivity {
         list.setOnItemClickListener((parent, view, position, id) -> {
             if (position < 0 || position >= rows.size()) return;
             Object row = rows.get(position);
-            if (row instanceof BotEntry) startActivity(((BotEntry) row).profileIntent(this));
+            if (row instanceof BotEntry) {
+                BotEntry b = (BotEntry) row;
+                com.haligali.messenger.miniapp.MiniApp app =
+                        com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.byId(b.name);
+                if (app != null) { app.open(BotsActivity.this); return; }
+                startActivity(b.profileIntent(this));
+            }
         });
         list.setOnItemLongClickListener((parent, view, position, id) -> {
             if (position < 0 || position >= rows.size()) return false;
@@ -291,6 +297,11 @@ public class BotsActivity extends AppCompatActivity {
                 getString(R.string.bot_hgmonitor_desc), getString(R.string.bot_hgmonitor_about), 29));
         out.add(systemBot("support", getString(R.string.bot_support_name),
                 getString(R.string.bot_support_desc), getString(R.string.bot_support_about), 28));
+        BotEntry weather = systemBot("weather", "Погода",
+                "Погода в выбранном городе", "Мини-приложение: погода", 27);
+        weather.tags.add("app");
+        weather.description = "Мини-приложение: погода в выбранном городе";
+        out.add(weather);
         return out;
     }
 

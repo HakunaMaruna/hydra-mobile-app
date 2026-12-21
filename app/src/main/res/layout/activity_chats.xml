@@ -94,6 +94,16 @@
             android:textSize="14sp"
             android:singleLine="true" android:maxLines="1" android:imeOptions="actionSearch"/>
 
+        <!-- Mini-app widgets: dark translucent cards, 2 visible, scroll horizontally. -->
+        <HorizontalScrollView android:id="@+id/miniAppWidgets"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:scrollbars="none" android:paddingStart="16dp" android:paddingEnd="16dp"
+            android:layout_marginBottom="8dp">
+            <LinearLayout android:id="@+id/miniAppWidgetsRow"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
         <!-- Chat type filters: all, direct, groups, channels. -->
         <HorizontalScrollView android:id="@+id/typeFilters"
             android:layout_width="match_parent" android:layout_height="wrap_content"

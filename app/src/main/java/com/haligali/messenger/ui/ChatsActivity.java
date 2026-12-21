@@ -136,6 +136,21 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             });
         }
 
+        // Mini-app widgets under search (2 visible, scroll horizontally).
+        android.widget.LinearLayout widgetRow = findViewById(R.id.miniAppWidgetsRow);
+        if (widgetRow != null) {
+            widgetRow.removeAllViews();
+            for (com.haligali.messenger.miniapp.MiniApp app :
+                    com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.getApps()) {
+                android.view.View w = app.createWidget(this);
+                android.widget.LinearLayout.LayoutParams lp =
+                        new android.widget.LinearLayout.LayoutParams(dp(170), android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.setMargins(0, 0, dp(10), 0);
+                w.setLayoutParams(lp);
+                widgetRow.addView(w);
+            }
+        }
+
         // bottom navigation "island" (shared)
         BottomIsland.attach(this, BottomIsland.TAB_CHATS);
 
