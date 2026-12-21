@@ -33,7 +33,7 @@ object MiniAppWidgets {
     }
     private const val KEY_VISIBLE = "visible"
     private const val KEY_HIDDEN = "hidden"
-    private const val WIDGET_WIDTH_DP = 96
+    private const val WIDGET_WIDTH_DP = 84
     private const val WIDGET_HEIGHT_DP = 96
     private const val WIDGET_MARGIN_DP = 6
     private const val BTN_SIZE_DP = 32
@@ -152,6 +152,14 @@ object MiniAppWidgets {
 
             containers.add(container)
             row.addView(container)
+            // Анимация появления виджета.
+            container.alpha = 0f
+            container.scaleX = 0.8f
+            container.scaleY = 0.8f
+            container.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                .setDuration(260)
+                .setInterpolator(OvershootInterpolator())
+                .start()
         }
 
         // Кнопка "скрыть виджеты" (значок без блока).
@@ -319,6 +327,9 @@ object MiniAppWidgets {
             val container = containers.getOrNull(index) ?: return@forEachIndexed
             val widget = if (container.childCount > 0) container.getChildAt(0) else null
             if (widget != null) app.refreshWidget(activity, widget)
+            // Лёгкая пульсация при обновлении.
+            container.animate().scaleX(1.06f).scaleY(1.06f).setDuration(140)
+                .withEndAction { container.animate().scaleX(1f).scaleY(1f).setDuration(140).start() }.start()
         }
     }
 
