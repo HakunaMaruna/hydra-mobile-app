@@ -4747,16 +4747,16 @@ public class XmppManager {
                     // so the cursor may advance to maxTs. If the cap stopped the
                     // walk, remember the unfetched older window explicitly.
                     // Decision is pure (MamCursorPolicy); prefs writes stay here.
-                    com.haligali.messenger.util.MamCursorPolicy.TailDecision td =
+                    com.haligali.messenger.util.MamCursorPolicy.TailResolution tr =
                             com.haligali.messenger.util.MamCursorPolicy.resolveTailAfterSync(
-                                    false, startFrom, oldestFetchedTs, mamComplete, maxTs,
+                                    mamComplete, oldestFetchedTs, startFrom, maxTs,
                                     prefs.getLong("mam_since", 0L));
-                    if (td.getOpenGap()) {
-                        prefs.edit().putLong("mam_gap_since", td.getGapSinceMs())
-                                .putLong("mam_gap_until", td.getGapUntilMs()).apply();
+                    if (tr.getSetGapSinceMs() != null && tr.getSetGapUntilMs() != null) {
+                        prefs.edit().putLong("mam_gap_since", tr.getSetGapSinceMs())
+                                .putLong("mam_gap_until", tr.getSetGapUntilMs()).apply();
                     }
-                    if (td.getAdvanceCursor()) {
-                        prefs.edit().putLong("mam_since", td.getNewSinceMs()).apply();
+                    if (tr.getAdvanceSinceToMs() != null) {
+                        prefs.edit().putLong("mam_since", tr.getAdvanceSinceToMs()).apply();
                     }
                 }
                 // If a gap window remains, chain the next round right away
