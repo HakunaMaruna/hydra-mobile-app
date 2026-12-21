@@ -82,7 +82,7 @@
 - [ ] **2.1.3.** `ChatKitChatActivity.java` (6166 строк):
   - [x] **2.1.3.a.** (commit 27f3636d) Вынести логику отправки сообщений в `MessageSender.java`
   - [x] **2.1.3.b.** (commit ce07e5cd) Вынести реакции в `ReactionManager.java`
-  - [ ] **2.1.3.c.** Вынести ответы/threads в `ThreadManager.java`
+  - [x] **2.1.3.c.** (commit 83e85703) Вынести ответы/threads в `ThreadManager.java`
 - [ ] **2.1.4.** `ChatStore.java` (1845 строк):
   - [x] **2.1.4.a.** (commit 045ad71d) Вынести кэш бесед в `ConversationCache.java`
   - [x] **2.1.4.b.** Вынести работу с метками deleted/banned в `RoomStatusStore.java` (класс уже существует, ChatStore делегирует)
@@ -91,7 +91,7 @@
 - [x] **2.2.1.** (commit 6b4093a5) Добавить поддержку Kotlin в `build.gradle`
 - [x] **2.2.2.** (commit bd6d9566) Заменить `new Thread(...)` + `Handler.post()` на Kotlin Coroutines (`Dispatchers.IO`, `Dispatchers.Main`)
 - [ ] **2.2.3.** Заменить ручной кэш в памяти на `Flow` + `StateFlow` для реактивного UI
-- [ ] **2.2.4.** Заменить `RecyclerView.Adapter` с огромным `MessageAdapter` на `ListAdapter` + `DiffUtil`
+- [x] **2.2.4.** (verified, no change) Проверено по п. 5.3.2: `MessageAdapter` уже использует `DiffUtil` с ручным выбором полей сравнения; переход на `ListAdapter` не нужен
 - [ ] **2.2.5.** Перевести XML-разметки на Jetpack Compose для новых экранов
 
 ### 2.3. Обработка ошибок и валидация
