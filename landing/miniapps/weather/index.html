@@ -7,7 +7,7 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#111318;color:#fff;min-height:100vh;padding:16px}
-.card{background:#1A1D24;border-radius:16px;padding:20px;margin-bottom:12px;border:1px solid #2A2D34}
+.card{background:#1A1D24;border-radius:16px;padding:20px;margin-bottom:12px;border:1px solid #2A2D34;position:relative;overflow:hidden}
 .title{font-size:20px;font-weight:700;margin-bottom:4px}
 .sub{color:#A9ABB1;font-size:14px;margin-bottom:16px}
 .row{display:flex;gap:8px;margin-bottom:12px}
@@ -21,10 +21,44 @@ button:active{opacity:.8}
 .stat .label{color:#A9ABB1;font-size:12px}
 .stat .val{font-size:16px;font-weight:600;margin-top:2px}
 .err{color:#FF6B6B;font-size:13px;margin-top:8px}
+
+/* Weather animation layer */
+.anim{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+.anim > *{position:absolute}
+.card > *:not(.anim){position:relative;z-index:1}
+
+/* Sun */
+.sun{width:60px;height:60px;border-radius:50%;background:radial-gradient(circle,#FFD54F,#FFA726);top:16px;right:16px;box-shadow:0 0 30px #FFD54F88;animation:pulse 3s ease-in-out infinite}
+.ray{width:2px;height:18px;background:#FFD54F;transform-origin:50% 40px;animation:spin 12s linear infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Clouds */
+.cloud{background:#fff;border-radius:50%;opacity:.85;animation:drift 18s linear infinite}
+.cloud.c2{opacity:.6;animation-duration:26s;animation-delay:-6s}
+.cloud::before,.cloud::after{content:'';position:absolute;background:#fff;border-radius:50%}
+@keyframes drift{0%{transform:translateX(-120px)}100%{transform:translateX(120vw)}}
+
+/* Rain */
+.drop{width:2px;height:14px;background:linear-gradient(to bottom,transparent,#4A90D9);animation:fall .8s linear infinite}
+@keyframes fall{0%{transform:translateY(-20px);opacity:0}20%{opacity:1}100%{transform:translateY(120px);opacity:0}}
+
+/* Snow */
+.flake{width:6px;height:6px;border-radius:50%;background:#fff;opacity:.9;animation:snowfall 4s linear infinite}
+@keyframes snowfall{0%{transform:translateY(-20px) translateX(0);opacity:0}10%{opacity:1}100%{transform:translateY(120px) translateX(20px);opacity:0}}
+
+/* Fog */
+.fogband{height:8px;background:linear-gradient(to right,transparent,rgba(255,255,255,.35),transparent);animation:fogmove 6s ease-in-out infinite}
+@keyframes fogmove{0%,100%{transform:translateX(-30px);opacity:.4}50%{transform:translateX(30px);opacity:.7}}
+
+/* Lightning */
+.flash{background:rgba(255,255,255,.85);animation:flash 4s steps(1) infinite}
+@keyframes flash{0%,92%,100%{opacity:0}93%,95%{opacity:1}}
 </style>
 </head>
 <body>
 <div class="card">
+  <div class="anim" id="anim"></div>
   <div class="title">Погода</div>
   <div class="sub">Текущая погода по городу</div>
   <div class="row" style="flex-direction:column;align-items:stretch">
@@ -34,6 +68,7 @@ button:active{opacity:.8}
   <div id="err" class="err"></div>
 </div>
 <div class="card" id="result" style="display:none">
+  <div class="anim" id="anim2"></div>
   <div class="title" id="place"></div>
   <div class="temp" id="temp"></div>
   <div class="desc" id="desc"></div>
@@ -49,6 +84,87 @@ const cityInput = document.getElementById('city');
 cityInput.value = ls('city') || 'Москва';
 
 const WMO = {0:'Ясно',1:'Преимущественно ясно',2:'Переменная облачность',3:'Пасмурно',45:'Туман',48:'Изморозь',51:'Лёгкая морось',53:'Морось',55:'Сильная морось',61:'Небольшой дождь',63:'Дождь',65:'Сильный дождь',71:'Небольшой снег',73:'Снег',75:'Сильный снег',80:'Ливень',95:'Гроза'};
+
+function category(code){
+  if(code===0||code===1) return 'clear';
+  if(code===2||code===3) return 'cloudy';
+  if(code===45||code===48) return 'fog';
+  if((code>=51&&code<=67)||(code>=80&&code<=82)) return 'rain';
+  if(code>=71&&code<=77) return 'snow';
+  if(code>=95) return 'storm';
+  return 'cloudy';
+}
+
+function renderAnim(layer, cat){
+  if(!layer) return;
+  layer.innerHTML='';
+  const w = layer.clientWidth || 300;
+  const h = layer.clientHeight || 160;
+  if(cat==='clear'){
+    const sun=document.createElement('div'); sun.className='sun'; layer.appendChild(sun);
+    for(let i=0;i<8;i++){
+      const r=document.createElement('div'); r.className='ray';
+      r.style.left='30px'; r.style.top='0px';
+      r.style.transform='rotate('+(i*45)+'deg)';
+      sun.appendChild(r);
+    }
+  } else if(cat==='cloudy'){
+    for(let i=0;i<3;i++){
+      const c=document.createElement('div'); c.className='cloud'+(i%2?' c2':'');
+      const size=40+i*10;
+      c.style.width=size+'px'; c.style.height=(size*0.6)+'px';
+      c.style.top=(10+i*18)+'px';
+      c.style.left=(-60-i*40)+'px';
+      c.style.animationDelay=(-i*4)+'s';
+      layer.appendChild(c);
+    }
+  } else if(cat==='rain'||cat==='storm'){
+    for(let i=0;i<18;i++){
+      const d=document.createElement('div'); d.className='drop';
+      d.style.left=(Math.random()*w)+'px';
+      d.style.top=(Math.random()*h*0.4)+'px';
+      d.style.animationDelay=(Math.random()*0.8)+'s';
+      layer.appendChild(d);
+    }
+    // clouds for rain
+    for(let i=0;i<2;i++){
+      const c=document.createElement('div'); c.className='cloud c2';
+      c.style.width='60px'; c.style.height='36px';
+      c.style.top=(5+i*12)+'px';
+      c.style.left=(-80-i*30)+'px';
+      layer.appendChild(c);
+    }
+  } else if(cat==='snow'){
+    for(let i=0;i<22;i++){
+      const f=document.createElement('div'); f.className='flake';
+      f.style.left=(Math.random()*w)+'px';
+      f.style.top=(Math.random()*h*0.3)+'px';
+      f.style.animationDelay=(Math.random()*4)+'s';
+      f.style.animationDuration=(3+Math.random()*3)+'s';
+      layer.appendChild(f);
+    }
+    for(let i=0;i<2;i++){
+      const c=document.createElement('div'); c.className='cloud c2';
+      c.style.width='50px'; c.style.height='30px';
+      c.style.top=(5+i*10)+'px';
+      c.style.left=(-70-i*25)+'px';
+      layer.appendChild(c);
+    }
+  } else if(cat==='fog'){
+    for(let i=0;i<4;i++){
+      const b=document.createElement('div'); b.className='fogband';
+      b.style.width='120%'; b.style.top=(20+i*25)+'px';
+      b.style.left='-10%';
+      b.style.animationDelay=(-i*1.5)+'s';
+      layer.appendChild(b);
+    }
+  }
+  if(cat==='storm'){
+    const fl=document.createElement('div'); fl.className='flash';
+    fl.style.inset='0'; fl.style.position='absolute';
+    layer.appendChild(fl);
+  }
+}
 
 async function load(){
   const city = cityInput.value.trim();
@@ -70,6 +186,8 @@ async function load(){
     document.getElementById('wind').textContent = Math.round(cw.windspeed)+' км/ч';
     document.getElementById('hum').textContent = hum+'%';
     document.getElementById('result').style.display='block';
+    const cat = category(cw.weathercode);
+    renderAnim(document.getElementById('anim2'), cat);
     try{
       Hydra.setWidgetData && Hydra.setWidgetData(JSON.stringify({city: r.name, temp: Math.round(cw.temperature)+'°C', desc: WMO[cw.weathercode]||''}));
     }catch(e){}

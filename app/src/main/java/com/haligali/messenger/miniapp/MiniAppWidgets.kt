@@ -26,9 +26,15 @@ import com.haligali.messenger.R
  */
 object MiniAppWidgets {
     private const val PREFS = "miniapp_widgets"
+
+    private fun prefsName(activity: Activity): String {
+        val user = try { com.haligali.messenger.XmppManager.get(activity).ownLocalpart() } catch (t: Throwable) { "" }
+        return if (user.isNotEmpty()) "${PREFS}_$user" else PREFS
+    }
     private const val KEY_VISIBLE = "visible"
     private const val KEY_HIDDEN = "hidden"
     private const val WIDGET_WIDTH_DP = 96
+    private const val WIDGET_HEIGHT_DP = 96
     private const val WIDGET_MARGIN_DP = 6
     private const val BTN_SIZE_DP = 32
     private const val REFRESH_MS = 5 * 60 * 1000L
@@ -105,8 +111,9 @@ object MiniAppWidgets {
 
             val container = FrameLayout(activity)
             val widthPx = dp(activity, WIDGET_WIDTH_DP)
+            val heightPx = dp(activity, WIDGET_HEIGHT_DP)
             val marginPx = dp(activity, WIDGET_MARGIN_DP)
-            val params = LinearLayout.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+            val params = LinearLayout.LayoutParams(widthPx, heightPx)
             params.setMargins(0, 0, marginPx, 0)
             container.layoutParams = params
 
@@ -180,19 +187,19 @@ object MiniAppWidgets {
     }
 
     fun isHidden(activity: Activity): Boolean {
-        return activity.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        return activity.getSharedPreferences(prefsName(activity), android.content.Context.MODE_PRIVATE)
             .getBoolean(KEY_HIDDEN, false)
     }
 
     fun setHidden(activity: Activity, hidden: Boolean) {
-        activity.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        activity.getSharedPreferences(prefsName(activity), android.content.Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_HIDDEN, hidden).apply()
         populate(activity, rowRef)
     }
 
     private fun loadVisible(activity: Activity) {
         visibleIds.clear()
-        val raw = activity.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        val raw = activity.getSharedPreferences(prefsName(activity), android.content.Context.MODE_PRIVATE)
             .getString(KEY_VISIBLE, defaultVisible.joinToString(","))
         raw?.split(",")?.forEach { id ->
             var v = id.trim()
@@ -204,7 +211,7 @@ object MiniAppWidgets {
     }
 
     private fun saveVisible(activity: Activity) {
-        activity.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        activity.getSharedPreferences(prefsName(activity), android.content.Context.MODE_PRIVATE)
             .edit().putString(KEY_VISIBLE, visibleIds.joinToString(",")).apply()
     }
 
