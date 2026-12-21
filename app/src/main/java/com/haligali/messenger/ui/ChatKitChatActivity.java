@@ -67,6 +67,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private XmppManager xmpp;
     private MessageSender sender;
     private ReactionManager reactionManager;
+    private ThreadManager threadManager;
     private MessageAdapter adapter;
     private RecyclerView list;
     private EditText input;
@@ -129,8 +130,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private ImageButton recordLockBtn;
     private com.haligali.messenger.ui.WaveformView recordWave;
     private final List<Integer> recordAmps = new ArrayList<>();
-    private Msg replyTarget = null;
-    private Msg editingMsg = null;
     private final java.util.List<MentionCandidate> mentionCandidates = new java.util.ArrayList<>();
 
     /** Candidate for @ autocomplete with type info. */
@@ -356,6 +355,61 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }
             @Override public void onReactionFailed(Msg msg, Throwable t) {
                 // keep optimistic state; error surfaced by XmppManager.onError()
+            }
+        });
+        threadManager = new ThreadManager(new ThreadManager.Ui() {
+            @Override public void renderReplyBar(Msg editingMsg, Msg replyTarget) {
+                View bar = findViewById(R.id.replyBar);
+                TextView t = findViewById(R.id.replyText);
+                TextView title = findViewById(R.id.replyTitle);
+                if (bar != null) {
+                    bar.setVisibility(editingMsg != null || replyTarget != null ? View.VISIBLE : View.GONE);
+                }
+                if (title != null) {
+                    title.setText(editingMsg != null ? R.string.edit_message_title : R.string.msg_reply);
+                }
+                if (t != null) {
+                    t.setMaxLines(Integer.MAX_VALUE);
+                    t.setEllipsize(null);
+                    Msg target = editingMsg != null ? editingMsg : replyTarget;
+                    if (target != null) t.setText(replyAuthor(target) + ": " + msgPreview(target));
+                }
+            }
+
+            @Override public void startEditing(Msg msg) {
+                String current = msg.text == null ? "" : msg.text;
+                try { input.setText(RichText.fromHtml(current)); } catch (Throwable ignored) { input.setText(current); }
+                input.setSelection(input.getText().length());
+                input.requestFocus();
+                try {
+                    android.view.inputmethod.InputMethodManager imm =
+                            (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                    if (imm != null) imm.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                } catch (Throwable ignored) {}
+            }
+
+            @Override public void jumpToMessage(String msgId) {
+                if (msgId == null || adapter == null || list == null) return;
+                int pos = adapter.indexOfId(msgId);
+                if (pos < 0) {
+                    Toast.makeText(ChatKitChatActivity.this, R.string.msg_reply_message, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                LinearLayoutManager lm = (list.getLayoutManager() instanceof LinearLayoutManager)
+                        ? (LinearLayoutManager) list.getLayoutManager() : null;
+                if (lm != null) {
+                    lm.scrollToPositionWithOffset(pos, Math.max(0, list.getHeight() / 3));
+                } else {
+                    list.scrollToPosition(pos);
+                }
+                Msg m = adapter.getItem(pos);
+                if (m != null) adapter.pulse(m);
+            }
+
+            @Override public boolean isNearBottom() { return ChatKitChatActivity.this.isNearBottom(); }
+
+            @Override public void keepBottomAfterBar(boolean nearBottom) {
+                ChatKitChatActivity.this.keepBottomAfterBar(nearBottom);
             }
         });
         list = findViewById(R.id.messagesList);
@@ -718,7 +772,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         updateSendIcon();
         View replyCancel = findViewById(R.id.replyCancel);
-        if (replyCancel != null) replyCancel.setOnClickListener(v -> { if (editingMsg != null) clearEditing(); else clearReply(); });
+        if (replyCancel != null) replyCancel.setOnClickListener(v -> { if (threadManager.isEditing()) clearEditing(); else clearReply(); });
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
@@ -890,8 +944,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         // Spans become the safe HTML subset the transport and message list use.
         String text = RichText.toHtml(input.getText()).trim();
         if (text.isEmpty()) text = plain;
-        if (editingMsg != null) {
-            final Msg target = editingMsg;
+        final Msg editing = threadManager.editingMsg();
+        if (editing != null) {
+            final Msg target = editing;
             final String editedText = text;
             input.setText("");
             if (richPanel != null) richPanel.collapse();
@@ -915,7 +970,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         com.haligali.messenger.util.DraftStore.clear(this, peer);
         final String msgText = text;
         clearReply();
-        sender.sendText(msgText, null, replyTarget, new MessageSender.Callback() {
+        sender.sendText(msgText, null, threadManager.replyTarget(), new MessageSender.Callback() {
             @Override public void onSent(boolean ok) {}
             @Override public void onError(String msg) {
                 // Keep the typed text; the concrete reason is shown by onError()
@@ -1770,35 +1825,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
 
         private void startEdit(Msg msg) {
-            editingMsg = msg;
-            replyTarget = null;
-            View bar = findViewById(R.id.replyBar);
-            TextView t = findViewById(R.id.replyText);
-            TextView title = findViewById(R.id.replyTitle);
-            if (bar != null) bar.setVisibility(View.VISIBLE);
-            if (title != null) title.setText(R.string.edit_message_title);
-            if (t != null) {
-                t.setMaxLines(Integer.MAX_VALUE);
-                t.setEllipsize(null);
-                t.setText(replyAuthor(msg) + ": " + msgPreview(msg));
-            }
-            String current = msg.text == null ? "" : msg.text;
-            try { input.setText(RichText.fromHtml(current)); } catch (Throwable ignored) { input.setText(current); }
-            input.setSelection(input.getText().length());
-            input.requestFocus();
-            try {
-                android.view.inputmethod.InputMethodManager imm =
-                        (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-                if (imm != null) imm.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
-            } catch (Throwable ignored) {}
-            keepBottomAfterBar(isNearBottom());
+            threadManager.startEdit(msg);
         }
 
         private void clearEditing() {
-            editingMsg = null;
-            TextView title = findViewById(R.id.replyTitle);
-            if (title != null) title.setText(R.string.msg_reply);
-            clearReply();
+            threadManager.clearEditing();
         }
 
         private void openComments(Msg msg) {
@@ -1812,45 +1843,15 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         }
 
         private void setReply(Msg msg) {
-            editingMsg = null;
-            replyTarget = msg;
-            View bar = findViewById(R.id.replyBar);
-            TextView t = findViewById(R.id.replyText);
-            TextView title = findViewById(R.id.replyTitle);
-            if (title != null) title.setText(R.string.msg_reply);
-            if (bar != null) bar.setVisibility(View.VISIBLE);
-            if (t != null) {
-                t.setMaxLines(Integer.MAX_VALUE);
-                t.setEllipsize(null);
-                t.setText(replyAuthor(msg) + ": " + msgPreview(msg));
-            }
-            // Do not steal focus / open the keyboard here: that used to scroll the
-            // whole chat every time a message was swiped for reply.
-            keepBottomAfterBar(isNearBottom());
+            threadManager.setReply(msg);
         }
 
         private void clearReply() {
-            replyTarget = null;
-            View bar = findViewById(R.id.replyBar);
-            if (bar != null) bar.setVisibility(View.GONE);
+            threadManager.clearReply();
         }
 
         private void jumpToMessage(String replyToId) {
-            if (replyToId == null || adapter == null || list == null) return;
-            int pos = adapter.indexOfId(replyToId);
-            if (pos < 0) {
-                Toast.makeText(this, R.string.msg_reply_message, Toast.LENGTH_SHORT).show();
-                return;
-            }
-            LinearLayoutManager lm = (list.getLayoutManager() instanceof LinearLayoutManager)
-                    ? (LinearLayoutManager) list.getLayoutManager() : null;
-            if (lm != null) {
-                lm.scrollToPositionWithOffset(pos, Math.max(0, list.getHeight() / 3));
-            } else {
-                list.scrollToPosition(pos);
-            }
-            Msg m = adapter.getItem(pos);
-            if (m != null) adapter.pulse(m);
+            threadManager.jumpToMessage(replyToId);
         }
 
         private String msgPreview(Msg msg) {
@@ -3748,9 +3749,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         /** Capture the pending reply quote for a media send and clear the reply bar. */
         private String[] captureReplyForSend() {
-            if (replyTarget == null) return new String[]{null, null};
-            String id = replyTarget.id;
-            String prev = replyAuthor(replyTarget) + "\u241F" + msgPreview(replyTarget);
+            Msg target = threadManager.replyTarget();
+            if (target == null) return new String[]{null, null};
+            String id = target.id;
+            String prev = replyAuthor(target) + "\u241F" + msgPreview(target);
             clearReply();
             return new String[]{id, prev};
         }
