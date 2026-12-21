@@ -376,8 +376,8 @@
 - [ ] **11.2.3.** Сделать `build-apk` зелёным gate для main (починить текущие нестабильные падения/конфликты, запрет merge при red).
 
 ### 11.3. Контрактные тесты API
-- [ ] **11.3.1.** Contract tests для `/api/public/rooms` (пагинация, since, version, hasMore, поля).
-- [ ] **11.3.2.** Contract tests для `/api/metrics/client` и `/api/dashboard/kpi` (валидация schema, unknown keys reject, auth, агрегаты).
+- [x] **11.3.1.** Contract tests для `/api/public/rooms` (пагинация, since, version, hasMore, поля) — покрыто `server-admin/tools/test_public_rooms.py` (6 тестов: full list, paging, limit cap/bad values, cursor не прыгает дальше unseen, since no-change, changed room returns).
+- [x] **11.3.2.** Contract tests для `/api/metrics/client` и `/api/dashboard/kpi` (валидация schema, unknown keys reject, auth, агрегаты) — `server-admin/tools/test_kpi_dashboard.py` (7 тестов: schema/missing/bad payload, unknown key reject, ingest+summary, multi-install aggregation, messages/day delta, summary shape). Auth проверяется на уровне `_check_auth` в `api.py` (HTTP-level auth smoke остаётся в 11.2.1/ручной проверке).
 - [ ] **11.3.3.** Contract tests для room events JSON (`op=batch`, dedup ts, unknown op safe).
 
 ### 11.4. Покрытие и отчётность

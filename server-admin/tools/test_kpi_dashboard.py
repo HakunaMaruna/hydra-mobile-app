@@ -94,6 +94,36 @@ class KpiDashboardTest(unittest.TestCase):
         self.assertEqual(kpi.ingest_client_metrics({"schema": 1}).get("error"), "missing_metrics")
         self.assertEqual(kpi.ingest_client_metrics("nope").get("error"), "bad_payload")
 
+    def test_aggregates_multiple_installs_per_day(self):
+        now = 1_700_000_000_000
+        base = {"schema": 1, "appVersion": "1.0", "build": 1, "metrics": {"omemo_decrypt_ok": 10, "omemo_decrypt_fail": 1}}
+        r1 = kpi.ingest_client_metrics({**base, "installId": "a"}, now_ms=now)
+        r2 = kpi.ingest_client_metrics({**base, "installId": "b", "metrics": {"omemo_decrypt_ok": 5, "omemo_decrypt_fail": 4}}, now_ms=now)
+        self.assertTrue(r1.get("ok"))
+        self.assertTrue(r2.get("ok"))
+        summary = kpi.kpi_summary(days=1, now_ms=now)
+        self.assertEqual(summary["omemoToday"]["ok"], 15)
+        self.assertEqual(summary["omemoToday"]["fail"], 5)
+        self.assertEqual(summary["omemoToday"]["fail_pct"], 25.0)
+
+    def test_unknown_metric_key_is_rejected_contract(self):
+        # Contract: unknown keys must be rejected (prevents PII/content leakage).
+        res = kpi.ingest_client_metrics({"schema": 1, "metrics": {"omemo_decrypt_ok": 1, "jid": "alice@localhost"}})
+        self.assertEqual(res.get("error"), "unknown_metric_key")
+        self.assertEqual(res.get("key"), "jid")
+
+    def test_summary_shape_contract(self):
+        now = 1_700_000_000_000
+        summary = kpi.kpi_summary(days=7, now_ms=now)
+        for k in ("generatedAt", "days", "activeUsers", "messagesToday", "omemoToday", "series"):
+            self.assertIn(k, summary)
+        self.assertEqual(summary["days"], 7)
+        for k in ("dau_peak_online", "wau_peak_online", "mau_peak_online", "registered_users", "source", "note"):
+            self.assertIn(k, summary["activeUsers"])
+        for k in ("messagesPerDay", "activeUsersPerDay", "omemoPerDay"):
+            self.assertIn(k, summary["series"])
+            self.assertEqual(len(summary["series"][k]), 7)
+
 
 if __name__ == "__main__":
     unittest.main()
