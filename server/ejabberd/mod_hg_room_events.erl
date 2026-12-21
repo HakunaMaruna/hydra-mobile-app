@@ -412,7 +412,7 @@ prune_seen(Now) ->
 %% the addresses back as jid records, so the packet carries records, not raw
 %% binaries.
 deliver(To, Events) ->
-    case jid:from_binary(To) of
+    case jid:make(To) of
         #jid{} = ToJid ->
             Payload = hg_room_events_json:build_payload(Events),
             From = jid:make(<<"events">>, ToJid#jid.lserver, <<>>),
