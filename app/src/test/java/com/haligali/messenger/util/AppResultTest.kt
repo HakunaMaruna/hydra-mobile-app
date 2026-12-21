@@ -4,7 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 /**
- * JVM contract tests for P1-02 Result/AppException primitives.
+ * JVM contract tests for P1-02 Result wrapper over existing AppException.
  */
 class AppResultTest {
 
@@ -19,10 +19,10 @@ class AppResultTest {
 
     @Test
     fun err_wrapsCodeAndMessage() {
-        val r = AppResult.err(AppException(AppErrorCode.NETWORK, "no net"))
+        val r = AppResult.err(AppException(AppException.Code.NETWORK, "no net"))
         assertTrue(r.isErr)
         val err = r as AppResult.Err
-        assertEquals(AppErrorCode.NETWORK, err.error.code)
+        assertEquals(AppException.Code.NETWORK, err.error.code)
         assertEquals("no net", err.error.message)
     }
 
@@ -30,7 +30,7 @@ class AppResultTest {
     fun err_factory_setsUnknownByDefault() {
         val r = AppResult.err("boom")
         val err = r as AppResult.Err
-        assertEquals(AppErrorCode.UNKNOWN, err.error.code)
+        assertEquals(AppException.Code.UNKNOWN, err.error.code)
         assertEquals("boom", err.error.message)
     }
 
@@ -38,9 +38,9 @@ class AppResultTest {
     fun map_transformsOkOnly() {
         val mapped = AppResult.ok(2).map { it * 3 }
         assertTrue(mapped.isOk)
-        assertEquals(3 * 2, (mapped as AppResult.Ok).value)
+        assertEquals(6, (mapped as AppResult.Ok).value)
 
-        val err: AppResult<Int> = AppResult.err(AppException(AppErrorCode.TIMEOUT, "t"))
+        val err: AppResult<Int> = AppResult.err(AppException(AppException.Code.TIMEOUT, "t"))
         val mappedErr = err.map { it * 3 }
         assertTrue(mappedErr.isErr)
     }

@@ -18,6 +18,10 @@ public class AppException extends Exception {
         NOT_FOUND,    // resource does not exist (404)
         TIMEOUT,      // connect/read timeout
         STORAGE,      // Room/SharedPreferences/file failure
+        XMPP,         // XMPP/Smack protocol or connection-layer failure
+        OMEMO,        // OMEMO/encryption failure
+        VALIDATION,   // input/data validation failure
+        PERMISSION,   // missing permission / not allowed
         UNKNOWN       // unexpected
     }
 

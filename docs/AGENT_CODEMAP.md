@@ -38,7 +38,7 @@
 - `app/src/main/java/com/haligali/messenger/util/BotPreviewLoader.java` — загрузка превью бота (кэш/rate-limit/fail-closed).
 - `app/src/main/java/com/haligali/messenger/util/RoomEventRules.kt` — правила применения room events (ts/dedup).
 - `app/src/main/java/com/haligali/messenger/util/RoomEventParser.kt` — pure-парсинг headline room events (batch/malformed), вынесен из `XmppManager` (P2-X2).
-- `app/src/main/java/com/haligali/messenger/util/AppResult.kt` / `AppException.kt` — базовый Result/Error контракт для нового Kotlin-кода (P1-02).
+- `app/src/main/java/com/haligali/messenger/util/AppResult.kt` — Kotlin Result-обёртка поверх существующего `AppException.java` (P1-02). В `AppException.Code` добавлены XMPP/OMEMO/VALIDATION/PERMISSION.
 - `app/src/main/java/com/haligali/messenger/XmppClient.kt` / `XmppManagerClientAdapter.kt` — seam-интерфейс поверх XmppManager (P1-03, behavior-preserving).
 - `docs/DI_STRATEGY_P1_05.md` — стратегия поэтапного DI (singleton -> adapter -> Hilt).
 - `app/src/main/java/com/haligali/messenger/util/Metrics.java` / `MetricsReporter.kt` — метрики.

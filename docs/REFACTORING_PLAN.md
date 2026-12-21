@@ -82,7 +82,7 @@ app/
 - [x] **P1-01** Проверить/добавить lint-проверки (Android Lint/ktlint/detekt) — только если не ломает CI.
   - Добавлен baseline `app/lint.xml` (permissive для legacy; security/correctness видимы). Полный ktlint/detekt/CI lint-gate отложен: требует отдельного подключения плагинов и тюнинга legacy-нарушений (риск сломать CI).
 - [x] **P1-02** Зафиксировать базовые типы: `Result<T>/AppException` (есть) + недостающие error/dispatcher abstractions.
-  - `app/src/main/java/com/haligali/messenger/util/AppResult.kt` + `AppException.kt` (Kotlin, typed error codes). JVM тест: `AppResultTest.kt`.
+  - `app/src/main/java/com/haligali/messenger/util/AppResult.kt` поверх существующего `AppException.java` (дубликат не создавался). В `AppException.Code` добавлены XMPP/OMEMO/VALIDATION/PERMISSION. JVM тест: `AppResultTest.kt`.
   - Dispatcher abstraction не добавлялась: coroutines не подключены в `app/build.gradle`; добавлять зависимость/класс без использования — лишний риск (зафиксировано в DI strategy).
 - [x] **P1-03** Ввести интерфейс `XmppClient`/адаптер вокруг текущего `XmppManager` (без смены поведения).
   - `XmppClient.kt` (узкий контракт) + `XmppManagerClientAdapter.kt` (делегирование). Structural test: `XmppClientContractTest.java`.

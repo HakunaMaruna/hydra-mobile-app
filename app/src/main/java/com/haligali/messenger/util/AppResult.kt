@@ -3,9 +3,8 @@ package com.haligali.messenger.util
 /**
  * Small result wrapper for new Kotlin code (P1-02).
  *
- * Why not kotlin.Result:
- * - kotlin.Result has special JVM semantics and is awkward as a general API return type.
- * - We want explicit typed failures (AppException) for XMPP/network/storage flows.
+ * Uses existing [AppException] (Java) so we don't duplicate error types.
+ * kotlin.Result is avoided (awkward JVM semantics for general API return types).
  */
 sealed class AppResult<out T> {
     data class Ok<T>(val value: T) : AppResult<T>()
@@ -30,9 +29,18 @@ sealed class AppResult<out T> {
     }
 
     companion object {
+        @JvmStatic
         fun <T> ok(value: T): AppResult<T> = Ok(value)
+
+        @JvmStatic
         fun err(error: AppException): AppResult<Nothing> = Err(error)
-        fun err(message: String, cause: Throwable? = null, code: AppErrorCode = AppErrorCode.UNKNOWN): AppResult<Nothing> =
-            Err(AppException(code = code, message = message, cause = cause))
+
+        @JvmStatic
+        @JvmOverloads
+        fun err(
+            message: String,
+            cause: Throwable? = null,
+            code: AppException.Code = AppException.Code.UNKNOWN
+        ): AppResult<Nothing> = Err(AppException(code, message, cause))
     }
 }
