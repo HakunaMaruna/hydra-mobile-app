@@ -497,6 +497,7 @@ public final class ChatStore {
                 if (id.equals(m.id) && m.outgoing && m.status < 1) {
                     m.status = 1;
                     changed = true;
+                    com.haligali.messenger.util.Metrics.messageDelivered(m.timestamp);
                     // Room's INSERT ... IGNORE silently dropped this update: the row
                     // already existed, so after a restart the message reverted to
                     // "pending" and was re-sent again. Update the column instead.

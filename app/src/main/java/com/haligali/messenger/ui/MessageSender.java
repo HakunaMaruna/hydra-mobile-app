@@ -69,6 +69,7 @@ public class MessageSender {
         new Thread(() -> {
             xmpp.sendChatState(peer, "active");
             boolean ok = xmpp.sendMessage(peer, finalHtml, reply[0], reply[1], silentPost);
+            if (ok) com.haligali.messenger.util.Metrics.messageSent();
             ui.post(() -> cb.onSent(ok));
             if (!ok) cb.onError(null); // reason shown by XmppManager.onError()
         }, "send-text").start();
@@ -100,6 +101,7 @@ public class MessageSender {
                         + " uri=" + (sendUri == null ? "null" : sendUri.getScheme()));
                 xmpp.sendMedia(peer, sendUri, sendKind, caption, dur, null, silentPost, noCompress,
                         replyId, replyPrev);
+                com.haligali.messenger.util.Metrics.messageSent();
                 ui.post(() -> cb.onSent(true));
             } catch (Throwable t) {
                 DiagLog.e("UI", "sendMedia failed: " + t);
@@ -119,6 +121,7 @@ public class MessageSender {
         new Thread(() -> {
             xmpp.sendMedia(peer, uri, MediaStore.KIND_VOICE, "", duration, waveform,
                     false, false, replyId, replyPrev);
+            com.haligali.messenger.util.Metrics.messageSent();
             ui.post(() -> cb.onSent(true));
         }, "send-voice").start();
     }

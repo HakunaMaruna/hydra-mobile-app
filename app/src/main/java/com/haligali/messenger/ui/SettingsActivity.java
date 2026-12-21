@@ -458,25 +458,41 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private void showLogsDialog() {
-        String[] items = new String[]{getString(R.string.logs_menu_send), getString(R.string.logs_menu_save), getString(R.string.logs_menu_clear)};
+        String[] items = new String[]{getString(R.string.logs_menu_send), getString(R.string.logs_menu_save), getString(R.string.logs_menu_clear), "Отправить метрики (панель)"};
         com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setTitle(R.string.settings_logs)
                 .setItems(items, (d, which) -> {
                     if (which == 0) shareLogs();
                     else if (which == 1) saveLog.launch("hydra-log.txt");
-                    else confirmClearLogs();
+                    else if (which == 2) confirmClearLogs();
+                    else sendMetricsToPanel();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }
 
     private void shareLogs() {
-        String body = DiagLog.readTail(150000);
+        String body = DiagLog.readTail(150000)
+                + "\n\n=== metrics ===\n"
+                + com.haligali.messenger.util.Metrics.snapshot()
+                + "\n";
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
         send.putExtra(Intent.EXTRA_SUBJECT, "Hydra logs");
         send.putExtra(Intent.EXTRA_TEXT, body);
         startActivity(Intent.createChooser(send, getString(R.string.logs_menu_send)));
+    }
+
+    private void sendMetricsToPanel() {
+        Toast.makeText(this, "Отправка метрик…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            boolean ok = com.haligali.messenger.util.MetricsReporter.flush(
+                    getApplicationContext(),
+                    com.haligali.messenger.util.MetricsReporter.DEFAULT_ENDPOINT);
+            runOnUiThread(() -> Toast.makeText(this,
+                    ok ? "Метрики отправлены" : "Не удалось отправить метрики (endpoint ещё не развёрнут?)",
+                    Toast.LENGTH_LONG).show());
+        }, "metrics-flush").start();
     }
 
     private void confirmClearLogs() {

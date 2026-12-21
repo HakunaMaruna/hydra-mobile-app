@@ -10,6 +10,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 
 /**
  * Optional client-side metrics flush for panel dashboard (9.2.2).
@@ -18,6 +19,11 @@ import java.nio.charset.StandardCharsets;
  * Payload contains only aggregated counters/timings, no message content and no JID.
  */
 public final class MetricsReporter {
+    private static final String PREFS = "hg_metrics";
+    private static final String KEY_INSTALL_ID = "install_id";
+    /** Planned panel endpoint (can be adjusted when server side is deployed). */
+    public static final String DEFAULT_ENDPOINT = "https://panel.hydrachat.online/api/admin/metrics/client";
+
     private MetricsReporter() {}
 
     /** Build JSON payload from current in-process counters. */
@@ -26,6 +32,7 @@ public final class MetricsReporter {
         try {
             root.put("schema", 1);
             root.put("ts", System.currentTimeMillis());
+            root.put("install_id", installId(ctx));
             root.put("app", "hydra-android");
             root.put("appVersion", appVersion(ctx));
             root.put("build", appBuild(ctx));
@@ -36,6 +43,23 @@ public final class MetricsReporter {
             DiagLog.w("METRIC", "payload build failed: " + t);
         }
         return root;
+    }
+
+    /** Random installation id (no JID/PII), persisted locally. */
+    public static synchronized String installId(Context ctx) {
+        if (ctx == null) return "";
+        try {
+            android.content.SharedPreferences sp = ctx.getApplicationContext()
+                    .getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            String id = sp.getString(KEY_INSTALL_ID, null);
+            if (id == null || id.isEmpty()) {
+                id = UUID.randomUUID().toString();
+                sp.edit().putString(KEY_INSTALL_ID, id).apply();
+            }
+            return id;
+        } catch (Throwable t) {
+            return "";
+        }
     }
 
     /**
