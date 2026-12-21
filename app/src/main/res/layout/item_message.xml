@@ -464,6 +464,24 @@
                 android:textColor="@color/text_secondary" android:textSize="12sp" />
         </LinearLayout>
 
+        <!-- 10.2.2: явная кнопка повтора для неудачной отправки/расшифровки -->
+        <TextView
+            android:id="@+id/retryAction"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:paddingStart="@dimen/hg_bubble_padding_h"
+            android:paddingEnd="@dimen/hg_bubble_padding_h"
+            android:paddingBottom="@dimen/hg_bubble_padding_v"
+            android:paddingTop="2dp"
+            android:text="@string/retry"
+            android:textColor="@color/hg_primary_text"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:visibility="gone" />
+
         <com.haligali.messenger.ui.HeartView
             android:id="@+id/likeHeart"
             android:layout_width="16dp" android:layout_height="15dp"

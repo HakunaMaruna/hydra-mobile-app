@@ -32,6 +32,18 @@
 
 ## 2. Основные классы
 
+### 2.0. Domain/core seam (P3-01, без wiring)
+
+| Класс | Роль |
+|---|---|
+| `core/model/ChatIdentity.kt` | Доменная идентичность чата (bare JID + тип + optional serverId). |
+| `core/model/MessageIdentity.kt` | Доменная идентичность сообщения (stanzaId/localId/chat/sender) + `stableKey()` для дедупа. |
+| `core/model/ChatType.kt` | Тип чата (DIRECT/GROUP/CHANNEL/BOT/UNKNOWN). |
+| `core/model/DeliveryState.kt` | Состояние доставки/прочтения (PENDING/FAILED/SENT/DELIVERED/READ). |
+| `core/model/MessageState.kt` | Минимальное состояние сообщения (delivery/edited/deleted/encrypted). |
+
+Это **только модели** (Kotlin data classes/enums), без зависимостей на Smack/Room/UI и без подключения к legacy-потокам. Wiring запланирован отдельным шагом после стабилизации контрактов.
+
 ### 2.1. Фасад и XMPP
 
 | Класс | Роль |
@@ -162,3 +174,13 @@ ChannelCatalogActivity
 - `docs/OMEMO_FIX.md` — OMEMO.
 - `docs/SPACES-PLAN.md` — пространства.
 - `docs/TESTING_REPORT.md` — тесты.
+- `docs/REFACTOR_FINAL_REPORT.md` — итог до/после (P5-05).
+
+## 8. Почему так (P4-02, коротко)
+
+- **XmppManager остаётся фасадом:** legacy-код и UI уже завязаны на него; резкий разрыв опасен для XMPP/OMEMO/MAM/presence. Поэтому вынос делается seam-ами и делегированием.
+- **Сначала pure/helper seam, потом wiring:** `RoomEventParser`, `MamArchiveHelper`, `MamCursorPolicy`, `Presence*` и `core/model` дают тестируемые точки без изменения протокольного поведения.
+- **Порядок listeners критичен:** reconnect/MAM/OMEMO/presence чувствительны к side-effects; регистрации централизуются только при сохранении порядка (см. `XmppListenerRegistry`).
+- **Room/Store пишет в фоне:** избегаем блокировок UI и гонок с lifecycle; статус комнаты отделён в `RoomStatusStore`.
+- **Fail-closed для приватных/ботов/preview:** при неполных данных лучше скрыть/не раскрыть, чем показать лишнее (privacy > convenience).
+- **Новый код — Kotlin, маленькими шагами:** снижает риск регрессий в монолитах и упрощает дальнейшую миграцию без big-bang.

@@ -1,6 +1,7 @@
 apply plugin: 'com.android.application'
 apply plugin: 'kotlin-android'
 apply plugin: 'kotlin-kapt'
+apply plugin: 'jacoco'
 
 configurations.all {
     // Android ships org.xmlpull; avoid duplicate XmlPullParser classes from XPP3 variants
@@ -155,8 +156,9 @@ android {
         debug {
             minifyEnabled false
             signingConfig signingConfigs.debugStable
-            // Jacoco coverage for local unit tests (Remediation 3.4.1).
+            // Jacoco coverage for local unit tests (Remediation 3.4.1/11.4.1).
             testCoverageEnabled true
+            enableUnitTestCoverage true
         }
         release {
             minifyEnabled false
@@ -206,6 +208,95 @@ gradle.taskGraph.whenReady { graph ->
                 "HG_KEY_ALIAS and HG_KEY_PASSWORD are required. " +
                 "A release must never be signed with a debug key.")
     }
+}
+
+jacoco {
+    toolVersion = '0.8.12'
+}
+
+// Remediation 11.4.1/11.4.2: JaCoCo XML+HTML reports for unit tests.
+// Reports are intentionally scoped to aliceDebug (CI runs testAliceDebugUnitTest).
+def jacocoFileFilter = [
+        '**/R.class', '**/R$*.class', '**/BuildConfig.*', '**/Manifest*.*',
+        '**/*Test*.*', 'android/**/*.*', '**/*Binding*.*',
+        '**/*_Impl*.*', '**/*Dao_Impl*.*'
+]
+
+def jacocoClassDirs = files(
+        fileTree(dir: "${layout.buildDirectory.get().asFile}/intermediates/javac/aliceDebug/classes", excludes: jacocoFileFilter),
+        fileTree(dir: "${layout.buildDirectory.get().asFile}/intermediates/javac/aliceDebug/compileAliceDebugJavaWithJavac/classes", excludes: jacocoFileFilter),
+        fileTree(dir: "${layout.buildDirectory.get().asFile}/tmp/kotlin-classes/aliceDebug", excludes: jacocoFileFilter)
+)
+
+def jacocoExecData = fileTree(dir: layout.buildDirectory.get().asFile, includes: [
+        "outputs/unit_test_code_coverage/aliceDebugUnitTest/testAliceDebugUnitTest.exec",
+        "jacoco/testAliceDebugUnitTest.exec",
+        "**/testAliceDebugUnitTest.exec"
+])
+
+tasks.register("jacocoAliceDebugUnitTestReport", JacocoReport) {
+    group = "verification"
+    description = "JaCoCo XML+HTML coverage report for aliceDebug unit tests."
+    dependsOn tasks.named("testAliceDebugUnitTest")
+
+    reports {
+        xml.required = true
+        html.required = true
+        csv.required = false
+    }
+
+    classDirectories.setFrom(jacocoClassDirs)
+    sourceDirectories.setFrom(files([
+            "src/main/java",
+            "src/alice/java"
+    ]))
+    executionData.setFrom(jacocoExecData)
+}
+
+// 11.4.2: focused coverage report for critical packages/classes only.
+def jacocoCriticalClassDirs = files(
+        fileTree(dir: "${layout.buildDirectory.get().asFile}/intermediates/javac/aliceDebug/classes", includes: [
+                '**/com/haligali/messenger/data/**',
+                '**/com/haligali/messenger/util/**',
+                '**/com/haligali/messenger/MucManager*.class',
+                '**/com/haligali/messenger/BotManager*.class',
+                '**/com/haligali/messenger/RoomCatalogManager*.class'
+        ]),
+        fileTree(dir: "${layout.buildDirectory.get().asFile}/intermediates/javac/aliceDebug/compileAliceDebugJavaWithJavac/classes", includes: [
+                '**/com/haligali/messenger/data/**',
+                '**/com/haligali/messenger/util/**',
+                '**/com/haligali/messenger/MucManager*.class',
+                '**/com/haligali/messenger/BotManager*.class',
+                '**/com/haligali/messenger/RoomCatalogManager*.class'
+        ]),
+        fileTree(dir: "${layout.buildDirectory.get().asFile}/tmp/kotlin-classes/aliceDebug", includes: [
+                '**/com/haligali/messenger/data/**',
+                '**/com/haligali/messenger/util/**',
+                '**/com/haligali/messenger/MucManager*.class',
+                '**/com/haligali/messenger/BotManager*.class',
+                '**/com/haligali/messenger/RoomCatalogManager*.class'
+        ])
+)
+
+tasks.register("jacocoCriticalCoverageReport", JacocoReport) {
+    group = "verification"
+    description = "JaCoCo XML+HTML coverage report for critical packages (data/util/MucManager/BotManager/RoomCatalogManager)."
+    dependsOn tasks.named("testAliceDebugUnitTest")
+
+    reports {
+        xml.required = true
+        html.required = true
+        csv.required = false
+        xml.outputLocation = layout.buildDirectory.file("reports/jacoco/jacocoCriticalCoverageReport/jacocoCriticalCoverageReport.xml")
+        html.outputLocation = layout.buildDirectory.dir("reports/jacoco/jacocoCriticalCoverageReport/html")
+    }
+
+    classDirectories.setFrom(jacocoCriticalClassDirs)
+    sourceDirectories.setFrom(files([
+            "src/main/java",
+            "src/alice/java"
+    ]))
+    executionData.setFrom(jacocoExecData)
 }
 
 dependencies {

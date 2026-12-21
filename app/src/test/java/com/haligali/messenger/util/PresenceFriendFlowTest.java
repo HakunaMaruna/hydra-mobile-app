@@ -122,4 +122,73 @@ public class PresenceFriendFlowTest {
         Decision unsubB = PresenceFriendFlow.decide(Event.UNSUBSCRIBED, false, false);
         assertEquals(unsubA, unsubB);
     }
+
+    // ---- Edge cases from real XmppManager.presenceListener logic ----
+
+    @Test
+    public void subscribe_defaultOverload_treatedAsUnknownIncoming() {
+        // В XmppManager флаги вычисляются только для SUBSCRIBE; дефолты helper'а
+        // (false,false) должны давать безопасную ветку "входящий запрос", не авто-accept.
+        Decision d = PresenceFriendFlow.decide(Event.SUBSCRIBE);
+
+        assertEquals(Outcome.INCOMING_REQUEST, d.getOutcome());
+        assertTrue(d.getAddIncoming());
+        assertFalse(d.getAddFriend());
+        assertFalse(d.getSendSubscribedPresence());
+    }
+
+    @Test
+    public void subscribed_doesNotTouchIncomingPending_realAsymmetry() {
+        // Реальный XmppManager при SUBSCRIBED чистит только outgoing.
+        // incoming pending не трогаем (важно не сломать чужие состояния).
+        Decision d = PresenceFriendFlow.decide(Event.SUBSCRIBED, false, false);
+
+        assertTrue(d.getRemoveOutgoing());
+        assertFalse("subscribed must not clear incoming pending", d.getRemoveIncoming());
+        assertFalse("subscribed must not create incoming pending", d.getAddIncoming());
+        assertTrue(d.getAddFriend());
+    }
+
+    @Test
+    public void unsubscribed_clearsOnlyOutgoing_keepsFriendAndIncomingUntouched() {
+        // Реальный XmppManager: declined/revoked => removeOutgoing only.
+        // Не удаляем friend и не трогаем incoming (минимальный побочный эффект).
+        Decision d = PresenceFriendFlow.decide(Event.UNSUBSCRIBED, false, false);
+
+        assertTrue(d.getRemoveOutgoing());
+        assertFalse(d.getAddFriend());
+        assertFalse(d.getRemoveIncoming());
+        assertFalse(d.getAddIncoming());
+        assertFalse(d.getSendSubscribedPresence());
+        assertFalse(d.getAnnounceKey());
+        assertTrue(d.getEmitSocialChanged());
+    }
+
+    @Test
+    public void mutualAccept_neverCreatesIncomingPending() {
+        // Инвариант реальной ветки: mutual accept чистит оба pending-флага и не создаёт incoming.
+        Decision fromFriend = PresenceFriendFlow.decide(Event.SUBSCRIBE, true, false);
+        Decision fromAsked = PresenceFriendFlow.decide(Event.SUBSCRIBE, false, true);
+
+        assertFalse(fromFriend.getAddIncoming());
+        assertFalse(fromAsked.getAddIncoming());
+        assertTrue(fromFriend.getRemoveIncoming());
+        assertTrue(fromAsked.getRemoveIncoming());
+        assertTrue(fromFriend.getSendSubscribedPresence());
+        assertTrue(fromAsked.getSendSubscribedPresence());
+    }
+
+    @Test
+    public void incomingRequest_neverMutatesFriendOrOutgoing() {
+        // Входящий запрос от неизвестного: только запись incoming pending + social changed.
+        Decision d = PresenceFriendFlow.decide(Event.SUBSCRIBE, false, false);
+
+        assertFalse(d.getAddFriend());
+        assertFalse(d.getRemoveOutgoing());
+        assertFalse(d.getRemoveIncoming());
+        assertFalse(d.getAnnounceKey());
+        assertFalse(d.getSendSubscribedPresence());
+        assertTrue(d.getAddIncoming());
+        assertTrue(d.getEmitSocialChanged());
+    }
 }

@@ -95,7 +95,21 @@
 - `docs/TECH_DEBT_EXCEPTIONS.md` — инвентаризация ignored Throwable.
 - `docs/TESTING_REPORT.md` — тестовый отчёт.
 - `docs/SECURITY_REVIEW_11_5_2.md` — review auth/rate-limit метрик.
+- `docs/REFACTOR_FINAL_REPORT.md` — итог P5-05 (до/после, факты, незакрытое).
 
+## 5.1. P3-01 / P5-05 (добавлено)
+
+### P3-01 (domain/core модели, без wiring)
+- `app/src/main/java/com/haligali/messenger/core/model/ChatIdentity.kt` — identity чата (bare JID/type/serverId).
+- `app/src/main/java/com/haligali/messenger/core/model/MessageIdentity.kt` — identity сообщения + `stableKey()`.
+- `app/src/main/java/com/haligali/messenger/core/model/ChatType.kt` — enum типа чата.
+- `app/src/main/java/com/haligali/messenger/core/model/DeliveryState.kt` — enum доставки.
+- `app/src/main/java/com/haligali/messenger/core/model/MessageState.kt` — состояние сообщения (delivery/edited/deleted/encrypted).
+
+Ограничение: модели не подключены к legacy `XmppManager/ChatStore/UI` (только seam для следующих итераций).
+
+### P5-05 (финальный отчёт)
+- `docs/REFACTOR_FINAL_REPORT.md` — сводка до/после по фактам из репозитория/доков (без выдуманных процентов покрытия и CI-статусов).
 ## 6. Быстрые команды (без локальной APK-сборки)
 
 ```bash

@@ -64,6 +64,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private boolean inviteLink = false;
     /** Guard against rapid Join button show/hide flicker from async permission checks. */
     private volatile boolean joinBarShown = false;
+    // 10.1.3: показываем явный бан-диалог один раз за открытие комнаты.
+    private volatile boolean banNoticeShown = false;
     private XmppManager xmpp;
     private MessageSender sender;
     private ReactionManager reactionManager;
@@ -4407,6 +4409,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         private void applyChannelPermissions() {
             if (peer == null || !(com.haligali.messenger.data.ChatStore.isChannel(peer)
                     || com.haligali.messenger.data.ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP)) return;
+            // 10.1.3: RoomStatusStore должен быть инициализирован для проверки ban/deleted.
+            com.haligali.messenger.data.RoomStatusStore.init(getApplicationContext());
             final View host = findViewById(R.id.composerHost);
             final View readOnly = findViewById(R.id.channelReadOnly);
             final View muteBar = findViewById(R.id.channelMuteBar);
@@ -4512,7 +4516,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     boolean triedRejoin = false;
                     boolean deletedLocal = false;
                     try { deletedLocal = com.haligali.messenger.util.DeletedChatsStore.isDeleted(ChatKitChatActivity.this, peer); } catch (Throwable ignored) {}
-                    if (!joined && knownMemberLocal && !deletedLocal) {
+                    // 10.1.2/10.1.3: не пытаемся rejoin в удалённую/забаненную комнату.
+                    boolean bannedLocal = com.haligali.messenger.data.RoomStatusStore.isBanned(peer);
+                    boolean deletedServer = com.haligali.messenger.data.RoomStatusStore.isDeleted(peer);
+                    if (!joined && knownMemberLocal && !deletedLocal && !bannedLocal && !deletedServer) {
                         triedRejoin = true;
                         try {
                             xm.joinChannel(peer);
@@ -4525,7 +4532,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         joined = xm.isJoinedToRoom(peer);
                     }
                     role = xm.channelRole(peer);
-                    banned = xm.isBannedFromChannel(peer);
+                    banned = bannedLocal || xm.isBannedFromChannel(peer);
                     canPost = xm.canPublishInChannel(peer);
                     boolean selfOcc = xm.isSelfOccupant(peer);
                     boolean hasRole = "OWNER".equals(role) || "ADMIN".equals(role) || "SUBSCRIBER".equals(role);
@@ -4549,6 +4556,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 ui.post(() -> {
                     channelRole = resolvedRole;
                     updateRoomSecurityBanner();
+                    // 10.1.3: явный индикатор "вы забанены" при открытии комнаты.
+                    if (isBanned && !banNoticeShown) {
+                        banNoticeShown = true;
+                        if (!isFinishing() && !isDestroyed()) {
+                            new android.app.AlertDialog.Builder(ChatKitChatActivity.this)
+                                    .setMessage(R.string.room_banned_open_message)
+                                    .setPositiveButton(android.R.string.ok, null)
+                                    .show();
+                        }
+                    }
 
                     // Not a confirmed member and not joined -> show Join button.
                     // (Only when we truly could not join / no affiliation was found.)
@@ -4607,7 +4624,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                             boolean showHint = !subscriberBar;
                             if (showHint && readOnly instanceof TextView) {
                                 ((TextView) readOnly).setText(isBanned
-                                        ? R.string.channel_posting_banned
+                                        ? R.string.room_banned_open_message
                                         : (channelType ? R.string.channel_read_only
                                                 : R.string.group_admins_only_message));
                             }

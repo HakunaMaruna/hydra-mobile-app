@@ -1,0 +1,80 @@
+name: pr-gate
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+# Fast PR gate: do not race with unrelated refs; cancel stale runs for same PR.
+concurrency:
+  group: pr-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pr-gate:
+    name: PR gate (ratchet + unit tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check no new ignored Throwables (ratchet)
+        run: python3 scripts/check_ignored_throwables.py
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        shell: bash
+        run: |
+          set -e
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          TOOLS="$(ls -d "$ANDROID_HOME"/cmdline-tools/* 2>/dev/null | sort -V | tail -n1)"
+          SDKM="$TOOLS/bin/sdkmanager"
+          if [ -x "$SDKM" ]; then
+            yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+            "$SDKM" "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
+          fi
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: ${{ runner.os }}-gradle-
+
+      - name: Run unit tests
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew :app:testAliceDebugUnitTest --no-daemon 2>&1 | tee /tmp/gradle-pr-gate.log
+
+      - name: Generate JaCoCo coverage reports
+        if: success()
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew :app:jacocoAliceDebugUnitTestReport :app:jacocoCriticalCoverageReport --no-daemon 2>&1 | tee -a /tmp/gradle-pr-gate.log
+
+      - name: Upload JaCoCo coverage artifact
+        if: success() || failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-coverage-pr-${{ github.run_number }}
+          path: |
+            app/build/reports/jacoco/jacocoAliceDebugUnitTestReport/**
+            app/build/reports/jacoco/jacocoCriticalCoverageReport/**
+          if-no-files-found: warn

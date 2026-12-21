@@ -99,6 +99,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             bottomIsland.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> adjustListInsets.run());
         }
 
+        // RoomStatusStore нужен для индикаторов удалённой/забаненной комнаты (10.1.2/10.1.3).
+        com.haligali.messenger.data.RoomStatusStore.init(getApplicationContext());
         adapter = new ConversationAdapter(this);
         list.setAdapter(adapter);
         // Android 13+ needs an explicit runtime permission before any
@@ -108,6 +110,19 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         list.setOnItemClickListener((parent, view, position, id) -> {
             Conversation c = adapter.conversationAt(position);
             if (c == null) return;
+            // 10.1.2: удалённая комната не открывается как активная.
+            if (com.haligali.messenger.data.RoomStatusStore.isDeleted(c.peer)) {
+                Toast.makeText(this, R.string.room_deleted_label, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            // 10.1.3: явный индикатор при попытке открыть забаненную комнату.
+            if (com.haligali.messenger.data.RoomStatusStore.isBanned(c.peer)) {
+                new android.app.AlertDialog.Builder(this)
+                        .setMessage(R.string.room_banned_open_message)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show();
+                return;
+            }
             Intent i = new Intent(this, chatActivityClass());
             i.putExtra(ChatActivity.EXTRA_PEER, c.peer);
             i.putExtra(ChatActivity.EXTRA_TITLE, c.title);
@@ -1443,6 +1458,26 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             // Keep list previews calm: drop the loud warning glyph, keep the text.
             previewText = previewText.replaceFirst("^[\\s\\u26A0\\uFE0F\\u2757]+", "").trim();
             String timeText = formatListTime(c.lastTimestamp);
+            // 10.1.2/10.1.3: явный статус комнаты в списке (удалена/бан).
+            boolean roomDeleted = com.haligali.messenger.data.RoomStatusStore.isDeleted(c.peer);
+            boolean roomBanned = !roomDeleted && com.haligali.messenger.data.RoomStatusStore.isBanned(c.peer);
+            if (roomDeleted) {
+                title.setTextColor(getResources().getColor(R.color.chats_text_muted));
+                title.setPaintFlags(title.getPaintFlags() | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
+                preview.setTextColor(getResources().getColor(R.color.chats_text_muted));
+                previewText = getString(R.string.room_deleted_label);
+                titleText = titleText; // keep name visible but struck through
+            } else if (roomBanned) {
+                title.setTextColor(getResources().getColor(R.color.chats_text_muted));
+                title.setPaintFlags(title.getPaintFlags() & (~android.graphics.Paint.STRIKE_THRU_TEXT_FLAG));
+                preview.setTextColor(getResources().getColor(R.color.chats_text_muted));
+                previewText = getString(R.string.room_banned_label);
+            } else {
+                title.setTextColor(getResources().getColor(R.color.chats_text_primary));
+                title.setPaintFlags(title.getPaintFlags() & (~android.graphics.Paint.STRIKE_THRU_TEXT_FLAG));
+                preview.setTextColor(getResources().getColor(R.color.chats_text_secondary));
+            }
+
             title.setText(titleText);
             preview.setText(previewText);
             time.setText(timeText);

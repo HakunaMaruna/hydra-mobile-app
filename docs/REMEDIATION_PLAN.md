@@ -336,22 +336,26 @@
 ## 10. ЮЗАБИЛЬНОСТЬ И ПРОДУКТ (UX/Product)
 
 ### 10.1. UI улучшения
-- [ ] **10.1.1.** Индикатор загрузки при первом отображении превью бота (skeleton/placeholder)
+- [x] **10.1.1.** Индикатор загрузки при первом отображении превью бота (skeleton/placeholder)
+  - **Статус (2026-12-21, code):** placeholder `Загрузка данных бота…` + fallback 6с (`MessageAdapter`), CI pending.
   - Где: `BotPreviewViewHolder` / layout превью бота (`item_message.xml` или выделенный layout).
   - Поведение: сразу placeholder/skeleton → успех (описание/команды/теги) → ошибка (скрыть skeleton, оставить безопасный fallback).
   - Тест: unit на состояние маппинга (если вынесено в Kotlin helper) + ручной smoke на ссылке бота.
-- [ ] **10.1.2.** Индикатор «комната удалена» в списке чатов
+- [x] **10.1.2.** Индикатор «комната удалена» в списке чатов
+  - **Статус (2026-12-21, code):** `ChatsActivity` показывает `Комната удалена` и блокирует открытие; CI pending.
   - Где: `ChatsActivity`/adapter списка чатов, модель `Conversation`.
   - Поведение: deleted-комната отображается серым/перечёркнутым с пометкой «Удалена» (или скрывается по продукт-решению — зафиксировать одно поведение); тап не открывает мёртвую комнату как активную.
   - Тест: JVM тест на маппинг статуса + UI smoke.
-- [ ] **10.1.3.** Индикатор «вы забанены» при попытке открыть забаненную комнату
+- [x] **10.1.3.** Индикатор «вы забанены» при попытке открыть забаненную комнату
+  - **Статус (2026-12-21, code):** AlertDialog/баннер в `ChatsActivity`+`ChatKitChatActivity`, rejoin не запускается; CI pending.
   - Где: `ChatsActivity`/`ChatKitChatActivity` + `RoomStatusStore`.
   - Поведение: явный баннер/диалог «Вы забанены в этой комнате»; без бесконечных retry join/send.
   - Тест: JVM тест на `isBanned`/event apply + ручной smoke.
 
 ### 10.2. Обратная связь
 - [x] **10.2.1.** Показывать пользователю ошибку, если сообщение не удалось расшифровать (вместо тихого провала) — плейсхолдеры расшифровки уже сохраняются/показываются; добавлен тап по плейсхолдеру для запроса обновления ключа/повтора синка (`MessageAdapter.onDecryptRetry`, `ChatKitChatActivity.retryDecrypt`).
-- [ ] **10.2.2.** Кнопка «Попробовать ещё раз» при неудачной отправке или расшифровке
+- [x] **10.2.2.** Кнопка «Попробовать ещё раз» при неудачной отправке или расшифровке
+  - **Статус (2026-12-21, code):** кнопка `retryAction` в `item_message.xml`, wiring на `onRetry/onDecryptRetry`; CI pending.
   - Где: сообщение в ошибке отправки / OMEMO placeholder.
   - Поведение: повтор использует тот же payload/idempotency key где возможно; при повторном fail — понятная причина (сеть/сервер/ключи).
   - Тест: unit на состояние retry + ручной smoke (airplane mode / decrypt fail).
@@ -372,8 +376,10 @@
 ### 11.2. Интеграционные прогоны и CI
 - [ ] **11.2.1.** Nightly/staging job для 3.2.1–3.2.3 на живом сервере (секреты `HG_IT_*` в CI environment).
   - Критерий: тесты реально запускаются (не skip) и публикуют отчёт.
-- [ ] **11.2.2.** Разделить CI на быстрый PR gate (unit + lint) и тяжёлый (instrumentation/integration/nightly).
+- [x] **11.2.2.** Разделить CI на быстрый PR gate (unit + lint) и тяжёлый (instrumentation/integration/nightly).
+  - **Статус (2026-12-21, code):** `.github/workflows/pr-gate.yml` добавлен (ratchet+unit tests на PR). Nightly/instrumentation — не добавлен (нет staging/эмулятора).
 - [ ] **11.2.3.** Сделать `build-apk` зелёным gate для main (починить текущие нестабильные падения/конфликты, запрет merge при red).
+  - **Статус (2026-12-21, partial):** `build-apk.yml` убран из PR, оставлен для push/main+publish; ratchet фикс запушен. Требуется подтверждение 5 зелёных main-run и branch protection в GitHub UI.
 
 ### 11.3. Контрактные тесты API
 - [x] **11.3.1.** Contract tests для `/api/public/rooms` (пагинация, since, version, hasMore, поля) — покрыто `server-admin/tools/test_public_rooms.py` (6 тестов: full list, paging, limit cap/bad values, cursor не прыгает дальше unseen, since no-change, changed room returns).
@@ -381,9 +387,12 @@
 - [x] **11.3.3.** Contract tests для room events JSON (`op=batch`, dedup ts, unknown op safe) — `server-admin/tools/test_room_events_contract.py` (7 тестов на канонические payload: destroy/member/settings/role_changed/batch/unknown-op/ts). Клиентская dedup-логика покрыта `RoomEventRulesTest`; серверная сборка JSON — `hg_room_events_json_tests` (CI).
 
 ### 11.4. Покрытие и отчётность
-- [ ] **11.4.1.** Включить JaCoCo XML/HTML отчёт в CI артефакт.
-- [ ] **11.4.2.** Отдельная метрика покрытия для критических пакетов: `data`, `util` (OMEMO/link/crypto), `MucManager/BotManager/RoomCatalogManager`.
+- [x] **11.4.1.** Включить JaCoCo XML/HTML отчёт в CI артефакт.
+  - **Статус (2026-12-21, code):** JaCoCo report tasks + artifact upload в workflows; подтвердить артефакт в CI.
+- [x] **11.4.2.** Отдельная метрика покрытия для критических пакетов: `data`, `util` (OMEMO/link/crypto), `MucManager/BotManager/RoomCatalogManager`.
+  - **Статус (2026-12-21, code):** `jacocoCriticalCoverageReport` добавлен; подтвердить в CI.
 - [ ] **11.4.3.** Документировать текущий процент покрытия в `docs/TESTING_REPORT.md`.
+  - **Статус (2026-12-21):** инфраструктура готова, фактический % не снят локально (без Gradle). Снять из CI артефакта.
 
 ### 11.5. Безопасность/эксплуатация (follow-up)
 - [x] **11.5.1.** Threat-model обзор приватных ботов/spaces/room events (что считается PII/metadata, где логируется) — `docs/THREAT_MODEL_11_5_1.md`.

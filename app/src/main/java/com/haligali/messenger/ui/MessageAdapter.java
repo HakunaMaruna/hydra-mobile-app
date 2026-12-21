@@ -1627,6 +1627,23 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.body.setOnClickListener(retryDecrypt);
         }
 
+        // 10.2.2: явная кнопка "Повторить" для неудачной отправки или расшифровки.
+        if (h.retryAction != null) {
+            boolean decryptFail = !selectionMode && actionListener != null && m.text != null
+                    && isDecryptPlaceholderText(m.text) && !m.deletedForAll;
+            boolean sendFail = !selectionMode && actionListener != null && m.outgoing && m.status < 0 && !m.deletedForAll;
+            boolean showRetry = decryptFail || sendFail;
+            h.retryAction.setVisibility(showRetry ? View.VISIBLE : View.GONE);
+            if (decryptFail) {
+                h.retryAction.setOnClickListener(v -> actionListener.onDecryptRetry(m));
+            } else if (sendFail) {
+                h.retryAction.setOnClickListener(v -> actionListener.onRetry(m));
+            } else {
+                h.retryAction.setOnClickListener(null);
+                h.retryAction.setClickable(false);
+            }
+        }
+
         if (actionListener != null) {
             View.OnLongClickListener actions = v -> {
                 // Articles: the menu comes only from the manual 600ms press in
@@ -2888,8 +2905,25 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         });
 
             // Bot preview metadata: fetch description/commands/tags from the public API.
-            if (h.botPreviewHolder.bindBotMetadata(ctx, m, ent, h.getBindingAdapterPosition())) {
-                // metadata is loaded asynchronously and written to entityDesc by the holder
+            boolean botMetaStarted = h.botPreviewHolder.bindBotMetadata(ctx, m, ent, h.getBindingAdapterPosition());
+            if (botMetaStarted) {
+                // 10.1.1: минимальный placeholder загрузки на первом показе превью бота.
+                // Holder перезапишет entityDesc при успехе; fallback вернёт базовый текст,
+                // если загрузка не дала результата (нет доступа/ошибка/таймаут).
+                final String baseDesc = desc;
+                final int bindPos = h.getBindingAdapterPosition();
+                if (h.entityDesc != null) {
+                    h.entityDesc.setText(baseDesc + "\n" + ctx.getString(R.string.bot_preview_loading));
+                    h.entityDesc.setVisibility(View.VISIBLE);
+                }
+                h.itemView.postDelayed(() -> {
+                    if (h.getBindingAdapterPosition() != bindPos) return;
+                    if (h.entityDesc == null) return;
+                    CharSequence cur = h.entityDesc.getText();
+                    if (cur != null && cur.toString().endsWith(ctx.getString(R.string.bot_preview_loading))) {
+                        h.entityDesc.setText(baseDesc);
+                    }
+                }, 6000);
             }
     }
 
@@ -5103,6 +5137,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final ImageButton voicePlay, voiceShare;
         final WaveformView voiceWave;
         final TextView voiceDuration, voiceSpeed, fileName, body, meta, imageMeta, progressText, dateSeparator, replyPreview, replyAuthor, signature;
+        final TextView retryAction; // 10.2.2: явная кнопка "Повторить"
         final TextView voiceTitle;
         final ImageView imageAction, fileAction;
         final TextView videoBadge;
@@ -5173,6 +5208,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             fileName = v.findViewById(R.id.fileName);
             body = v.findViewById(R.id.body);
             meta = v.findViewById(R.id.meta);
+            retryAction = v.findViewById(R.id.retryAction);
             signature = v.findViewById(R.id.signature);
             imageMeta = v.findViewById(R.id.imageMeta);
             imageAction = v.findViewById(R.id.imageAction);

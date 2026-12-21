@@ -1,47 +1,50 @@
-# Отчёт: план исправлений, раздел 3 (Тестирование)
+# Отчёт по тестированию
 
-Дата: 2026-12-20
+Дата обновления: 2026-12-21 (W3/T3, docs/report scope)
 
-## Что сделано
+## Актуальный срез (факты из репозитория)
 
-### 3.1 Unit-тесты
-- `app/src/test/java/com/haligali/messenger/util/BotPreviewLoaderTest.java`
-  - кэш по паре `userId:botName`;
-  - TTL кэша 24 часа (границы);
-  - rate limit 10 секунд (границы);
-  - обработка кода 200 / 404 / 500;
-  - лимит тела ответа 1 МБ (границы);
-  - значения connect-timeout 5 с и read-timeout 15 с.
-  Для этого в `BotPreviewLoader` добавлены чистые helper-методы
-  (`cacheKey`, `isCacheFresh`, `isThrottled`, `isSuccessResponse`,
-  `isWithinBodyLimit`); сам загрузчик использует их же.
-- `app/src/test/java/com/haligali/messenger/data/ChatStoreTest.java`
-  - стабильный ключ удалённого сообщения (`deletedContentKey`);
-  - совпадение tombstone по id и по сигнатуре содержимого;
-  - фильтрация списка чатов: комнаты комментариев скрыты;
-  - тип комнаты по умолчанию и после `setType`.
-  В `ChatStore` выделены чистые helper-методы `tombstoneMatches` и
-  `isHiddenConversationPeer`; `isDeleted()` и `conversations()` используют их.
-- `EntityLinksTest` и `SpaceLinkPreviewTest` уже были — проходят в общем прогоне.
+- JVM-тесты (Android, `app/src/test/java`): **44 Java + 1 Kotlin** файлов.
+- Server-admin тесты (`server-admin/tools/test_*.py`): **6** файлов.
+- Prod-код (`app/src/main/java`): **190 Java + 33 Kotlin** файлов (включая новые `core/model/*` seam-модели, добавленные в этом проходе).
+- `catch (Throwable ignored)` (ratchet): **727** (baseline 727, `scripts/check_ignored_throwables.py`).
 
-### 3.4 Покрытие и CI
-- В `app/build.gradle` включён `testCoverageEnabled true` для debug (Jacoco).
-- В `app/build.gradle` включён `unitTests.returnDefaultValues = true`.
-- В `.github/workflows/build-apk.yml` добавлен шаг `Run unit tests`
-  (`./gradlew :app:testAliceDebugUnitTest`) перед сборкой APK.
+## CI / coverage (проверяемо)
 
-## Что не сделано и почему
+- `.github/workflows/build-apk.yml`:
+  - запускает `python3 scripts/check_ignored_throwables.py` (ratchet);
+  - запускает unit tests: `./gradlew :app:testAliceDebugUnitTest --no-daemon`;
+  - собирает debug APK через GitHub Actions (локальные APK-сборки запрещены правилами проекта).
+- `app/build.gradle`: для `debug` включён `testCoverageEnabled true` (Jacoco instrumentation hook).
+- **JaCoCo (11.4.1, код добавлен в репозитории):** в `app/build.gradle` добавлены задачи `jacocoAliceDebugUnitTestReport` (полный) и `jacocoCriticalCoverageReport` (data/util/MucManager/BotManager/RoomCatalogManager). В `build-apk.yml`/`pr-gate.yml` добавлены шаги генерации и upload artifact `jacoco-coverage-*` (XML+HTML). Фактический % покрытия не снимался локально; брать из CI-артефакта.
+- **PR gate (11.2.2):** добавлен `.github/workflows/pr-gate.yml` (`pull_request`) — ratchet + `:app:testAliceDebugUnitTest`.
+- **Build APK gate (11.2.3):** `build-apk.yml` убран из `pull_request`, оставлен для push/main + release/publish path.
 
-- **3.1.2** `markBanned` / `isBanned` / `updateRoomMeta` / `unmarkDeleted`:
-  таких методов в `ChatStore` сейчас нет (бан хранится в `XmppManager`,
-  откат удаления — через `DeletedChatsStore.forget`). Тесты на них добавить
-  нельзя, пока методы не появятся (связано с разделом 4).
-- **3.1.5** `MucManager`, `BotManager`, `RoomCatalogManager` ещё не выделены
-  из `XmppManager` (раздел 2.1). Тестировать нечего.
-- **3.2** Интеграционные тесты требуют живого сервера и события от комнат.
-  В CI нет ejabberd, поэтому не запускаются.
-- **3.3** Espresso-тесты требуют эмулятор/устройство. В CI эмулятора нет.
+## Что уже покрыто (по предыдущему срезу + существующим тестам)
 
-## Проверка
-- Прогон unit-тестов выполняется в GitHub Actions на каждый пуш.
-- Локально JDK/Android SDK нет, поэтому тесты запускаются только в CI.
+### JVM / unit
+- Room events / правила свежести: `RoomEventRulesTest` и связанные тесты.
+- Bot preview / parsing / cache / rate-limit / fail-closed: `BotPreviewLoaderTest`, `BotPreviewLoaderAdversarialTest`.
+- Store/DB/helper логика: `ChatStoreTest`, `RoomEventStoreTest`, `RoomStatusStoreTest`, `AppResultTest` и др.
+- MAM/presence/registry/helpers: `MamArchiveHelperTest`, `MamCursorPolicyTest`, `PresenceRosterHelperTest`, `PresenceFriendFlowTest`, `RoomEventParserTest`, `XmppListenerRegistryContractTest`, `ConnectionManagerContractTest`, `XmppClientContractTest`.
+
+### Integration-like (живой сервер, skip если недоступен)
+- `RoomDeleteCycleTest.java` — удаление/исчезновение комнаты.
+- `RoomBanTest.java` — бан/доступ.
+- `RoomLeaveTest.java` — leave/rollback сценарии.
+Примечание: эти тесты зависят от живого стенда и в обычном CI могут пропускаться (`Assume`).
+
+### Server-admin
+- Пакет `server-admin/tools/test_*.py` (6 файлов) покрывает public rooms/KPI/room-events contract/admin API и др. (запуск: `cd server-admin && PYTHONPATH=. python3 -m unittest discover -s tools -p 'test_*.py'`).
+
+## Ограничения / что не подтверждено
+
+- Процент покрытия (line/branch) **не измерялся** в этом проходе и не заявляется.
+- Полный прогон Gradle/CI в этом чате не запускался (и APK локально не собирался).
+- Espresso/UI instrumentation (раздел 3.3 REMEDIATION_PLAN) остаётся отдельным блокером (эмулятор/устройство + тестовый контур).
+
+## Следующие шаги (безопасные)
+
+1. Закрыть 11.4.1: добавить генерацию/публикацию JaCoCo XML/HTML артефакта в CI.
+2. Добавить nightly/staging прогон integration-like тестов на живом стенде (11.2.1).
+3. Отдельно завести instrumentation job для Espresso (3.3.x).

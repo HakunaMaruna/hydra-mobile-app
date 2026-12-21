@@ -4,7 +4,6 @@ on:
   push:
     branches: [ main, master, voice-redesign, design/chats-reference, feature/channels-full, feature/channels-green, feature/remove-media-border, feature/unified-modals-menu, feat/comments-media, feature/telegram-message-menu ]
     tags: ['v*.*.*']
-  pull_request:
   workflow_dispatch:
 
 # Serialize runs per ref: parallel runs race when clobbering the shared
@@ -18,7 +17,8 @@ permissions:
 
 jobs:
   build:
-    if: startsWith(github.ref, 'refs/heads/') || startsWith(github.ref, 'refs/pull/')
+    name: Build APK (push/main gate + publish)
+    if: startsWith(github.ref, 'refs/heads/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -91,6 +91,23 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew :app:testAliceDebugUnitTest --no-daemon 2>&1 | tee /tmp/gradle-build.log
+
+      - name: Generate JaCoCo coverage reports
+        if: success()
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew :app:jacocoAliceDebugUnitTestReport :app:jacocoCriticalCoverageReport --no-daemon 2>&1 | tee -a /tmp/gradle-build.log
+
+      - name: Upload JaCoCo coverage artifact
+        if: success() || failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-coverage-${{ github.run_number }}
+          path: |
+            app/build/reports/jacoco/jacocoAliceDebugUnitTestReport/**
+            app/build/reports/jacoco/jacocoCriticalCoverageReport/**
+          if-no-files-found: warn
 
       - name: Build debug APK (retry on transient Maven 429 / network)
         shell: bash

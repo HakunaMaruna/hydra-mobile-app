@@ -142,23 +142,24 @@ app/
 - [ ] **P2-L2** Вынести list state mapping / actions.
 
 ## Фаза 3 — Java → Kotlin (по фичам)
-- [ ] **P3-01** domain/core модели и мапперы.
+- [ ] **P3-01** domain/core модели и мапперы. *(частично, 2026-12-21 W3/T3: добавлены малые Kotlin data class/enum в `core/model` для chat/message identity+state; мапперы и wiring не делались)*
 - [ ] **P3-02** data/xmpp адаптеры/обёртки (новые, маленькие).
 - [ ] **P3-03** presentation state/viewmodel для новых/рефакторимых экранов.
 - [ ] **P3-04** UI-фрагменты/Compose только точечно, где уже есть граница.
 
 ## Фаза 4 — Документация и комментарии
-- [ ] **P4-01** KDoc на публичных API новых Kotlin-классов.
-- [ ] **P4-02** Комментарии «почему» для MAM/RSM, roster push, presence probes, reconnect backoff, resource conflict, OMEMO.
-- [ ] **P4-03** Обновить `docs/ARCHITECTURE.md` под фактическую структуру.
-- [ ] **P4-04** Обновить `docs/AGENT_CODEMAP.md` после каждого крупного переноса.
+- [x] **P4-01** KDoc на публичных API новых Kotlin-классов. *(для новых `core/model/*`; старые файлы не трогались по scope T3)*
+- [ ] **P4-02** Комментарии «почему» для MAM/RSM, roster push, presence probes, reconnect backoff, resource conflict, OMEMO. *(частично: добавлена секция "Почему" в `docs/ARCHITECTURE.md`; точечные KDoc/комментарии в legacy-коде требуют отдельного прохода по разрешённым файлам)*
+- [x] **P4-03** Обновить `docs/ARCHITECTURE.md` под фактическую структуру.
+- [x] **P4-04** Обновить `docs/AGENT_CODEMAP.md` после каждого крупного переноса.
 
 ## Фаза 5 — Тесты и финализация
 - [ ] **P5-01** Characterization tests для критических XMPP flows.
 - [ ] **P5-02** Unit tests для domain/viewmodel/use-case (новых).
-- [ ] **P5-03** Fake XmppClient для тестов без реального сервера.
+- [x] **P5-03** Fake XmppClient для тестов без реального сервера.
+  - `app/src/test/java/com/haligali/messenger/core/xmpp/FakeXmppClient.kt` + `FakeXmppClientTest.java` (W4).
 - [ ] **P5-04** Удаление доказанно мёртвого кода.
-- [ ] **P5-05** Финальный отчёт до/после (строки, Kotlin доля, тесты, ignored Throwable, listeners вне registry).
+- [x] **P5-05** Финальный отчёт до/после (строки, Kotlin доля, тесты, ignored Throwable, listeners вне registry). *(см. `docs/REFACTOR_FINAL_REPORT.md`)*
 
 ## 5. Стоп-точки (обязательные)
 

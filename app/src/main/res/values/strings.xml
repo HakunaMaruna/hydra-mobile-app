@@ -363,6 +363,11 @@
     <string name="chat_unarchive">Из архива</string>
     <string name="chat_move_folder">В папку</string>
     <string name="chat_deleted">Чат удалён</string>
+    <!-- 10.1.2/10.1.3: статусы удалённой/забаненной комнаты -->
+    <string name="room_deleted_label">Комната удалена</string>
+    <string name="room_banned_label">Вы забанены</string>
+    <string name="room_banned_open_message">Вы забанены в этой комнате</string>
+    <string name="bot_preview_loading">Загрузка данных бота…</string>
     <string name="chat_archived">Чат в архиве</string>
     <string name="chat_unarchived">Чат возвращён</string>
     <string name="folder_all">Все чаты</string>
