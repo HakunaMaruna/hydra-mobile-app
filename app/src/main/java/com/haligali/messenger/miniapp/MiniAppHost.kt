@@ -118,10 +118,13 @@ object MiniAppHost {
         val reviewBtn = android.widget.Button(activity)
         reviewBtn.text = "Отзыв"
         reviewBtn.textSize = 12f
+        reviewBtn.setBackgroundResource(com.haligali.messenger.R.drawable.bg_modal_button)
+        reviewBtn.setTextColor(0xFFFFFFFF.toInt())
         reviewBtn.setOnClickListener {
             val input = android.widget.EditText(activity)
             input.hint = "Ваш отзыв"
-            val dlg = androidx.appcompat.app.AlertDialog.Builder(activity)
+            input.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8))
+            val dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(activity)
                 .setTitle("Отзыв о ${app.title}")
                 .setView(input)
                 .setPositiveButton("Отправить") { _, _ ->
@@ -131,7 +134,7 @@ object MiniAppHost {
                 }
                 .setNegativeButton("Отмена", null)
                 .create()
-            dlg.show()
+            com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg)
         }
         val reviewLp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,

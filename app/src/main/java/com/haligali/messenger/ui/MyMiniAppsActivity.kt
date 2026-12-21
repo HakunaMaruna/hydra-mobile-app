@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
@@ -33,16 +34,38 @@ class MyMiniAppsActivity : AppCompatActivity() {
                 val row = LinearLayout(this@MyMiniAppsActivity)
                 row.orientation = LinearLayout.VERTICAL
                 row.setPadding(24, 24, 24, 24)
+                row.setBackgroundResource(R.drawable.bg_app_modal)
+
+                val header = LinearLayout(this@MyMiniAppsActivity)
+                header.orientation = LinearLayout.HORIZONTAL
+                header.gravity = android.view.Gravity.CENTER_VERTICAL
+
+                val avatar = TextView(this@MyMiniAppsActivity)
+                avatar.text = app.title.take(1).uppercase()
+                avatar.setTextColor(0xFFFFFFFF.toInt())
+                avatar.gravity = android.view.Gravity.CENTER
+                avatar.textSize = 16f
+                avatar.setTypeface(null, android.graphics.Typeface.BOLD)
+                val avatarLp = LinearLayout.LayoutParams(48, 48)
+                avatarLp.setMargins(0, 0, 16, 0)
+                avatar.layoutParams = avatarLp
+                avatar.background = getDrawable(R.drawable.avatar_bg)
+                header.addView(avatar)
 
                 val title = TextView(this@MyMiniAppsActivity)
                 title.text = app.title
                 title.textSize = 16f
                 title.setTypeface(null, android.graphics.Typeface.BOLD)
-                row.addView(title)
+                title.setTextColor(getColor(R.color.text_primary))
+                header.addView(title)
+
+                row.addView(header)
 
                 val subtitle = TextView(this@MyMiniAppsActivity)
                 subtitle.text = app.subtitle
                 subtitle.textSize = 13f
+                subtitle.setTextColor(getColor(R.color.text_secondary))
+                subtitle.setPadding(0, 8, 0, 12)
                 row.addView(subtitle)
 
                 val actions = LinearLayout(this@MyMiniAppsActivity)
@@ -50,12 +73,24 @@ class MyMiniAppsActivity : AppCompatActivity() {
 
                 val open = Button(this@MyMiniAppsActivity)
                 open.text = "Открыть"
+                open.setBackgroundResource(R.drawable.bg_modal_button_primary)
+                open.setTextColor(getColor(R.color.hg_primary_text))
+                open.setPadding(24, 12, 24, 12)
                 open.setOnClickListener { app.open(this@MyMiniAppsActivity) }
                 actions.addView(open)
 
                 val widget = Button(this@MyMiniAppsActivity)
                 val visible = MiniAppWidgets.isWidgetVisible(this@MyMiniAppsActivity, app.id)
                 widget.text = if (visible) "Убрать виджет" else "Добавить виджет"
+                widget.setBackgroundResource(R.drawable.bg_modal_button)
+                widget.setTextColor(getColor(R.color.text_primary))
+                widget.setPadding(24, 12, 24, 12)
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                lp.setMargins(12, 0, 0, 0)
+                widget.layoutParams = lp
                 widget.setOnClickListener {
                     if (MiniAppWidgets.isWidgetVisible(this@MyMiniAppsActivity, app.id)) {
                         MiniAppWidgets.removeWidget(this@MyMiniAppsActivity, app.id)

@@ -93,6 +93,27 @@ app/src/main/java/com/haligali/messenger/miniapp/
 6. «Добавить к себе»: `WebApp.addToHomeScreen()` создаёт ярлык на
    домашнем экране.
 
+### JS-мост Hydra (аналог Telegram.WebApp)
+
+Доступен в JS как `window.Hydra`. Методы:
+- `getUserId()`, `getChatId()` — идентификаторы.
+- `hasPermission(permission)` — проверка разрешения.
+- `initData()` / `initDataUnsafe()` — подписанные данные пользователя.
+- `themeParams()` / `colorScheme()` — цвета приложения.
+- `setWidgetData(json)` / `getWidgetData()` — данные виджета.
+- `cloudStorageGet/Set/Remove(key, value)` — облачное хранилище.
+- `hapticImpact/Selection/Notification()` — вибрация.
+- `mainButtonSetText/Show/Hide()`, `backButtonShow/Hide()` — кнопки.
+- `openLink(url)` — открытие ссылок.
+- `close()` — закрыть приложение.
+- `log(message)` — лог.
+
+### Оценки и комментарии
+
+- Локально: `MiniAppRatingStore` (SharedPreferences) — оценка 1..5 и список отзывов.
+- Сервер: агрегированный рейтинг и отзывы (в планах).
+- UI: модалка оценки (звёзды) + поле комментария в стиле приложения (AppDialogs).
+
 ### Как это работает в Hydra
 
 - Мини-приложения — веб (WebMiniApp): HTML/JS по URL.

@@ -307,30 +307,37 @@ public class BotsActivity extends AppCompatActivity {
                 "Погода в выбранном городе", "Мини-приложение: погода", 27);
         weather.tags.add("app");
         weather.description = "Мини-приложение: погода в выбранном городе";
-        weather.installs = 0;
-        weather.users = 0;
-        weather.ratingAvg = -1;
-        weather.ratingCount = 0;
+        fillMiniAppStats(weather, "weather_app");
         out.add(weather);
         BotEntry currency = systemBot("currency_app", "Курс валют",
                 "Актуальный курс валют", "Мини-приложение: курс валют", 26);
         currency.tags.add("app");
         currency.description = "Мини-приложение: актуальный курс валют";
-        currency.installs = 0;
-        currency.users = 0;
-        currency.ratingAvg = -1;
-        currency.ratingCount = 0;
+        fillMiniAppStats(currency, "currency_app");
         out.add(currency);
         BotEntry weatherWeb = systemBot("weather_web", "Погода (веб)",
                 "Веб-мини-приложение: погода", "Мини-приложение: погода (веб)", 25);
         weatherWeb.tags.add("app");
         weatherWeb.description = "Мини-приложение: погода (веб)";
-        weatherWeb.installs = 0;
-        weatherWeb.users = 0;
-        weatherWeb.ratingAvg = -1;
-        weatherWeb.ratingCount = 0;
+        fillMiniAppStats(weatherWeb, "weather_web");
         out.add(weatherWeb);
         return out;
+    }
+
+    /** Заполняет статистику mini app из MiniAppCatalog. */
+    private void fillMiniAppStats(BotEntry b, String appId) {
+        try {
+            for (com.haligali.messenger.miniapp.MiniAppManifest m
+                    : com.haligali.messenger.miniapp.MiniAppCatalog.INSTANCE.fallback()) {
+                if (m != null && appId.equals(m.getId())) {
+                    b.installs = m.getInstalls();
+                    b.users = m.getUsers();
+                    b.ratingAvg = m.getRatingAvg();
+                    b.ratingCount = m.getRatingCount();
+                    break;
+                }
+            }
+        } catch (Throwable ignored) {}
     }
 
     private BotEntry systemBot(String name, String displayName, String desc, String about, int score) {
