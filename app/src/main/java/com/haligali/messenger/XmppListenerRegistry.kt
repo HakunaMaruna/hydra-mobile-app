@@ -1,7 +1,9 @@
 package com.haligali.messenger
 
+import com.haligali.messenger.util.DiagLog
 import org.jivesoftware.smack.AbstractXMPPConnection
 import org.jivesoftware.smack.filter.StanzaTypeFilter
+import org.jivesoftware.smackx.muc.MultiUserChatManager
 
 /**
  * Central place for core stanza listener wiring (P2-X4).
@@ -34,5 +36,30 @@ object XmppListenerRegistry {
 
         xmpp.detachListener(connection, xmpp.roomEventsListener)
         connection.addAsyncStanzaListener(xmpp.roomEventsListener, StanzaTypeFilter.MESSAGE)
+    }
+
+    /**
+     * Attaches invitation listener once per connection identity.
+     *
+     * XEP-0198 resume can re-run attach on the same connection object; guard prevents
+     * duplicate invitation callbacks.
+     *
+     * @return connection to store as "attachedFor" (same as before).
+     */
+    @JvmStatic
+    fun attachInvitationListener(
+        connection: AbstractXMPPConnection,
+        xmpp: XmppManager,
+        attachedFor: AbstractXMPPConnection?
+    ): AbstractXMPPConnection {
+        if (attachedFor === connection) return connection
+        try {
+            MultiUserChatManager.getInstanceFor(connection)
+                .addInvitationListener(xmpp.invitationListener)
+        } catch (t: Throwable) {
+            // Listener registration failure must not break reconnect flow.
+            DiagLog.w("MUC", "invitation listener: $t")
+        }
+        return connection
     }
 }

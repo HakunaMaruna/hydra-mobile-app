@@ -99,7 +99,8 @@ app/
 - [ ] **P2-X3** Выделить `XmppConnectionManager` (connect/reconnect/backoff/state).
 - [ ] **P2-X4** Выделить регистрацию слушателей в `XmppListenerRegistry`/stanza layer.
   - [x] Core listeners (message/presence/roomEvents) вынесены в `XmppListenerRegistry.attachCoreListeners` (порядок сохранён).
-  - [ ] Invitation listener / reconnect listener lifecycle (stateful) — следующий шаг.
+  - [x] Invitation listener attach вынесен в `XmppListenerRegistry.attachInvitationListener` (guard по identity connection сохранён; состояние `invitationAttachedFor` пока в ConnectionManager).
+  - [ ] Reconnect/ConnectionListener lifecycle — следующий шаг.
 - [ ] **P2-X5** Выделить MAM/Archive слой.
 - [ ] **P2-X6** Выделить Presence/Roster слой.
 - [ ] **P2-X7** Оставить `XmppManager` тонким фасадом/адаптером совместимости.

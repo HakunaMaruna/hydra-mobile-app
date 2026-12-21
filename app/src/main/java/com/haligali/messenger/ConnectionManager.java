@@ -22,7 +22,6 @@ import org.jivesoftware.smack.tcp.XMPPTCPConnectionConfiguration;
 import org.jivesoftware.smackx.carbons.CarbonManager;
 import org.jivesoftware.smackx.iqregister.AccountManager;
 import org.jivesoftware.smackx.muc.InvitationListener;
-import org.jivesoftware.smackx.muc.MultiUserChatManager;
 import org.jivesoftware.smackx.ping.PingManager;
 import org.jivesoftware.smackx.receipts.DeliveryReceiptManager;
 import org.jxmpp.jid.Jid;
@@ -787,17 +786,9 @@ public final class ConnectionManager {
         // order and detach-before-attach are preserved by XmppListenerRegistry.
         XmppListenerRegistry.attachCoreListeners(connection, xmpp);
         // Channel invitations arrive as messages carrying a MUC user extension.
-        // Guard by identity: on an XEP-0198 resume this runs on the same
-        // connection object and must not stack duplicate invitation listeners.
-        if (invitationAttachedFor != connection) {
-            invitationAttachedFor = connection;
-            try {
-                MultiUserChatManager.getInstanceFor(connection)
-                        .addInvitationListener(xmpp.invitationListener);
-            } catch (Throwable t) {
-                com.haligali.messenger.util.DiagLog.w("MUC", "invitation listener: " + t);
-            }
-        }
+        // Guard by identity is inside registry (same-connection resume must not duplicate).
+        invitationAttachedFor = XmppListenerRegistry.attachInvitationListener(
+                connection, xmpp, invitationAttachedFor);
     }
 
     // ---------------- crypto keys (init) ----------------

@@ -91,4 +91,14 @@ public class XmppManagerListenerContractTest {
         assertNotNull(m);
         assertTrue(Modifier.isStatic(m.getModifiers()) || Modifier.isPublic(m.getModifiers()));
     }
+
+    @Test
+    public void listenerRegistry_hasAttachInvitationListener() throws Exception {
+        Method m = XmppListenerRegistry.class.getDeclaredMethod(
+                "attachInvitationListener",
+                org.jivesoftware.smack.AbstractXMPPConnection.class,
+                XmppManager.class,
+                org.jivesoftware.smack.AbstractXMPPConnection.class);
+        assertNotNull(m);
+    }
 }
