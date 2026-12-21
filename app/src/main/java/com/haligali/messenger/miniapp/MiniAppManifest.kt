@@ -26,5 +26,7 @@ data class MiniAppManifest(
     val users: Int = 0,
     val installs: Int = 0,
     // Минимальные настройки приложения (ключи/поля, которые оно использует).
-    val settings: List<String> = emptyList()
+    val settings: List<String> = emptyList(),
+    // Режим открытия: true — полноэкранный overlay, false — bottom sheet.
+    val fullscreen: Boolean = true
 )

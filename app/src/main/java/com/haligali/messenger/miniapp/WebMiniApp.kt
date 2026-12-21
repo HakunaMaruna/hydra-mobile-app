@@ -26,6 +26,11 @@ import javax.crypto.spec.SecretKeySpec
  */
 class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
     override val id: String = manifest.id
+
+    override fun open(activity: Activity) {
+        // Полноэкранный режим или bottom sheet по настройке манифеста.
+        MiniAppHost.show(activity, this, bottomSheet = !manifest.fullscreen)
+    }
     override val title: String = manifest.title
     override val subtitle: String = manifest.subtitle
     override val permissions: List<String> = manifest.permissions

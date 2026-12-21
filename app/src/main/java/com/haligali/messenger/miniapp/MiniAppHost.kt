@@ -11,7 +11,7 @@ import androidx.activity.OnBackPressedCallback
 object MiniAppHost {
     private const val TAG = "miniapp_host"
 
-    fun show(activity: Activity, app: MiniApp) {
+    fun show(activity: Activity, app: MiniApp, bottomSheet: Boolean = false) {
         val content = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
         close(activity)
 
@@ -21,10 +21,20 @@ object MiniAppHost {
 
         val column = LinearLayout(activity)
         column.orientation = LinearLayout.VERTICAL
-        column.layoutParams = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.MATCH_PARENT
-        )
+        val colLp = if (bottomSheet) {
+            val lp = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                (activity.resources.displayMetrics.heightPixels * 0.85).toInt()
+            )
+            lp.gravity = android.view.Gravity.BOTTOM
+            lp
+        } else {
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        column.layoutParams = colLp
 
         val header = LinearLayout(activity)
         header.orientation = LinearLayout.HORIZONTAL
@@ -87,7 +97,8 @@ object MiniAppHost {
         column.addView(header)
         column.addView(divider)
 
-        // Рейтинг и отзывы мини-приложения (по аналогии с ботами).
+        // Рейтинг и отзывы мини-приложения (по аналогии с ботами): нативная
+        // модалка с оценкой 1..5 и комментарием, в стиле приложения.
         val ratingRow = LinearLayout(activity)
         ratingRow.orientation = LinearLayout.HORIZONTAL
         ratingRow.gravity = android.view.Gravity.CENTER_VERTICAL
@@ -97,54 +108,76 @@ object MiniAppHost {
         val ratingText = TextView(activity)
         ratingText.setTextColor(0xFFA9ABB1.toInt())
         ratingText.textSize = 13f
+        val ratingLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        ratingText.layoutParams = ratingLp
         ratingRow.addView(ratingText)
 
-        val stars = arrayOfNulls<TextView>(5)
-        for (i in 0 until 5) {
-            val star = TextView(activity)
-            star.text = "★"
-            star.textSize = 18f
-            star.setPadding(dp(activity, 2), 0, dp(activity, 2), 0)
-            val value = i + 1
-            star.setOnClickListener {
-                MiniAppRatingStore.setUserRating(activity, app.id, value)
-                updateRatingUi(activity, app.id, ratingText, stars)
-                android.widget.Toast.makeText(activity, "Спасибо! Оценка отправлена.", android.widget.Toast.LENGTH_SHORT).show()
-            }
-            stars[i] = star
-            ratingRow.addView(star)
-        }
+        val rateBtn = android.widget.Button(activity)
+        rateBtn.text = "Оценить"
+        rateBtn.textSize = 12f
+        rateBtn.setBackgroundResource(com.haligali.messenger.R.drawable.bg_modal_button)
+        rateBtn.setTextColor(0xFFFFFFFF.toInt())
+        rateBtn.setOnClickListener {
+            var selected = MiniAppRatingStore.getUserRating(activity, app.id)
+            val root = LinearLayout(activity)
+            root.orientation = LinearLayout.VERTICAL
+            root.setPadding(dp(activity, 16), dp(activity, 8), dp(activity, 16), dp(activity, 8))
 
-        val reviewBtn = android.widget.Button(activity)
-        reviewBtn.text = "Отзыв"
-        reviewBtn.textSize = 12f
-        reviewBtn.setBackgroundResource(com.haligali.messenger.R.drawable.bg_modal_button)
-        reviewBtn.setTextColor(0xFFFFFFFF.toInt())
-        reviewBtn.setOnClickListener {
-            val input = android.widget.EditText(activity)
-            input.hint = "Ваш отзыв"
-            input.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8))
+            val starsRow = LinearLayout(activity)
+            starsRow.orientation = LinearLayout.HORIZONTAL
+            starsRow.gravity = android.view.Gravity.CENTER
+            val starViews = arrayOfNulls<TextView>(5)
+            fun refreshStars() {
+                for (i in 0 until 5) {
+                    val sv = starViews[i] ?: continue
+                    sv.setTextColor(if (i + 1 <= selected) 0xFFFFC107.toInt() else 0xFF555555.toInt())
+                }
+            }
+            for (i in 0 until 5) {
+                val star = TextView(activity)
+                star.text = "★"
+                star.textSize = 28f
+                star.setPadding(dp(activity, 4), 0, dp(activity, 4), 0)
+                val value = i + 1
+                star.setOnClickListener { selected = value; refreshStars() }
+                starViews[i] = star
+                starsRow.addView(star)
+            }
+            refreshStars()
+            root.addView(starsRow)
+
+            val comment = android.widget.EditText(activity)
+            comment.hint = "Комментарий (необязательно)"
+            comment.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8))
+            val commentLp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            commentLp.setMargins(0, dp(activity, 8), 0, 0)
+            comment.layoutParams = commentLp
+            root.addView(comment)
+
             val dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(activity)
-                .setTitle("Отзыв о ${app.title}")
-                .setView(input)
+                .setTitle("Оценка ${app.title}")
+                .setView(root)
                 .setPositiveButton("Отправить") { _, _ ->
-                    MiniAppRatingStore.addReview(activity, app.id, input.text.toString())
-                    updateRatingUi(activity, app.id, ratingText, stars)
-                    android.widget.Toast.makeText(activity, "Спасибо за отзыв!", android.widget.Toast.LENGTH_SHORT).show()
+                    if (selected in 1..5) {
+                        MiniAppRatingStore.setUserRating(activity, app.id, selected)
+                    }
+                    val text = comment.text.toString().trim()
+                    if (text.isNotEmpty()) {
+                        MiniAppRatingStore.addReview(activity, app.id, text)
+                    }
+                    updateRatingUi(activity, app.id, ratingText)
+                    android.widget.Toast.makeText(activity, "Спасибо! Оценка отправлена.", android.widget.Toast.LENGTH_SHORT).show()
                 }
                 .setNegativeButton("Отмена", null)
                 .create()
             com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg)
         }
-        val reviewLp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-        reviewLp.setMargins(dp(activity, 8), 0, 0, 0)
-        reviewBtn.layoutParams = reviewLp
-        ratingRow.addView(reviewBtn)
+        ratingRow.addView(rateBtn)
 
-        updateRatingUi(activity, app.id, ratingText, stars)
+        updateRatingUi(activity, app.id, ratingText)
         column.addView(ratingRow)
 
         val contentFrame = FrameLayout(activity)
@@ -184,15 +217,10 @@ object MiniAppHost {
     private fun updateRatingUi(
         activity: Activity,
         appId: String,
-        ratingText: TextView,
-        stars: Array<TextView?>
+        ratingText: TextView
     ) {
         val userRating = MiniAppRatingStore.getUserRating(activity, appId)
         val reviews = MiniAppRatingStore.reviewCount(activity, appId)
         ratingText.text = "Ваша оценка: ${if (userRating > 0) userRating else "—"} · отзывов: $reviews"
-        for (i in 0 until 5) {
-            val star = stars[i] ?: continue
-            star.setTextColor(if (i + 1 <= userRating) 0xFFFFC107.toInt() else 0xFF555555.toInt())
-        }
     }
 }
