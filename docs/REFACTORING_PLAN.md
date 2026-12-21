@@ -112,7 +112,7 @@ app/
 - [ ] **P2-X5** Выделить MAM/Archive слой.
   - [x] Карта ответственностей: `docs/MAM_ARCHIVE_RESPONSIBILITIES.md`.
   - [x] Safe seam: `util/MamArchiveHelper.kt` (`stanzaKey`, null-safe) + делегирование из `XmppManager`; JVM test `MamArchiveHelperTest.java`.
-  - [x] Safe seam: `util/MamCursorPolicy.kt` (pure cursor/gap/chain policy) + JVM test + `docs/MAM_CURSOR_POLICY.md`; подключены безопасные точки в `syncMam` (throttle/normalize/clamp/queryStartFrom).
+  - [x] Safe seam: `util/MamCursorPolicy.kt` (pure cursor/gap/chain policy) + JVM test + `docs/MAM_CURSOR_POLICY.md`; подключены безопасные точки в `syncMam` (throttle/normalize/clamp/queryStartFrom) + chain/reset/resyncFromScratchState.
   - [ ] Вынос cursor/gap/paging policy в wiring + сетевой sync orchestration (после characterization).
 - [ ] **P2-X6** Выделить Presence/Roster слой.
   - [x] Карта ответственностей: `docs/PRESENCE_ROSTER_RESPONSIBILITIES.md`.

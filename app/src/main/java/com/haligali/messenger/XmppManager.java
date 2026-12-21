@@ -2093,9 +2093,13 @@ public class XmppManager {
      *  opened chat that renders empty while the server archive has history). */
     public void resyncArchiveFromScratch() {
         try {
-            prefs.edit().putLong("mam_since", 0L)
-                    .remove("mam_gap_until").remove("mam_gap_since").apply();
-            mamGapChain = 0;
+            // Pure policy defines reset values; prefs writes stay here (side effects explicit).
+            com.haligali.messenger.util.MamCursorPolicy.ResyncState rs =
+                    com.haligali.messenger.util.MamCursorPolicy.resyncFromScratchState();
+            android.content.SharedPreferences.Editor e = prefs.edit().putLong("mam_since", rs.getSinceMs());
+            if (rs.getClearGap()) e.remove("mam_gap_until").remove("mam_gap_since");
+            e.apply();
+            mamGapChain = rs.getGapChain();
             AbstractXMPPConnection c = conn;
             if (c != null) syncMam(c);
         } catch (Throwable ignored) {}
@@ -4754,11 +4758,12 @@ public class XmppManager {
                 }
                 // If a gap window remains, chain the next round right away
                 // (bounded) instead of waiting for the next reconnect.
-                if (prefs.getLong("mam_gap_until", 0L) > 0L && !ext.isEmpty() && mamGapChain < 5) {
-                    mamGapChain++;
+                long gapUntilNow = prefs.getLong("mam_gap_until", 0L);
+                if (com.haligali.messenger.util.MamCursorPolicy.shouldChainGap(mamGapChain, gapUntilNow, ext.isEmpty())) {
+                    mamGapChain = com.haligali.messenger.util.MamCursorPolicy.nextGapChain(mamGapChain);
                     lastMamSync = 0L;
                     syncMam(connection);
-                } else if (prefs.getLong("mam_gap_until", 0L) <= 0L) {
+                } else if (com.haligali.messenger.util.MamCursorPolicy.shouldResetGapChainWhenNoGap(gapUntilNow)) {
                     mamGapChain = 0;
                 }
                 int n = com.haligali.messenger.data.ChatStore.totalCount() - before;
