@@ -27,7 +27,8 @@ import com.haligali.messenger.R
 object MiniAppWidgets {
     private const val PREFS = "miniapp_widgets"
     private const val KEY_VISIBLE = "visible"
-    private const val WIDGET_WIDTH_DP = 140
+    private const val KEY_HIDDEN = "hidden"
+    private const val WIDGET_WIDTH_DP = 108
     private const val WIDGET_MARGIN_DP = 8
     private const val PLUS_SIZE_DP = 56
     private const val REFRESH_MS = 5 * 60 * 1000L
@@ -54,7 +55,32 @@ object MiniAppWidgets {
         MiniAppRegistry.refreshCatalog(activity)
         activityRef = activity
         rowRef = row
+        // Обновляем прозрачность верхнего бара в зависимости от скрытия виджетов.
+        try {
+            val topOverlay = activity.findViewById<android.view.View>(
+                activity.resources.getIdentifier("chatsTopOverlay", "id", activity.packageName)
+            )
+            val hidden = isHidden(activity)
+            if (topOverlay != null) {
+                topOverlay.setBackgroundColor(
+                    if (hidden) android.graphics.Color.TRANSPARENT
+                    else activity.getColor(com.haligali.messenger.R.color.chats_bg)
+                )
+            }
+        } catch (t: Throwable) {}
+
         if (row == null) return
+
+        // Если виджеты скрыты — не показываем ряд.
+        if (isHidden(activity)) {
+            val hsv = row.parent as? android.widget.HorizontalScrollView
+            hsv?.visibility = android.view.View.GONE
+            row.removeAllViews()
+            containers.clear()
+            return
+        }
+        val hsv = row.parent as? android.widget.HorizontalScrollView
+        hsv?.visibility = android.view.View.VISIBLE
 
         stopShake()
         row.removeAllViews()
@@ -110,6 +136,26 @@ object MiniAppWidgets {
             row.addView(container)
         }
 
+        // Кнопка "скрыть виджеты".
+        val hideBtn = TextView(activity)
+        hideBtn.text = "👁"
+        hideBtn.textSize = 18f
+        hideBtn.gravity = android.view.Gravity.CENTER
+        hideBtn.setTextColor(Color.WHITE)
+        val hideBg = android.graphics.drawable.GradientDrawable()
+        hideBg.cornerRadius = dp(activity, 16).toFloat()
+        hideBg.setColor(Color.parseColor("#88141824"))
+        hideBg.setStroke(dp(activity, 1), Color.parseColor("#44FFFFFF"))
+        hideBtn.background = hideBg
+        val hideParams = LinearLayout.LayoutParams(dp(activity, PLUS_SIZE_DP), dp(activity, PLUS_SIZE_DP))
+        hideParams.setMargins(dp(activity, 8), 0, 0, 0)
+        hideParams.gravity = android.view.Gravity.CENTER_VERTICAL
+        hideBtn.layoutParams = hideParams
+        hideBtn.setOnClickListener {
+            setHidden(activity, true)
+        }
+        row.addView(hideBtn)
+
         // Кнопка "+" в той же строке для добавления других виджетов.
         val plus = TextView(activity)
         plus.text = "+"
@@ -122,7 +168,7 @@ object MiniAppWidgets {
         plusBg.setStroke(dp(activity, 1), Color.parseColor("#44FFFFFF"))
         plus.background = plusBg
         val plusParams = LinearLayout.LayoutParams(dp(activity, PLUS_SIZE_DP), dp(activity, PLUS_SIZE_DP))
-        plusParams.setMargins(0, 0, 0, 0)
+        plusParams.setMargins(dp(activity, 8), 0, 0, 0)
         plusParams.gravity = android.view.Gravity.CENTER_VERTICAL
         plus.layoutParams = plusParams
         plus.setOnClickListener {
@@ -132,6 +178,17 @@ object MiniAppWidgets {
         row.addView(plus)
 
         if (!editMode) startAutoRefresh()
+    }
+
+    fun isHidden(activity: Activity): Boolean {
+        return activity.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .getBoolean(KEY_HIDDEN, false)
+    }
+
+    fun setHidden(activity: Activity, hidden: Boolean) {
+        activity.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_HIDDEN, hidden).apply()
+        populate(activity, rowRef)
     }
 
     private fun loadVisible(activity: Activity) {

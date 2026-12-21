@@ -72,8 +72,13 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
     override fun createWidget(context: Context): View {
         val container = LinearLayout(context)
         container.orientation = LinearLayout.VERTICAL
-        container.setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8))
-        container.setBackgroundColor(0xCC1A1D24.toInt())
+        container.setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 10))
+        val bg = android.graphics.drawable.GradientDrawable()
+        bg.cornerRadius = dp(context, 14).toFloat()
+        bg.setColor(0xCC1A1D24.toInt())
+        bg.setStroke(dp(context, 1), 0x33FFFFFF)
+        container.background = bg
+        container.elevation = dp(context, 4).toFloat()
 
         val titleTv = TextView(context)
         titleTv.text = title
