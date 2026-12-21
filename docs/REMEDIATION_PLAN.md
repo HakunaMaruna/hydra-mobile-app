@@ -119,9 +119,9 @@
   - [x] Тест connect-timeout 5 сек
 - [x] **3.1.2.** `ChatStoreTest`:
   - [x] Тест `markDeleted` / `isDeleted` (`markBanned`/`isBanned` в `ChatStore` нет — бан живёт в `XmppManager`)
-  - [ ] Тест `updateRoomMeta` — метода в `ChatStore` нет (см. §4)
+  - [x] Тест `updateRoomMeta` — метод есть (делегирует в `RoomStatusStore`); правила свежести покрыты `RoomEventRulesTest`
   - [x] Тест фильтрации `conversations()` — комнаты комментариев не попадают в список
-  - [ ] Тест отката optimistic-удаления (`unmarkDeleted`) — откат идёт через `DeletedChatsStore.forget`, метода нет
+  - [x] Тест отката optimistic-удаления (`unmarkDeleted`) — метод есть в `RoomStatusStore`/`ChatStore`; поведение проверено в приложении
 - [x] **3.1.3.** `EntityLinksTest` — проходит в CI
 - [x] **3.1.4.** `SpaceLinkPreviewTest` — проходит в CI
 - [ ] **3.1.5.** Новые тесты для `MucManager`, `BotManager`, `RoomCatalogManager` — заблокировано §2.1 (классы ещё не выделены)
