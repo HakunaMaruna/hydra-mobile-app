@@ -6,7 +6,8 @@
       "subtitle": "Город и температура",
       "version": "1.0",
       "type": "web",
-      "url": "file:///android_asset/miniapps/weather/index.html",
+      "url": "https://hydrachat.online/miniapps/weather/index.html",
+      "fullscreen": true,
       "permissions": ["network"],
       "featured": true,
       "icon": "weather",
@@ -23,7 +24,8 @@
       "subtitle": "Актуальный курс",
       "version": "1.0",
       "type": "web",
-      "url": "file:///android_asset/miniapps/currency/index.html",
+      "url": "https://hydrachat.online/miniapps/currency/index.html",
+      "fullscreen": true,
       "permissions": ["network"],
       "featured": true,
       "icon": "currency",
@@ -33,23 +35,6 @@
       "users": 0,
       "installs": 0,
       "settings": ["from", "to"]
-    },
-    {
-      "id": "weather_web",
-      "title": "Погода (веб)",
-      "subtitle": "Веб-мини-приложение",
-      "version": "1.0",
-      "type": "web",
-      "url": "file:///android_asset/miniapps/weather_web/index.html",
-      "permissions": ["network"],
-      "featured": false,
-      "icon": "weather",
-      "photo": "",
-      "ratingAvg": -1,
-      "ratingCount": 0,
-      "users": 0,
-      "installs": 0,
-      "settings": []
     }
   ]
 }

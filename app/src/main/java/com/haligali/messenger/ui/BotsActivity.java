@@ -327,8 +327,10 @@ public class BotsActivity extends AppCompatActivity {
     /** Заполняет статистику mini app из MiniAppCatalog. */
     private void fillMiniAppStats(BotEntry b, String appId) {
         try {
-            for (com.haligali.messenger.miniapp.MiniAppManifest m
-                    : com.haligali.messenger.miniapp.MiniAppCatalog.INSTANCE.fallback()) {
+            java.util.List<com.haligali.messenger.miniapp.MiniAppManifest> catalog =
+                    com.haligali.messenger.miniapp.MiniAppCatalog.INSTANCE.loadCached(this);
+            if (catalog == null) catalog = com.haligali.messenger.miniapp.MiniAppCatalog.INSTANCE.fallback();
+            for (com.haligali.messenger.miniapp.MiniAppManifest m : catalog) {
                 if (m != null && appId.equals(m.getId())) {
                     b.installs = m.getInstalls();
                     b.users = m.getUsers();

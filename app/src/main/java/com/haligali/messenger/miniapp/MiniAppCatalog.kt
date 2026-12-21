@@ -68,7 +68,8 @@ object MiniAppCatalog {
                         ratingCount = o.optInt("ratingCount", 0),
                         users = o.optInt("users", 0),
                         installs = o.optInt("installs", 0),
-                        settings = settings
+                        settings = settings,
+                        fullscreen = o.optBoolean("fullscreen", true)
                     )
                 )
             }
@@ -92,8 +93,9 @@ object MiniAppCatalog {
         }
     }
 
-    /** Сетевой запрос с сохранением результата в кэш. */
+    /** Сетевой запрос с сохранением результата в кэш (с дедупом по TTL). */
     fun fetch(context: android.content.Context): List<MiniAppManifest> {
+        loadCached(context)?.let { return it }
         return try {
             val conn = java.net.URL(CATALOG_URL).openConnection() as java.net.HttpURLConnection
             conn.connectTimeout = 15000
@@ -114,7 +116,8 @@ object MiniAppCatalog {
             title = "Погода",
             subtitle = "Город и температура",
             type = "web",
-            url = "file:///android_asset/miniapps/weather/index.html",
+            url = "https://hydrachat.online/miniapps/weather/index.html",
+            fullscreen = true,
             permissions = listOf("network"),
             featured = true,
             icon = "weather",
@@ -130,7 +133,8 @@ object MiniAppCatalog {
             title = "Курс валют",
             subtitle = "Актуальный курс",
             type = "web",
-            url = "file:///android_asset/miniapps/currency/index.html",
+            url = "https://hydrachat.online/miniapps/currency/index.html",
+            fullscreen = true,
             permissions = listOf("network"),
             featured = true,
             icon = "currency",
@@ -140,22 +144,6 @@ object MiniAppCatalog {
             users = 0,
             installs = 0,
             settings = listOf("from", "to")
-        ),
-        MiniAppManifest(
-            id = "weather_web",
-            title = "Погода (веб)",
-            subtitle = "Веб-мини-приложение",
-            type = "web",
-            url = "file:///android_asset/miniapps/weather_web/index.html",
-            permissions = listOf("network"),
-            featured = false,
-            icon = "weather",
-            photo = "",
-            ratingAvg = -1.0,
-            ratingCount = 0,
-            users = 0,
-            installs = 0,
-            settings = emptyList()
         )
     )
 }

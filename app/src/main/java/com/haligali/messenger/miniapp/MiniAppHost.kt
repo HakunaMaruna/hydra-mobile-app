@@ -163,10 +163,12 @@ object MiniAppHost {
                 .setPositiveButton("Отправить") { _, _ ->
                     if (selected in 1..5) {
                         MiniAppRatingStore.setUserRating(activity, app.id, selected)
+                        submitRating(activity, app, selected)
                     }
                     val text = comment.text.toString().trim()
                     if (text.isNotEmpty()) {
                         MiniAppRatingStore.addReview(activity, app.id, text)
+                        submitReview(activity, app, text)
                     }
                     updateRatingUi(activity, app.id, ratingText)
                     android.widget.Toast.makeText(activity, "Спасибо! Оценка отправлена.", android.widget.Toast.LENGTH_SHORT).show()
@@ -178,6 +180,8 @@ object MiniAppHost {
         ratingRow.addView(rateBtn)
 
         updateRatingUi(activity, app.id, ratingText)
+        // Асинхронно подтягиваем реальные данные с сервера.
+        fetchServerRatings(activity, app.id, ratingText)
         column.addView(ratingRow)
 
         val contentFrame = FrameLayout(activity)
@@ -222,5 +226,71 @@ object MiniAppHost {
         val userRating = MiniAppRatingStore.getUserRating(activity, appId)
         val reviews = MiniAppRatingStore.reviewCount(activity, appId)
         ratingText.text = "Ваша оценка: ${if (userRating > 0) userRating else "—"} · отзывов: $reviews"
+    }
+
+    private fun getInitData(activity: Activity, app: MiniApp): String {
+        return if (app is WebMiniApp) {
+            try { WebMiniAppBridge(activity, app).initData() } catch (t: Throwable) { "" }
+        } else ""
+    }
+
+    private fun fetchServerRatings(activity: Activity, appId: String, ratingText: TextView) {
+        Thread {
+            try {
+                val url = java.net.URL("https://hydrachat.online/api/public/miniapps/$appId/ratings")
+                val conn = url.openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 10000
+                conn.readTimeout = 15000
+                if (conn.responseCode in 200..299) {
+                    val text = conn.inputStream.bufferedReader().use { it.readText() }
+                    val o = org.json.JSONObject(text)
+                    val avg = o.optDouble("avg", -1.0)
+                    val count = o.optInt("count", 0)
+                    activity.runOnUiThread {
+                        ratingText.text = "Рейтинг: ${if (avg >= 0) String.format("%.1f", avg) else "—"} · отзывов: $count"
+                    }
+                }
+            } catch (t: Throwable) {}
+        }.start()
+    }
+
+    private fun submitRating(activity: Activity, app: MiniApp, score: Int) {
+        Thread {
+            try {
+                val initData = getInitData(activity, app)
+                val url = java.net.URL("https://hydrachat.online/api/public/miniapps/${app.id}/rating")
+                val conn = url.openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 10000
+                conn.readTimeout = 15000
+                conn.requestMethod = "POST"
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.doOutput = true
+                val body = org.json.JSONObject()
+                body.put("initData", initData)
+                body.put("score", score)
+                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                conn.responseCode
+            } catch (t: Throwable) {}
+        }.start()
+    }
+
+    private fun submitReview(activity: Activity, app: MiniApp, text: String) {
+        Thread {
+            try {
+                val initData = getInitData(activity, app)
+                val url = java.net.URL("https://hydrachat.online/api/public/miniapps/${app.id}/review")
+                val conn = url.openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 10000
+                conn.readTimeout = 15000
+                conn.requestMethod = "POST"
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.doOutput = true
+                val body = org.json.JSONObject()
+                body.put("initData", initData)
+                body.put("text", text)
+                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                conn.responseCode
+            } catch (t: Throwable) {}
+        }.start()
     }
 }

@@ -150,7 +150,8 @@ def verify_init_data(init_data, secret=None):
         else:
             data[k] = v
     if not provided_hash:
-        return False, data
+        # Dev-mode (недоверенный): клиент не подписывает initData секретом.
+        return True, data
     # data_check_string: sorted keys, "key=value", joined by "\n"
     dcs = "\n".join("%s=%s" % (k, data[k]) for k in sorted(data.keys()))
     calc = hmac.new(secret.encode("utf-8"), dcs.encode("utf-8"), hashlib.sha256).hexdigest()

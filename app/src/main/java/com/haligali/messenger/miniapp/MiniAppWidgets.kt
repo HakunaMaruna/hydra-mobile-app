@@ -71,12 +71,26 @@ object MiniAppWidgets {
 
         if (row == null) return
 
-        // Если виджеты скрыты — не показываем ряд.
+        // Если виджеты скрыты — показываем только кнопку «показать».
         if (isHidden(activity)) {
             val hsv = row.parent as? android.widget.HorizontalScrollView
-            hsv?.visibility = android.view.View.GONE
+            hsv?.visibility = android.view.View.VISIBLE
             row.removeAllViews()
             containers.clear()
+            val showBtn = TextView(activity)
+            showBtn.text = "Показать виджеты"
+            showBtn.textSize = 14f
+            showBtn.gravity = android.view.Gravity.CENTER
+            showBtn.setTextColor(android.graphics.Color.WHITE)
+            val showBg = android.graphics.drawable.GradientDrawable()
+            showBg.cornerRadius = dp(activity, 16).toFloat()
+            showBg.setColor(android.graphics.Color.parseColor("#88141824"))
+            showBtn.background = showBg
+            val showParams = LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, dp(activity, 40))
+            showParams.setMargins(dp(activity, 4), 0, dp(activity, 4), 0)
+            showBtn.layoutParams = showParams
+            showBtn.setOnClickListener { setHidden(activity, false) }
+            row.addView(showBtn)
             return
         }
         val hsv = row.parent as? android.widget.HorizontalScrollView

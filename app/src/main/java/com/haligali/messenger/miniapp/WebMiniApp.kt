@@ -52,11 +52,17 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url?.toString() ?: return true
-                return !url.startsWith(manifest.url)
+                // Разрешаем только загрузку того же origin, что и манифест.
+                val allowedHost = try { java.net.URL(manifest.url).host } catch (t: Throwable) { null }
+                val reqHost = try { java.net.URL(url).host } catch (t: Throwable) { null }
+                val scheme = try { java.net.URL(url).protocol } catch (t: Throwable) { "" }
+                if (scheme != "https" && scheme != "http") return true
+                if (allowedHost != null && reqHost != allowedHost) return true
+                return false
             }
         }
 
-        val bridge = WebMiniAppBridge(activity, this)
+        val bridge = WebMiniAppBridge(activity, this, webView)
         webView.addJavascriptInterface(bridge, "Hydra")
 
         val url = manifest.url
@@ -141,7 +147,8 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
  */
 class WebMiniAppBridge(
     private val activity: Activity,
-    private val app: WebMiniApp
+    private val app: WebMiniApp,
+    private val webView: WebView? = null
 ) {
     private val context: Context = activity.applicationContext
 
@@ -149,11 +156,19 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun getUserId(): String? {
+        if (!isTrustedOrigin()) return null
         return try {
             com.haligali.messenger.XmppManager.get(context).ownBareJid()
         } catch (t: Throwable) {
             null
         }
+    }
+
+    private fun isTrustedOrigin(): Boolean {
+        val url = webView?.url ?: return false
+        val allowedHost = try { java.net.URL(app.manifest.url).host } catch (t: Throwable) { null }
+        val host = try { java.net.URL(url).host } catch (t: Throwable) { null }
+        return allowedHost != null && host == allowedHost
     }
 
     @JavascriptInterface
@@ -183,11 +198,8 @@ class WebMiniAppBridge(
             "auth_date" to authDate,
             "query_id" to queryId
         )
-        // Строка параметров для подписи (как в Telegram): ключи отсортированы.
-        val dataString = params.keys.sorted().joinToString("\n") { "$it=${params[it]}" }
-        val secret = "HydraMiniAppSecret" // В продакшене — серверная проверка.
-        val hash = hmacSha256(secret, dataString)
-        params["hash"] = hash
+        // Dev-mode: клиент не подписывает initData (секрет не хранится в APK).
+        // Сервер принимает без подписи (недоверенный режим).
 
         // URL-encoded строка (как Telegram initData).
         return params.entries.joinToString("&") { (k, v) ->
@@ -209,6 +221,8 @@ class WebMiniAppBridge(
         return try {
             val url = java.net.URL("https://hydrachat.online/api/public/miniapps/${app.id}/$endpoint")
             val conn = url.openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = 10000
+            conn.readTimeout = 15000
             conn.requestMethod = "POST"
             conn.setRequestProperty("Content-Type", "application/json")
             conn.doOutput = true
@@ -279,10 +293,7 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun mainButtonSetText(text: String) {
-        // Сохраняем текст для нативной кнопки (пока Toast).
-        activity.runOnUiThread {
-            android.widget.Toast.makeText(activity, text, android.widget.Toast.LENGTH_SHORT).show()
-        }
+        // Нативная MainButton пока не реализована; side-effect убран.
     }
 
     @JavascriptInterface
@@ -368,7 +379,10 @@ class WebMiniAppBridge(
     @JavascriptInterface
     fun openLink(url: String) {
         try {
-            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+            val uri = android.net.Uri.parse(url)
+            val scheme = uri.scheme?.lowercase()
+            if (scheme != "https") return
+            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
             activity.startActivity(intent)
         } catch (t: Throwable) {
         }
