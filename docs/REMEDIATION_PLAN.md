@@ -78,7 +78,7 @@
 - [ ] **2.1.2.** `MessageAdapter.java` (5799 строк):
   - [x] **2.1.2.a.** (commit 53bcc761) Вынести рендер превью ссылок в `LinkPreviewViewHolder.java`
   - [x] **2.1.2.b.** (commit e3b15acb) Вынести рендер бота в `BotPreviewViewHolder.java`
-  - [ ] **2.1.2.c.** Вынести рендер пространства в `SpacePreviewViewHolder.java`
+  - [x] **2.1.2.c.** (commit 5fd8b373) Вынести рендер пространства в `SpacePreviewViewHolder.java`
 - [ ] **2.1.3.** `ChatKitChatActivity.java` (6166 строк):
   - [ ] **2.1.3.a.** Вынести логику отправки сообщений в `MessageSender.java`
   - [ ] **2.1.3.b.** Вынести реакции в `ReactionManager.java`
