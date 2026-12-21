@@ -585,14 +585,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             try {
                 com.haligali.messenger.util.DiagLog.e("CHAT",
                         "bind failed pos=" + pos + " id=" + (items.get(pos) != null ? items.get(pos).id : "null"), t);
-            } catch (Throwable ignored) {}
+            } catch (Throwable logErr) {
+                android.util.Log.w("MessageAdapter", "bind fallback log failed", logErr);
+            }
             try {
                 if (h.body != null) {
                     h.body.setVisibility(View.VISIBLE);
                     h.body.setText("⚠️ Не удалось отобразить сообщение");
                 }
                 if (h.bubble != null) h.bubble.setVisibility(View.VISIBLE);
-            } catch (Throwable ignored) {}
+            } catch (Throwable uiErr) {
+                android.util.Log.w("MessageAdapter", "bind fallback ui failed", uiErr);
+            }
         }
     }
 
