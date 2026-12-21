@@ -24,7 +24,7 @@ class MyMiniAppsActivity : AppCompatActivity() {
         findViewById<View>(R.id.back).setOnClickListener { finish() }
 
         val list = findViewById<ListView>(R.id.list)
-        val apps = MiniAppRegistry.apps.toList()
+        val apps = MiniAppRegistry.availableApps()
         list.adapter = object : BaseAdapter() {
             override fun getCount() = apps.size
             override fun getItem(position: Int) = apps[position]

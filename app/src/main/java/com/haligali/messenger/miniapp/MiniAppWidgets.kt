@@ -284,7 +284,7 @@ object MiniAppWidgets {
     }
 
     private fun showAddDialog(activity: Activity) {
-        val available = MiniAppRegistry.apps.filter { !visibleIds.contains(it.id) }
+        val available = MiniAppRegistry.manifests.filter { !visibleIds.contains(it.id) }
         if (available.isEmpty()) {
             Toast.makeText(activity, "Все виджеты уже добавлены", Toast.LENGTH_SHORT).show()
             return

@@ -27,9 +27,9 @@ button:active{opacity:.8}
 <div class="card">
   <div class="title">Погода</div>
   <div class="sub">Текущая погода по городу</div>
-  <div class="row">
-    <input id="city" placeholder="Город" value="">
-    <button id="load">Обновить</button>
+  <div class="row" style="flex-direction:column;align-items:stretch">
+    <input id="city" placeholder="Город" value="" style="width:100%">
+    <button id="load" style="margin-top:8px;align-self:flex-start">Обновить</button>
   </div>
   <div id="err" class="err"></div>
 </div>
