@@ -6,6 +6,28 @@ configurations.all {
     exclude group: 'xpp3', module: 'xpp3'
 }
 
+/**
+ * Signing secrets from a local properties file, if one exists.
+ *
+ * <p>CI passes them as environment variables; a developer machine can keep
+ * them in {@code keystore.properties} (git-ignored) instead of exporting
+ * them into every shell. Environment variables win, so CI behaviour is
+ * unchanged.</p>
+ */
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file('keystore.properties')
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+
+/** Env var, then keystore.properties, then null. */
+def signingValue = { String envName, String propName ->
+    def fromEnv = System.getenv(envName)
+    if (fromEnv != null && !fromEnv.trim().isEmpty()) return fromEnv.trim()
+    def fromProp = keystoreProps.getProperty(propName)
+    return (fromProp != null && !fromProp.trim().isEmpty()) ? fromProp.trim() : null
+}
+
 android {
     namespace 'com.haligali.messenger'
     compileSdk 34
@@ -34,24 +56,29 @@ android {
         // HG_DEBUG_KEYSTORE (decoded from HG_DEBUG_KEYSTORE_B64); otherwise
         // the legacy test keystore is used.
         debugStable {
-            storeFile(System.getenv("HG_DEBUG_KEYSTORE")
-                    ? file(System.getenv("HG_DEBUG_KEYSTORE"))
-                    : file('../keystore/haligali-debug.jks'))
-            storePassword System.getenv("HG_DEBUG_STORE_PASSWORD") ?: "haligali"
-            keyAlias System.getenv("HG_DEBUG_KEY_ALIAS") ?: "haligali"
-            keyPassword System.getenv("HG_DEBUG_KEY_PASSWORD") ?: "haligali"
+            def debugStore = signingValue("HG_DEBUG_KEYSTORE", "debugStoreFile")
+            def debugPass = signingValue("HG_DEBUG_STORE_PASSWORD", "debugStorePassword")
+            def debugAlias = signingValue("HG_DEBUG_KEY_ALIAS", "debugKeyAlias")
+            def debugKeyPass = signingValue("HG_DEBUG_KEY_PASSWORD", "debugKeyPassword")
+            storeFile debugStore ? file(debugStore) : file('../keystore/haligali-debug.jks')
+            // The public test keystore is not a secret: these defaults only make
+            // an unconfigured dev build installable.
+            storePassword debugPass ?: "haligali"
+            keyAlias debugAlias ?: "haligali"
+            keyPassword debugKeyPass ?: "haligali"
         }
         // Real release key (audit #5): configured only when CI provides
         // HG_KEYSTORE (path) plus HG_STORE_PASSWORD / HG_KEY_ALIAS /
         // HG_KEY_PASSWORD env vars (decoded from Actions secrets).
         // There is intentionally NO fallback to a debug key: a release build
         // must fail rather than ship signed with a publicly known key.
-        if (System.getenv("HG_KEYSTORE")) {
+        def releaseStore = signingValue("HG_KEYSTORE", "storeFile")
+        if (releaseStore) {
             releaseKey {
-                storeFile file(System.getenv("HG_KEYSTORE"))
-                storePassword System.getenv("HG_STORE_PASSWORD")
-                keyAlias System.getenv("HG_KEY_ALIAS")
-                keyPassword System.getenv("HG_KEY_PASSWORD")
+                storeFile file(releaseStore)
+                storePassword signingValue("HG_STORE_PASSWORD", "storePassword")
+                keyAlias signingValue("HG_KEY_ALIAS", "keyAlias")
+                keyPassword signingValue("HG_KEY_PASSWORD", "keyPassword")
             }
         }
     }
@@ -122,7 +149,7 @@ android {
         }
         release {
             minifyEnabled false
-            if (System.getenv("HG_KEYSTORE")) {
+            if (signingValue("HG_KEYSTORE", "storeFile")) {
                 signingConfig signingConfigs.releaseKey
             }
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -162,7 +189,7 @@ gradle.taskGraph.whenReady { graph ->
         def n = t.name.toLowerCase()
         (n.startsWith("assemble") || n.startsWith("bundle") || n.startsWith("package")) && n.contains("release")
     }
-    if (releaseTask && !System.getenv("HG_KEYSTORE")) {
+    if (releaseTask && !signingValue("HG_KEYSTORE", "storeFile")) {
         throw new GradleException(
                 "Release signing is not configured: HG_KEYSTORE, HG_STORE_PASSWORD, " +
                 "HG_KEY_ALIAS and HG_KEY_PASSWORD are required. " +

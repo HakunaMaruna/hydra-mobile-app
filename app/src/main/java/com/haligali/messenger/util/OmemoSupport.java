@@ -56,11 +56,7 @@ public final class OmemoSupport {
     public void setMucReceiver(MucReceiver receiver) { this.mucReceiver = receiver; }
 
     private OmemoManager omemoManager;
-    private final OmemoDecryptLedger decryptLedger = new OmemoDecryptLedger();
     public volatile boolean available;
-
-    /** Ledger that stops the same room post from being decrypted twice. */
-    public OmemoDecryptLedger decryptLedger() { return decryptLedger; }
 
     /** Connection the current OMEMO manager is bound to (null if unbound). */
     private volatile AbstractXMPPConnection boundConn;
@@ -73,8 +69,20 @@ public final class OmemoSupport {
     private volatile long lastInitAttemptAt;
     private static final long INIT_RETRY_INTERVAL_MS = 15_000L;
     private static final long DEVICE_LIST_PROBE_INTERVAL_MS = 30_000L;
+    /** A device-list nudge republishes our list; one per peer per minute is plenty. */
+    private static final long DEVICE_NUDGE_INTERVAL_MS = 60_000L;
     private final java.util.concurrent.ConcurrentHashMap<String, Long> deviceListProbeAt =
             new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentHashMap<String, Long> deviceNudgeAt =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    /**
+     * Stanzas whose one-time message key has already been consumed.
+     *
+     * <p>See {@link OmemoDecryptLedger}: decrypting the same ciphertext twice is
+     * impossible, so the second attempt must be skipped instead of being
+     * reported as a decryption failure.</p>
+     */
+    private final OmemoDecryptLedger decryptLedger = new OmemoDecryptLedger();
 
     private static volatile OmemoSupport instance;
 
@@ -154,24 +162,68 @@ public final class OmemoSupport {
                                 OmemoTrustStore.confirm(c, device.getJid().toString(),
                                         device.getDeviceId(), fingerprint.toString());
                             }
-                        } catch (Throwable ignored) {}
+                        } catch (Throwable t) {
+                            // A failed write means the next start reports the peer
+                            // as unverified (or as changed) and refuses to encrypt
+                            // to it, so the cause has to be visible.
+                            DiagLog.w("Omemo", "trust store write failed device="
+                                    + (device == null ? null : device.getDeviceId()) + ": " + t
+                                    + "\n" + stackTrace(t));
+                        }
                     }
                 });
 
                 manager.addOmemoMessageListener(new OmemoMessageListener() {
                     @Override public void onOmemoMessageReceived(Stanza stanza, OmemoMessage.Received received) {
                         if (received == null) return;
-                        if (!verifySender(received)) return;
-                        if (received.isKeyTransportMessage()) return;
+                        // Claim the stanza before anything else: Smack has already
+                        // consumed its one-time message key, so the app's own decrypt
+                        // path must not start on the same ciphertext and report a
+                        // bogus "no suitable message key" failure.
+                        decryptLedger.begin(ledgerKey(stanza));
+                        if (!verifySender(received)) {
+                            markConsumed(stanza);
+                            return;
+                        }
+                        if (received.isKeyTransportMessage()) {
+                            markConsumed(stanza);
+                            return;
+                        }
                         String body = received.getBody();
-                        if (body == null || body.isEmpty()) return;
+                        if (body == null || body.isEmpty()) {
+                            markConsumed(stanza);
+                            return;
+                        }
                         Receiver r = appReceiver;
                         if (r != null) r.onOmemoReceived(stanza, body);
+                        markDelivered(stanza);
                     }
                     @Override public void onOmemoCarbonCopyReceived(CarbonExtension.Direction direction,
                                                                     Message carbonCopy, Message wrapping,
                                                                     OmemoMessage.Received received) {
-                        // carbon copies / MAM are out of scope for this demo
+                        try {
+                            if (received == null || carbonCopy == null) return;
+                            // A carbon copy carries the same ciphertext as the live
+                            // delivery, so its key is consumed as well.
+                            decryptLedger.begin(ledgerKey(carbonCopy));
+                            markConsumed(carbonCopy);
+                            // Trust is enforced the same way as for a live message;
+                            // a carbon copy is just the same stanza delivered twice.
+                            if (!verifySender(received)) return;
+                            if (received.isKeyTransportMessage()) return;
+                            String body = received.getBody();
+                            if (body == null || body.isEmpty()) return;
+                            Receiver r = appReceiver;
+                            if (r == null) return;
+                            // The forwarded stanza carries the real from/to pair, so
+                            // the app handler derives direction (own device vs peer)
+                            // exactly as it does for a directly received message.
+                            // Passing the wrapper instead would make every carbon
+                            // copy look like it came from our own bare JID.
+                            r.onOmemoReceived(carbonCopy, body);
+                        } catch (Throwable t) {
+                            DiagLog.w("Omemo", "carbon omemo callback failed: " + t);
+                        }
                     }
                 });
 
@@ -182,12 +234,21 @@ public final class OmemoSupport {
                                                                     OmemoMessage.Received received) {
                         try {
                             if (muc == null || received == null) return;
-                            if (!verifySender(received)) return;
-                            if (received.isKeyTransportMessage()) return;
+                            // Same single-use key as in a direct chat: claim the
+                            // post so the archived/handler path cannot retry it.
+                            decryptLedger.begin(ledgerKey(stanza));
+                            if (!verifySender(received) || received.isKeyTransportMessage()) {
+                                markConsumed(stanza);
+                                return;
+                            }
                             String body = received.getBody();
-                            if (body == null || body.isEmpty()) return;
+                            if (body == null || body.isEmpty()) {
+                                markConsumed(stanza);
+                                return;
+                            }
                             MucReceiver r = mucReceiver;
                             if (r != null) r.onOmemoMucReceived(muc, stanza, body);
+                            markDelivered(stanza);
                         } catch (Throwable t) {
                             com.haligali.messenger.util.DiagLog.w("Omemo", "muc omemo callback failed: " + t);
                         }
@@ -200,13 +261,35 @@ public final class OmemoSupport {
             this.omemoManager = manager;
             this.available = true;
             this.boundConn = conn;
-            com.haligali.messenger.util.DiagLog.i("Omemo", "OMEMO ready");
+            // Log the identity that peers must see in their device list. Without
+            // it a "no key for our device" report cannot be checked against the
+            // header of a failed message, which is the only hard evidence.
+            logOwnIdentity(manager);
         } catch (Throwable t) {
             // OMEMO unavailable (no PEP, server issue, libsignal, ...) -> fall back to custom E2EE
             this.omemoManager = null;
             this.available = false;
             this.boundConn = null;
             com.haligali.messenger.util.DiagLog.w("Omemo", "OMEMO init failed, will retry: " + t);
+        }
+    }
+
+    /**
+     * Log our own OMEMO identity right after initialization.
+     *
+     * <p>The device id is what a sender must include in the stanza header for us
+     * to read a message, and the fingerprint is what the verification screen
+     * shows. Both are needed to interpret a "no suitable message key" report:
+     * without the id there is no way to tell "the sender's copy of our device
+     * list is stale" from "the message was already decrypted once".</p>
+     */
+    private void logOwnIdentity(OmemoManager manager) {
+        try {
+            Integer id = safeDeviceId(manager);
+            String fingerprint = ownFingerprint();
+            DiagLog.i("Omemo", "ready own=" + id + " fingerprint=" + fingerprint);
+        } catch (Throwable t) {
+            DiagLog.w("Omemo", "ready, but own identity is unreadable: " + t);
         }
     }
 
@@ -224,6 +307,12 @@ public final class OmemoSupport {
     public OmemoManager manager() { retryIfNeeded(); return omemoManager; }
 
     /**
+     * Ledger of already-decrypted stanzas, for callers that decrypt themselves
+     * (archived MUC posts bypass Smack's OMEMO listener).
+     */
+    public OmemoDecryptLedger decryptLedger() { return decryptLedger; }
+
+    /**
      * OMEMO &lt;encrypted&gt; element of the stanza, or null when absent.
      * Resolved by name and namespace: OmemoElement lacks a static QNAME in
      * Smack 4.5, so getExtension(OmemoElement.class) always throws and
@@ -234,11 +323,17 @@ public final class OmemoSupport {
         try {
             Object el = stanza.getExtensionElement("encrypted", "eu.siacs.conversations.axolotl");
             if (el instanceof OmemoElement) return (OmemoElement) el;
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            // Deliberately quiet: this runs for every incoming message, so a log
+            // line here would bury the decrypt failures it exists to explain.
+            // The consequence of a miss is only "treated as plain text".
+        }
         try {
             Object el = stanza.getExtensionElement("encrypted", "urn:xmpp:omemo:2");
             if (el instanceof OmemoElement) return (OmemoElement) el;
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            // Same as above for the OMEMO 2 namespace.
+        }
         return null;
     }
 
@@ -249,7 +344,9 @@ public final class OmemoSupport {
         try {
             return stanza.getExtensionElement("encrypted", "eu.siacs.conversations.axolotl") != null
                     || stanza.getExtensionElement("encrypted", "urn:xmpp:omemo:2") != null;
-        } catch (Throwable ignored) { return false; }
+        } catch (Throwable t) {
+            return false; // hot path, see omemoElement(): a miss means "plain text"
+        }
     }
 
     /**
@@ -270,20 +367,181 @@ public final class OmemoSupport {
         OmemoElement el = omemoElement(stanza);
         // Plain (non-encrypted) message: nothing to decrypt, no warnings.
         if (el == null) return false;
+        // One ciphertext, one decrypt. Smack's own OMEMO listener usually wins
+        // that race for live messages and marks the stanza as spent; a carbon
+        // copy or a MAM replay of the same message then reaches this method
+        // afterwards. A second decrypt must fail (the message key is single-use)
+        // and would log the misleading "no suitable message key" text, so it is
+        // skipped instead. Reporting a placeholder here is safe: the winner
+        // heals it, and if the winner fails the user still sees that the message
+        // could not be read.
+        String key = ledgerKey(stanza, senderBare);
+        if (!decryptLedger.begin(key)) {
+            Boolean outcome = decryptLedger.outcome(key);
+            DiagLog.i("Omemo", "skip already-decrypted stanza peer=" + senderBare
+                    + " id=" + stanzaId(stanza) + " outcome=" + outcome);
+            // A known outcome means this delivery is settled: delivered, or
+            // decrypted without anything to show. Only rewrite the ciphertext's
+            // claim, not the app's message: the winner already stored it.
+            return outcome != null;
+        }
         try {
-            OmemoMessage.Received r = m.decrypt(JidCreate.bareFrom(senderBare), el);
-            if (r == null) return false;
-            if (!verifySender(r)) return false;
-            if (r.isKeyTransportMessage()) return true;
-            String body = r.getBody();
-            if (body == null || body.isEmpty()) return false;
-            Receiver rcv = appReceiver;
-            if (rcv == null) return false;
-            rcv.onOmemoReceived(stanza, body);
+            if (decryptAndDeliver(m, stanza, senderBare, el)) {
+                decryptLedger.endDelivered(key);
+                return true;
+            }
+            // Decrypted, but nothing is shown to the user: a key transport
+            // message, an empty body, or a rejected sender identity.
+            decryptLedger.endConsumed(key);
             return true;
         } catch (Throwable t) {
-            DiagLog.w("Omemo", "direct decrypt failed peer=" + senderBare + ": " + t);
+            // Nothing was consumed, so the stanza stays retryable.
+            decryptLedger.endFailed(key);
+            reportDecryptFailure(m, senderBare, t);
             return false;
+        }
+    }
+
+    /** Stanza id of a message, or null for other stanza types. */
+    private static String stanzaId(org.jivesoftware.smack.packet.Stanza stanza) {
+        if (!(stanza instanceof org.jivesoftware.smack.packet.Message)) return null;
+        return ((org.jivesoftware.smack.packet.Message) stanza).getStanzaId();
+    }
+
+    /**
+     * Ledger key of a stanza.
+     *
+     * <p>The sender is taken from the stanza itself when available, so the OMEMO
+     * listener and the app's handler compute the same key for the same delivery.
+     * The caller's {@code senderBare} is the fallback: for a carbon copy of our
+     * own message the handler passes our own JID while the stanza carries the
+     * peer's, and the stanza is the correct source.</p>
+     */
+    private static String ledgerKey(org.jivesoftware.smack.packet.Stanza stanza, String senderBare) {
+        String sender = senderBare;
+        try {
+            if (stanza != null && stanza.getFrom() != null) {
+                sender = stanza.getFrom().asBareJid().toString();
+            }
+        } catch (Throwable t) {
+            // A malformed JID falls back to the caller's value.
+        }
+        return OmemoDecryptLedger.key(sender, stanzaId(stanza));
+    }
+
+    /** Ledger key of a stanza, using the stanza's own sender. */
+    private static String ledgerKey(org.jivesoftware.smack.packet.Stanza stanza) {
+        return ledgerKey(stanza, null);
+    }
+
+    /**
+     * Mark a stanza whose decrypt was performed by Smack's own listener.
+     *
+     * <p>Without this the app's generic message handler would decrypt the same
+     * ciphertext again, which must fail because the key was consumed.</p>
+     */
+    private void markConsumed(org.jivesoftware.smack.packet.Stanza stanza) {
+        decryptLedger.endConsumed(ledgerKey(stanza));
+    }
+
+    private void markDelivered(org.jivesoftware.smack.packet.Stanza stanza) {
+        decryptLedger.endDelivered(ledgerKey(stanza));
+    }
+
+    /**
+     * Decrypt one stanza and hand the plaintext to the receiver.
+     *
+     * @return true when the plaintext was delivered, false when the ciphertext
+     *         was consumed without anything to show (key transport, empty body,
+     *         rejected sender)
+     */
+    private boolean decryptAndDeliver(OmemoManager m, org.jivesoftware.smack.packet.Stanza stanza,
+                                      String senderBare, OmemoElement el) throws Exception {
+        OmemoMessage.Received r = m.decrypt(JidCreate.bareFrom(senderBare), el);
+        if (r == null) return false;
+        if (!verifySender(r)) return false;
+        if (r.isKeyTransportMessage()) return false;
+        String body = r.getBody();
+        if (body == null || body.isEmpty()) return false;
+        Receiver rcv = appReceiver;
+        if (rcv == null) return false;
+        rcv.onOmemoReceived(stanza, body);
+        return true;
+    }
+
+    /**
+     * Log a failed decryption with everything needed to diagnose it later.
+     *
+     * <p>Smack reports several unrelated causes with the same sentence ("no
+     * suitable message key was provided") followed by the ids of every recipient
+     * key in the stanza header, so the text alone is not evidence of anything.
+     * The one usable fact in it is whether our own device was among the
+     * recipients: if it was not, the sender encrypted against a stale device
+     * list; if it was, the ciphertext is simply unreadable (already consumed, or
+     * the ratchet no longer matches) and refreshing lists cannot help. The full
+     * stack trace is logged because Smack's cause chain is what actually
+     * distinguishes the cases.</p>
+     */
+    private void reportDecryptFailure(OmemoManager m, String senderBare, Throwable t) {
+        String detail = String.valueOf(t.getMessage());
+        Integer own = safeDeviceId(m);
+        String state = own == null ? "device-id-unknown" : OmemoDiag.describe(detail, own);
+        DiagLog.w("Omemo", "decrypt failed peer=" + senderBare + " own=" + own
+                + " state=" + state + " cause=" + t + "\n" + stackTrace(t));
+        if (own == null || !OmemoDiag.addressedTo(detail, own)) {
+            // Our id is absent from the header, or there is no recipient list at
+            // all. A fresh copy of the lists is harmless and is the only thing
+            // that can fix a sender working from stale data.
+            requestFreshDeviceLists(senderBare);
+        }
+    }
+
+    private static String stackTrace(Throwable t) {
+        java.io.StringWriter sw = new java.io.StringWriter();
+        t.printStackTrace(new java.io.PrintWriter(sw));
+        return sw.toString();
+    }
+
+    /**
+     * Ask the server for both device lists. Rate-limited per peer: a broken
+     * sender would otherwise cost one PEP round trip per received message.
+     *
+     * <p>Note that this does NOT rebuild Signal sessions. A rebuild is a
+     * destructive operation that throws away the ratchet state, and it cannot
+     * help a message whose single-use key was already consumed.</p>
+     */
+    private void requestFreshDeviceLists(String peerBare) {
+        OmemoManager m = omemoManager;
+        if (m == null) return;
+        long now = System.currentTimeMillis();
+        Long ownLast = deviceNudgeAt.putIfAbsent("own", now);
+        if (ownLast == null || now - ownLast >= DEVICE_NUDGE_INTERVAL_MS) {
+            deviceNudgeAt.put("own", now);
+            try {
+                m.requestDeviceListUpdateFor(m.getOwnJid());
+            } catch (Throwable t) {
+                DiagLog.w("Omemo", "own device list refresh failed: " + t);
+            }
+        }
+        if (peerBare == null || peerBare.isEmpty()) return;
+        String key = peerBare.toLowerCase(java.util.Locale.ROOT);
+        Long peerLast = deviceNudgeAt.putIfAbsent(key, now);
+        if (peerLast != null && now - peerLast < DEVICE_NUDGE_INTERVAL_MS) return;
+        deviceNudgeAt.put(key, now);
+        try {
+            m.requestDeviceListUpdateFor(JidCreate.bareFrom(peerBare));
+            DiagLog.i("Omemo", "requested fresh device list peer=" + peerBare);
+        } catch (Throwable t) {
+            DiagLog.w("Omemo", "peer device list refresh failed peer=" + peerBare + ": " + t);
+        }
+    }
+
+    private static Integer safeDeviceId(OmemoManager m) {
+        try {
+            Integer id = m == null ? null : m.getDeviceId();
+            return id == null || id <= 0 ? null : id;
+        } catch (Throwable t) {
+            return null;
         }
     }
 
@@ -355,7 +613,11 @@ public final class OmemoSupport {
                 // device. Do not encrypt blindly here: encrypt() without a
                 // peer device throws (or sends a fallback-only stanza the
                 // receiver cannot decrypt) and blocks the HGENC1 fallback.
-                try { m.requestDeviceListUpdateFor(to); } catch (Throwable ignored) {}
+                try {
+                    m.requestDeviceListUpdateFor(to);
+                } catch (Throwable t) {
+                    DiagLog.w("Omemo", "device list refresh failed peer=" + peerBare + ": " + t);
+                }
                 if (!m.contactSupportsOmemo(to)) {
                     DiagLog.w("Omemo", "contactSupportsOmemo negative, falling back peer=" + peerBare);
                     return false;
@@ -404,7 +666,10 @@ public final class OmemoSupport {
                                     "expire", "urn:haligali:expire:0")
                             .addAttribute("at", String.valueOf(expiresAt))
                             .build());
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    // A message without an expiry never disappears on the peer.
+                    DiagLog.w("Omemo", "expire extension failed peer=" + peerBare + ": " + t);
+                }
             }
             try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.w("Omemo", "delivery receipt failed: " + t);
@@ -476,7 +741,12 @@ public final class OmemoSupport {
                     try {
                         boolean supporter = m.contactSupportsOmemo(real.asBareJid());
                         if (!supporter) {
-                            try { m.requestDeviceListUpdateFor(real.asBareJid()); } catch (Throwable ignored) {}
+                            try {
+                                m.requestDeviceListUpdateFor(real.asBareJid());
+                            } catch (Throwable t) {
+                                DiagLog.w("Omemo", "device list refresh failed occupant=" + e
+                                        + " room=" + muc.getRoom() + ": " + t);
+                            }
                             supporter = m.contactSupportsOmemo(real.asBareJid());
                         }
                         if (!supporter) {
@@ -509,12 +779,16 @@ public final class OmemoSupport {
             mb.addExtension(sent.getElement());
             try {
                 org.jivesoftware.smackx.hints.element.StoreHint.set(mb);
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                DiagLog.w("Omemo", "store hint failed room=" + muc.getRoom() + ": " + t);
+            }
             try {
                 mb.addExtension(new org.jivesoftware.smackx.eme.element.ExplicitMessageEncryptionElement(
                         org.jivesoftware.smackx.omemo.util.OmemoConstants.OMEMO_NAMESPACE_V_AXOLOTL,
                         org.jivesoftware.smackx.omemo.util.OmemoConstants.OMEMO));
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                DiagLog.w("Omemo", "eme hint failed room=" + muc.getRoom() + ": " + t);
+            }
             Message msg = mb.build();
             if (stanzaId != null && !stanzaId.isEmpty()) msg.setStanzaId(stanzaId);
             if (expiresAt > 0L) {
@@ -523,7 +797,9 @@ public final class OmemoSupport {
                                     "expire", "urn:haligali:expire:0")
                             .addAttribute("at", String.valueOf(expiresAt))
                             .build());
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    DiagLog.w("Omemo", "expire extension failed room=" + muc.getRoom() + ": " + t);
+                }
             }
             conn.sendStanza(msg);
             return true;

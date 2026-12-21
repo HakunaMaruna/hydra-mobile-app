@@ -295,7 +295,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (XmppManager.isConferenceJid(peer)) {
                 com.haligali.messenger.data.ChatStore.purgeLeakedControlMessages(peer);
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("CHAT",
+                    "leaked control purge failed peer=" + peer + ": " + t);
+        }
         String shownTitle = titleBase;
         try {
             boolean fav = com.haligali.messenger.data.ChatStore.isFavoritesPeer(peer);
@@ -368,7 +371,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         try {
             com.haligali.messenger.util.PollStore.init(this);
             adapter.setPollVoterKey(xmpp.pollVoterKey(peer));
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            // Polls then render without a voter key: voting by this device
+            // would silently fail, so the reason has to be in the log.
+            com.haligali.messenger.util.DiagLog.w("POLL",
+                    "poll init failed peer=" + peer + ": " + t);
+        }
         // Group rooms show the sender name above incoming messages.
         adapter.setGroupMode(ChatStore.typeOf(peer)
                 == com.haligali.messenger.model.ChatType.GROUP);
@@ -600,7 +608,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                             joined = XmppManager.get(this).acceptChannelInvite(peer, kindHint);
                         }
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    // The invite stays unaccepted and the button appears to do
+                    // nothing; the reason must be visible.
+                    com.haligali.messenger.util.DiagLog.w("JOIN",
+                            "accept invite failed room=" + peer + ": " + t);
+                }
                 final boolean ok = joined;
                 runOnUiThread(() -> {
                     joinBtn.setEnabled(true);
@@ -813,7 +826,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             v.setEnabled(false);
             new Thread(() -> {
                 boolean ok = false;
-                try { ok = xmpp.sendMessage(peer, "/start"); } catch (Throwable ignored) {}
+                try {
+                    ok = xmpp.sendMessage(peer, "/start");
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("BOT",
+                            "start command failed peer=" + peer + ": " + t);
+                }
                 final boolean sent = ok;
                 ui.post(() -> {
                     v.setEnabled(true);
@@ -1035,7 +1053,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         } else {
                             ok = xmpp.sendMessage(peer, body);
                         }
-                    } catch (Throwable ignored) {}
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("POLL",
+                                "poll send failed peer=" + peer + ": " + t);
+                    }
                     if (!ok) ui.post(() -> Toast.makeText(this,
                             R.string.poll_send_failed, Toast.LENGTH_SHORT).show());
                 }, "send-poll").start();
@@ -3056,9 +3077,49 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }, "sticker-load").start();
         }
 
-        private void toastStickerFailed() {
+        /**
+     * Mark a locally added sticker/photo as failed so the bubble keeps a retry
+     * affordance instead of spinning forever.
+     */
+    private void markStickerFailed(String peer, String id) {
+        try {
+            ChatStore.updateMessageStatus(peer, id, -1);
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STICKER",
+                    "status update failed peer=" + peer + " id=" + id + ": " + t);
+        }
+    }
+
+    private void toastStickerFailed() {
             try { Toast.makeText(this, R.string.sticker_send_failed, Toast.LENGTH_SHORT).show(); }
-            catch (Throwable ignored) {}
+            catch (Throwable ignored) {
+                // A toast that cannot be shown is not worth crashing the send
+                // path over; the failure itself is already logged by the caller.
+            }
+        }
+
+        /**
+         * Add lowercased JIDs from one membership source to {@code out}.
+         *
+         * <p>Room membership comes from several places that can each fail on
+         * their own (form fields, disco, occupant list). One broken source must
+         * not abort the others, but it must be visible in the log: an empty set
+         * silently removes the member counter from the channel header.</p>
+         */
+        private void addLowercase(java.util.Set<String> out, String source,
+                                  java.util.function.Supplier<java.util.List<String>> load) {
+            try {
+                java.util.List<String> items = load.get();
+                if (items == null) return;
+                for (String jid : items) {
+                    if (jid != null && !jid.isEmpty()) {
+                        out.add(jid.toLowerCase(java.util.Locale.ROOT));
+                    }
+                }
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("CHAT",
+                        "room audience source " + source + " failed: " + t);
+            }
         }
 
         private void sendSticker(com.haligali.messenger.util.StickerStore.Sticker st) {
@@ -3128,18 +3189,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                                 }
                             }
                             if (!sent) {
-                                try {
-                                    com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, fm.id, -1);
-                                } catch (Throwable ignored) {}
-                                try { com.haligali.messenger.util.ResendWorker.enqueue(getApplicationContext()); } catch (Throwable ignored) {}
+                                markStickerFailed(peer, fm.id);
+                                com.haligali.messenger.util.ResendWorker.enqueue(getApplicationContext());
                                 ui.post(() -> toastStickerFailed());
                             }
                         } catch (Throwable t) {
                             com.haligali.messenger.util.DiagLog.w("STICKER", "send remote failed: " + t);
-                            try {
-                                com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, fm.id, -1);
-                            } catch (Throwable ignored) {}
-                            try { com.haligali.messenger.util.ResendWorker.enqueue(getApplicationContext()); } catch (Throwable ignored) {}
+                            markStickerFailed(peer, fm.id);
+                            com.haligali.messenger.util.ResendWorker.enqueue(getApplicationContext());
                             ui.post(() -> toastStickerFailed());
                         }
                     }, "send-sticker-remote").start();
@@ -3197,10 +3254,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                             com.haligali.messenger.util.DiagLog.i("STICKER",
                                     "builtin sticker sent=" + sent + " name=" + fName);
                             if (!sent) {
-                                try {
-                                    com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, m.id, -1);
-                                } catch (Throwable ignored) {}
-                                try { com.haligali.messenger.util.ResendWorker.enqueue(getApplicationContext()); } catch (Throwable ignored) {}
+                                markStickerFailed(peer, m.id);
+                                com.haligali.messenger.util.ResendWorker.enqueue(getApplicationContext());
                                 ui.post(() -> toastStickerFailed());
                             }
                         } catch (Throwable t) {
@@ -4129,15 +4184,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 java.util.Set<String> audience = new java.util.HashSet<>();
                 try {
                     XmppManager xm = XmppManager.get(app);
-                    try { for (String j : xm.channelMembers(p)) audience.add(j.toLowerCase(java.util.Locale.ROOT)); } catch (Throwable ignored) {}
-                    try { for (String j : xm.channelAdmins(p)) audience.add(j.toLowerCase(java.util.Locale.ROOT)); } catch (Throwable ignored) {}
-                    try { for (String j : xm.channelOwners(p)) audience.add(j.toLowerCase(java.util.Locale.ROOT)); } catch (Throwable ignored) {}
+                    addLowercase(audience, "members", () -> xm.channelMembers(p));
+                    addLowercase(audience, "admins", () -> xm.channelAdmins(p));
+                    addLowercase(audience, "owners", () -> xm.channelOwners(p));
                     if (audience.isEmpty()) {
-                        try {
-                            for (String j : xm.roomOccupantBareJids(p)) audience.add(j.toLowerCase(java.util.Locale.ROOT));
-                        } catch (Throwable ignored) {}
+                        addLowercase(audience, "occupants", () -> xm.roomOccupantBareJids(p));
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("CHAT",
+                            "room audience unavailable room=" + p + ": " + t);
+                }
                 final int count = audience.size();
                 ui.post(() -> {
                     roomAudienceFetching = false;
@@ -4248,8 +4304,15 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     && !com.haligali.messenger.util.Usernames.isBot(peer);
             if (!direct) { keyChangeBanner.setVisibility(View.GONE); return; }
             boolean changed = false;
-            try { changed = com.haligali.messenger.util.OmemoTrustStore.hasChangedKey(this, peer); }
-            catch (Throwable ignored) {}
+            try {
+                changed = com.haligali.messenger.util.OmemoTrustStore.hasChangedKey(this, peer);
+            } catch (Throwable t) {
+                // Fail visible: if we cannot tell whether the peer's key changed,
+                // show the warning instead of reassuring the user for free.
+                com.haligali.messenger.util.DiagLog.w("OMEMO",
+                        "key-change check failed peer=" + peer + ": " + t);
+                changed = true;
+            }
             keyChangeBanner.setVisibility(changed ? View.VISIBLE : View.GONE);
         }
 
@@ -4301,7 +4364,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         try {
                             xm = com.haligali.messenger.XmppManager.get(ChatKitChatActivity.this);
                             joined = xm.discoverDiscussionRoom(roomPeer);
-                        } catch (Throwable ignored) {}
+                        } catch (Throwable t) {
+                            com.haligali.messenger.util.DiagLog.w("COMMENT",
+                                    "discussion room discover failed room=" + roomPeer + ": " + t);
+                        }
                     }
                     if (!joined) return;
                     runOnUiThread(() -> {
@@ -4309,7 +4375,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                         refresh();
                         applyChannelPermissions();
                     });
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("COMMENT",
+                            "comment discovery task failed room=" + peer + ": " + t);
+                }
             }, "comment-discover").start();
         }
 
@@ -4432,7 +4501,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     try { deletedLocal = com.haligali.messenger.util.DeletedChatsStore.isDeleted(ChatKitChatActivity.this, peer); } catch (Throwable ignored) {}
                     if (!joined && knownMemberLocal && !deletedLocal) {
                         triedRejoin = true;
-                        try { xm.joinChannel(peer); } catch (Throwable ignored) {}
+                        try {
+                            xm.joinChannel(peer);
+                        } catch (Throwable t) {
+                            // A known member who cannot rejoin sees an empty,
+                            // read-only room with no explanation.
+                            com.haligali.messenger.util.DiagLog.w("JOIN",
+                                    "rejoin failed room=" + peer + ": " + t);
+                        }
                         joined = xm.isJoinedToRoom(peer);
                     }
                     role = xm.channelRole(peer);
@@ -4625,7 +4701,10 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                             xmpp.joinChannel(roomPeer);
                             ui.post(() -> { if (!isFinishing()) applyChannelPermissions(); });
                         }
-                    } catch (Throwable ignored) {}
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("MUC",
+                                "rejoin from chat failed room=" + roomPeer + ": " + t);
+                    }
                 }, "muc-join-ui").start();
             }
             refresh();
@@ -4972,8 +5051,20 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (on) hideEncryptionBanner();
             final boolean state = on;
             new Thread(() -> {
-                try { xmpp.sendEncryptionState(peer, state); } catch (Throwable ignored) {}
-                if (state) try { xmpp.announceKeyTo(peer); } catch (Throwable ignored) {}
+                try {
+                    xmpp.sendEncryptionState(peer, state);
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("SEND",
+                            "encryption state not delivered peer=" + peer + ": " + t);
+                }
+                if (state) {
+                    try {
+                        xmpp.announceKeyTo(peer);
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("KEY",
+                                "key announce failed peer=" + peer + ": " + t);
+                    }
+                }
             }, "enc-state").start();
             Toast.makeText(this, on ? R.string.chat_encryption_on : R.string.chat_encryption_off,
                     Toast.LENGTH_SHORT).show();
@@ -5092,10 +5183,23 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             // leaves the two clients out of sync.
             final boolean state = com.haligali.messenger.util.ChannelSettings.chatEncryption(this, peer);
             new Thread(() -> {
-                try { xmpp.sendEncryptionState(peer, state); } catch (Throwable ignored) {}
+                try {
+                    xmpp.sendEncryptionState(peer, state);
+                } catch (Throwable t) {
+                    // The two clients keep disagreeing about the chat's mode.
+                    com.haligali.messenger.util.DiagLog.w("ENC",
+                            "encryption state not sent peer=" + peer + ": " + t);
+                }
                 // Start key exchange proactively so the very first message can be
                 // encrypted instead of falling back to plain text.
-                if (state) try { xmpp.announceKeyTo(peer); } catch (Throwable ignored) {}
+                if (state) {
+                    try {
+                        xmpp.announceKeyTo(peer);
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("ENC",
+                                "key announce failed peer=" + peer + ": " + t);
+                    }
+                }
             }, "enc-reconcile").start();
         }
 
@@ -5825,7 +5929,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 // Clear here AND on the other side: the control message also makes the
                 // server drop the archive and the offline queue for this chat pair.
                 boolean synced = false;
-                try { synced = xmpp.clearChatHistory(peer); } catch (Throwable ignored) {}
+                try {
+                    synced = xmpp.clearChatHistory(peer);
+                } catch (Throwable t) {
+                    // Treated exactly like "offline": local clear + marker, so
+                    // the history cannot come back from the archive. Log why.
+                    com.haligali.messenger.util.DiagLog.w("CLEAR",
+                            "server-side clear failed peer=" + peer + ": " + t);
+                }
                 if (!synced) {
                     // Offline: clear locally and remember the moment, so the archive
                     // replay after the next login cannot pour the same history back in.
@@ -6151,7 +6262,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (isRoomChat() || XmppManager.isConferenceJid(peer)) return;
             // Encryption is always on; ignore any "turned off" notification.
             if (!on) return;
-            try { xmpp.announceKeyTo(peer); } catch (Throwable ignored) {}
+            try {
+                xmpp.announceKeyTo(peer);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("KEY",
+                        "key announce on peer key update failed peer=" + peer + ": " + t);
+            }
             ui.post(() -> {
                 updateEncryptionIcon();
                 hideEncryptionBanner();

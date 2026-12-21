@@ -190,12 +190,21 @@ public class BotsActivity extends AppCompatActivity {
         new Thread(() -> {
             List<BotEntry> res = null;
             for (String url : CATALOG_URLS) {
+                // The panel caps requests per IP, and the same catalog is
+                // fetched by search and the channel list: take one of the
+                // device-wide slots before opening a connection.
+                if (!com.haligali.messenger.util.RequestGate.PANEL.acquire(3000)) {
+                    DiagLog.w("BOTS", "catalog fetch deferred, device request limit reached");
+                    continue;
+                }
                 try {
                     String text = fetchText(url, 512 * 1024);
                     res = parseCatalog(text);
                     if (res != null && !res.isEmpty()) break;
                 } catch (Throwable t) {
                     DiagLog.w("BOTS", "catalog source failed " + url + ": " + t);
+                } finally {
+                    com.haligali.messenger.util.RequestGate.PANEL.release();
                 }
             }
             final boolean failed = res == null || res.isEmpty();

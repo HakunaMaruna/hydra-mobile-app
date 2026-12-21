@@ -202,7 +202,12 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
      *  Best-effort: on any failure the local/XMPP data still applies. */
     private void mergePanelTags(List<Channel> channels) {
         try {
-            String text = fetchText("https://panel.hydrachat.online/api/public/rooms");
+            final String roomsUrl = "https://panel.hydrachat.online/api/public/rooms";
+            // One panel fetch per URL at a time for the whole app: a second
+            // screen asking for the same catalog reuses the run instead of
+            // spending a second request against the per-IP limit.
+            String text = com.haligali.messenger.util.RequestGate.PANEL.call(
+                    roomsUrl, () -> fetchText(roomsUrl), null);
             if (text == null) return;
             org.json.JSONArray arr = new org.json.JSONObject(text).optJSONArray("rooms");
             if (arr == null) return;
@@ -237,7 +242,11 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
                 Integer subs = subsByName.get(key);
                 if (subs != null) ch.subscriberCount = subs;
             }
-        } catch (Throwable ignored) {}
+        } catch (RuntimeException | org.json.JSONException e) {
+            // Panel tags are decoration on top of the XMPP catalog; the list
+            // stays usable without them.
+            com.haligali.messenger.util.DiagLog.w("CATALOG", "panel tags merge failed: " + e);
+        }
     }
 
     private static String fetchText(String url) throws Exception {

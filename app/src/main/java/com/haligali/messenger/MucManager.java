@@ -82,7 +82,12 @@ public final class MucManager {
                     mucRooms.put(roomJid, fresh);
                     muc = fresh;
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                // An unparseable/broken room JID (or a dead connection) leaves
+                // the cached instance in place; without the log the join just
+                // silently never happens.
+                DiagLog.w("MUC", "mucFor failed room=" + roomJid + ": " + t);
+            }
         }
         return muc;
     }
@@ -101,7 +106,10 @@ public final class MucManager {
                         muc.getOccupant((EntityFullJid) msg.getFrom());
                 if (occ != null && occ.getJid() != null && own != null
                         && bare(occ.getJid().toString()).equalsIgnoreCase(bare(own))) return true;
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+                // Runs for every room stanza; a room that withholds occupant
+                // JIDs (semi-anonymous) is normal, not an error.
+            }
             try {
                 Resourcepart nickPart = muc.getNickname();
                 String res = null;
@@ -109,7 +117,9 @@ public final class MucManager {
                 int slash = fromStr.indexOf('/');
                 if (slash >= 0 && slash + 1 < fromStr.length()) res = fromStr.substring(slash + 1);
                 if (nickPart != null && res != null && nickPart.toString().equalsIgnoreCase(res)) return true;
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+                // Nickname unavailable while the room is still joining.
+            }
             return own != null && bare(msg.getFrom().toString()).equalsIgnoreCase(bare(own));
         } catch (Throwable t) {
             return false;
@@ -121,7 +131,11 @@ public final class MucManager {
         boolean ok = joinChannel(roomJid);
         if (ok) {
             if (ctx != null) {
-                try { DeletedChatsStore.forget(ctx, roomJid); } catch (Throwable ignored) {}
+                try {
+                    DeletedChatsStore.forget(ctx, roomJid);
+                } catch (Throwable t) {
+                    DiagLog.w("MUC", "deleted-chat marker not cleared room=" + roomJid + ": " + t);
+                }
                 ChatType storedType = ChatStore.typeOf(roomJid);
                 ChatType detectedType = xmpp.detectRoomType(roomJid);
                 if (storedType != detectedType
@@ -133,7 +147,11 @@ public final class MucManager {
                 }
             }
             markRoomMember(roomJid);
-            try { xmpp.syncArchiveForChat(roomJid); } catch (Throwable ignored) {}
+            try {
+                xmpp.syncArchiveForChat(roomJid);
+            } catch (Throwable t) {
+                DiagLog.w("MUC", "archive sync after join failed room=" + roomJid + ": " + t);
+            }
             xmpp.emitSocialChanged();
         }
         return ok;
@@ -172,13 +190,21 @@ public final class MucManager {
     /** True when this account is a member of the room. */
     public boolean isRoomMember(String roomJid) {
         if (roomJid == null || roomJid.trim().isEmpty()) return false;
-        try { migrateRoomMembership(); } catch (Throwable ignored) {}
+        try {
+            migrateRoomMembership();
+        } catch (Throwable t) {
+            DiagLog.w("MUC", "membership migration failed: " + t);
+        }
         try {
             if (ctx != null && ChannelSettings.isMember(ctx, roomJid)) return true;
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            DiagLog.w("MUC", "stored membership unreadable room=" + roomJid + ": " + t);
+        }
         try {
             if (ownOccupant(roomJid) != null) return true;
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            DiagLog.w("MUC", "occupant lookup failed room=" + roomJid + ": " + t);
+        }
         return false;
     }
 
@@ -216,7 +242,9 @@ public final class MucManager {
                                 ? presence.getFrom().getResourceOrEmpty().toString() : "";
                         if (nick.isEmpty()) return;
                         xmpp.fireRoomOccupantLeft(roomJid, nick);
-                    } catch (Throwable ignored) {}
+                    } catch (Throwable t) {
+                        DiagLog.w("MUC", "occupant-left handling failed room=" + roomJid + ": " + t);
+                    }
                 });
             } catch (Throwable t) {
                 DiagLog.w("MUC", "presence listener bind failed " + roomJid + ": " + t);
@@ -315,7 +343,12 @@ public final class MucManager {
                     }
                     if (xmpp.isClearControlBody(mucBody)) {
                         long clearTs = 0L;
-                        try { clearTs = Long.parseLong(mucBody.substring(CLEAR_PREFIX.length()).trim()); } catch (Throwable ignored) {}
+                        try {
+                            clearTs = Long.parseLong(mucBody.substring(CLEAR_PREFIX.length()).trim());
+                        } catch (NumberFormatException nfe) {
+                            DiagLog.w("CLEAR", "malformed MUC clear control room=" + roomJid
+                                    + " body=" + mucBody);
+                        }
                         if (clearTs > 0L) xmpp.applyClearedChat(roomJid, clearTs);
                         com.haligali.messenger.util.DiagLog.i("CLEAR", "MUC clear control room=" + roomJid + " at=" + clearTs);
                         return;
@@ -330,7 +363,11 @@ public final class MucManager {
                             if (cfgTs <= 0L) cfgTs = System.currentTimeMillis();
                             com.haligali.messenger.util.ChannelSettings.setCommentsEnabledFromConfig(
                                     ctx, roomJid, enabled, cfgTs);
-                            try { ChatStore.setType(roomJid, ChatStore.typeOf(roomJid)); } catch (Throwable ignored) {}
+                            try {
+                                ChatStore.setType(roomJid, ChatStore.typeOf(roomJid));
+                            } catch (Throwable t) {
+                                DiagLog.w("MUC", "type refresh failed room=" + roomJid + ": " + t);
+                            }
                             if (enabled) xmpp.joinDiscussionRoomIfCommentsEnabled(roomJid);
                         } else if (enabled) {
                             // A private discussion room may not answer disco#info
@@ -379,14 +416,26 @@ public final class MucManager {
                             int slash = fs.indexOf('/');
                             m.author = (slash >= 0 && slash + 1 < fs.length()) ? fs.substring(slash + 1) : null;
                         }
-                    } catch (Throwable ignored) {}
+                    } catch (Throwable t) {
+                        DiagLog.w("MUC", "author parse failed room=" + roomJid + ": " + t);
+                    }
                     try {
                         for (org.jivesoftware.smack.packet.XmlElement _e : msg.getExtensions()) {
                             if ("silent".equals(_e.getElementName()) && "urn:haligali:channel:0".equals(_e.getNamespace())) { m.silent = true; break; }
                         }
-                    } catch (Throwable ignored) {}
-                    try { xmpp.applyReplyMetadata(msg, m, roomJid); } catch (Throwable ignored) {}
-                    try { xmpp.applyChannelCommentMetadata(msg, m, roomJid); } catch (Throwable ignored) {}
+                    } catch (Throwable t) {
+                        DiagLog.w("MUC", "silent flag parse failed room=" + roomJid + ": " + t);
+                    }
+                    try {
+                        xmpp.applyReplyMetadata(msg, m, roomJid);
+                    } catch (Throwable t) {
+                        DiagLog.w("MUC", "reply metadata failed room=" + roomJid + ": " + t);
+                    }
+                    try {
+                        xmpp.applyChannelCommentMetadata(msg, m, roomJid);
+                    } catch (Throwable t) {
+                        DiagLog.w("MUC", "comment metadata failed room=" + roomJid + ": " + t);
+                    }
                     m.expiresAt = xmpp.expiryOf(msg);
                     if (m.expiresAt <= 0L) m.expiresAt = xmpp.messageExpiry(roomJid, m.timestamp);
                     // Ensure the room has a proper type so channel posts reach the wall.
@@ -402,11 +451,15 @@ public final class MucManager {
                                     try {
                                         com.haligali.messenger.model.ChatType detected = xmpp.detectRoomType(rj);
                                         ChatStore.setType(rj, detected);
-                                    } catch (Throwable ignored) {}
+                                    } catch (Throwable t) {
+                                        DiagLog.w("MUC", "room type detect failed room=" + rj + ": " + t);
+                                    }
                                 }, "room-type-detect").start();
                             }
                         }
-                    } catch (Throwable ignored) {}
+                    } catch (Throwable t) {
+                        DiagLog.w("MUC", "room type ensure failed room=" + roomJid + ": " + t);
+                    }
                     ChatStore.addMessage(m);
                     if (mucMedia && m.mediaUrl != null && m.mediaKey != null) {
                         final com.haligali.messenger.model.Msg mediaMsg = m;
@@ -446,7 +499,12 @@ public final class MucManager {
                 xmpp.onRoomJoined(roomJid);
             }
             return joined;
-        } catch (Throwable ignored) { return false; }
+        } catch (Throwable t) {
+            // The join itself succeeded; only the local bookkeeping after it
+            // failed. Report it rather than pretending the room is joined.
+            DiagLog.w("MUC", "post-join bookkeeping failed room=" + roomJid + ": " + t);
+            return false;
+        }
     }
 
     /** Leave a MUC room and clear local state. */
@@ -464,26 +522,35 @@ public final class MucManager {
             mucRooms.remove(roomJid);
             xmpp.removeBookmarkAsync(roomJid);
             // Clear local membership flag so the room shows "Join" again instead of composer.
-            if (ctx != null) {
-                try { ChannelSettings.setMember(ctx, roomJid, false); } catch (Throwable ignored) {}
-            }
-            // Mark the chat as explicitly deleted so it never reappears after
-            // MAM sync, bookmark reload or room list sync. The user can always
-            // re-join a public room or accept a new invite — the marker is
-            // cleared when they start a chat with the peer again.
-            if (ctx != null) {
-                try { DeletedChatsStore.markDeleted(ctx, roomJid); } catch (Throwable ignored) {}
-            }
+            forgetLocalMembership(roomJid);
             return true;
         } catch (Throwable t) {
             DiagLog.w("MUC", "leave failed " + roomJid + ": " + t);
             // Even on failure, clear local state so the user is not stuck as a "member".
-            try { mucRooms.remove(roomJid); } catch (Throwable ignored) {}
-            if (ctx != null) {
-                try { ChannelSettings.setMember(ctx, roomJid, false); } catch (Throwable ignored) {}
-                try { DeletedChatsStore.markDeleted(ctx, roomJid); } catch (Throwable ignored) {}
-            }
+            mucRooms.remove(roomJid);
+            forgetLocalMembership(roomJid);
             return true;
+        }
+    }
+
+    /**
+     * Drop the local traces of a room we are leaving.
+     *
+     * <p>Best effort by design: the user asked to leave, so every step is
+     * attempted even if an earlier one throws. Each failure is logged because a
+     * missed marker brings the chat back after the next MAM sync.</p>
+     */
+    private void forgetLocalMembership(String roomJid) {
+        if (ctx == null) return;
+        try {
+            ChannelSettings.setMember(ctx, roomJid, false);
+        } catch (Throwable t) {
+            DiagLog.w("MUC", "membership flag not cleared room=" + roomJid + ": " + t);
+        }
+        try {
+            DeletedChatsStore.markDeleted(ctx, roomJid);
+        } catch (Throwable t) {
+            DiagLog.w("MUC", "deleted-chat marker not set room=" + roomJid + ": " + t);
         }
     }
 
@@ -495,7 +562,11 @@ public final class MucManager {
             String own = xmpp.ownBareJid();
             if (own == null || own.isEmpty()) return null;
             return ChannelRoles.ownOccupant(muc, own);
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+            // Hot path, called from list adapters on every bind: a lookup
+            // failure means "no occupant data", not an error worth a log line
+            // per row.
+        }
         return null;
     }
 
@@ -506,6 +577,7 @@ public final class MucManager {
             return me != null
                     && me.getRole() == org.jivesoftware.smackx.muc.MUCRole.participant;
         } catch (Throwable ignored) {
+            // Hot path: "we do not know" is the safe answer for a permission check.
             return false;
         }
     }
@@ -516,6 +588,7 @@ public final class MucManager {
             MultiUserChat muc = mucFor(roomJid);
             return muc != null && muc.isJoined();
         } catch (Throwable ignored) {
+            // Hot path: treat an unusable room object as "not joined".
             return false;
         }
     }
@@ -525,6 +598,7 @@ public final class MucManager {
         try {
             return ownOccupant(roomJid) != null;
         } catch (Throwable ignored) {
+            // Hot path: no occupant info means we cannot claim presence.
             return false;
         }
     }

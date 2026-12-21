@@ -6,8 +6,11 @@ import android.util.Log;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
+import java.net.MalformedURLException;
+import java.net.ProtocolException;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -16,6 +19,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Loads bot metadata (description, commands, tags) from the public API and caches it per-user. */
 public final class BotPreviewLoader {
     private BotPreviewLoader() {}
+
+    private static final String TAG = "BOT_PREVIEW";
 
     private static final ConcurrentHashMap<String, JSONObject> CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Long> CACHE_TTL = new ConcurrentHashMap<>();
@@ -98,13 +103,32 @@ public final class BotPreviewLoader {
                         value = bot;
                     }
                 } else {
-                    Log.w("BOT_PREVIEW", "HTTP " + code + " for bot " + canonical);
+                    Log.w(TAG, "HTTP " + code + " for bot " + canonical);
                 }
-            } catch (Throwable t) {
-                Log.w("BOT_PREVIEW", "Failed to load bot metadata for " + canonical + ": " + t);
+            } catch (java.net.MalformedURLException e) {
+                // The base URL is a compile-time constant, so this can only
+                // mean the build itself is broken.
+                Log.e(TAG, "bad base url for bot " + canonical + ": " + e);
+            } catch (ProtocolException e) {
+                // Request line rejected: same class of build/config bug.
+                Log.e(TAG, "protocol error for bot " + canonical + ": " + e);
+            } catch (IOException e) {
+                // Offline, timeout, DNS, TLS or a truncated body. A bot preview
+                // is decoration: the caller gets null and the message renders
+                // without it, so this stays a warning.
+                Log.w(TAG, "network error for bot " + canonical + ": " + e);
+            } catch (org.json.JSONException e) {
+                // The endpoint answered 200 with something that is not the
+                // documented JSON — a server bug, not a client failure.
+                Log.w(TAG, "bad json for bot " + canonical + ": " + e);
             } finally {
                 if (conn != null) {
-                    try { conn.disconnect(); } catch (Throwable ignored) {}
+                    try {
+                        conn.disconnect();
+                    } catch (RuntimeException ignored) {
+                        // disconnect() has no checked failure mode and no
+                        // recovery: the socket is dropped by the runtime.
+                    }
                 }
             }
 

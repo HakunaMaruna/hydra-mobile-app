@@ -144,23 +144,55 @@ public class GlobalSearchActivity extends AppCompatActivity {
         }, "gs-channels").start();
     }
 
+    private static final String PANEL_BOTS_URL = "https://panel.hydrachat.online/api/public/bots";
+    private static final String PANEL_SPACES_URL = "https://panel.hydrachat.online/api/public/spaces";
+
+    /**
+     * Fetch one panel catalog as raw JSON.
+     *
+     * <p>Every catalog screen shares the device-wide request limit: three
+     * screens opening at once must not each open their own connection to the
+     * same per-IP rate-limited endpoint.</p>
+     *
+     * @return the body, or null when the request was skipped or failed
+     */
+    private String fetchCatalogJson(String url, String tag) {
+        com.haligali.messenger.util.RequestGate gate = com.haligali.messenger.util.RequestGate.PANEL;
+        if (!gate.acquire(3000)) {
+            com.haligali.messenger.util.DiagLog.w("SEARCH", tag + " deferred, device request limit reached");
+            return null;
+        }
+        java.net.HttpURLConnection hc = null;
+        try {
+            hc = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            hc.setConnectTimeout(8000);
+            hc.setReadTimeout(8000);
+            hc.setRequestProperty("Accept", "application/json");
+            if (hc.getResponseCode() < 200 || hc.getResponseCode() >= 300) return null;
+            StringBuilder sb = new StringBuilder();
+            try (java.io.BufferedReader r = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(hc.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = r.readLine()) != null) sb.append(line);
+            }
+            return sb.toString();
+        } catch (java.io.IOException e) {
+            // The other search tabs keep working without this catalog.
+            com.haligali.messenger.util.DiagLog.w("SEARCH", tag + " load failed: " + e);
+            return null;
+        } finally {
+            if (hc != null) hc.disconnect();
+            gate.release();
+        }
+    }
+
     private void loadBots() {
         new Thread(() -> {
             List<BotRow> res = new ArrayList<>();
-            try {
-                java.net.HttpURLConnection hc = (java.net.HttpURLConnection)
-                        new java.net.URL("https://panel.hydrachat.online/api/public/bots").openConnection();
-                hc.setConnectTimeout(8000);
-                hc.setReadTimeout(8000);
-                hc.setRequestProperty("Accept", "application/json");
-                if (hc.getResponseCode() >= 200 && hc.getResponseCode() < 300) {
-                    StringBuilder sb = new StringBuilder();
-                    try (java.io.BufferedReader r = new java.io.BufferedReader(
-                            new java.io.InputStreamReader(hc.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
-                        String line;
-                        while ((line = r.readLine()) != null) sb.append(line);
-                    }
-                    JSONArray arr = new JSONObject(sb.toString()).optJSONArray("bots");
+            String text = fetchCatalogJson(PANEL_BOTS_URL, "bot catalog");
+            if (text != null) {
+                try {
+                    JSONArray arr = new JSONObject(text).optJSONArray("bots");
                     if (arr != null) {
                         for (int i = 0; i < arr.length(); i++) {
                             JSONObject o = arr.optJSONObject(i);
@@ -177,9 +209,10 @@ public class GlobalSearchActivity extends AppCompatActivity {
                             res.add(b);
                         }
                     }
+                } catch (org.json.JSONException e) {
+                    com.haligali.messenger.util.DiagLog.w("SEARCH", "bot catalog is not valid json: " + e);
                 }
-                hc.disconnect();
-            } catch (Throwable ignored) {}
+            }
             ui.post(() -> { botItems.clear(); botItems.addAll(res); if (currentTab == 2) apply(); });
         }, "gs-bots").start();
     }
@@ -187,20 +220,10 @@ public class GlobalSearchActivity extends AppCompatActivity {
     private void loadSpaces() {
         new Thread(() -> {
             List<SpaceRow> res = new ArrayList<>();
-            try {
-                java.net.HttpURLConnection hc = (java.net.HttpURLConnection)
-                        new java.net.URL("https://panel.hydrachat.online/api/public/spaces").openConnection();
-                hc.setConnectTimeout(8000);
-                hc.setReadTimeout(8000);
-                hc.setRequestProperty("Accept", "application/json");
-                if (hc.getResponseCode() >= 200 && hc.getResponseCode() < 300) {
-                    StringBuilder sb = new StringBuilder();
-                    try (java.io.BufferedReader r = new java.io.BufferedReader(
-                            new java.io.InputStreamReader(hc.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
-                        String line;
-                        while ((line = r.readLine()) != null) sb.append(line);
-                    }
-                    JSONArray arr = new JSONObject(sb.toString()).optJSONArray("spaces");
+            String text = fetchCatalogJson(PANEL_SPACES_URL, "space catalog");
+            if (text != null) {
+                try {
+                    JSONArray arr = new JSONObject(text).optJSONArray("spaces");
                     if (arr != null) {
                         for (int i = 0; i < arr.length(); i++) {
                             JSONObject o = arr.optJSONObject(i);
@@ -213,9 +236,10 @@ public class GlobalSearchActivity extends AppCompatActivity {
                             res.add(s);
                         }
                     }
+                } catch (org.json.JSONException e) {
+                    com.haligali.messenger.util.DiagLog.w("SEARCH", "space catalog is not valid json: " + e);
                 }
-                hc.disconnect();
-            } catch (Throwable ignored) {}
+            }
             ui.post(() -> { spaceItems.clear(); spaceItems.addAll(res); if (currentTab == 4) apply(); });
         }, "gs-spaces").start();
     }

@@ -1,7 +1,5 @@
 package com.haligali.messenger.util;
 
-import android.util.Base64;
-
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
@@ -204,10 +202,10 @@ public class Crypto {
     }
 
     public static String b64(byte[] data) {
-        return Base64.encodeToString(data, Base64.NO_WRAP);
+        return java.util.Base64.getEncoder().encodeToString(data);
     }
 
     public static byte[] unb64(String s) {
-        return Base64.decode(s, Base64.NO_WRAP);
+        return java.util.Base64.getDecoder().decode(s);
     }
 }

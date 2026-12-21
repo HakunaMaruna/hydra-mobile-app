@@ -2553,7 +2553,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                             com.haligali.messenger.XmppManager.get(ctx).redeemServerInvite(room, inviteToken);
                         }
                         com.haligali.messenger.XmppManager.get(ctx).acceptChannelInvite(room);
-                    } catch (Throwable ignored) {}
+                    } catch (Throwable t) {
+                        // The chat still opens; it just may show an empty room
+                        // the account never actually joined.
+                        com.haligali.messenger.util.DiagLog.w("JOIN",
+                                "link join failed room=" + room + ": " + t);
+                    }
                 }, "preview-join").start();
                 Intent i = new Intent(ctx, ChatKitChatActivity.class);
                 i.putExtra(ChatActivity.EXTRA_PEER, room);
@@ -2830,18 +2835,32 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 try {
                     String lp = com.haligali.messenger.XmppManager.get(ctx).ownLocalpart();
                     if (lp != null) meTmp = lp;
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    // Without our own localpart the owner check below cannot
+                    // pass, so the private-bot preview stays hidden (fail-closed).
+                    com.haligali.messenger.util.DiagLog.w("BOT",
+                            "own localpart unavailable, bot preview restricted: " + t);
+                }
                 final String ownLocalpart = meTmp;
 
                 // Fail-closed: show rich preview only for members of private bots or any public bot.
                 com.haligali.messenger.util.BotPreviewLoader.load(ctx, ownLocalpart, botName, preview -> {
                     if (preview == null) return;
+                    boolean isPublic;
+                    String owner;
                     try {
-                        Boolean isPublic = preview.optBoolean("public", false);
-                        if (!isPublic && !ownLocalpart.equalsIgnoreCase(preview.optString("owner", ""))) {
-                            return; // not authorized to see rich preview of a private bot
-                        }
-                    } catch (Throwable ignored) {}
+                        isPublic = preview.optBoolean("public", false);
+                        owner = preview.optString("owner", "");
+                    } catch (Throwable t) {
+                        // Any doubt about the record hides the preview: a
+                        // private bot's card must never leak because parsing broke.
+                        com.haligali.messenger.util.DiagLog.w("BOT",
+                                "bot record unreadable, preview hidden bot=" + botName + ": " + t);
+                        return;
+                    }
+                    if (!isPublic && !ownLocalpart.equalsIgnoreCase(owner)) {
+                        return; // not authorized to see rich preview of a private bot
+                    }
                     botHolder.itemView.post(() -> {
                         if (botHolder.getBindingAdapterPosition() != h.getBindingAdapterPosition()) return;
                         try {
@@ -2889,7 +2908,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                                 h.entityDesc.setText(finalDesc.toString());
                                 h.entityDesc.setVisibility(View.VISIBLE);
                             }
-                        } catch (Throwable ignored) {}
+                        } catch (Throwable t) {
+                            // Card rendering is cosmetic: a broken field must not
+                            // crash the list, but it should be traceable.
+                            com.haligali.messenger.util.DiagLog.w("BOT",
+                                    "bot preview render failed: " + t);
+                        }
                     });
                 });
             }
@@ -2910,7 +2934,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
 
         com.haligali.messenger.util.CommunityStore.Community foundLocal = null;
-        try { foundLocal = com.haligali.messenger.util.CommunityStore.bySlug(ctx, slug); } catch (Throwable ignored) {}
+        try {
+            foundLocal = com.haligali.messenger.util.CommunityStore.bySlug(ctx, slug);
+        } catch (Throwable t) {
+            // Without the local record the membership check below cannot pass,
+            // so a private space keeps its blurred lock card (fail-closed).
+            com.haligali.messenger.util.DiagLog.w("SPACE",
+                    "local space lookup failed slug=" + slug + ": " + t);
+        }
         final com.haligali.messenger.util.CommunityStore.Community local = foundLocal;
         // Members (owner/admin/member) always see the full card, even for a
         // private space; non-members get the blurred lock card.
