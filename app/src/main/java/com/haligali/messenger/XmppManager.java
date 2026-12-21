@@ -110,6 +110,8 @@ public class XmppManager {
     private SharedPreferences keyPrefs;   // contact keys + own key
     // MUC state (MultiUserChat instances, join/leave/membership) lives in MucManager.
     private MucManager mucManager;
+    // Bot-related XMPP operations (2.1.1.b); delegated to BotManager.
+    private BotManager botManager;
     // Cache of the public rooms list from the panel (jid -> subscribers count).
     private volatile long publicRoomsCacheAt = 0L;
     private volatile java.util.Map<String, Integer> publicRoomsSubscribers =
@@ -153,6 +155,7 @@ public class XmppManager {
         resetStaleContactKeysOnce();
         this.mucManager = new MucManager(this);
         migrateRoomMembership();
+        this.botManager = new BotManager(this);
     }
 
     // ---------------- listeners ----------------
@@ -362,7 +365,12 @@ public class XmppManager {
             boolean joined = muc != null && muc.isJoined();
             if (!joined) joined = joinChannel(discussionJid);
             if (joined) syncArchiveForChat(discussionJid);
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            // A channel with comments enabled that silently fails here shows an
+            // empty discussion thread with no hint why.
+            DiagLog.w("COMMENT",
+                    "discussion join for comments failed channel=" + channelJid + ": " + t);
+        }
     }
 
     /**
@@ -409,7 +417,10 @@ public class XmppManager {
             if (ctx != null && com.haligali.messenger.util.AvatarStore.load(ctx, roomJid) == null) {
                 fetchRoomAvatar(roomJid);
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            // Cosmetic only: the room still opens, just with the initial letter.
+            DiagLog.w("AVATAR", "room avatar fetch not started room=" + roomJid + ": " + t);
+        }
         boolean added;
         synchronized (ROOM_REPAIR_INFLIGHT) { added = ROOM_REPAIR_INFLIGHT.add(roomJid); }
         // History of a room lives in the ROOM archive (XEP-0313 on the MUC
@@ -514,24 +525,48 @@ public class XmppManager {
                             com.haligali.messenger.util.OmemoSupport.get();
                     org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(room);
                     if (omemo.available && muc != null && muc.isJoined()) {
-                        try { omemo.manager().requestDeviceListUpdateFor(omemo.manager().getOwnJid()); }
-                        catch (Throwable ignored) {}
+                        try {
+                            omemo.manager().requestDeviceListUpdateFor(omemo.manager().getOwnJid());
+                        } catch (Throwable t) {
+                            // The room itself is joined and usable; only OMEMO
+                            // setup for our own device list is incomplete.
+                            com.haligali.messenger.util.DiagLog.w("OMEMO",
+                                    "own device list refresh failed room=" + room + ": " + t);
+                        }
                         for (org.jxmpp.jid.EntityFullJid e : muc.getOccupants()) {
                             try {
                                 org.jivesoftware.smackx.muc.Occupant occ =
                                         muc.getOccupant(e);
                                 org.jxmpp.jid.Jid real = occ != null ? occ.getJid() : null;
                                 if (real == null || real.asBareJid() == null) continue;
-                                try { omemo.manager().requestDeviceListUpdateFor(
-                                        real.asBareJid()); } catch (Throwable ignored) {}
-                            } catch (Throwable ignored) {}
+                                try {
+                                    omemo.manager().requestDeviceListUpdateFor(real.asBareJid());
+                                } catch (Throwable ignored) {
+                                    // One occupant's device list is unavailable:
+                                    // encrypting for the others still works, and
+                                    // logging per occupant would flood the log on
+                                    // every join of a large room.
+                                }
+                            } catch (Throwable t) {
+                                com.haligali.messenger.util.DiagLog.w("OMEMO",
+                                        "occupant lookup failed room=" + room + ": " + t);
+                            }
                         }
+                    } else if (com.haligali.messenger.util.ChannelSettings.encrypted(ctx, room)) {
+                        // Turns on OMEMO for a room whose key exchange is not
+                        // ready: posts would go out unencrypted or fail.
+                        com.haligali.messenger.util.DiagLog.w("OMEMO",
+                                "encrypted room has no OMEMO session room=" + room
+                                        + " available=" + omemo.available);
                     }
                     // Announce our custom-Crypto key to room occupants (HGKEY1)
                     // so they can set up ECDH for any non-OMEMO fallback path.
                     announceKey(room, true);
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("OMEMO",
+                        "device list refresh after join failed room=" + room + ": " + t);
+            }
         }, "room-repair").start();
     }
 
@@ -596,9 +631,10 @@ public class XmppManager {
                 }
                 if (list == null) return;
                 for (org.jivesoftware.smackx.bookmarks.BookmarkedConference bc : list) {
+                    String roomJid = bc == null || bc.getJid() == null
+                            ? null : bc.getJid().toString();
                     try {
-                        if (bc == null || bc.getJid() == null) continue;
-                        String roomJid = bc.getJid().toString();
+                        if (roomJid == null) continue;
                         if (!isConferenceJid(roomJid)) continue;
                         if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, roomJid)) {
                             removeBookmarkAsync(roomJid);
@@ -611,7 +647,12 @@ public class XmppManager {
                         markRoomMember(roomJid);
                         joinChannel(roomJid);
                         com.haligali.messenger.util.DiagLog.i("BOOKMARK", "synced room=" + roomJid);
-                    } catch (Throwable ignored) {}
+                    } catch (Throwable t) {
+                        // The bookmarked room stays in the sidebar but never
+                        // receives anything if this join keeps failing.
+                        DiagLog.w("BOOKMARK",
+                                "bookmark sync join failed room=" + roomJid + ": " + t);
+                    }
                 }
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.w("BOOKMARK", "sync failed: " + t);
@@ -734,7 +775,9 @@ public class XmppManager {
                 if (group) {
                     // Groups must expose real JIDs or membership/OMEMO role
                     // checks for occupants cannot work.
-                    try { form.setAnswer("muc#roomconfig_whois", "anyone"); } catch (Throwable ignored) {}
+                    // Semi-anonymous rooms hide occupant JIDs, which breaks the
+                    // membership/role checks this app relies on.
+                    formAnswer(form, "muc#roomconfig_whois", "anyone");
                 }
                 muc.sendConfigurationForm(form);
                 com.haligali.messenger.util.DiagLog.i("MUC",
@@ -949,7 +992,7 @@ public class XmppManager {
                                       String replyToId, String replyPreview) {
         if (roomJid == null || text == null) { if (errorOut != null && errorOut.length > 0) errorOut[0] = "пустые данные"; return false; }
         ChatStore.init(ctx);
-        try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
+        ensureConnectedQuietly();
         if (conn == null) { if (errorOut != null && errorOut.length > 0) errorOut[0] = "нет соединения"; return false; }
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
@@ -1043,33 +1086,17 @@ public class XmppManager {
             if (expiresAt > 0L) {
                 try { mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder(
                         "expire", EXPIRE_NS).addAttribute("at", String.valueOf(expiresAt)).build()); }
-                catch (Throwable ignored) {}
+                catch (Throwable t) {
+                    // A post without its expiry notice never disappears on the
+                    // peer, so the failure is worth naming.
+                    com.haligali.messenger.util.DiagLog.w("SEND", "expiry not attached: " + t);
+                }
             }
             if (silent) {
                 try { mb.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("silent", "urn:haligali:channel:0")); } catch (Throwable ignored) {}
             }
-            try {
-                boolean commentsOn = ctx != null
-                        && com.haligali.messenger.util.ChannelSettings.commentsEnabled(ctx, roomJid);
-                mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("comments", CHANNEL_NS)
-                        .addAttribute("enabled", commentsOn ? "1" : "0")
-                        .addAttribute("discussion", com.haligali.messenger.util.ChannelSettings.discussionJid(roomJid))
-                        .build());
-            } catch (Throwable ignored) {}
-            if (replyToId != null && !replyToId.isEmpty()) {
-                try {
-                    mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("reply", "urn:xmpp:reply:0")
-                            .addAttribute("id", replyToId).addAttribute("to", roomJid).build());
-                } catch (Throwable ignored) {}
-                try {
-                    org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
-                            org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
-                                    .addAttribute("id", replyToId);
-                    String safePreview = xmlSafe(replyPreview);
-                    if (!safePreview.isEmpty()) b.addAttribute("preview", safePreview);
-                    mb.addExtension(b.build());
-                } catch (Throwable ignored) {}
-            }
+            addCommentsBlock(mb, roomJid);
+            addReplyBlock(mb, replyToId, roomJid, replyPreview);
             muc.sendMessage(mb);
             com.haligali.messenger.model.Msg m = new com.haligali.messenger.model.Msg();
             m.peer = roomJid;
@@ -1201,7 +1228,12 @@ public class XmppManager {
             for (com.haligali.messenger.model.Msg m : ChatStore.expiringMessages()) {
                 scheduleAutoDelete(m.peer, m.id, m.expiresAt);
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            // Expiring messages stay on disk forever without these timers:
+            // the user's "disappearing" chat quietly stops disappearing.
+            com.haligali.messenger.util.DiagLog.w("EXPIRE",
+                    "auto-delete timers not restored: " + t);
+        }
     }
 
     /** Bare JIDs of channel members (owner/admin list may be unavailable to subscribers). */
@@ -1395,9 +1427,18 @@ public class XmppManager {
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(room);
             if (muc != null && muc.isJoined()) {
-                try { muc.leave(); } catch (Throwable ignored) {}
+                try {
+                    muc.leave();
+                } catch (Throwable t) {
+                    // A failed leave keeps us occupying a room the user declined.
+                    com.haligali.messenger.util.DiagLog.w("MUC",
+                            "leave on decline failed room=" + room + ": " + t);
+                }
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC",
+                    "decline cleanup failed room=" + room + ": " + t);
+        }
         com.haligali.messenger.util.ChannelInviteStore.remove(ctx, room);
         com.haligali.messenger.util.ChannelInviteStore.addDeclined(ctx, room);
         // Drop any local membership flag for a declined room.
@@ -1537,7 +1578,7 @@ public class XmppManager {
     /** One invite IQ round-trip; returns the result stanza XML or null. */
     private String sendInviteIq(final String op, final String[][] attrs) {
         if (conn == null || op == null) return null;
-        try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
+        ensureConnectedQuietly();
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return null;
         try {
@@ -1590,7 +1631,9 @@ public class XmppManager {
     private static long inviteLong(String xml, String name) {
         try {
             return Long.parseLong(inviteAttr(xml, name));
-        } catch (Throwable ignored) {
+        } catch (NumberFormatException ignored) {
+            // The field is absent or not a number: 0 is the documented
+            // "no value" for every caller.
             return 0L;
         }
     }
@@ -1844,7 +1887,7 @@ public class XmppManager {
         } catch (Throwable ignored) {
             title = displayName(channelJid);
         }
-        try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
+        ensureConnectedQuietly();
         org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(discussionJid);
         if (muc == null) return false;
         if (!createIfMissing
@@ -1954,7 +1997,7 @@ public class XmppManager {
     public boolean setChannelCommentsEnabled(String roomJid, boolean enabled) {
         if (roomJid == null || conn == null) return false;
         ChatStore.init(ctx);
-        try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
+        ensureConnectedQuietly();
         if (enabled && !ensureDiscussionRoom(roomJid, true)) return false;
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
@@ -2009,20 +2052,7 @@ public class XmppManager {
                     org.jivesoftware.smack.packet.StanzaBuilder.buildMessage(stanzaId)
                             .ofType(org.jivesoftware.smack.packet.Message.Type.groupchat);
             mb.setBody(text);
-            try {
-                mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("reply", "urn:xmpp:reply:0")
-                        .addAttribute("id", effReplyId)
-                        .addAttribute("to", effReplyId.equals(postId) ? channelJid : discussionJid)
-                        .build());
-            } catch (Throwable ignored) {}
-            try {
-                org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
-                        org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
-                                .addAttribute("id", effReplyId);
-                String safePreview = xmlSafe(effPreview == null ? "" : effPreview);
-                if (!safePreview.isEmpty()) b.addAttribute("preview", safePreview);
-                mb.addExtension(b.build());
-            } catch (Throwable ignored) {}
+            addReplyBlock(mb, effReplyId, effReplyId.equals(postId) ? channelJid : discussionJid, effPreview == null ? "" : effPreview);
             try {
                 mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("comment", CHANNEL_NS)
                         .addAttribute("post", postId)
@@ -2115,20 +2145,7 @@ public class XmppManager {
                     org.jivesoftware.smack.packet.StanzaBuilder.buildMessage(stanzaId)
                             .ofType(org.jivesoftware.smack.packet.Message.Type.groupchat);
             mb.setBody(body);
-            try {
-                mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("reply", "urn:xmpp:reply:0")
-                        .addAttribute("id", effReplyId)
-                        .addAttribute("to", effReplyId.equals(postId) ? channelJid : discussionJid)
-                        .build());
-            } catch (Throwable ignored) {}
-            try {
-                org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
-                        org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
-                                .addAttribute("id", effReplyId);
-                String safePreview = xmlSafe(effPreview == null ? "" : effPreview);
-                if (!safePreview.isEmpty()) b.addAttribute("preview", safePreview);
-                mb.addExtension(b.build());
-            } catch (Throwable ignored) {}
+            addReplyBlock(mb, effReplyId, effReplyId.equals(postId) ? channelJid : discussionJid, effPreview == null ? "" : effPreview);
             try {
                 mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("comment", CHANNEL_NS)
                         .addAttribute("post", postId)
@@ -2260,7 +2277,12 @@ public class XmppManager {
                                         (org.jivesoftware.smack.packet.Message) r.getForwarded().getForwardedStanza();
                                 if (fwd != null) storedId = fwd.getStanzaId();
                             }
-                        } catch (Throwable ignored) {}
+                        } catch (Throwable t) {
+                            // Unknown id here makes the page look unseen: history
+                            // re-syncs on every open. Say which entry broke.
+                            com.haligali.messenger.util.DiagLog.w("MAM",
+                                    "archive id unreadable for " + target + ": " + t);
+                        }
                         if (storedId == null
                                 || com.haligali.messenger.data.ChatStore.getMessage(target, storedId) == null) {
                             pageKnown = false;
@@ -2304,7 +2326,13 @@ public class XmppManager {
         for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension r : ext) {
             if (r == null || r.getForwarded() == null) continue;
             org.jivesoftware.smack.packet.Message msg = null;
-            try { msg = (org.jivesoftware.smack.packet.Message) r.getForwarded().getForwardedStanza(); } catch (Throwable ignored) {}
+            try {
+                msg = (org.jivesoftware.smack.packet.Message) r.getForwarded().getForwardedStanza();
+            } catch (Throwable t) {
+                // Dropping the entry loses an archived message with no trace.
+                com.haligali.messenger.util.DiagLog.w("MAM",
+                        "archived stanza unreadable in " + target + ": " + t);
+            }
             if (msg == null) continue;
             long ts = tsOf(r);
             if (ts <= 0L) ts = tsOf(msg);
@@ -2333,7 +2361,13 @@ public class XmppManager {
             if (t <= 0L || !tsKnown[idx] || t % 1000L != 0L) continue;
             String key = ids.get(idx);
             if (key == null || key.isEmpty()) {
-                try { key = mm.get(idx).getStanzaId(); } catch (Throwable ignored) {}
+                try {
+                    key = mm.get(idx).getStanzaId();
+                } catch (Throwable ignored) {
+                    // No id means no stable sub-second offset; such entries just
+                    // keep their whole-second stamp. Logging here would fire per
+                    // message on every archive page.
+                }
             }
             int off = key == null ? 0 : (key.hashCode() & 0x7fffffff) % 1000;
             tss.set(idx, t + off);
@@ -2392,7 +2426,12 @@ public class XmppManager {
                                 && known != com.haligali.messenger.model.ChatType.GROUP) {
                             ChatStore.setType(target, detectRoomType(target));
                         }
-                    } catch (Throwable ignored) {}
+                    } catch (Throwable t) {
+                        // A room typed as a direct chat never reaches the Wall,
+                        // so the reason it stayed mis-typed matters.
+                        com.haligali.messenger.util.DiagLog.w("MUC",
+                                "room type fixup before archive sync failed room=" + target + ": " + t);
+                    }
                     org.jxmpp.jid.Jid roomJidXmpp = org.jxmpp.jid.impl.JidCreate.entityBareFrom(target);
                     org.jivesoftware.smackx.mam.MamManager mam =
                             org.jivesoftware.smackx.mam.MamManager.getInstanceFor(c, roomJidXmpp);
@@ -2669,7 +2708,11 @@ public class XmppManager {
             for (org.jivesoftware.smackx.muc.Affiliate a : muc.getAdmins()) {
                 if (a.getJid() != null && a.getJid().toString().equalsIgnoreCase(want)) return true;
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            // Failing closed hides admin buttons on a transient IQ timeout;
+            // record it so "my admin rights disappeared" reports are traceable.
+            com.haligali.messenger.util.DiagLog.w("MUC", "admin list failed room=" + roomJid + ": " + t);
+        }
         return false;
     }
 
@@ -2726,7 +2769,11 @@ public class XmppManager {
                 ChatStore.ensureThread(newsJid, "Hydra News", com.haligali.messenger.model.ChatType.CHANNEL);
                 ChatStore.setType(newsJid, com.haligali.messenger.model.ChatType.CHANNEL);
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            // Hydra News exists on the server but would be missing locally.
+            com.haligali.messenger.util.DiagLog.w("MUC",
+                    "Hydra News thread not ensured: " + t);
+        }
         new Thread(() -> {
             try {
                 for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {
@@ -2738,7 +2785,12 @@ public class XmppManager {
                     // may mean admins-only group or a misconfigured legacy group.
                     if (forceNews) {
                         ChatStore.setType(c.peer, com.haligali.messenger.model.ChatType.CHANNEL);
-                        try { joinChannel(c.peer); } catch (Throwable ignored) {}
+                        try {
+                            joinChannel(c.peer);
+                        } catch (Throwable t) {
+                            com.haligali.messenger.util.DiagLog.w("MUC",
+                                    "rejoin after kind repair failed room=" + c.peer + ": " + t);
+                        }
                         com.haligali.messenger.util.DiagLog.i("MUC",
                                 "room kind repaired to channel room=" + c.peer);
                     }
@@ -2870,11 +2922,17 @@ public class XmppManager {
      * a background thread. Returns true on success.
      */
     public boolean refreshPublicRooms() {
+        return com.haligali.messenger.util.RequestGate.PANEL.call(
+                PUBLIC_ROOMS_URL, this::fetchPublicRooms, Boolean.FALSE);
+    }
+
+    private static final String PUBLIC_ROOMS_URL = "https://panel.hydrachat.online/api/public/rooms";
+
+    private boolean fetchPublicRooms() {
         try {
             java.net.HttpURLConnection connHttp = null;
             try {
-                connHttp = (java.net.HttpURLConnection) new java.net.URL(
-                        "https://panel.hydrachat.online/api/public/rooms").openConnection();
+                connHttp = (java.net.HttpURLConnection) new java.net.URL(PUBLIC_ROOMS_URL).openConnection();
                 connHttp.setConnectTimeout(15000);
                 connHttp.setReadTimeout(20000);
                 connHttp.setRequestProperty("Accept", "application/json");
@@ -2910,9 +2968,13 @@ public class XmppManager {
                 publicRoomsCacheAt = System.currentTimeMillis();
                 return true;
             } finally {
-                if (connHttp != null) try { connHttp.disconnect(); } catch (Throwable ignored) {}
+                if (connHttp != null) try { connHttp.disconnect(); } catch (RuntimeException ignored) {
+                    // disconnect() has no recovery path.
+                }
             }
-        } catch (Throwable ignored) {
+        } catch (java.io.IOException | org.json.JSONException e) {
+            // Offline or a panel hiccup: the catalog keeps the previous list.
+            com.haligali.messenger.util.DiagLog.w("MUC", "public rooms refresh failed: " + e);
             return false;
         }
     }
@@ -2977,7 +3039,15 @@ public class XmppManager {
                     try { if (isPublicModeratedRoom(roomJid)) reclassify = true; } catch (Throwable ignored) {}
                 }
                 if (reclassify) {
-                    try { com.haligali.messenger.data.ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.CHANNEL); } catch (Throwable ignored) {}
+                    try {
+                        com.haligali.messenger.data.ChatStore.setType(
+                                roomJid, com.haligali.messenger.model.ChatType.CHANNEL);
+                    } catch (Throwable t) {
+                        // Not persisted: the room is still treated as a channel
+                        // this session, but the next launch may flip back.
+                        com.haligali.messenger.util.DiagLog.w("MUC",
+                                "channel type not persisted room=" + roomJid + ": " + t);
+                    }
                     return com.haligali.messenger.model.ChatType.CHANNEL;
                 }
             } catch (Throwable ignored) {}
@@ -3204,10 +3274,10 @@ public class XmppManager {
             boolean moderated = ChatStore.typeOf(roomJid)
                     == com.haligali.messenger.model.ChatType.CHANNEL
                     || com.haligali.messenger.util.ChannelSettings.adminsOnly(ctx, roomJid);
-            try { form.setAnswer("muc#roomconfig_moderatedroom", Boolean.valueOf(moderated)); } catch (Throwable ignored) {}
-            try { form.setAnswer("muc#roomconfig_membersonly", Boolean.TRUE); } catch (Throwable ignored) {}
-            try { form.setAnswer("muc#roomconfig_publicroom", Boolean.FALSE); } catch (Throwable ignored) {}
-            try { form.setAnswer("muc#roomconfig_whois", "anyone"); } catch (Throwable ignored) {}
+            formAnswer(form, "muc#roomconfig_moderatedroom", moderated);
+            formAnswer(form, "muc#roomconfig_membersonly", true);
+            formAnswer(form, "muc#roomconfig_publicroom", false);
+            formAnswer(form, "muc#roomconfig_whois", "anyone");
             muc.sendConfigurationForm(form);
             // Members-only is active now. Wait for the room to apply
             // whois=anyone, then grant membership to the occupants whose real
@@ -3227,7 +3297,12 @@ public class XmppManager {
                         org.jxmpp.jid.BareJid bareJid = real.asBareJid();
                         if (bareJid == null || (own != null && bareJid.toString().equalsIgnoreCase(own))) continue;
                         muc.grantMembership(bareJid);
-                    } catch (Throwable ignored) {}
+                    } catch (Throwable t) {
+                        // A member who did not get affiliated is locked out of
+                        // the now members-only room on the next reconnect.
+                        com.haligali.messenger.util.DiagLog.w("MUC", "grant membership failed room="
+                                + roomJid + ": " + t);
+                    }
                 }
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.w("MUC", "grant occupants for omemo failed " + roomJid + ": " + t);
@@ -3270,7 +3345,11 @@ public class XmppManager {
                             muc.getConfigurationForm().getFillableForm();
                     form.setAnswer("muc#roomconfig_roomdesc", description);
                     muc.sendConfigurationForm(form);
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    // The name was already submitted; a lost description leaves
+                    // the room without its subtitle, so record it.
+                    com.haligali.messenger.util.DiagLog.w("MUC", "room desc update failed " + roomJid + ": " + t);
+                }
             }
             return true;
         } catch (Throwable t) {
@@ -3450,7 +3529,14 @@ public class XmppManager {
                 resultOk = true;
                 if (result != null) result.onResult(true, null);
                 // heavy/optional init after UI is unblocked
-                try { setupOmemo(connection); } catch (Throwable ignored) {}
+                try {
+                    setupOmemo(connection);
+                } catch (Throwable t) {
+                    // No OMEMO means no encrypted 1:1 chat at all: log it
+                    // instead of leaving the user with a silent plaintext-only app.
+                    com.haligali.messenger.util.DiagLog.e("OMEMO",
+                            "setup after login failed: " + describe(t));
+                }
                 registerSelfKey();
                 syncMam(connection);
             } catch (Throwable t) {
@@ -3507,7 +3593,14 @@ public class XmppManager {
                 ok = true;
                 if (result != null) result.onResult(true, null);
                 // heavy/optional init after UI is unblocked
-                try { setupOmemo(connection); } catch (Throwable ignored) {}
+                try {
+                    setupOmemo(connection);
+                } catch (Throwable t) {
+                    // No OMEMO means no encrypted 1:1 chat at all: log it
+                    // instead of leaving the user with a silent plaintext-only app.
+                    com.haligali.messenger.util.DiagLog.e("OMEMO",
+                            "setup after login failed: " + describe(t));
+                }
                 registerSelfKey();
                 syncMam(connection);
             } catch (Throwable t) {
@@ -3595,7 +3688,14 @@ public class XmppManager {
                 conn = c;
                 try { attachMessageListener(c); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("XMPP", "attachMessageListener failed: " + t); }
                 // Never block the login/socket thread on PEP key publishing.
-                new Thread(() -> { try { setupOmemo(c); } catch (Throwable ignored) {} }, "omemo-init").start();
+                new Thread(() -> {
+                    try {
+                        setupOmemo(c);
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.e("OMEMO",
+                                "setup on connect failed: " + describe(t));
+                    }
+                }, "omemo-init").start();
                 emitConnected(ownBareJid());
                 publishAvatar();
                 applyOnlinePrivacy();
@@ -3603,11 +3703,32 @@ public class XmppManager {
                 refreshContactAvatars();
                 try { com.haligali.messenger.util.DiagLog.i("ROSTER", "roster loaded (local friends)"); } catch (Throwable ignored) {}
                 try { com.haligali.messenger.util.DiagLog.i("BOOKMARKS", "bookmarks loaded (local channels)"); } catch (Throwable ignored) {}
-                try { syncMam(c); } catch (Throwable ignored) {}
-                try { joinChannels(); com.haligali.messenger.util.DiagLog.i("MUC", "rooms joined"); } catch (Throwable ignored) {}
-                try { syncBookmarks(); } catch (Throwable ignored) {}
-                try { com.haligali.messenger.util.RoleStore.refreshAsync(ctx); } catch (Throwable ignored) {}
-                try { resendFailedTextMessages(); } catch (Throwable ignored) {}
+                try {
+                    syncMam(c);
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("MAM", "archive sync failed: " + describe(t));
+                }
+                try {
+                    joinChannels();
+                    com.haligali.messenger.util.DiagLog.i("MUC", "rooms joined");
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("MUC", "joinChannels failed: " + describe(t));
+                }
+                try {
+                    syncBookmarks();
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("BOOKMARK", "sync failed: " + describe(t));
+                }
+                try {
+                    com.haligali.messenger.util.RoleStore.refreshAsync(ctx);
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("ROLES", "refresh failed: " + describe(t));
+                }
+                try {
+                    resendFailedTextMessages();
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("SEND", "resend after reconnect failed: " + describe(t));
+                }
             }
         }
         @Override public void connectionClosed() {
@@ -3617,7 +3738,7 @@ public class XmppManager {
         @Override public void connectionClosedOnError(Exception e) {
             com.haligali.messenger.util.DiagLog.w("XMPP", "connection closed on error: " + describe(e));
             emitDisconnected(describe(e));
-            try { com.haligali.messenger.util.ResendWorker.enqueue(ctx); } catch (Throwable ignored) {}
+            com.haligali.messenger.util.ResendWorker.enqueue(ctx);
         }
     };
 
@@ -3795,7 +3916,12 @@ public class XmppManager {
                     for (org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension r : ext) {
                         if (r == null || r.getForwarded() == null) continue;
                         org.jivesoftware.smack.packet.Message msg = null;
-                        try { msg = (org.jivesoftware.smack.packet.Message) r.getForwarded().getForwardedStanza(); } catch (Throwable ignored) {}
+                        try {
+                            msg = (org.jivesoftware.smack.packet.Message) r.getForwarded().getForwardedStanza();
+                        } catch (Throwable t) {
+                            com.haligali.messenger.util.DiagLog.w("MAM",
+                                    "archived stanza unreadable in the user archive: " + t);
+                        }
                         if (msg == null) continue;
                         long ts = tsOf(r);
                         if (ts <= 0L) ts = tsOf(msg);
@@ -3833,7 +3959,11 @@ public class XmppManager {
                         if (t <= 0L || !tsKnown[idx] || t % 1000L != 0L) continue;
                         String key = ids.get(idx);
                         if (key == null || key.isEmpty()) {
-                            try { key = mm.get(idx).getStanzaId(); } catch (Throwable ignored) {}
+                            try {
+                                key = mm.get(idx).getStanzaId();
+                            } catch (Throwable ignored) {
+                                // Same as the 1:1 path: no id, no stable offset.
+                            }
                         }
                         int off = key == null ? 0 : (key.hashCode() & 0x7fffffff) % 1000;
                         tss.set(idx, t + off);
@@ -3959,7 +4089,10 @@ public class XmppManager {
                 org.jivesoftware.smackx.delay.packet.DelayInformation di = f.getDelayInformation();
                 if (di != null && di.getStamp() != null) return di.getStamp().getTime();
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+            // Called for every archived stanza: a malformed <delay/> means
+            // "no server stamp", which the caller already handles.
+        }
         return 0L;
     }
 
@@ -3968,7 +4101,9 @@ public class XmppManager {
             org.jivesoftware.smackx.delay.packet.DelayInformation di =
                     org.jivesoftware.smackx.delay.packet.DelayInformation.from(m);
             if (di != null && di.getStamp() != null) return di.getStamp().getTime();
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+            // Same as tsOf(MamResultExtension): per-stanza path, fall back to 0.
+        }
         return 0L;
     }
 
@@ -4002,8 +4137,17 @@ public class XmppManager {
             // our manual reconnect used to race and produce duplicate sessions (conflict loop).
             org.jivesoftware.smack.ReconnectionManager rm = org.jivesoftware.smack.ReconnectionManager.getInstanceFor(connection);
             rm.disableAutomaticReconnection();
-        } catch (Throwable ignored) {}
-        try { startWatchdog(); } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            // Smack's own reconnector would now race our watchdog and create
+            // duplicate sessions (conflict loop) - must be visible.
+            com.haligali.messenger.util.DiagLog.w("XMPP",
+                    "disable automatic reconnection failed: " + describe(t));
+        }
+        try {
+            startWatchdog();
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("XMPP", "watchdog start failed: " + describe(t));
+        }
         // Sync server roster into local FriendsStore so contacts appear in search.
         new Thread(() -> {
             for (int attempt = 0; attempt < 40; attempt++) {
@@ -4037,27 +4181,51 @@ public class XmppManager {
         try {
             org.jivesoftware.smackx.ping.PingManager pm = org.jivesoftware.smackx.ping.PingManager.getInstanceFor(connection);
             pm.setPingInterval(120);
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            // Without keepalive pings a NAT/proxy silently drops our session
+            // and the user stops receiving until the watchdog notices.
+            com.haligali.messenger.util.DiagLog.w("XMPP",
+                    "ping keepalive not configured: " + describe(t));
+        }
         try {
             org.jivesoftware.smackx.carbons.CarbonManager cm = org.jivesoftware.smackx.carbons.CarbonManager.getInstanceFor(connection);
             cm.setCarbonsEnabled(true);
             cm.addCarbonCopyReceivedListener((direction, carbonCopy, wrappingMessage) -> {
                 try { handleIncoming(carbonCopy); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("CARBON", "carbon copy handling failed: " + t); }
             });
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            // Without this listener a message sent from the user's other device
+            // never shows up here, which looks like lost history.
+            com.haligali.messenger.util.DiagLog.w("CARBON",
+                    "carbon listener not attached: " + describe(t));
+        }
         try {
             org.jivesoftware.smackx.receipts.DeliveryReceiptManager drm = org.jivesoftware.smackx.receipts.DeliveryReceiptManager.getInstanceFor(connection);
             drm.autoAddDeliveryReceiptRequests();
             try {
                 drm.setAutoReceiptMode(org.jivesoftware.smackx.receipts.DeliveryReceiptManager.AutoReceiptMode.always);
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                // Without auto-receipts the peer never sees our messages as
+                // delivered, even though both sides received them.
+                com.haligali.messenger.util.DiagLog.w("XMPP",
+                        "auto receipt mode not set: " + describe(t));
+            }
             drm.addReceiptReceivedListener((fromJid, toJid, receiptId, receipt) -> {
                 try {
                     com.haligali.messenger.util.DiagLog.i("XMPP", "delivery receipt from " + fromJid + " id=" + receiptId);
                     if (receiptId != null) com.haligali.messenger.data.ChatStore.markDelivered(receiptId);
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    // The peer did get the message; only our checkmark is stuck.
+                    com.haligali.messenger.util.DiagLog.w("XMPP",
+                            "delivery receipt not applied id=" + receiptId + ": " + t);
+                }
             });
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            // No receipt listener at all: every message stays on one check
+            // forever, so this is a visible regression, not noise.
+            com.haligali.messenger.util.DiagLog.w("XMPP",
+                    "delivery receipt manager unavailable: " + describe(t));
+        }
     }
 
     private void setupOmemo(AbstractXMPPConnection connection) {
@@ -4178,7 +4346,13 @@ public class XmppManager {
             // Keep the fallback ECDH key exchange alive even when the text goes
             // over OMEMO, so attachments, edits and reactions still work.
             if (!outgoing && !hasKeyFor(peer)) {
-                try { announceKey(peer, true); } catch (Throwable ignored) {}
+                try {
+                    announceKey(peer, true);
+                } catch (Throwable t) {
+                    // Without our key the peer keeps replying in plaintext.
+                    com.haligali.messenger.util.DiagLog.w("KEY",
+                            "fallback key announce failed peer=" + peer + ": " + t);
+                }
             }
             if (dispatchOmemoControl(peer, outgoing, body)) return;
             Msg msgObj = new Msg(peer, outgoing, body, true);
@@ -4380,7 +4554,10 @@ public class XmppManager {
                             try {
                                 com.haligali.messenger.model.ChatType detected = detectRoomType(rj);
                                 ChatStore.setType(rj, detected);
-                            } catch (Throwable ignored) {}
+                            } catch (Throwable t) {
+                                com.haligali.messenger.util.DiagLog.w("MUC",
+                                        "room type detect failed room=" + rj + ": " + t);
+                            }
                         }, "room-type-detect-omemo").start();
                     }
                 }
@@ -4686,10 +4863,7 @@ public class XmppManager {
                     com.haligali.messenger.util.AvatarStore.save(ctx, peerBare, img);
                     com.haligali.messenger.util.DiagLog.i("AVATAR", "cached from " + peerBare + " bytes=" + img.length);
                     // Nudge store listeners so chat/catalog rows rebind and show the photo.
-                    try {
-                        com.haligali.messenger.data.ChatStore.setStatus(
-                                peerBare, com.haligali.messenger.data.ChatStore.getStatus(peerBare));
-                    } catch (Throwable ignored) {}
+                    nudgeRebind(peerBare);
                 } else {
                     // No server photo: drop any stale cached image (e.g. left from
                     // an old install's server vCard) so contacts show initials.
@@ -4697,16 +4871,27 @@ public class XmppManager {
                     com.haligali.messenger.util.AvatarStore.delete(ctx, peerBare);
                     com.haligali.messenger.util.DiagLog.i("AVATAR", "no server avatar for " + peerBare + ", cleared stale cache");
                     if (hadCached) {
-                        try {
-                            com.haligali.messenger.data.ChatStore.setStatus(
-                                    peerBare, com.haligali.messenger.data.ChatStore.getStatus(peerBare));
-                        } catch (Throwable ignored) {}
+                        nudgeRebind(peerBare);
                     }
                 }
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.w("AVATAR", "fetch failed for " + peerBare + ": " + t);
             }
         }, "avatar-fetch").start();
+    }
+
+    /**
+     * Re-emit an unchanged status so store listeners rebind a row whose
+     * avatar was just written to or cleared from the cache. Cosmetic only.
+     */
+    private static void nudgeRebind(String peer) {
+        try {
+            com.haligali.messenger.data.ChatStore.setStatus(
+                    peer, com.haligali.messenger.data.ChatStore.getStatus(peer));
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("AVATAR",
+                    "rebind nudge failed peer=" + peer + ": " + t);
+        }
     }
 
     // ---------------- room photos (MUC room vCard, XEP-0486 profile) ----------------
@@ -4759,20 +4944,14 @@ public class XmppManager {
                     ROOM_AVATAR_MISS.remove(room);
                     com.haligali.messenger.util.DiagLog.i("AVATAR",
                             "room photo cached room=" + room + " bytes=" + img.length);
-                    try {
-                        com.haligali.messenger.data.ChatStore.setStatus(
-                                room, com.haligali.messenger.data.ChatStore.getStatus(room));
-                    } catch (Throwable ignored) {}
+                    nudgeRebind(room);
                 } else {
                     ROOM_AVATAR_MISS.put(room, System.currentTimeMillis());
                     // Server copy removed by the owner: drop our synced cache.
                     if ("vcard".equals(com.haligali.messenger.util.ChannelSettings.avatar(ctx, room))) {
                         com.haligali.messenger.util.AvatarStore.delete(ctx, room);
                         com.haligali.messenger.util.ChannelSettings.setAvatar(ctx, room, "");
-                        try {
-                            com.haligali.messenger.data.ChatStore.setStatus(
-                                    room, com.haligali.messenger.data.ChatStore.getStatus(room));
-                        } catch (Throwable ignored) {}
+                        nudgeRebind(room);
                     }
                 }
             } catch (Throwable t) {
@@ -4787,7 +4966,7 @@ public class XmppManager {
     /** Publish (or, with an empty VCard, clear) the room photo. Owner-only server-side. */
     private boolean sendRoomVCard(String roomJid, byte[] jpeg) {
         if (roomJid == null || conn == null) return false;
-        try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
+        ensureConnectedQuietly();
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return false;
         try {
@@ -4963,7 +5142,11 @@ public class XmppManager {
                     .ofType(type)
                     .to(to)
                     .build());
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            // The roster already dropped the subscription locally; if the
+            // stanza never leaves, the peer keeps sending presence to us.
+            com.haligali.messenger.util.DiagLog.w("ROSTER", "presence " + type + " to " + to + " failed: " + t);
+        }
     }
 
     // ---------------- messaging ----------------
@@ -5103,34 +5286,102 @@ public class XmppManager {
             if (body == null || body.isEmpty() || !body.startsWith("{")) return;
             JSONObject evt = new JSONObject(body);
             String op = evt.optString("op", "");
-            String jid = evt.optString("jid", "");
-            long ts = evt.optLong("ts", 0L);
-            if (jid.isEmpty()) return;
-            switch (op) {
-                case "destroy":
-                    com.haligali.messenger.data.RoomStatusStore.markDeleted(jid, ts);
-                    break;
-                case "ban":
-                    com.haligali.messenger.data.RoomStatusStore.markBanned(jid, ts);
-                    break;
-                case "settings":
-                    com.haligali.messenger.data.RoomStatusStore.updateRoomMeta(jid, evt.optJSONObject("fields"));
-                    break;
-                default:
-                    break;
+            // The server now collapses bursts of deletes into one stanza per
+            // second per user, so a mass delete arrives as a batch instead of
+            // hundreds of separate headlines.
+            if ("batch".equals(op)) {
+                org.json.JSONArray events = evt.optJSONArray("events");
+                if (events == null) return;
+                for (int i = 0; i < events.length(); i++) {
+                    JSONObject one = events.optJSONObject(i);
+                    if (one != null) applyRoomEvent(one);
+                }
+                com.haligali.messenger.data.ChatStore.notifyListeners();
+                return;
             }
+            applyRoomEvent(evt);
             com.haligali.messenger.data.ChatStore.notifyListeners();
-        } catch (Throwable ignored) {
-            com.haligali.messenger.util.DiagLog.w("ROOM_EVENT", "failed to process room event: " + ignored);
+        } catch (org.json.JSONException e) {
+            // A malformed event must not kill the listener: the next room
+            // event still has to be processed.
+            com.haligali.messenger.util.DiagLog.w("ROOM_EVENT", "failed to parse room event: " + e);
         }
     };
 
+    /** Apply one room lifecycle event ({@code destroy}, {@code ban}, {@code settings}). */
+    private void applyRoomEvent(JSONObject evt) {
+        if (evt == null) return;
+        String op = evt.optString("op", "");
+        String jid = evt.optString("jid", "");
+        long ts = evt.optLong("ts", 0L);
+        if (jid.isEmpty() || op.isEmpty()) return;
+        switch (op) {
+            case "destroy":
+                com.haligali.messenger.data.RoomStatusStore.markDeleted(jid, ts);
+                break;
+            case "ban":
+                com.haligali.messenger.data.RoomStatusStore.markBanned(jid, ts);
+                break;
+            case "settings":
+                com.haligali.messenger.data.RoomStatusStore.updateRoomMeta(jid, evt.optJSONObject("fields"));
+                break;
+            default:
+                break;
+        }
+    }
+
+    /**
+     * Remove a stanza listener before re-adding it on reconnect.
+     *
+     * <p>A throw here means two listeners would be attached (every message
+     * processed twice), so it is logged rather than swallowed.</p>
+     */
+    private void detachListener(AbstractXMPPConnection connection, Object listener) {
+        if (connection == null || listener == null) return;
+        try {
+            connection.removeAsyncStanzaListener(
+                    (org.jivesoftware.smack.StanzaListener) listener);
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("XMPP",
+                    "remove listener failed: " + describe(t));
+        }
+    }
+
+    /**
+     * Answer one field of a room configuration form.
+     *
+     * <p>Every field here carries a privacy guarantee (members-only, non-public,
+     * whois). A rejected answer used to disappear silently, so the room stayed
+     * open while the UI claimed it was private.</p>
+     */
+    private void formAnswer(org.jivesoftware.smackx.xdata.form.FillableForm form,
+                            String field, boolean value) {
+        if (form == null) return;
+        try {
+            form.setAnswer(field, Boolean.valueOf(value));
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC",
+                    "room config field " + field + " rejected: " + describe(t));
+        }
+    }
+
+    private void formAnswer(org.jivesoftware.smackx.xdata.form.FillableForm form,
+                            String field, CharSequence value) {
+        if (form == null) return;
+        try {
+            form.setAnswer(field, value);
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC",
+                    "room config field " + field + " rejected: " + describe(t));
+        }
+    }
+
     private void attachMessageListener(AbstractXMPPConnection connection) {
-        try { connection.removeAsyncStanzaListener(messageListener); } catch (Throwable ignored) {}
+        detachListener(connection, messageListener);
         connection.addAsyncStanzaListener(messageListener, StanzaTypeFilter.MESSAGE);
-        try { connection.removeAsyncStanzaListener(presenceListener); } catch (Throwable ignored) {}
+        detachListener(connection, presenceListener);
         connection.addAsyncStanzaListener(presenceListener, StanzaTypeFilter.PRESENCE);
-        try { connection.removeAsyncStanzaListener(roomEventsListener); } catch (Throwable ignored) {}
+        detachListener(connection, roomEventsListener);
         connection.addAsyncStanzaListener(roomEventsListener, StanzaTypeFilter.MESSAGE);
         // Channel invitations arrive as messages carrying a MUC user extension.
         // Guard by identity: on an XEP-0198 resume this runs on the same
@@ -5143,6 +5394,23 @@ public class XmppManager {
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.w("MUC", "invitation listener: " + t);
             }
+        }
+    }
+
+    /**
+     * Best-effort wake-up: try to (re)connect and keep going.
+     *
+     * <p>Every caller sends something right after this and reports its own
+     * failure ("нет соединения", queued control stanza, ...), so a second error
+     * message here would only duplicate it. The reason still has to reach the
+     * log: without it a send failure arrives with no evidence of why.</p>
+     */
+    private void ensureConnectedQuietly() {
+        try {
+            ensureConnectedBlocking();
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("XMPP",
+                    "connect attempt before send failed: " + describe(t));
         }
     }
 
@@ -5210,7 +5478,15 @@ public class XmppManager {
             enableAutoReconnect(connection);
             // setupOmemo() publishes prekeys via PEP and can block for tens of seconds.
             // Never hold the single connect slot for it.
-            new Thread(() -> { try { setupOmemo(connection); } catch (Throwable ignored) {} }, "omemo-init").start();
+            new Thread(() -> {
+                try {
+                    setupOmemo(connection);
+                } catch (Throwable t) {
+                    // Without a published device bundle the peer cannot
+                    // encrypt to us at all, so this must never be silent.
+                    com.haligali.messenger.util.DiagLog.e("OMEMO", "setup failed: " + t);
+                }
+            }, "omemo-init").start();
             registerSelfKey();
             emitConnected(ownBareJid());
             ok = true;
@@ -5330,8 +5606,45 @@ public class XmppManager {
         return sendMessage(toBareJid, text, null, null, false);
     }
 
+    /**
+     * Store a message in the on-device "saved messages" thread.
+     *
+     * <p>The favourites peer ({@code favorites.<local>@domain}) is a synthetic
+     * local identity, not an account on the server. Sending a stanza to it did
+     * nothing useful (ejabberd dropped it for an unknown user) while putting
+     * the note on the wire as plaintext, because a self-chat has no peer key
+     * to encrypt with. The message therefore stays on this device, which is
+     * also how the star button already behaves.</p>
+     *
+     * @return always true: the note is saved, no network is involved
+     */
+    private boolean sendToFavorites(String peer, String text, String replyToId,
+                                    String replyPreview, boolean silent) {
+        if (text == null) text = "";
+        String stanzaId = java.util.UUID.randomUUID().toString();
+        Msg out = new Msg(peer, true, text, false);
+        out.id = stanzaId;
+        out.status = 2; // local note: delivered by definition
+        out.silent = silent;
+        if (replyToId != null && !replyToId.isEmpty()) {
+            out.replyToId = replyToId;
+            out.replyPreview = replyPreview;
+        }
+        com.haligali.messenger.data.ChatStore.addMessage(out);
+        com.haligali.messenger.util.DiagLog.i("SEND", "saved locally to favorites id=" + stanzaId
+                + " len=" + text.length());
+        return true;
+    }
+
     public boolean sendMessage(String toBareJid, String text, String replyToId, String replyPreview, boolean silent) {
         ChatStore.init(ctx);
+        // "Saved messages" is a local-only thread: favorites.<local>@domain is
+        // not a real account, so a stanza sent there is dropped by the server
+        // while the text leaves the device in plaintext. Store it locally and
+        // never build a stanza (audit 1.3.1/1.3.2).
+        if (com.haligali.messenger.data.ChatStore.isFavoritesPeer(normalizeJid(toBareJid))) {
+            return sendToFavorites(normalizeJid(toBareJid), text, replyToId, replyPreview, silent);
+        }
         // Every conference JID is a MUC room — group chats included. They
         // must go through the MUC sender (joined occupant, groupchat type);
         // the direct path would send a type=chat stanza to the room bare JID
@@ -5423,20 +5736,13 @@ public class XmppManager {
                     return false;
                 }
             } else if (encryptOn) {
-                // Favorites (saved messages) is a self-chat: encryption is a
-                // formality, there is no peer key to exchange. Allow plaintext
-                // so the user can always save notes to themselves.
-                boolean isFav = com.haligali.messenger.data.ChatStore.isFavoritesPeer(peer);
-                if (isFav) {
-                    com.haligali.messenger.util.DiagLog.w("SEND", "no key for favorites peer, sending plaintext");
-                    body = text;
-                    encrypted = false;
-                } else {
-                    com.haligali.messenger.util.DiagLog.w("SEND", "no key for peer, not sending plaintext");
-                    announceKey(peer, true);
-                    emitError(missingDirectKeyError(peer, "сообщение"));
-                    return false;
-                }
+                // Fail closed: no key for this peer means the message is not
+                // sent at all. Favourites never reach this branch — it is a
+                // local thread handled before any stanza is built.
+                com.haligali.messenger.util.DiagLog.w("SEND", "no key for peer, not sending plaintext");
+                announceKey(peer, true);
+                emitError(missingDirectKeyError(peer, "сообщение"));
+                return false;
             } else {
                 body = text;
             }
@@ -5458,26 +5764,8 @@ public class XmppManager {
                         .build();
                 msg.setStanzaId(stanzaId);
                 addExpiry(msg, out.expiresAt);
-                // XEP-0461 message reply
-                if (replyToId != null && !replyToId.isEmpty()) {
-                    try {
-                        org.jivesoftware.smack.packet.StandardExtensionElement reply =
-                                org.jivesoftware.smack.packet.StandardExtensionElement.builder("reply", "urn:xmpp:reply:0")
-                                        .addAttribute("id", replyToId)
-                                        .addAttribute("to", peer)
-                                        .build();
-                        msg.addExtension(reply);
-                    } catch (Throwable ignored) {}
-                    // HG fallback preview so receiver can render quote even without local original.
-                    try {
-                        org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
-                                org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
-                                        .addAttribute("id", replyToId);
-                        String safePreview = xmlSafe(replyPreview);
-                        if (!safePreview.isEmpty()) b.addAttribute("preview", safePreview);
-                        msg.addExtension(b.build());
-                    } catch (Throwable ignored) {}
-                }
+                // XEP-0461 message reply + HG preview fallback.
+                addReplyBlock(msg, replyToId, peer, replyPreview);
                 try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
                 try { msg.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("markable", "urn:xmpp:chat-markers:0")); } catch (Throwable ignored) {}
                 try {
@@ -5499,7 +5787,7 @@ public class XmppManager {
                 com.haligali.messenger.util.DiagLog.e("SEND", "failed: " + describe(t));
                 com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, -1);
                 emitError(describe(t));
-                try { com.haligali.messenger.util.ResendWorker.enqueue(ctx); } catch (Throwable ignored) {}
+                com.haligali.messenger.util.ResendWorker.enqueue(ctx);
                 return false;
             }
             return true;
@@ -5515,6 +5803,10 @@ public class XmppManager {
         return uploadEncryptedMedia(source, null);
     }
 
+    /**
+     * Upload an encrypted media file and send a media descriptor as an E2EE message.
+     * Call off the UI thread. The message is added to the store optimistically.
+     */
     private com.haligali.messenger.util.MediaStore.UploadResult uploadEncryptedMedia(android.net.Uri source, com.haligali.messenger.util.MediaStore.ProgressListener progress) throws Exception {
         // Direct HTTP upload is the reliable path (our server supports POST /upload).
         // XEP-0363 slot discovery/request can hang on some connections, so use it only
@@ -5588,27 +5880,75 @@ public class XmppManager {
         } finally { try { in.close(); } catch (Throwable ignored) {} }
     }
 
-    /**
-     * Upload an encrypted media file and send a media descriptor as an E2EE message.
-     * Call off the UI thread. The message is added to the store optimistically.
-     */
     /** XEP-0461 reply + HG preview fallback extensions (same as the text path). */
     private void addReplyExtensions(Message msg, String peer, String replyToId, String replyPreview) {
-        if (msg == null || replyToId == null || replyToId.isEmpty()) return;
-        try {
-            msg.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("reply", "urn:xmpp:reply:0")
-                    .addAttribute("id", replyToId)
-                    .addAttribute("to", peer)
-                    .build());
-        } catch (Throwable ignored) {}
+        addReplyBlock(msg, replyToId, peer, replyPreview == null ? "" : replyPreview);
+    }
+
+    /**
+     * Attach the XEP-0461 reply element plus the HG preview fallback.
+     *
+     * <p>Both extensions are optional on the wire, so a failure must not abort
+     * the send — but a silently dropped quote makes a reply look like an
+     * unrelated message, so the reason is logged once per failure.</p>
+     *
+     * @param to   the referenced message's room/peer, or {@code null} for 1:1
+     * @param preview plain-text snippet of the quoted message, may be empty
+     */
+    private void addReplyBlock(Object target, String replyToId, String to, String preview) {
+        if (target == null || replyToId == null || replyToId.isEmpty()) return;
         try {
             org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
-                    org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
+                    org.jivesoftware.smack.packet.StandardExtensionElement.builder(
+                            "reply", "urn:xmpp:reply:0")
                             .addAttribute("id", replyToId);
-            String safePreview = xmlSafe(replyPreview == null ? "" : replyPreview);
+            if (to != null && !to.isEmpty()) b.addAttribute("to", to);
+            addExtension(target, b.build());
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("SEND",
+                    "reply reference not attached id=" + replyToId + ": " + t);
+        }
+        try {
+            org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
+                    org.jivesoftware.smack.packet.StandardExtensionElement.builder(
+                            "hg-reply", "urn:haligali:reply:0")
+                            .addAttribute("id", replyToId);
+            String safePreview = xmlSafe(preview == null ? "" : preview);
             if (!safePreview.isEmpty()) b.addAttribute("preview", safePreview);
-            msg.addExtension(b.build());
-        } catch (Throwable ignored) {}
+            addExtension(target, b.build());
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("SEND",
+                    "quote preview not attached id=" + replyToId + ": " + t);
+        }
+    }
+
+    /**
+     * Advertise whether this channel accepts comments and where the discussion
+     * lives. A missing element makes the peer hide the comment button, so the
+     * reason a send failed here is worth one log line.
+     */
+    private void addCommentsBlock(Object target, String roomJid) {
+        try {
+            boolean commentsOn = ctx != null && roomJid != null
+                    && com.haligali.messenger.util.ChannelSettings.commentsEnabled(ctx, roomJid);
+            addExtension(target, org.jivesoftware.smack.packet.StandardExtensionElement
+                    .builder("comments", CHANNEL_NS)
+                    .addAttribute("enabled", commentsOn ? "1" : "0")
+                    .addAttribute("discussion", com.haligali.messenger.util.ChannelSettings.discussionJid(roomJid))
+                    .build());
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("SEND",
+                    "comments metadata not attached room=" + roomJid + ": " + t);
+        }
+    }
+
+    /** Attach an extension to either a built stanza or a stanza builder. */
+    private static void addExtension(Object target, org.jivesoftware.smack.packet.XmlElement ext) {
+        if (target instanceof org.jivesoftware.smack.packet.Stanza) {
+            ((org.jivesoftware.smack.packet.Stanza) target).addExtension(ext);
+        } else if (target instanceof org.jivesoftware.smack.packet.MessageBuilder) {
+            ((org.jivesoftware.smack.packet.MessageBuilder) target).addExtension(ext);
+        }
     }
 
     /** Video pixel dimensions (rotation-adjusted) for aspect-correct bubbles. */
@@ -5693,6 +6033,18 @@ public class XmppManager {
         com.haligali.messenger.data.ChatStore.addMessage(out);
         scheduleAutoDelete(peer, out.id, out.expiresAt);
         com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, 0, true);
+        // Favourites is a local thread: keep the media on this device instead
+        // of uploading an encrypted blob for a peer that does not exist.
+        if (com.haligali.messenger.data.ChatStore.isFavoritesPeer(peer)) {
+            out.mediaLocalPath = localFilePath(source);
+            if ("image".equals(kind)) out.imageUri = source.toString();
+            out.status = 2;
+            com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, 100, false);
+            com.haligali.messenger.data.ChatStore.updateMediaLocal(out.id, out.mediaLocalPath, out.imageUri);
+            com.haligali.messenger.util.DiagLog.i("SEND", "saved local media to favorites id=" + out.id
+                    + " kind=" + kind);
+            return out;
+        }
         // Groups/channels (any conference JID) must be sent as MUC groupchat,
         // not as a 1:1 chat stanza to the room bare JID.
         if (ChatStore.isChannel(peer)
@@ -5790,7 +6142,7 @@ public class XmppManager {
             com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, -1, false);
             com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
             emitError("Не отправлено: " + describe(t));
-            try { com.haligali.messenger.util.ResendWorker.enqueue(ctx); } catch (Throwable ignored) {}
+            com.haligali.messenger.util.ResendWorker.enqueue(ctx);
         }
         return out;
     }
@@ -5864,33 +6216,17 @@ public class XmppManager {
             if (out.expiresAt > 0L) {
                 try { mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder(
                         "expire", EXPIRE_NS).addAttribute("at", String.valueOf(out.expiresAt)).build()); }
-                catch (Throwable ignored) {}
+                catch (Throwable t) {
+                    // Silent by design would hide a stanza that arrived
+                    // without its reply/marker metadata; name it instead.
+                    com.haligali.messenger.util.DiagLog.w("SEND", "expiry not attached: " + t);
+                }
             }
             if (silent) {
                 try { mb.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("silent", "urn:haligali:channel:0")); } catch (Throwable ignored) {}
             }
-            try {
-                boolean commentsOn = ctx != null
-                        && com.haligali.messenger.util.ChannelSettings.commentsEnabled(ctx, peer);
-                mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("comments", CHANNEL_NS)
-                        .addAttribute("enabled", commentsOn ? "1" : "0")
-                        .addAttribute("discussion", com.haligali.messenger.util.ChannelSettings.discussionJid(peer))
-                        .build());
-            } catch (Throwable ignored) {}
-            if (replyToId != null && !replyToId.isEmpty()) {
-                try {
-                    mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("reply", "urn:xmpp:reply:0")
-                            .addAttribute("id", replyToId).addAttribute("to", peer).build());
-                } catch (Throwable ignored) {}
-                try {
-                    org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
-                            org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
-                                    .addAttribute("id", replyToId);
-                    String safePreview = xmlSafe(replyPreview);
-                    if (!safePreview.isEmpty()) b.addAttribute("preview", safePreview);
-                    mb.addExtension(b.build());
-                } catch (Throwable ignored) {}
-            }
+            addCommentsBlock(mb, peer);
+            addReplyBlock(mb, replyToId, peer, replyPreview);
             muc.sendMessage(mb);
             out.encrypted = false;
             out.status = 1;
@@ -5902,7 +6238,7 @@ public class XmppManager {
             com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, -1, false);
             com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
             emitError("Не отправлено: " + describe(t));
-            try { com.haligali.messenger.util.ResendWorker.enqueue(ctx); } catch (Throwable ignored) {}
+            com.haligali.messenger.util.ResendWorker.enqueue(ctx);
             return out;
         }
     }
@@ -6040,22 +6376,13 @@ public class XmppManager {
                     if (out.expiresAt > 0L) {
                         try { mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder(
                                 "expire", EXPIRE_NS).addAttribute("at", String.valueOf(out.expiresAt)).build()); }
-                        catch (Throwable ignored) {}
+                        catch (Throwable t) {
+                            // A post without its expiry notice never disappears
+                            // on the peer, so the failure is worth naming.
+                            com.haligali.messenger.util.DiagLog.w("SEND", "expiry not attached: " + t);
+                        }
                     }
-                    if (replyToId != null && !replyToId.isEmpty()) {
-                        try {
-                            mb.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("reply", "urn:xmpp:reply:0")
-                                    .addAttribute("id", replyToId).addAttribute("to", peer).build());
-                        } catch (Throwable ignored) {}
-                        try {
-                            org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
-                                    org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
-                                            .addAttribute("id", replyToId);
-                            String safePreview = xmlSafe(replyPreview);
-                            if (!safePreview.isEmpty()) b.addAttribute("preview", safePreview);
-                            mb.addExtension(b.build());
-                        } catch (Throwable ignored) {}
-                    }
+                    addReplyBlock(mb, replyToId, peer, replyPreview);
                     muc.sendMessage(mb);
                     out.encrypted = false;
                     out.status = 1;
@@ -6121,7 +6448,7 @@ public class XmppManager {
             com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, -1, false);
             com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
             emitError("Не отправлено: " + describe(t));
-            try { com.haligali.messenger.util.ResendWorker.enqueue(ctx); } catch (Throwable ignored) {}
+            com.haligali.messenger.util.ResendWorker.enqueue(ctx);
         }
         return out;
     }
@@ -6219,7 +6546,12 @@ public class XmppManager {
                     .build();
             msg.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement(state, "http://jabber.org/protocol/chatstates"));
             c.sendStanza(msg);
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            // Typing indicators are cosmetic: a failed one is not worth an
+            // error dialog, but it explains a peer that never shows "typing".
+            com.haligali.messenger.util.DiagLog.w("CHATSTATE",
+                    "chat state not sent to " + toBareJid + ": " + t);
+        }
     }
 
     /**
@@ -6271,20 +6603,7 @@ public class XmppManager {
             if (m.timestamp > 0L && System.currentTimeMillis() - m.timestamp > 30_000L) {
                 try { msg.addExtension(new org.jivesoftware.smackx.delay.packet.DelayInformation(new java.util.Date(m.timestamp))); } catch (Throwable ignored) {}
             }
-            if (m.replyToId != null && !m.replyToId.isEmpty()) {
-                try {
-                    msg.addExtension(org.jivesoftware.smack.packet.StandardExtensionElement.builder("reply", "urn:xmpp:reply:0")
-                            .addAttribute("id", m.replyToId).addAttribute("to", peer).build());
-                } catch (Throwable ignored) {}
-                try {
-                    org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
-                            org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
-                                    .addAttribute("id", m.replyToId);
-                    String safePreview = xmlSafe(m.replyPreview);
-                    if (!safePreview.isEmpty()) b.addAttribute("preview", safePreview);
-                    msg.addExtension(b.build());
-                } catch (Throwable ignored) {}
-            }
+            addReplyBlock(msg, m.replyToId, peer, m.replyPreview);
             addExpiry(msg, m.expiresAt);
             try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
             try { msg.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("markable", "urn:xmpp:chat-markers:0")); } catch (Throwable ignored) {}
@@ -6382,7 +6701,11 @@ public class XmppManager {
             msg.addExtension(ext);
             c.sendStanza(msg);
             com.haligali.messenger.util.DiagLog.i("SEND", "displayed marker to=" + bare(toBareJid) + " id=" + stanzaId);
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            // Read markers are best-effort; a lost one only leaves the peer's
+            // checkmarks behind, so this stays a warning, not an error.
+            com.haligali.messenger.util.DiagLog.w("SEND", "displayed marker failed to=" + bare(toBareJid) + ": " + t);
+        }
     }
 
     /** Send a raw (already-prepared) body, e.g. encrypted orders. */
@@ -6465,53 +6788,27 @@ public class XmppManager {
 
     /** Bot inline-keyboard callback: tell the bot peer which button was pressed (plain control, like HGDEL1). */
     public void sendCallbackTo(String peer, String msgId, String data) {
-        if (peer == null || msgId == null || data == null) return;
-        sendControlReliableAsync(peer, "HGCB1:" + msgId + ":" + data, "BOTBTN");
+        botManager.sendCallbackTo(peer, msgId, data);
     }
 
     /** Send a BotFather command as the signed-in owner (profile management in the app). */
     public boolean sendBotFatherCommand(String text) {
-        if (text == null || text.trim().isEmpty()) return false;
-        return sendMessage("botfather@localhost", text);
+        return botManager.sendBotFatherCommand(text);
     }
 
     /** Report a message to the moderation queue (BotFather stores it for the admin panel). */
     public void reportMessage(Msg msg, String reason, String comment) {
-        if (msg == null || msg.peer == null) return;
-        String room = isConferenceJid(msg.peer) ? msg.peer : "";
-        String preview = "";
-        try {
-            preview = com.haligali.messenger.ui.RichText.toPlain(msg.text == null ? "" : msg.text)
-                    .replace("\n", " ").trim();
-            if (preview.length() > 200) preview = preview.substring(0, 200);
-        } catch (Throwable ignored) {}
-        sendReportJson(msg.peer, room, msg.id == null ? "" : msg.id, preview, reason, comment);
+        botManager.reportMessage(msg, reason, comment);
     }
 
     /** Report a whole user/channel (no specific message). True when queued to the bot. */
     public boolean reportTarget(String targetJid, String roomJid, String reason, String comment) {
-        if (targetJid == null || targetJid.isEmpty()) return false;
-        return sendReportJson(targetJid, roomJid == null ? "" : roomJid, "", "", reason, comment);
+        return botManager.reportTarget(targetJid, roomJid, reason, comment);
     }
 
-    private boolean sendReportJson(String targetJid, String roomJid, String messageId,
-                                String preview, String reason, String comment) {
-        try {
-            org.json.JSONObject o = new org.json.JSONObject();
-            o.put("targetJid", targetJid);
-            o.put("roomJid", roomJid == null ? "" : roomJid);
-            o.put("messageId", messageId == null ? "" : messageId);
-            o.put("preview", preview == null ? "" : preview);
-            o.put("reason", reason == null ? "other" : reason);
-            o.put("comment", comment == null ? "" : comment);
-            // Reliable: sent now when online, queued in hg_pending_controls
-            // otherwise and flushed after login — BotFather always gets it.
-            sendControlReliableAsync("botfather@localhost", "HGREPORT1:" + o.toString(), "REPORT");
-            return true;
-        } catch (Throwable t) {
-            com.haligali.messenger.util.DiagLog.w("REPORT", "build failed: " + t);
-            return false;
-        }
+    /** Rate a bot 1..5; BotFather stores one rating per user (HGRATE1 control). */
+    public void sendBotRating(String botName, int score) {
+        botManager.sendBotRating(botName, score);
     }
 
     /** Outcast (room-banned) bare JIDs of a room. */
@@ -6574,31 +6871,22 @@ public class XmppManager {
         }
     }
 
-    /** Rate a bot 1..5; BotFather stores one rating per user (HGRATE1 control). */
-    public void sendBotRating(String botName, int score) {
-        if (botName == null || score < 1 || score > 5) return;
-        String clean = botName.trim().toLowerCase(java.util.Locale.ROOT);
-        int at = clean.indexOf('@');
-        if (at > 0) clean = clean.substring(0, at);
-        if (clean.isEmpty()) return;
-        sendControlReliableAsync("botfather@localhost", "HGRATE1:" + clean + ":" + score, "RATE");
-    }
 
     /**
      * Reliable control delivery: wait briefly for a reconnecting connection
      * (sessions flap on battery-optimised phones), then fall back to a
      * persisted pending queue flushed after the next login.
      */
-    private void sendControlReliableAsync(final String peer, final String body, final String tag) {
+    void sendControlReliableAsync(final String peer, final String body, final String tag) {
         new Thread(() -> {
-            try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
+            ensureConnectedQuietly();
             AbstractXMPPConnection c = conn;
             if (c == null || !c.isAuthenticated()) {
                 for (int i = 0; i < 25; i++) {
                     try { Thread.sleep(200); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
                     c = conn;
                     if (c != null && c.isAuthenticated()) break;
-                    if (i % 5 == 0) try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
+                    if (i % 5 == 0) ensureConnectedQuietly();
                 }
             }
             if (sendControlStanza(peer, body)) {
@@ -6657,7 +6945,7 @@ public class XmppManager {
         // Rooms use their own OMEMO config; a direct-chat control stanza sent
         // to a room bare JID is rejected by the server with an error stanza.
         if (isConferenceJid(peer)) return false;
-        try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
+        ensureConnectedQuietly();
         // Wait briefly for an in-progress connect/reconnect instead of dropping
         // the state update (which left the peer stuck on the old value).
         AbstractXMPPConnection c = conn;
@@ -6666,7 +6954,7 @@ public class XmppManager {
                 try { Thread.sleep(200); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
                 c = conn;
                 if (c != null && c.isConnected() && c.isAuthenticated()) break;
-                if (i % 5 == 0) try { ensureConnectedBlocking(); } catch (Throwable ignored) {}
+                if (i % 5 == 0) ensureConnectedQuietly();
             }
         }
         if (c == null || !c.isConnected() || !c.isAuthenticated()) {
@@ -6846,7 +7134,12 @@ public class XmppManager {
                 com.haligali.messenger.model.Msg target =
                         com.haligali.messenger.data.ChatStore.getMessage(peerBare, msgId);
                 moderated = target != null && !target.outgoing;
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                // Wrong flag only changes the wording the peer shows; the
+                // retraction itself is already delivered over the reliable path.
+                com.haligali.messenger.util.DiagLog.w("DELETE",
+                        "retraction target lookup failed id=" + msgId + ": " + t);
+            }
             Message.Type type = isConferenceJid(peerBare) ? Message.Type.groupchat : Message.Type.chat;
             Message msg = c.getStanzaFactory().buildMessageStanza()
                     .to(JidCreate.entityBareFrom(peerBare))
@@ -7162,7 +7455,13 @@ public class XmppManager {
                         com.haligali.messenger.model.Msg target =
                                 com.haligali.messenger.data.ChatStore.getMessage(peer, targetId);
                         if (target != null && target.outgoing) allowed = false;
-                    } catch (Throwable ignored) {}
+                    } catch (Throwable t) {
+                        // Fail closed: applying a retraction we cannot authorise
+                        // would erase a message we may have sent ourselves.
+                        allowed = false;
+                        com.haligali.messenger.util.DiagLog.w("DELETE",
+                                "retraction authorisation failed, dropped id=" + targetId + ": " + t);
+                    }
                 }
                 if (allowed) {
                     ChatStore.deleteMessageForAll(peer, targetId);
@@ -7221,8 +7520,14 @@ public class XmppManager {
         // message; apply a monotonically increasing per-chat clearing marker.
         if (XmppManager.isClearControlBody(body)) {
             long clearTimestamp = 0L;
-            try { clearTimestamp = Long.parseLong(body.substring(CLEAR_PREFIX.length()).trim()); }
-            catch (Throwable ignored) {}
+            try {
+                clearTimestamp = Long.parseLong(body.substring(CLEAR_PREFIX.length()).trim());
+            } catch (NumberFormatException nfe) {
+                // A control without a usable stamp falls back to the stanza
+                // time below; say so, since it decides how much is wiped.
+                com.haligali.messenger.util.DiagLog.w("CLEAR",
+                        "unparseable clear stamp, using stanza time: " + body);
+            }
             if (clearTimestamp <= 0L) clearTimestamp = timestampOverride;
             // The sender's clock can be behind ours. A live clear must remove
             // everything this device already shows, and a replayed one (MAM or
@@ -8370,7 +8675,13 @@ public class XmppManager {
                 own = nick.equals(target.author)
                         || (target.outgoing && username != null && username.equalsIgnoreCase(nick));
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            // Fail closed (own stays false): a retraction we cannot attribute is
+            // only honoured for a manager.
+            com.haligali.messenger.util.DiagLog.w("DELETE",
+                    "retraction ownership check failed room=" + roomJid
+                            + " id=" + targetId + ": " + t);
+        }
         com.haligali.messenger.util.DiagLog.i("DELETE",
                 "retraction gate room=" + roomJid + " id=" + targetId
                         + " manager=" + mgr + " own=" + own);
