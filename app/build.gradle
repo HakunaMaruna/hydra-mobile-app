@@ -1,4 +1,6 @@
 apply plugin: 'com.android.application'
+apply plugin: 'kotlin-android'
+apply plugin: 'kotlin-kapt'
 
 configurations.all {
     // Android ships org.xmlpull; avoid duplicate XmlPullParser classes from XPP3 variants
@@ -198,6 +200,9 @@ gradle.taskGraph.whenReady { graph ->
 }
 
 dependencies {
+    // Kotlin stdlib (remediation 2.2.1): enables mixing .kt with existing .java.
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:1.9.23"
+
     testImplementation 'junit:junit:4.13.2'
 
     // ---- XMPP transport (Smack 4.5.0, Apache-2.0) ----
