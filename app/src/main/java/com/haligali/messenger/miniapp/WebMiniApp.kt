@@ -5,16 +5,21 @@ import android.content.Context
 import android.os.Build
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
+import com.haligali.messenger.R
 import org.json.JSONObject
 import java.net.URLEncoder
 import javax.crypto.Mac
@@ -36,6 +41,9 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
     override val permissions: List<String> = manifest.permissions
 
     override fun createView(activity: Activity): View {
+        val root = FrameLayout(activity)
+
+        // WebView занимает всю область корня; поверх него progress + экран ошибки.
         val webView = WebView(activity)
         val settings = webView.settings
         settings.javaScriptEnabled = true
@@ -48,7 +56,61 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
 
         webView.setBackgroundColor(0xFF111318.toInt())
-        webView.webChromeClient = WebChromeClient()
+        root.addView(webView, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        // ProgressBar поверх WebView во время загрузки.
+        val progress = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal)
+        progress.layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(activity, 3))
+        progress.max = 100
+        progress.progress = 0
+        progress.visibility = View.GONE
+        root.addView(progress)
+
+        // Экран ошибки загрузки с кнопкой «Повторить».
+        val errorView = LinearLayout(activity)
+        errorView.orientation = LinearLayout.VERTICAL
+        errorView.gravity = Gravity.CENTER
+        errorView.setPadding(dp(activity, 24), dp(activity, 24), dp(activity, 24), dp(activity, 24))
+        errorView.visibility = View.GONE
+        val errorText = TextView(activity)
+        errorText.text = activity.getString(R.string.miniapp_host_load_error)
+        errorText.setTextColor(activity.getColor(R.color.chats_text_primary))
+        errorText.textSize = 15f
+        errorText.gravity = Gravity.CENTER
+        errorText.maxLines = 3
+        errorText.ellipsize = android.text.TextUtils.TruncateAt.END
+        val textLp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        textLp.gravity = Gravity.CENTER
+        errorText.layoutParams = textLp
+        errorView.addView(errorText)
+        val retryBtn = Button(activity)
+        retryBtn.text = activity.getString(R.string.retry)
+        retryBtn.setTextColor(activity.getColor(R.color.chats_text_primary))
+        retryBtn.background = activity.getDrawable(R.drawable.bg_chat_header_island_circle)
+        retryBtn.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 10))
+        retryBtn.setAllCaps(false)
+        retryBtn.visibility = View.VISIBLE
+        val btnLp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        btnLp.gravity = Gravity.CENTER
+        btnLp.topMargin = dp(activity, 12)
+        retryBtn.layoutParams = btnLp
+        errorView.addView(retryBtn)
+        root.addView(errorView, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                super.onProgressChanged(view, newProgress)
+                activity.runOnUiThread {
+                    progress.progress = newProgress
+                    progress.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
+                }
+            }
+        }
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url?.toString() ?: return true
@@ -59,6 +121,36 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
                 if (scheme != "https" && scheme != "http") return true
                 if (allowedHost != null && reqHost != allowedHost) return true
                 return false
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                activity.runOnUiThread {
+                    progress.visibility = View.VISIBLE
+                    progress.progress = 0
+                    errorView.visibility = View.GONE
+                }
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                activity.runOnUiThread { progress.visibility = View.GONE }
+            }
+
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
+                super.onReceivedError(view, request, error)
+                activity.runOnUiThread {
+                    progress.visibility = View.GONE
+                    errorView.visibility = View.VISIBLE
+                }
+            }
+
+            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorCode: Int) {
+                super.onReceivedHttpError(view, request, errorCode)
+                activity.runOnUiThread {
+                    progress.visibility = View.GONE
+                    errorView.visibility = View.VISIBLE
+                }
             }
         }
 
@@ -72,7 +164,14 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
             webView.loadDataWithBaseURL(null, "<html><body style='color:#fff;background:#111318'>Нет URL</body></html>", "text/html", "UTF-8", null)
         }
 
-        return webView
+        retryBtn.setOnClickListener {
+            errorView.visibility = View.GONE
+            progress.visibility = View.VISIBLE
+            progress.progress = 0
+            webView.reload()
+        }
+
+        return root
     }
 
     override fun createWidget(context: Context): View {

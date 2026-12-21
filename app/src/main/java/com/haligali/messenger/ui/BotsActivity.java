@@ -303,12 +303,9 @@ public class BotsActivity extends AppCompatActivity {
                 getString(R.string.bot_hgmonitor_desc), getString(R.string.bot_hgmonitor_about), 29));
         out.add(systemBot("support", getString(R.string.bot_support_name),
                 getString(R.string.bot_support_desc), getString(R.string.bot_support_about), 28));
-        BotEntry weather = systemBot("weather_app", "Погода",
-                "Погода в выбранном городе", "Мини-приложение: погода", 27);
-        weather.tags.add("app");
-        weather.description = "Мини-приложение: погода в выбранном городе";
-        fillMiniAppStats(weather, "weather_app");
-        out.add(weather);
+
+        // Призрачное мини-приложение убрано из системных ботов: внешние mini-app
+        // пользователь добавляет сам через URL (каталог — landing/miniapps/catalog.json).
         BotEntry currency = systemBot("currency_app", "Курс валют",
                 "Актуальный курс валют", "Мини-приложение: курс валют", 26);
         currency.tags.add("app");

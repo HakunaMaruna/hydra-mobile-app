@@ -164,19 +164,16 @@
   commit `5bc1cd89` + текущий коммит.
   Остальное (scrim/handle/скругление для bottom sheet, состояние «Уже на экране») — в отдельных пунктах.
 
-- [x] **2.11. WebView: загрузка/ошибка/повтор.** (P1, M) — ГОТОВО частично.
-  `MiniAppHost.kt`: `fetchServerRatings` при ошибке показывает `R.string.miniapp_host_rating_error` вместо молчаливого проглата; не-2xx тоже ошибка.
-  commit `5bc1cd89` + текущий коммит.
-  Остальное (progress-индикатор загрузки WebView, экран 404 с кнопкой «Повторить») — в отдельных пунктах.
+- [x] **2.11. WebView: загрузка/ошибка/повтор.** (P1, M) — ГОТОВО.
+  `WebMiniApp.kt` (`createView`): корень `FrameLayout` вместо голого `WebView`; `ProgressBar` поверх WebView (виден во время загрузки, скрыт после); экран ошибки с текстом `miniapp_host_load_error` + кнопкой «Повторить» (`retry`) при `onReceivedError`/`onReceivedHttpError`, повтор через `webView.reload()`; `WebChromeClient.onProgressChanged` обновляет progress. Все строки через `R.string.*` (включ. новая `miniapp_host_load_error`). commit текущий.
 
 - [x] **2.12. Рейтинг mini-app: честные состояния.** (P1, M) — ГОТОВО частично.
   `MiniAppHost.kt`: `updateRatingUi` показывает loading-текст (`miniapp_host_rating_loading`) вместо «— · 0»; «Отправить» не шлёт без оценки (`selected !in 1..5`); Toast «Спасибо» только при 2xx; после успеха перечитывает `/ratings` (`fetchServerRatings`); `submitRating`/`submitReview` логируют ошибки через `Log.w` вместо молчаливого catch; все строки в ресурсы.
   commit `5bc1cd89` + текущий коммит.
 
-- [ ] **2.13. Каталог mini-app и `weather_web`.** (P1, S)
-  Убрать/перенести `weather_web` из `BotsActivity.systemBots()`, синхронизировать с `landing/miniapps/catalog.json`;
-  проверить доступность внешних HTML mini-app по URL (если не выложены — заглушка/ссылка на каталог, не пустой WebView).
-  Критерий: в каталоге нет призрачных приложений; клик открывает экран с загрузкой/ошибкой.
+- [x] **2.13. Каталог mini-app и `weather_app`/`weather_web`.** (P1, S) — ГОТОВО.
+  `BotsActivity.fallbackBots()`: убран хардкод `weather_app` (ранее `weather_web` в плане — устаревшее название) — призрачное приложение удалено, внешние mini-app добавляются через URL из `landing/miniapps/catalog.json`. `currency_app` оставлен (есть в каталоге). commit текущий.
+  Критерий: в каталоге нет призрачных приложений; клик открывает экран с загрузкой/ошибкой (см. 2.11).
 
 - [x] **2.14. Каталог ботов/мини-приложений.** (P1, M) — ГОТОВО частично (шапка).
   `activity_bots.xml`: `back` `contentDescription="@string/back"` (было `@string/close`); «Мои» →
