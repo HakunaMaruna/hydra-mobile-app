@@ -388,7 +388,7 @@
 ### 11.5. Безопасность/эксплуатация (follow-up)
 - [ ] **11.5.1.** Threat-model обзор приватных ботов/spaces/room events (что считается PII/metadata, где логируется).
 - [ ] **11.5.2.** Проверить ротацию/сроки admin session token и rate-limit для `/api/metrics/client`.
-- [ ] **11.5.3.** Добавить runbook: «как проверить room events на живом сервере» (команды, ожидаемые payload, rollback).
+- [x] **11.5.3.** Добавить runbook: «как проверить room events на живом сервере» (команды, ожидаемые payload, rollback) — `docs/ROOM_EVENTS_RUNBOOK.md`.
 
 ---
 
