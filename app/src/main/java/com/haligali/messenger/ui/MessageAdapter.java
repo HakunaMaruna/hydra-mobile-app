@@ -75,6 +75,19 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     // wrote it. Channels keep their signature row instead.
     private boolean groupMode;
     public void setGroupMode(boolean on) { this.groupMode = on; }
+
+    /** Handles taps on a web link-preview card (delegated to LinkPreviewViewHolder). */
+    private static final LinkPreviewViewHolder.Listener LINK_PREVIEW_LISTENER =
+            (anchor, url) -> {
+                try {
+                    if (openInternalLink(anchor.getContext(), url)) return;
+                    String safe = normalizeExternalUrl(url);
+                    if (safe == null) return;
+                    Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(safe));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    anchor.getContext().startActivity(i);
+                } catch (Throwable ignored) {}
+            };
     // In comments mode top-level comments reply to the post (shown pinned at
     // the top of the screen, not as a quote); only a quote of another comment
     // renders as a quote block.
@@ -3236,62 +3249,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             bindEntityPreview(h, m, ent);
             return;
         }
+        // Web link preview: delegated to LinkPreviewViewHolder (remediation 2.1.2.a).
         String link = com.haligali.messenger.util.LinkPreviewFetcher.firstLink(m.text);
         if (link == null) link = internalMentionLink(m.text);
         if (link == null) return;
-        if (h.linkTitle != null) h.linkTitle.setVisibility(View.VISIBLE);
-        if (h.linkDomain != null) h.linkDomain.setVisibility(View.VISIBLE);
-        final String previewLink = link;
-        h.linkPreview.setVisibility(View.VISIBLE);
-        LinearLayout.LayoutParams bubbleLpLink = (LinearLayout.LayoutParams) h.bubble.getLayoutParams();
-        bubbleLpLink.width = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * (wallMode ? 0.84f : 0.74f));
-        h.bubble.setLayoutParams(bubbleLpLink);
-        Context lpCtx = h.itemView.getContext();
-        h.linkPreview.setBackgroundResource(m.outgoing
-                ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
-        if (h.linkTitle != null) h.linkTitle.setTextColor(ContextCompat.getColor(lpCtx,
-                m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
-        if (h.linkDesc != null) h.linkDesc.setTextColor(ContextCompat.getColor(lpCtx,
-                m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
-        if (h.linkDomain != null) h.linkDomain.setTextColor(ContextCompat.getColor(lpCtx,
-                m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_primary_text));
-        if (h.linkDomain != null) {
-            String host = null;
-            try { host = new java.net.URL(link).getHost(); } catch (Throwable ignored) {}
-            if (host != null && host.startsWith("www.")) host = host.substring(4);
-            h.linkDomain.setText(host != null ? host : link);
-        }
-        if (h.linkTitle != null) h.linkTitle.setText(link);
-        if (h.linkDesc != null) h.linkDesc.setVisibility(View.GONE);
-        final H holder = h;
-        h.linkPreview.setOnClickListener(v -> {
-            try {
-                if (openInternalLink(v.getContext(), previewLink)) return;
-                String safe = normalizeExternalUrl(previewLink);
-                if (safe == null) return;
-                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(safe));
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                v.getContext().startActivity(i);
-            } catch (Throwable ignored) {}
-        });
-        final int pos = h.getBindingAdapterPosition();
-        com.haligali.messenger.util.LinkPreviewFetcher.fetch(previewLink, p -> holder.itemView.post(() -> {
-            if (p == null || holder.getBindingAdapterPosition() != pos) return;
-            if (holder.linkTitle != null && p.title != null && !p.title.isEmpty()) holder.linkTitle.setText(p.title);
-            if (holder.linkDesc != null && p.description != null && !p.description.isEmpty()) {
-                holder.linkDesc.setVisibility(View.VISIBLE);
-                holder.linkDesc.setText(p.description);
-            }
-            if (holder.linkDomain != null && p.domain != null && !p.domain.isEmpty()) holder.linkDomain.setText(p.domain);
-            final String imageUrl = p.image;
-            if (imageUrl != null && holder.linkImage != null) {
-                com.haligali.messenger.util.LinkPreviewFetcher.loadImage(imageUrl, 640, bmp -> holder.itemView.post(() -> {
-                    if (bmp == null || holder.getBindingAdapterPosition() != pos) return;
-                    holder.linkImage.setImageBitmap(bmp);
-                    holder.linkImage.setVisibility(View.VISIBLE);
-                }));
-            }
-        }));
+        if (h.linkPreviewHolder.bind(h.itemView.getContext(), m, wallMode,
+                h.getBindingAdapterPosition(), link)) return;
     }
 
     private static final java.util.concurrent.ConcurrentHashMap<String,
@@ -5441,6 +5404,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final TextView linkTitle, linkDesc, linkDomain;
         final View linkTextBlock, spacePrivatePreview;
         final ImageView spacePrivateImage;
+        final LinkPreviewViewHolder linkPreviewHolder;
         final android.widget.LinearLayout replyBlock;
         final View authorRow;
         final TextView authorName;
@@ -5507,6 +5471,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             spacePrivatePreview = v.findViewById(R.id.spacePrivatePreview);
             spacePrivateImage = v.findViewById(R.id.spacePrivateImage);
             linkImage = v.findViewById(R.id.linkImage);
+            linkPreviewHolder = new LinkPreviewViewHolder(v, LINK_PREVIEW_LISTENER);
             entityRow = v.findViewById(R.id.entityRow);
             entityAvatar = v.findViewById(R.id.entityAvatar);
             entityPhoto = v.findViewById(R.id.entityPhoto);
