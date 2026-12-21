@@ -1,0 +1,126 @@
+package com.haligali.messenger;
+
+import android.content.Context;
+
+import com.haligali.messenger.util.DiagLog;
+import com.haligali.messenger.util.RequestGate;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Public room catalog (panel {@code /api/public/rooms}): fetches and caches
+ * per-room subscriber counts and moderation flags. Extracted from
+ * {@link XmppManager} (section 2.1.1.c of the remediation plan).
+ * <p>
+ * All network access goes through {@link RequestGate#PANEL} so the device
+ * never runs more than two concurrent panel requests and never duplicates a
+ * request for the same key.
+ */
+public final class RoomCatalogManager {
+
+    private static final String PUBLIC_ROOMS_URL = "https://panel.hydrachat.online/api/public/rooms";
+    private static final long CACHE_TTL_MS = 5L * 60L * 1000L;
+    private static final int MAX_BODY_BYTES = 512 * 1024;
+
+    private final XmppManager xmpp;
+    private final Context ctx;
+
+    private volatile long cacheAt = 0L;
+    private volatile Map<String, Integer> subscribers = new HashMap<>();
+    private volatile Set<String> moderated = new HashSet<>();
+
+    RoomCatalogManager(XmppManager xmpp) {
+        this.xmpp = xmpp;
+        this.ctx = xmpp.ctx;
+    }
+
+    /** Refresh the cached public-rooms list from the panel. Blocking: call from a background thread. */
+    public boolean refreshPublicRooms() {
+        return RequestGate.PANEL.call(PUBLIC_ROOMS_URL, this::fetchPublicRooms, Boolean.FALSE);
+    }
+
+    private boolean fetchPublicRooms() {
+        HttpURLConnection connHttp = null;
+        try {
+            connHttp = (HttpURLConnection) new URL(PUBLIC_ROOMS_URL).openConnection();
+            connHttp.setConnectTimeout(15000);
+            connHttp.setReadTimeout(20000);
+            connHttp.setRequestProperty("Accept", "application/json");
+            int code = connHttp.getResponseCode();
+            if (code < 200 || code >= 300) return false;
+            InputStream in = connHttp.getInputStream();
+            try {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    if (out.size() + n > MAX_BODY_BYTES) break;
+                    out.write(buf, 0, n);
+                }
+                String text = out.toString("UTF-8");
+                JSONObject obj = new JSONObject(text);
+                JSONArray arr = obj.optJSONArray("rooms");
+                if (arr == null) return false;
+                Map<String, Integer> subs = new HashMap<>();
+                Set<String> mod = new HashSet<>();
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.optJSONObject(i);
+                    if (o == null) continue;
+                    String jid = o.optString("jid", "");
+                    if (jid.isEmpty()) continue;
+                    subs.put(jid.toLowerCase(Locale.ROOT), o.optInt("subscribers", 0));
+                    if (o.optBoolean("moderated", false)) {
+                        mod.add(jid.toLowerCase(Locale.ROOT));
+                    }
+                }
+                subscribers = subs;
+                moderated = mod;
+                cacheAt = System.currentTimeMillis();
+                return true;
+            } finally {
+                try { in.close(); } catch (IOException ignored) {}
+            }
+        } catch (IOException | org.json.JSONException e) {
+            // Offline or a panel hiccup: the catalog keeps the previous list.
+            DiagLog.w("MUC", "public rooms refresh failed: " + e);
+            return false;
+        } finally {
+            if (connHttp != null) {
+                try { connHttp.disconnect(); } catch (RuntimeException ignored) {}
+            }
+        }
+    }
+
+    /** Best-effort cached refresh; refreshes if cache older than 5 minutes. */
+    public void ensurePublicRoomsCached() {
+        if (subscribers.isEmpty()
+                || System.currentTimeMillis() - cacheAt > CACHE_TTL_MS) {
+            refreshPublicRooms();
+        }
+    }
+
+    public int publicRoomSubscriberCount(String roomJid) {
+        if (roomJid == null) return -1;
+        ensurePublicRoomsCached();
+        Integer v = subscribers.get(roomJid.toLowerCase(Locale.ROOT));
+        return (v == null) ? -1 : v.intValue();
+    }
+
+    public boolean isPublicModeratedRoom(String roomJid) {
+        if (roomJid == null) return false;
+        ensurePublicRoomsCached();
+        return moderated.contains(roomJid.toLowerCase(Locale.ROOT));
+    }
+}

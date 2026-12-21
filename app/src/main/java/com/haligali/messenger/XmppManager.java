@@ -112,12 +112,8 @@ public class XmppManager {
     private MucManager mucManager;
     // Bot-related XMPP operations (2.1.1.b); delegated to BotManager.
     private BotManager botManager;
-    // Cache of the public rooms list from the panel (jid -> subscribers count).
-    private volatile long publicRoomsCacheAt = 0L;
-    private volatile java.util.Map<String, Integer> publicRoomsSubscribers =
-            new java.util.HashMap<>();
-    private volatile java.util.Set<String> publicRoomsModerated =
-            new java.util.HashSet<>();
+    // Public room catalog extracted to RoomCatalogManager (2.1.1.c).
+    private RoomCatalogManager roomCatalogManager;
     private volatile boolean registeredSelfKey; // did we announce our key this session
 
     // connection params
@@ -156,6 +152,7 @@ public class XmppManager {
         this.mucManager = new MucManager(this);
         migrateRoomMembership();
         this.botManager = new BotManager(this);
+        this.roomCatalogManager = new RoomCatalogManager(this);
     }
 
     // ---------------- listeners ----------------
@@ -2917,88 +2914,24 @@ public class XmppManager {
         }, "room-kind-repair-v5").start();
     }
 
-    /**
-     * Refresh the cached public-rooms list from the panel. Blocking: call from
-     * a background thread. Returns true on success.
-     */
+    /** Refresh the cached public-rooms list from the panel. Blocking: call from a background thread. */
     public boolean refreshPublicRooms() {
-        return com.haligali.messenger.util.RequestGate.PANEL.call(
-                PUBLIC_ROOMS_URL, this::fetchPublicRooms, Boolean.FALSE);
-    }
-
-    private static final String PUBLIC_ROOMS_URL = "https://panel.hydrachat.online/api/public/rooms";
-
-    private boolean fetchPublicRooms() {
-        try {
-            java.net.HttpURLConnection connHttp = null;
-            try {
-                connHttp = (java.net.HttpURLConnection) new java.net.URL(PUBLIC_ROOMS_URL).openConnection();
-                connHttp.setConnectTimeout(15000);
-                connHttp.setReadTimeout(20000);
-                connHttp.setRequestProperty("Accept", "application/json");
-                int code = connHttp.getResponseCode();
-                if (code < 200 || code >= 300) return false;
-                java.io.InputStream in = connHttp.getInputStream();
-                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-                byte[] buf = new byte[8192];
-                int n;
-                while ((n = in.read(buf)) != -1) {
-                    if (out.size() + n > 512 * 1024) break;
-                    out.write(buf, 0, n);
-                }
-                in.close();
-                String text = out.toString("UTF-8");
-                org.json.JSONObject obj = new org.json.JSONObject(text);
-                org.json.JSONArray arr = obj.optJSONArray("rooms");
-                if (arr == null) return false;
-                java.util.Map<String, Integer> subs = new java.util.HashMap<>();
-                java.util.Set<String> mod = new java.util.HashSet<>();
-                for (int i = 0; i < arr.length(); i++) {
-                    org.json.JSONObject o = arr.optJSONObject(i);
-                    if (o == null) continue;
-                    String jid = o.optString("jid", "");
-                    if (jid.isEmpty()) continue;
-                    subs.put(jid.toLowerCase(java.util.Locale.ROOT), o.optInt("subscribers", 0));
-                    if (o.optBoolean("moderated", false)) {
-                        mod.add(jid.toLowerCase(java.util.Locale.ROOT));
-                    }
-                }
-                publicRoomsSubscribers = subs;
-                publicRoomsModerated = mod;
-                publicRoomsCacheAt = System.currentTimeMillis();
-                return true;
-            } finally {
-                if (connHttp != null) try { connHttp.disconnect(); } catch (RuntimeException ignored) {
-                    // disconnect() has no recovery path.
-                }
-            }
-        } catch (java.io.IOException | org.json.JSONException e) {
-            // Offline or a panel hiccup: the catalog keeps the previous list.
-            com.haligali.messenger.util.DiagLog.w("MUC", "public rooms refresh failed: " + e);
-            return false;
-        }
+        return roomCatalogManager.refreshPublicRooms();
     }
 
     /** Best-effort cached refresh; refreshes if cache older than 5 minutes. */
     public void ensurePublicRoomsCached() {
-        if (publicRoomsSubscribers.isEmpty()
-                || System.currentTimeMillis() - publicRoomsCacheAt > 5L * 60L * 1000L) {
-            refreshPublicRooms();
-        }
+        roomCatalogManager.ensurePublicRoomsCached();
     }
 
     public int publicRoomSubscriberCount(String roomJid) {
-        if (roomJid == null) return -1;
-        ensurePublicRoomsCached();
-        Integer v = publicRoomsSubscribers.get(roomJid.toLowerCase(java.util.Locale.ROOT));
-        return (v == null) ? -1 : v.intValue();
+        return roomCatalogManager.publicRoomSubscriberCount(roomJid);
     }
 
     public boolean isPublicModeratedRoom(String roomJid) {
-        if (roomJid == null) return false;
-        ensurePublicRoomsCached();
-        return publicRoomsModerated.contains(roomJid.toLowerCase(java.util.Locale.ROOT));
+        return roomCatalogManager.isPublicModeratedRoom(roomJid);
     }
+
 
     /**
      * Best-effort room kind for a room with no stored kind yet.
