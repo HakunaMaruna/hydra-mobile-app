@@ -1,0 +1,904 @@
+package com.haligali.messenger;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import com.haligali.messenger.util.DiagLog;
+import com.haligali.messenger.util.RoleStore;
+import com.haligali.messenger.util.SecretBox;
+
+import org.jivesoftware.smack.AbstractXMPPConnection;
+import org.jivesoftware.smack.ConnectionConfiguration;
+import org.jivesoftware.smack.ConnectionListener;
+import org.jivesoftware.smack.StanzaListener;
+import org.jivesoftware.smack.XMPPConnection;
+import org.jivesoftware.smack.filter.StanzaTypeFilter;
+import org.jivesoftware.smack.packet.Presence;
+import org.jivesoftware.smack.tcp.XMPPTCPConnection;
+import org.jivesoftware.smack.tcp.XMPPTCPConnectionConfiguration;
+import org.jivesoftware.smackx.carbons.CarbonManager;
+import org.jivesoftware.smackx.iqregister.AccountManager;
+import org.jivesoftware.smackx.muc.InvitationListener;
+import org.jivesoftware.smackx.muc.MultiUserChatManager;
+import org.jivesoftware.smackx.ping.PingManager;
+import org.jivesoftware.smackx.receipts.DeliveryReceiptManager;
+import org.jxmpp.jid.Jid;
+import org.jxmpp.jid.impl.JidCreate;
+import org.jxmpp.jid.parts.Localpart;
+import org.jxmpp.jid.parts.Resourcepart;
+
+import java.security.GeneralSecurityException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * XMPP connection management: connect/login/register, reconnection watchdog,
+ * stream management, auto-reconnect, saved account credentials. Extracted from
+ * {@link XmppManager} (section 2.1.1.e of the remediation plan).
+ * <p>
+ * Holds no persistent session state of its own — the connection object and
+ * account settings live on the owning {@link XmppManager}, which keeps the same
+ * public API as thin delegates. All shared fields are accessed through
+ * {@code xmpp.*}.
+ */
+public final class ConnectionManager {
+
+    private static final long MAM_OPEN_SYNC_INTERVAL_MS = 60_000L;
+
+    private final XmppManager xmpp;
+    private final Context ctx;
+
+    /** Atomically reserve the single connect slot. */
+    private final Object connectLock = new Object();
+    private volatile boolean connecting = false;
+    private final CopyOnWriteArrayList<XmppManager.Result> pendingConnectResults =
+            new CopyOnWriteArrayList<>();
+    private volatile ScheduledExecutorService watchdog;
+
+    /** Connection instance enableAutoReconnect() already wired listeners onto. */
+    private volatile AbstractXMPPConnection autoReconnectWiredFor;
+    /** Connection instance the MUC invitation listener is attached to. */
+    private volatile AbstractXMPPConnection invitationAttachedFor;
+    /** Did we announce our key this session. */
+    private volatile boolean registeredSelfKey;
+
+    ConnectionManager(XmppManager xmpp) {
+        this.xmpp = xmpp;
+        this.ctx = xmpp.ctx;
+        loadOrCreateOwnKey();
+        resetStaleContactKeysOnce();
+    }
+
+    // ---------------- connect / login / register ----------------
+
+    public void connectAndLogin(String localpart, String password, XmppManager.Result result) {
+        connectAndLogin(
+                XmppDefaults.XMPP_HOST, XmppDefaults.XMPP_PORT, XmppDefaults.XMPP_DOMAIN,
+                localpart, password, xmpp.resource, result);
+    }
+
+    /** In-band registration (XEP-0077) + login on the built-in server. User supplies only the login. */
+    public void register(String localpart, String password, XmppManager.Result result) {
+        register(
+                XmppDefaults.XMPP_HOST, XmppDefaults.XMPP_PORT, XmppDefaults.XMPP_DOMAIN,
+                localpart, password, xmpp.resource, result);
+    }
+
+    /** Deliver the result of an in-flight connect to everyone who queued a callback. */
+    private void finishPendingConnect(boolean ok, String error) {
+        for (XmppManager.Result pending : pendingConnectResults) {
+            xmpp.safe(() -> pending.onResult(ok, error));
+        }
+        pendingConnectResults.clear();
+    }
+
+    /** Connect + login. Runs async; result delivered on a background thread. */
+    public void connectAndLogin(final String host, final int port, final String domain,
+                                final String username, final String password, final String resource,
+                                final XmppManager.Result result) {
+        xmpp.host = host;
+        xmpp.port = port;
+        xmpp.domain = (domain == null || domain.isEmpty()) ? host : domain;
+        xmpp.username = XmppManager.localpart(username, xmpp.domain);
+        xmpp.resource = (resource == null || resource.isEmpty()) ? "hydra-android" : resource;
+        if (!beginConnect()) {
+            // A login is already in flight: queue the callback instead of reporting a
+            // spurious "connecting" error (it used to confuse the login screen).
+            if (result != null) pendingConnectResults.add(result);
+            return;
+        }
+
+        new Thread(() -> {
+            String resultError = null;
+            boolean resultOk = false;
+            try {
+                com.haligali.messenger.util.DiagLog.i("XMPP", "login start user=" + xmpp.username
+                        + " host=" + host + ":" + port + " domain=" + xmpp.domain
+                        + " resource=" + xmpp.resource);
+                disconnectForFreshConnect();
+                XMPPTCPConnection connection = buildConnection(xmpp.username, password);
+                connection.addConnectionListener(connectionListener);
+                connection.connect();
+                connection.login();
+                xmpp.conn = connection;
+                com.haligali.messenger.util.DiagLog.i("XMPP", "login ok jid=" + xmpp.ownBareJid());
+                attachMessageListener(connection);
+                enableAutoReconnect(connection);
+                boolean secureSaved = persistAccount(
+                        host, port, xmpp.domain, xmpp.username, xmpp.resource, password);
+                xmpp.emitConnected(xmpp.ownBareJid());
+                if (!secureSaved) {
+                    xmpp.emitError("Не удалось сохранить данные входа в защищённом хранилище — пароль не сохранён");
+                }
+                // Unblock the UI immediately. OMEMO's manager.initialize() performs a
+                // synchronous PEP publish and can block for tens of seconds; waiting for
+                // it here made the login screen look like it never connected.
+                resultOk = true;
+                if (result != null) result.onResult(true, null);
+                // heavy/optional init after UI is unblocked
+                try {
+                    setupOmemo(connection);
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.e("OMEMO",
+                            "setup after login failed: " + xmpp.describe(t));
+                }
+                registerSelfKey();
+                xmpp.syncMam(connection);
+            } catch (Throwable t) {
+                String msg = xmpp.describe(t);
+                com.haligali.messenger.util.DiagLog.e("XMPP", "login failed: " + msg);
+                xmpp.emitError(msg);
+                resultError = msg;
+                if (result != null) result.onResult(false, msg);
+            } finally {
+                endConnect();
+                finishPendingConnect(resultOk, resultError);
+            }
+        }, "xmpp-connect").start();
+    }
+
+    /** In-band registration (XEP-0077) then login. */
+    public void register(final String host, final int port, final String domain,
+                         final String username, final String password, final String resource,
+                         final XmppManager.Result result) {
+        xmpp.host = host;
+        xmpp.port = port;
+        xmpp.domain = (domain == null || domain.isEmpty()) ? host : domain;
+        xmpp.username = XmppManager.localpart(username, xmpp.domain);
+        xmpp.resource = (resource == null || resource.isEmpty()) ? "hydra-android" : resource;
+
+        if (!beginConnect()) {
+            if (result != null) result.onResult(false, "connecting");
+            return;
+        }
+
+        new Thread(() -> {
+            boolean ok = false;
+            String error = null;
+            try {
+                disconnectForFreshConnect();
+                // connect (not logged in)
+                XMPPTCPConnection connection = buildConnection(xmpp.username, password);
+                connection.connect();
+                AccountManager am = AccountManager.getInstance(connection);
+                try {
+                    am.sensitiveOperationOverInsecureConnection(true); // demo
+                } catch (Throwable ignored) {}
+                if (!am.supportsAccountCreation()) {
+                    throw new Exception("XEP-0077");
+                }
+                am.createAccount(Localpart.from(xmpp.username), password);
+                // login with the new account
+                connection.login();
+                xmpp.conn = connection;
+                attachMessageListener(connection);
+                enableAutoReconnect(connection);
+                boolean secureSaved = persistAccount(
+                        host, port, xmpp.domain, xmpp.username, xmpp.resource, password);
+                xmpp.emitConnected(xmpp.ownBareJid());
+                if (!secureSaved) {
+                    xmpp.emitError("Не удалось сохранить данные входа в защищённом хранилище — пароль не сохранён");
+                }
+                ok = true;
+                if (result != null) result.onResult(true, null);
+                // heavy/optional init after UI is unblocked
+                try {
+                    setupOmemo(connection);
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.e("OMEMO",
+                            "setup after login failed: " + xmpp.describe(t));
+                }
+                registerSelfKey();
+                xmpp.syncMam(connection);
+            } catch (Throwable t) {
+                error = xmpp.describe(t);
+                xmpp.emitError(error);
+                if (result != null) result.onResult(false, error);
+            } finally {
+                endConnect();
+                finishPendingConnect(ok, error);
+            }
+        }, "xmpp-register").start();
+    }
+
+    private XMPPTCPConnection buildConnection(String username, String password) throws Exception {
+        XMPPTCPConnectionConfiguration.Builder b = XMPPTCPConnectionConfiguration.builder();
+        b.setXmppDomain(xmpp.domain);
+        b.setHost(xmpp.host);
+        b.setPort(xmpp.port);
+        b.setUsernameAndPassword(username, password);
+        b.setResource(Resourcepart.from(xmpp.resource));
+        b.setSecurityMode(ConnectionConfiguration.SecurityMode.required);
+        // Smack passes the service domain ("localhost") to the hostname
+        // verifier, not the TCP host, so pin the expected TLS identity to
+        // the connection host; the platform verifier still checks the
+        // certificate SAN/CN against that name (audit #1).
+        b.setHostnameVerifier((hostname, session) ->
+                javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier()
+                        .verify(xmpp.host, session));
+        // XEP-0138 stream compression: Smack negotiates zlib only if the
+        // server offers it in stream features, so this is a no-op against
+        // servers without it (ejabberd 26.9 no longer offers compression;
+        // BOSH/WebSocket on 5280 are the live alternatives there).
+        b.setCompressionEnabled(true);
+        // Online-privacy pref (own profile gear): when the user chose
+        // "Никто", Smack must not send the initial available presence at
+        // login; applyOnlinePrivacy() then keeps us unavailable on every
+        // authenticated() (also covers reconnects built before a toggle).
+        b.setSendPresence(xmpp.ctx == null
+                || !com.haligali.messenger.util.PrivacyPrefs.isOnlineHidden(xmpp.ctx));
+        b.setConnectTimeout(20000);
+        XMPPTCPConnection c = new XMPPTCPConnection(b.build());
+        // XEP-0198. It used to be disabled here, and every watchdog reconnect
+        // built a brand-new connection. On a flapping mobile network that meant:
+        // the server kept the half-dead session registered (so mod_offline never
+        // queued anything), archived the stanza, wrote it to a dead socket and
+        // the client never saw it. Stream management acks what actually arrived
+        // and lets Smack resume instead of losing the in-flight window.
+        try {
+            c.setUseStreamManagement(true);
+            c.setUseStreamManagementResumption(true);
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("XMPP", "stream management enable failed: " + t);
+        }
+        // XEP-0237 roster versioning: ejabberd runs mod_roster with
+        // versioning:true. Smack negotiates the ver token automatically when
+        // a RosterStore is present, but the default in-memory store loses it
+        // on every process death. Persist entries+version on disk so a
+        // relogin with an unchanged roster is a single ver check instead of
+        // a full roster download.
+        try {
+            if (xmpp.ctx != null) {
+                java.io.File rosterDir = new java.io.File(xmpp.ctx.getFilesDir(), "roster-store");
+                org.jivesoftware.smack.roster.rosterstore.DirectoryRosterStore store;
+                try {
+                    store = org.jivesoftware.smack.roster.rosterstore.DirectoryRosterStore.open(rosterDir);
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("ROSTER", "roster store open failed, reinitializing: " + t);
+                    store = org.jivesoftware.smack.roster.rosterstore.DirectoryRosterStore.init(rosterDir);
+                }
+                org.jivesoftware.smack.roster.Roster.getInstanceFor(c).setRosterStore(store);
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("ROSTER", "roster store init failed: " + t);
+        }
+        return c;
+    }
+
+    private final ConnectionListener connectionListener = new ConnectionListener() {
+        @Override public void connected(org.jivesoftware.smack.XMPPConnection connection) {
+            com.haligali.messenger.util.DiagLog.i("XMPP", "socket connected");
+            // re-attach on reconnect before login completes
+            if (connection instanceof AbstractXMPPConnection) {
+                try {
+                    attachMessageListener((AbstractXMPPConnection) connection);
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("XMPP",
+                            "attachMessageListener (connected) failed: " + xmpp.describe(t));
+                }
+            }
+        }
+
+        @Override public void authenticated(org.jivesoftware.smack.XMPPConnection connection,
+                                            boolean resumed) {
+            com.haligali.messenger.util.DiagLog.i("XMPP", "authenticated resumed=" + resumed
+                    + " jid=" + (connection.getUser() == null ? "?" : connection.getUser()));
+            if (connection instanceof AbstractXMPPConnection) {
+                AbstractXMPPConnection c = (AbstractXMPPConnection) connection;
+                xmpp.conn = c;
+                try {
+                    attachMessageListener(c);
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("XMPP",
+                            "attachMessageListener failed: " + xmpp.describe(t));
+                }
+                // Never block the login/socket thread on PEP key publishing.
+                new Thread(() -> {
+                    try {
+                        setupOmemo(c);
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.e("OMEMO",
+                                "setup on connect failed: " + xmpp.describe(t));
+                    }
+                }, "omemo-init").start();
+                xmpp.emitConnected(xmpp.ownBareJid());
+                xmpp.publishAvatar();
+                xmpp.applyOnlinePrivacy();
+                xmpp.refreshBlockList();
+                xmpp.refreshContactAvatars();
+                try {
+                    com.haligali.messenger.util.DiagLog.i("ROSTER", "roster loaded (local friends)");
+                } catch (Throwable ignored) {}
+                try {
+                    com.haligali.messenger.util.DiagLog.i("BOOKMARKS",
+                            "bookmarks loaded (local channels)");
+                } catch (Throwable ignored) {}
+                try {
+                    xmpp.syncMam(c);
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("MAM",
+                            "archive sync failed: " + xmpp.describe(t));
+                }
+                try {
+                    xmpp.joinChannels();
+                    com.haligali.messenger.util.DiagLog.i("MUC", "rooms joined");
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("MUC",
+                            "joinChannels failed: " + xmpp.describe(t));
+                }
+                try {
+                    xmpp.syncBookmarks();
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("BOOKMARK", "sync failed: " + xmpp.describe(t));
+                }
+                try {
+                    RoleStore.refreshAsync(xmpp.ctx);
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("ROLES", "refresh failed: " + xmpp.describe(t));
+                }
+                try {
+                    xmpp.resendFailedTextMessages();
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("SEND",
+                            "resend after reconnect failed: " + xmpp.describe(t));
+                }
+            }
+        }
+
+        @Override public void connectionClosed() {
+            com.haligali.messenger.util.DiagLog.i("XMPP", "connection closed (clean)");
+            xmpp.emitDisconnected("closed");
+        }
+
+        @Override public void connectionClosedOnError(Exception e) {
+            com.haligali.messenger.util.DiagLog.w("XMPP",
+                    "connection closed on error: " + xmpp.describe(e));
+            xmpp.emitDisconnected(xmpp.describe(e));
+            com.haligali.messenger.util.ResendWorker.enqueue(xmpp.ctx);
+        }
+    };
+
+    // ---------------- auto-reconnect / watchdog ----------------
+
+    private void enableAutoReconnect(AbstractXMPPConnection connection) {
+        // On an XEP-0198 resume the SAME connection object comes back here:
+        // carbon/receipt listeners and the roster thread must be wired once,
+        // not accumulated on every flap.
+        if (autoReconnectWiredFor == connection) return;
+        autoReconnectWiredFor = connection;
+        try {
+            // We run our own single-flight watchdog instead: Smack's reconnect thread and
+            // our manual reconnect used to race and produce duplicate sessions (conflict loop).
+            org.jivesoftware.smack.ReconnectionManager rm =
+                    org.jivesoftware.smack.ReconnectionManager.getInstanceFor(connection);
+            rm.disableAutomaticReconnection();
+        } catch (Throwable t) {
+            // Smack's own reconnector would now race our watchdog and create
+            // duplicate sessions (conflict loop) - must be visible.
+            com.haligali.messenger.util.DiagLog.w("XMPP",
+                    "disable automatic reconnection failed: " + xmpp.describe(t));
+        }
+        try {
+            startWatchdog();
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("XMPP", "watchdog start failed: " + xmpp.describe(t));
+        }
+        // Sync server roster into local FriendsStore so contacts appear in search.
+        new Thread(() -> {
+            for (int attempt = 0; attempt < 40; attempt++) {
+                try {
+                    Thread.sleep(1500);
+                    org.jivesoftware.smack.roster.Roster roster =
+                            org.jivesoftware.smack.roster.Roster.getInstanceFor(connection);
+                    if (attempt == 0) {
+                        try {
+                            com.haligali.messenger.util.DiagLog.i("ROSTER",
+                                    "versioningSupported=" + roster.isRosterVersioningSupported());
+                        } catch (Throwable ignored) {}
+                    }
+                    java.util.Set<org.jivesoftware.smack.roster.RosterEntry> entries = roster.getEntries();
+                    if (entries == null || entries.isEmpty()) continue;
+                    for (org.jivesoftware.smack.roster.RosterEntry e : entries) {
+                        try {
+                            org.jivesoftware.smack.roster.packet.RosterPacket.ItemType t = e.getType();
+                            if (t == org.jivesoftware.smack.roster.packet.RosterPacket.ItemType.none
+                                    || t == org.jivesoftware.smack.roster.packet.RosterPacket.ItemType.remove) continue;
+                            com.haligali.messenger.util.FriendsStore.add(
+                                    xmpp.ctx, xmpp.bare(e.getJid().toString()));
+                        } catch (Throwable ignored2) {}
+                    }
+                    xmpp.flushPendingControls();
+                    return;
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("ROSTER", "roster sync failed: " + t);
+                }
+            }
+        }, "roster-sync").start();
+        try {
+            org.jivesoftware.smackx.ping.PingManager pm =
+                    org.jivesoftware.smackx.ping.PingManager.getInstanceFor(connection);
+            pm.setPingInterval(120);
+        } catch (Throwable t) {
+            // Without keepalive pings a NAT/proxy silently drops our session
+            // and the user stops receiving until the watchdog notices.
+            com.haligali.messenger.util.DiagLog.w("XMPP",
+                    "ping keepalive not configured: " + xmpp.describe(t));
+        }
+        try {
+            org.jivesoftware.smackx.carbons.CarbonManager cm =
+                    org.jivesoftware.smackx.carbons.CarbonManager.getInstanceFor(connection);
+            cm.setCarbonsEnabled(true);
+            cm.addCarbonCopyReceivedListener((direction, carbonCopy, wrappingMessage) -> {
+                try {
+                    xmpp.handleIncoming(carbonCopy);
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("CARBON",
+                            "carbon copy handling failed: " + t);
+                }
+            });
+        } catch (Throwable t) {
+            // Without this listener a message sent from the user's other device
+            // never shows up here, which looks like lost history.
+            com.haligali.messenger.util.DiagLog.w("CARBON",
+                    "carbon listener not attached: " + xmpp.describe(t));
+        }
+        try {
+            org.jivesoftware.smackx.receipts.DeliveryReceiptManager drm =
+                    org.jivesoftware.smackx.receipts.DeliveryReceiptManager.getInstanceFor(connection);
+            drm.autoAddDeliveryReceiptRequests();
+            try {
+                drm.setAutoReceiptMode(
+                        org.jivesoftware.smackx.receipts.DeliveryReceiptManager.AutoReceiptMode.always);
+            } catch (Throwable t) {
+                // Without auto-receipts the peer never sees our messages as
+                // delivered, even though both sides received them.
+                com.haligali.messenger.util.DiagLog.w("XMPP",
+                        "auto receipt mode not set: " + xmpp.describe(t));
+            }
+            drm.addReceiptReceivedListener((fromJid, toJid, receiptId, receipt) -> {
+                try {
+                    com.haligali.messenger.util.DiagLog.i("XMPP",
+                            "delivery receipt from " + fromJid + " id=" + receiptId);
+                    if (receiptId != null) {
+                        com.haligali.messenger.data.ChatStore.markDelivered(receiptId);
+                    }
+                } catch (Throwable t) {
+                    // The peer did get the message; only our checkmark is stuck.
+                    com.haligali.messenger.util.DiagLog.w("XMPP",
+                            "delivery receipt not applied id=" + receiptId + ": " + t);
+                }
+            });
+        } catch (Throwable t) {
+            // No receipt listener at all: every message stays on one check
+            // forever, so this is a visible regression, not noise.
+            com.haligali.messenger.util.DiagLog.w("XMPP",
+                    "delivery receipt manager unavailable: " + xmpp.describe(t));
+        }
+    }
+
+    /** Initialize XEP-0384 OMEMO (Signal) if the server supports PEP. */
+    private void setupOmemo(AbstractXMPPConnection connection) {
+        try {
+            com.haligali.messenger.util.OmemoSupport.get().setup(connection, xmpp.ctx,
+                    new com.haligali.messenger.util.OmemoSupport.Receiver() {
+                        @Override public void onOmemoReceived(org.jivesoftware.smack.packet.Stanza stanza,
+                                                              String body) {
+                            xmpp.handleOmemoReceived(stanza, body);
+                        }
+                    });
+            com.haligali.messenger.util.OmemoSupport.get().setMucReceiver(
+                    xmpp::handleChannelOmemoReceived);
+        } catch (Throwable ignored) {}
+    }
+
+    // ---------------- connection state ----------------
+
+    public void disconnectQuietly() {
+        AbstractXMPPConnection old;
+        synchronized (connectLock) {
+            old = xmpp.conn;
+            xmpp.conn = null;
+        }
+        if (old != null) {
+            try { old.disconnect(); } catch (Throwable ignored) {}
+        }
+    }
+
+    /** Atomically reserve the single connect slot. */
+    private boolean beginConnect() {
+        synchronized (connectLock) {
+            if (connecting) return false;
+            connecting = true;
+            return true;
+        }
+    }
+
+    private void endConnect() {
+        synchronized (connectLock) { connecting = false; }
+    }
+
+    /** Drop the current connection (if any) before opening a fresh one, without racing other attempts. */
+    private void disconnectForFreshConnect() {
+        AbstractXMPPConnection old;
+        synchronized (connectLock) {
+            old = xmpp.conn;
+            xmpp.conn = null;
+        }
+        if (old != null) {
+            try { old.disconnect(); } catch (Throwable ignored) {}
+        }
+    }
+
+    /** Background watchdog: one reconnect attempt at a time, replaces Smack's own reconnect thread. */
+    private void startWatchdog() {
+        synchronized (connectLock) {
+            if (watchdog != null) return;
+            java.util.concurrent.ScheduledExecutorService svc =
+                    java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+                        Thread t = new Thread(r, "xmpp-watchdog");
+                        t.setDaemon(true);
+                        return t;
+                    });
+            svc.scheduleWithFixedDelay(() -> {
+                try {
+                    if (connecting) return;
+                    AbstractXMPPConnection c = xmpp.conn;
+                    if (c != null && c.isConnected() && c.isAuthenticated()) return;
+                    if (!xmpp.hasSavedAccount()) return;
+                    com.haligali.messenger.util.DiagLog.w("XMPP",
+                            "watchdog: connection down, reconnecting");
+                    ensureConnected();
+                } catch (Throwable ignored) {}
+            }, 15, 15, java.util.concurrent.TimeUnit.SECONDS);
+            watchdog = svc;
+        }
+    }
+
+    /** Best-effort wake-up: try to (re)connect and keep going. */
+    void ensureConnectedQuietly() {
+        try {
+            ensureConnectedBlocking();
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("XMPP",
+                    "connect attempt before send failed: " + xmpp.describe(t));
+        }
+    }
+
+    void ensureConnectedBlocking() {
+        AbstractXMPPConnection c = xmpp.conn;
+        if (c != null && c.isConnected() && c.isAuthenticated()) return;
+        // If the current socket is still alive (auth in progress), never open a second one.
+        if (c != null && c.isConnected()) {
+            if (connecting) return;
+            com.haligali.messenger.util.DiagLog.w("XMPP",
+                    "ensureConnectedBlocking: dropping half-open socket");
+            disconnectForFreshConnect();
+            c = null;
+        }
+        // XEP-0198: resume the same connection object when possible instead of
+        // destroying the resumable stream state (send paths also land here).
+        if (c instanceof org.jivesoftware.smack.tcp.XMPPTCPConnection) {
+            org.jivesoftware.smack.tcp.XMPPTCPConnection t =
+                    (org.jivesoftware.smack.tcp.XMPPTCPConnection) c;
+            boolean canResume = false;
+            try {
+                canResume = t.isDisconnectedButSmResumptionPossible();
+            } catch (Throwable t2) {
+                com.haligali.messenger.util.DiagLog.w("XMPP", "sm resumption probe failed: " + t2);
+            }
+            if (canResume) {
+                try {
+                    t.connect();
+                    if (!t.isAuthenticated()) t.login();
+                    xmpp.conn = t;
+                    attachMessageListener(t);
+                    enableAutoReconnect(t);
+                    xmpp.emitConnected(xmpp.ownBareJid());
+                    com.haligali.messenger.util.DiagLog.i("XMPP", "ensureConnectedBlocking: stream resumed");
+                    return;
+                } catch (Throwable t2) {
+                    com.haligali.messenger.util.DiagLog.w("XMPP",
+                            "ensureConnectedBlocking resume failed: " + xmpp.describe(t2));
+                    try { t.disconnect(); } catch (Throwable ignored) {}
+                    synchronized (connectLock) {
+                        if (xmpp.conn == t) xmpp.conn = null;
+                    }
+                    c = null;
+                }
+            }
+        }
+        if (!beginConnect()) return;
+        boolean ok = false;
+        String error = null;
+        String pwd = xmpp.savedPassword();
+        String u = xmpp.prefs.getString("username", "");
+        // Server details are fixed in the build and hidden from the user.
+        // Always use the current defaults so installs upgraded from an older
+        // server IP do not keep reconnecting to the old host.
+        String h = XmppDefaults.XMPP_HOST;
+        int p = XmppDefaults.XMPP_PORT;
+        String d = XmppDefaults.XMPP_DOMAIN;
+        String r = xmpp.prefs.getString("resource", xmpp.resource);
+        if (u == null || u.isEmpty() || pwd == null || pwd.isEmpty()) {
+            error = "no saved account";
+            endConnect();
+            finishPendingConnect(false, error);
+            return;
+        }
+        try {
+            disconnectForFreshConnect();
+            XMPPTCPConnection connection =
+                    buildConnection(XmppManager.localpart(u, (d == null || d.isEmpty()) ? h : d), pwd);
+            connection.addConnectionListener(connectionListener);
+            connection.connect();
+            connection.login();
+            xmpp.conn = connection;
+            attachMessageListener(connection);
+            enableAutoReconnect(connection);
+            // setupOmemo() publishes prekeys via PEP and can block for tens of seconds.
+            // Never hold the single connect slot for it.
+            new Thread(() -> {
+                try {
+                    setupOmemo(connection);
+                } catch (Throwable t) {
+                    // Without a published device bundle the peer cannot
+                    // encrypt to us at all, so this must never be silent.
+                    com.haligali.messenger.util.DiagLog.e("OMEMO", "setup failed: " + t);
+                }
+            }, "omemo-init").start();
+            registerSelfKey();
+            xmpp.emitConnected(xmpp.ownBareJid());
+            ok = true;
+        } catch (Throwable t) {
+            error = xmpp.describe(t);
+            xmpp.emitError(error);
+        } finally {
+            endConnect();
+            finishPendingConnect(ok, error);
+        }
+    }
+
+    /** Ensure connection is alive (reconnect if needed). Safe to call from UI. */
+    public void ensureConnected() {
+        AbstractXMPPConnection c = xmpp.conn;
+        if (c != null && c.isConnected() && c.isAuthenticated()) return;
+        com.haligali.messenger.util.DiagLog.i("XMPP", "ensureConnected: conn=" + (c == null ? "null"
+                : ("connected=" + c.isConnected() + " auth=" + c.isAuthenticated()))
+                + " connecting=" + connecting);
+        if (connecting) return;
+        // XEP-0198: the server may still hold our stream state. Reconnect the SAME
+        // connection object first so Smack can resume the stream and retransmit
+        // the stanzas it never acknowledged. Building a new connection here (the
+        // old behaviour) threw that state away, and messages written to a
+        // half-dead socket were lost even though the server had archived them.
+        if (c instanceof org.jivesoftware.smack.tcp.XMPPTCPConnection) {
+            final org.jivesoftware.smack.tcp.XMPPTCPConnection t =
+                    (org.jivesoftware.smack.tcp.XMPPTCPConnection) c;
+            boolean canResume = false;
+            try {
+                canResume = t.isDisconnectedButSmResumptionPossible();
+            } catch (Throwable t2) {
+                com.haligali.messenger.util.DiagLog.w("XMPP", "sm resumption probe failed: " + t2);
+            }
+            if (canResume && beginConnect()) {
+                new Thread(() -> {
+                    boolean ok = false;
+                    String error = null;
+                    try {
+                        t.connect();
+                        if (!t.isAuthenticated()) t.login();
+                        xmpp.conn = t;
+                        attachMessageListener(t);
+                        enableAutoReconnect(t);
+                        xmpp.emitConnected(xmpp.ownBareJid());
+                        ok = true;
+                        com.haligali.messenger.util.DiagLog.i("XMPP", "stream resumed");
+                    } catch (Throwable ex) {
+                        error = xmpp.describe(ex);
+                        com.haligali.messenger.util.DiagLog.w("XMPP", "resume failed: " + error);
+                    } finally {
+                        endConnect();
+                        finishPendingConnect(ok, error);
+                        if (!ok) {
+                            try { t.disconnect(); } catch (Throwable ignored) {}
+                            synchronized (connectLock) {
+                                if (xmpp.conn == t) xmpp.conn = null;
+                            }
+                            ensureConnected();
+                        }
+                    }
+                }, "xmpp-resume").start();
+                return;
+            }
+        }
+        if (c != null && c.isConnected()) {
+            // Socket is up but auth did not complete. If our own login is in
+            // flight, wait for it; otherwise the socket is stuck half-open and
+            // would block reconnects forever.
+            com.haligali.messenger.util.DiagLog.w("XMPP", "ensureConnected: dropping half-open socket");
+            disconnectForFreshConnect();
+            c = null;
+        }
+        if (connecting) return;
+        String pwd = xmpp.savedPassword();
+        String u = xmpp.prefs.getString("username", "");
+        // Fixed built-in server; ignore stale saved host/port from old installs.
+        String h = XmppDefaults.XMPP_HOST;
+        int p = XmppDefaults.XMPP_PORT;
+        String d = XmppDefaults.XMPP_DOMAIN;
+        String r = xmpp.prefs.getString("resource", xmpp.resource);
+        if (u == null || u.isEmpty() || pwd == null || pwd.isEmpty()) return;
+        // avoid storm
+        connectAndLogin(h, p, d, u, pwd, r, null);
+    }
+
+    public void ensureMessageListener() {
+        if (xmpp.conn != null) attachMessageListener(xmpp.conn);
+    }
+
+    public void requestMamSync() {
+        AbstractXMPPConnection c = xmpp.conn;
+        if (c != null && c.isAuthenticated()) {
+            // Do NOT reset lastMamSync here: every chat open used to re-read the
+            // whole archive tail, and the re-sync rewrote timestamps of messages
+            // already on screen, re-sorting the thread under the user.
+            if (System.currentTimeMillis() - xmpp.lastMamSync < MAM_OPEN_SYNC_INTERVAL_MS) {
+                com.haligali.messenger.util.DiagLog.i("MAM", "manual sync skipped (throttled)");
+                return;
+            }
+            com.haligali.messenger.util.DiagLog.i("MAM", "manual sync requested");
+            xmpp.syncMam(c);
+        }
+    }
+
+    // ---------------- attachment of stanza listeners ----------------
+
+    private void attachMessageListener(AbstractXMPPConnection connection) {
+        xmpp.detachListener(connection, xmpp.messageListener);
+        connection.addAsyncStanzaListener(xmpp.messageListener, StanzaTypeFilter.MESSAGE);
+        xmpp.detachListener(connection, xmpp.presenceListener);
+        connection.addAsyncStanzaListener(xmpp.presenceListener, StanzaTypeFilter.PRESENCE);
+        xmpp.detachListener(connection, xmpp.roomEventsListener);
+        connection.addAsyncStanzaListener(xmpp.roomEventsListener, StanzaTypeFilter.MESSAGE);
+        // Channel invitations arrive as messages carrying a MUC user extension.
+        // Guard by identity: on an XEP-0198 resume this runs on the same
+        // connection object and must not stack duplicate invitation listeners.
+        if (invitationAttachedFor != connection) {
+            invitationAttachedFor = connection;
+            try {
+                MultiUserChatManager.getInstanceFor(connection)
+                        .addInvitationListener(xmpp.invitationListener);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("MUC", "invitation listener: " + t);
+            }
+        }
+    }
+
+    // ---------------- crypto keys (init) ----------------
+
+    private boolean storeOwnKey() {
+        String enc = SecretBox.encrypt(xmpp.crypto.privateKeyB64());
+        SharedPreferences.Editor e = xmpp.keyPrefs.edit();
+        if (enc == null) {
+            com.haligali.messenger.util.DiagLog.w("KEY",
+                    "SecretBox encrypt failed, refusing to store private key");
+            e.remove("e2ee_pub").remove("e2ee_priv_enc").remove("e2ee_priv").apply();
+            return false;
+        }
+        e.putString("e2ee_pub", xmpp.crypto.publicKeyB64())
+                .putString("e2ee_priv_enc", enc)
+                .remove("e2ee_priv") // migrate away from plaintext at rest
+                .apply();
+        return true;
+    }
+
+    private void loadOrCreateOwnKey() {
+        String pub = xmpp.keyPrefs.getString("e2ee_pub", null);
+        String enc = xmpp.keyPrefs.getString("e2ee_priv_enc", null);
+        boolean hadLegacy = xmpp.keyPrefs.contains("e2ee_priv");
+        String priv = null;
+        if (enc != null) {
+            priv = SecretBox.decrypt(enc);
+        } else if (hadLegacy) {
+            // One-time read of a legacy plaintext key for migration only.
+            priv = xmpp.keyPrefs.getString("e2ee_priv", null);
+        }
+        if (hadLegacy) {
+            // Plaintext private keys are never left at rest, even if the
+            // migration below cannot complete.
+            xmpp.keyPrefs.edit().remove("e2ee_priv").apply();
+        }
+        try {
+            if (priv != null && pub != null) {
+                xmpp.crypto.restore(priv, pub);
+                if (enc == null) storeOwnKey(); // one-time migration legacy -> encrypted
+            } else {
+                xmpp.crypto.generate();
+                storeOwnKey();
+            }
+        } catch (GeneralSecurityException e) {
+            try {
+                xmpp.crypto.generate();
+                storeOwnKey();
+            } catch (GeneralSecurityException t) {
+                com.haligali.messenger.util.DiagLog.w("KEY", "key generation fallback failed: " + t);
+            }
+        }
+    }
+
+    /**
+     * Older builds stored their <em>own</em> key under the peer's JID when a carbon copy of a
+     * key announcement came back. Those entries make every incoming message undecryptable, so
+     * drop all stored contact keys once. Our own key pair is kept; peers are re-asked lazily.
+     */
+    private void resetStaleContactKeysOnce() {
+        try {
+            if (xmpp.keyPrefs.getBoolean("keys_reset_v2", false)) return;
+            SharedPreferences.Editor e = xmpp.keyPrefs.edit();
+            for (String k : new ArrayList<>(xmpp.keyPrefs.getAll().keySet())) {
+                if (k.startsWith("key:")) e.remove(k);
+            }
+            e.putBoolean("keys_reset_v2", true);
+            e.apply();
+            com.haligali.messenger.util.DiagLog.i("KEY", "one-time reset of stored contact keys");
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("KEY", "stale contact key reset failed: " + t);
+        }
+    }
+
+    private void registerSelfKey() {
+        try {
+            // announce our public key to the server-less world lazily per-peer; nothing global here.
+            registeredSelfKey = true;
+        } catch (Throwable ignored) {}
+    }
+
+    // ---------------- saved account ----------------
+
+    private boolean persistAccount(String host, int port, String domain, String username,
+                                   String resource, String password) {
+        String enc = SecretBox.encrypt(password);
+        if (enc == null) {
+            com.haligali.messenger.util.DiagLog.w("AUTH",
+                    "SecretBox encrypt failed, refusing to store password");
+            xmpp.prefs.edit().putBoolean("saved", false)
+                    .remove("password").remove("password_enc").apply();
+            return false;
+        }
+        xmpp.prefs.edit()
+                .putString("host", host).putInt("port", port)
+                .putString("domain", domain).putString("username", username)
+                .putString("resource", resource)
+                .putBoolean("saved", true)
+                .putString("password_enc", enc)
+                .remove("password") // migrate away from plaintext at rest
+                .apply();
+        return true;
+    }
+}
