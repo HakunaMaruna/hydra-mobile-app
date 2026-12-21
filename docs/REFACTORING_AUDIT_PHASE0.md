@@ -73,3 +73,39 @@
 ## 7. Стоп-точка
 
 Код не менялся. Нужное подтверждение: начинать ли Фазу 0 полностью (с таблицами/поиском по listeners/MAM/roster/presence) и в каком формате фиксировать результаты.
+
+## 8. Фактические находки (первый проход Фазы 0)
+
+### 8.1 Stanza/Connection listeners (XmppManager)
+- `messageListener` — `StanzaListener` (~4237) — обработка входящих сообщений.
+- `presenceListener` — (~4247) — presence/статусы.
+- `roomEventsListener` — (~4351) — headline room events (`op=destroy/settings/member_joined/...`).
+- `removeAsyncStanzaListener` используется при очистке (~4440).
+- `ConnectionListener`/reconnect упоминаются (import/использование есть), но требуется полный inventory по ConnectionManager/XmppManager (следующий шаг).
+
+**Риск:** слушатели зарегистрированы в монолите; порядок регистрации/удаления влияет на дедуп, OMEMO decrypt и room events.
+
+### 8.2 MAM / RSM
+- Используется `MamManager` (Smack) в `XmppManager` (>=2091).
+- Есть peer/user archive sync, rewind cursor/self-heal, пагинация страниц (`queryArchive(args)`).
+- Логи по тегу `MAM`.
+
+**Риск:** MAM-запросы размазаны по монолиту; queryid/RSM/paging правила должны быть задокументированы перед выделением.
+
+### 8.3 Roster / Presence
+- Presence subscribe/subscribed/unsubscribe/unavailable/available обрабатывается в `XmppManager`.
+- Есть send presence helpers, обработка `Presence.Type` и mode away/xa.
+- Отдельного RosterManager слоя нет (текущая логика в монолите).
+
+### 8.4 Kotlin/Java smells (быстрый срез)
+- Kotlin: `lateinit` в `OmemoDevicesActivity.kt` (3 поля), `Log.d` в `miniapp/WebMiniApp.kt` (1).
+- `!!` в Kotlin не найдено быстрым поиском (нужен полный подтверждающий проход).
+- Java: `getInstance()` в UI форматировании/календарях (не XMPP singleton), `Log.println` в `DiagLog.java` (централизованный логгер — не удалять вслепую).
+
+### 8.5 Что делать дальше в Фазе 0 (без кода)
+- [ ] Полный список listener registrations/removals по всем файлам.
+- [ ] Карта MAM entry points (user archive, room archive, heal, paging).
+- [ ] Карта OMEMO entry points (encrypt/decrypt/session repair/trust).
+- [ ] Карта reconnect/backoff/resource conflict.
+- [ ] Таблица "файл > 400 строк" с ответственностями (расширить).
+- [ ] Подтверждённый P0/P1/P2 план первой итерации рефакторинга.
