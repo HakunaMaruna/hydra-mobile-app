@@ -41,6 +41,9 @@ from hg_panel.metrics import (  # noqa: F401
     metrics_init, metrics_prune, record_metrics, _downsample, history,
 )
 
+from hg_panel.kpi import ingest_client_metrics, kpi_summary, kpi_init  # noqa: F401
+
+
 # ---------------- Health / status checks (P2: hg_panel/health.py) ----------------
 from hg_panel.health import (  # noqa: F401
     PUBLIC_DOMAIN, TLS_CERT, DB_HOST, DB_PORT, _tls_cache,
@@ -526,6 +529,14 @@ class Handler(BaseHTTPRequestHandler):
                 qs = urllib.parse.parse_qs(parsed.query)
                 rk = ((qs.get("range") or ["1h"])[0] or "1h").strip()
                 self.send_json(history(rk))
+            elif path == "/api/dashboard/kpi":
+                qs = urllib.parse.parse_qs(parsed.query)
+                try:
+                    days = int(((qs.get("days") or ["30"])[0] or "30").strip())
+                except Exception:
+                    days = 30
+                days = max(1, min(days, 90))
+                self.send_json(kpi_summary(days=days))
             elif path == "/api/users":
                 qs = urllib.parse.parse_qs(parsed.query)
                 def _q(name, default=""):
@@ -1037,6 +1048,12 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self.send_json({"error": "body_too_large"}, 413)
         try:
+            if path == "/api/metrics/client":
+                if not self._check_auth("POST", path):
+                    return
+                result = ingest_client_metrics(body if isinstance(body, dict) else {})
+                code = 200 if result.get("ok") else 400
+                return self.send_json(result, code)
             if path == "/api/files/delete":
                 name = (body.get("name") or body.get("file") or "").strip()
                 if not name:
@@ -2115,6 +2132,10 @@ if __name__ == "__main__":
     ADMIN_PASSWORD = _auth_mod.ADMIN_PASSWORD
     audit_init()
     metrics_init()
+    try:
+        kpi_init()
+    except Exception:
+        pass
     if WARM_ENABLED:
         threading.Thread(target=_warm_loop, name="admin-cache-warmer", daemon=True).start()
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()

@@ -281,7 +281,7 @@
 
 ### 9.2. Метрики
 - [x] **9.2.1.** (commit 21e7cc27) Лёгкие in-process метрики: время открытия каталога, счётчик ok/fail расшифровки Omemo (процент), хук времени доставки (`Metrics`) с выводом в DiagLog
-- [ ] **9.2.2.** Дашборд с основными KPI (активные пользователи, сообщения в день, ошибки шифрования) — план/контракт: `docs/PANEL_METRICS_DASHBOARD_PLAN.md`; клиентская заготовка: `Metrics.snapshotJson()` + `MetricsReporter` (отправка отключена по умолчанию). Реализация дашборда — на стороне `panel.hydrachat.online` / `hg-server-admin-api` (msc).
+- [x] **9.2.2.** Дашборд с основными KPI (активные пользователи, сообщения в день, ошибки шифрования) — серверная часть в `hg-server-admin-api`: `POST /api/metrics/client` (приём агрегатов, schema=1, без PII/контента), `GET /api/dashboard/kpi?days=30` (DAU/WAU/MAU approximation, сообщения/день, OMEMO fail %). Реализация: `server-admin/hg_panel/kpi.py`; тесты: `server-admin/tools/test_kpi_dashboard.py` (4 теста, все проходят). Контракт: `docs/PANEL_METRICS_DASHBOARD_PLAN.md`.
 
 ---
 
