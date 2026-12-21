@@ -40,6 +40,35 @@
 `ts` больше последнего применённого `ts` для этой комнаты. Событие без `ts`
 считается актуальным.
 
+## Сборка и деплой модуля
+
+1. Сборка — только GitHub Actions (`build-server-modules.yml`): шаг
+   «Compile room-events module against ejabberd 26.09 headers» качает исходники
+   релиза `26.09` и пакет `xmpp-1.13.5` (оттуда `xmpp_codec.hrl` и `jid.hrl`),
+   собирает бим и кладёт его в артефакт `ejabberd-beams` вместе с
+   `hg_room_events_json.beam`.
+2. На сервере под `user1` (есть `docker` и `sudo`):
+
+```sh
+cd ~/hydra-deploy/beams   # сюда положены бимы из артефакта
+TS=$(date +%Y%m%d-%H%M%S); mkdir -p ~/hydra-deploy/backup/$TS
+sudo cp -a /opt/haligali/ejabberd/ejabberd-pgsql.yml ~/hydra-deploy/backup/$TS/
+docker cp mod_hg_room_events.beam haligali-ejabberd:/home/ejabberd/lib/ejabberd-26.9.0/ebin/
+docker cp hg_room_events_json.beam haligali-ejabberd:/home/ejabberd/lib/ejabberd-26.9.0/ebin/
+sudo cp mod_hg_room_events.beam hg_room_events_json.beam /opt/ejabberd/modules/
+docker restart haligali-ejabberd
+```
+
+3. В `ejabberd-pgsql.yml` в секции `modules:` должна быть строка
+   `mod_hg_room_events: {}` (добавлена 2026-12-21).
+4. Проверка: `docker logs haligali-ejabberd | grep room_events` — при заходе в
+   комнату появляется `op=member_joined`, при смене названия — `op=settings`.
+
+> ebin контейнера не смонтирован с хоста: остальные бимы (`mod_hg_clear`,
+> `mod_hg_invites`) подключены отдельными bind-mount, а наши два лежат копией
+> в слое контейнера. Если контейнер пересоздадут (не просто `restart`), шаг
+> `docker cp` и копирование в `/opt/ejabberd/modules` нужно повторить.
+
 ## Ограничения
 
 - Ни одна версия ejabberd не вызывает хук на смену настроек комнаты или
@@ -51,5 +80,11 @@
 - Хук `room_destroyed` в ejabberd 24.10 и новее передаёт четвёртый аргумент
   (`Persistent`). Модуль выбирает арность по версии (`destroy_arity/0`),
   поэтому `destroy` работает и на старых, и на новых сборках.
+- `room_destroyed` срабатывает уже после того, как комната выгнала всех
+  участников, поэтому список получателей пуст. Событие `destroy` берётся из
+  IQ удаления (`muc_process_iq`, `muc#owner` + `destroy`), пока участники ещё
+  известны; событие из `room_destroyed` гасится ключом дедупликации
+  `{destroy, RoomJid}`. Если комнату удаляют не через IQ (сбой процесса), в
+  журнале останется строка `op=destroy ... recipients=0`.
 - FCM не подключён: push требует проекта Firebase, файла `google-services.json`
   и ключа сервера. Без них пункты 4.3.2–4.3.4 не сделать.
