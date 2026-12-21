@@ -1,0 +1,84 @@
+# OMEMO: причина сбоев и исправление (раздел 1.1)
+
+Статус: **исправлено в коде** (раздел 1 плана). Документ фиксирует причину, принятое решение и границы того, что сделано.
+
+## Симптом
+
+Входящие сообщения периодически не расшифровывались с ошибкой:
+
+```
+CryptoFailedException: Transported key could not be decrypted, since no suitable message key was provided.
+```
+
+В логах это выглядело как «отправитель не адресовал наше устройство», хотя то же сообщение содержало `device id` получателя в списке адресатов.
+
+## Причина (подтверждённая)
+
+Ключ OMEMO-сообщения одноразовый: один ciphertext можно расшифровать ровно один раз. Один и тот же stanza в Hydra доходил до приложения больше одного раза:
+
+- живая доставка и carbon copy;
+- replay из MAM для уже прочитанного сообщения;
+- гонка между собственным OMEMO-listener Smack и fallback-обработчиком приложения.
+
+Сценарий поломки:
+
+1. Первый обработчик успешно расшифровывает stanza и (внутри Smack/OMEMO) одноразовый ключ сгорает.
+2. Второй обработчик пытается расшифровать тот же stanza повторно.
+3. Повторная попытка падает с `CryptoFailedException` («no suitable message key»).
+4. Ошибка раньше глушилась (`catch (Throwable ignored)`), а пользователь видел «не удалось расшифровать» / BAD_DECRYPT.
+
+Важно: это не была потеря prekeys/identity key и не «сломанная сессия отправителя» как первопричина. Пересборка сессий в таком случае разрушительна (ломает рабочие сессии) и была убрана.
+
+## Что сделано
+
+### 1.1.4 Логирование вместо глушения
+- Ошибки расшифровки логируются со stacktrace (`DiagLog`/`OmemoDiag`), без `catch (Throwable ignored)` на критическом пути.
+
+### 1.1.5 Запрос свежих device lists (без пересборки сессий)
+- При сбое делается троттлируемый запрос свежих device lists (`requestFreshDeviceLists`, троттлинг 60 с), чтобы подтянуть новые устройства/состояние.
+- Автоматическая «пересборка сессии» удалена как разрушительное действие.
+
+### 1.1.1–1.1.3 Ledger одноразовой расшифровки
+
+Добавлен `com.haligali.messenger.util.OmemoDecryptLedger` (чистая Java, unit-тестируемый):
+
+- `begin(key)` — claim: только один поток/путь может расшифровывать конкретный stanza.
+- `endDelivered(key)` — расшифровка успешна, plaintext отдан приложению (запоминаем).
+- `endConsumed(key)` — расшифровано, но намеренно не показано (key transport / trust / служебное).
+- `endFailed(key)` — расшифровка не удалась; ключ не помечается как потраченный, stanza остаётся retryable (это позволяет «вылечить» сообщение после ремонта сессии/ключей).
+- `outcome(key)` — что произошло с предыдущей попыткой.
+
+Ключ ledger: `senderBare|stanzaId` (lowercase sender). Если id/sender нет — ledger не блокирует сообщение (`begin(null)` = разрешить), чтобы не терять сообщения.
+
+`OmemoSupport` использует ledger во всех путях расшифровки; повторная попытка для уже расшифрованного stanza не выполняется и не репортится как ошибка.
+
+### 1.1.6 / 1.1.7 Тесты
+
+- `OmemoDecryptLedgerTest` — claim/повтор/ошибка/retry/outcome.
+- `OmemoDiagTest` — диагностика.
+- `CryptoTwoDeviceTest` (11 тестов) — реальный `Crypto` на JVM, эмуляция доставки на два устройства через ledger (повторная доставка не ломает plaintext и не даёт ложный decrypt-fail).
+
+Для JVM-тестов `Crypto` переведён на `java.util.Base64` (minSdk 26 позволяет).
+
+## Что сознательно не делалось
+
+- **Не** пересобирать OMEMO-сессии автоматически на каждый decrypt-fail.
+- **Не** кэшировать ошибки как «потраченный ключ» — ошибка должна оставлять шанс на retry.
+- **Не** менять формат хранения/протокол OMEMO.
+
+## Ограничения / остаточный риск
+
+- Если stanza не имеет стабильного id, ledger не может дедуплицировать её (безопасный fallback — не терять сообщение).
+- Реальный wire-level интеграционный тест с двумя живыми XMPP-аккаунтами/OMEMO-стеками не автоматизирован в CI; покрытие — JVM-тесты логики + ручная проверка на устройствах.
+- Ошибки, не связанные с повторной расшифровкой (реально отсутствующий ключ, повреждённый payload, несовместимое устройство), по-прежнему будут видны в логах — и это правильно.
+
+## Связанные файлы
+
+- `app/src/main/java/com/haligali/messenger/util/OmemoSupport.java`
+- `app/src/main/java/com/haligali/messenger/util/OmemoDecryptLedger.java`
+- `app/src/main/java/com/haligali/messenger/util/OmemoDiag.java`
+- `app/src/main/java/com/haligali/messenger/util/Crypto.java`
+- `app/src/test/java/com/haligali/messenger/util/OmemoDecryptLedgerTest.java`
+- `app/src/test/java/com/haligali/messenger/util/CryptoTwoDeviceTest.java`
+- `app/src/test/java/com/haligali/messenger/util/OmemoDiagTest.java`
+- `docs/REMEDIATION_PLAN.md` (раздел 1.1)

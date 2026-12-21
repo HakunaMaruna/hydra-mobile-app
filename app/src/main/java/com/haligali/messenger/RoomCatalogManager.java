@@ -48,7 +48,14 @@ public final class RoomCatalogManager {
         this.ctx = xmpp.ctx;
     }
 
-    /** Refresh the cached public-rooms list from the panel. Blocking: call from a background thread. */
+    /**
+     * Refreshes the cached public-rooms list from the panel.
+     *
+     * <p>Blocking: call from a background thread. Network access is deduped/limited
+     * by {@link RequestGate#PANEL}.</p>
+     *
+     * @return {@code true} when the catalog was fetched and parsed successfully
+     */
     public boolean refreshPublicRooms() {
         return RequestGate.PANEL.call(PUBLIC_ROOMS_URL, this::fetchPublicRooms, Boolean.FALSE);
     }
@@ -105,7 +112,12 @@ public final class RoomCatalogManager {
         }
     }
 
-    /** Best-effort cached refresh; refreshes if the cache is older than 30 seconds. */
+    /**
+     * Ensures the public-rooms cache is fresh enough for reads.
+     *
+     * <p>Refreshes synchronously when the cache is empty or older than
+     * {@value #CACHE_TTL_MS} ms. Safe to call from background threads.</p>
+     */
     public void ensurePublicRoomsCached() {
         if (subscribers.isEmpty()
                 || System.currentTimeMillis() - cacheAt > CACHE_TTL_MS) {
@@ -113,6 +125,12 @@ public final class RoomCatalogManager {
         }
     }
 
+    /**
+     * Returns the cached subscriber count for a public room.
+     *
+     * @param roomJid room bare JID
+     * @return subscriber count, or {@code -1} when the room is unknown/not cached
+     */
     public int publicRoomSubscriberCount(String roomJid) {
         if (roomJid == null) return -1;
         ensurePublicRoomsCached();
@@ -120,6 +138,12 @@ public final class RoomCatalogManager {
         return (v == null) ? -1 : v.intValue();
     }
 
+    /**
+     * Returns whether the public room is marked as moderated in the panel catalog.
+     *
+     * @param roomJid room bare JID
+     * @return {@code true} when the room is known as moderated
+     */
     public boolean isPublicModeratedRoom(String roomJid) {
         if (roomJid == null) return false;
         ensurePublicRoomsCached();

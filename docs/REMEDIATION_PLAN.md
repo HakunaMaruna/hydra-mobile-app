@@ -261,14 +261,14 @@
 ## 8. ДОКУМЕНТАЦИЯ (Documentation)
 
 ### 8.1. Техническая документация
-- [ ] **8.1.1.** `docs/ARCHITECTURE.md` — описание разбиения классов, потоков данных, диаграмма
-- [ ] **8.1.2.** `docs/API_ROOM_EVENTS.md` — спецификация JSON-событий ejabberd (destroy, ban, settings, member_joined, role_changed)
-- [ ] **8.1.3.** `docs/OMemo_FIX.md` — план и статус исправления шифрования
-- [ ] **8.1.4.** `docs/SPACES-PLAN.md` — уже обновлён, добавить раздел про real-time синхронизацию
+- [x] **8.1.1.** `docs/ARCHITECTURE.md` — описание разбиения классов, потоков данных, диаграмма
+- [x] **8.1.2.** `docs/API_ROOM_EVENTS.md` — спецификация JSON-событий ejabberd (destroy, ban, settings, member_joined, role_changed)
+- [x] **8.1.3.** `docs/OMemo_FIX.md` — план и статус исправления шифрования
+- [x] **8.1.4.** `docs/SPACES-PLAN.md` — уже обновлён, добавить раздел про real-time синхронизацию
 
 ### 8.2. Комментарии в коде
-- [ ] **8.2.1.** Добавить KDoc/JavaDoc на все публичные методы в выделенных классах (`MucManager`, `BotManager`, `RoomCatalogManager`)
-- [ ] **8.2.2.** Добавить поясняющие комментарии к сложной логике в `XmppManager` (до рефакторинга)
+- [x] **8.2.1.** Добавить KDoc/JavaDoc на все публичные методы в выделенных классах (`MucManager`, `BotManager`, `RoomCatalogManager`)
+- [x] **8.2.2.** Добавить поясняющие комментарии к сложной логике в `XmppManager` (до рефакторинга)
 
 ---
 

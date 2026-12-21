@@ -66,9 +66,13 @@ public final class MucManager {
     }
 
     /**
-     * Get or create the MultiUserChat for a room, keeping the instance that
-     * belongs to the current connection (a reconnect creates a new connection,
-     * and a MultiUserChat cached from a dead connection can never join again).
+     * Returns the {@link MultiUserChat} for a room, bound to the current connection.
+     *
+     * <p>A reconnect creates a new XMPP connection; a MUC instance cached from a dead
+     * connection can never join again, so this refreshes the instance when needed.</p>
+     *
+     * @param roomJid room bare JID
+     * @return MUC instance for the room, or {@code null} if it cannot be resolved
      */
     public MultiUserChat mucFor(String roomJid) {
         MultiUserChat muc = mucRooms.get(roomJid);
@@ -96,7 +100,13 @@ public final class MucManager {
 
     void forgetRoom(String roomJid) { mucRooms.remove(roomJid); }
 
-    /** True when a MUC stanza was sent by us (own reflection). */
+    /**
+     * Checks whether an incoming MUC message is our own reflection.
+     *
+     * @param muc MUC the message came from
+     * @param msg incoming stanza
+     * @return {@code true} if the sender is this account (by occupant JID or nick)
+     */
     public boolean isOwnMucMessage(MultiUserChat muc, Message msg) {
         try {
             if (msg == null || msg.getFrom() == null) return false;
@@ -126,7 +136,14 @@ public final class MucManager {
         }
     }
 
-    /** Explicit join by the user (Join button, deeplink, invite). */
+    /**
+     * Joins a room as an explicit user action (Join button / deeplink / invite).
+     *
+     * <p>Marks the room as member locally, clears deleted-chat marker and stores room type.</p>
+     *
+     * @param roomJid room bare JID
+     * @return {@code true} if join succeeded
+     */
     public boolean joinRoomAsMember(String roomJid) {
         boolean ok = joinChannel(roomJid);
         if (ok) {
@@ -167,8 +184,11 @@ public final class MucManager {
         }
     }
 
-    /** One-time migration: rooms already in this account's chat list were joined
-     *  by older builds. Mark them as members so existing chats keep working. */
+    /**
+     * One-time migration: grants local membership to rooms already present in chat list.
+     *
+     * <p>Needed for accounts that joined rooms before membership tracking existed.</p>
+     */
     public void migrateRoomMembership() {
         if (ctx == null) return;
         try {
@@ -187,7 +207,12 @@ public final class MucManager {
         }
     }
 
-    /** True when this account is a member of the room. */
+    /**
+     * Returns whether this account is recorded as a room member.
+     *
+     * @param roomJid room bare JID
+     * @return {@code true} when local membership is present
+     */
     public boolean isRoomMember(String roomJid) {
         if (roomJid == null || roomJid.trim().isEmpty()) return false;
         try {
@@ -208,7 +233,15 @@ public final class MucManager {
         return false;
     }
 
-    /** Join a channel (public or private MUC room). */
+    /**
+     * Joins a public or private MUC room on the current connection.
+     *
+     * <p>Adds message listener, performs MUC join (with nick conflict handling) and
+     * updates local room membership state on success.</p>
+     *
+     * @param roomJid room bare JID
+     * @return {@code true} if the room is joined
+     */
     public boolean joinChannel(String roomJid) {
         if (xmpp.conn == null || roomJid == null) return false;
         ChatStore.init(ctx);
@@ -507,7 +540,12 @@ public final class MucManager {
         }
     }
 
-    /** Leave a MUC room and clear local state. */
+    /**
+     * Leaves a MUC room and clears local room/membership state.
+     *
+     * @param roomJid room bare JID
+     * @return {@code true} if leave was completed (or room was already absent)
+     */
     public boolean leaveChannel(String roomJid) {
         if (roomJid == null) return false;
         try {
@@ -554,7 +592,12 @@ public final class MucManager {
         }
     }
 
-    /** Get this account's occupant in the room. */
+    /**
+     * Returns this account's occupant in the room.
+     *
+     * @param roomJid room bare JID
+     * @return own {@link Occupant}, or {@code null} when unavailable
+     */
     public Occupant ownOccupant(String roomJid) {
         try {
             MultiUserChat muc = mucFor(roomJid);
@@ -570,7 +613,12 @@ public final class MucManager {
         return null;
     }
 
-    /** True when this account currently speaks in the room as a participant. */
+    /**
+     * Checks whether this account currently has participant/owner/admin voice in room.
+     *
+     * @param roomJid room bare JID
+     * @return {@code true} when self occupant can speak as participant/moderator
+     */
     public boolean isOwnParticipant(String roomJid) {
         try {
             Occupant me = ownOccupant(roomJid);
@@ -582,7 +630,12 @@ public final class MucManager {
         }
     }
 
-    /** True when this account is currently joined to the MUC room. */
+    /**
+     * Checks whether the MUC instance is currently joined.
+     *
+     * @param roomJid room bare JID
+     * @return {@code true} when joined
+     */
     public boolean isJoinedToRoom(String roomJid) {
         try {
             MultiUserChat muc = mucFor(roomJid);
@@ -593,7 +646,12 @@ public final class MucManager {
         }
     }
 
-    /** True when this account is present in the room as any occupant (any role). */
+    /**
+     * Checks whether this account is present in the room as any occupant.
+     *
+     * @param roomJid room bare JID
+     * @return {@code true} when self occupant exists
+     */
     public boolean isSelfOccupant(String roomJid) {
         try {
             return ownOccupant(roomJid) != null;
@@ -603,7 +661,12 @@ public final class MucManager {
         }
     }
 
-    /** True when the JID belongs to a MUC room. */
+    /**
+     * Checks whether a JID belongs to a MUC conference service.
+     *
+     * @param jid JID string
+     * @return {@code true} for conference JIDs (e.g. {@code @conference.*})
+     */
     public static boolean isConferenceJid(String jid) {
         if (jid == null) return false;
         return jid.toLowerCase(java.util.Locale.ROOT).contains("conference");
@@ -615,7 +678,11 @@ public final class MucManager {
         return slash >= 0 ? jid.substring(0, slash) : jid;
     }
 
-    /** Last join error message (for UI display). */
+    /**
+     * Returns the last MUC join error message (for UI display).
+     *
+     * @return last join error, or {@code null} if none
+     */
     public String getLastMucJoinError() {
         return lastMucJoinError;
     }

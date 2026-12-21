@@ -26,19 +26,39 @@ public final class BotManager {
         this.ctx = xmpp.ctx;
     }
 
-    /** Bot inline-keyboard callback: tell the bot peer which button was pressed (plain control, like HGDEL1). */
+    /**
+     * Sends a bot inline-keyboard callback to a bot peer.
+     *
+     * <p>Delivers a plain control stanza ({@code HGCB1:<msgId>:<data>}), same
+     * transport shape as other bot controls.</p>
+     *
+     * @param peer  bare JID of the bot
+     * @param msgId original message id the button belongs to
+     * @param data  callback payload from the button
+     */
     public void sendCallbackTo(String peer, String msgId, String data) {
         if (peer == null || msgId == null || data == null) return;
         xmpp.sendControlReliableAsync(peer, "HGCB1:" + msgId + ":" + data, "BOTBTN");
     }
 
-    /** Send a BotFather command as the signed-in owner (profile management in the app). */
+    /**
+     * Sends a BotFather command as the signed-in owner.
+     *
+     * @param text command text (e.g. {@code /newbot ...})
+     * @return {@code true} if the message was accepted for sending
+     */
     public boolean sendBotFatherCommand(String text) {
         if (text == null || text.trim().isEmpty()) return false;
         return xmpp.sendMessage("botfather@localhost", text);
     }
 
-    /** Report a message to the moderation queue (BotFather stores it for the admin panel). */
+    /**
+     * Reports a specific message to the moderation queue (BotFather stores it for the admin panel).
+     *
+     * @param msg     message to report (peer/id/text are used)
+     * @param reason  short reason code (e.g. {@code spam}, {@code other})
+     * @param comment optional user comment
+     */
     public void reportMessage(Msg msg, String reason, String comment) {
         if (msg == null || msg.peer == null) return;
         String room = XmppManager.isConferenceJid(msg.peer) ? msg.peer : "";
@@ -51,7 +71,15 @@ public final class BotManager {
         sendReportJson(msg.peer, room, msg.id == null ? "" : msg.id, preview, reason, comment);
     }
 
-    /** Report a whole user/channel (no specific message). True when queued to the bot. */
+    /**
+     * Reports a user or channel without binding to a specific message.
+     *
+     * @param targetJid reported user/channel JID
+     * @param roomJid   room context, or empty string when not applicable
+     * @param reason    short reason code
+     * @param comment   optional user comment
+     * @return {@code true} when the report was queued/sent to BotFather
+     */
     public boolean reportTarget(String targetJid, String roomJid, String reason, String comment) {
         if (targetJid == null || targetJid.isEmpty()) return false;
         return sendReportJson(targetJid, roomJid == null ? "" : roomJid, "", "", reason, comment);
@@ -77,7 +105,14 @@ public final class BotManager {
         }
     }
 
-    /** Rate a bot 1..5; BotFather stores one rating per user (HGRATE1 control). */
+    /**
+     * Sends a bot rating (1..5) to BotFather.
+     *
+     * <p>BotFather stores one rating per user ({@code HGRATE1} control).</p>
+     *
+     * @param botName bot name or JID
+     * @param score   rating in range 1..5
+     */
     public void sendBotRating(String botName, int score) {
         if (botName == null || score < 1 || score > 5) return;
         String clean = botName.trim().toLowerCase(java.util.Locale.ROOT);

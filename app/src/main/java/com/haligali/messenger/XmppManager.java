@@ -4377,6 +4377,15 @@ public class XmppManager {
     };
 
     /** Apply one room lifecycle event ({@code destroy}, {@code ban}, {@code settings}). */
+    /**
+     * Applies one room lifecycle event from {@code mod_hg_room_events}.
+     *
+     * <p>Freshness/idempotency is enforced inside {@code RoomStatusStore}/
+     * {@code RoomEventRules} by {@code ts} (older events are ignored; missing ts is treated as
+     * current). Unknown ops are ignored to keep forward compatibility.</p>
+     *
+     * @param evt JSON event object (flat event or one element of a batch)
+     */
     private void applyRoomEvent(JSONObject evt) {
         if (evt == null) return;
         String op = evt.optString("op", "");
