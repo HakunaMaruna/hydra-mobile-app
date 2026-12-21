@@ -783,12 +783,9 @@ public final class ConnectionManager {
     // ---------------- attachment of stanza listeners ----------------
 
     private void attachMessageListener(AbstractXMPPConnection connection) {
-        xmpp.detachListener(connection, xmpp.messageListener);
-        connection.addAsyncStanzaListener(xmpp.messageListener, StanzaTypeFilter.MESSAGE);
-        xmpp.detachListener(connection, xmpp.presenceListener);
-        connection.addAsyncStanzaListener(xmpp.presenceListener, StanzaTypeFilter.PRESENCE);
-        xmpp.detachListener(connection, xmpp.roomEventsListener);
-        connection.addAsyncStanzaListener(xmpp.roomEventsListener, StanzaTypeFilter.MESSAGE);
+        // Core listeners (message/presence/room events) are behavior-critical:
+        // order and detach-before-attach are preserved by XmppListenerRegistry.
+        XmppListenerRegistry.attachCoreListeners(connection, xmpp);
         // Channel invitations arrive as messages carrying a MUC user extension.
         // Guard by identity: on an XEP-0198 resume this runs on the same
         // connection object and must not stack duplicate invitation listeners.

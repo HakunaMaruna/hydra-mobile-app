@@ -81,4 +81,14 @@ public class XmppManagerListenerContractTest {
                 org.jivesoftware.smack.AbstractXMPPConnection.class));
         assertNotNull(ConnectionManager.class.getDeclaredMethod("startWatchdog"));
     }
+
+    @Test
+    public void listenerRegistry_hasAttachCoreListeners() throws Exception {
+        Method m = XmppListenerRegistry.class.getDeclaredMethod(
+                "attachCoreListeners",
+                org.jivesoftware.smack.AbstractXMPPConnection.class,
+                XmppManager.class);
+        assertNotNull(m);
+        assertTrue(Modifier.isStatic(m.getModifiers()) || Modifier.isPublic(m.getModifiers()));
+    }
 }
