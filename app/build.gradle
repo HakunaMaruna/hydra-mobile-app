@@ -361,4 +361,10 @@ dependencies {
     implementation 'androidx.compose.material3:material3'
     implementation 'androidx.activity:activity-compose:1.9.1'
     debugImplementation 'androidx.compose.ui:ui-tooling'
+
+    // Firebase Cloud Messaging (FCM): пуш-сигнал для синхронизации room-событий.
+    // google-services plugin не применяем глобально, чтобы не ломать alice/bob flavors;
+    // FirebaseApp инициализируется вручную в HydraFirebase.kt.
+    implementation platform('com.google.firebase:firebase-bom:33.7.0')
+    implementation 'com.google.firebase:firebase-messaging'
 }

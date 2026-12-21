@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "933966452616",
+    "project_id": "hydra-chat-b2890",
+    "storage_bucket": "hydra-chat-b2890.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:933966452616:android:2511c8bea5e2a4034e8c3d",
+        "android_client_info": {
+          "package_name": "com.haligali.messenger.hydra"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCRyo7m07dVDtUqN2RkvYlO_I_r0wekMtg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

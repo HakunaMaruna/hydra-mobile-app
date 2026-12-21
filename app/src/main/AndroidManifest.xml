@@ -283,6 +283,15 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- FCM: приём push-сигналов (room events / sync). -->
+        <service
+            android:name=".push.HydraPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".util.NotificationActionReceiver"
             android:exported="false" />

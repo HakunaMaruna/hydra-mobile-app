@@ -14,6 +14,8 @@ public class App extends Application {
         DiagLog.init(this); // on-device diagnostic log (Settings -> Diagnostics)
         com.haligali.messenger.util.Notifier.init(this); // incoming message notifications
         ThemePrefs.apply(this); // apply persisted "Noir" dark theme
+        // FCM: ручная инициализация Firebase только для поддерживаемого flavor/package.
+        try { com.haligali.messenger.push.HydraFirebase.init(this); } catch (Throwable t) { DiagLog.w("APP", "Firebase init failed: " + t); }
         // Smack on Android needs a Base64 encoder. Its own
         // AndroidSmackInitializer tries to use Apache HttpClient's StrictHostnameVerifier,
         // which is not on the classpath at minSdk 26, so it throws before setting the
