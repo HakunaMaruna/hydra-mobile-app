@@ -262,9 +262,9 @@
 
 ### 8.1. Техническая документация
 - [x] **8.1.1.** `docs/ARCHITECTURE.md` — описание разбиения классов, потоков данных, диаграмма
-- [x] **8.1.2.** `docs/API_ROOM_EVENTS.md` — спецификация JSON-событий ejabberd (destroy, ban, settings, member_joined, role_changed)
+- [x] **8.1.2.** `docs/API_ROOM_EVENTS.md` — спецификация JSON-событий ejabberd (destroy, ban, settings, member_joined, role_changed) — схема headline/batch, поля опов, дедуп/ts-семантика и поведение клиента (`XmppManager`/`RoomStatusStore`).
 - [x] **8.1.3.** `docs/OMemo_FIX.md` — план и статус исправления шифрования
-- [x] **8.1.4.** `docs/SPACES-PLAN.md` — уже обновлён, добавить раздел про real-time синхронизацию
+- [x] **8.1.4.** `docs/SPACES-PLAN.md` — уже обновлён, добавить раздел про real-time синхронизацию (ссылка на `docs/API_ROOM_EVENTS.md` и `docs/REALTIME_SYNC.md`, ограничения best-effort/FCM).
 
 ### 8.2. Комментарии в коде
 - [x] **8.2.1.** Добавить KDoc/JavaDoc на все публичные методы в выделенных классах (`MucManager`, `BotManager`, `RoomCatalogManager`)
