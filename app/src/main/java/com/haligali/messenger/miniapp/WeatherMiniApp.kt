@@ -85,6 +85,31 @@ object WeatherMiniApp : MiniApp {
         return view
     }
 
+    /** Snapshot returned by the Open-Meteo lookup. */
+    data class WeatherSnapshot(val city: String, val temp: String, val desc: String)
+
+    /**
+     * Blocking network lookup; call from a background thread/coroutine.
+     * Returns null when the city was not found; throws on network/parse errors.
+     */
+    fun fetchWeatherSync(cityName: String): WeatherSnapshot? {
+        val enc = URLEncoder.encode(cityName, "UTF-8")
+        val geoText = fetch("https://geocoding-api.open-meteo.com/v1/search?name=$enc&count=1&language=ru&format=json")
+        val geo = JSONObject(geoText)
+        val results = geo.optJSONArray("results")
+        if (results == null || results.length() == 0) return null
+        val first = results.getJSONObject(0)
+        val lat = first.getDouble("latitude")
+        val lon = first.getDouble("longitude")
+        val name = first.optString("name", cityName)
+        val forecastText = fetch("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current_weather=true")
+        val forecast = JSONObject(forecastText)
+        val cw = forecast.getJSONObject("current_weather")
+        val temp = cw.getDouble("temperature")
+        val code = cw.getInt("weathercode")
+        return WeatherSnapshot(name, "${temp.toInt()}°", weatherDescription(code))
+    }
+
     private fun refresh(
         activity: Activity,
         city: TextView,
@@ -97,29 +122,16 @@ object WeatherMiniApp : MiniApp {
         description.text = "Загрузка..."
         Thread {
             try {
-                val enc = URLEncoder.encode(c, "UTF-8")
-                val geoText = fetch("https://geocoding-api.open-meteo.com/v1/search?name=$enc&count=1&language=ru&format=json")
-                val geo = JSONObject(geoText)
-                val results = geo.optJSONArray("results")
-                if (results == null || results.length() == 0) {
+                val snap = fetchWeatherSync(c)
+                if (snap == null) {
                     activity.runOnUiThread { description.text = "Город не найден" }
                     return@Thread
                 }
-                val first = results.getJSONObject(0)
-                val lat = first.getDouble("latitude")
-                val lon = first.getDouble("longitude")
-                val name = first.optString("name", c)
-                val forecastText = fetch("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current_weather=true")
-                val forecast = JSONObject(forecastText)
-                val cw = forecast.getJSONObject("current_weather")
-                val temp = cw.getDouble("temperature")
-                val code = cw.getInt("weathercode")
-                val desc = weatherDescription(code)
-                saveWeather(activity, "${temp.toInt()}°", desc)
+                saveWeather(activity, snap.temp, snap.desc)
                 activity.runOnUiThread {
-                    temperature.text = "${temp.toInt()}°"
-                    description.text = desc
-                    city.text = name
+                    temperature.text = snap.temp
+                    description.text = snap.desc
+                    city.text = snap.city
                     updated.text = "Обновлено: ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())}"
                 }
             } catch (t: Throwable) {

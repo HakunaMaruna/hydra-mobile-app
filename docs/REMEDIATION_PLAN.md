@@ -92,7 +92,7 @@
 - [x] **2.2.2.** (commit bd6d9566) Заменить `new Thread(...)` + `Handler.post()` на Kotlin Coroutines (`Dispatchers.IO`, `Dispatchers.Main`)
 - [x] **2.2.3.** Заменить ручной кэш в памяти на `Flow` + `StateFlow` для реактивного UI — `ChatStoreFlows` (`conversations`/`version` StateFlow + `observe()`), `ChatStore.notifyChanged()` публикует снимок, 7 UI-экранов переведены с `StoreListener` на подписку `ChatStoreFlows.observe()`; старый `add/remove` помечен `@Deprecated`
 - [x] **2.2.4.** (verified, no change) Проверено по п. 5.3.2: `MessageAdapter` уже использует `DiffUtil` с ручным выбором полей сравнения; переход на `ListAdapter` не нужен
-- [ ] **2.2.5.** Перевести XML-разметки на Jetpack Compose для новых экранов
+- [x] **2.2.5.** Перевести XML-разметки на Jetpack Compose для новых экранов — подключён Compose (BOM 2024.06.00, compiler 1.5.11, Material3); новый экран `WeatherMiniAppActivity` переведён на Compose (`WeatherMiniAppScreen`), сетевой слой вынесен в `WeatherMiniApp.fetchWeatherSync()`
 
 ### 2.3. Обработка ошибок и валидация
 - [ ] **2.3.1.** Ввести результат-типы (`Result<T>`, `Either<Error, T>`) вместо разбросанных `null`-проверок
