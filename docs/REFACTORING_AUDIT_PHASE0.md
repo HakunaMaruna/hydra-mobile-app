@@ -137,12 +137,21 @@ Watchdog + Smack reconnect — потенциальный конфликт; пр
 | Smells | 1 `lateinit`, 1 `Log.d` (Kotlin); `Calendar.getInstance()`, `Log.println` (Java UI) | Minimal risk; не блокер.
 | All | 728 `catch (Throwable ignored)` | Already in CI ratchet gate.
 
-## 11. Шаги Фазы 0 (оставшиеся, без кода)
-- [x] Все `addAsyncStanzaListener`/`removeAsyncStanzaListener` по файлам (строки) — зафиксировано.
-- [x] Inventory MAM queryid/RSM entrypoints + policy notes — зафиксировано.
-- [x] Inventory reconnect watchdog + resource conflict notes — зафиксировано.
-- [ ] Написать финальную таблицу P0/P1/P2 + риски + порядок кодовой итерации (P2-X1/X2).
-- [ ] Подтвердить План итерации 1 (первый безопасный refactor-коммит).
+## 11. Финальная таблица P0/P1/P2 (завершение Фазы 0)
+
+| Приоритет | Зона | Задача | Риск | Действие | Статус |
+|---|---|---|---|---|---|
+| **P0** | XmppManager | P2-X1: Карта ответственностей (connection, auth, listeners, MAM, OMEMO, MUC, presence, send/receive) | Высокий | Фиксировать в этом документе; начать с characterization tests | ⏳ |
+| **P0** | XmppManager | P2-X2: Characterization tests для stanza/listener порядка и критических сценариев | Средний | Написать unit/integration tests (мок Smack-сервер) для: roomEventsListener, messageListener, presenceListener, reconnect watchdog | ⏳ |
+| **P0** | ConnectionManager | P2-X3: Выделить XmppConnectionManager (connect/reconnect/backoff/state) | Высокий | Выделить класс, вынести connect/reconnect/backoff | ⏳ |
+| **P0** | ConnectionManager | P2-X4: Выделить регистрацию слушателей в XmppListenerRegistry | Средний | Создать XmppListenerRegistry, вынести add/removeAsyncStanzaListener | ⏳ |
+| **P1** | XmppManager | P2-X5: Выделить MAM/Archive слой | Средний | Выделить MamManager, ArchiveRepository, тесты | ⏳ |
+| **P1** | XmppManager | P2-X6: Выделить Presence/Roster слой | Средний | Выделить PresenceManager, RosterRepository, тесты | ⏳ |
+| **P1** | ChatKitChatActivity | P2-C1: Карта ответственностей (UI bind, send, media, reactions, threads, permissions, OMEMO UI) | Средний | Выделить use-case/manager | ⏳ |
+| **P1** | MessageAdapter | P2-M1: Карта ответственностей (bind, preview, reactions, status, media, menus) | Средний | Выделить рендереры/мапперы | ⏳ |
+| **P1** | ChatsActivity | P2-L1: Карта ответственностей (list, filters, room actions, sync state) | Средний | Выделить list state mapping / actions | ⏳ |
+
+Ключевые принципы: behavior-preserving (порядок StanzaListener'ов, reconnect, MAM не меняется); characterization tests до любого рефакторинга; минимальный риск; один коммит = одно изменение.
 
 ## 12. Стоп-точка
 
