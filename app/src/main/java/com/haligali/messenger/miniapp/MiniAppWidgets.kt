@@ -32,7 +32,7 @@ object MiniAppWidgets {
     private const val PLUS_SIZE_DP = 56
     private const val REFRESH_MS = 5 * 60 * 1000L
 
-    private val defaultVisible = listOf("weather")
+    private val defaultVisible = listOf("weather_app")
 
     private var editMode = false
     private val visibleIds = mutableListOf<String>()
@@ -131,7 +131,9 @@ object MiniAppWidgets {
         val raw = activity.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
             .getString(KEY_VISIBLE, defaultVisible.joinToString(","))
         raw?.split(",")?.forEach { id ->
-            val v = id.trim()
+            var v = id.trim()
+            // Миграция старого id "weather" -> "weather_app".
+            if (v == "weather") v = "weather_app"
             if (v.isNotEmpty()) visibleIds.add(v)
         }
         if (visibleIds.isEmpty()) visibleIds.addAll(defaultVisible)

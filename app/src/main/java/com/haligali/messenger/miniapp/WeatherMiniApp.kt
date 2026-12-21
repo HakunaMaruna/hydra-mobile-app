@@ -21,7 +21,7 @@ import java.net.URL
 import java.net.URLEncoder
 
 object WeatherMiniApp : MiniApp {
-    override val id: String = "weather"
+    override val id: String = "weather_app"
     override val title: String = "Погода"
     override val subtitle: String = "Город и температура"
 

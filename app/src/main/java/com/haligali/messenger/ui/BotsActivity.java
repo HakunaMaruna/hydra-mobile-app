@@ -300,7 +300,7 @@ public class BotsActivity extends AppCompatActivity {
                 getString(R.string.bot_hgmonitor_desc), getString(R.string.bot_hgmonitor_about), 29));
         out.add(systemBot("support", getString(R.string.bot_support_name),
                 getString(R.string.bot_support_desc), getString(R.string.bot_support_about), 28));
-        BotEntry weather = systemBot("weather", "Погода",
+        BotEntry weather = systemBot("weather_app", "Погода",
                 "Погода в выбранном городе", "Мини-приложение: погода", 27);
         weather.tags.add("app");
         weather.description = "Мини-приложение: погода в выбранном городе";
@@ -648,6 +648,15 @@ public class BotsActivity extends AppCompatActivity {
             }
             stats.setText(android.text.TextUtils.join(" · ", statsParts));
             stats.setVisibility(statsParts.isEmpty() ? View.GONE : View.VISIBLE);
+            // Мини-приложения показываются с ярлыком "app", а не "бот".
+            TextView typeBadge = v.findViewById(R.id.botBadge);
+            if (typeBadge != null) {
+                if (b.tags.contains("app") || com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.byId(b.name) != null) {
+                    typeBadge.setText("app");
+                } else {
+                    typeBadge.setText(R.string.tag_bot);
+                }
+            }
             TextView stateBadge = v.findViewById(R.id.botStateBadge);
             if (stateBadge != null) {
                 String state = null;

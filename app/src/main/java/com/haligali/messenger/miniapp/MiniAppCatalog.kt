@@ -58,7 +58,7 @@ object MiniAppCatalog {
 
     fun fallback(): List<MiniAppManifest> = listOf(
         MiniAppManifest(
-            id = "weather",
+            id = "weather_app",
             title = "Погода",
             subtitle = "Город и температура",
             permissions = listOf("network"),
