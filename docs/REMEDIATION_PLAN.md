@@ -88,7 +88,7 @@
   - [x] **2.1.4.b.** Вынести работу с метками deleted/banned в `RoomStatusStore.java` (класс уже существует, ChatStore делегирует)
 
 ### 2.2. Переход на Kotlin и современный стек
-- [ ] **2.2.1.** Добавить поддержку Kotlin в `build.gradle` (прямо сейчас 0 файлов .kt)
+- [x] **2.2.1.** (commit 6b4093a5) Добавить поддержку Kotlin в `build.gradle`
 - [ ] **2.2.2.** Заменить `new Thread(...)` + `Handler.post()` на Kotlin Coroutines (`Dispatchers.IO`, `Dispatchers.Main`)
 - [ ] **2.2.3.** Заменить ручной кэш в памяти на `Flow` + `StateFlow` для реактивного UI
 - [ ] **2.2.4.** Заменить `RecyclerView.Adapter` с огромным `MessageAdapter` на `ListAdapter` + `DiffUtil`
