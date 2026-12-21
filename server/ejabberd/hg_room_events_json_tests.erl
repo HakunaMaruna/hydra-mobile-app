@@ -93,11 +93,13 @@ membership_event_escapes_the_author() ->
                                   {count, 1}])).
 
 settings_event_carries_fields() ->
+    %% Values stay ASCII here: this check is about the shape and the order of
+    %% the fields. utf8_passes_through/0 already covers non-ASCII bytes.
     eq(<<"{\"op\":\"settings\",\"jid\":\"news@conference.localhost\",\"ts\":9,"
-         "\"fields\":{\"title\":\"Новости\",\"description\":\"коротко\"}}">>,
+         "\"fields\":{\"title\":\"News\",\"description\":\"short\"}}">>,
        hg_room_events_json:settings_event(?ROOM, 9,
-                                          [{title, <<"Новости"/utf8>>},
-                                           {description, <<"коротко"/utf8>>}])).
+                                          [{title, <<"News">>},
+                                           {description, <<"short">>}])).
 
 settings_event_escapes_values() ->
     eq(<<"{\"op\":\"settings\",\"jid\":\"news@conference.localhost\",\"ts\":3,"
