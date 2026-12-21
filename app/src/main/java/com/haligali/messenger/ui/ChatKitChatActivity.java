@@ -1455,50 +1455,22 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         private void sendPickedMedia(Uri uri, String kind, String caption, boolean noCompress) {
             final String[] reply = captureReplyForSend();
             Toast.makeText(this, R.string.sending_attachment, Toast.LENGTH_SHORT).show();
-            new Thread(() -> {
-                try {
-                    Uri sendUri = uri;
-                    long dur = 0;
-                    String sendKind = kind;
-                    if (MediaStore.KIND_IMAGE.equals(kind) && !noCompress) {
-                        // Prefer a compressed copy, but never let compression break sending:
-                        // fall back to the original picked/camera photo if compression fails
-                        // or the compressed temp file is not readable.
-                        Uri compressed = null;
-                        try { compressed = MediaStore.compressImage(this, uri, 1600, 82); } catch (Throwable ignored) {}
-                        if (compressed != null && readable(compressed)) sendUri = compressed;
-                        else sendUri = uri;
-                    } else if (MediaStore.KIND_VIDEO.equals(kind) || MediaStore.KIND_AUDIO.equals(kind)) {
-                        dur = readDurationMs(uri);
-                    }
-                    com.haligali.messenger.util.DiagLog.i("UI", "sendPickedMedia kind=" + sendKind + " noCompress=" + noCompress + " uri=" + (sendUri == null ? "null" : sendUri.getScheme()));
-                    xmpp.sendMedia(peer, sendUri, sendKind, caption, dur, null, silentPost, noCompress, reply[0], reply[1]);
-                    ui.post(this::refresh);
-                } catch (Throwable t) {
-                    com.haligali.messenger.util.DiagLog.e("UI", "sendPickedMedia failed: " + t);
-                    ui.post(() -> Toast.makeText(ChatKitChatActivity.this, "Не отправлено: " + (t.getMessage() == null ? t.toString() : t.getMessage()), Toast.LENGTH_LONG).show());
+            sender.sendMedia(uri, kind, caption, noCompress, reply[0], reply[1], mediaSendCallback());
+        }
+
+        private MessageSender.Callback mediaSendCallback() {
+            return new MessageSender.Callback() {
+                @Override public void onSent(boolean ok) { ui.post(ChatKitChatActivity.this::refresh); }
+                @Override public void onError(String msg) {
+                    Toast.makeText(ChatKitChatActivity.this, msg, Toast.LENGTH_LONG).show();
                 }
-            }, "send-media").start();
-        }
-
-        private boolean readable(Uri u) {
-            if (u == null) return false;
-            try {
-                android.content.res.AssetFileDescriptor afd = getContentResolver().openAssetFileDescriptor(u, "r");
-                if (afd == null) return false;
-                try { afd.close(); } catch (Throwable ignored) {}
-                return true;
-            } catch (Throwable t) { return false; }
-        }
-
-        private long readDurationMs(Uri uri) {
-            android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
-            try {
-                mmr.setDataSource(this, uri);
-                String d = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
-                return d == null ? 0 : Long.parseLong(d);
-            } catch (Throwable t) { return 0; }
-            finally { try { mmr.release(); } catch (Throwable ignored) {} }
+                @Override public void showToast(int resId) {
+                    Toast.makeText(ChatKitChatActivity.this, resId, Toast.LENGTH_SHORT).show();
+                }
+                @Override public void showToast(String text) {
+                    Toast.makeText(ChatKitChatActivity.this, text, Toast.LENGTH_LONG).show();
+                }
+            };
         }
 
         private void showRetryDialog(Msg msg) {
@@ -3767,11 +3739,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             recordPreviewFile = null;
             resetRecordUi();
             Toast.makeText(this, R.string.sending_voice, Toast.LENGTH_SHORT).show();
-            new Thread(() -> {
-                xmpp.sendMedia(peer, Uri.fromFile(f), MediaStore.KIND_VOICE, "", duration, waveform,
-                        false, false, reply[0], reply[1]);
-                ui.post(this::refresh);
-            }, "send-voice").start();
+            sender.sendRecording(Uri.fromFile(f), duration, waveform, reply[0], reply[1], mediaSendCallback());
         }
 
         private void cancelRecording() {

@@ -77,6 +77,12 @@ public class MessageSender {
 
     /** Send a media attachment. */
     public void sendMedia(Uri uri, String kind, String caption, boolean noCompress) {
+        sendMedia(uri, kind, caption, noCompress, null, null, cb);
+    }
+
+    /** Send a media attachment with a reply quote and an explicit callback. */
+    public void sendMedia(Uri uri, String kind, String caption, boolean noCompress,
+                          String replyId, String replyPrev, Callback cb) {
         new Thread(() -> {
             try {
                 Uri sendUri = uri;
@@ -90,13 +96,13 @@ public class MessageSender {
                 } else if (MediaStore.KIND_VIDEO.equals(kind) || MediaStore.KIND_AUDIO.equals(kind)) {
                     dur = readDurationMs(sendUri);
                 }
-                DiagLog.i("UI", "sendPickedMedia kind=" + sendKind + " noCompress=" + noCompress
+                DiagLog.i("UI", "sendMedia kind=" + sendKind + " noCompress=" + noCompress
                         + " uri=" + (sendUri == null ? "null" : sendUri.getScheme()));
                 xmpp.sendMedia(peer, sendUri, sendKind, caption, dur, null, silentPost, noCompress,
-                        null, null);
+                        replyId, replyPrev);
                 ui.post(() -> cb.onSent(true));
             } catch (Throwable t) {
-                DiagLog.e("UI", "sendPickedMedia failed: " + t);
+                DiagLog.e("UI", "sendMedia failed: " + t);
                 ui.post(() -> cb.onError("Не отправлено: " + (t.getMessage() == null ? t.toString() : t.getMessage())));
             }
         }, "send-media").start();
@@ -104,9 +110,15 @@ public class MessageSender {
 
     /** Send a voice recording preview file. */
     public void sendRecording(Uri uri, long duration, String waveform) {
+        sendRecording(uri, duration, waveform, null, null, cb);
+    }
+
+    /** Send a voice recording with a reply quote and an explicit callback. */
+    public void sendRecording(Uri uri, long duration, String waveform,
+                              String replyId, String replyPrev, Callback cb) {
         new Thread(() -> {
             xmpp.sendMedia(peer, uri, MediaStore.KIND_VOICE, "", duration, waveform,
-                    false, false, null, null);
+                    false, false, replyId, replyPrev);
             ui.post(() -> cb.onSent(true));
         }, "send-voice").start();
     }
