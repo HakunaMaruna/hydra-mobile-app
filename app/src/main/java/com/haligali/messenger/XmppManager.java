@@ -4353,29 +4353,25 @@ public class XmppManager {
             if (!(stanza instanceof org.jivesoftware.smack.packet.Message)) return;
             org.jivesoftware.smack.packet.Message msg = (org.jivesoftware.smack.packet.Message) stanza;
             if (msg.getType() != org.jivesoftware.smack.packet.Message.Type.headline) return;
-            String body = msg.getBody();
-            if (body == null || body.isEmpty() || !body.startsWith("{")) return;
-            JSONObject evt = new JSONObject(body);
-            String op = evt.optString("op", "");
-            // The server now collapses bursts of deletes into one stanza per
-            // second per user, so a mass delete arrives as a batch instead of
-            // hundreds of separate headlines.
-            if ("batch".equals(op)) {
-                org.json.JSONArray events = evt.optJSONArray("events");
-                if (events == null) return;
-                for (int i = 0; i < events.length(); i++) {
-                    JSONObject one = events.optJSONObject(i);
-                    if (one != null) applyRoomEvent(one);
-                }
-                com.haligali.messenger.data.ChatStore.notifyListeners();
+            // Parsing extracted to RoomEventParser (behavior-preserving, P2-X2).
+            com.haligali.messenger.util.RoomEventParser.ParseResult parsed =
+                    com.haligali.messenger.util.RoomEventParser.parse(msg.getBody());
+            if (parsed instanceof com.haligali.messenger.util.RoomEventParser.ParseResult.NotRoomEvent) return;
+            if (parsed instanceof com.haligali.messenger.util.RoomEventParser.ParseResult.Malformed) {
+                com.haligali.messenger.util.DiagLog.w("ROOM_EVENT",
+                        "failed to parse room event: "
+                                + ((com.haligali.messenger.util.RoomEventParser.ParseResult.Malformed) parsed).getError());
                 return;
             }
-            applyRoomEvent(evt);
+            java.util.List<JSONObject> events =
+                    ((com.haligali.messenger.util.RoomEventParser.ParseResult.Events) parsed).getList();
+            for (JSONObject one : events) {
+                applyRoomEvent(one);
+            }
             com.haligali.messenger.data.ChatStore.notifyListeners();
-        } catch (org.json.JSONException e) {
-            // A malformed event must not kill the listener: the next room
-            // event still has to be processed.
-            com.haligali.messenger.util.DiagLog.w("ROOM_EVENT", "failed to parse room event: " + e);
+        } catch (Throwable t) {
+            // A malformed/unexpected event must not kill the listener.
+            com.haligali.messenger.util.DiagLog.w("ROOM_EVENT", "room event listener failed: " + t);
         }
     };
 

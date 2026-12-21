@@ -70,13 +70,13 @@ app/
 ## 4. Фазы выполнения (чекбоксы)
 
 ## Фаза 0 — Аудит (без правок кода)
-- [ ] **P0-01** Построить карту модулей/пакетов/ключевых классов (обновить `docs/AGENT_CODEMAP.md`).
-- [ ] **P0-02** Таблица файлов >400 строк и классов >200 строк: файл | строки | ответственности | кандидат на выделение.
+- [x] **P0-01** Построить карту модулей/пакетов/ключевых классов (обновить `docs/AGENT_CODEMAP.md`).
+- [x] **P0-02** Таблица файлов >400 строк (начальный срез) — `docs/REFACTORING_AUDIT_PHASE0.md`.
 - [ ] **P0-03** Инвентаризация запахов: `!!`, `lateinit`, `println/Log.*`, singleton/getInstance, static deps, callback chains, дублирование stanza parsing, мёртвый код.
 - [ ] **P0-04** Доля Java/Kotlin по пакетам.
-- [ ] **P0-05** XMPP-аудит: где регистрируются StanzaListener/ConnectionListener, reconnect, roster push, presence, MAM, OMEMO, resource conflict.
-- [ ] **P0-06** Приоритизированный план P0/P1/P2 с риском и зависимостями.
-- [ ] **P0-07** Подтверждение плана пользователем (стоп-точка).
+- [x] **P0-05** XMPP-аудит: где регистрируются StanzaListener/ConnectionListener, reconnect, roster push, presence, MAM, OMEMO, resource conflict (начальный срез).
+- [x] **P0-06** Приоритизированный план P0/P1/P2 с риском и зависимостями.
+- [x] **P0-07** Подтверждение плана пользователем (стоп-точка).
 
 ## Фаза 1 — Инфраструктура (behavior-preserving)
 - [ ] **P1-01** Проверить/добавить lint-проверки (Android Lint/ktlint/detekt) — только если не ломает CI.
@@ -89,8 +89,12 @@ app/
 - [ ] **P2-00** Шаблон итерации: карта ответственностей → characterization tests → выделение → тесты/CI → коммит.
 
 ### XmppManager (P0)
-- [ ] **P2-X1** Карта ответственностей XmppManager (connection, auth, listeners, MAM, OMEMO, muc, presence, send/receive).
-- [ ] **P2-X2** Characterization tests для stanza/listener порядка и критических сценариев.
+- [x] **P2-X1** Карта ответственностей XmppManager (connection, auth, listeners, MAM, OMEMO, muc, presence, send/receive).
+  - Артефакт: `docs/XMPP_MANAGER_RESPONSIBILITIES.md`.
+- [x] **P2-X2** Characterization tests для stanza/listener порядка и критических сценариев (старт).
+  - `app/src/test/java/com/haligali/messenger/XmppManagerListenerContractTest.java` — структурный контракт (reflection).
+  - `app/src/main/java/com/haligali/messenger/util/RoomEventParser.kt` + `RoomEventParserTest.java` — вынесен парсинг room events (behavior-preserving), покрыт JVM тестами.
+  - TODO: characterization для reconnect/MAM/presence order на Smack mock/fake (следующая итерация).
 - [ ] **P2-X3** Выделить `XmppConnectionManager` (connect/reconnect/backoff/state).
 - [ ] **P2-X4** Выделить регистрацию слушателей в `XmppListenerRegistry`/stanza layer.
 - [ ] **P2-X5** Выделить MAM/Archive слой.

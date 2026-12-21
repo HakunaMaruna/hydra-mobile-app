@@ -141,8 +141,8 @@ Watchdog + Smack reconnect — потенциальный конфликт; пр
 
 | Приоритет | Зона | Задача | Риск | Действие | Статус |
 |---|---|---|---|---|---|
-| **P0** | XmppManager | P2-X1: Карта ответственностей (connection, auth, listeners, MAM, OMEMO, MUC, presence, send/receive) | Высокий | Фиксировать в этом документе; начать с characterization tests | ⏳ |
-| **P0** | XmppManager | P2-X2: Characterization tests для stanza/listener порядка и критических сценариев | Средний | Написать unit/integration tests (мок Smack-сервер) для: roomEventsListener, messageListener, presenceListener, reconnect watchdog | ⏳ |
+| **P0** | XmppManager | P2-X1: Карта ответственностей (connection, auth, listeners, MAM, OMEMO, MUC, presence, send/receive) | Высокий | Зафиксировано в `XMPP_MANAGER_RESPONSIBILITIES.md` | ✅ |
+| **P0** | XmppManager | P2-X2: Characterization tests для stanza/listener порядка и критических сценариев | Средний | Структурный контракт + `RoomEventParser` + JVM тесты; остальное (reconnect/MAM order) — след. итерация | 🟡 |
 | **P0** | ConnectionManager | P2-X3: Выделить XmppConnectionManager (connect/reconnect/backoff/state) | Высокий | Выделить класс, вынести connect/reconnect/backoff | ⏳ |
 | **P0** | ConnectionManager | P2-X4: Выделить регистрацию слушателей в XmppListenerRegistry | Средний | Создать XmppListenerRegistry, вынести add/removeAsyncStanzaListener | ⏳ |
 | **P1** | XmppManager | P2-X5: Выделить MAM/Archive слой | Средний | Выделить MamManager, ArchiveRepository, тесты | ⏳ |

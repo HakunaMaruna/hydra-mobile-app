@@ -1,76 +1,84 @@
 package com.haligali.messenger;
 
 import org.junit.Test;
-import org.junit.Assume;
 import static org.junit.Assert.*;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+
 /**
- * Characterization contract for XmppManager (P2-X2).
- * Follows the existing pattern: integration tests use Assume to skip when live server is unavailable.
- * Pure-JVM assertions are included for listener contract and event dispatch logic.
+ * Characterization contract for XmppManager / ConnectionManager listener wiring (P2-X2).
+ *
+ * <p>These tests lock the structural contract BEFORE refactoring (P2-X3/P2-X4):
+ * listener field names/types, attach/detach methods, and room-event dispatch entry point.
+ * They run on plain JVM (JUnit 4 only) and do not require Android context or a live server.</p>
  */
 public class XmppManagerListenerContractTest {
 
     @Test
-    public void listenerAttachContractDocumented() {
-        Assume.assumeTrue("live ejabberd + hg-server-admin-api required", 
-                isPortOpen("localhost", 5222));
-        // attachMessageListener detaches previous listeners and adds new ones in order:
-        // messageListener (MESSAGE), presenceListener (PRESENCE), roomEventsListener (MESSAGE)
-        assertTrue(true);
+    public void xmppManager_hasMessagePresenceRoomEventsListenerFields() throws Exception {
+        Field msg = XmppManager.class.getDeclaredField("messageListener");
+        Field pres = XmppManager.class.getDeclaredField("presenceListener");
+        Field room = XmppManager.class.getDeclaredField("roomEventsListener");
+
+        assertEquals("org.jivesoftware.smack.StanzaListener", msg.getType().getName());
+        assertEquals("org.jivesoftware.smack.StanzaListener", pres.getType().getName());
+        assertEquals("org.jivesoftware.smack.StanzaListener", room.getType().getName());
+
+        // package-private/final-ish fields exist as stable wiring points
+        assertFalse(Modifier.isPrivate(msg.getModifiers()));
+        assertFalse(Modifier.isPrivate(pres.getModifiers()));
+        assertFalse(Modifier.isPrivate(room.getModifiers()));
     }
 
     @Test
-    public void detachListenerRemovesListener() {
-        Assume.assumeTrue("live ejabberd required");
-        // detachListener removes listener from connection listeners and stanza listeners
-        // without throwing exceptions; no-op assertion holds contract.
-        assertTrue(true);
+    public void xmppManager_hasDetachListenerMethod() throws Exception {
+        Method m = XmppManager.class.getDeclaredMethod(
+                "detachListener",
+                org.jivesoftware.smack.AbstractXMPPConnection.class,
+                Object.class);
+        assertNotNull(m);
+        // package-private so ConnectionManager can call it
+        assertFalse(Modifier.isPrivate(m.getModifiers()));
     }
 
     @Test
-    public void invitationAttachedForGuardPreventsDuplicates() {
-        Assume.assumeTrue("live ejabberd required");
-        // invitationAttachedFor prevents duplicate invitation listeners on same connection object
-        assertTrue(true);
+    public void xmppManager_hasApplyRoomEventMethod() throws Exception {
+        Method m = XmppManager.class.getDeclaredMethod("applyRoomEvent", org.json.JSONObject.class);
+        assertNotNull(m);
+        assertTrue(Modifier.isPrivate(m.getModifiers()));
     }
 
     @Test
-    public void batchRoomEventOpHandlesArrayElements() {
-        Assume.assumeTrue("live ejabberd required");
-        // roomEventsListener parses batch JSON and iterates over events array
-        assertTrue(true);
+    public void connectionManager_hasAttachMessageListenerMethod() throws Exception {
+        Method m = ConnectionManager.class.getDeclaredMethod(
+                "attachMessageListener",
+                org.jivesoftware.smack.AbstractXMPPConnection.class);
+        assertNotNull(m);
+        assertTrue(Modifier.isPrivate(m.getModifiers()));
     }
 
     @Test
-    public void presenceSendPresenceSafelyBlocksWhenNotAuthenticated() {
-        Assume.assumeTrue("live ejabberd required");
-        // sendPresenceSafely returns early without sending stanza if connection not authenticated
-        assertTrue(true);
+    public void connectionManager_hasConnectionListenerField() throws Exception {
+        Field f = ConnectionManager.class.getDeclaredField("connectionListener");
+        assertEquals("org.jivesoftware.smack.ConnectionListener", f.getType().getName());
+        assertTrue(Modifier.isPrivate(f.getModifiers()));
+        assertTrue(Modifier.isFinal(f.getModifiers()));
     }
 
     @Test
-    public void applyRoomEventDispatchesOps() {
-        Assume.assumeTrue("live ejabberd required");
-        // applyRoomEvent dispatches destroy/ban/settings/member_joined/member_left/role_changed
-        assertTrue(true);
+    public void xmppManager_hasInvitationListenerField() throws Exception {
+        Field f = XmppManager.class.getDeclaredField("invitationListener");
+        assertEquals("org.jivesoftware.smackx.muc.InvitationListener", f.getType().getName());
     }
 
     @Test
-    public void formAnswerSwallowsThrowables() {
-        Assume.assumeTrue("integration requires live server; skipped here");
-        assertTrue(true);
-    }
-
-    /** Helper: checks if TCP port is open (used for Assume skip logic) */
-    private boolean isPortOpen(String host, int port) {
-        try {
-            java.net.Socket s = new java.net.Socket();
-            s.connect(new java.net.InetSocketAddress(host, port), 3000);
-            s.close();
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
+    public void connectionManager_hasWatchdogReconnectMethods() throws Exception {
+        // Critical reconnect contract: these names are used by internal flow.
+        assertNotNull(ConnectionManager.class.getDeclaredMethod("ensureConnected"));
+        assertNotNull(ConnectionManager.class.getDeclaredMethod("enableAutoReconnect",
+                org.jivesoftware.smack.AbstractXMPPConnection.class));
+        assertNotNull(ConnectionManager.class.getDeclaredMethod("startWatchdog"));
     }
 }
