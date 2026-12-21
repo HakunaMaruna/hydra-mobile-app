@@ -169,6 +169,41 @@ def run(cmd, timeout=8):
 def _ej_run(args, timeout=8):
     return run(["docker", "exec", CONTAINER, "ejabberdctl"] + args, timeout=timeout)
 
+
+def _ej_secret_run(args, secret, timeout=8):
+    """Run ejabberdctl with secret passed via stdin (not host argv).
+
+    The secret is appended as the last argument inside the container shell,
+    because ejabberdctl account commands require password as positional arg.
+    Host process argv does not include the secret.
+    """
+    cmd = [
+        "docker", "exec", "-i", CONTAINER,
+        "sh", "-c", 'IFS= read -r pw || true; exec ejabberdctl "$@" "$pw"', "--",
+    ] + [str(a) for a in args]
+    try:
+        p = subprocess.run(
+            cmd,
+            input=str(secret or ""),
+            text=True,
+            capture_output=True,
+            timeout=timeout,
+            check=False,
+        )
+        return (p.stdout or "").strip(), (p.stderr or "").strip(), p.returncode
+    except Exception as e:
+        return "", str(e), 1
+
+
+def ej_secret_result(args, secret, timeout=8):
+    """Like ej_result but appends secret via stdin; never cache/log secret."""
+    return _ej_secret_run(args, secret, timeout=timeout)
+
+
+def ej_secret(args, secret, timeout=8):
+    out, _err, code = _ej_secret_run(args, secret, timeout=timeout)
+    return out if code == 0 else ""
+
 def ej(args, timeout=8):
     key = tuple(str(a) for a in args)
     ttl = _EJ_READ_TTL.get(key[0] if key else "")

@@ -353,9 +353,9 @@ class Handler(BaseHTTPRequestHandler):
             _ME_AUTH_FAILS[key] = fails
             return ""
         try:
-            p = _sp.run(["docker", "exec", CONTAINER, "ejabberdctl", "check_password", user, DOMAIN, pw],
-                        capture_output=True, text=True, timeout=10)
-            ok = p.returncode == 0
+            # Secret is passed via stdin (not host argv). See ej_secret_result().
+            _out, _err, code = ej_secret_result(["check_password", user, DOMAIN], pw, timeout=10)
+            ok = code == 0
         except Exception:
             ok = False
         if not ok:
@@ -1877,7 +1877,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif not valid_localpart(owner):
                     return self.send_json({"error": "bad_owner"}, 400)
                 token = secrets.token_urlsafe(32)
-                ej(["register", name, DOMAIN, token], timeout=15)
+                ej_secret(["register", name, DOMAIN], token, timeout=15)
                 if name not in lines(ej(["registered_users", DOMAIN], timeout=15)):
                     return self.send_json({"error": "register_failed"}, 502)
                 bots[name] = {"owner": owner, "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "token": token, "token_sha256": hashlib.sha256(token.encode()).hexdigest(), "webhook_url": None, "webhook_secret": None}
@@ -1890,7 +1890,7 @@ class Handler(BaseHTTPRequestHandler):
                 user = (body.get("user") or body.get("localpart") or "").strip().lower(); password = body.get("password") or ""
                 if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
                 if not password or len(password) > 256: return self.send_json({"error":"bad_password"},400)
-                ej(["register", user, DOMAIN, password]); self.audit("user.create", user); return self.send_json({"ok": True, "user": user})
+                ej_secret(["register", user, DOMAIN], password); self.audit("user.create", user); return self.send_json({"ok": True, "user": user})
             if path == "/api/users/bulk":
                 action = (body.get("action") or "").strip().lower()
                 users = body.get("users") or []
@@ -2057,14 +2057,14 @@ class Handler(BaseHTTPRequestHandler):
                 user=(parts[2] or "").strip().lower(); password=body.get("password") or ""
                 if not valid_localpart(user): return self.send_json({"error":"bad_localpart"},400)
                 if not password or len(password)>256: return self.send_json({"error":"bad_password"},400)
-                ej(["change_password", user, DOMAIN, password]); self.audit("user.password", user); return self.send_json({"ok": True})
+                ej_secret(["change_password", user, DOMAIN], password); self.audit("user.password", user); return self.send_json({"ok": True})
             if len(parts) == 4 and parts[:2] == ["api", "bots"] and parts[3] == "token":
                 name = (parts[2] or "").strip().lower()
                 bots = bots_load()
                 if name not in bots:
                     return self.send_json({"error": "bot_not_found"}, 404)
                 token = secrets.token_urlsafe(32)
-                ej(["change_password", name, DOMAIN, token], timeout=15)
+                ej_secret(["change_password", name, DOMAIN], token, timeout=15)
                 bots[name]["token"] = token
                 bots[name]["token_sha256"] = hashlib.sha256(token.encode()).hexdigest()
                 bots_save(bots)

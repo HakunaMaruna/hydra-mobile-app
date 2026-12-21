@@ -18,9 +18,10 @@
 - [x] 5. Клиент/контракт метрик: задокументировать рассинхрон (`/api/metrics/client` требует admin session+CSRF, клиент шлёт без auth). Кодовый фикс требует отдельного server-side ingestion дизайна.
   - Факт: сервер `api.py:POST /api/metrics/client` -> `_check_auth` (admin+CSRF). Клиент `app/src/main/java/com/haligali/messenger/util/MetricsReporter.java` шлёт POST JSON без auth cookie/CSRF на `.../api/admin/metrics/client`.
   - Решение: нужен отдельный ingestion endpoint/токен (device/install signature или ограниченный shared token) + rate limit + schema allowlist; не использовать admin session для фонового клиента.
-- [ ] 6. Секреты в argv (`check_password/register/change_password` через `ejabberdctl` args) — требует серверно-совместимого redesign (stdin/файл/API), проверить на `msc` вручную.
-  - Риск: пароли/токены видны в process argv на сервере.
-  - Вариант: stdin/временный файл 0600/ejabberd API без argv секрета; требует проверки совместимости на живом сервере.
+- [x] 6. Секреты в argv (`check_password/register/change_password` через `ejabberdctl` args) — убраны из host argv.
+  - Факт: `server-admin/hg_panel/core.py` добавлен `ej_secret_result/ej_secret` (пароль передаётся через stdin в `docker exec -i ... sh -c`, host argv не содержит секрет).
+  - Факт: заменены вызовы в `server-admin/api.py` (`_me_user_bare` check_password, register, change_password) и `server-admin/hg_panel/public_api.py` (public register).
+  - Ограничение: ejabberdctl внутри контейнера всё ещё получает пароль позиционным аргументом (ограничение CLI); риск снижен на хосте/в audit процессов хоста.
 - [ ] 7. Публичный каталог (`/api/public/*`): минимизация полей/anti-scraping — продуктовое решение, согласовать перед ужесточением.
   - Риск: перечисление пользователей/комнат/ботов/метаданных.
 - [x] 8. Прогнать таргетные проверки, обновить этот документ статусами/заметками, подготовить отчёт.

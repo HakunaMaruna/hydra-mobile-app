@@ -14,7 +14,7 @@ import socket
 import threading
 import time
 import urllib.parse
-from hg_panel.core import BOT_NAME_RE, DOMAIN, MUC_SERVICE, bots_load, cached, ej, invalidate_caches, lines, registered_users, room_detail, rooms  # noqa: F401
+from hg_panel.core import BOT_NAME_RE, DOMAIN, MUC_SERVICE, bots_load, cached, ej, ej_secret, invalidate_caches, lines, registered_users, room_detail, rooms  # noqa: F401
 
 # ---------------- Public API (unauthenticated, rate-limited, safe fields only) ----------------
 # Read-only directory/catalog endpoints used by the mobile app and landing
@@ -645,7 +645,8 @@ def register_public(body):
         return [str(u).strip().lower().split("/")[0].split("@")[0] for u in registered_users()]
     if user in _known_locals():
         return "login_taken", user
-    ej(["register", user, DOMAIN, password], timeout=15)
+    # Password is passed via stdin (not host argv). See ej_secret().
+    ej_secret(["register", user, DOMAIN], password, timeout=15)
     invalidate_caches()
     if user not in _known_locals():
         return "register_failed", user
