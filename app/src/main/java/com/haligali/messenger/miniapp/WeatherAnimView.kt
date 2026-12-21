@@ -1,42 +1,70 @@
 package com.haligali.messenger.miniapp
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.Shader
+import android.provider.Settings
 import android.view.View
 import android.view.animation.LinearInterpolator
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Маленькая анимация погоды для виджета.
- * Рисует состояние по коду Open-Meteo: солнце/облака/дождь/снег/гроза/туман.
+ * Живая анимация погоды для мини-виджета (Open-Meteo weathercode).
+ *
+ * Дизайн-цели:
+ * - 2-3 слоя глубины (дальний/средний/передний) с разной скоростью.
+ * - Мягкие петли (фаза 0..1, движение через sin/cos) без скачков.
+ * - Плавная смена состояния (crossfade), чтобы погода "перетекала".
+ * - Reduced motion: если анимации отключены системой — рисуем статичный кадр.
+ *
+ * Важно для производительности: без аллокаций в onDraw, фиксированные частицы.
  */
 class WeatherAnimView(context: Context) : View(context) {
 
+    // Текущее и предыдущее состояние (для мягкого перехода).
     private var code: Int = -1
-    private var phase: Float = 0f
-    private var animator: ValueAnimator? = null
+    private var prevCode: Int = -1
+    private var transition: Float = 1f // 1 = только текущее, 0 = только предыдущее
 
+    // Фазы анимации (0..1). Разные длительности дают "не синхронную" жизнь слоёв.
+    private var phaseSlow: Float = 0f
+    private var phaseMid: Float = 0f
+    private var phaseFast: Float = 0f
+    private var slowAnim: ValueAnimator? = null
+    private var midAnim: ValueAnimator? = null
+    private var fastAnim: ValueAnimator? = null
+    private var transitionAnim: ValueAnimator? = null
+
+    // Палитра/кисти (переиспользуются, чтобы не мусорить в кадре).
     private val sunPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFC86A") }
+    private val sunCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFE6A8") }
     private val sunGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#55FFC86A") }
+    private val sunGlow2Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#22FFDFA0") }
     private val rayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#99FFD27A")
-        strokeWidth = dp(1.5f)
+        strokeWidth = dp(1.4f)
         strokeCap = Paint.Cap.ROUND
     }
     private val cloudPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D7DDE8") }
     private val cloudDarkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#AEB7C7") }
+    private val cloudBackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#99C7D2E3") }
     private val rainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#8CC8FF")
-        strokeWidth = dp(1.2f)
+        strokeWidth = dp(1.1f)
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val rainSoftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#669BC7F5")
+        strokeWidth = dp(1f)
         strokeCap = Paint.Cap.ROUND
     }
     private val snowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F2F7FF") }
@@ -45,44 +73,101 @@ class WeatherAnimView(context: Context) : View(context) {
         strokeWidth = dp(1.6f)
         strokeCap = Paint.Cap.ROUND
     }
-    private val flashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFEFA0") }
+    private val flashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFF2A8") }
+    private val flashGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#33FFF2A8") }
 
-    // Фиксированные "частицы" (дождь/снег) — чтобы не аллоцировать на каждом кадре.
-    private val drops = List(10) { Drop(Random.nextFloat(), Random.nextFloat(), 0.7f + Random.nextFloat() * 0.6f) }
-    private val flakes = List(8) { Drop(Random.nextFloat(), Random.nextFloat(), 0.4f + Random.nextFloat() * 0.5f) }
+    // Переиспользуемые объекты геометрии.
+    private val rect = RectF()
+    private val boltPath = Path()
 
-    private data class Drop(val x: Float, val y: Float, val s: Float)
+    // Фиксированные частицы: x/y — позиция в сетке, s — скорость/масштаб, a — амплитуда покачивания.
+    private data class Drop(val x: Float, val y: Float, val s: Float, val a: Float)
+    private val dropsFar = List(8) { Drop(Random.nextFloat(), Random.nextFloat(), 0.45f + Random.nextFloat() * 0.25f, 0.2f + Random.nextFloat() * 0.4f) }
+    private val dropsNear = List(12) { Drop(Random.nextFloat(), Random.nextFloat(), 0.85f + Random.nextFloat() * 0.45f, 0.4f + Random.nextFloat() * 0.6f) }
+    private val flakesFar = List(7) { Drop(Random.nextFloat(), Random.nextFloat(), 0.25f + Random.nextFloat() * 0.2f, 0.4f + Random.nextFloat() * 0.5f) }
+    private val flakesNear = List(9) { Drop(Random.nextFloat(), Random.nextFloat(), 0.45f + Random.nextFloat() * 0.35f, 0.7f + Random.nextFloat() * 0.8f) }
 
-    fun setWeather(code: Int) {
-        if (this.code == code && animator != null) return
-        this.code = code
-        start()
+    fun setWeather(newCode: Int) {
+        if (this.code == newCode && (slowAnim != null || !animationsEnabled())) return
+        val old = this.code
+        this.code = newCode
+        // Плавный переход: показываем предыдущее состояние и "проявляем" новое.
+        if (old >= 0 && old != newCode && animationsEnabled()) {
+            prevCode = old
+            transition = 0f
+            transitionAnim?.cancel()
+            transitionAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 420L
+                interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+                addUpdateListener { transition = it.animatedValue as Float; invalidate() }
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) { prevCode = -1; transition = 1f }
+                })
+                start()
+            }
+        } else {
+            prevCode = -1
+            transition = 1f
+        }
+        startIfNeeded()
         invalidate()
     }
 
-    private fun start() {
-        animator?.cancel()
-        // Длинный цикл: двигаем фазу 0..1 и считаем смещения в onDraw.
-        animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 2600L
+    private fun animationsEnabled(): Boolean {
+        // Уважаем системное "Отключение анимации" / reduced motion.
+        return try {
+            val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+            scale > 0f && ValueAnimator.areAnimatorsEnabled()
+        } catch (_: Throwable) {
+            ValueAnimator.areAnimatorsEnabled()
+        }
+    }
+
+    private fun startIfNeeded() {
+        if (!animationsEnabled()) {
+            stopAnimators()
+            // Статичный "красивый" кадр (середина цикла), без движения.
+            phaseSlow = 0.22f; phaseMid = 0.35f; phaseFast = 0.15f
+            return
+        }
+        if (slowAnim != null) return
+        // Несинхронные циклы: задний план медленнее, передний живее.
+        slowAnim = loop(7200L) { phaseSlow = it }
+        midAnim = loop(4200L) { phaseMid = it }
+        fastAnim = loop(2400L) { phaseFast = it }
+    }
+
+    private fun loop(durationMs: Long, onTick: (Float) -> Unit): ValueAnimator {
+        return ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = durationMs
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
-            addUpdateListener {
-                phase = it.animatedValue as Float
-                invalidate()
-            }
+            addUpdateListener { onTick(it.animatedValue as Float); invalidate() }
             start()
         }
     }
 
+    private fun stopAnimators() {
+        slowAnim?.cancel(); slowAnim = null
+        midAnim?.cancel(); midAnim = null
+        fastAnim?.cancel(); fastAnim = null
+        // transitionAnim не трогаем резко здесь; он сам закончится/не нужен в static режиме.
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (animator == null) start()
+        startIfNeeded()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        // Экономим батарею: вне экрана анимацию останавливаем.
+        if (visibility == VISIBLE) startIfNeeded() else stopAnimators()
     }
 
     override fun onDetachedFromWindow() {
-        animator?.cancel()
-        animator = null
+        stopAnimators()
+        transitionAnim?.cancel(); transitionAnim = null
         super.onDetachedFromWindow()
     }
 
@@ -92,121 +177,212 @@ class WeatherAnimView(context: Context) : View(context) {
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
+        // Рисуем предыдущее состояние (затухает) и текущее (проявляется).
+        if (prevCode >= 0 && transition < 1f) {
+            val a = ((1f - transition) * 255f).toInt().coerceIn(0, 255)
+            drawState(canvas, w, h, prevCode, a)
+        }
+        val aNow = (transition * 255f).toInt().coerceIn(0, 255)
+        drawState(canvas, w, h, code, aNow)
+    }
+
+    private fun drawState(canvas: Canvas, w: Float, h: Float, weatherCode: Int, alpha: Int) {
+        if (weatherCode < 0 || alpha <= 0) return
         when {
-            code == 0 || code == 1 -> drawSun(canvas, w, h, clouds = code == 1)
-            code == 2 -> drawSun(canvas, w, h, clouds = true)
-            code == 3 -> drawClouds(canvas, w, h, dark = false)
-            code == 45 || code == 48 -> drawFog(canvas, w, h)
-            code in 51..57 -> { drawClouds(canvas, w, h, dark = false); drawRain(canvas, w, h, light = true) }
-            code in 61..67 || code in 80..82 -> { drawClouds(canvas, w, h, dark = true); drawRain(canvas, w, h, light = code == 61 || code == 80) }
-            code in 71..77 || code in 85..86 -> { drawClouds(canvas, w, h, dark = true); drawSnow(canvas, w, h) }
-            code in 95..99 -> { drawClouds(canvas, w, h, dark = true); drawRain(canvas, w, h, light = false); drawFlash(canvas, w, h) }
-            code < 0 -> { /* нет данных — ничего */ }
-            else -> drawClouds(canvas, w, h, dark = false)
+            weatherCode == 0 -> drawClear(canvas, w, h, alpha, fewClouds = false)
+            weatherCode == 1 -> drawClear(canvas, w, h, alpha, fewClouds = true)
+            weatherCode == 2 -> drawPartlyCloudy(canvas, w, h, alpha)
+            weatherCode == 3 -> drawOvercast(canvas, w, h, alpha)
+            weatherCode == 45 || weatherCode == 48 -> drawFog(canvas, w, h, alpha)
+            weatherCode in 51..57 -> { drawOvercast(canvas, w, h, alpha); drawRain(canvas, w, h, alpha, intensity = 0) }
+            weatherCode in 61..67 || weatherCode in 80..82 -> { drawOvercast(canvas, w, h, alpha); drawRain(canvas, w, h, alpha, intensity = if (weatherCode == 61 || weatherCode == 80) 1 else 2) }
+            weatherCode in 71..77 || weatherCode in 85..86 -> { drawOvercast(canvas, w, h, alpha); drawSnow(canvas, w, h, alpha, heavy = weatherCode == 75 || weatherCode == 86) }
+            weatherCode in 95..99 -> { drawOvercast(canvas, w, h, alpha); drawRain(canvas, w, h, alpha, intensity = 2); drawFlash(canvas, w, h, alpha) }
+            else -> drawOvercast(canvas, w, h, alpha)
         }
     }
 
-    private fun drawSun(canvas: Canvas, w: Float, h: Float, clouds: Boolean) {
+    // ---------- СОЛНЦЕ / ЯСНО ----------
+
+    private fun drawClear(canvas: Canvas, w: Float, h: Float, alpha: Int, fewClouds: Boolean) {
         val cx = w * 0.72f
-        val cy = h * 0.42f
-        val r = h * 0.18f
-        val pulse = 1f + 0.06f * sin(phase * Math.PI.toFloat() * 2f)
+        val cy = h * 0.40f
+        val r = h * 0.17f
+        // "Дыхание" свечения: две синусоиды с разной скоростью = живее, но спокойно.
+        val breathe = 1f + 0.05f * sin(phaseMid * Math.PI.toFloat() * 2f) + 0.02f * sin(phaseSlow * Math.PI.toFloat() * 2f)
+        val glowA = (alpha * (0.28f + 0.06f * sin(phaseSlow * Math.PI.toFloat() * 2f))).toInt().coerceIn(0, 255)
 
-        // Мягкое свечение
-        canvas.drawCircle(cx, cy, r * 2.1f * pulse, sunGlowPaint)
-        canvas.drawCircle(cx, cy, r * pulse, sunPaint)
+        sunGlow2Paint.alpha = (glowA * 0.6f).toInt()
+        canvas.drawCircle(cx, cy, r * 2.6f * breathe, sunGlow2Paint)
+        sunGlowPaint.alpha = glowA
+        canvas.drawCircle(cx, cy, r * 1.9f * breathe, sunGlowPaint)
 
-        // Лучи (медленное вращение)
-        val rot = phase * 360f
+        sunPaint.alpha = alpha
+        canvas.drawCircle(cx, cy, r * breathe, sunPaint)
+        sunCorePaint.alpha = (alpha * 0.75f).toInt()
+        canvas.drawCircle(cx - r * 0.15f, cy - r * 0.15f, r * 0.55f * breathe, sunCorePaint)
+
+        // Лучи: медленное вращение + лёгкая пульсация длины.
+        val rot = phaseSlow * 360f
         for (i in 0 until 8) {
             val a = Math.toRadians((rot + i * 45f).toDouble())
-            val inner = r * 1.4f
-            val outer = r * 2.0f
-            val x1 = cx + cos(a).toFloat() * inner
-            val y1 = cy + sin(a).toFloat() * inner
-            val x2 = cx + cos(a).toFloat() * outer
-            val y2 = cy + sin(a).toFloat() * outer
-            rayPaint.alpha = (160 + 60 * sin(phase * Math.PI.toFloat() * 2f + i)).toInt().coerceIn(90, 220)
-            canvas.drawLine(x1, y1, x2, y2, rayPaint)
+            val pulse = 0.92f + 0.08f * sin(phaseMid * Math.PI.toFloat() * 2f + i * 0.7f)
+            val inner = r * 1.35f
+            val outer = r * (2.05f * pulse)
+            rayPaint.alpha = (alpha * (0.45f + 0.20f * ((sin(phaseMid * Math.PI.toFloat() * 2f + i) + 1f) / 2f))).toInt().coerceIn(0, 255)
+            canvas.drawLine(
+                cx + cos(a).toFloat() * inner, cy + sin(a).toFloat() * inner,
+                cx + cos(a).toFloat() * outer, cy + sin(a).toFloat() * outer,
+                rayPaint
+            )
         }
 
-        if (clouds) drawCloud(canvas, w * 0.55f, h * 0.62f, w * 0.34f, h * 0.18f, front = true)
-    }
-
-    private fun drawClouds(canvas: Canvas, w: Float, h: Float, dark: Boolean) {
-        val drift = (phase - 0.5f) * w * 0.06f
-        drawCloud(canvas, w * 0.58f + drift, h * 0.46f, w * 0.38f, h * 0.20f, front = false, dark = dark)
-        drawCloud(canvas, w * 0.42f - drift * 0.6f, h * 0.62f, w * 0.34f, h * 0.18f, front = true, dark = dark)
-    }
-
-    private fun drawCloud(canvas: Canvas, cx: Float, cy: Float, rw: Float, rh: Float, front: Boolean, dark: Boolean = false) {
-        val p = if (dark) cloudDarkPaint else cloudPaint
-        val base = if (front) p else Paint(p).apply { alpha = 170 }
-        val rect = RectF(cx - rw / 2, cy - rh / 2, cx + rw / 2, cy + rh / 2)
-        canvas.drawRoundRect(rect, rh, rh, base)
-        canvas.drawCircle(cx - rw * 0.22f, cy - rh * 0.25f, rh * 0.75f, base)
-        canvas.drawCircle(cx + rw * 0.05f, cy - rh * 0.35f, rh * 0.9f, base)
-        canvas.drawCircle(cx + rw * 0.28f, cy - rh * 0.15f, rh * 0.65f, base)
-    }
-
-    private fun drawRain(canvas: Canvas, w: Float, h: Float, light: Boolean) {
-        val count = if (light) 6 else drops.size
-        val baseY = h * 0.55f
-        val span = h * 0.45f
-        for (i in 0 until count) {
-            val d = drops[i]
-            val x = w * (0.18f + d.x * 0.64f)
-            val y = baseY + ((d.y + phase * d.s) % 1f) * span
-            val len = dp(5f) * d.s
-            rainPaint.alpha = if (light) 140 else 190
-            canvas.drawLine(x, y, x - dp(1.5f), y + len, rainPaint)
+        if (fewClouds) {
+            // Маленькое облако на переднем плане — намёк на "переменную".
+            drawCloud(canvas, w * 0.56f + drift(w, 0.018f, phaseSlow), h * 0.66f, w * 0.30f, h * 0.16f, alpha, dark = false, layer = 1)
         }
     }
 
-    private fun drawSnow(canvas: Canvas, w: Float, h: Float) {
+    private fun drawPartlyCloudy(canvas: Canvas, w: Float, h: Float, alpha: Int) {
+        // Солнце чуть дальше/выше + облака поверх (глубина).
+        drawClear(canvas, w, h, alpha, fewClouds = false)
+        drawCloud(canvas, w * 0.62f + drift(w, 0.012f, phaseSlow), h * 0.46f, w * 0.34f, h * 0.18f, (alpha * 0.75f).toInt(), dark = false, layer = 0)
+        drawCloud(canvas, w * 0.44f + drift(w, 0.028f, phaseMid), h * 0.66f, w * 0.36f, h * 0.19f, alpha, dark = false, layer = 1)
+    }
+
+    private fun drawOvercast(canvas: Canvas, w: Float, h: Float, alpha: Int) {
+        // Три слоя облаков: дальний (медленный, бледный) -> передний (контрастнее).
+        drawCloud(canvas, w * 0.62f + drift(w, 0.010f, phaseSlow), h * 0.38f, w * 0.42f, h * 0.20f, (alpha * 0.45f).toInt(), dark = false, layer = 0)
+        drawCloud(canvas, w * 0.36f + drift(w, 0.020f, phaseMid), h * 0.54f, w * 0.40f, h * 0.20f, (alpha * 0.75f).toInt(), dark = false, layer = 1)
+        drawCloud(canvas, w * 0.56f + drift(w, 0.030f, phaseMid), h * 0.68f, w * 0.38f, h * 0.20f, alpha, dark = true, layer = 2)
+    }
+
+    // ---------- ОБЛАКА / ТУМАН / ОСАДКИ ----------
+
+    private fun drawCloud(canvas: Canvas, cx: Float, cy: Float, rw: Float, rh: Float, alpha: Int, dark: Boolean, layer: Int) {
+        val p = when {
+            layer == 0 -> cloudBackPaint
+            dark -> cloudDarkPaint
+            else -> cloudPaint
+        }
+        p.alpha = alpha
+        rect.set(cx - rw / 2, cy - rh / 2, cx + rw / 2, cy + rh / 2)
+        canvas.drawRoundRect(rect, rh, rh, p)
+        canvas.drawCircle(cx - rw * 0.22f, cy - rh * 0.25f, rh * 0.75f, p)
+        canvas.drawCircle(cx + rw * 0.05f, cy - rh * 0.35f, rh * 0.90f, p)
+        canvas.drawCircle(cx + rw * 0.28f, cy - rh * 0.15f, rh * 0.65f, p)
+    }
+
+    private fun drawFog(canvas: Canvas, w: Float, h: Float, alpha: Int) {
+        // Слои тумана плывут в разных направлениях/скоростях.
+        for (i in 0..3) {
+            val y = h * (0.42f + i * 0.12f)
+            val dir = if (i % 2 == 0) 1f else -1f
+            val phase = if (i % 2 == 0) phaseSlow else phaseMid
+            val dx = drift(w, 0.05f - i * 0.006f, phase) * dir
+            fogPaint.alpha = ((alpha * (0.42f - i * 0.06f)).toInt()).coerceIn(0, 255)
+            fogPaint.strokeWidth = dp(1.8f - i * 0.15f)
+            canvas.drawLine(w * 0.16f + dx, y, w * 0.84f + dx, y, fogPaint)
+        }
+        // Лёгкая "дымка" сверху для глубины.
+        fogPaint.alpha = (alpha * 0.10f).toInt()
+        rect.set(w * 0.12f, h * 0.28f, w * 0.88f, h * 0.78f)
+        canvas.drawRoundRect(rect, dp(10f), dp(10f), fogPaint)
+    }
+
+    private fun drawRain(canvas: Canvas, w: Float, h: Float, alpha: Int, intensity: Int) {
+        // intensity: 0 морось, 1 дождь, 2 сильный/ливень
+        val wind = w * if (intensity >= 2) 0.035f else 0.018f
+        val baseY = h * 0.56f
+        val span = h * 0.44f
+
+        // Дальний слой: короче, прозрачнее, медленнее.
+        val farCount = when (intensity) { 0 -> 5; 1 -> 7; else -> dropsFar.size }
+        for (i in 0 until farCount) {
+            val d = dropsFar[i]
+            val x = w * (0.18f + d.x * 0.64f) + wind * 0.4f
+            val y = baseY + ((d.y + phaseMid * d.s) % 1f) * span
+            val len = dp(3.5f) * d.s
+            rainSoftPaint.alpha = (alpha * if (intensity == 0) 0.22f else 0.32f).toInt()
+            canvas.drawLine(x, y, x - wind * 0.15f, y + len, rainSoftPaint)
+        }
+
+        // Передний слой: быстрее и ярче.
+        val nearCount = when (intensity) { 0 -> 6; 1 -> 9; else -> dropsNear.size }
+        for (i in 0 until nearCount) {
+            val d = dropsNear[i]
+            val x = w * (0.14f + d.x * 0.72f) + wind
+            val y = baseY + ((d.y + phaseFast * d.s) % 1f) * span
+            val len = dp(5.5f) * d.s
+            rainPaint.alpha = (alpha * when (intensity) { 0 -> 0.35f; 1 -> 0.55f; else -> 0.72f }).toInt()
+            rainPaint.strokeWidth = dp(if (intensity >= 2) 1.2f else 1.0f)
+            canvas.drawLine(x, y, x - wind * 0.25f, y + len, rainPaint)
+        }
+    }
+
+    private fun drawSnow(canvas: Canvas, w: Float, h: Float, alpha: Int, heavy: Boolean) {
         val baseY = h * 0.52f
-        val span = h * 0.46f
-        for (i in flakes.indices) {
-            val f = flakes[i]
-            val sway = sin((phase + f.x) * Math.PI.toFloat() * 2f) * dp(2f)
-            val x = w * (0.18f + f.x * 0.64f) + sway
-            val y = baseY + ((f.y + phase * f.s * 0.55f) % 1f) * span
-            snowPaint.alpha = 180
-            canvas.drawCircle(x, y, dp(1.8f) * f.s + dp(0.6f), snowPaint)
+        val span = h * 0.48f
+        val wind = w * 0.02f
+
+        // Дальний снег — мелкий и медленный.
+        val farCount = if (heavy) flakesFar.size else max(4, flakesFar.size - 2)
+        for (i in 0 until farCount) {
+            val f = flakesFar[i]
+            val sway = sin((phaseSlow + f.x) * Math.PI.toFloat() * 2f) * dp(1.5f) * f.a
+            val x = w * (0.18f + f.x * 0.64f) + sway + wind * 0.3f
+            val y = baseY + ((f.y + phaseMid * f.s * 0.55f) % 1f) * span
+            snowPaint.alpha = (alpha * 0.35f).toInt()
+            canvas.drawCircle(x, y, dp(1.2f) * f.s + dp(0.4f), snowPaint)
+        }
+
+        // Ближний снег — крупнее, с покачиванием.
+        val nearCount = if (heavy) flakesNear.size else max(5, flakesNear.size - 2)
+        for (i in 0 until nearCount) {
+            val f = flakesNear[i]
+            val sway = sin((phaseMid + f.y) * Math.PI.toFloat() * 2f) * dp(3.0f) * f.a
+            val x = w * (0.14f + f.x * 0.72f) + sway + wind
+            val y = baseY + ((f.y + phaseFast * f.s * 0.35f) % 1f) * span
+            snowPaint.alpha = (alpha * 0.78f).toInt()
+            canvas.drawCircle(x, y, dp(2.0f) * f.s + dp(0.7f), snowPaint)
         }
     }
 
-    private fun drawFog(canvas: Canvas, w: Float, h: Float) {
-        val drift = (phase - 0.5f) * w * 0.10f
-        for (i in 0..2) {
-            val y = h * (0.52f + i * 0.14f)
-            val x1 = w * 0.18f + drift * (if (i % 2 == 0) 1f else -1f)
-            val x2 = w * 0.82f + drift * (if (i % 2 == 0) 1f else -1f)
-            fogPaint.alpha = 120 - i * 20
-            canvas.drawLine(x1, y, x2, y, fogPaint)
+    private fun drawFlash(canvas: Canvas, w: Float, h: Float, alpha: Int) {
+        // Редкая молния: два коротких импульса в "окне", потом долго тихо.
+        val t = (phaseSlow * 3f) % 1f
+        val pulse = when {
+            t < 0.05f -> 1f - (t / 0.05f) * 0.3f
+            t in 0.10f..0.14f -> 0.8f
+            else -> 0f
         }
+        if (pulse <= 0f) return
+
+        // Мягкая подсветка облака.
+        flashGlowPaint.alpha = (alpha * 0.18f * pulse).toInt()
+        rect.set(w * 0.28f, h * 0.34f, w * 0.84f, h * 0.72f)
+        canvas.drawRoundRect(rect, dp(12f), dp(12f), flashGlowPaint)
+
+        // Зигзаг молнии.
+        val x = w * 0.60f
+        val y = h * 0.56f
+        boltPath.reset()
+        boltPath.moveTo(x, y)
+        boltPath.lineTo(x - dp(3.5f), y + dp(7f))
+        boltPath.lineTo(x + dp(1.5f), y + dp(7.5f))
+        boltPath.lineTo(x - dp(2f), y + dp(15f))
+        boltPath.lineTo(x + dp(6f), y + dp(6f))
+        boltPath.lineTo(x + dp(1.5f), y + dp(5.5f))
+        boltPath.close()
+        flashPaint.alpha = (alpha * 0.95f * pulse).toInt()
+        canvas.drawPath(boltPath, flashPaint)
     }
 
-    private fun drawFlash(canvas: Canvas, w: Float, h: Float) {
-        // Редкая вспышка молнии (маленькая, аккуратная).
-        val t = (phase * 4f) % 1f
-        if (t < 0.08f || (t > 0.18f && t < 0.24f)) {
-            val x = w * 0.58f
-            val y = h * 0.58f
-            val path = Path()
-            path.moveTo(x, y)
-            path.lineTo(x - dp(4f), y + dp(8f))
-            path.lineTo(x + dp(1f), y + dp(8f))
-            path.lineTo(x - dp(2f), y + dp(16f))
-            path.lineTo(x + dp(6f), y + dp(6f))
-            path.lineTo(x + dp(1f), y + dp(6f))
-            path.close()
-            canvas.drawPath(path, flashPaint)
-            // лёгкая подсветка облака
-            flashPaint.alpha = 50
-            canvas.drawRoundRect(RectF(w * 0.25f, h * 0.35f, w * 0.85f, h * 0.72f), dp(10f), dp(10f), flashPaint)
-            flashPaint.alpha = 255
-        }
+    // ---------- УТИЛИТЫ ----------
+
+    /** Мягкий горизонтальный дрейф слоя (-amp..+amp) без рывков по петле. */
+    private fun drift(w: Float, ampFraction: Float, phase: Float): Float {
+        return sin(phase * Math.PI.toFloat() * 2f) * w * ampFraction
     }
 
     private fun dp(v: Float): Float = v * resources.displayMetrics.density
