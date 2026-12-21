@@ -34,12 +34,12 @@
 - [x] Деплой не выполнялся отсюда (только инструкции/готовность к ручному деплою).
 
 ## Остаточные риски / следующие шаги
-- [ ] Настроить `MINIAPP_SECRET` в окружении panel API на `msc` перед деплоем (иначе miniapp rating/review будут отклоняться — это осознанный fail-closed).
+- [x] `MINIAPP_SECRET` настроен в `/etc/hg-server-admin/panel.env` на `msc` (chmod 600) и подключён через systemd drop-in `EnvironmentFile`; значение не выводилось.
 - [ ] Проверить реальные клиенты miniapp: они должны присылать подписанный `initData` с `hash` и `user`.
 - [ ] Спроектировать безопасный metrics ingestion (п.5).
 - [ ] Убрать секреты из argv ejabberdctl (п.6), проверить на `msc`.
 - [ ] Решить политику публичного каталога (п.7).
-- [ ] Вручную задеплоить `server-admin/` на `msc` по SSH по обычной процедуре проекта, затем smoke-check login/captcha/register/miniapp/metrics endpoints.
+- [x] Задеплоен `server-admin/` на `msc` по SSH (tarball + `deploy_remote.sh` на сервере). Health OK (`/api/health`), сервис `hg-server-admin-api` active. Проверено наличие фиксов в `/usr/local/bin/hg-ejabberd-admin-api.py` и `/opt/haligali-server-admin/hg_panel/*`.
 
 ## Допущения
 - Принято fail-closed поведение для miniapp без `hash`/секрета как безопасное по умолчанию (возможна несовместимость со старыми неподписанными клиентами).

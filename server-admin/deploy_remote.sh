@@ -34,7 +34,8 @@ die()  { printf '[deploy][ERROR] %s\n' "$*" >&2; exit 1; }
 
 [ -n "$TAR" ] || die "usage: $0 <server-admin.tar.gz>"
 [ -f "$TAR" ] || die "tarball not found: $TAR"
-tar -tzf "$TAR" | grep -q '^server-admin/$' || die "tarball must contain a top-level 'server-admin/' directory"
+# avoid SIGPIPE+pipefail false-negative on large tarballs
+tar -tzf "$TAR" | awk 'NR==1{print; exit}' | grep -q '^server-admin/$' || die "tarball must contain a top-level 'server-admin/' directory"
 
 run() {
   if [ "$DRY_RUN" = "1" ]; then
