@@ -275,18 +275,33 @@ def _room_version(entry):
     raw = json.dumps(stable, ensure_ascii=False, sort_keys=True).encode("utf-8")
     return hashlib.sha1(raw).hexdigest()[:12]
 
-def public_rooms(since=None):
-    since_ms = 0
+MAX_ROOMS_PAGE = 200
+
+def _int_or_zero(value):
     try:
-        since_ms = int(float(since or 0))
+        return int(float(value or 0))
     except Exception:
-        since_ms = 0
+        return 0
+
+def public_rooms(since=None, limit=None, offset=None):
+    """Public room list with optional delta sync and pagination.
+
+    ``since`` returns only rooms changed after that millisecond stamp.
+    ``limit``/``offset`` page the result (5.1.3); ``total`` and ``hasMore``
+    describe the whole filtered list.
+
+    A room's version timestamp is written only when the room is actually
+    returned. Otherwise a paged client could advance its ``since`` cursor and
+    never see the rooms of the later pages.
+    """
+    since_ms = _int_or_zero(since)
+    limit = max(0, min(MAX_ROOMS_PAGE, _int_or_zero(limit)))
+    offset = max(0, _int_or_zero(offset))
     rows = cached("rooms", 10, rooms)
     store = _room_tags_load()
     versions = _room_versions_load()
     now = int(time.time() * 1000)
-    dirty = False
-    out = []
+    pending = []
     for r in rows or []:
         if not r.get("public"):
             continue
@@ -307,17 +322,27 @@ def public_rooms(since=None):
         seen = versions.get(jid)
         if not isinstance(seen, dict) or seen.get("version") != version:
             seen = {"version": version, "updatedAt": now}
-            versions[jid] = seen
-            dirty = True
         updated_at = int(seen.get("updatedAt") or now)
         if since_ms and updated_at <= since_ms:
             continue
         entry["version"] = version
         entry["updatedAt"] = updated_at
-        out.append(entry)
+        pending.append((jid, entry, seen))
+    total = len(pending)
+    page = pending[offset:]
+    if limit:
+        page = page[:limit]
+    last = offset + len(page)
+    dirty = False
+    for jid, _entry, seen in page:
+        if versions.get(jid) != seen:
+            versions[jid] = seen
+            dirty = True
     if dirty:
         _room_versions_save(versions)
-    return {"rooms": out, "serverTime": now}
+    out = [entry for _jid, entry, _seen in page]
+    return {"rooms": out, "serverTime": now, "total": total,
+            "hasMore": last < total}
 
 # ---------------- Room tags (channel/group discovery) ----------------
 # ejabberd MUC has no tags room option, so tags live in a panel-side JSON

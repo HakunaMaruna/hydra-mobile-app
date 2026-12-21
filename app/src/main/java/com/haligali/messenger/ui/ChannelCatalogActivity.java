@@ -42,8 +42,13 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
     private TextView status;
     private ListView list;
 
+    /** Catalog rows rendered per page (5.1.3). The rest loads on scroll. */
+    private static final int PAGE_SIZE = 30;
+
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final List<Channel> all = new ArrayList<>();
+    /** Rows that pass the current search, before paging. */
+    private final List<Channel> filtered = new ArrayList<>();
     private final List<Channel> shown = new ArrayList<>();
     private ChannelAdapter adapter;
 
@@ -74,6 +79,14 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
                 applyFilter(s == null ? "" : s.toString());
             }
             @Override public void afterTextChanged(android.text.Editable s) {}
+        });
+
+        // Load the next page when the user nears the end of the list.
+        list.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
+            @Override public void onScrollStateChanged(android.widget.AbsListView v, int state) {}
+            @Override public void onScroll(android.widget.AbsListView v, int first, int visible, int total) {
+                if (total > 0 && first + visible >= total - 3) appendPage();
+            }
         });
 
         list.setOnItemClickListener((parent, view, position, id) -> {
@@ -121,7 +134,9 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
     /** Prefetch room avatars for catalog items so photos appear without manual scrolling/binding quirks. */
     private void prefetchAvatars() {
         final List<String> jids = new ArrayList<>();
-        for (Channel ch : all) {
+        // Only the rows the user can see now: prefetching every catalog room
+        // decoded and downloaded avatars for hundreds of rows at once.
+        for (Channel ch : shown) {
             if (ch == null || ch.jid == null) continue;
             if (AvatarStore.load(this, ch.jid) != null) continue;
             jids.add(ch.jid);
@@ -292,6 +307,7 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
 
     private void applyFilter(String q) {
         shown.clear();
+        filtered.clear();
         final java.util.Map<Channel, Integer> scores = new java.util.HashMap<>();
         boolean hasQuery = q != null && !q.trim().isEmpty();
         for (Channel ch : all) {
@@ -300,12 +316,12 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
             List<String> tags = SearchTokens.withExtracted(ch.tags, desc);
             int s = SearchTokens.score(q, ch.name, Usernames.localpart(ch.jid), tags, desc);
             if (s >= 0) {
-                shown.add(ch);
+                filtered.add(ch);
                 scores.put(ch, s);
             }
         }
-        if (hasQuery && shown.size() > 1) {
-            java.util.Collections.sort(shown, (a, b) -> {
+        if (hasQuery && filtered.size() > 1) {
+            java.util.Collections.sort(filtered, (a, b) -> {
                 int sa = scores.getOrDefault(a, 0);
                 int sb = scores.getOrDefault(b, 0);
                 if (sa != sb) return Integer.compare(sb, sa);
@@ -317,13 +333,27 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
                 return an.compareToIgnoreCase(bn);
             });
         }
-        if (shown.isEmpty()) {
+        appendPage();
+        if (filtered.isEmpty()) {
             if (all.isEmpty()) showStatus(getString(R.string.channel_catalog_empty));
             else showStatus(getString(R.string.channel_catalog_not_found));
         } else {
             hideStatus();
         }
-        adapter.notifyDataSetChanged();
+    }
+
+    /** Append the next page of filtered rows; keeps the first screen light. */
+    private void appendPage() {
+        if (shown.size() >= filtered.size()) return;
+        int end = Math.min(shown.size() + PAGE_SIZE, filtered.size());
+        for (int i = shown.size(); i < end; i++) shown.add(filtered.get(i));
+        if (adapter != null) adapter.notifyDataSetChanged();
+        // A short page may not fill the screen, so the scroll listener would
+        // never fire: keep adding pages until the view can scroll.
+        if (list != null) list.post(() -> {
+            if (shown.size() < filtered.size()
+                    && list.getLastVisiblePosition() >= shown.size() - 3) appendPage();
+        });
     }
 
     /** Opens the room preview. Joining happens only from the explicit Join button. */

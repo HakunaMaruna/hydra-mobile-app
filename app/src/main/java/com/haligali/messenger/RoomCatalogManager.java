@@ -31,7 +31,9 @@ import java.util.Set;
 public final class RoomCatalogManager {
 
     private static final String PUBLIC_ROOMS_URL = "https://panel.hydrachat.online/api/public/rooms";
-    private static final long CACHE_TTL_MS = 5L * 60L * 1000L;
+    /** Short cache (5.1.2): a room deleted or renamed on the panel must show
+     *  up on the next catalog open, not five minutes later. */
+    private static final long CACHE_TTL_MS = 30L * 1000L;
     private static final int MAX_BODY_BYTES = 512 * 1024;
 
     private final XmppManager xmpp;
@@ -103,7 +105,7 @@ public final class RoomCatalogManager {
         }
     }
 
-    /** Best-effort cached refresh; refreshes if cache older than 5 minutes. */
+    /** Best-effort cached refresh; refreshes if the cache is older than 30 seconds. */
     public void ensurePublicRoomsCached() {
         if (subscribers.isEmpty()
                 || System.currentTimeMillis() - cacheAt > CACHE_TTL_MS) {
