@@ -55,6 +55,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         default void onPollVote(Msg msg, int optionIndex) {}
         default void onPostSeen(Msg msg) {}
         default void onThreadOpen(Msg msg) {}
+        /** Tap on an undecryptable message placeholder (request key refresh / retry). */
+        default void onDecryptRetry(Msg msg) {}
     }
     public interface SelectionListener { void onSelectionChanged(int count); }
     public interface StickerPackListener { void onStickerPack(String link); }
@@ -1596,6 +1598,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.bubble.setOnClickListener(open);
             h.body.setOnClickListener(open);
             if (h.articleCard != null) h.articleCard.setOnClickListener(open);
+        } else if (!selectionMode && actionListener != null && m.text != null
+                && isDecryptPlaceholderText(m.text) && !m.deletedForAll) {
+            // 10.2.1/10.2.2: undecryptable message is visible, tap asks for key refresh/retry.
+            View.OnClickListener retryDecrypt = v -> actionListener.onDecryptRetry(m);
+            h.bubble.setOnClickListener(retryDecrypt);
+            h.body.setOnClickListener(retryDecrypt);
         }
 
         if (actionListener != null) {

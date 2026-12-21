@@ -434,6 +434,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             @Override public void onPostSeen(Msg msg) {
                 try { xmpp.markPostViewed(peer, msg.id); } catch (Throwable ignored) {}
             }
+            @Override public void onDecryptRetry(Msg msg) { retryDecrypt(msg); }
             @Override public void onThreadOpen(Msg msg) {
                 String preview = msg.text == null ? ""
                         : com.haligali.messenger.ui.RichText.toPlain(msg.text);
@@ -1471,6 +1472,24 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     Toast.makeText(ChatKitChatActivity.this, text, Toast.LENGTH_LONG).show();
                 }
             };
+        }
+
+        private void retryDecrypt(Msg msg) {
+            if (msg == null) return;
+            Toast.makeText(this, "Запрашиваю обновление ключа…", Toast.LENGTH_SHORT).show();
+            new Thread(() -> {
+                try {
+                    if (peer != null && !xmpp.isConferenceJid(peer)) {
+                        xmpp.announceKey(peer, true);
+                    } else {
+                        // Group OMEMO: there is no 1:1 key exchange; nudge sync/reconnect.
+                        xmpp.ensureConnected();
+                        xmpp.requestMamSync();
+                    }
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("CRYPTO", "manual decrypt retry failed peer=" + peer, t);
+                }
+            }, "decrypt-retry").start();
         }
 
         private void showRetryDialog(Msg msg) {
