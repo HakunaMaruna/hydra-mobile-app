@@ -8,7 +8,8 @@
 %% instead of only being exercised on a live server.
 
 -module(hg_room_events_json).
--export([build_payload/1, group/1, json_escape/1, single_event/3, event/4]).
+-export([build_payload/1, group/1, json_escape/1, single_event/3, event/4,
+         settings_event/3, role_event/6]).
 
 %% ---------------------------------------------------------------------------
 %% Event bodies
@@ -30,6 +31,31 @@ event(Op, RoomJid, Ts, Extra) ->
         [[<<",\"">>, json_escape(op_bin(K)), <<"\":">>, json_value(V)]
          || {K, V} <- Extra],
         <<"}">>
+    ]).
+
+%% {"op":"settings","jid":...,"ts":...,"fields":{"title":"...","description":"..."}}
+%% Fields keep the given order; both keys and values are escaped.
+settings_event(RoomJid, Ts, Fields) ->
+    iolist_to_binary([
+        <<"{\"op\":\"settings\",\"jid\":\"">>, json_escape(RoomJid),
+        <<"\",\"ts\":">>, integer_to_binary(Ts),
+        <<",\"fields\":{">>,
+        join([[<<"\"">>, json_escape(op_bin(K)), <<"\":\"">>, json_escape(V), <<"\"">>]
+              || {K, V} <- Fields], <<",">>),
+        <<"}}">>
+    ]).
+
+%% {"op":"role_changed","jid":...,"ts":...,"user":"a@host",
+%%  "affiliation":"admin","role":"ADMIN","by":"owner@host"}
+role_event(RoomJid, Ts, User, Affiliation, Role, By) ->
+    iolist_to_binary([
+        <<"{\"op\":\"role_changed\",\"jid\":\"">>, json_escape(RoomJid),
+        <<"\",\"ts\":">>, integer_to_binary(Ts),
+        <<",\"user\":\"">>, json_escape(User),
+        <<"\",\"affiliation\":\"">>, json_escape(Affiliation),
+        <<"\",\"role\":\"">>, json_escape(Role),
+        <<"\",\"by\":\"">>, json_escape(By),
+        <<"\"}">>
     ]).
 
 op_bin(V) when is_atom(V) -> atom_to_binary(V, utf8);

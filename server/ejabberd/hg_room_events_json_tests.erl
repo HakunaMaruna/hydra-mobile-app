@@ -28,6 +28,9 @@ run() ->
     a_jid_with_special_characters_survives_escaping(),
     membership_event_carries_count_and_author(),
     membership_event_escapes_the_author(),
+    settings_event_carries_fields(),
+    settings_event_escapes_values(),
+    role_event_carries_target_and_role(),
     ok.
 
 single_event_is_valid_json() ->
@@ -88,6 +91,25 @@ membership_event_escapes_the_author() ->
        hg_room_events_json:event(member_left, ?ROOM, 7,
                                  [{by, <<"a\"b@localhost">>},
                                   {count, 1}])).
+
+settings_event_carries_fields() ->
+    eq(<<"{\"op\":\"settings\",\"jid\":\"news@conference.localhost\",\"ts\":9,"
+         "\"fields\":{\"title\":\"Новости\",\"description\":\"коротко\"}}">>,
+       hg_room_events_json:settings_event(?ROOM, 9,
+                                          [{title, <<"Новости"/utf8>>},
+                                           {description, <<"коротко"/utf8>>}])).
+
+settings_event_escapes_values() ->
+    eq(<<"{\"op\":\"settings\",\"jid\":\"news@conference.localhost\",\"ts\":3,"
+         "\"fields\":{\"title\":\"a\\\"b\"}}">>,
+       hg_room_events_json:settings_event(?ROOM, 3, [{<<"title">>, <<"a\"b">>}])).
+
+role_event_carries_target_and_role() ->
+    eq(<<"{\"op\":\"role_changed\",\"jid\":\"news@conference.localhost\",\"ts\":11,"
+         "\"user\":\"alice@localhost\",\"affiliation\":\"admin\","
+         "\"role\":\"ADMIN\",\"by\":\"owner@localhost\"}">>,
+       hg_room_events_json:role_event(?ROOM, 11, <<"alice@localhost">>,
+                                      <<"admin">>, <<"ADMIN">>, <<"owner@localhost">>)).
 
 %% Minimal assertion: a mismatch carries both sides in the crash report.
 eq(Expected, Expected) -> ok;

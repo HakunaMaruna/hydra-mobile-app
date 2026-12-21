@@ -8,9 +8,9 @@
 | Пункт | Что нужно было сделать | Как сделано |
 |-------|------------------------|-------------|
 | 4.1.1 | Модуль событий комнат на сервере | `server/ejabberd/mod_hg_room_events.erl`, батчинг в `hg_room_events_json.erl` |
-| 4.1.2 | Событие `op=settings` при смене названия/описания | Не сделано: ejabberd 23.10 не вызывает хук при изменении настроек комнаты |
+| 4.1.2 | Событие `op=settings` при смене названия/описания | Хук `muc_process_iq`: конфиг комнаты читается до применения, событие получают участники |
 | 4.1.3 | События `member_joined` / `member_left` | Хуки `join_room` / `leave_room` (23.10) + счётчик участников |
-| 4.1.4 | Событие `role_changed` | Не сделано: в 23.10 нет хука смены роли/аффилиации |
+| 4.1.4 | Событие `role_changed` | Хук `muc_process_iq` (`muc#admin`): `user`, `affiliation`, `role`, `by`; outcast шлёт `ban` самому забаненному |
 | 4.1.5 | Логирование исходящих событий | `logger:info` с опом, комнатой, числом получателей |
 | 4.2.1 | Клиентский слушатель событий | `XmppManager.roomEventsListener` |
 | 4.2.2 | Обработка `member_joined` / `member_left` | `RoomStatusStore` хранит счётчик, его берёт список чатов |
@@ -31,8 +31,8 @@
 {"op":"destroy","jid":"news@conference.host","ts":1797786372055}
 {"op":"member_joined","jid":"news@conference.host","by":"alice@host","count":42,"ts":1797786372055}
 {"op":"member_left","jid":"news@conference.host","by":"alice@host","count":41,"ts":1797786372055}
-{"op":"settings","jid":"news@conference.host","fields":{"title":"Новости"},"ts":1797786372055}
-{"op":"role_changed","jid":"news@conference.host","role":"ADMIN","ts":1797786372055}
+{"op":"settings","jid":"news@conference.host","ts":1797786372055,"fields":{"title":"Новости","description":"коротко"}}
+{"op":"role_changed","jid":"news@conference.host","ts":1797786372055,"user":"alice@host","affiliation":"admin","role":"ADMIN","by":"owner@host"}
 {"op":"batch","events":[ ... ]}
 ```
 
@@ -42,8 +42,14 @@
 
 ## Ограничения
 
-- ejabberd 23.10 не даёт хуков на смену настроек комнаты и на смену роли, поэтому
-  `settings` и `role_changed` сервер сейчас не рассылает. Клиент эти опы уже
-  обрабатывает — включение не потребует правок клиента.
+- Ни одна версия ejabberd не вызывает хук на смену настроек комнаты или
+  аффилиации. Поэтому `settings` и `role_changed` строятся из хука
+  `muc_process_iq`: IQ читается до применения комнатой, отправитель
+  проверяется по аффилиации (`owner` или `admin`), событие уходит в буфер.
+  Событие может прийти на мгновение раньше, чем комната применит изменение;
+  клиент применяет оба опа идемпотентно по `ts`.
+- Хук `room_destroyed` в ejabberd 24.10 и новее передаёт четвёртый аргумент
+  (`Persistent`). Модуль выбирает арность по версии (`destroy_arity/0`),
+  поэтому `destroy` работает и на старых, и на новых сборках.
 - FCM не подключён: push требует проекта Firebase, файла `google-services.json`
   и ключа сервера. Без них пункты 4.3.2–4.3.4 не сделать.

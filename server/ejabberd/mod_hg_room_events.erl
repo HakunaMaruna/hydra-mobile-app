@@ -22,14 +22,20 @@
 %% JSON construction and grouping live in hg_room_events_json, which carries
 %% no ejabberd dependency and is unit-tested by the CI build.
 %%
-%% Hooks: ejabberd 23.10 runs room_destroyed/3, join_room/4 and leave_room/4
-%% (mod_muc_room). The older names muc_room_destroyed/3 and
-%% muc_room_set_affiliation/5 are registered too: they fire on newer builds
+%% Hooks (mod_muc_room): join_room/4, leave_room/4 and room_destroyed.
+%% room_destroyed takes LServer, Room, Host on 23.10-24.04 and adds Persistent
+%% on 24.10 and newer, so the arity is chosen from the running ejabberd
+%% version in start/2. The legacy names muc_room_destroyed/3 and
+%% muc_room_set_affiliation/5 are registered too: they fire on older builds
 %% that kept them. A registered hook that this build never runs is harmless.
 %%
-%% 23.10 has no hook for a room config change or an affiliation change, so
-%% op=settings and op=role_changed are not sent. The client already handles
-%% both ops, so enabling them later needs no client change.
+%% No ejabberd release fires a hook when a room config or an affiliation
+%% changes. op=settings and op=role_changed are therefore taken from the
+%% muc_process_iq hook: the IQ addressed to the room is inspected before the
+%% room applies it, the sender is checked against the room affiliation, and
+%% the change is enqueued for the room members. The event may therefore
+%% arrive a moment before the room confirms the change; the client applies
+%% both ops idempotently by ts.
 %%
 %% Enable in ejabberd.yml:
 %%   modules:
@@ -45,6 +51,8 @@
          on_room_destroyed/3,
          on_room_set_affiliation/5,
          on_destroyed_room/3,
+         on_destroyed_room4/4,
+         on_muc_process_iq/2,
          on_room_joined/4,
          on_room_left/4]).
 
@@ -66,7 +74,11 @@
 start(_Host, _Opts) ->
     ejabberd_hooks:add(muc_room_destroyed, _Host, ?MODULE, on_room_destroyed, ?HOOK_SEQ),
     ejabberd_hooks:add(muc_room_set_affiliation, _Host, ?MODULE, on_room_set_affiliation, ?HOOK_SEQ),
-    ejabberd_hooks:add(room_destroyed, _Host, ?MODULE, on_destroyed_room, ?HOOK_SEQ),
+    case destroy_arity() of
+        4 -> ejabberd_hooks:add(room_destroyed, _Host, ?MODULE, on_destroyed_room4, ?HOOK_SEQ);
+        _ -> ejabberd_hooks:add(room_destroyed, _Host, ?MODULE, on_destroyed_room, ?HOOK_SEQ)
+    end,
+    ejabberd_hooks:add(muc_process_iq, _Host, ?MODULE, on_muc_process_iq, ?HOOK_SEQ),
     ejabberd_hooks:add(join_room, _Host, ?MODULE, on_room_joined, ?HOOK_SEQ),
     ejabberd_hooks:add(leave_room, _Host, ?MODULE, on_room_left, ?HOOK_SEQ),
     ensure_table(?BUFFER, set),
@@ -78,6 +90,8 @@ stop(_Host) ->
     ejabberd_hooks:delete(muc_room_destroyed, _Host, ?MODULE, on_room_destroyed, ?HOOK_SEQ),
     ejabberd_hooks:delete(muc_room_set_affiliation, _Host, ?MODULE, on_room_set_affiliation, ?HOOK_SEQ),
     ejabberd_hooks:delete(room_destroyed, _Host, ?MODULE, on_destroyed_room, ?HOOK_SEQ),
+    ejabberd_hooks:delete(room_destroyed, _Host, ?MODULE, on_destroyed_room4, ?HOOK_SEQ),
+    ejabberd_hooks:delete(muc_process_iq, _Host, ?MODULE, on_muc_process_iq, ?HOOK_SEQ),
     ejabberd_hooks:delete(join_room, _Host, ?MODULE, on_room_joined, ?HOOK_SEQ),
     ejabberd_hooks:delete(leave_room, _Host, ?MODULE, on_room_left, ?HOOK_SEQ),
     ok.
@@ -105,9 +119,137 @@ on_room_destroyed(RoomName, Server, _Reason) ->
         ok
     end.
 
-%% ejabberd 23.10 room_destroyed hook: LServer, Room, Host (MUC service)
+%% room_destroyed hook before 24.10: LServer, Room, Host (MUC service)
 on_destroyed_room(_LServer, RoomName, Server) ->
     on_room_destroyed(RoomName, Server, destroyed).
+
+%% room_destroyed hook on 24.10 and newer: LServer, Room, Host, Persistent.
+%% The destructions that matter here are the explicit ones either way.
+on_destroyed_room4(_LServer, RoomName, Server, _Persistent) ->
+    on_room_destroyed(RoomName, Server, destroyed).
+
+%% ---------------------------------------------------------------------------
+%% Room IQ inspection (settings, role changes)
+%% ---------------------------------------------------------------------------
+
+%% muc_process_iq runs for every IQ addressed to a room, with the decoded IQ
+%% and the room state. The IQ is returned unchanged: this module only reads
+%% it. Any failure here must not affect the room, so it is caught.
+on_muc_process_iq(#iq{type = set, sub_els = SubEls} = IQ, StateData) ->
+    try
+        room_iq_event(SubEls, IQ, StateData)
+    catch Class:Reason ->
+        logger:warning("mod_hg_room_events iq hook failed: ~p:~p", [Class, Reason]),
+        ok
+    end,
+    IQ;
+on_muc_process_iq(IQ, _StateData) ->
+    IQ.
+
+room_iq_event(SubEls, IQ, StateData) ->
+    To = IQ#iq.to,
+    From = IQ#iq.from,
+    case {To, From} of
+        {#jid{luser = RoomName, lserver = Server}, #jid{}} when RoomName =/= <<>> ->
+            RoomJid = room_jid(RoomName, Server),
+            Members = room_members(RoomName, Server),
+            Ts = erlang:system_time(millisecond),
+            case SubEls of
+                [#muc_owner{config = #xdata{type = submit, fields = Fields}}] ->
+                    case room_affiliation(From, StateData) of
+                        owner -> emit_settings(RoomJid, Members, Fields, Ts);
+                        _ -> ok
+                    end;
+                [#muc_admin{items = Items}] ->
+                    case room_affiliation(From, StateData) of
+                        owner -> emit_items(RoomJid, Members, Items, From, StateData, Ts);
+                        admin -> emit_items(RoomJid, Members, Items, From, StateData, Ts);
+                        _ -> ok
+                    end;
+                _ ->
+                    ok
+            end;
+        _ ->
+            ok
+    end.
+
+room_affiliation(From, StateData) ->
+    try mod_muc_room:get_affiliation(From, StateData)
+    catch _:_ -> none
+    end.
+
+%% A config submit carries the whole form, so the title and the description
+%% are reported on every save. Applying the same value twice is harmless on
+%% the client, and the buffer drops an identical event for 30 seconds.
+emit_settings(RoomJid, Members, Fields, Ts) ->
+    Changed = lists:append([settings_change(Var, first_value(Vals))
+                            || #xdata_field{var = Var, values = Vals} <- Fields]),
+    case Changed of
+        [] ->
+            ok;
+        _ ->
+            Event = hg_room_events_json:settings_event(RoomJid, Ts, Changed),
+            enqueue(Members, {settings, RoomJid, Changed}, Event),
+            log_event(settings, RoomJid, length(Members), Ts)
+    end.
+
+first_value([V | _]) -> V;
+first_value(_) -> <<>>.
+
+settings_change(<<"muc#roomconfig_roomname">>, Value) -> [{<<"title">>, Value}];
+settings_change(<<"roomname">>, Value) -> [{<<"title">>, Value}];
+settings_change(<<"muc#roomconfig_roomdesc">>, Value) -> [{<<"description">>, Value}];
+settings_change(<<"roomdesc">>, Value) -> [{<<"description">>, Value}];
+settings_change(_Var, _Value) -> [].
+
+%% muc#admin set carries one item per user whose affiliation changes.
+emit_items(RoomJid, Members, Items, From, StateData, Ts) ->
+    By = to_bin(jid:encode(From)),
+    lists:foreach(
+        fun(#muc_item{jid = #jid{} = Target, affiliation = Aff}) when Aff =/= undefined ->
+                TargetBare = to_bin(jid:encode(jid:remove_resource(Target))),
+                AffBin = to_bin(Aff),
+                case room_affiliation(Target, StateData) =:= Aff of
+                    true ->
+                        ok;
+                    false ->
+                        emit_role(RoomJid, Members, TargetBare, AffBin, By, Ts),
+                        case Aff of
+                            outcast ->
+                                Ban = hg_room_events_json:event(ban, RoomJid, Ts,
+                                                                [{by, By}]),
+                                enqueue([TargetBare], {ban, RoomJid}, Ban),
+                                log_event(ban, RoomJid, 1, Ts);
+                            _ ->
+                                ok
+                        end
+                end;
+           (_) ->
+                ok
+        end, Items).
+
+emit_role(RoomJid, Members, Target, AffBin, By, Ts) ->
+    Role = string:uppercase(AffBin),
+    Event = hg_room_events_json:role_event(RoomJid, Ts, Target, AffBin, Role, By),
+    enqueue(lists:usort([Target | Members]), {role_changed, RoomJid, Target, AffBin}, Event),
+    log_event(role_changed, RoomJid, length(Members), Ts).
+
+%% room_destroyed gained a fourth argument (Persistent) in ejabberd 24.10.
+destroy_arity() ->
+    Vsn = case catch application:get_key(ejabberd, vsn) of
+              {ok, V} -> to_bin(V);
+              _ -> <<>>
+          end,
+    case re:run(Vsn, "([0-9]+)\\.([0-9]+)", [{capture, all_but_first, binary}]) of
+        {match, [Major, Minor]} ->
+            case {binary_to_integer(Major), binary_to_integer(Minor)} of
+                {Maj, Min} when Maj > 24; Maj =:= 24, Min >= 10 -> 4;
+                _ -> 3
+            end;
+        _ ->
+            %% Unknown build: 26.x is the production target, use its arity.
+            4
+    end.
 
 %% Legacy muc_room_set_affiliation hook: RoomName, Server, Nick, Jid, Affiliation
 on_room_set_affiliation(RoomName, Server, _Nick, Jid, Affiliation) ->

@@ -46,7 +46,12 @@ public final class ChatStore {
     private static final Map<String, String> statuses = new HashMap<>();
     private static Context appCtx = null;
     private static boolean loaded = false;
+    /** True while the first read from Room runs on its own thread. */
+    private static boolean loading = false;
     private static int loadAttempts = 0;
+    /** Listener calls are posted here when a background thread changed the store. */
+    private static final android.os.Handler mainHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
     private static final String PREF = "chat_store";
     private static final String KEY = "data_v1";
 
@@ -62,7 +67,7 @@ public final class ChatStore {
 
     public static synchronized void init(@Nullable Context ctx) {
         if (ctx != null) appCtx = ctx.getApplicationContext();
-        if (!loaded && appCtx != null) load();
+        if (!loaded && !loading && appCtx != null) startLoad();
     }
 
     public static synchronized void add(@NonNull StoreListener l) { if (!listeners.contains(l)) listeners.add(l); }
@@ -125,9 +130,18 @@ public final class ChatStore {
 
     private static void notifyChanged() {
         // UI listeners first (immediate), persistence debounced in background.
+        // The first load runs off the main thread, so a listener call from
+        // there is posted to the main thread instead of touching views from
+        // the loader.
         List<StoreListener> copy;
         synchronized (ChatStore.class) { copy = new ArrayList<>(listeners); }
-        for (StoreListener l : copy) l.onStoreChanged();
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            for (StoreListener l : copy) l.onStoreChanged();
+        } else if (!copy.isEmpty()) {
+            mainHandler.post(() -> {
+                for (StoreListener l : copy) l.onStoreChanged();
+            });
+        }
         persistSoon();
     }
 
@@ -1656,14 +1670,43 @@ public final class ChatStore {
         }
     }
 
-    private static synchronized void load() {
-        if (appCtx == null) return;
-        loaded = true;
+    /** Start the first read from Room on a background thread. */
+    private static synchronized void startLoad() {
+        if (appCtx == null || loaded || loading) return;
+        loading = true;
+        Thread t = new Thread(ChatStore::readAllFromRoom, "chatstore-load");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Read every stored message off the main thread, then merge it into memory. */
+    private static void readAllFromRoom() {
+        List<MessageEntity> all;
+        try {
+            all = AppDatabase.get(appCtx).messages().all();
+        } catch (Throwable t) {
+            synchronized (ChatStore.class) { loading = false; }
+            com.haligali.messenger.util.DiagLog.e("STORE", "load read failed attempt="
+                    + loadAttempts + ": " + t);
+            return;
+        }
+        boolean ok;
+        synchronized (ChatStore.class) {
+            ok = applyLoaded(all);
+            loaded = ok;
+            loading = false;
+        }
+        if (ok) notifyChanged();
+    }
+
+    /** Merge stored messages and conversations into the in-memory store. */
+    private static synchronized boolean applyLoaded(List<MessageEntity> all) {
+        if (appCtx == null) return false;
         loadAttempts++;
+        boolean ok = true;
         // 1) load from Room
         try {
             AppDatabase db = AppDatabase.get(appCtx);
-            List<MessageEntity> all = db.messages().all();
             // Edit/delete payloads leaked as plain messages by older builds
             // (OMEMO path stored decrypted HGEDIT1 verbatim). Collected in
             // the loop below, healed after every thread is loaded.
@@ -1823,7 +1866,7 @@ public final class ChatStore {
                         // The old "< 3 attempts" cap made the third failure
                         // permanent for the process lifetime: always allow the
                         // next init() to retry the read.
-                        loaded = false;
+                        ok = false;
                     }
         try { purgeMarketThreads(); } catch (Throwable t) { persistFailed("market purge on load", null, t); }
         try { migrateDeletedOnLoad(); } catch (Throwable t) { persistFailed("tombstone migration", null, t); }
@@ -1856,6 +1899,7 @@ public final class ChatStore {
             // Only the counters can fail here; the load itself already ran.
             com.haligali.messenger.util.DiagLog.w("STORE", "load summary failed: " + t);
         }
+        return ok;
     }
 
     private static synchronized void importLegacyJson() {

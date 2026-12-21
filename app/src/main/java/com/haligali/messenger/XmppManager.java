@@ -4389,8 +4389,26 @@ public class XmppManager {
                 com.haligali.messenger.data.RoomStatusStore.markBanned(jid, ts);
                 break;
             case "settings":
-                com.haligali.messenger.data.RoomStatusStore.updateRoomMeta(jid, evt.optJSONObject("fields"));
+                com.haligali.messenger.data.RoomStatusStore.updateRoomMeta(jid, evt.optJSONObject("fields"), ts);
                 break;
+            case "member_joined":
+                com.haligali.messenger.data.RoomStatusStore.markMemberJoined(
+                        jid, ts, evt.optInt("count", -1));
+                break;
+            case "member_left":
+                com.haligali.messenger.data.RoomStatusStore.markMemberLeft(
+                        jid, ts, evt.optInt("count", -1));
+                break;
+            case "role_changed": {
+                // Only the target of the event needs the change: every other
+                // member keeps their own role.
+                String user = evt.optString("user", "");
+                String own = ownBareJid();
+                if (user.isEmpty() || own == null || !user.equalsIgnoreCase(own)) break;
+                String affiliation = evt.optString("affiliation", evt.optString("role", ""));
+                com.haligali.messenger.data.RoomStatusStore.setOwnRole(jid, affiliation, ts);
+                break;
+            }
             default:
                 break;
         }
