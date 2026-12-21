@@ -367,7 +367,7 @@
   - Артефакт: таблица в `docs/TECH_DEBT_EXCEPTIONS.md` (файл, класс, причина, план замены).
 - [ ] **11.1.2.** Критический путь OMEMO/XMPP: заменить broad catch на типизированные (`SmackException`, `XMPPException`, `IOException`, `InterruptedException`, `CorruptedOmemoKeyException` и т.п.) + `DiagLog` + метрика.
 - [ ] **11.1.3.** Критический путь Room/Store: заменить `Throwable` на `SQLiteException`/`IllegalStateException` где применимо; не глушить запись/миграцию молча.
-- [ ] **11.1.4.** Добавить lint/check задачу или grep-gate в CI: падать при появлении новых `catch (Throwable ignored)` в `app/src/main/java`.
+- [x] **11.1.4.** Добавить lint/check задачу или grep-gate в CI: падать при появлении новых `catch (Throwable ignored)` в `app/src/main/java` — `scripts/check_ignored_throwables.py` (ratchet baseline=728, 2026-12-21) + шаг `Check no new ignored Throwables (ratchet)` в `.github/workflows/build-apk.yml`.
 
 ### 11.2. Интеграционные прогоны и CI
 - [ ] **11.2.1.** Nightly/staging job для 3.2.1–3.2.3 на живом сервере (секреты `HG_IT_*` в CI environment).
