@@ -76,16 +76,37 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
     }
 
     override fun createWidget(context: Context): View {
-        val container = LinearLayout(context)
-        container.orientation = LinearLayout.VERTICAL
-        // Компактные отступы: виджет стал ниже/уже, текст не должен обрезаться.
-        container.setPadding(dp(context, 10), dp(context, 8), dp(context, 10), dp(context, 8))
+        val root = android.widget.FrameLayout(context)
         val bg = android.graphics.drawable.GradientDrawable()
         bg.cornerRadius = dp(context, 14).toFloat()
         bg.setColor(0xCC1A1D24.toInt())
         bg.setStroke(dp(context, 1), 0x33FFFFFF)
-        container.background = bg
-        container.elevation = dp(context, 4).toFloat()
+        root.background = bg
+        root.elevation = dp(context, 4).toFloat()
+        root.clipToOutline = true
+
+        // Для погоды добавляем анимированную иконку (дождь/снег/солнце и т.д.).
+        if (id == "weather_app") {
+            val anim = WeatherAnimView(context)
+            anim.tag = "weather_anim"
+            val animLp = android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            anim.layoutParams = animLp
+            anim.alpha = 0.95f
+            root.addView(anim)
+        }
+
+        val container = LinearLayout(context)
+        container.orientation = LinearLayout.VERTICAL
+        // Компактные отступы: виджет стал ниже/уже, текст не должен обрезаться.
+        container.setPadding(dp(context, 10), dp(context, 8), dp(context, 10), dp(context, 8))
+        val containerLp = android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+        )
+        container.layoutParams = containerLp
 
         val titleTv = TextView(context)
         titleTv.text = title
@@ -108,8 +129,9 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
         subTv.tag = "subtitle"
         container.addView(subTv)
 
-        applyWidgetData(context, container)
-        return container
+        root.addView(container)
+        applyWidgetData(context, root)
+        return root
     }
 
     override fun refreshWidget(context: Context, view: View) {
@@ -127,9 +149,12 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
             val city = o.optString("city", "")
             val temp = o.optString("temp", "")
             val desc = o.optString("desc", "")
+            val code = if (o.has("code")) o.optInt("code", -1) else -1
             if (city.isNotEmpty()) {
                 if (titleTv != null) titleTv.text = city
                 if (subTv != null) subTv.text = if (temp.isNotEmpty()) temp + (if (desc.isNotEmpty()) " · $desc" else "") else desc
+                // Анимация погоды в виджете (если это weather_app).
+                (view.findViewWithTag<View>("weather_anim") as? WeatherAnimView)?.setWeather(code)
                 return
             }
 
