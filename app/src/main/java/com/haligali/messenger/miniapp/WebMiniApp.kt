@@ -78,7 +78,8 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
     override fun createWidget(context: Context): View {
         val container = LinearLayout(context)
         container.orientation = LinearLayout.VERTICAL
-        container.setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 10))
+        // Компактные отступы: виджет стал ниже/уже, текст не должен обрезаться.
+        container.setPadding(dp(context, 10), dp(context, 8), dp(context, 10), dp(context, 8))
         val bg = android.graphics.drawable.GradientDrawable()
         bg.cornerRadius = dp(context, 14).toFloat()
         bg.setColor(0xCC1A1D24.toInt())
@@ -89,8 +90,12 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
         val titleTv = TextView(context)
         titleTv.text = title
         titleTv.setTextColor(0xFFFFFFFF.toInt())
-        titleTv.textSize = 14f
+        titleTv.textSize = 13f
         titleTv.setTypeface(null, android.graphics.Typeface.BOLD)
+        // Название города/валюты не рвём по буквам: одна строка, аккуратное усечение.
+        titleTv.maxLines = 1
+        titleTv.ellipsize = android.text.TextUtils.TruncateAt.END
+        titleTv.setSingleLine(true)
         titleTv.tag = "title"
         container.addView(titleTv)
 
@@ -98,6 +103,8 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
         subTv.text = subtitle
         subTv.setTextColor(0xFFA9ABB1.toInt())
         subTv.textSize = 11f
+        subTv.maxLines = 2
+        subTv.ellipsize = android.text.TextUtils.TruncateAt.END
         subTv.tag = "subtitle"
         container.addView(subTv)
 

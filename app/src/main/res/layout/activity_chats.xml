@@ -4,27 +4,18 @@
     android:background="@color/chats_bg"
     android:clipChildren="false" android:clipToPadding="false">
 
-    <!-- Full-height chat list: scrolls edge-to-edge behind top/bottom islands. -->
-    <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent">
-        <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="match_parent"
-            android:divider="@null" android:dividerHeight="0dp" android:background="@color/chats_bg"
-            android:scrollbars="none" android:clipToPadding="false"
-            android:paddingTop="168dp" android:paddingBottom="96dp"/>
+    <!-- Нормальный вертикальный поток: шапка/виджеты/фильтры сверху, список ниже. -->
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical">
 
-        <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:gravity="center" android:padding="32dp" android:text="@string/no_chats"
-            android:textColor="@color/chats_text_secondary" android:textSize="15sp" android:visibility="gone"/>
-    </FrameLayout>
-
-    <!-- Top floating overlay: transparent container, islands keep their own bg. -->
-    <LinearLayout android:id="@+id/chatsTopOverlay"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_gravity="top"
-        android:orientation="vertical"
-        android:background="@color/chats_bg"
-        android:clickable="false" android:focusable="false"
-        android:clipChildren="false" android:clipToPadding="false">
+        <!-- Верхний блок: шапка, поиск, виджеты, фильтры (без overlay-перекрытия списка). -->
+        <LinearLayout android:id="@+id/chatsTopOverlay"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@color/chats_bg"
+            android:clickable="false" android:focusable="false"
+            android:clipChildren="false" android:clipToPadding="false">
 
         <!-- Top bar: profile avatar (left) · Hydra mark (center) · device switch (right) -->
         <FrameLayout android:id="@+id/chatsHeader"
@@ -119,6 +110,22 @@
             android:paddingStart="16dp" android:paddingEnd="16dp"
             android:layout_marginBottom="4dp"
             android:visibility="gone"/>
+
+    </LinearLayout>
+
+        <!-- Список чатов: начинается строго ниже фильтров, без наложения на верхний блок. -->
+        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1">
+            <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:divider="@null" android:dividerHeight="0dp" android:background="@color/chats_bg"
+                android:scrollbars="none" android:clipToPadding="false"
+                android:paddingTop="0dp" android:paddingBottom="96dp"/>
+
+            <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center" android:padding="32dp" android:text="@string/no_chats"
+                android:textColor="@color/chats_text_secondary" android:textSize="15sp" android:visibility="gone"/>
+        </FrameLayout>
 
     </LinearLayout>
 

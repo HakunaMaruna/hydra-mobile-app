@@ -33,8 +33,9 @@ object MiniAppWidgets {
     }
     private const val KEY_VISIBLE = "visible"
     private const val KEY_HIDDEN = "hidden"
-    private const val WIDGET_WIDTH_DP = 84
-    private const val WIDGET_HEIGHT_DP = 96
+    // Компактные прямоугольные карточки: ~3 виджета в ряд, высота на ~33% меньше прежней.
+    private const val WIDGET_WIDTH_DP = 96
+    private const val WIDGET_HEIGHT_DP = 64
     private const val WIDGET_MARGIN_DP = 6
     private const val BTN_SIZE_DP = 32
     private const val REFRESH_MS = 5 * 60 * 1000L
@@ -58,8 +59,12 @@ object MiniAppWidgets {
     }
 
     fun populate(activity: Activity, row: LinearLayout?) {
-        scheduleWidgetRefresh(activity)
-        MiniAppRegistry.refreshCatalog(activity)
+        // Тяжёлые операции (WorkManager/сетевой каталог) — только при первом bind,
+        // иначе клик по "скрыть/добавить" может блокировать UI.
+        if (rowRef == null) {
+            try { scheduleWidgetRefresh(activity) } catch (t: Throwable) {}
+            try { MiniAppRegistry.refreshCatalog(activity) } catch (t: Throwable) {}
+        }
         activityRef = activity
         rowRef = row
         // Обновляем прозрачность верхнего бара в зависимости от скрытия виджетов.
@@ -90,6 +95,7 @@ object MiniAppWidgets {
             showBtn.setColorFilter(android.graphics.Color.WHITE)
             val showParams = LinearLayout.LayoutParams(dp(activity, BTN_SIZE_DP), dp(activity, BTN_SIZE_DP))
             showParams.setMargins(dp(activity, 4), 0, dp(activity, 4), 0)
+            showParams.gravity = android.view.Gravity.CENTER_VERTICAL
             showBtn.layoutParams = showParams
             showBtn.contentDescription = "Показать виджеты"
             showBtn.setOnClickListener { setHidden(activity, false) }

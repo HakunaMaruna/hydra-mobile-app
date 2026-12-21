@@ -81,23 +81,21 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         }
         me = null; // the "Вы alice / E2E" row was removed from the header
 
-        // Edge-to-edge list: keep it scrollable behind floating top/bottom islands.
+        // Список в нормальном вертикальном потоке под шапкой/виджетами/фильтрами.
+        // Нижний островок остаётся overlay — для него оставляем только нижний inset.
         final View topOverlay = findViewById(R.id.chatsTopOverlay);
         final View bottomIsland = findViewById(R.id.islandRoot);
-        if (topOverlay != null && bottomIsland != null && list != null) {
+        if (bottomIsland != null && list != null) {
             final Runnable adjustListInsets = () -> {
-                int top = topOverlay.getHeight();
                 int bottom = bottomIsland.getHeight();
-                if (top <= 0 && bottom <= 0) return;
-                int padTop = top > 0 ? top : list.getPaddingTop();
+                int padTop = 0; // top overlay теперь в потоке, доп. отступ сверху не нужен
                 int padBottom = bottom > 0 ? bottom : list.getPaddingBottom();
                 if (list.getPaddingTop() != padTop || list.getPaddingBottom() != padBottom) {
                     list.setPadding(list.getPaddingLeft(), padTop, list.getPaddingRight(), padBottom);
                 }
             };
-            topOverlay.post(adjustListInsets);
+            if (topOverlay != null) topOverlay.post(adjustListInsets);
             bottomIsland.post(adjustListInsets);
-            topOverlay.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> adjustListInsets.run());
             bottomIsland.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> adjustListInsets.run());
         }
 
@@ -1513,6 +1511,17 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         super.onNewIntent(intent);
         setIntent(intent);
         handleDeepLink(intent);
+        // Возврат на главный экран чатов: показываем начало списка под виджетами/фильтрами.
+        resetChatsScrollToTop();
+    }
+
+    /** Сбрасывает скролл к первому чату, чтобы список начинался под виджетами и фильтрами. */
+    private void resetChatsScrollToTop() {
+        if (list == null) return;
+        list.post(() -> {
+            if (list == null) return;
+            list.setSelection(0);
+        });
     }
 
     /** Ask before a deep link joins a channel (audit #21): links are
