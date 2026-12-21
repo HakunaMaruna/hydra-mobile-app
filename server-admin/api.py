@@ -779,7 +779,8 @@ class Handler(BaseHTTPRequestHandler):
                     qs = urllib.parse.parse_qs(parsed.query)
                     self.send_json(public_users((qs.get("q") or [""])[0]))
                 elif rest == "rooms":
-                    self.send_json(public_rooms())
+                    # ?since=<ms> returns only rooms changed after that point.
+                    self.send_json(public_rooms(since=_p("since")))
                 elif rest == "stickers":
                     self.send_json(public_sticker_list())
                 elif rest.startswith("stickers/"):

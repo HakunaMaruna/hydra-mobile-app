@@ -526,6 +526,11 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         desc = sanitizeDescription(desc);
         final String safeDesc = desc;
         final String safeName = name;
+        // Optimistic update (remediation 4.4.2): the local copy is applied at
+        // once, and these values are restored when the server rejects it.
+        final String previousName = title;
+        final String previousDesc = ChannelSettings.description(this, roomJid);
+        final java.util.List<String> previousTags = ChannelSettings.tags(this, roomJid);
         title = safeName;
         ChannelSettings.setDescription(this, roomJid, safeDesc);
         final java.util.List<String> newTags = com.haligali.messenger.util.SearchTokens.parseTagInput(
@@ -534,9 +539,28 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         try { com.haligali.messenger.data.ChatStore.setTitle(roomJid, safeName); } catch (Throwable ignored) {}
         com.haligali.messenger.ui.SuccessCheckView.show(this);
         new Thread(() -> {
-            try { xmpp.updateChannelInfo(roomJid, safeName, safeDesc); } catch (Throwable ignored) {}
+            boolean ok = false;
+            try { ok = xmpp.updateChannelInfo(roomJid, safeName, safeDesc); }
+            catch (Throwable t) { DiagLog.w("CHANNEL", "description update failed: " + t); }
+            if (!ok) {
+                runOnUiThread(() -> rollbackInfo(previousName, previousDesc, previousTags));
+                return;
+            }
             try { com.haligali.messenger.util.RoomTagsSync.sync(ChannelSettingsActivity.this, roomJid, newTags); } catch (Throwable ignored) {}
         }, "channel-info").start();
+    }
+
+    /** Restore the previous name/description/tags after a failed server update. */
+    private void rollbackInfo(String previousName, String previousDesc, java.util.List<String> previousTags) {
+        if (isFinishing() || isDestroyed()) return;
+        if (previousName != null && !previousName.isEmpty()) {
+            title = previousName;
+            try { com.haligali.messenger.data.ChatStore.setTitle(roomJid, previousName); } catch (Throwable ignored) {}
+            if (channelNameField != null) channelNameField.setText(previousName);
+        }
+        ChannelSettings.setDescription(this, roomJid, previousDesc == null ? "" : previousDesc);
+        if (previousTags != null) ChannelSettings.setTags(this, roomJid, previousTags);
+        Toast.makeText(this, R.string.channel_info_save_failed, Toast.LENGTH_SHORT).show();
     }
 
     /**
@@ -988,6 +1012,9 @@ public class ChannelSettingsActivity extends AppCompatActivity {
             name = title;
         }
         final String safeName = name;
+        // Optimistic rename (remediation 4.4.2): restore the old title when
+        // the server rejects the new room name.
+        final String previousName = title;
         title = safeName;
         try { com.haligali.messenger.data.ChatStore.setTitle(roomJid, safeName); } catch (Throwable ignored) {}
         if (channelNameField != null) channelNameField.setEnabled(false);
@@ -995,10 +1022,28 @@ public class ChannelSettingsActivity extends AppCompatActivity {
         if (editNameBtn != null) editNameBtn.setVisibility(View.VISIBLE);
         com.haligali.messenger.ui.SuccessCheckView.show(this);
         new Thread(() -> {
+            boolean ok = false;
             try {
-                xmpp.updateChannelInfo(roomJid, safeName, ChannelSettings.description(this, roomJid));
-            } catch (Throwable ignored) {}
+                ok = xmpp.updateChannelInfo(roomJid, safeName, ChannelSettings.description(this, roomJid));
+            } catch (Throwable t) {
+                DiagLog.w("CHANNEL", "name update failed: " + t);
+            }
+            if (!ok) runOnUiThread(() -> rollbackName(previousName));
         }, "channel-name").start();
+    }
+
+    /** Restore the previous room name after a failed server update. */
+    private void rollbackName(String previousName) {
+        if (isFinishing() || isDestroyed()) return;
+        if (previousName != null && !previousName.isEmpty()) {
+            title = previousName;
+            try { com.haligali.messenger.data.ChatStore.setTitle(roomJid, previousName); } catch (Throwable ignored) {}
+            if (channelNameField != null) channelNameField.setText(previousName);
+        }
+        if (channelNameField != null) channelNameField.setEnabled(true);
+        if (saveNameBtn != null) saveNameBtn.setVisibility(View.VISIBLE);
+        if (editNameBtn != null) editNameBtn.setVisibility(View.GONE);
+        Toast.makeText(this, R.string.channel_name_failed, Toast.LENGTH_SHORT).show();
     }
 
     /** Deeplink alias change: validated, availability-checked, once per 30 days (local policy). */

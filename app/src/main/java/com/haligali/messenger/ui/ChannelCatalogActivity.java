@@ -25,6 +25,7 @@ import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.data.ChatStore;
 import com.haligali.messenger.model.Channel;
 import com.haligali.messenger.util.AvatarStore;
+import com.haligali.messenger.util.ChannelSettings;
 import com.haligali.messenger.util.DeletedChatsStore;
 import com.haligali.messenger.util.SearchTokens;
 import com.haligali.messenger.util.Usernames;
@@ -202,7 +203,12 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
      *  Best-effort: on any failure the local/XMPP data still applies. */
     private void mergePanelTags(List<Channel> channels) {
         try {
-            final String roomsUrl = "https://panel.hydrachat.online/api/public/rooms";
+            // Delta sync (remediation 4.5.3): ask only for rooms changed
+            // since the last successful sync. The server also sends a room
+            // version, so an unchanged room is skipped even in a full response.
+            long since = ChannelSettings.catalogSince(this);
+            final String roomsUrl = "https://panel.hydrachat.online/api/public/rooms"
+                    + (since > 0L ? "?since=" + since : "");
             // One panel fetch per URL at a time for the whole app: a second
             // screen asking for the same catalog reuses the run instead of
             // spending a second request against the per-IP limit.
@@ -211,11 +217,21 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
             if (text == null) return;
             org.json.JSONArray arr = new org.json.JSONObject(text).optJSONArray("rooms");
             if (arr == null) return;
+            final long[] newest = new long[] { since };
             java.util.Map<String, List<String>> tagsByName = new java.util.HashMap<>();
             java.util.Map<String, Integer> subsByName = new java.util.HashMap<>();
             for (int i = 0; i < arr.length(); i++) {
                 org.json.JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;
+                String roomJid = o.optString("jid", "");
+                String version = o.optString("version", "");
+                long updatedAt = o.optLong("updatedAt", 0L);
+                if (updatedAt > newest[0]) newest[0] = updatedAt;
+                if (!version.isEmpty()
+                        && version.equals(ChannelSettings.catalogVersion(this, roomJid))) {
+                    continue; // already applied on this device
+                }
+                ChannelSettings.setCatalogVersion(this, roomJid, version);
                 String nm = SearchTokens.fold(o.optString("name", ""));
                 if (nm.isEmpty()) {
                     nm = SearchTokens.fold(Usernames.localpart(o.optString("jid", "")));
@@ -242,6 +258,7 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
                 Integer subs = subsByName.get(key);
                 if (subs != null) ch.subscriberCount = subs;
             }
+            ChannelSettings.setCatalogSince(this, newest[0]);
         } catch (RuntimeException | org.json.JSONException e) {
             // Panel tags are decoration on top of the XMPP catalog; the list
             // stays usable without them.

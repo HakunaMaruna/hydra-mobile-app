@@ -221,6 +221,8 @@
     <string name="channel_photo_change">Сменить\nфото</string>
     <string name="channel_photo_saved">Фото канала обновлено</string>
     <string name="channel_photo_failed">Не удалось изменить фото</string>
+    <string name="channel_name_failed">Не удалось изменить название</string>
+    <string name="channel_info_save_failed">Не удалось сохранить изменения</string>
     <string name="room_photo_saved">Фото обновлено</string>
     <string name="room_photo_failed">Не удалось обновить фото</string>
     <string name="room_photo_remove">Удалить фото</string>

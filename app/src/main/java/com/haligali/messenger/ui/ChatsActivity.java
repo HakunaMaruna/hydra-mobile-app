@@ -898,11 +898,21 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
      */
     private void ensureMemberCounts(java.util.List<Conversation> convs) {
         if (memberCountsFetching || convs == null) return;
+        com.haligali.messenger.data.RoomStatusStore.init(getApplicationContext());
         final java.util.List<String> missing = new java.util.ArrayList<>();
         for (Conversation c : convs) {
             if (c == null || c.peer == null) continue;
             if (c.type != com.haligali.messenger.model.ChatType.CHANNEL
                     && c.type != com.haligali.messenger.model.ChatType.GROUP) continue;
+            // A live member_joined/member_left event already told us the size;
+            // show it at once and skip the server round trip.
+            if (!memberCounts.containsKey(c.peer) || memberCounts.get(c.peer) == 0) {
+                int live = com.haligali.messenger.data.RoomStatusStore.memberCount(c.peer);
+                if (live > 0) {
+                    memberCounts.put(c.peer, live);
+                    continue;
+                }
+            }
             if (!memberCounts.containsKey(c.peer) || memberCounts.get(c.peer) == 0) missing.add(c.peer);
         }
         if (missing.isEmpty()) return;

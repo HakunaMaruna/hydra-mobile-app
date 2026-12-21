@@ -8,7 +8,7 @@
 %% instead of only being exercised on a live server.
 
 -module(hg_room_events_json).
--export([build_payload/1, group/1, json_escape/1, single_event/3]).
+-export([build_payload/1, group/1, json_escape/1, single_event/3, event/4]).
 
 %% ---------------------------------------------------------------------------
 %% Event bodies
@@ -16,12 +16,32 @@
 
 %% {"op":"destroy","jid":"room@conference.host","ts":123}
 single_event(Op, RoomJid, Ts) ->
+    event(Op, RoomJid, Ts, []).
+
+%% Same shape plus extra fields, in the given order:
+%%   event(<<"member_joined">>, Jid, Ts, [{<<"by">>, User}, {<<"count">>, 42}])
+%%   -> {"op":"member_joined","jid":...,"ts":...,"by":"...","count":42}
+%% Integers stay numbers, binaries and strings are quoted and escaped.
+event(Op, RoomJid, Ts, Extra) ->
     iolist_to_binary([
-        <<"{\"op\":\"">>, json_escape(atom_to_binary(Op, utf8)),
+        <<"{\"op\":\"">>, json_escape(op_bin(Op)),
         <<"\",\"jid\":\"">>, json_escape(RoomJid),
         <<"\",\"ts\":">>, integer_to_binary(Ts),
+        [[<<",\"">>, json_escape(op_bin(K)), <<"\":">>, json_value(V)]
+         || {K, V} <- Extra],
         <<"}">>
     ]).
+
+op_bin(V) when is_atom(V) -> atom_to_binary(V, utf8);
+op_bin(V) when is_binary(V) -> V;
+op_bin(V) when is_list(V) -> list_to_binary(V).
+
+json_value(V) when is_integer(V) ->
+    integer_to_binary(V);
+json_value(V) when is_binary(V) ->
+    [<<"\"">>, json_escape(V), <<"\"">>];
+json_value(V) when is_list(V) ->
+    [<<"\"">>, json_escape(list_to_binary(V)), <<"\"">>].
 
 %% One JSON body per recipient. A single queued event keeps the legacy flat
 %% shape so a client that predates batching still understands it; two or more

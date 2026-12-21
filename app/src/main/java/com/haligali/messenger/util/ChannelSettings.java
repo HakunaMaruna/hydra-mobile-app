@@ -11,6 +11,26 @@ public final class ChannelSettings {
     private static SharedPreferences sp(Context ctx) { return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
     private static String k(String peer, String key) { return (peer == null ? "" : peer) + "|" + key; }
 
+    /** Last catalog sync point for the delta request {@code ?since=} (0 = never). */
+    public static long catalogSince(Context ctx) { return sp(ctx).getLong("catalog_since", 0L); }
+
+    public static void setCatalogSince(Context ctx, long ms) {
+        if (ms <= 0L) return;
+        if (ms > sp(ctx).getLong("catalog_since", 0L)) {
+            sp(ctx).edit().putLong("catalog_since", ms).apply();
+        }
+    }
+
+    /** Server version of a catalog room; empty when the room was never seen. */
+    public static String catalogVersion(Context ctx, String peer) {
+        return sp(ctx).getString("catalog_v|" + (peer == null ? "" : peer), "");
+    }
+
+    public static void setCatalogVersion(Context ctx, String peer, String version) {
+        if (peer == null || version == null || version.isEmpty()) return;
+        sp(ctx).edit().putString("catalog_v|" + peer, version).apply();
+    }
+
     /** Public deeplink alias (@name) overriding the room localpart. Empty = localpart. */
     public static String alias(Context ctx, String peer) { return sp(ctx).getString(k(peer, "alias"), ""); }
     public static long aliasChangedAt(Context ctx, String peer) { return sp(ctx).getLong(k(peer, "alias_ts"), 0L); }

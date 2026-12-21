@@ -26,6 +26,8 @@ run() ->
     utf8_passes_through(),
     invalid_utf8_is_dropped_instead_of_breaking_the_body(),
     a_jid_with_special_characters_survives_escaping(),
+    membership_event_carries_count_and_author(),
+    membership_event_escapes_the_author(),
     ok.
 
 single_event_is_valid_json() ->
@@ -74,6 +76,18 @@ a_jid_with_special_characters_survives_escaping() ->
     Jid = <<"we\"ird@conference.localhost">>,
     eq(<<"{\"op\":\"destroy\",\"jid\":\"we\\\"ird@conference.localhost\",\"ts\":1}">>,
        hg_room_events_json:single_event(destroy, Jid, 1)).
+
+membership_event_carries_count_and_author() ->
+    eq(<<"{\"op\":\"member_joined\",\"jid\":\"news@conference.localhost\",\"ts\":5,\"by\":\"alice@localhost\",\"count\":42}">>,
+       hg_room_events_json:event(<<"member_joined">>, ?ROOM, 5,
+                                 [{<<"by">>, <<"alice@localhost">>},
+                                  {<<"count">>, 42}])).
+
+membership_event_escapes_the_author() ->
+    eq(<<"{\"op\":\"member_left\",\"jid\":\"news@conference.localhost\",\"ts\":7,\"by\":\"a\\\"b@localhost\",\"count\":1}">>,
+       hg_room_events_json:event(member_left, ?ROOM, 7,
+                                 [{by, <<"a\"b@localhost">>},
+                                  {count, 1}])).
 
 %% Minimal assertion: a mismatch carries both sides in the crash report.
 eq(Expected, Expected) -> ok;

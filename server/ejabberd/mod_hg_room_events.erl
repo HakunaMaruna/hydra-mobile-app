@@ -2,13 +2,14 @@
 %%
 %% Ejabberd module: real-time room events for Hydra clients.
 %%
-%% When a MUC room is destroyed, banned, or settings changed, this module
-%% sends an XMPP "headline" message with a JSON body to every affiliated
+%% When a MUC room is destroyed, a member joins or leaves, or settings change,
+%% this module sends an XMPP "headline" message with a JSON body to every
 %% participant of that room only (never to all server users).
 %%
 %% Example payloads:
 %%   {"op":"destroy","jid":"name@conference.localhost","ts":1797786372055}
-%%   {"op":"ban","jid":"name@conference.localhost","by":"moderator@localhost","ts":...}
+%%   {"op":"member_joined","jid":"name@conference.localhost","by":"alice@localhost","count":42,"ts":...}
+%%   {"op":"member_left","jid":"name@conference.localhost","by":"alice@localhost","count":41,"ts":...}
 %%
 %% Batched delivery: a moderation sweep (one ban per member, a room purge)
 %% used to produce one stanza per event per recipient, which a phone on a
@@ -20,6 +21,15 @@
 %%
 %% JSON construction and grouping live in hg_room_events_json, which carries
 %% no ejabberd dependency and is unit-tested by the CI build.
+%%
+%% Hooks: ejabberd 23.10 runs room_destroyed/3, join_room/4 and leave_room/4
+%% (mod_muc_room). The older names muc_room_destroyed/3 and
+%% muc_room_set_affiliation/5 are registered too: they fire on newer builds
+%% that kept them. A registered hook that this build never runs is harmless.
+%%
+%% 23.10 has no hook for a room config change or an affiliation change, so
+%% op=settings and op=role_changed are not sent. The client already handles
+%% both ops, so enabling them later needs no client change.
 %%
 %% Enable in ejabberd.yml:
 %%   modules:
@@ -33,7 +43,10 @@
 
 -export([start/2, stop/1, mod_options/1, mod_doc/0, depends/2,
          on_room_destroyed/3,
-         on_room_set_affiliation/5]).
+         on_room_set_affiliation/5,
+         on_destroyed_room/3,
+         on_room_joined/4,
+         on_room_left/4]).
 
 -include("mod_muc.hrl").
 -include("xmpp_codec.hrl").
@@ -53,6 +66,9 @@
 start(_Host, _Opts) ->
     ejabberd_hooks:add(muc_room_destroyed, _Host, ?MODULE, on_room_destroyed, ?HOOK_SEQ),
     ejabberd_hooks:add(muc_room_set_affiliation, _Host, ?MODULE, on_room_set_affiliation, ?HOOK_SEQ),
+    ejabberd_hooks:add(room_destroyed, _Host, ?MODULE, on_destroyed_room, ?HOOK_SEQ),
+    ejabberd_hooks:add(join_room, _Host, ?MODULE, on_room_joined, ?HOOK_SEQ),
+    ejabberd_hooks:add(leave_room, _Host, ?MODULE, on_room_left, ?HOOK_SEQ),
     ensure_table(?BUFFER, set),
     ensure_table(?SEEN, set),
     start_flusher(),
@@ -61,53 +77,118 @@ start(_Host, _Opts) ->
 stop(_Host) ->
     ejabberd_hooks:delete(muc_room_destroyed, _Host, ?MODULE, on_room_destroyed, ?HOOK_SEQ),
     ejabberd_hooks:delete(muc_room_set_affiliation, _Host, ?MODULE, on_room_set_affiliation, ?HOOK_SEQ),
+    ejabberd_hooks:delete(room_destroyed, _Host, ?MODULE, on_destroyed_room, ?HOOK_SEQ),
+    ejabberd_hooks:delete(join_room, _Host, ?MODULE, on_room_joined, ?HOOK_SEQ),
+    ejabberd_hooks:delete(leave_room, _Host, ?MODULE, on_room_left, ?HOOK_SEQ),
     ok.
 
 mod_options(_Host) -> [].
 mod_doc() -> #{}.
 depends(_Host, _Opts) -> [].
 
-%% muc_room_destroyed hook: RoomName, Server, Reason
+%% ---------------------------------------------------------------------------
+%% Hooks
+%% ---------------------------------------------------------------------------
+
+%% Legacy muc_room_destroyed hook: RoomName, Server, Reason
 on_room_destroyed(RoomName, Server, _Reason) ->
-    RoomJid = list_to_binary(RoomName ++ "@" ++ Server),
-    Ts = erlang:system_time(millisecond),
-    Event = hg_room_events_json:single_event(destroy, RoomJid, Ts),
-    enqueue(room_members(RoomName, Server), {destroy, RoomJid}, Event),
-    ok.
+    try
+        RoomJid = room_jid(RoomName, Server),
+        Ts = erlang:system_time(millisecond),
+        Members = room_members(RoomName, Server),
+        Event = hg_room_events_json:single_event(destroy, RoomJid, Ts),
+        enqueue(Members, {destroy, RoomJid}, Event),
+        log_event(destroy, RoomJid, length(Members), Ts),
+        ok
+    catch Class:Reason ->
+        logger:warning("mod_hg_room_events destroy failed: ~p:~p", [Class, Reason]),
+        ok
+    end.
 
-%% muc_room_set_affiliation hook: RoomName, Server, Nick, Jid, Affiliation
+%% ejabberd 23.10 room_destroyed hook: LServer, Room, Host (MUC service)
+on_destroyed_room(_LServer, RoomName, Server) ->
+    on_room_destroyed(RoomName, Server, destroyed).
+
+%% Legacy muc_room_set_affiliation hook: RoomName, Server, Nick, Jid, Affiliation
 on_room_set_affiliation(RoomName, Server, _Nick, Jid, Affiliation) ->
-    case Affiliation of
-        outcast ->
-            RoomJid = list_to_binary(RoomName ++ "@" ++ Server),
-            Ts = erlang:system_time(millisecond),
-            Event = list_to_binary(iolist_to_binary([
-                <<"{\"op\":\"ban\",\"jid\":\"">>,
-                hg_room_events_json:json_escape(RoomJid),
-                <<"\",\"by\":\"">>,
-                hg_room_events_json:json_escape(list_to_binary(Jid)),
-                <<"\",\"ts\":">>,
-                integer_to_binary(Ts),
-                <<"}">>
-            ])),
-            enqueue([{list_to_binary(Jid), Server}], {ban, RoomJid}, Event);
-        _ ->
-            ok
+    try
+        case Affiliation of
+            outcast ->
+                RoomJid = room_jid(RoomName, Server),
+                Ts = erlang:system_time(millisecond),
+                Event = hg_room_events_json:event(<<"ban">>, RoomJid, Ts,
+                                                  [{<<"by">>, to_bin(Jid)}]),
+                enqueue([to_bin(Jid)], {ban, RoomJid}, Event),
+                log_event(ban, RoomJid, 1, Ts),
+                ok;
+            _ ->
+                ok
+        end
+    catch Class:Reason ->
+        logger:warning("mod_hg_room_events ban failed: ~p:~p", [Class, Reason]),
+        ok
     end.
 
-%% Get JIDs of all users currently affiliated with the room.
-room_members(RoomName, Server) ->
-    case ets:info(muc_online_users) of
-        undefined ->
-            [];
-        _ ->
-            [ list_to_binary(User ++ "@" ++ Host)
-              || #muc_online_users{us = {User, Host}, room = Room,
-                                   host = RoomHost} <-
-                     ets:tab2list(muc_online_users),
-                 Room =:= RoomName,
-                 RoomHost =:= Server ]
+%% join_room hook: ServerHost, Room, Host, JID. Runs before the user is added
+%% to muc_online_users, so the new member is added to the recipient list.
+on_room_joined(_ServerHost, RoomName, Server, Jid) ->
+    send_membership(member_joined, RoomName, Server, Jid, 1).
+
+%% leave_room hook: ServerHost, Room, Host, JID. Runs before the user is
+%% removed from muc_online_users, so the old count includes them.
+on_room_left(_ServerHost, RoomName, Server, Jid) ->
+    send_membership(member_left, RoomName, Server, Jid, 0).
+
+send_membership(Op, RoomName, Server, Jid, Delta) ->
+    try
+        RoomJid = room_jid(RoomName, Server),
+        Ts = erlang:system_time(millisecond),
+        Bare = to_bin(Jid),
+        Members = room_members(RoomName, Server),
+        Count = length(lists:usort([Bare | Members])) + Delta,
+        Event = hg_room_events_json:event(atom_to_binary(Op, utf8), RoomJid, Ts,
+                                          [{<<"by">>, Bare},
+                                           {<<"count">>, Count}]),
+        enqueue(lists:usort([Bare | Members]), {Op, RoomJid}, Event),
+        log_event(Op, RoomJid, Count, Ts),
+        ok
+    catch Class:Reason ->
+        logger:warning("mod_hg_room_events ~p failed: ~p:~p", [Op, Class, Reason]),
+        ok
     end.
+
+%% ---------------------------------------------------------------------------
+%% Recipients
+%% ---------------------------------------------------------------------------
+
+%% Bare JIDs (binaries) of every user currently online in the room.
+room_members(RoomName, Server) ->
+    RoomB = to_bin(RoomName),
+    HostB = to_bin(Server),
+    try ets:tab2list(muc_online_users) of
+        Rows ->
+            [jid_bin(User, Host)
+             || #muc_online_users{us = {User, Host}, room = Room, host = RoomHost} <- Rows,
+                to_bin(Room) =:= RoomB,
+                to_bin(RoomHost) =:= HostB]
+    catch _:_ ->
+        []
+    end.
+
+room_jid(RoomName, Server) ->
+    <<(to_bin(RoomName))/binary, "@", (to_bin(Server))/binary>>.
+
+jid_bin(User, Host) ->
+    <<(to_bin(User))/binary, "@", (to_bin(Host))/binary>>.
+
+to_bin(V) when is_binary(V) -> V;
+to_bin(V) when is_atom(V) -> atom_to_binary(V, utf8);
+to_bin(V) when is_list(V) -> list_to_binary(V).
+
+%% 4.1.5: every outgoing event leaves a log line for debugging.
+log_event(Op, RoomJid, Count, Ts) ->
+    logger:info("mod_hg_room_events op=~p room=~ts recipients=~p ts=~p",
+                [Op, RoomJid, Count, Ts]).
 
 %% ---------------------------------------------------------------------------
 %% Buffering
@@ -183,20 +264,26 @@ prune_seen(Now) ->
      || {Key, Ts} <- ets:tab2list(?SEEN), Now - Ts >= ?DEDUPE_MS],
     ok.
 
-%% Send one headline message to one recipient.
-deliver({User, Server}, Events) ->
+%% Send one headline message to one bare JID.
+deliver(To, Events) ->
     Payload = hg_room_events_json:build_payload(Events),
     Packet = #message{
         type = headline,
-        from = {<<"server">>, Server, <<"events">>},
-        to = {User, Server, <<>>},
+        from = <<"events@", (host_part(To))/binary>>,
+        to = To,
         body = [#text{data = Payload}]
     },
     try
-        ejabberd_sm:route(Packet, {User, Server})
+        ejabberd_router:route(Packet)
     catch Class:Reason ->
         %% A vanished session must not stop the rest of the batch.
-        logger:warning("mod_hg_room_events: route to ~p failed: ~p:~p",
-                      [{User, Server}, Class, Reason]),
+        logger:warning("mod_hg_room_events: route to ~ts failed: ~p:~p",
+                      [To, Class, Reason]),
         ok
+    end.
+
+host_part(Jid) ->
+    case binary:split(Jid, <<"@">>) of
+        [_User, Host] -> Host;
+        _ -> <<"localhost">>
     end.

@@ -241,15 +241,57 @@ def public_users(q):
             break
     return {"users": out}
 
-def public_rooms():
+# Per-room version and change time (remediation 4.5.1). The mobile client
+# keeps the last version it saw and asks for ?since=<ms> deltas, so an
+# unchanged room is not re-applied on every catalog open.
+ROOM_VERSIONS_FILE = os.environ.get("ROOM_VERSIONS_FILE",
+                                    "/var/lib/hg-server-admin/room_versions.json")
+
+def _room_versions_load():
+    try:
+        with open(ROOM_VERSIONS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+def _room_versions_save(data):
+    try:
+        folder = os.path.dirname(ROOM_VERSIONS_FILE)
+        if folder:
+            os.makedirs(folder, exist_ok=True)
+        tmp = ROOM_VERSIONS_FILE + ".tmp-%d" % os.getpid()
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, sort_keys=True)
+        os.replace(tmp, ROOM_VERSIONS_FILE)
+    except Exception:
+        pass
+
+def _room_version(entry):
+    """Short stable hash of the fields a client caches. Live counters such as
+    occupants/subscribers change every minute and must not bump the version."""
+    stable = {k: entry.get(k) for k in
+              ("name", "title", "description", "moderated", "membersOnly", "tags")}
+    raw = json.dumps(stable, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    return hashlib.sha1(raw).hexdigest()[:12]
+
+def public_rooms(since=None):
+    since_ms = 0
+    try:
+        since_ms = int(float(since or 0))
+    except Exception:
+        since_ms = 0
     rows = cached("rooms", 10, rooms)
     store = _room_tags_load()
+    versions = _room_versions_load()
+    now = int(time.time() * 1000)
+    dirty = False
     out = []
     for r in rows or []:
         if not r.get("public"):
             continue
         jid = r.get("jid") or ((r.get("name") or "") + "@" + MUC_SERVICE)
-        out.append({
+        entry = {
             "name": r.get("name"), "title": r.get("title") or r.get("name"),
             "jid": jid,
             "description": r.get("description") or "",
@@ -260,8 +302,22 @@ def public_rooms():
             # Private/unlisted rooms never reach this list, so their tags
             # cannot leak through tag search either.
             "tags": normalize_tags(store.get(jid) or []),
-        })
-    return {"rooms": out}
+        }
+        version = _room_version(entry)
+        seen = versions.get(jid)
+        if not isinstance(seen, dict) or seen.get("version") != version:
+            seen = {"version": version, "updatedAt": now}
+            versions[jid] = seen
+            dirty = True
+        updated_at = int(seen.get("updatedAt") or now)
+        if since_ms and updated_at <= since_ms:
+            continue
+        entry["version"] = version
+        entry["updatedAt"] = updated_at
+        out.append(entry)
+    if dirty:
+        _room_versions_save(versions)
+    return {"rooms": out, "serverTime": now}
 
 # ---------------- Room tags (channel/group discovery) ----------------
 # ejabberd MUC has no tags room option, so tags live in a panel-side JSON

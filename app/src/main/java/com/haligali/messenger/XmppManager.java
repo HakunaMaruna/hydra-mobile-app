@@ -5220,6 +5220,7 @@ public class XmppManager {
             if (msg.getType() != org.jivesoftware.smack.packet.Message.Type.headline) return;
             String body = msg.getBody();
             if (body == null || body.isEmpty() || !body.startsWith("{")) return;
+            com.haligali.messenger.data.RoomStatusStore.init(ctx);
             JSONObject evt = new JSONObject(body);
             String op = evt.optString("op", "");
             // The server now collapses bursts of deletes into one stanza per
@@ -5244,10 +5245,14 @@ public class XmppManager {
         }
     };
 
-    /** Apply one room lifecycle event ({@code destroy}, {@code ban}, {@code settings}). */
+    /** Apply one room lifecycle event
+     *  ({@code destroy}, {@code ban}, {@code settings}, {@code member_joined},
+     *  {@code member_left}, {@code role_changed}).
+     *  {@link com.haligali.messenger.data.RoomStatusStore} drops an event that is
+     *  older than the last applied one for the same room. */
     private void applyRoomEvent(JSONObject evt) {
         if (evt == null) return;
-        String op = evt.optString("op", "");
+        String op = com.haligali.messenger.data.RoomEventRules.normalizeOp(evt.optString("op", ""));
         String jid = evt.optString("jid", "");
         long ts = evt.optLong("ts", 0L);
         if (jid.isEmpty() || op.isEmpty()) return;
@@ -5259,7 +5264,20 @@ public class XmppManager {
                 com.haligali.messenger.data.RoomStatusStore.markBanned(jid, ts);
                 break;
             case "settings":
-                com.haligali.messenger.data.RoomStatusStore.updateRoomMeta(jid, evt.optJSONObject("fields"));
+                com.haligali.messenger.data.RoomStatusStore.updateRoomMeta(
+                        jid, evt.optJSONObject("fields"), ts);
+                break;
+            case "member_joined":
+                com.haligali.messenger.data.RoomStatusStore.markMemberJoined(
+                        jid, ts, evt.has("count") ? evt.optInt("count", -1) : -1);
+                break;
+            case "member_left":
+                com.haligali.messenger.data.RoomStatusStore.markMemberLeft(
+                        jid, ts, evt.has("count") ? evt.optInt("count", -1) : -1);
+                break;
+            case "role_changed":
+                com.haligali.messenger.data.RoomStatusStore.setOwnRole(
+                        jid, evt.optString("role", ""), ts);
                 break;
             default:
                 break;
