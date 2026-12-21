@@ -4745,15 +4745,18 @@ public class XmppManager {
                 } else {
                     // Tail sync: everything from oldestFetchedTs..maxTs was stored,
                     // so the cursor may advance to maxTs. If the cap stopped the
-                    // walk, remember the unfetched older window explicitly —
-                    // rewinding mam_since alone never resumed it (the next query
-                    // asked for the newest page again, forever).
-                    if (!mamComplete && oldestFetchedTs > 0L) {
-                        prefs.edit().putLong("mam_gap_since", startFrom)
-                                .putLong("mam_gap_until", oldestFetchedTs + 1000L).apply();
+                    // walk, remember the unfetched older window explicitly.
+                    // Decision is pure (MamCursorPolicy); prefs writes stay here.
+                    com.haligali.messenger.util.MamCursorPolicy.TailDecision td =
+                            com.haligali.messenger.util.MamCursorPolicy.resolveTailAfterSync(
+                                    false, startFrom, oldestFetchedTs, mamComplete, maxTs,
+                                    prefs.getLong("mam_since", 0L));
+                    if (td.getOpenGap()) {
+                        prefs.edit().putLong("mam_gap_since", td.getGapSinceMs())
+                                .putLong("mam_gap_until", td.getGapUntilMs()).apply();
                     }
-                    if (maxTs > prefs.getLong("mam_since", 0L)) {
-                        prefs.edit().putLong("mam_since", maxTs).apply();
+                    if (td.getAdvanceCursor()) {
+                        prefs.edit().putLong("mam_since", td.getNewSinceMs()).apply();
                     }
                 }
                 // If a gap window remains, chain the next round right away
