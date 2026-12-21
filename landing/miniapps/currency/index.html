@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Курс валют</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#111318;color:#fff;min-height:100vh;padding:16px}
+.card{background:#1A1D24;border-radius:16px;padding:20px;margin-bottom:12px;border:1px solid #2A2D34}
+.title{font-size:20px;font-weight:700;margin-bottom:4px}
+.sub{color:#A9ABB1;font-size:14px;margin-bottom:16px}
+.row{display:flex;gap:8px;margin-bottom:12px;align-items:center}
+select,input{flex:1;background:#111318;border:1px solid #2A2D34;color:#fff;border-radius:10px;padding:10px 12px;font-size:14px}
+button{background:#4A90D9;color:#fff;border:none;border-radius:10px;padding:10px 16px;font-size:14px;font-weight:600;cursor:pointer}
+.rate{font-size:40px;font-weight:700;margin:8px 0}
+.desc{font-size:16px;color:#A9ABB1}
+.err{color:#FF6B6B;font-size:13px;margin-top:8px}
+.list{margin-top:12px}
+.item{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #2A2D34}
+.item:last-child{border-bottom:none}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="title">Курс валют</div>
+  <div class="sub">Актуальный курс по данным ЕЦБ</div>
+  <div class="row">
+    <select id="from"></select>
+    <span>→</span>
+    <select id="to"></select>
+    <button id="load">Обновить</button>
+  </div>
+  <div id="err" class="err"></div>
+</div>
+<div class="card" id="result" style="display:none">
+  <div class="rate" id="rate"></div>
+  <div class="desc" id="desc"></div>
+  <div class="list" id="list"></div>
+</div>
+<script>
+const Hydra = window.Hydra || {};
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}}
+const currencies = ['USD','EUR','RUB','GBP','JPY','CNY','TRY','KZT','UAH','BYN','CHF','AUD','CAD'];
+const fromSel = document.getElementById('from');
+const toSel = document.getElementById('to');
+currencies.forEach(c=>{
+  const o1=document.createElement('option');o1.value=c;o1.textContent=c;fromSel.appendChild(o1);
+  const o2=document.createElement('option');o2.value=c;o2.textContent=c;toSel.appendChild(o2);
+});
+fromSel.value = ls('from') || 'USD';
+toSel.value = ls('to') || 'RUB';
+
+async function load(){
+  const from = fromSel.value;
+  const to = toSel.value;
+  ls('from', from); ls('to', to);
+  document.getElementById('err').textContent='';
+  try{
+    const r = await fetch('https://api.frankfurter.app/latest?from='+from+'&to='+to);
+    const j = await r.json();
+    const rate = j.rates[to];
+    document.getElementById('rate').textContent = rate.toFixed(4)+' '+to;
+    document.getElementById('desc').textContent = '1 '+from+' = '+rate.toFixed(4)+' '+to;
+    document.getElementById('result').style.display='block';
+    // дополнительные курсы
+    const r2 = await fetch('https://api.frankfurter.app/latest?from='+from);
+    const j2 = await r2.json();
+    const list = document.getElementById('list');
+    list.innerHTML='';
+    Object.keys(j2.rates).slice(0,8).forEach(k=>{
+      const div=document.createElement('div');div.className='item';
+      div.innerHTML='<span>'+k+'</span><span>'+j2.rates[k].toFixed(4)+'</span>';
+      list.appendChild(div);
+    });
+    try{
+      Hydra.setWidgetData && Hydra.setWidgetData(JSON.stringify({from: from, to: to, rate: rate.toFixed(4)}));
+    }catch(e){}
+    try{Hydra.hapticNotification && Hydra.hapticNotification('success');}catch(e){}
+  }catch(e){
+    document.getElementById('err').textContent = e.message || 'Ошибка загрузки';
+  }
+}
+document.getElementById('load').addEventListener('click', load);
+load();
+</script>
+</body>
+</html>

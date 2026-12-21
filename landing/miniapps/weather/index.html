@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Погода</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#111318;color:#fff;min-height:100vh;padding:16px}
+.card{background:#1A1D24;border-radius:16px;padding:20px;margin-bottom:12px;border:1px solid #2A2D34}
+.title{font-size:20px;font-weight:700;margin-bottom:4px}
+.sub{color:#A9ABB1;font-size:14px;margin-bottom:16px}
+.row{display:flex;gap:8px;margin-bottom:12px}
+input,select{flex:1;background:#111318;border:1px solid #2A2D34;color:#fff;border-radius:10px;padding:10px 12px;font-size:14px}
+button{background:#4A90D9;color:#fff;border:none;border-radius:10px;padding:10px 16px;font-size:14px;font-weight:600;cursor:pointer}
+button:active{opacity:.8}
+.temp{font-size:48px;font-weight:700;margin:8px 0}
+.desc{font-size:16px;color:#A9ABB1}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.stat{background:#111318;border-radius:10px;padding:10px}
+.stat .label{color:#A9ABB1;font-size:12px}
+.stat .val{font-size:16px;font-weight:600;margin-top:2px}
+.err{color:#FF6B6B;font-size:13px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="title">Погода</div>
+  <div class="sub">Текущая погода по городу</div>
+  <div class="row">
+    <input id="city" placeholder="Город" value="">
+    <button id="load">Обновить</button>
+  </div>
+  <div id="err" class="err"></div>
+</div>
+<div class="card" id="result" style="display:none">
+  <div class="title" id="place"></div>
+  <div class="temp" id="temp"></div>
+  <div class="desc" id="desc"></div>
+  <div class="grid">
+    <div class="stat"><div class="label">Ветер</div><div class="val" id="wind"></div></div>
+    <div class="stat"><div class="label">Влажность</div><div class="val" id="hum"></div></div>
+  </div>
+</div>
+<script>
+const Hydra = window.Hydra || {};
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}}
+const cityInput = document.getElementById('city');
+cityInput.value = ls('city') || 'Москва';
+
+const WMO = {0:'Ясно',1:'Преимущественно ясно',2:'Переменная облачность',3:'Пасмурно',45:'Туман',48:'Изморозь',51:'Лёгкая морось',53:'Морось',55:'Сильная морось',61:'Небольшой дождь',63:'Дождь',65:'Сильный дождь',71:'Небольшой снег',73:'Снег',75:'Сильный снег',80:'Ливень',95:'Гроза'};
+
+async function load(){
+  const city = cityInput.value.trim();
+  if(!city){return;}
+  ls('city', city);
+  document.getElementById('err').textContent='';
+  try{
+    const g = await fetch('https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(city)+'&count=1&language=ru&format=json');
+    const gj = await g.json();
+    if(!gj.results || !gj.results.length){throw new Error('Город не найден');}
+    const r = gj.results[0];
+    const w = await fetch('https://api.open-meteo.com/v1/forecast?latitude='+r.latitude+'&longitude='+r.longitude+'&current_weather=true&hourly=relativehumidity_2m&timezone=auto');
+    const wj = await w.json();
+    const cw = wj.current_weather;
+    const hum = (wj.hourly && wj.hourly.relativehumidity_2m) ? wj.hourly.relativehumidity_2m[0] : '—';
+    document.getElementById('place').textContent = r.name + (r.country ? ', '+r.country : '');
+    document.getElementById('temp').textContent = Math.round(cw.temperature)+'°C';
+    document.getElementById('desc').textContent = WMO[cw.weathercode] || 'Погода';
+    document.getElementById('wind').textContent = Math.round(cw.windspeed)+' км/ч';
+    document.getElementById('hum').textContent = hum+'%';
+    document.getElementById('result').style.display='block';
+    try{
+      Hydra.setWidgetData && Hydra.setWidgetData(JSON.stringify({city: r.name, temp: Math.round(cw.temperature)+'°C', desc: WMO[cw.weathercode]||''}));
+    }catch(e){}
+    try{Hydra.hapticNotification && Hydra.hapticNotification('success');}catch(e){}
+  }catch(e){
+    document.getElementById('err').textContent = e.message || 'Ошибка загрузки';
+  }
+}
+document.getElementById('load').addEventListener('click', load);
+load();
+</script>
+</body>
+</html>

@@ -315,12 +315,6 @@ public class BotsActivity extends AppCompatActivity {
         currency.description = "Мини-приложение: актуальный курс валют";
         fillMiniAppStats(currency, "currency_app");
         out.add(currency);
-        BotEntry weatherWeb = systemBot("weather_web", "Погода (веб)",
-                "Веб-мини-приложение: погода", "Мини-приложение: погода (веб)", 25);
-        weatherWeb.tags.add("app");
-        weatherWeb.description = "Мини-приложение: погода (веб)";
-        fillMiniAppStats(weatherWeb, "weather_web");
-        out.add(weatherWeb);
         return out;
     }
 

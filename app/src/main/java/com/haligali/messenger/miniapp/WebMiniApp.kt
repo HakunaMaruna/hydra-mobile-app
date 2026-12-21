@@ -193,10 +193,10 @@ class WebMiniAppBridge(
         val queryId = java.util.UUID.randomUUID().toString()
 
         val params = linkedMapOf(
-            "user" to userId,
-            "chat" to chatId,
             "auth_date" to authDate,
-            "query_id" to queryId
+            "chat" to chatId,
+            "query_id" to queryId,
+            "user" to userId
         )
         // Dev-mode: клиент не подписывает initData (секрет не хранится в APK).
         // Сервер принимает без подписи (недоверенный режим).

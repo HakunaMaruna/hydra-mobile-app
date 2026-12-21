@@ -118,7 +118,7 @@ object MiniAppHost {
         rateBtn.setBackgroundResource(com.haligali.messenger.R.drawable.bg_button)
         rateBtn.setTextColor(activity.getColor(com.haligali.messenger.R.color.text_primary))
         rateBtn.setOnClickListener {
-            var selected = MiniAppRatingStore.getUserRating(activity, app.id)
+            var selected = 0
             val root = LinearLayout(activity)
             root.orientation = LinearLayout.VERTICAL
             root.setPadding(dp(activity, 16), dp(activity, 8), dp(activity, 16), dp(activity, 8))
@@ -162,12 +162,10 @@ object MiniAppHost {
                 .setView(root)
                 .setPositiveButton("Отправить") { _, _ ->
                     if (selected in 1..5) {
-                        MiniAppRatingStore.setUserRating(activity, app.id, selected)
                         submitRating(activity, app, selected)
                     }
                     val text = comment.text.toString().trim()
                     if (text.isNotEmpty()) {
-                        MiniAppRatingStore.addReview(activity, app.id, text)
                         submitReview(activity, app, text)
                     }
                     updateRatingUi(activity, app.id, ratingText)
@@ -223,9 +221,7 @@ object MiniAppHost {
         appId: String,
         ratingText: TextView
     ) {
-        val userRating = MiniAppRatingStore.getUserRating(activity, appId)
-        val reviews = MiniAppRatingStore.reviewCount(activity, appId)
-        ratingText.text = "Ваша оценка: ${if (userRating > 0) userRating else "—"} · отзывов: $reviews"
+        ratingText.text = "Рейтинг: — · отзывов: 0"
     }
 
     private fun getInitData(activity: Activity, app: MiniApp): String {

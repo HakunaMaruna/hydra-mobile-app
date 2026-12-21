@@ -28,12 +28,12 @@ object MiniAppWidgets {
     private const val PREFS = "miniapp_widgets"
     private const val KEY_VISIBLE = "visible"
     private const val KEY_HIDDEN = "hidden"
-    private const val WIDGET_WIDTH_DP = 108
-    private const val WIDGET_MARGIN_DP = 8
-    private const val PLUS_SIZE_DP = 56
+    private const val WIDGET_WIDTH_DP = 96
+    private const val WIDGET_MARGIN_DP = 6
+    private const val BTN_SIZE_DP = 32
     private const val REFRESH_MS = 5 * 60 * 1000L
 
-    private val defaultVisible = listOf("weather_app")
+    private val defaultVisible = listOf("weather_app", "currency_app")
 
     private var editMode = false
     private val visibleIds = mutableListOf<String>()
@@ -52,6 +52,7 @@ object MiniAppWidgets {
     }
 
     fun populate(activity: Activity, row: LinearLayout?) {
+        scheduleWidgetRefresh(activity)
         MiniAppRegistry.refreshCatalog(activity)
         activityRef = activity
         rowRef = row
@@ -77,18 +78,14 @@ object MiniAppWidgets {
             hsv?.visibility = android.view.View.VISIBLE
             row.removeAllViews()
             containers.clear()
-            val showBtn = TextView(activity)
-            showBtn.text = "Показать виджеты"
-            showBtn.textSize = 14f
-            showBtn.gravity = android.view.Gravity.CENTER
-            showBtn.setTextColor(android.graphics.Color.WHITE)
-            val showBg = android.graphics.drawable.GradientDrawable()
-            showBg.cornerRadius = dp(activity, 16).toFloat()
-            showBg.setColor(android.graphics.Color.parseColor("#88141824"))
-            showBtn.background = showBg
-            val showParams = LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, dp(activity, 40))
+            val showBtn = ImageButton(activity)
+            showBtn.setImageResource(com.haligali.messenger.R.drawable.ic_eye)
+            showBtn.background = null
+            showBtn.setColorFilter(android.graphics.Color.WHITE)
+            val showParams = LinearLayout.LayoutParams(dp(activity, BTN_SIZE_DP), dp(activity, BTN_SIZE_DP))
             showParams.setMargins(dp(activity, 4), 0, dp(activity, 4), 0)
             showBtn.layoutParams = showParams
+            showBtn.contentDescription = "Показать виджеты"
             showBtn.setOnClickListener { setHidden(activity, false) }
             row.addView(showBtn)
             return
@@ -150,18 +147,12 @@ object MiniAppWidgets {
             row.addView(container)
         }
 
-        // Кнопка "скрыть виджеты".
-        val hideBtn = TextView(activity)
-        hideBtn.text = "👁"
-        hideBtn.textSize = 18f
-        hideBtn.gravity = android.view.Gravity.CENTER
-        hideBtn.setTextColor(Color.WHITE)
-        val hideBg = android.graphics.drawable.GradientDrawable()
-        hideBg.cornerRadius = dp(activity, 16).toFloat()
-        hideBg.setColor(Color.parseColor("#88141824"))
-        hideBg.setStroke(dp(activity, 1), Color.parseColor("#44FFFFFF"))
-        hideBtn.background = hideBg
-        val hideParams = LinearLayout.LayoutParams(dp(activity, PLUS_SIZE_DP), dp(activity, PLUS_SIZE_DP))
+        // Кнопка "скрыть виджеты" (значок без блока).
+        val hideBtn = ImageButton(activity)
+        hideBtn.setImageResource(com.haligali.messenger.R.drawable.ic_eye)
+        hideBtn.background = null
+        hideBtn.setColorFilter(Color.WHITE)
+        val hideParams = LinearLayout.LayoutParams(dp(activity, BTN_SIZE_DP), dp(activity, BTN_SIZE_DP))
         hideParams.setMargins(dp(activity, 8), 0, 0, 0)
         hideParams.gravity = android.view.Gravity.CENTER_VERTICAL
         hideBtn.layoutParams = hideParams
@@ -171,17 +162,11 @@ object MiniAppWidgets {
         row.addView(hideBtn)
 
         // Кнопка "+" в той же строке для добавления других виджетов.
-        val plus = TextView(activity)
-        plus.text = "+"
-        plus.textSize = 28f
-        plus.gravity = android.view.Gravity.CENTER
-        plus.setTextColor(Color.WHITE)
-        val plusBg = android.graphics.drawable.GradientDrawable()
-        plusBg.cornerRadius = dp(activity, 16).toFloat()
-        plusBg.setColor(Color.parseColor("#88141824"))
-        plusBg.setStroke(dp(activity, 1), Color.parseColor("#44FFFFFF"))
-        plus.background = plusBg
-        val plusParams = LinearLayout.LayoutParams(dp(activity, PLUS_SIZE_DP), dp(activity, PLUS_SIZE_DP))
+        val plus = ImageButton(activity)
+        plus.setImageResource(com.haligali.messenger.R.drawable.ic_plus)
+        plus.background = null
+        plus.setColorFilter(Color.WHITE)
+        val plusParams = LinearLayout.LayoutParams(dp(activity, BTN_SIZE_DP), dp(activity, BTN_SIZE_DP))
         plusParams.setMargins(dp(activity, 8), 0, 0, 0)
         plusParams.gravity = android.view.Gravity.CENTER_VERTICAL
         plus.layoutParams = plusParams
@@ -328,6 +313,19 @@ object MiniAppWidgets {
             val widget = if (container.childCount > 0) container.getChildAt(0) else null
             if (widget != null) app.refreshWidget(activity, widget)
         }
+    }
+
+    private fun scheduleWidgetRefresh(activity: Activity) {
+        try {
+            val constraints = androidx.work.Constraints.Builder()
+                .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                .build()
+            val req = androidx.work.PeriodicWorkRequestBuilder<WidgetRefreshWorker>(15, java.util.concurrent.TimeUnit.MINUTES)
+                .setConstraints(constraints)
+                .build()
+            androidx.work.WorkManager.getInstance(activity.applicationContext)
+                .enqueueUniquePeriodicWork("miniapp_widget_refresh", androidx.work.ExistingPeriodicWorkPolicy.KEEP, req)
+        } catch (t: Throwable) {}
     }
 
     private fun dp(activity: Activity, v: Int): Int =
