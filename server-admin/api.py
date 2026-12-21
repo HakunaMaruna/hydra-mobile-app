@@ -729,7 +729,8 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     cid, image_b64 = make_captcha(self.client_ip())
                 except Exception as e:
-                    return self.send_json({"error": "captcha_failed", "details": str(e)[:200]}, 500)
+                    print(json.dumps({"time": int(time.time()*1000), "api_error": str(e)[:300], "path": path}, ensure_ascii=False), flush=True)
+                    return self.send_json({"error": "captcha_failed"}, 500)
                 self.send_json({"id": cid, "image": image_b64})
             elif path.startswith("/api/public/"):
                 if not _rate_hit("public_read", self.client_ip(), 300, 60):
@@ -1408,7 +1409,7 @@ class Handler(BaseHTTPRequestHandler):
                 ok, parsed = verify_init_data(init_data)
                 if not ok:
                     return self.send_json({"error": "bad_init_data"}, 401)
-                user_id = parsed.get("user") or body.get("userId") or body.get("user")
+                user_id = parsed.get("user")
                 score = body.get("score")
                 res, err = miniapp_rating_set(app_id, user_id, score)
                 if err:
@@ -1423,7 +1424,7 @@ class Handler(BaseHTTPRequestHandler):
                 ok, parsed = verify_init_data(init_data)
                 if not ok:
                     return self.send_json({"error": "bad_init_data"}, 401)
-                user_id = parsed.get("user") or body.get("userId") or body.get("user")
+                user_id = parsed.get("user")
                 text = body.get("text") or body.get("comment") or ""
                 res, err = miniapp_review_add(app_id, user_id, text)
                 if err:
@@ -2090,7 +2091,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.audit(path, "", result="error", details=str(e)[:300])
             except Exception:
                 pass
-            return self.send_json({"error":str(e)},500)
+            print(json.dumps({"time": int(time.time()*1000), "api_error": str(e)[:500], "path": path}, ensure_ascii=False), flush=True)
+            return self.send_json({"error": "internal_error"}, 500)
 
     def do_DELETE(self):
         parsed=urllib.parse.urlparse(self.path); parts=[x for x in parsed.path.split("/") if x]
@@ -2173,7 +2175,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.audit(path, "", result="error", details=str(e)[:300])
             except Exception:
                 pass
-            return self.send_json({"error":str(e)},500)
+            print(json.dumps({"time": int(time.time()*1000), "api_error": str(e)[:500], "path": path}, ensure_ascii=False), flush=True)
+            return self.send_json({"error": "internal_error"}, 500)
 
 if __name__ == "__main__":
     _load_admin_password()

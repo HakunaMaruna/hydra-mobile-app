@@ -10,13 +10,14 @@ import mimetypes
 UPLOADS_DIR = os.environ.get("PANEL_UPLOADS_DIR", "/opt/haligali-server-admin/uploads")
 MAX_UPLOAD_SIZE = 25 * 1024 * 1024  # 25 MB
 ALLOWED_EXT = {
-    "jpg", "jpeg", "png", "webp", "gif", "svg",
+    "jpg", "jpeg", "png", "webp", "gif",
     "pdf", "txt", "md", "json", "csv",
     "zip", "7z", "tar", "gz",
     "mp4", "webm", "mp3", "ogg", "wav",
     "apk",
 }
-IMAGE_EXT = {"jpg", "jpeg", "png", "webp", "gif", "svg"}
+# SVG intentionally excluded: active content can cause stored XSS on same origin.
+IMAGE_EXT = {"jpg", "jpeg", "png", "webp", "gif"}
 
 _SAFE_NAME_RE = re.compile(r"[^a-zA-Z0-9._-]+")
 

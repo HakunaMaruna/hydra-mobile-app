@@ -1,0 +1,47 @@
+# План remediation по security-аудиту API
+
+Дата аудита: 2026-04-15  
+Область: `server-admin/` (panel/admin API), связанные клиентские вызовы (`app/`), конфиг `server-admin/Caddyfile`.  
+Ограничения: APK локально не собирать; серверный деплой только вручную по SSH на `msc`; изменения в этом репозитории.
+
+## Порядок работ (сначала высокий риск / быстрый безопасный фикс)
+
+- [x] 1. Miniapp `initData`: запретить dev-mode без `hash` (fail-closed), брать `user` только из подписанных данных, валидировать формат user/app.
+  - Факт: `server-admin/hg_panel/miniapps.py` — `verify_init_data()` теперь отклоняет пустой/дефолтный secret, требует `hash`, проверяет HMAC и свежесть `auth_date`; user валидируется regex.
+  - Факт: `server-admin/api.py` — `/api/public/miniapps/{app}/rating|review` берёт `user_id` только из подписанного payload (`parsed.user`), fallback на `body.userId/user` удалён.
+- [x] 2. Miniapp secret: убрать небезопасный дефолт, fail-closed если `MINIAPP_SECRET` не задан/пустой.
+  - Факт: `MINIAPP_SECRET` читается из env без дефолтного секрета; пустой/`HydraMiniAppSecret` => reject.
+- [x] 3. Upload: убрать `svg` из allowlist (stored XSS same-origin риск), оставить безопасные форматы.
+  - Факт: `server-admin/hg_panel/files.py` — `svg` удалён из `ALLOWED_EXT`/`IMAGE_EXT`.
+- [x] 4. API ошибки: не возвращать `str(e)` наружу в 500-ответах; логировать detail на сервере.
+  - Факт: `server-admin/api.py` — generic `{"error":"internal_error"}` для 500 в общих handler-ах + server log; captcha ошибка тоже без `details`.
+- [x] 5. Клиент/контракт метрик: задокументировать рассинхрон (`/api/metrics/client` требует admin session+CSRF, клиент шлёт без auth). Кодовый фикс требует отдельного server-side ingestion дизайна.
+  - Факт: сервер `api.py:POST /api/metrics/client` -> `_check_auth` (admin+CSRF). Клиент `app/src/main/java/com/haligali/messenger/util/MetricsReporter.java` шлёт POST JSON без auth cookie/CSRF на `.../api/admin/metrics/client`.
+  - Решение: нужен отдельный ingestion endpoint/токен (device/install signature или ограниченный shared token) + rate limit + schema allowlist; не использовать admin session для фонового клиента.
+- [ ] 6. Секреты в argv (`check_password/register/change_password` через `ejabberdctl` args) — требует серверно-совместимого redesign (stdin/файл/API), проверить на `msc` вручную.
+  - Риск: пароли/токены видны в process argv на сервере.
+  - Вариант: stdin/временный файл 0600/ejabberd API без argv секрета; требует проверки совместимости на живом сервере.
+- [ ] 7. Публичный каталог (`/api/public/*`): минимизация полей/anti-scraping — продуктовое решение, согласовать перед ужесточением.
+  - Риск: перечисление пользователей/комнат/ботов/метаданных.
+- [x] 8. Прогнать таргетные проверки, обновить этот документ статусами/заметками, подготовить отчёт.
+  - Проверка: `python3 -m py_compile server-admin/api.py server-admin/hg_panel/miniapps.py server-admin/hg_panel/files.py server-admin/hg_panel/kpi.py server-admin/hg_panel/public_api.py server-admin/hg_panel/auth.py` — OK.
+  - APK не собирался локально. Сервер не деплоился.
+
+## Критерии готовности
+- [x] Пункты 1-4 реализованы в коде.
+- [x] Синтаксис/компиляция затронутых частей проверены.
+- [x] Документ обновлён фактическими статусами.
+- [x] Деплой не выполнялся отсюда (только инструкции/готовность к ручному деплою).
+
+## Остаточные риски / следующие шаги
+- [ ] Настроить `MINIAPP_SECRET` в окружении panel API на `msc` перед деплоем (иначе miniapp rating/review будут отклоняться — это осознанный fail-closed).
+- [ ] Проверить реальные клиенты miniapp: они должны присылать подписанный `initData` с `hash` и `user`.
+- [ ] Спроектировать безопасный metrics ingestion (п.5).
+- [ ] Убрать секреты из argv ejabberdctl (п.6), проверить на `msc`.
+- [ ] Решить политику публичного каталога (п.7).
+- [ ] Вручную задеплоить `server-admin/` на `msc` по SSH по обычной процедуре проекта, затем smoke-check login/captcha/register/miniapp/metrics endpoints.
+
+## Допущения
+- Принято fail-closed поведение для miniapp без `hash`/секрета как безопасное по умолчанию (возможна несовместимость со старыми неподписанными клиентами).
+- SVG убран из upload без замены на sandbox CDN (минимальный безопасный фикс).
+- Изменения ограничены кодом репозитория; runtime-конфиг на `msc` не менялся.

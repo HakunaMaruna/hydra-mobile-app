@@ -20,9 +20,11 @@ import urllib.parse
 
 MINIAPP_RATINGS_FILE = os.environ.get(
     "MINIAPP_RATINGS_FILE", "/var/lib/hg-server-admin/miniapp_ratings.json")
-MINIAPP_SECRET = os.environ.get("MINIAPP_SECRET", "HydraMiniAppSecret")
+# Secret must be configured explicitly. Empty/default secret fails closed.
+MINIAPP_SECRET = os.environ.get("MINIAPP_SECRET", "").strip()
 _MINIAPP_LOCK = threading.Lock()
 _APP_ID_RE = re.compile(r"^[a-z0-9_]{1,64}$")
+_USER_ID_RE = re.compile(r"^[a-z0-9._-]{1,64}(@[a-z0-9.-]{1,128})?$")
 
 
 def _load():
@@ -62,12 +64,14 @@ def _valid_app(app_id):
 
 def _valid_user(user_id):
     user_id = str(user_id or "").strip().lower()
-    return user_id if (user_id and "@" not in user_id or user_id.endswith("@localhost")) else ""
+    if not user_id or not _USER_ID_RE.match(user_id):
+        return ""
+    return user_id
 
 
 def miniapp_rating_set(app_id, user_id, score):
     app_id = str(app_id or "").strip().lower()
-    user_id = str(user_id or "").strip().lower()
+    user_id = _valid_user(user_id)
     if not _valid_app(app_id):
         return None, "bad_app"
     if not user_id:
@@ -88,7 +92,7 @@ def miniapp_rating_set(app_id, user_id, score):
 
 def miniapp_review_add(app_id, user_id, text):
     app_id = str(app_id or "").strip().lower()
-    user_id = str(user_id or "").strip().lower()
+    user_id = _valid_user(user_id)
     if not _valid_app(app_id):
         return None, "bad_app"
     if not user_id:
@@ -134,8 +138,13 @@ def miniapp_ratings_get(app_id):
 
 
 def verify_init_data(init_data, secret=None):
-    """Verify a Telegram-style initData string. Returns (ok, parsed_dict)."""
-    secret = secret if secret is not None else MINIAPP_SECRET
+    """Verify a Telegram-style initData string. Returns (ok, parsed_dict).
+
+    Security: hash is mandatory; missing/invalid signature fails closed.
+    """
+    secret = MINIAPP_SECRET if secret is None else str(secret).strip()
+    if not secret or secret == "HydraMiniAppSecret":
+        return False, {}
     if not isinstance(init_data, str) or not init_data.strip():
         return False, {}
     try:
@@ -146,12 +155,11 @@ def verify_init_data(init_data, secret=None):
     provided_hash = ""
     for k, v in params:
         if k == "hash":
-            provided_hash = v
+            provided_hash = str(v or "").strip()
         else:
             data[k] = v
     if not provided_hash:
-        # Dev-mode (недоверенный): клиент не подписывает initData секретом.
-        return True, data
+        return False, data
     # data_check_string: sorted keys, "key=value", joined by "\n"
     dcs = "\n".join("%s=%s" % (k, data[k]) for k in sorted(data.keys()))
     calc = hmac.new(secret.encode("utf-8"), dcs.encode("utf-8"), hashlib.sha256).hexdigest()
@@ -164,4 +172,7 @@ def verify_init_data(init_data, secret=None):
             return False, data
     except Exception:
         pass
+    user = _valid_user(data.get("user") or data.get("username") or data.get("user_id") or "")
+    if user:
+        data["user"] = user
     return True, data
