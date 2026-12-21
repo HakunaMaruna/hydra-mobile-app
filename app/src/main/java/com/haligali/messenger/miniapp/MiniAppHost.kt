@@ -109,11 +109,11 @@ object MiniAppHost {
         activity.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)
         addBtn.setBackgroundResource(ripple.resourceId)
         addBtn.setColorFilter(activity.getColor(com.haligali.messenger.R.color.chats_text_primary))
-        addBtn.contentDescription = "Добавить к себе"
+        addBtn.contentDescription = activity.getString(com.haligali.messenger.R.string.miniapp_host_add_to_self)
         addBtn.setPadding(dp(activity, 9), dp(activity, 9), dp(activity, 9), dp(activity, 9))
         addBtn.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
         addBtn.setOnClickListener { MiniAppWidgets.addWidget(activity, app.id) }
-        val addLp = LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40))
+        val addLp = LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48))
         addBtn.layoutParams = addLp
         actionsIsland.addView(addBtn)
 
@@ -121,11 +121,11 @@ object MiniAppHost {
         closeBtn.setImageResource(com.haligali.messenger.R.drawable.ic_close)
         closeBtn.setBackgroundResource(ripple.resourceId)
         closeBtn.setColorFilter(activity.getColor(com.haligali.messenger.R.color.chats_text_primary))
-        closeBtn.contentDescription = "Закрыть"
+        closeBtn.contentDescription = activity.getString(com.haligali.messenger.R.string.close)
         closeBtn.setPadding(dp(activity, 9), dp(activity, 9), dp(activity, 9), dp(activity, 9))
         closeBtn.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
         closeBtn.setOnClickListener { close(activity) }
-        val closeLp = LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40))
+        val closeLp = LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48))
         closeBtn.layoutParams = closeLp
         actionsIsland.addView(closeBtn)
 
@@ -148,7 +148,7 @@ object MiniAppHost {
         ratingRow.addView(ratingText)
 
         val rateBtn = TextView(activity)
-        rateBtn.text = "★  Оценить"
+        rateBtn.text = activity.getString(com.haligali.messenger.R.string.miniapp_host_rate)
         rateBtn.textSize = 12f
         rateBtn.setTypeface(null, android.graphics.Typeface.BOLD)
         // Капсула-островок, как у кнопок в шапке.
@@ -186,7 +186,7 @@ object MiniAppHost {
             root.addView(starsRow)
 
             val comment = android.widget.EditText(activity)
-            comment.hint = "Комментарий (необязательно)"
+            comment.hint = activity.getString(com.haligali.messenger.R.string.miniapp_host_comment_hint)
             comment.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8))
             val commentLp = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -197,20 +197,18 @@ object MiniAppHost {
             root.addView(comment)
 
             val dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(activity)
-                .setTitle("Оценка ${app.title}")
+                .setTitle(activity.getString(com.haligali.messenger.R.string.miniapp_host_dialog_title, app.title))
                 .setView(root)
-                .setPositiveButton("Отправить") { _, _ ->
-                    if (selected in 1..5) {
-                        submitRating(activity, app, selected)
-                    }
+                .setPositiveButton(activity.getString(com.haligali.messenger.R.string.send)) { _, _ ->
+                    // Защита от отправки без оценки: без выбранной звёзды не шлём ни рейтинг, ни отзыв.
+                    if (selected !in 1..5) return@setPositiveButton
                     val text = comment.text.toString().trim()
+                    submitRating(activity, app, selected, ratingText)
                     if (text.isNotEmpty()) {
                         submitReview(activity, app, text)
                     }
-                    updateRatingUi(ratingText)
-                    android.widget.Toast.makeText(activity, "Спасибо! Оценка отправлена.", android.widget.Toast.LENGTH_SHORT).show()
                 }
-                .setNegativeButton("Отмена", null)
+                .setNegativeButton(activity.getString(com.haligali.messenger.R.string.cancel), null)
                 .create()
             com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg)
         }
@@ -257,7 +255,7 @@ object MiniAppHost {
         (v * activity.resources.displayMetrics.density).toInt()
 
     private fun updateRatingUi(ratingText: TextView) {
-        ratingText.text = "Рейтинг: — · отзывов: 0"
+        ratingText.text = activity.getString(com.haligali.messenger.R.string.miniapp_host_rating_loading)
     }
 
     private fun getInitData(activity: Activity, app: MiniApp): String {
@@ -294,14 +292,26 @@ object MiniAppHost {
                     val avg = o.optDouble("avg", -1.0)
                     val count = o.optInt("count", 0)
                     activity.runOnUiThread {
-                        ratingText.text = "Рейтинг: ${if (avg >= 0) String.format("%.1f", avg) else "—"} · отзывов: $count"
+                        ratingText.text = activity.getString(
+                            com.haligali.messenger.R.string.miniapp_host_rating_label,
+                            if (avg >= 0) String.format("%.1f", avg) else "—",
+                            count
+                        )
+                    }
+                } else {
+                    activity.runOnUiThread {
+                        ratingText.text = activity.getString(com.haligali.messenger.R.string.miniapp_host_rating_error)
                     }
                 }
-            } catch (t: Throwable) {}
+            } catch (t: Throwable) {
+                activity.runOnUiThread {
+                    ratingText.text = activity.getString(com.haligali.messenger.R.string.miniapp_host_rating_error)
+                }
+            }
         }.start()
     }
 
-    private fun submitRating(activity: Activity, app: MiniApp, score: Int) {
+    private fun submitRating(activity: Activity, app: MiniApp, score: Int, ratingText: TextView) {
         Thread {
             try {
                 val initData = getInitData(activity, app)
@@ -316,8 +326,16 @@ object MiniAppHost {
                 body.put("initData", initData)
                 body.put("score", score)
                 conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                conn.responseCode
-            } catch (t: Throwable) {}
+                val code = conn.responseCode
+                if (code in 200..299) {
+                    activity.runOnUiThread {
+                        android.widget.Toast.makeText(activity, activity.getString(com.haligali.messenger.R.string.bot_rating_thanks), android.widget.Toast.LENGTH_SHORT).show()
+                        fetchServerRatings(activity, app.id, ratingText)
+                    }
+                }
+            } catch (t: Throwable) {
+                android.util.Log.w(TAG, "submitRating failed", t)
+            }
         }.start()
     }
 
@@ -336,8 +354,13 @@ object MiniAppHost {
                 body.put("initData", initData)
                 body.put("text", text)
                 conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                conn.responseCode
-            } catch (t: Throwable) {}
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    android.util.Log.w(TAG, "submitReview failed: HTTP $code")
+                }
+            } catch (t: Throwable) {
+                android.util.Log.w(TAG, "submitReview failed", t)
+            }
         }.start()
     }
 }

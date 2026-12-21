@@ -1452,4 +1452,16 @@
     <string name="settings_cache_chip_10gb">10 ГБ</string>
     <string name="settings_cache_chip_20gb">20 ГБ</string>
     <string name="settings_cache_chip_50gb">50 ГБ</string>
+
+    <!-- HG Aurora: mini-app host — строки для MiniAppHost и MyMiniAppsActivity -->
+    <string name="miniapp_host_add_to_self">Добавить к себе</string>
+    <string name="miniapp_host_rate">Оценить</string>
+    <string name="miniapp_host_comment_hint">Комментарий (необязательно)</string>
+    <string name="miniapp_host_rating_label">Рейтинг: %1$s · отзывов: %2$d</string>
+    <string name="miniapp_host_rating_loading">Загрузка…</string>
+    <string name="miniapp_host_rating_error">Не удалось загрузить рейтинг</string>
+    <string name="miniapp_host_dialog_title">Оценка %1$s</string>
+    <string name="my_mini_apps_open">Открыть</string>
+    <string name="my_mini_apps_empty">Пока нет приложений</string>
+    <string name="my_mini_apps_empty_subtitle">Добавьте приложения из каталога, чтобы они появились здесь</string>
 </resources>

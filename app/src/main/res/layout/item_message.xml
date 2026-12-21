@@ -77,7 +77,7 @@
                 android:layout_weight="1"
                 android:layout_marginStart="0dp" android:orientation="vertical">
                 <TextView android:id="@+id/replyAuthor" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:textColor="@color/hg_primary" android:textSize="13sp" android:textStyle="bold"
+                    android:textColor="@color/hg_primary_text" android:textSize="13sp" android:textStyle="bold"
                     android:maxLines="1" android:ellipsize="end" android:visibility="gone"/>
                 <TextView android:id="@+id/replyPreview" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:maxLines="4" android:ellipsize="end"

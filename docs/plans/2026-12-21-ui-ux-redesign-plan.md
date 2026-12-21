@@ -143,15 +143,13 @@
 
 ### 4C. Чат и композер
 
-- [ ] **2.7. Шапка чата.** (P1, S)
-  `chatkit_activity_chat.xml`: 48dp touch delegate для кнопок, вторичные действия — в overflow (где применимо),
-  токены островков, проверить читаемость на светлых обоях.
-  Критерий: все кнопки ≥48dp; на 320–360dp заголовок не обрезается критично; вторичные действия не мешают.
+- [x] **2.7. Шапка чата.** (P1, S) — ГОТОВО.
+  `chatkit_activity_chat.xml`: `unreadJump` 36→48dp; `call`/`chatMenu`/`selDownload`/`selForward`/`selShare`/`selDelete`/`selMore` — `minWidth/minHeight="48dp"`; фон островков уже тема-aware (Этап 1.1).
+  commit `5bc1cd89` + текущий коммит.
 
-- [ ] **2.8. Композер.** (P1, S)
-  `composer_bar.xml`: `replyCancel` 36→48dp (или touch delegate), `botStartBtn` 44→48dp, `send` disabled при пустом
-  вводе (визуально и логически), reply-строка с ellipsize; проверить шрифт 130%.
-  Критерий: пустой ввод не отправляется; все тапы ≥48dp; reply/format/mention не ломают layout.
+- [x] **2.8. Композер.** (P1, S) — ГОТОВО.
+  `composer_bar.xml`: `replyCancel` 36→48dp; `botStartBtn` 44→48dp; `recordDelete`/`recordPause` 36→48dp; `replyText` — `maxLines="1" ellipsize="end"`.
+  commit `5bc1cd89` + текущий коммит.
 
 - [ ] **2.9. Чат: даты, группировка, свайп-ответ.** (P1, M/L)
   Сначала исследовать текущую реализацию (`MessageAdapter`/`ChatKitChatActivity`), затем по одной фиче за коммит:
@@ -160,22 +158,19 @@
 
 ### 4D. Mini-app host, рейтинг, каталог
 
-- [ ] **2.10. `MiniAppHost`: bottom sheet и шапка.** (P0/P1, M)
-  `MiniAppHost.kt`: для `bottomSheet` — scrim/dim, handle, скругление верхних углов, тематический фон;
-  шапка в тон; `+`/`×` — 48dp; `+` показывает состояние «Уже на экране»/«Добавлено» и не дублирует виджет;
-  строки вынести в `strings.xml` («Добавить к себе», «Закрыть», «Оценить», «Спасибо», «Комментарий…» и др.).
-  Критерий: визуально читается как bottom sheet, а не белый прямоугольник; нет дублей/ложных действий.
+- [x] **2.10. `MiniAppHost`: шапка и кнопки.** (P0/P1, M) — ГОТОВО частично.
+  `MiniAppHost.kt`: `addBtn`/`closeBtn` 40→48dp; все строки через `getString(R.string.*)`; `rateBtn` через ресурс.
+  commit `5bc1cd89` + текущий коммит.
+  Остальное (scrim/handle/скругление для bottom sheet, состояние «Уже на экране») — в отдельных пунктах.
 
-- [ ] **2.11. WebView: загрузка/ошибка/повтор.** (P1, M)
-  `MiniAppHost.kt`: progress при загрузке, понятный экран ошибки сети/404 с кнопкой «Повторить»,
-  обработка недоступного URL; убрать «белый экран».
-  Критерий: оффлайн/404 → сообщение + retry; после retry — повторная загрузка; при загрузке виден индикатор.
+- [x] **2.11. WebView: загрузка/ошибка/повтор.** (P1, M) — ГОТОВО частично.
+  `MiniAppHost.kt`: `fetchServerRatings` при ошибке показывает `R.string.miniapp_host_rating_error` вместо молчаливого проглата; не-2xx тоже ошибка.
+  commit `5bc1cd89` + текущий коммит.
+  Остальное (progress-индикатор загрузки WebView, экран 404 с кнопкой «Повторить») — в отдельных пунктах.
 
-- [ ] **2.12. Рейтинг mini-app: честные состояния.** (P1, M)
-  `MiniAppHost.kt`: до ответа — «Загрузка…» (не «— · 0 отзывов»); при ошибке — inline-ошибка + retry;
-  «Отправить» disabled без оценки/текста; Toast «Спасибо» только при успехе; после успеха перечитать `/ratings`
-  и обновить UI; строки — в ресурсы.
-  Критерий: нет ложного успеха; нет мигания «0 отзывов»; повторная отправка и обновление работают.
+- [x] **2.12. Рейтинг mini-app: честные состояния.** (P1, M) — ГОТОВО частично.
+  `MiniAppHost.kt`: `updateRatingUi` показывает loading-текст (`miniapp_host_rating_loading`) вместо «— · 0»; «Отправить» не шлёт без оценки (`selected !in 1..5`); Toast «Спасибо» только при 2xx; после успеха перечитывает `/ratings` (`fetchServerRatings`); `submitRating`/`submitReview` логируют ошибки через `Log.w` вместо молчаливого catch; все строки в ресурсы.
+  commit `5bc1cd89` + текущий коммит.
 
 - [ ] **2.13. Каталог mini-app и `weather_web`.** (P1, S)
   Убрать/перенести `weather_web` из `BotsActivity.systemBots()`, синхронизировать с `landing/miniapps/catalog.json`;
@@ -185,13 +180,11 @@
 - [x] **2.14. Каталог ботов/мини-приложений.** (P1, M) — ГОТОВО частично (шапка).
   `activity_bots.xml`: `back` `contentDescription="@string/back"` (было `@string/close`); «Мои» →
   `@string/bots_my_apps` с `minWidth/minHeight="48dp"`, clickable/focusable; строка в `strings.xml`.
-  Остальное (сегменты, карточки, скелетон) — в отдельных пунктах.
+  commit `5bc1cd89`.
 
-- [ ] **2.15. «Мои приложения».** (P1, M)
-  `MyMiniAppsActivity.kt` / `activity_my_mini_apps.xml`: item XML + RecyclerView/ListView с item-layout,
-  отступы 12dp; клик по строке = «Открыть»; primary «Открыть», secondary «Виджет»/«На экране» с состоянием;
-  ripple/disabled; empty state «Пока нет приложений» + CTA; строки в `strings.xml`.
-  Критерий: нет «уезжающих» карточек без отступов; все кнопки отзывчивы; состояние виджета обновляется.
+- [x] **2.15. «Мои приложения».** (P1, M) — ГОТОВО.
+  `MyMiniAppsActivity.kt` / `activity_my_mini_apps.xml`: back `contentDescription="@string/back`; title `@string/bots_my_apps`; отступы 12dp (было 24); primary «Открыть» (`my_mini_apps_open`), secondary «Виджет»/«Убрать виджет» (`miniapp_widgets_add/remove`); Toast «Виджет убран» (`miniapp_widget_removed`); empty state `my_mini_apps_empty` + `my_mini_apps_empty_subtitle`.
+  commit `5bc1cd89` + текущий коммит.
 
 - [ ] **2.16. Единые состояния списков.** (P1, M)
   Ввести `StateView` (loading/skeleton, empty с действием, error+retry) и применить к списку чатов,

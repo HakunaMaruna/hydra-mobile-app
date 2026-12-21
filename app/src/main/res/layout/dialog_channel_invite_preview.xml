@@ -94,7 +94,7 @@
         android:layout_marginTop="18dp" android:gravity="center"
         android:background="@drawable/bg_invite_capsule"
         android:text="@string/invite_preview_accept"
-        android:textColor="@color/hg_primary" android:textSize="15sp"
+        android:textColor="@color/hg_primary_text" android:textSize="15sp"
         android:textStyle="bold"/>
 
     <TextView android:id="@+id/previewDecline"
