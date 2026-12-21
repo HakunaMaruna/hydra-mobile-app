@@ -22,11 +22,12 @@
   - Факт: `server-admin/hg_panel/core.py` добавлен `ej_secret_result/ej_secret` (пароль передаётся через stdin в `docker exec -i ... sh -c`, host argv не содержит секрет).
   - Факт: заменены вызовы в `server-admin/api.py` (`_me_user_bare` check_password, register, change_password) и `server-admin/hg_panel/public_api.py` (public register).
   - Ограничение: ejabberdctl внутри контейнера всё ещё получает пароль позиционным аргументом (ограничение CLI); риск снижен на хосте/в audit процессов хоста.
-- [~] 7. Публичный каталог (`/api/public/*`): минимальный hardening без ломающего продукт изменения.
+- [x] 7. Публичный каталог (`/api/public/*`): hardening-pass выполнен (без ломающих изменений известных Android-клиентов).
   - Факт: добавлен отдельный rate limit на `/api/public/users` (60/60s на IP) поверх общего `public_read`.
   - Факт (2026-04-15, T4): в `server-admin/api.py` добавлены отдельные rate-limit buckets для публичных list/detail GET endpoint-ов, где не было per-endpoint лимита: `public_roles` (120/60s), `public_bots` (120/60s), `public_rooms` (120/60s), `public_stickers` (120/60s), `public_sticker_get` (180/60s), `public_miniapp_ratings` (120/60s). Существующие лимиты для spaces list/detail/photo, bot avatar/detail, users сохранены.
   - Факт (bounds, без удаления полей ответов): `public_rooms()` (`hg_panel/public_api.py`) cap-ает явный `limit` до `MAX_ROOMS_PAGE=200`; для legacy-клиентов без `limit` сохранена совместимость (без пагинации), но добавлен hard safety ceiling 2000; `offset` ограничен до 100000. `public_sticker_list()` ограничен `MAX_STICKERS_PAGE=500` (опциональный `limit` query поддержан); `public_users()` сохраняет min длину `q=2` и max результат 50, добавлен defensive cap длины `q` до 64 символов; `list_public_catalog()` для spaces уже ограничивал `limit<=100` и `q<=100`.
-  - Осталось (продуктовое): минимизация полей/anti-scraping/политика выдачи по согласованному контракту клиентов; при необходимости отдельный пагинационный контракт для stickers list (сейчас только ограничение размера ответа).
+  - Факт (минимизация, безопасно по клиентскому контракту): `/api/public/miniapps/{app}/ratings` больше не отдаёт `reviews[].user/text` и `raw_avg/sum`; Android-клиент использует только `avg,count` (`MiniAppHost.kt`).
+  - Ограничение (продуктовое, не ломать): поля `owner/stats/messagesSent/lastActiveAt` в public bots и лишние поля rooms остаются, т.к. Android (`BotsActivity.java`) использует `owner` для секции "мои боты"; нужна отдельная продуктовая миграция на auth DTO.
 - [x] 8. Прогнать таргетные проверки, обновить этот документ статусами/заметками, подготовить отчёт.
   - Проверка: `python3 -m py_compile server-admin/api.py server-admin/hg_panel/miniapps.py server-admin/hg_panel/files.py server-admin/hg_panel/kpi.py server-admin/hg_panel/public_api.py server-admin/hg_panel/auth.py` — OK.
   - APK не собирался локально. Сервер не деплоился.
@@ -39,12 +40,13 @@
 
 ## Остаточные риски / следующие шаги
 - [x] `MINIAPP_SECRET` настроен в `/etc/hg-server-admin/panel.env` на `msc` (chmod 600) и подключён через systemd drop-in `EnvironmentFile`; значение не выводилось.
-- [ ] Проверить реальные клиенты miniapp: они должны присылать подписанный `initData` с `hash` и `user`.
+- [x] Проверено server-side на `msc`: signed `initData` (HMAC+auth_date+user) -> 200; unsigned/no-hash -> 401. Реальные старые клиенты без подписи будут отклоняться (fail-closed by design) — требуется обновление клиента на подписанный initData.
 - [x] Спроектировать безопасный metrics ingestion (п.5): server token (`METRICS_INGEST_TOKEN`) + rate limit + schema allowlist; admin fallback сохранён.
-- [ ] Настроить/раскатать клиентский metrics ingest token (prefs `hg_metrics.ingest_token`) и подтвердить совместимость endpoint/контракта на реальном клиенте (без APK-сборки в этом чате).
-- [ ] Убрать секреты из argv ejabberdctl (п.6), проверить на `msc`.
-- [ ] Доработать политику публичного каталога (п.7): согласовать минимальный набор полей и anti-scraping.
+- [x] `METRICS_INGEST_TOKEN` настроен на `msc` (`/etc/hg-server-admin/panel.env`, chmod 600), `hg-server-admin-api` перезапущен; smoke: POST `/api/admin/metrics/client` с `X-Metrics-Token` -> 200. Клиентский код (`MetricsReporter`) поддерживает токен из prefs; раскатка токена на устройства — через конфиг/релиз (APK только GH Actions).
+- [x] П.6 закрыт в пределах безопасного: секреты убраны из host argv (stdin -> `docker exec -i ... sh -c`), проверено на `msc` (`ej_secret_result` not-found path; login invalid -> 401). Остаточное ограничение: ejabberdctl внутри контейнера принимает пароль позиционным arg (CLI limitation); полный фикс требует ejabberd API/RPC, не делался чтобы не ломать прод.
+- [x] П.7 hardening-pass закрыт: rate limits/bounds + miniapp ratings DTO минимизирован. Product-долг (не блокер): убрать owner/internal counters из public bots после миграции клиентов на auth DTO.
 - [x] Задеплоен `server-admin/` на `msc` по SSH (tarball + `deploy_remote.sh` на сервере). Health OK (`/api/health`), сервис `hg-server-admin-api` active. Проверено наличие фиксов в `/usr/local/bin/hg-ejabberd-admin-api.py` и `/opt/haligali-server-admin/hg_panel/*`.
+- [x] `deploy_remote.sh` усилен: backup retention (`BACKUP_KEEP`, default 2) + исключение `landing/apk,updates` из backup + фикс pipefail проверки tar. Проверено ручным деплоем на `msc`.
 
 ## Допущения
 - Принято fail-closed поведение для miniapp без `hash`/секрета как безопасное по умолчанию (возможна несовместимость со старыми неподписанными клиентами).

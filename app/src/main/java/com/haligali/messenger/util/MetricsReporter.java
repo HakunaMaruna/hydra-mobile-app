@@ -24,6 +24,9 @@ import java.util.UUID;
 public final class MetricsReporter {
     private static final String PREFS = "hg_metrics";
     private static final String KEY_INSTALL_ID = "install_id";
+    /** Optional ingest token key; value is local-only and must never be logged. */
+    private static final String KEY_INGEST_TOKEN = "ingest_token";
+    private static final String PROP_INGEST_TOKEN = "hg.metrics.token";
     /** Planned panel endpoint (can be adjusted when server side is deployed). */
     public static final String DEFAULT_ENDPOINT = "https://panel.hydrachat.online/api/admin/metrics/client";
 
@@ -83,6 +86,11 @@ public final class MetricsReporter {
             conn.setDoOutput(true);
             conn.setRequestProperty("Accept", "application/json");
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            String token = ingestToken(ctx);
+            if (token != null && !token.isEmpty()) {
+                // Optional server-side ingest auth; token value is intentionally never logged.
+                conn.setRequestProperty("X-Metrics-Token", token);
+            }
             try (OutputStream out = conn.getOutputStream()) { out.write(body); }
             int code = conn.getResponseCode();
             boolean ok = code >= 200 && code < 300;
@@ -98,6 +106,36 @@ public final class MetricsReporter {
         } finally {
             if (conn != null) try { conn.disconnect(); } catch (Throwable ignored) {}
         }
+    }
+
+    /**
+     * Reads optional ingest token from local prefs, then system property fallback.
+     * Empty/missing token keeps legacy behavior (no auth header).
+     */
+    @Nullable private static String ingestToken(@Nullable Context ctx) {
+        try {
+            if (ctx != null) {
+                android.content.SharedPreferences sp = ctx.getApplicationContext()
+                        .getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                String token = sp.getString(KEY_INGEST_TOKEN, null);
+                if (token != null) {
+                    token = token.trim();
+                    if (!token.isEmpty()) return token;
+                }
+            }
+        } catch (Throwable ignored) {
+            // Best-effort: missing prefs must not break metrics flush.
+        }
+        try {
+            String prop = System.getProperty(PROP_INGEST_TOKEN);
+            if (prop != null) {
+                prop = prop.trim();
+                if (!prop.isEmpty()) return prop;
+            }
+        } catch (Throwable ignored) {
+            // Best-effort: property lookup must not break metrics flush.
+        }
+        return null;
     }
 
     private static String appVersion(Context ctx) {
