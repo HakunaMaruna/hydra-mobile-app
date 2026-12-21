@@ -146,6 +146,7 @@ Watchdog + Smack reconnect — потенциальный конфликт; пр
 | **P0** | ConnectionManager | P2-X3: Выделить XmppConnectionManager (connect/reconnect/backoff/state) | Высокий | Выделить класс, вынести connect/reconnect/backoff | ⏳ |
 | **P0** | ConnectionManager | P2-X3: зафиксировать extraction connect/reconnect/backoff/state | Средний | `ConnectionManager` уже выделен; добавлен contract test | 🟢 |
 | **P0** | ConnectionManager | P2-X4: Выделить регистрацию слушателей в XmppListenerRegistry | Средний | Core+invitation+connection attach вынесены в `XmppListenerRegistry` (guards/order сохранены) | 🟢 |
+| **P0** | XmppManager (MAM) | P2-X5: Выделить MAM/Archive слой | Высокий | Карта + MamArchiveHelper.stanzaKey seam + тест; paging/cursor orchestration остаётся | 🟡 |
 | **P1** | XmppManager | P2-X5: Выделить MAM/Archive слой | Средний | Выделить MamManager, ArchiveRepository, тесты | ⏳ |
 | **P1** | XmppManager | P2-X6: Выделить Presence/Roster слой | Средний | Выделить PresenceManager, RosterRepository, тесты | ⏳ |
 | **P1** | ChatKitChatActivity | P2-C1: Карта ответственностей (UI bind, send, media, reactions, threads, permissions, OMEMO UI) | Средний | Выделить use-case/manager | ⏳ |

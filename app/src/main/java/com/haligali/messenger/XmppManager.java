@@ -4841,17 +4841,9 @@ public class XmppManager {
      * archive id (and fresh ciphertext), so keying pages by archive id let
      * up to 14 copies of one message consume the fetch cap.
      */
+    /** Delegates to {@link com.haligali.messenger.util.MamArchiveHelper#stanzaKey}. */
     private static String mamStanzaKey(org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension r) {
-        try {
-            if (r.getForwarded() != null) {
-                org.jivesoftware.smack.packet.Message fwd =
-                        (org.jivesoftware.smack.packet.Message) r.getForwarded().getForwardedStanza();
-                if (fwd != null && fwd.getStanzaId() != null && !fwd.getStanzaId().isEmpty()) {
-                    return fwd.getStanzaId();
-                }
-            }
-        } catch (Throwable ignored) {}
-        try { return r.getId(); } catch (Throwable ignored) { return null; }
+        return com.haligali.messenger.util.MamArchiveHelper.stanzaKey(r);
     }
 
     private String missingDirectKeyError(String peer, String item) {

@@ -41,6 +41,7 @@
 - `app/src/main/java/com/haligali/messenger/util/AppResult.kt` — Kotlin Result-обёртка поверх существующего `AppException.java` (P1-02). В `AppException.Code` добавлены XMPP/OMEMO/VALIDATION/PERMISSION.
 - `app/src/main/java/com/haligali/messenger/XmppClient.kt` / `XmppManagerClientAdapter.kt` — seam-интерфейс поверх XmppManager (P1-03, behavior-preserving).
 - `app/src/main/java/com/haligali/messenger/XmppListenerRegistry.kt` — централизованная регистрация core stanza + invitation + connection listeners (P2-X4, порядок/guards сохранены).
+- `app/src/main/java/com/haligali/messenger/util/MamArchiveHelper.kt` — pure helper для MAM dedupe key (P2-X5, seam).
 - `docs/DI_STRATEGY_P1_05.md` — стратегия поэтапного DI (singleton -> adapter -> Hilt).
 - `app/src/main/java/com/haligali/messenger/util/Metrics.java` / `MetricsReporter.kt` — метрики.
 - `app/src/main/java/com/haligali/messenger/util/ApiJson.kt` / `AppException.kt` / `Result.kt` — парсинг/ошибки.

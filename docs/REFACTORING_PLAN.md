@@ -110,6 +110,9 @@ app/
   - [x] Invitation listener attach вынесен в `XmppListenerRegistry.attachInvitationListener` (guard по identity connection сохранён).
   - [x] ConnectionListener attach вынесен в `XmppListenerRegistry.attachConnectionListener` (identity-guard, тот же listener объект). Lifecycle/state владельца подключения остаётся в `ConnectionManager` (осознанно).
 - [ ] **P2-X5** Выделить MAM/Archive слой.
+  - [x] Карта ответственностей: `docs/MAM_ARCHIVE_RESPONSIBILITIES.md`.
+  - [x] Safe seam: `util/MamArchiveHelper.kt` (`stanzaKey`, null-safe) + делегирование из `XmppManager`; JVM test `MamArchiveHelperTest.java`.
+  - [ ] Вынос cursor/gap/paging policy и сетевого sync orchestration (после characterization).
 - [ ] **P2-X6** Выделить Presence/Roster слой.
 - [ ] **P2-X7** Оставить `XmppManager` тонким фасадом/адаптером совместимости.
 
