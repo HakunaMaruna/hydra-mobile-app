@@ -66,6 +66,12 @@ public class ChatStoreTest {
         assertFalse(ChatStore.isHiddenConversationPeer("bob@localhost"));
     }
 
+    @Test public void storeFlowsExposeVersionForReactiveUi() {
+        long before = ChatStoreFlows.getVersion().getValue();
+        ChatStore.setType("flowroom@conference.localhost", ChatType.GROUP);
+        assertTrue(ChatStoreFlows.getVersion().getValue() > before);
+    }
+
     @Test public void roomTypeDefaultsToDirectAndCanBeSet() {
         assertEquals(ChatType.DIRECT, ChatStore.typeOf("room@conference.localhost"));
         ChatStore.setType("room@conference.localhost", ChatType.CHANNEL);

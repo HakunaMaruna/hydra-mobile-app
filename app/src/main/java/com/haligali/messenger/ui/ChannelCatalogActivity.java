@@ -34,7 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-public class ChannelCatalogActivity extends AppCompatActivity implements ChatStore.StoreListener {
+public class ChannelCatalogActivity extends AppCompatActivity {
 
     private EditText search;
     private View clearBtn;
@@ -51,6 +51,8 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
     private final List<Channel> filtered = new ArrayList<>();
     private final List<Channel> shown = new ArrayList<>();
     private ChannelAdapter adapter;
+    /** Reactive store subscription (2.2.3); closed in onPause/onStop. */
+    private AutoCloseable storeObserver;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -113,16 +115,16 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
     @Override
     protected void onStart() {
         super.onStart();
-        ChatStore.add(this);
+        closeStoreObserver();
+        storeObserver = com.haligali.messenger.data.ChatStoreFlows.observe(this::onStoreChanged);
     }
 
     @Override
     protected void onStop() {
         super.onStop();
-        ChatStore.remove(this);
+        closeStoreObserver();
     }
 
-    @Override
     public void onStoreChanged() {
         ui.post(this::refreshAvatars);
     }
@@ -467,6 +469,13 @@ public class ChannelCatalogActivity extends AppCompatActivity implements ChatSto
             members.setText(getResources().getQuantityString(
                     R.plurals.channel_subscribers_count, cnt, cnt));
             return v;
+        }
+    }
+
+    private void closeStoreObserver() {
+        if (storeObserver != null) {
+            try { storeObserver.close(); } catch (Throwable ignored) {}
+            storeObserver = null;
         }
     }
 }

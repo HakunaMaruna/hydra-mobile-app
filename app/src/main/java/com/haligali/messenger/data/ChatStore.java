@@ -27,6 +27,8 @@ import java.util.Map;
 /** Conversation store backed by Room (with one-time import from legacy SharedPreferences JSON). */
 public final class ChatStore {
 
+    /** @deprecated use {@link ChatStoreFlows#observe(Runnable)} (2.2.3). */
+    @Deprecated
     public interface StoreListener { void onStoreChanged(); }
 
     private static final Map<String, List<Msg>> threads = new HashMap<>();
@@ -70,7 +72,11 @@ public final class ChatStore {
         if (!loaded && !loading && appCtx != null) startLoad();
     }
 
+    /** @deprecated use {@link ChatStoreFlows#observe(Runnable)} (2.2.3). */
+    @Deprecated
     public static synchronized void add(@NonNull StoreListener l) { if (!listeners.contains(l)) listeners.add(l); }
+    /** @deprecated use the AutoCloseable returned by {@link ChatStoreFlows#observe(Runnable)} (2.2.3). */
+    @Deprecated
     public static synchronized void remove(@Nullable StoreListener l) { listeners.remove(l); }
 
     /** Open a batch so many {@link #addMessage(Msg)} calls sort and notify only once. */
@@ -129,6 +135,14 @@ public final class ChatStore {
     public static synchronized void notifyListeners() { notifyChanged(); }
 
     private static void notifyChanged() {
+        // Reactive StateFlow consumers (2.2.3): refresh the chat-list snapshot
+        // and bump the change version before notifying legacy listeners.
+        try {
+            ChatStoreFlows.setConversations(ConversationCache.build(appCtx, threads, titles, types, ownLocal));
+            ChatStoreFlows.onChanged();
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STORE", "flow publish failed: " + t);
+        }
         // UI listeners first (immediate), persistence debounced in background.
         // The first load runs off the main thread, so a listener call from
         // there is posted to the main thread instead of touching views from
@@ -904,7 +918,8 @@ public final class ChatStore {
 
     public static synchronized @NonNull List<Conversation> conversations() {
         init(appCtx);
-        return ConversationCache.build(appCtx, threads, titles, types, ownLocal);
+        return ChatStoreFlows.setConversations(
+                ConversationCache.build(appCtx, threads, titles, types, ownLocal));
     }
 
     public static synchronized void ensureThread(String peer, String title) {

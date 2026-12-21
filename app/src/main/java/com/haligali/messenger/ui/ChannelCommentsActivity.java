@@ -48,7 +48,7 @@ import java.util.Set;
  * The composer is the shared chat composer (composer_bar): emoji, Aa
  * formatting toggle, attach menu and voice recording behave like in chats.
  */
-public class ChannelCommentsActivity extends AppCompatActivity implements ChatStore.StoreListener {
+public class ChannelCommentsActivity extends AppCompatActivity {
     public static final String EXTRA_CHANNEL = "channelJid";
     public static final String EXTRA_POST_ID = "postId";
     public static final String EXTRA_POST_PREVIEW = "postPreview";
@@ -73,6 +73,8 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
     private WaveformView recordWave;
     private MessageAdapter adapter;
     private Msg commentReplyTarget;
+    /** Reactive store subscription (2.2.3); closed in onPause/onStop. */
+    private AutoCloseable storeObserver;
     private View commentReplyBar;
     private TextView commentReplyAuthorView;
     private TextView commentReplyTextView;
@@ -1984,17 +1986,25 @@ public class ChannelCommentsActivity extends AppCompatActivity implements ChatSt
 
     @Override protected void onResume() {
         super.onResume();
-        ChatStore.add(this);
+        closeStoreObserver();
+        storeObserver = com.haligali.messenger.data.ChatStoreFlows.observe(this::onStoreChanged);
         refresh();
     }
 
     @Override protected void onPause() {
         if (recording || recordPreview) cancelRecording();
-        ChatStore.remove(this);
+        closeStoreObserver();
         super.onPause();
     }
 
-    @Override public void onStoreChanged() {
+    public void onStoreChanged() {
         try { runOnUiThread(this::refresh); } catch (Throwable ignored) {}
+    }
+
+    private void closeStoreObserver() {
+        if (storeObserver != null) {
+            try { storeObserver.close(); } catch (Throwable ignored) {}
+            storeObserver = null;
+        }
     }
 }

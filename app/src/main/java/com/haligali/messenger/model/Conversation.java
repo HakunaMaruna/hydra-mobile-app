@@ -23,4 +23,23 @@ public class Conversation {
         this.isShop = isShop;
         this.type = type != null ? type : (isShop ? ChatType.SHOP : ChatType.DIRECT);
     }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof Conversation)) return false;
+        Conversation c = (Conversation) o;
+        return lastTimestamp == c.lastTimestamp
+                && encrypted == c.encrypted
+                && isShop == c.isShop
+                && java.util.Objects.equals(peer, c.peer)
+                && java.util.Objects.equals(title, c.title)
+                && java.util.Objects.equals(lastMessage, c.lastMessage)
+                && type == c.type;
+    }
+
+    @Override
+    public int hashCode() {
+        return java.util.Objects.hash(peer, title, lastMessage, lastTimestamp, encrypted, isShop, type);
+    }
 }

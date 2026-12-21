@@ -39,7 +39,7 @@ import java.util.Set;
  * same on the wall and inside its channel. There is no composer: the wall is a
  * reading screen. Tapping a post opens the channel on that exact post.
  */
-public class WallActivity extends AppCompatActivity implements XmppManager.XmppListener, ChatStore.StoreListener {
+public class WallActivity extends AppCompatActivity implements XmppManager.XmppListener {
 
     private static final int MAX_POSTS = 300;
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -49,6 +49,8 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
     private MessageAdapter adapter;
     private LinearLayoutManager layoutManager;
     private MessageActionSheet activeWallMenu;
+    /** Reactive store subscription (2.2.3); closed in onPause/onStop. */
+    private AutoCloseable storeObserver;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -148,16 +150,19 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
     @Override protected void onStart() {
         super.onStart();
         try { XmppManager.get(this).addListener(this); } catch (Throwable ignored) {}
-        try { ChatStore.add(this); } catch (Throwable ignored) {}
+        try {
+            closeStoreObserver();
+            storeObserver = com.haligali.messenger.data.ChatStoreFlows.observe(this::onStoreChanged);
+        } catch (Throwable ignored) {}
     }
 
     @Override protected void onStop() {
         try { XmppManager.get(this).removeListener(this); } catch (Throwable ignored) {}
-        try { ChatStore.remove(this); } catch (Throwable ignored) {}
+        closeStoreObserver();
         super.onStop();
     }
 
-    @Override public void onStoreChanged() { ui.post(this::refresh); }
+    public void onStoreChanged() { ui.post(this::refresh); }
 
     @Override protected void onResume() {
         super.onResume();
@@ -604,5 +609,12 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
 
     private int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density);
+    }
+
+    private void closeStoreObserver() {
+        if (storeObserver != null) {
+            try { storeObserver.close(); } catch (Throwable ignored) {}
+            storeObserver = null;
+        }
     }
 }

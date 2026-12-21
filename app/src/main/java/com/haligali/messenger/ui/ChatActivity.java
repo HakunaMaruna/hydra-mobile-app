@@ -30,7 +30,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-public class ChatActivity extends AppCompatActivity implements XmppManager.XmppListener, ChatStore.StoreListener {
+public class ChatActivity extends AppCompatActivity implements XmppManager.XmppListener {
 
     public static final String EXTRA_PEER = "peer";
     public static final String EXTRA_TITLE = "title";
@@ -42,6 +42,8 @@ public class ChatActivity extends AppCompatActivity implements XmppManager.XmppL
     private XmppManager xmpp;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
+    /** Reactive store subscription (2.2.3); closed in onPause/onStop. */
+    private AutoCloseable storeObserver;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -127,14 +129,15 @@ public class ChatActivity extends AppCompatActivity implements XmppManager.XmppL
         super.onResume();
         try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
         xmpp.addListener(this);
-        ChatStore.add(this);
+        closeStoreObserver();
+        storeObserver = com.haligali.messenger.data.ChatStoreFlows.observe(this::onStoreChanged);
         refresh();
     }
 
     @Override protected void onPause() {
         super.onPause();
         xmpp.removeListener(this);
-        ChatStore.remove(this);
+        closeStoreObserver();
     }
 
     private void refresh() {
@@ -154,7 +157,7 @@ public class ChatActivity extends AppCompatActivity implements XmppManager.XmppL
     @Override public void onKeyUpdate(String p) { if (peer.equals(p)) ui.post(this::refresh); }
     @Override public void onError(String message) { ui.post(() -> toast(message)); }
 
-    @Override public void onStoreChanged() { ui.post(this::refresh); }
+    public void onStoreChanged() { ui.post(this::refresh); }
 
 
     private void updateSendIcon(android.widget.ImageButton btn) {
@@ -237,6 +240,13 @@ public class ChatActivity extends AppCompatActivity implements XmppManager.XmppL
 
             row.addView(bubble);
             return row;
+        }
+    }
+
+    private void closeStoreObserver() {
+        if (storeObserver != null) {
+            try { storeObserver.close(); } catch (Throwable ignored) {}
+            storeObserver = null;
         }
     }
 }

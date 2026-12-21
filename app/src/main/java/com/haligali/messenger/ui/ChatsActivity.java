@@ -32,7 +32,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-public class ChatsActivity extends AppCompatActivity implements XmppManager.XmppListener, ChatStore.StoreListener {
+public class ChatsActivity extends AppCompatActivity implements XmppManager.XmppListener {
 
     private ListView list;
     private TextView empty, me;
@@ -52,6 +52,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     private final java.util.Map<String, Integer> memberCounts =
             new java.util.concurrent.ConcurrentHashMap<>();
     private volatile boolean memberCountsFetching;
+    /** Reactive store subscription (2.2.3); closed in onPause/onStop. */
+    private AutoCloseable storeObserver;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -729,7 +731,8 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
         // this screen re-imported up to a thousand old messages and rewrote their
         // timestamps, which flooded the store (and the log) and made the list jump.
         XmppManager.get(this).addListener(this);
-        ChatStore.add(this);
+        closeStoreObserver();
+        storeObserver = com.haligali.messenger.data.ChatStoreFlows.observe(this::onStoreChanged);
         XmppManager x = XmppManager.get(this);
         com.haligali.messenger.data.ChatStore.setOwnLocal(x.ownBareJid() != null ? x.ownBareJid().split("@")[0] : null);
         if (me != null) me.setText(getString(R.string.my_jid, XmppManager.displayName(x.ownBareJid())));
@@ -763,14 +766,14 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
     @Override protected void onPause() {
         super.onPause();
         XmppManager.get(this).removeListener(this);
-        ChatStore.remove(this);
+        closeStoreObserver();
     }
 
     @Override protected void onDestroy() {
         super.onDestroy();
     }
 
-    @Override public void onStoreChanged() { ui.post(this::refresh); }
+    public void onStoreChanged() { ui.post(this::refresh); }
 
     private void renderTypeFilters() {
         android.widget.LinearLayout chips = findViewById(R.id.typeChips);
@@ -1688,6 +1691,13 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             }
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("DEEPLINK", "handle failed: " + t);
+        }
+    }
+
+    private void closeStoreObserver() {
+        if (storeObserver != null) {
+            try { storeObserver.close(); } catch (Throwable ignored) {}
+            storeObserver = null;
         }
     }
 }

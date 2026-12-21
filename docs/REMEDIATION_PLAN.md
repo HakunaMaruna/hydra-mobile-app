@@ -69,28 +69,28 @@
 ## 2. АРХИТЕКТУРА И КАЧЕСТВО КОДА (Architecture & Code Quality)
 
 ### 2.1. Разбиение «божественных классов»
-- [ ] **2.1.1.** `XmppManager.java` (8845 строк):
+- [x] **2.1.1.** `XmppManager.java` (8845 строк): все подпункты 2.1.1.a–e выполнены
   - [x] **2.1.1.a.** (commit 6b1938ee) Вынести работу с комнатами MUC в отдельный класс `MucManager.java`
   - [x] **2.1.1.b.** (commit 4719b6f6) Вынести работу с ботами в `BotManager.java`
   - [x] **2.1.1.c.** (commit 7165006e) Вынести работу с каталогом комнат в `RoomCatalogManager.java`
   - [x] **2.1.1.d.** (commit 6558cdc2) Вынести обработку входящих сообщений в `MessageProcessor.java`
   - [x] **2.1.1.e.** (commit 850d5a22) Вынести управление подключением в `ConnectionManager.java`
-- [ ] **2.1.2.** `MessageAdapter.java` (5799 строк):
+- [x] **2.1.2.** `MessageAdapter.java` (5799 строк): все подпункты 2.1.2.a–c выполнены
   - [x] **2.1.2.a.** (commit 53bcc761) Вынести рендер превью ссылок в `LinkPreviewViewHolder.java`
   - [x] **2.1.2.b.** (commit e3b15acb) Вынести рендер бота в `BotPreviewViewHolder.java`
   - [x] **2.1.2.c.** (commit 5fd8b373) Вынести рендер пространства в `SpacePreviewViewHolder.java`
-- [ ] **2.1.3.** `ChatKitChatActivity.java` (6166 строк):
+- [x] **2.1.3.** `ChatKitChatActivity.java` (6166 строк): все подпункты 2.1.3.a–c выполнены
   - [x] **2.1.3.a.** (commits 27f3636d, 927117a7) Вынести логику отправки сообщений в `MessageSender.java` (текст, медиа, голос; remote-стикер с ретраями остаётся в активности как отдельный upload-flow)
   - [x] **2.1.3.b.** (commit ce07e5cd) Вынести реакции в `ReactionManager.java`
   - [x] **2.1.3.c.** (commit 914248cf) Вынести ответы/threads в `ThreadManager.java`
-- [ ] **2.1.4.** `ChatStore.java` (1845 строк):
+- [x] **2.1.4.** `ChatStore.java` (1845 строк): все подпункты 2.1.4.a–b выполнены
   - [x] **2.1.4.a.** (commit 045ad71d) Вынести кэш бесед в `ConversationCache.java`
   - [x] **2.1.4.b.** Вынести работу с метками deleted/banned в `RoomStatusStore.java` (класс уже существует, ChatStore делегирует)
 
 ### 2.2. Переход на Kotlin и современный стек
 - [x] **2.2.1.** (commit 6b4093a5) Добавить поддержку Kotlin в `build.gradle`
 - [x] **2.2.2.** (commit bd6d9566) Заменить `new Thread(...)` + `Handler.post()` на Kotlin Coroutines (`Dispatchers.IO`, `Dispatchers.Main`)
-- [ ] **2.2.3.** Заменить ручной кэш в памяти на `Flow` + `StateFlow` для реактивного UI
+- [x] **2.2.3.** Заменить ручной кэш в памяти на `Flow` + `StateFlow` для реактивного UI — `ChatStoreFlows` (`conversations`/`version` StateFlow + `observe()`), `ChatStore.notifyChanged()` публикует снимок, 7 UI-экранов переведены с `StoreListener` на подписку `ChatStoreFlows.observe()`; старый `add/remove` помечен `@Deprecated`
 - [x] **2.2.4.** (verified, no change) Проверено по п. 5.3.2: `MessageAdapter` уже использует `DiffUtil` с ручным выбором полей сравнения; переход на `ListAdapter` не нужен
 - [ ] **2.2.5.** Перевести XML-разметки на Jetpack Compose для новых экранов
 

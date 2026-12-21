@@ -44,7 +44,7 @@ import java.util.Locale;
  * Main chat screen (kept class name for manifest/routes).
  * Uses a simple RecyclerView adapter (not ChatKit) so we can render voice/media bubbles.
  */
-public class ChatKitChatActivity extends AppCompatActivity implements XmppManager.XmppListener, ChatStore.StoreListener {
+public class ChatKitChatActivity extends AppCompatActivity implements XmppManager.XmppListener {
 
     public static final String EXTRA_PEER = "peer";
     /** Optional post to scroll to, used by the wall feed. */
@@ -68,6 +68,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private MessageSender sender;
     private ReactionManager reactionManager;
     private ThreadManager threadManager;
+    /** Reactive store subscription (2.2.3); closed in onPause/onStop. */
+    private AutoCloseable storeObserver;
     private MessageAdapter adapter;
     private RecyclerView list;
     private EditText input;
@@ -4695,7 +4697,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             try { ChatStore.purgeTombstones(peer); } catch (Throwable ignored) {}
             try { ChatStore.purgeExpired(peer); } catch (Throwable ignored) {}
             xmpp.addListener(this);
-            ChatStore.add(this);
+            closeStoreObserver();
+            storeObserver = com.haligali.messenger.data.ChatStoreFlows.observe(this::onStoreChanged);
             // Stay joined to the MUC room so live messages arrive and outgoing
             // posts can be delivered (sendChannelMessage requires muc.isJoined()).
             if (ChatStore.isChannel(peer)
@@ -4752,7 +4755,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }
             ChatStore.clearActivePeer(peer);
             xmpp.removeListener(this);
-            ChatStore.remove(this);
+            closeStoreObserver();
             if (recording) cancelRecording();
         }
 
@@ -6256,7 +6259,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }
         }
 
-        @Override public void onStoreChanged() { scheduleRefresh(); }
+        public void onStoreChanged() { scheduleRefresh(); }
         @Override public void onConnected(String ownBareJid) {}
         @Override public void onDisconnected(String reason) {}
         @Override public void onMessage(Msg msg) { if (peer != null && peer.equals(msg.peer)) scheduleRefresh(); }
@@ -6283,4 +6286,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (message == null || message.isEmpty() || message.startsWith("MAM: загружено")) return;
             ui.post(() -> Toast.makeText(this, message, Toast.LENGTH_SHORT).show());
         }
+    
+    private void closeStoreObserver() {
+        if (storeObserver != null) {
+            try { storeObserver.close(); } catch (Throwable ignored) {}
+            storeObserver = null;
+        }
     }
+}

@@ -26,7 +26,7 @@ import java.util.List;
  * Replies to one message in a separate thread: the list shows only messages
  * whose reply target is the root, and the composer sends with that target.
  */
-public class ThreadActivity extends AppCompatActivity implements ChatStore.StoreListener {
+public class ThreadActivity extends AppCompatActivity {
 
     private static final String EXTRA_PEER = "peer";
     private static final String EXTRA_ROOT_ID = "rootId";
@@ -44,6 +44,8 @@ public class ThreadActivity extends AppCompatActivity implements ChatStore.Store
     private ImageButton send;
     private MessageAdapter adapter;
     private XmppManager xmpp;
+    /** Reactive store subscription (2.2.3); closed in onPause/onStop. */
+    private AutoCloseable storeObserver;
 
     public static Intent intent(Context ctx, String peer, String rootId, String rootText, String title) {
         Intent i = new Intent(ctx, ThreadActivity.class);
@@ -101,17 +103,18 @@ public class ThreadActivity extends AppCompatActivity implements ChatStore.Store
     @Override
     protected void onResume() {
         super.onResume();
-        ChatStore.add(this);
+        closeStoreObserver();
+        storeObserver = com.haligali.messenger.data.ChatStoreFlows.observe(this::onStoreChanged);
         refresh();
     }
 
     @Override
     protected void onPause() {
-        ChatStore.remove(this);
+        closeStoreObserver();
         super.onPause();
     }
 
-    @Override public void onStoreChanged() {
+    public void onStoreChanged() {
         runOnUiThread(this::refresh);
     }
 
@@ -188,5 +191,12 @@ public class ThreadActivity extends AppCompatActivity implements ChatStore.Store
         if (id == null || adapter == null) return;
         int pos = adapter.indexOfId(id);
         if (pos >= 0 && list != null) list.scrollToPosition(pos);
+    }
+
+    private void closeStoreObserver() {
+        if (storeObserver != null) {
+            try { storeObserver.close(); } catch (Throwable ignored) {}
+            storeObserver = null;
+        }
     }
 }
