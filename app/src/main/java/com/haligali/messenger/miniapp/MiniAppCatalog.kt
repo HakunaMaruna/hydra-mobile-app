@@ -58,6 +58,8 @@ object MiniAppCatalog {
                         title = o.optString("title", id),
                         subtitle = o.optString("subtitle", ""),
                         version = o.optString("version", "1.0"),
+                        type = o.optString("type", "native"),
+                        url = o.optString("url", ""),
                         permissions = perms,
                         featured = o.optBoolean("featured", false),
                         icon = o.optString("icon", ""),
@@ -111,6 +113,8 @@ object MiniAppCatalog {
             id = "weather_app",
             title = "Погода",
             subtitle = "Город и температура",
+            type = "web",
+            url = "file:///android_asset/miniapps/weather/index.html",
             permissions = listOf("network"),
             featured = true,
             icon = "weather",
@@ -125,6 +129,8 @@ object MiniAppCatalog {
             id = "currency_app",
             title = "Курс валют",
             subtitle = "Актуальный курс",
+            type = "web",
+            url = "file:///android_asset/miniapps/currency/index.html",
             permissions = listOf("network"),
             featured = true,
             icon = "currency",
@@ -134,6 +140,22 @@ object MiniAppCatalog {
             users = 0,
             installs = 0,
             settings = listOf("from", "to")
+        ),
+        MiniAppManifest(
+            id = "weather_web",
+            title = "Погода (веб)",
+            subtitle = "Веб-мини-приложение",
+            type = "web",
+            url = "file:///android_asset/miniapps/weather_web/index.html",
+            permissions = listOf("network"),
+            featured = false,
+            icon = "weather",
+            photo = "",
+            ratingAvg = -1.0,
+            ratingCount = 0,
+            users = 0,
+            installs = 0,
+            settings = emptyList()
         )
     )
 }

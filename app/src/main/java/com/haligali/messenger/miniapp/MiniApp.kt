@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import com.haligali.messenger.ui.MiniAppChatActivity
-import com.haligali.messenger.ui.WeatherMiniAppActivity
 
 interface MiniApp {
     val id: String

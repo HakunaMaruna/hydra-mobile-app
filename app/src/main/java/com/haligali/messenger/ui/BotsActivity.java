@@ -321,6 +321,15 @@ public class BotsActivity extends AppCompatActivity {
         currency.ratingAvg = -1;
         currency.ratingCount = 0;
         out.add(currency);
+        BotEntry weatherWeb = systemBot("weather_web", "Погода (веб)",
+                "Веб-мини-приложение: погода", "Мини-приложение: погода (веб)", 25);
+        weatherWeb.tags.add("app");
+        weatherWeb.description = "Мини-приложение: погода (веб)";
+        weatherWeb.installs = 0;
+        weatherWeb.users = 0;
+        weatherWeb.ratingAvg = -1;
+        weatherWeb.ratingCount = 0;
+        out.add(weatherWeb);
         return out;
     }
 

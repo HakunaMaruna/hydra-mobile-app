@@ -21,11 +21,9 @@
 - Слишком тяжёлая модель для нашего этапа.
 
 ### Вывод для Hydra
-- Мы нативное Android-приложение на Java/Kotlin, без веб-клиента.
-- Поэтому первый шаг — **нативные mini-apps**: каждый mini app — модуль
-  (Fragment/Activity) с общим контрактом `MiniApp`.
-- Веб-mini-apps (WebView + JS-мост) можно добавить позже как отдельный
-  `WebMiniApp`, который открывает URL в том же host-контейнере.
+- Все мини-приложения — **веб (WebMiniApp)**: HTML/JS по URL в WebView
+  внутри `MiniAppHost`. Нативных mini-apps нет.
+- JS-мост `window.Hydra` даёт доступ к пользователю, разрешениям и виджету.
 - Mini App не должен открываться отдельным системным окном: он живёт внутри
   чата/экрана Hydra и может быть свёрнут обратно к чату.
 
@@ -33,9 +31,10 @@
 
 ```
 app/src/main/java/com/haligali/messenger/miniapp/
-  MiniApp.kt          // контракт: id, title, icon, open(), widget()
-  MiniAppRegistry.kt  // список доступных mini apps
-  WeatherMiniApp.kt   // тестовое приложение «Погода»
+  MiniApp.kt          // контракт: id, title, open(), createView(), createWidget()
+  MiniAppRegistry.kt  // список доступных mini apps (веб создаются по манифесту)
+  WebMiniApp.kt       // веб-мини-приложение (WebView + JS-мост)
+  MiniAppCatalog.kt   // каталог и кэш
 ```
 
 - `MiniApp.open(context, chatPeer)` открывает mini app в host-контейнере
@@ -96,8 +95,9 @@ app/src/main/java/com/haligali/messenger/miniapp/
 
 ### Как это работает в Hydra
 
-- Мини-приложения — нативные модули (Kotlin/Java) с контрактом `MiniApp`.
-  Регистрация: добавить объект в `MiniAppRegistry.apps`.
+- Мини-приложения — веб (WebMiniApp): HTML/JS по URL.
+  Регистрация: запись в `landing/miniapps/catalog.json` и
+  `MiniAppCatalog.fallback()` с `type: "web"` и `url`.
 - Метаданные: запись в `landing/miniapps/catalog.json` и
   `MiniAppCatalog.fallback()`.
 - Токены: у нативных мини-приложений своих токенов нет. Если мини-приложению

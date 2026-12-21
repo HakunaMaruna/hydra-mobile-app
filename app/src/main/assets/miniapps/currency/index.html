@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Курс валют</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #111318;
+    color: #fff;
+    padding: 20px;
+    min-height: 100vh;
+  }
+  .card {
+    background: rgba(26,29,36,0.8);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px;
+    padding: 20px;
+    max-width: 400px;
+    margin: 0 auto;
+  }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  .subtitle { font-size: 13px; color: #A9ABB1; margin-bottom: 16px; }
+  .rate { font-size: 48px; font-weight: 700; margin: 12px 0; }
+  .pair { font-size: 16px; color: #A9ABB1; margin-bottom: 16px; }
+  select, input {
+    width: 100%;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.05);
+    color: #fff;
+    font-size: 14px;
+    margin-bottom: 12px;
+  }
+  button {
+    width: 100%;
+    padding: 12px;
+    border-radius: 12px;
+    border: none;
+    background: #4A90D9;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:active { opacity: 0.8; }
+  .status { margin-top: 12px; font-size: 12px; color: #A9ABB1; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Курс валют</h1>
+    <div class="subtitle">Актуальный курс</div>
+    <div class="rate" id="rate">--</div>
+    <div class="pair" id="pair">—</div>
+    <select id="from">
+      <option value="USD">USD</option>
+      <option value="EUR">EUR</option>
+      <option value="RUB">RUB</option>
+      <option value="GBP">GBP</option>
+    </select>
+    <select id="to">
+      <option value="RUB">RUB</option>
+      <option value="USD">USD</option>
+      <option value="EUR">EUR</option>
+      <option value="GBP">GBP</option>
+    </select>
+    <button onclick="loadRate()">Обновить курс</button>
+    <div class="status" id="status">Загрузка...</div>
+  </div>
+
+<script>
+  async function loadRate() {
+    const from = document.getElementById('from').value;
+    const to = document.getElementById('to').value;
+    document.getElementById('status').textContent = 'Загрузка...';
+    try {
+      const url = 'https://api.exchangerate-api.com/v4/latest/' + from;
+      const res = await fetch(url);
+      const data = await res.json();
+      const rate = data.rates[to];
+      if (!rate) throw new Error('Курс не найден');
+      document.getElementById('rate').textContent = rate.toFixed(4);
+      document.getElementById('pair').textContent = '1 ' + from + ' = ' + rate.toFixed(4) + ' ' + to;
+      document.getElementById('status').textContent = 'Обновлено';
+      localStorage.setItem('currency_from', from);
+      localStorage.setItem('currency_to', to);
+      if (window.Hydra && window.Hydra.setWidgetData) {
+        window.Hydra.setWidgetData(JSON.stringify({from: from, to: to, rate: rate.toFixed(4)}));
+      }
+    } catch (e) {
+      document.getElementById('status').textContent = 'Ошибка: ' + e.message;
+    }
+  }
+
+  window.addEventListener('load', function() {
+    const f = localStorage.getItem('currency_from');
+    const t = localStorage.getItem('currency_to');
+    if (f) document.getElementById('from').value = f;
+    if (t) document.getElementById('to').value = t;
+    loadRate();
+    if (window.Hydra && window.Hydra.getWidgetData) {
+      try {
+        const d = window.Hydra.getWidgetData();
+        if (d) {
+          const o = JSON.parse(d);
+          if (o.from) document.getElementById('from').value = o.from;
+          if (o.to) document.getElementById('to').value = o.to;
+          if (o.rate) document.getElementById('rate').textContent = o.rate;
+          if (o.from && o.to) document.getElementById('pair').textContent = '1 ' + o.from + ' = ' + o.rate + ' ' + o.to;
+        }
+      } catch (e) {}
+    }
+  });
+</script>
+</body>
+</html>

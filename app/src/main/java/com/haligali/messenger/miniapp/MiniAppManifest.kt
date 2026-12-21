@@ -11,6 +11,10 @@ data class MiniAppManifest(
     val title: String,
     val subtitle: String = "",
     val version: String = "1.0",
+    // Тип приложения: "native" (Kotlin, встроено в APK) или "web" (HTML/JS по URL).
+    val type: String = "native",
+    // URL для веб-мини-приложений (http/https или file:///android_asset/...).
+    val url: String = "",
     val permissions: List<String> = emptyList(),
     val featured: Boolean = false,
     // Внешний вид: иконка/фото (URL или имя ресурса).
