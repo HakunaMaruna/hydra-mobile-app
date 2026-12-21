@@ -2840,95 +2840,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         });
 
             // Bot preview metadata: fetch description/commands/tags from the public API.
-            if ("b".equals(ent.section) || com.haligali.messenger.util.Usernames.isBot(ent.jid)) {
-                final H botHolder = h;
-                final Msg botMsg = m;
-                final String botName = ent.name;
-                String meTmp = "";
-                try {
-                    String lp = com.haligali.messenger.XmppManager.get(ctx).ownLocalpart();
-                    if (lp != null) meTmp = lp;
-                } catch (Throwable t) {
-                    // Without our own localpart the owner check below cannot
-                    // pass, so the private-bot preview stays hidden (fail-closed).
-                    com.haligali.messenger.util.DiagLog.w("BOT",
-                            "own localpart unavailable, bot preview restricted: " + t);
-                }
-                final String ownLocalpart = meTmp;
-
-                // Fail-closed: show rich preview only for members of private bots or any public bot.
-                com.haligali.messenger.util.BotPreviewLoader.load(ctx, ownLocalpart, botName, preview -> {
-                    if (preview == null) return;
-                    boolean isPublic;
-                    String owner;
-                    try {
-                        isPublic = preview.optBoolean("public", false);
-                        owner = preview.optString("owner", "");
-                    } catch (Throwable t) {
-                        // Any doubt about the record hides the preview: a
-                        // private bot's card must never leak because parsing broke.
-                        com.haligali.messenger.util.DiagLog.w("BOT",
-                                "bot record unreadable, preview hidden bot=" + botName + ": " + t);
-                        return;
-                    }
-                    if (!isPublic && !ownLocalpart.equalsIgnoreCase(owner)) {
-                        return; // not authorized to see rich preview of a private bot
-                    }
-                    botHolder.itemView.post(() -> {
-                        if (botHolder.getBindingAdapterPosition() != h.getBindingAdapterPosition()) return;
-                        try {
-                            String descLine = null;
-                            String description = preview.optString("description", "").trim();
-                            if (description != null && !description.isEmpty()) descLine = description;
-                            else {
-                                String about = preview.optString("about", "").trim();
-                                if (about != null && !about.isEmpty()) descLine = about;
-                            }
-                            org.json.JSONArray commands = preview.optJSONArray("commands");
-                            String commandsLine = null;
-                            if (commands != null && commands.length() > 0) {
-                                StringBuilder sb = new StringBuilder();
-                                int max = Math.min(commands.length(), 4);
-                                for (int i = 0; i < max; i++) {
-                                    if (i > 0) sb.append(" · ");
-                                    Object cmd = commands.opt(i);
-                                    if (cmd instanceof org.json.JSONObject) {
-                                        String cname = ((org.json.JSONObject) cmd).optString("command", "").trim();
-                                        String cdesc = ((org.json.JSONObject) cmd).optString("description", "").trim();
-                                        if (!cname.isEmpty()) sb.append("/").append(cname);
-                                        if (!cdesc.isEmpty() && sb.length() < 60) sb.append(" — ").append(cdesc);
-                                    } else if (cmd instanceof String) {
-                                        sb.append("/").append(((String) cmd).trim());
-                                    }
-                                }
-                                if (sb.length() > 0) commandsLine = sb.toString();
-                            }
-                            StringBuilder finalDesc = new StringBuilder();
-                            finalDesc.append(descLine == null ? "" : descLine);
-                            if (commandsLine != null && commandsLine.length() > 0) {
-                                if (finalDesc.length() > 0) finalDesc.append("\n");
-                                finalDesc.append(commandsLine);
-                            }
-                            org.json.JSONArray tags = preview.optJSONArray("tags");
-                            if (tags != null && tags.length() > 0) {
-                                if (finalDesc.length() > 0) finalDesc.append("\n");
-                                for (int i = 0; i < tags.length(); i++) {
-                                    if (i > 0) finalDesc.append(" ");
-                                    finalDesc.append("#").append(tags.optString(i, "").trim());
-                                }
-                            }
-                            if (finalDesc.length() > 0 && h.entityDesc != null) {
-                                h.entityDesc.setText(finalDesc.toString());
-                                h.entityDesc.setVisibility(View.VISIBLE);
-                            }
-                        } catch (Throwable t) {
-                            // Card rendering is cosmetic: a broken field must not
-                            // crash the list, but it should be traceable.
-                            com.haligali.messenger.util.DiagLog.w("BOT",
-                                    "bot preview render failed: " + t);
-                        }
-                    });
-                });
+            if (h.botPreviewHolder.bindBotMetadata(ctx, m, ent, h.getBindingAdapterPosition())) {
+                // metadata is loaded asynchronously and written to entityDesc by the holder
             }
     }
 
@@ -5405,6 +5318,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final View linkTextBlock, spacePrivatePreview;
         final ImageView spacePrivateImage;
         final LinkPreviewViewHolder linkPreviewHolder;
+        final BotPreviewViewHolder botPreviewHolder;
         final android.widget.LinearLayout replyBlock;
         final View authorRow;
         final TextView authorName;
@@ -5472,6 +5386,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             spacePrivateImage = v.findViewById(R.id.spacePrivateImage);
             linkImage = v.findViewById(R.id.linkImage);
             linkPreviewHolder = new LinkPreviewViewHolder(v, LINK_PREVIEW_LISTENER);
+            botPreviewHolder = new BotPreviewViewHolder(v);
             entityRow = v.findViewById(R.id.entityRow);
             entityAvatar = v.findViewById(R.id.entityAvatar);
             entityPhoto = v.findViewById(R.id.entityPhoto);
