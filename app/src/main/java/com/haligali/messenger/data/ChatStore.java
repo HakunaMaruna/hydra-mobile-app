@@ -1867,6 +1867,18 @@ public final class ChatStore {
             // the loop below, healed after every thread is loaded.
             java.util.List<String[]> pendingEdits = new java.util.ArrayList<>();
             java.util.List<String[]> pendingDels = new java.util.ArrayList<>();
+            // HashSet instead of a linear scan per message: the old O(n^2)
+            // duplicate check held the ChatStore lock for minutes on a large
+            // history, freezing the UI and blocking XMPP/login/share calls.
+            java.util.Set<String> seenIds = new java.util.HashSet<>();
+            for (Map.Entry<String, List<Msg>> pre : threads.entrySet()) {
+                String peerKey = pre.getKey() == null ? "" : pre.getKey();
+                List<Msg> preList = pre.getValue();
+                if (preList == null) continue;
+                for (Msg x : preList) {
+                    if (x != null && x.id != null) seenIds.add(peerKey + "\u0000" + x.id);
+                }
+            }
             for (int i = all.size()-1; i >= 0; i--) { // all() is DESC, we want ASC per thread
                 Msg m = fromEntity(all.get(i));
                 // Never restore messages for a chat the user deleted.
@@ -1914,8 +1926,13 @@ public final class ChatStore {
                 }
                 List<Msg> list = threads.get(m.peer);
                 if (list == null) { list = new ArrayList<>(); threads.put(m.peer, list); }
-                // avoid dup
-                boolean dup=false; for (Msg x: list) { if (x.id!=null && x.id.equals(m.id)) { dup=true; break; } }
+                // avoid dup: O(1) lookup via the per-peer id set instead of
+                // scanning the growing thread list for every stored row.
+                boolean dup = false;
+                if (m.id != null) {
+                    String key = (m.peer == null ? "" : m.peer) + "\u0000" + m.id;
+                    dup = !seenIds.add(key);
+                }
                 if (!dup) list.add(m);
             }
             // sort each thread and purge duplicates left by older buggy builds
