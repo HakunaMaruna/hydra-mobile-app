@@ -32,7 +32,7 @@ object OmemoDeviceRepository {
         if (id <= 0) return null
         val fp = ownFingerprint(m)
         val state = if (ctx != null && jid.isNotBlank()) {
-            OmemoTrustStore.state(ctx, jid, id)
+            OmemoTrustStore.observe(ctx, jid, id, fp)
         } else {
             OmemoTrustStore.STATE_UNVERIFIED
         }
@@ -49,13 +49,13 @@ object OmemoDeviceRepository {
         // Обновляем device list с сервера, чтобы не показывать совсем stale-кэш.
         runCatching { m.requestDeviceListUpdateFor(ownJid) }
 
-        val active: Set<OmemoDevice> = runCatching { m.getActiveDevices(ownJid) }.getOrDefault(emptySet())
+        val active: Set<OmemoDevice> = runCatching { m.getDevicesOf(ownJid) }.getOrDefault(emptySet())
         val out = linkedMapOf<Int, DeviceUi>()
 
         for (d in active) {
             val id = runCatching { d.deviceId }.getOrNull() ?: continue
             val fp = fingerprintOf(m, d)
-            val state = if (ctx != null) OmemoTrustStore.state(ctx, ownJidStr, id) else OmemoTrustStore.STATE_UNVERIFIED
+            val state = if (ctx != null) OmemoTrustStore.observe(ctx, ownJidStr, id, fp) else OmemoTrustStore.STATE_UNVERIFIED
             out[id] = DeviceUi(
                 jid = ownJidStr,
                 deviceId = id,
@@ -68,7 +68,7 @@ object OmemoDeviceRepository {
         // Текущее устройство показываем всегда, даже если его нет в active-списке.
         if (ownId > 0 && !out.containsKey(ownId)) {
             val fp = ownFingerprint(m)
-            val state = if (ctx != null) OmemoTrustStore.state(ctx, ownJidStr, ownId) else OmemoTrustStore.STATE_UNVERIFIED
+            val state = if (ctx != null) OmemoTrustStore.observe(ctx, ownJidStr, ownId, fp) else OmemoTrustStore.STATE_UNVERIFIED
             out[ownId] = DeviceUi(ownJidStr, ownId, fp, state, isCurrent = true)
         }
 
@@ -81,13 +81,13 @@ object OmemoDeviceRepository {
      * Возвращает true, если команда выполнена без исключения. Текущее устройство
      * удалять запрещено.
      */
-    fun removeOwnDevice(support: OmemoSupport?, deviceId: Int): Result<Unit> {
-        val m = managerOrNull(support) ?: return Result.failure(IllegalStateException("OMEMO не инициализирован"))
+    fun removeOwnDevice(support: OmemoSupport?, deviceId: Int): kotlin.Result<Unit> {
+        val m = managerOrNull(support) ?: return kotlin.Result.failure(IllegalStateException("OMEMO не инициализирован"))
         val ownJid = runCatching { m.ownJid }.getOrNull()
-            ?: return Result.failure(IllegalStateException("Нет OMEMO JID"))
+            ?: return kotlin.Result.failure(IllegalStateException("Нет OMEMO JID"))
         val ownId = runCatching { m.deviceId }.getOrNull() ?: -1
-        if (deviceId <= 0) return Result.failure(IllegalArgumentException("Некорректный deviceId"))
-        if (deviceId == ownId) return Result.failure(IllegalArgumentException("Нельзя удалить текущее устройство"))
+        if (deviceId <= 0) return kotlin.Result.failure(IllegalArgumentException("Некорректный deviceId"))
+        if (deviceId == ownId) return kotlin.Result.failure(IllegalArgumentException("Нельзя удалить текущее устройство"))
 
         return runCatching {
             // Пытаемся удалить устройство из собственного devicelist.
@@ -122,7 +122,7 @@ object OmemoDeviceRepository {
             }.getOrDefault(false)
 
             // 3) Fallback: хотя бы обновим публикацию текущего устройства.
-            runCatching { m.publishDeviceIdIfNeeded() }
+            runCatching { m.javaClass.methods.firstOrNull { it.name == "publishDeviceIdIfNeeded" && it.parameterCount == 0 }?.invoke(m) }
             runCatching { m.requestDeviceListUpdateFor(ownJid) }
 
             if (!removedFromList) {
@@ -134,8 +134,8 @@ object OmemoDeviceRepository {
     }
 
     /** Обновить собственный device list с сервера. */
-    fun refreshOwnDevices(support: OmemoSupport?): Result<Unit> {
-        val m = managerOrNull(support) ?: return Result.failure(IllegalStateException("OMEMO не инициализирован"))
+    fun refreshOwnDevices(support: OmemoSupport?): kotlin.Result<Unit> {
+        val m = managerOrNull(support) ?: return kotlin.Result.failure(IllegalStateException("OMEMO не инициализирован"))
         return runCatching {
             val own = m.ownJid ?: error("Нет OMEMO JID")
             m.requestDeviceListUpdateFor(own)
@@ -153,7 +153,9 @@ object OmemoDeviceRepository {
 
     private fun fingerprintOf(m: OmemoManager, device: OmemoDevice): String = runCatching {
         // Пытаемся получить fingerprint через OmemoService store backend, если доступно.
-        val service = m.service
+        val service = runCatching { m.javaClass.getMethod("getService").invoke(m) }.getOrNull()
+            ?: runCatching { m.javaClass.getDeclaredField("service").apply { isAccessible = true }.get(m) }.getOrNull()
+        if (service == null) return ""
         val method = service.javaClass.methods.firstOrNull {
             it.name == "getFingerprint" && it.parameterCount == 2
         }

@@ -152,6 +152,20 @@ object MiniAppWidgets {
             .edit().putString(KEY_VISIBLE, visibleIds.joinToString(",")).apply()
     }
 
+    /** Проверяет, добавлен ли виджет мини-приложения на главный экран. */
+    fun isWidgetVisible(activity: Activity, id: String): Boolean {
+        loadVisible(activity)
+        return visibleIds.contains(id)
+    }
+
+    /** Убирает виджет мини-приложения с главного экрана. */
+    fun removeWidget(activity: Activity, id: String) {
+        loadVisible(activity)
+        visibleIds.remove(id)
+        saveVisible(activity)
+        Toast.makeText(activity, "Виджет убран", Toast.LENGTH_SHORT).show()
+    }
+
     /** Добавляет виджет мини-приложения на главный экран («добавить к себе»). */
     fun addWidget(activity: Activity, id: String) {
         loadVisible(activity)

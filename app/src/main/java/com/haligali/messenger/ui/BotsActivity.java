@@ -138,6 +138,9 @@ public class BotsActivity extends AppCompatActivity {
         adapter = new BotAdapter();
         list.setAdapter(adapter);
         findViewById(R.id.back).setOnClickListener(v -> BottomIsland.finishWithTransition(this));
+        View myMiniApps = findViewById(R.id.myMiniApps);
+        if (myMiniApps != null) myMiniApps.setOnClickListener(v ->
+                startActivity(new Intent(this, MyMiniAppsActivity.class)));
         if (clearBtn != null) clearBtn.setOnClickListener(v -> {
             search.setText("");
             search.requestFocus();
