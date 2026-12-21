@@ -63,6 +63,19 @@ asroot mkdir -p "$BACKUP"
 asroot cp -a "$TARGET_DIR" "$BACKUP/server-admin"
 asroot cp -a "$API_BIN" "$BACKUP/api.py"
 
+# Retention: deploy backups are rollback safety, not long-term archives.
+# Keep newest N backups to avoid filling /root (prod incident: disk 100%).
+BACKUP_KEEP="${BACKUP_KEEP:-5}"
+if [ "$DRY_RUN" != "1" ]; then
+  # shellcheck disable=SC2012
+  ls -1dt "$BACKUP_ROOT"/hg-backup-* 2>/dev/null | tail -n +"$((BACKUP_KEEP+1))" | while IFS= read -r old; do
+    [ -n "$old" ] || continue
+    [ "$old" = "$BACKUP" ] && continue
+    log "prune old backup: $old"
+    $SUDO rm -rf -- "$old"
+  done || true
+fi
+
 rollback() {
   local code=$?
   [ "$code" -eq 0 ] && return 0
