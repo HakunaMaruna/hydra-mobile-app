@@ -65,6 +65,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     /** Guard against rapid Join button show/hide flicker from async permission checks. */
     private volatile boolean joinBarShown = false;
     private XmppManager xmpp;
+    private MessageSender sender;
     private MessageAdapter adapter;
     private RecyclerView list;
     private EditText input;
@@ -338,6 +339,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (selForwardAll != null) selForwardAll.setOnClickListener(v -> exportSelectedMessages());
 
         xmpp = XmppManager.get(this);
+        sender = new MessageSender(this, xmpp, peer, silentPost, new MessageSender.Callback() {
+            @Override public void onSent(boolean ok) {}
+            @Override public void onError(String msg) {}
+            @Override public void showToast(int resId) {
+                Toast.makeText(ChatKitChatActivity.this, resId, Toast.LENGTH_SHORT).show();
+            }
+            @Override public void showToast(String text) {
+                Toast.makeText(ChatKitChatActivity.this, text, Toast.LENGTH_LONG).show();
+            }
+        });
         list = findViewById(R.id.messagesList);
         View wallpaperTarget = findViewById(R.id.chatRoot);
         View chatWallpaper = findViewById(R.id.chatWallpaper);
@@ -894,19 +905,21 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         if (richPanel != null) richPanel.collapse();
         com.haligali.messenger.util.DraftStore.clear(this, peer);
         final String msgText = text;
-        final String replyId = replyTarget != null ? replyTarget.id : null;
-        final String replyPrev = replyTarget != null ? (replyAuthor(replyTarget) + "\u241F" + msgPreview(replyTarget)) : null;
         clearReply();
-        new Thread(() -> {
-            // Clear peer's typing indicator before our message; same thread keeps stanza order.
-            xmpp.sendChatState(peer, "active");
-            boolean ok = xmpp.sendMessage(peer, msgText, replyId, replyPrev, silentPost);
-            if (!ok) ui.post(() -> {
+        sender.sendText(msgText, null, replyTarget, new MessageSender.Callback() {
+            @Override public void onSent(boolean ok) {}
+            @Override public void onError(String msg) {
                 // Keep the typed text; the concrete reason is shown by onError()
                 // ("Шифрование недоступно…", "not connected", …).
                 if (input.getText().toString().trim().isEmpty()) input.setText(RichText.fromHtml(msgText));
-            });
-        }, "send-text").start();
+            }
+            @Override public void showToast(int resId) {
+                Toast.makeText(ChatKitChatActivity.this, resId, Toast.LENGTH_SHORT).show();
+            }
+            @Override public void showToast(String text) {
+                Toast.makeText(ChatKitChatActivity.this, text, Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     private void wireCaptionFormat(View root, EditText target) {
