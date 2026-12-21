@@ -19,10 +19,9 @@ interface MiniApp {
     fun refreshWidget(context: Context, view: View) {}
 
     fun open(activity: Activity) {
-        // Открываем мини-приложение как чат-экран (без поля ввода).
-        val i = Intent(activity, MiniAppChatActivity::class.java)
-        i.putExtra(MiniAppChatActivity.EXTRA_APP_ID, id)
-        activity.startActivity(i)
+        // Открываем мини-приложение внутри текущего экрана (overlay),
+        // а не отдельной Activity — как в Telegram Mini Apps.
+        MiniAppHost.show(activity, this)
     }
 
     fun open(context: Context) {
@@ -30,6 +29,7 @@ interface MiniApp {
         if (a != null) {
             open(a)
         } else {
+            // Fallback для контекста без Activity.
             val i = Intent(context, MiniAppChatActivity::class.java)
             i.putExtra(MiniAppChatActivity.EXTRA_APP_ID, id)
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -13,6 +13,44 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.haligali.messenger.R
 import com.haligali.messenger.ui.WeatherMiniAppActivity
 import org.json.JSONObject
@@ -57,35 +95,22 @@ object WeatherMiniApp : MiniApp {
         prefs(context).getString(KEY_DESC, "Обновите погоду") ?: "Обновите погоду"
 
     override fun createView(activity: Activity): View {
-        val view = activity.layoutInflater.inflate(R.layout.activity_weather_miniapp, null)
-        val cityInput = view.findViewById<EditText>(R.id.cityInput)
-        val temperature = view.findViewById<TextView>(R.id.temperature)
-        val description = view.findViewById<TextView>(R.id.description)
-        val city = view.findViewById<TextView>(R.id.city)
-        val updated = view.findViewById<TextView>(R.id.updated)
-
-        val saved = savedCity(activity)
-        cityInput.setText(saved)
-        city.text = saved
-        temperature.text = savedTemp(activity)
-        description.text = savedDesc(activity)
-
-        view.findViewById<Button>(R.id.saveCity).setOnClickListener {
-            val c = cityInput.text.toString().trim()
-            if (c.isEmpty()) {
-                Toast.makeText(activity, "Введите город", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
+        val composeView = androidx.compose.ui.platform.ComposeView(activity)
+        composeView.setContent {
+            WeatherTheme {
+                WeatherScreen(
+                    initialCity = savedCity(activity),
+                    initialTemp = savedTemp(activity),
+                    initialDesc = savedDesc(activity),
+                    onSaveCity = { city ->
+                        saveCity(activity, city)
+                        android.widget.Toast.makeText(activity, "Город сохранён", android.widget.Toast.LENGTH_SHORT).show()
+                    },
+                    onSaveWeather = { temp, desc -> saveWeather(activity, temp, desc) },
+                )
             }
-            saveCity(activity, c)
-            city.text = c
-            Toast.makeText(activity, "Город сохранён", Toast.LENGTH_SHORT).show()
         }
-
-        val refresh = Runnable { refresh(activity, city, temperature, description, updated) }
-        view.findViewById<Button>(R.id.refresh).setOnClickListener { refresh.run() }
-        refresh.run()
-
-        return view
+        return composeView
     }
 
     /** Snapshot returned by the Open-Meteo lookup. */
@@ -172,6 +197,7 @@ object WeatherMiniApp : MiniApp {
         find("weather_temp")?.text = savedTemp(context)
         find("weather_city")?.text = savedCity(context)
         find("weather_desc")?.text = savedDesc(context)
+        find("weather_icon")?.text = weatherIcon(savedDesc(context))
 
         // Сетевой refresh только при наличии разрешения network.
         if (!MiniAppRegistry.hasPermission(id, MiniAppPermission.NETWORK)) return
@@ -184,6 +210,7 @@ object WeatherMiniApp : MiniApp {
                     find("weather_temp")?.text = snap.temp
                     find("weather_city")?.text = snap.city
                     find("weather_desc")?.text = snap.desc
+                    find("weather_icon")?.text = weatherIcon(snap.desc)
                 } ?: run {
                     // Контекст не Activity — обновим при следующем populate.
                 }
@@ -206,33 +233,50 @@ object WeatherMiniApp : MiniApp {
     override fun createWidget(context: Context): View {
         val root = android.widget.LinearLayout(context)
         root.orientation = android.widget.LinearLayout.VERTICAL
-        root.setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 10))
+        root.setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
         val bg = GradientDrawable()
-        bg.cornerRadius = dp(context, 16).toFloat()
-        bg.setColor(Color.parseColor("#88141824"))
-        bg.setStroke(dp(context, 1), Color.parseColor("#44FFFFFF"))
+        bg.cornerRadius = dp(context, 18).toFloat()
+        bg.setColor(Color.parseColor("#B3141824"))
+        bg.setStroke(dp(context, 1), Color.parseColor("#55FFFFFF"))
         root.background = bg
+        root.elevation = dp(context, 4).toFloat()
 
+        val header = android.widget.LinearLayout(context)
+        header.orientation = android.widget.LinearLayout.HORIZONTAL
+        header.gravity = android.view.Gravity.CENTER_VERTICAL
+        val icon = TextView(context)
+        icon.tag = "weather_icon"
+        icon.text = weatherIcon(savedDesc(context))
+        icon.textSize = 16f
+        header.addView(icon)
         val title = TextView(context)
-        title.text = "Погода"
-        title.setTextColor(Color.WHITE)
+        title.text = "  Погода"
+        title.setTextColor(Color.parseColor("#CCFFFFFF"))
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-        title.alpha = 0.8f
-        root.addView(title)
+        title.setTypeface(null, android.graphics.Typeface.BOLD)
+        header.addView(title)
+        root.addView(header)
 
         val temp = TextView(context)
         temp.tag = "weather_temp"
         temp.text = savedTemp(context)
         temp.setTextColor(Color.WHITE)
-        temp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
+        temp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
         temp.setTypeface(null, android.graphics.Typeface.BOLD)
+        val tempLp = android.widget.LinearLayout.LayoutParams(
+            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        tempLp.topMargin = dp(context, 6)
+        temp.layoutParams = tempLp
         root.addView(temp)
 
         val city = TextView(context)
         city.tag = "weather_city"
         city.text = savedCity(context)
-        city.setTextColor(Color.parseColor("#CCFFFFFF"))
-        city.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        city.setTextColor(Color.parseColor("#E6FFFFFF"))
+        city.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        city.setTypeface(null, android.graphics.Typeface.BOLD)
         root.addView(city)
 
         val desc = TextView(context)
@@ -249,6 +293,200 @@ object WeatherMiniApp : MiniApp {
         return root
     }
 
+    fun weatherIcon(desc: String): String = when {
+        desc.contains("Ясно") -> "\u2600\uFE0F"
+        desc.contains("Облачно") -> "\u2601\uFE0F"
+        desc.contains("Туман") -> "\uD83C\uDF2B\uFE0F"
+        desc.contains("Морось") -> "\uD83C\uDF26\uFE0F"
+        desc.contains("Ливень") -> "\u26C8\uFE0F"
+        desc.contains("Дождь") -> "\uD83C\uDF27\uFE0F"
+        desc.contains("Снег") -> "\uD83C\uDF28\uFE0F"
+        desc.contains("Гроза") -> "\u26A1"
+        else -> "\uD83C\uDF24\uFE0F"
+    }
+
     private fun dp(context: Context, v: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), context.resources.displayMetrics).toInt()
+}
+
+private val WeatherLight = lightColorScheme(
+    primary = androidx.compose.ui.graphics.Color(0xFF20A56A),
+    onPrimary = androidx.compose.ui.graphics.Color(0xFF07130D),
+    background = androidx.compose.ui.graphics.Color(0xFFF7F7F8),
+    onBackground = androidx.compose.ui.graphics.Color(0xFF111113),
+    surface = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
+    onSurface = androidx.compose.ui.graphics.Color(0xFF111113),
+    onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFF6E6F73),
+)
+
+private val WeatherDark = darkColorScheme(
+    primary = androidx.compose.ui.graphics.Color(0xFF34D399),
+    onPrimary = androidx.compose.ui.graphics.Color(0xFF07130D),
+    background = androidx.compose.ui.graphics.Color(0xFF111318),
+    onBackground = androidx.compose.ui.graphics.Color(0xFFF2F2F4),
+    surface = androidx.compose.ui.graphics.Color(0xFF1A1D24),
+    onSurface = androidx.compose.ui.graphics.Color(0xFFF2F2F4),
+    onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFA9ABB1),
+)
+
+@Composable
+private fun WeatherTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = if (androidx.compose.foundation.isSystemInDarkTheme()) WeatherDark else WeatherLight,
+        content = content,
+    )
+}
+
+@Composable
+fun WeatherScreen(
+    initialCity: String,
+    initialTemp: String,
+    initialDesc: String,
+    onSaveCity: (String) -> Unit,
+    onSaveWeather: (String, String) -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var cityInput by remember { mutableStateOf(initialCity) }
+    var savedCity by remember { mutableStateOf(initialCity) }
+    var temperature by remember { mutableStateOf(initialTemp) }
+    var description by remember { mutableStateOf(initialDesc) }
+    var updated by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun refresh() {
+        if (loading) return
+        val city = savedCity
+        loading = true
+        description = "Загрузка..."
+        scope.launch {
+            try {
+                val snap = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    WeatherMiniApp.fetchWeatherSync(city)
+                }
+                if (snap == null) {
+                    description = "Город не найден"
+                } else {
+                    temperature = snap.temp
+                    description = snap.desc
+                    savedCity = snap.city
+                    updated = "Обновлено: " +
+                            java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+                    onSaveWeather(snap.temp, snap.desc)
+                }
+            } catch (t: Throwable) {
+                description = "Ошибка сети"
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) { refresh() }
+
+    val gradient = Brush.verticalGradient(
+        colors = listOf(androidx.compose.ui.graphics.Color(0xFF1A1D24), androidx.compose.ui.graphics.Color(0xFF0F1116)),
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(gradient)
+            .padding(20.dp),
+    ) {
+        // City input card.
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 2.dp,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = cityInput,
+                    onValueChange = { cityInput = it },
+                    singleLine = true,
+                    label = { Text("Город") },
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    onClick = {
+                        val c = cityInput.trim()
+                        if (c.isEmpty()) {
+                            android.widget.Toast.makeText(context, "Введите город", android.widget.Toast.LENGTH_SHORT).show()
+                        } else {
+                            savedCity = c
+                            onSaveCity(c)
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                ) {
+                    Text("Сохранить")
+                }
+            }
+        }
+
+        Spacer(Modifier.height(32.dp))
+
+        // Weather hero.
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = WeatherMiniApp.weatherIcon(description),
+                fontSize = 64.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = temperature,
+                color = MaterialTheme.colorScheme.onBackground,
+                fontSize = 88.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = description,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 20.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Text(
+                text = savedCity,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            if (updated.isNotEmpty()) {
+                Text(
+                    text = updated,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = { refresh() },
+            enabled = !loading,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp),
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            Text(if (loading) "Обновление…" else "Обновить погоду", fontSize = 16.sp)
+        }
+    }
 }
