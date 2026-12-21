@@ -381,6 +381,10 @@ class Handler(BaseHTTPRequestHandler):
         if method == "POST" and (path == "/api/public/stickers"
                                  or re.fullmatch(r"/api/public/stickers/[a-z0-9]{6,32}/install", path)):
             return True
+        if method == "POST" and (path == "/api/public/miniapps/verify"
+                                 or re.fullmatch(r"/api/public/miniapps/[a-z0-9_]+/rating", path)
+                                 or re.fullmatch(r"/api/public/miniapps/[a-z0-9_]+/review", path)):
+            return True
         # Per-account space endpoints authenticate inside the handlers with
         # the caller's own account credentials (Basic), not an admin session.
         if path in ("/api/me/spaces", "/api/me/spaces/photo") and method in ("GET", "POST"):
