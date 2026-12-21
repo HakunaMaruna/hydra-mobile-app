@@ -4386,41 +4386,50 @@ public class XmppManager {
      * @param evt JSON event object (flat event or one element of a batch)
      */
     private void applyRoomEvent(JSONObject evt) {
-        if (evt == null) return;
-        String op = evt.optString("op", "");
-        String jid = evt.optString("jid", "");
-        long ts = evt.optLong("ts", 0L);
-        if (jid.isEmpty() || op.isEmpty()) return;
-        switch (op) {
-            case "destroy":
-                com.haligali.messenger.data.RoomStatusStore.markDeleted(jid, ts);
-                break;
-            case "ban":
-                com.haligali.messenger.data.RoomStatusStore.markBanned(jid, ts);
-                break;
-            case "settings":
-                com.haligali.messenger.data.RoomStatusStore.updateRoomMeta(jid, evt.optJSONObject("fields"), ts);
-                break;
-            case "member_joined":
-                com.haligali.messenger.data.RoomStatusStore.markMemberJoined(
-                        jid, ts, evt.optInt("count", -1));
-                break;
-            case "member_left":
-                com.haligali.messenger.data.RoomStatusStore.markMemberLeft(
-                        jid, ts, evt.optInt("count", -1));
-                break;
-            case "role_changed": {
-                // Only the target of the event needs the change: every other
-                // member keeps their own role.
-                String user = evt.optString("user", "");
-                String own = ownBareJid();
-                if (user.isEmpty() || own == null || !user.equalsIgnoreCase(own)) break;
-                String affiliation = evt.optString("affiliation", evt.optString("role", ""));
-                com.haligali.messenger.data.RoomStatusStore.setOwnRole(jid, affiliation, ts);
-                break;
-            }
-            default:
-                break;
+        com.haligali.messenger.util.RoomEventAction action =
+                com.haligali.messenger.util.RoomEventAction.fromJson(evt);
+        if (action instanceof com.haligali.messenger.util.RoomEventAction.Invalid
+                || action instanceof com.haligali.messenger.util.RoomEventAction.Unknown) {
+            return;
+        }
+        if (action instanceof com.haligali.messenger.util.RoomEventAction.Destroy) {
+            com.haligali.messenger.util.RoomEventAction.Destroy a =
+                    (com.haligali.messenger.util.RoomEventAction.Destroy) action;
+            com.haligali.messenger.data.RoomStatusStore.markDeleted(a.getJid(), a.getTs());
+            return;
+        }
+        if (action instanceof com.haligali.messenger.util.RoomEventAction.Ban) {
+            com.haligali.messenger.util.RoomEventAction.Ban a =
+                    (com.haligali.messenger.util.RoomEventAction.Ban) action;
+            com.haligali.messenger.data.RoomStatusStore.markBanned(a.getJid(), a.getTs());
+            return;
+        }
+        if (action instanceof com.haligali.messenger.util.RoomEventAction.Settings) {
+            com.haligali.messenger.util.RoomEventAction.Settings a =
+                    (com.haligali.messenger.util.RoomEventAction.Settings) action;
+            com.haligali.messenger.data.RoomStatusStore.updateRoomMeta(a.getJid(), a.getFields(), a.getTs());
+            return;
+        }
+        if (action instanceof com.haligali.messenger.util.RoomEventAction.MemberJoined) {
+            com.haligali.messenger.util.RoomEventAction.MemberJoined a =
+                    (com.haligali.messenger.util.RoomEventAction.MemberJoined) action;
+            com.haligali.messenger.data.RoomStatusStore.markMemberJoined(a.getJid(), a.getTs(), a.getCount());
+            return;
+        }
+        if (action instanceof com.haligali.messenger.util.RoomEventAction.MemberLeft) {
+            com.haligali.messenger.util.RoomEventAction.MemberLeft a =
+                    (com.haligali.messenger.util.RoomEventAction.MemberLeft) action;
+            com.haligali.messenger.data.RoomStatusStore.markMemberLeft(a.getJid(), a.getTs(), a.getCount());
+            return;
+        }
+        if (action instanceof com.haligali.messenger.util.RoomEventAction.RoleChanged) {
+            com.haligali.messenger.util.RoomEventAction.RoleChanged a =
+                    (com.haligali.messenger.util.RoomEventAction.RoleChanged) action;
+            // Only the target of the event needs the change: every other member keeps their own role.
+            String user = a.getUser();
+            String own = ownBareJid();
+            if (user == null || user.isEmpty() || own == null || !user.equalsIgnoreCase(own)) return;
+            com.haligali.messenger.data.RoomStatusStore.setOwnRole(a.getJid(), a.getAffiliation(), a.getTs());
         }
     }
 
