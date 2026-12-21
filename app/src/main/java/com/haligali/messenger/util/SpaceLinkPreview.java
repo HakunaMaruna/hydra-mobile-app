@@ -69,7 +69,12 @@ public final class SpaceLinkPreview {
             }
         }
         CoroutineHelper.background(() -> {
-            JSONObject value = SpaceCloudSync.preview(app, canonical, token);
+            Result<JSONObject> result = SpaceCloudSync.previewResult(app, canonical, token);
+            if (result.isFailure() && result.getError() != null) {
+                DiagLog.w("SPACE", "preview failed slug=" + canonical
+                        + " code=" + result.getError().getCode());
+            }
+            JSONObject value = result.getData();
             if (CACHE.size() >= 96) CACHE.clear();
             CACHE.put(key, new Cached(value, System.currentTimeMillis()));
             CoroutineHelper.main(() -> {

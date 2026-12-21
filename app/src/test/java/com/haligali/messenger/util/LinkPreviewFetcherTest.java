@@ -1,6 +1,8 @@
 package com.haligali.messenger.util;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -39,5 +41,21 @@ public class LinkPreviewFetcherTest {
         assertFalse(LinkPreviewFetcher.isLocalAddress("https://8.8.8.8/"));
         assertFalse(LinkPreviewFetcher.isLocalAddress("https://1.1.1.1/"));
         assertFalse(LinkPreviewFetcher.isLocalAddress("https://[2001:4860:4860::8888]/"));
+    }
+
+    @Test public void resultTypeClassifiesInvalidAndBlockedUrls() {
+        Result<LinkPreviewFetcher.Preview> empty = LinkPreviewFetcher.fetchResult("");
+        assertTrue(empty.isFailure());
+        assertNotNull(empty.getError());
+        assertEquals(AppException.Code.NOT_FOUND, empty.getError().getCode());
+
+        Result<LinkPreviewFetcher.Preview> blocked = LinkPreviewFetcher.fetchResult("http://127.0.0.1/x");
+        assertTrue(blocked.isFailure());
+        assertNotNull(blocked.getError());
+        assertEquals(AppException.Code.FORBIDDEN, blocked.getError().getCode());
+
+        Result<LinkPreviewFetcher.Preview> scheme = LinkPreviewFetcher.fetchResult("file:///etc/passwd");
+        assertTrue(scheme.isFailure());
+        assertEquals(AppException.Code.FORBIDDEN, scheme.getError().getCode());
     }
 }

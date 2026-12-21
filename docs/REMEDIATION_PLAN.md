@@ -95,7 +95,7 @@
 - [x] **2.2.5.** Перевести XML-разметки на Jetpack Compose для новых экранов — подключён Compose (BOM 2024.06.00, compiler 1.5.11, Material3); новый экран `WeatherMiniAppActivity` переведён на Compose (`WeatherMiniAppScreen`), сетевой слой вынесен в `WeatherMiniApp.fetchWeatherSync()`
 
 ### 2.3. Обработка ошибок и валидация
-- [ ] **2.3.1.** Ввести результат-типы (`Result<T>`, `Either<Error, T>`) вместо разбросанных `null`-проверок
+- [x] **2.3.1.** Ввести результат-типы (`Result<T>`, `Either<Error, T>`) вместо разбросанных `null`-проверок — `Result<T>` + `AppException` применены в реальных путях: `LinkPreviewFetcher.fetchResult()`, `BotPreviewLoader.fetchNow()`, `UpdateManager.parseReleaseResult()`, `SpaceCloudSync.requestResult()/previewResult()` (коды AUTH/NETWORK/TIMEOUT/SERVER/PARSE/NOT_FOUND/FORBIDDEN); старые API делегируют и сохранены для совместимости; добавлены unit-тесты
 - [ ] **2.3.2.** Добавить валидацию входящих JSON-ответов API с помощью Moshi/Gson со строгой схемой
 - [ ] **2.3.3.** Добавить аннотации `@NonNull` / `@Nullable` на все публичные методы
 - [x] **2.3.4.** (commit 49a87f96) Ввести единый класс `AppException` с кодами ошибок (`NETWORK`, `SERVER`, `PARSE`, `AUTH`, `FORBIDDEN`, `NOT_FOUND`, `TIMEOUT`, `STORAGE`, `UNKNOWN`)

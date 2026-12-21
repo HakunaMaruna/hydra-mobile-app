@@ -78,74 +78,101 @@ public final class BotPreviewLoader {
         LAST_REQUEST.put(key, System.currentTimeMillis());
 
         CoroutineHelper.background(() -> {
-            JSONObject value = null;
-            HttpURLConnection conn = null;
-            try {
-                String url = baseUrl + URLEncoder.encode(canonical, StandardCharsets.UTF_8);
-                conn = (HttpURLConnection) new URL(url).openConnection();
-                conn.setRequestMethod("GET");
-                conn.setConnectTimeout(connectTimeoutMs);
-                conn.setReadTimeout(readTimeoutMs);
-                conn.setRequestProperty("Accept", "application/json");
-                conn.setRequestProperty("User-Agent", "HydraBotPreview/1.0");
-
-                int code = conn.getResponseCode();
-                if (isSuccessResponse(code)) {
-                    StringBuilder body = new StringBuilder();
-                    try (BufferedReader reader = new BufferedReader(
-                            new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                        String line;
-                        while ((line = reader.readLine()) != null) {
-                            body.append(line);
-                            if (!isWithinBodyLimit(body.length())) { // 1 MB hard limit
-                                break;
-                            }
-                        }
-                    }
-                    JSONObject root = new JSONObject(body.toString());
-                    JSONObject bot = root.optJSONObject("bot");
-                    if (bot != null) {
-                        value = bot;
-                    }
-                } else {
-                    Log.w(TAG, "HTTP " + code + " for bot " + canonical);
-                }
-            } catch (java.net.MalformedURLException e) {
-                // The base URL is a compile-time constant, so this can only
-                // mean the build itself is broken.
-                Log.e(TAG, "bad base url for bot " + canonical + ": " + e);
-            } catch (ProtocolException e) {
-                // Request line rejected: same class of build/config bug.
-                Log.e(TAG, "protocol error for bot " + canonical + ": " + e);
-            } catch (IOException e) {
-                // Offline, timeout, DNS, TLS or a truncated body. A bot preview
-                // is decoration: the caller gets null and the message renders
-                // without it, so this stays a warning.
-                Log.w(TAG, "network error for bot " + canonical + ": " + e);
-            } catch (org.json.JSONException e) {
-                // The endpoint answered 200 with something that is not the
-                // documented JSON — a server bug, not a client failure.
-                Log.w(TAG, "bad json for bot " + canonical + ": " + e);
-            } finally {
-                if (conn != null) {
-                    try {
-                        conn.disconnect();
-                    } catch (RuntimeException ignored) {
-                        // disconnect() has no checked failure mode and no
-                        // recovery: the socket is dropped by the runtime.
-                    }
-                }
-            }
-
+            Result<JSONObject> fetched = fetchNow(canonical);
+            JSONObject value = fetched.getData();
             if (value != null) {
                 CACHE.put(key, value);
                 CACHE_TTL.put(key, System.currentTimeMillis());
+            } else if (fetched.getError() != null) {
+                Log.w(TAG, "bot preview failed for " + canonical
+                        + " code=" + fetched.getError().getCode()
+                        + " msg=" + fetched.getError().getMessage());
             }
             final JSONObject result = value;
             CoroutineHelper.main(() -> {
                 if (cb != null) cb.onBotMetadata(result);
             });
         });
+    }
+
+    /**
+     * Synchronous fetch returning a result type (remediation 2.3.1):
+     * failures are categorized via {@link AppException} instead of null.
+     */
+    static Result<JSONObject> fetchNow(String canonical) {
+        HttpURLConnection conn = null;
+        try {
+            String url = baseUrl + URLEncoder.encode(canonical, StandardCharsets.UTF_8);
+            conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(connectTimeoutMs);
+            conn.setReadTimeout(readTimeoutMs);
+            conn.setRequestProperty("Accept", "application/json");
+            conn.setRequestProperty("User-Agent", "HydraBotPreview/1.0");
+
+            int code = conn.getResponseCode();
+            if (!isSuccessResponse(code)) {
+                return Result.failure(httpFailure(code));
+            }
+            StringBuilder body = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    body.append(line);
+                    if (!isWithinBodyLimit(body.length())) { // 1 MB hard limit
+                        return Result.failure(new AppException(
+                                AppException.Code.PARSE, "bot preview body too large"));
+                    }
+                }
+            }
+            JSONObject root = new JSONObject(body.toString());
+            JSONObject bot = root.optJSONObject("bot");
+            if (bot == null) {
+                return Result.failure(new AppException(
+                        AppException.Code.PARSE, "missing bot object"));
+            }
+            return Result.success(bot);
+        } catch (java.net.SocketTimeoutException e) {
+            return Result.failure(new AppException(AppException.Code.TIMEOUT, "bot preview timeout", e));
+        } catch (java.net.MalformedURLException e) {
+            // The base URL is a compile-time constant, so this can only
+            // mean the build itself is broken.
+            Log.e(TAG, "bad base url for bot " + canonical + ": " + e);
+            return Result.failure(new AppException(AppException.Code.UNKNOWN, "bad base url", e));
+        } catch (ProtocolException e) {
+            // Request line rejected: same class of build/config bug.
+            Log.e(TAG, "protocol error for bot " + canonical + ": " + e);
+            return Result.failure(new AppException(AppException.Code.NETWORK, "protocol error", e));
+        } catch (IOException e) {
+            // Offline, timeout, DNS, TLS or a truncated body. A bot preview
+            // is decoration: the caller gets null and the message renders
+            // without it, so this stays a warning.
+            Log.w(TAG, "network error for bot " + canonical + ": " + e);
+            return Result.failure(new AppException(AppException.Code.NETWORK, "network error", e));
+        } catch (org.json.JSONException e) {
+            // The endpoint answered 200 with something that is not the
+            // documented JSON — a server bug, not a client failure.
+            Log.w(TAG, "bad json for bot " + canonical + ": " + e);
+            return Result.failure(new AppException(AppException.Code.PARSE, "bad json", e));
+        } finally {
+            if (conn != null) {
+                try {
+                    conn.disconnect();
+                } catch (RuntimeException ignored) {
+                    // disconnect() has no checked failure mode and no
+                    // recovery: the socket is dropped by the runtime.
+                }
+            }
+        }
+    }
+
+    /** Map a non-200 HTTP status to a categorized error. */
+    static AppException httpFailure(int code) {
+        if (code == 404) return new AppException(AppException.Code.NOT_FOUND, "bot not found");
+        if (code == 401) return new AppException(AppException.Code.AUTH, "auth required");
+        if (code == 403) return new AppException(AppException.Code.FORBIDDEN, "forbidden");
+        return new AppException(AppException.Code.SERVER, "HTTP " + code);
     }
 
     // ---- pure helpers (unit-tested on the JVM, no Android runtime needed) ----

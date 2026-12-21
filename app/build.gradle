@@ -213,6 +213,8 @@ dependencies {
     implementation "org.jetbrains.kotlin:kotlin-stdlib:1.9.23"
 
     testImplementation 'junit:junit:4.13.2'
+    // Real org.json for JVM unit tests (android.jar stubs return defaults).
+    testImplementation 'org.json:json:20240303'
 
     // ---- XMPP transport (Smack 4.5.0, Apache-2.0) ----
     implementation 'org.igniterealtime.smack:smack-android:4.5.0'

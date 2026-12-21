@@ -209,13 +209,16 @@ public final class UpdateManager {
         for (String endpoint : ENDPOINTS) {
             try {
                 String text = fetchText(endpoint, 256 * 1024);
-                UpdateRelease release = parseRelease(text, ctx.getPackageName(), endpoint);
+                Result<UpdateRelease> parsed = parseReleaseResult(text, ctx.getPackageName(), endpoint);
+                UpdateRelease release = parsed.getData();
                 if (release != null) {
                     out.add(release);
                     DiagLog.i(TAG, "source=" + endpoint + " version=" + release.versionCode
                             + " package=" + release.packageName);
                 } else {
-                    DiagLog.w(TAG, "source=" + endpoint + " no usable release for this package");
+                    AppException err = parsed.getError();
+                    DiagLog.w(TAG, "source=" + endpoint + " no usable release for this package"
+                            + (err == null ? "" : " code=" + err.getCode() + " reason=" + err.getMessage()));
                 }
             } catch (Throwable t) {
                 DiagLog.w(TAG, "source failed endpoint=" + endpoint + " error=" + t);
@@ -339,10 +342,20 @@ public final class UpdateManager {
         return sb.length() > 600 ? sb.substring(0, 600) : sb.toString();
     }
 
-    public static UpdateRelease parseRelease(String text, String expectedPackage, String sourceUrl) {
+    /**
+     * Result-typed manifest parser (remediation 2.3.1): callers get a
+     * categorized {@link AppException} instead of a bare null.
+     */
+    public static Result<UpdateRelease> parseReleaseResult(String text, String expectedPackage,
+                                                           String sourceUrl) {
+        if (text == null || text.trim().isEmpty()) {
+            return Result.failure(new AppException(AppException.Code.PARSE, "empty manifest"));
+        }
         try {
             JSONObject root = new JSONObject(text);
-            if (root.optInt("schema", 1) != 1) return null;
+            if (root.optInt("schema", 1) != 1) {
+                return Result.failure(new AppException(AppException.Code.PARSE, "unsupported schema"));
+            }
             long versionCode = root.optLong("versionCode", 0L);
             String versionName = root.optString("versionName", "");
             boolean mandatory = root.optBoolean("mandatory", false);
@@ -370,11 +383,18 @@ public final class UpdateManager {
             if (size <= 0) size = one.optLong("size", 0L);
             UpdateRelease release = new UpdateRelease(versionCode, versionName, pkg, url, sha,
                     size, notes, mandatory, sourceUrl);
-            return release.isValidFor(expectedPackage) ? release : null;
+            if (!release.isValidFor(expectedPackage)) {
+                return Result.failure(new AppException(AppException.Code.PARSE, "invalid release manifest"));
+            }
+            return Result.success(release);
         } catch (Throwable t) {
             DiagLog.w(TAG, "parse failed source=" + sourceUrl + " error=" + t);
-            return null;
+            return Result.failure(new AppException(AppException.Code.PARSE, "parse failed", t));
         }
+    }
+
+    public static UpdateRelease parseRelease(String text, String expectedPackage, String sourceUrl) {
+        return parseReleaseResult(text, expectedPackage, sourceUrl).getData();
     }
 
     /**

@@ -47,8 +47,12 @@ public final class SpaceCloudSync {
         return query < 0 ? path : path.substring(0, query) + "?…";
     }
 
-    private static JSONObject request(Context ctx, String method, String path,
-                                      JSONObject body, boolean auth) {
+    /**
+     * Result-typed API call (remediation 2.3.1): failures carry a categorized
+     * {@link AppException} (AUTH/NETWORK/TIMEOUT/SERVER/PARSE/NOT_FOUND/FORBIDDEN).
+     */
+    public static Result<JSONObject> requestResult(Context ctx, String method, String path,
+                                                   JSONObject body, boolean auth) {
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(API + path).openConnection();
@@ -58,7 +62,9 @@ public final class SpaceCloudSync {
             conn.setRequestProperty("Accept", "application/json");
             if (auth) {
                 String[] creds = credentials(ctx);
-                if (creds == null) return null;
+                if (creds == null) {
+                    return Result.failure(new AppException(AppException.Code.AUTH, "no credentials"));
+                }
                 String basic = Base64.getEncoder().encodeToString(
                         (creds[0] + ":" + creds[1]).getBytes(StandardCharsets.UTF_8));
                 conn.setRequestProperty("Authorization", "Basic " + basic);
@@ -67,33 +73,61 @@ public final class SpaceCloudSync {
                 conn.setDoOutput(true);
                 conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
                 byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
-                if (bytes.length > MAX_RESPONSE) return null;
+                if (bytes.length > MAX_RESPONSE) {
+                    return Result.failure(new AppException(AppException.Code.SERVER, "request too large"));
+                }
                 try (OutputStream out = conn.getOutputStream()) { out.write(bytes); }
             }
             int code = conn.getResponseCode();
-            InputStream in = code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream();
-            if (in == null) return null;
+            if (code < 200 || code >= 300) {
+                DiagLog.w("SPACE", "server request failed code=" + code + " route=" + logRoute(path));
+                return Result.failure(httpFailure(code));
+            }
+            InputStream in = conn.getInputStream();
+            if (in == null) {
+                return Result.failure(new AppException(AppException.Code.SERVER, "empty response"));
+            }
             String text;
             try (InputStream source = in; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
                 byte[] buf = new byte[8192];
                 int n;
                 while ((n = source.read(buf)) >= 0) {
-                    if (out.size() + n > MAX_RESPONSE) return null;
+                    if (out.size() + n > MAX_RESPONSE) {
+                        return Result.failure(new AppException(AppException.Code.PARSE, "response too large"));
+                    }
                     out.write(buf, 0, n);
                 }
                 text = out.toString("UTF-8");
             }
-            if (code < 200 || code >= 300) {
-                DiagLog.w("SPACE", "server request failed code=" + code + " route=" + logRoute(path));
-                return null;
-            }
-            return new JSONObject(text);
+            return Result.success(new JSONObject(text));
+        } catch (java.net.SocketTimeoutException e) {
+            DiagLog.w("SPACE", "server request timeout route=" + logRoute(path) + ": " + e);
+            return Result.failure(new AppException(AppException.Code.TIMEOUT, "request timeout", e));
+        } catch (org.json.JSONException e) {
+            DiagLog.w("SPACE", "server response parse failed route=" + logRoute(path) + ": " + e);
+            return Result.failure(new AppException(AppException.Code.PARSE, "bad json", e));
+        } catch (java.io.IOException e) {
+            DiagLog.w("SPACE", "server request network error route=" + logRoute(path) + ": " + e);
+            return Result.failure(new AppException(AppException.Code.NETWORK, "network error", e));
         } catch (Throwable t) {
             DiagLog.w("SPACE", "server request failed route=" + logRoute(path) + ": " + t);
-            return null;
+            return Result.failure(new AppException(AppException.Code.UNKNOWN, "request failed", t));
         } finally {
             if (conn != null) conn.disconnect();
         }
+    }
+
+    /** Map a non-2xx HTTP status to a categorized error. */
+    static AppException httpFailure(int code) {
+        if (code == 401) return new AppException(AppException.Code.AUTH, "unauthorized");
+        if (code == 403) return new AppException(AppException.Code.FORBIDDEN, "forbidden");
+        if (code == 404) return new AppException(AppException.Code.NOT_FOUND, "not found");
+        return new AppException(AppException.Code.SERVER, "HTTP " + code);
+    }
+
+    private static JSONObject request(Context ctx, String method, String path,
+                                      JSONObject body, boolean auth) {
+        return requestResult(ctx, method, path, body, auth).getData();
     }
 
     private static List<String> members(JSONObject obj) {
@@ -209,16 +243,25 @@ public final class SpaceCloudSync {
         }
     }
 
-    public static JSONObject preview(Context ctx, String slug, String token) {
+    public static Result<JSONObject> previewResult(Context ctx, String slug, String token) {
         try {
             String route = "/public/spaces/" + URLEncoder.encode(slug, "UTF-8");
             if (token != null && !token.isEmpty()) route += "?t=" + URLEncoder.encode(token, "UTF-8");
-            JSONObject response = request(ctx, "GET", route, null, false);
-            return response == null ? null : response.optJSONObject("space");
+            Result<JSONObject> response = requestResult(ctx, "GET", route, null, false);
+            if (response.isFailure()) return response;
+            JSONObject space = response.getData().optJSONObject("space");
+            if (space == null) {
+                return Result.failure(new AppException(AppException.Code.PARSE, "missing space"));
+            }
+            return Result.success(space);
         } catch (Throwable t) {
             DiagLog.w("SPACE", "preview failed: " + t);
-            return null;
+            return Result.failure(new AppException(AppException.Code.PARSE, "preview failed", t));
         }
+    }
+
+    public static JSONObject preview(Context ctx, String slug, String token) {
+        return previewResult(ctx, slug, token).getData();
     }
 
     public static JSONObject requestJoin(Context ctx, String slug, String token) {

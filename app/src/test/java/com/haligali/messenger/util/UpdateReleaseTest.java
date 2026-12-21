@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -47,5 +48,25 @@ public class UpdateReleaseTest {
         assertEquals(2, newer.size());
         assertTrue(newer.get(0).apkUrl.startsWith("https://backup.example/"));
         assertTrue(newer.get(1).apkUrl.startsWith("https://github.example/"));
+    }
+
+    @Test public void manifestParserReturnsResult() {
+        Result<UpdateRelease> empty = UpdateManager.parseReleaseResult("", "pkg", "src");
+        assertTrue(empty.isFailure());
+        assertEquals(AppException.Code.PARSE, empty.getError().getCode());
+
+        Result<UpdateRelease> badSchema = UpdateManager.parseReleaseResult(
+                "{\"schema\":2}", "pkg", "src");
+        assertTrue(badSchema.isFailure());
+        assertEquals(AppException.Code.PARSE, badSchema.getError().getCode());
+
+        String valid = "{\"schema\":1,\"versionCode\":5,\"versionName\":\"1.0.5\","
+                + "\"packageName\":\"pkg\",\"apkUrl\":\"https://example.com/a.apk\","
+                + "\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\","
+                + "\"sizeBytes\":1024}";
+        Result<UpdateRelease> ok = UpdateManager.parseReleaseResult(valid, "pkg", "src");
+        assertTrue(ok.isSuccess());
+        assertNotNull(ok.getData());
+        assertEquals(5, ok.getData().versionCode);
     }
 }

@@ -90,35 +90,57 @@ public final class LinkPreviewFetcher {
         Preview cached = PREVIEWS.get(url);
         if (cached != null) { if (cb != null) cb.onPreview(cached); return; }
         new Thread(() -> {
-            try {
-                Preview p = fetchSync(url);
-                if (p != null) {
-                    if (PREVIEWS.size() >= MAX_CACHED_PREVIEWS) PREVIEWS.clear();
-                    PREVIEWS.put(url, p);
-                }
-                if (cb != null) cb.onPreview(p);
-            } catch (Throwable ignored) {}
+            Result<Preview> result = fetchResult(url);
+            Preview p = result.getData();
+            if (p != null) {
+                if (PREVIEWS.size() >= MAX_CACHED_PREVIEWS) PREVIEWS.clear();
+                PREVIEWS.put(url, p);
+            }
+            if (cb != null) cb.onPreview(p);
         }, "link-preview").start();
     }
 
-    public static Preview fetchSync(String url) throws Exception {
-        if (url == null || url.isEmpty()) return null;
+    /**
+     * Result-typed variant of {@link #fetchSync(String)} (remediation 2.3.1):
+     * failures carry a categorized {@link AppException} instead of a bare null.
+     */
+    public static Result<Preview> fetchResult(String url) {
+        if (url == null || url.isEmpty()) {
+            return Result.failure(new AppException(AppException.Code.NOT_FOUND, "empty url"));
+        }
         String normalized = normalizeUrl(url);
-        if (normalized == null) return null;
-        if (!isHttpUrl(normalized)) return null;
-        Fetched f = fetchBytes(normalized, MAX_HTML_BYTES, "text/html,application/xhtml+xml", false);
-        if (f == null) return null;
-        url = f.url;
-        Preview p = new Preview(); p.url = url;
-        try { p.domain = cleanDomain(new URL(url).getHost()); } catch (Throwable ignored) {}
-        String html = new String(f.body, "UTF-8");
-        p.title = clean(meta(html, "og:title"));
-        if (p.title == null) p.title = clean(between(html, "<title", "</title>"));
-        p.description = clean(meta(html, "og:description"));
-        if (p.description == null) p.description = clean(metaName(html, "description"));
-        p.image = resolveUrl(url, clean(meta(html, "og:image")));
-        if (p.image == null) p.image = resolveUrl(url, clean(meta(html, "twitter:image")));
-        return p;
+        if (normalized == null || !isHttpUrl(normalized) || isLocalAddress(normalized)) {
+            return Result.failure(new AppException(AppException.Code.FORBIDDEN, "url blocked or invalid"));
+        }
+        try {
+            Fetched f = fetchBytes(normalized, MAX_HTML_BYTES, "text/html,application/xhtml+xml", false);
+            if (f == null) {
+                return Result.failure(new AppException(AppException.Code.SERVER, "no preview response"));
+            }
+            String finalUrl = f.url;
+            Preview p = new Preview(); p.url = finalUrl;
+            try { p.domain = cleanDomain(new URL(finalUrl).getHost()); } catch (Throwable ignored) {}
+            String html = new String(f.body, "UTF-8");
+            p.title = clean(meta(html, "og:title"));
+            if (p.title == null) p.title = clean(between(html, "<title", "</title>"));
+            p.description = clean(meta(html, "og:description"));
+            if (p.description == null) p.description = clean(metaName(html, "description"));
+            p.image = resolveUrl(finalUrl, clean(meta(html, "og:image")));
+            if (p.image == null) p.image = resolveUrl(finalUrl, clean(meta(html, "twitter:image")));
+            return Result.success(p);
+        } catch (java.net.SocketTimeoutException e) {
+            return Result.failure(new AppException(AppException.Code.TIMEOUT, "preview timeout", e));
+        } catch (java.io.IOException e) {
+            return Result.failure(new AppException(AppException.Code.NETWORK, "preview network error", e));
+        } catch (Throwable t) {
+            return Result.failure(new AppException(AppException.Code.PARSE, "preview parse error", t));
+        }
+    }
+
+    public static Preview fetchSync(String url) throws Exception {
+        Result<Preview> result = fetchResult(url);
+        if (result.isFailure()) throw result.getError();
+        return result.getData();
     }
 
     /**
