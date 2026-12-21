@@ -4878,6 +4878,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         private void refresh() {
             if (list == null || adapter == null) return;
+            try {
             refreshScheduledBar();
             List<Msg> msgs = ChatStore.messagesFor(peer);
             updateBotStartBar(msgs);
@@ -5027,6 +5028,9 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             refreshPinnedBar();
             updateUnreadJump();
             updateJumpBottom();
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.e("CHAT", "refresh failed peer=" + peer, t);
+            }
         }
 
         /** Index of the first message that was unread when the chat was opened, -1 if none. */

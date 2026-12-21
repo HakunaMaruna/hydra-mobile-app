@@ -578,7 +578,22 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     @Override public void onBindViewHolder(@NonNull H h, int pos) {
         if (!boundHolders.contains(h)) boundHolders.add(h);
-        bind(h, items.get(pos), pos);
+        try {
+            bind(h, items.get(pos), pos);
+        } catch (Throwable t) {
+            // Не даём одному битому бот-сообщению уронить весь чат/приложение.
+            try {
+                com.haligali.messenger.util.DiagLog.e("CHAT",
+                        "bind failed pos=" + pos + " id=" + (items.get(pos) != null ? items.get(pos).id : "null"), t);
+            } catch (Throwable ignored) {}
+            try {
+                if (h.body != null) {
+                    h.body.setVisibility(View.VISIBLE);
+                    h.body.setText("⚠️ Не удалось отобразить сообщение");
+                }
+                if (h.bubble != null) h.bubble.setVisibility(View.VISIBLE);
+            } catch (Throwable ignored) {}
+        }
     }
 
     @Override public int getItemCount() { return items.size(); }
@@ -2453,6 +2468,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private void bindButtons(H h, Msg m) {
         if (h.buttonsContainer == null) return;
+        // Важно: контейнер переиспользуется RecyclerView — чистим старые кнопки,
+        // иначе при каждом rebind они накапливаются (бот-чаты -> лаги/OOM/краш).
+        h.buttonsContainer.removeAllViews();
         java.util.List<String> labels = m.buttonLabels;
         java.util.List<String> urls = m.buttonUrls;
         if (labels == null || labels.isEmpty()) { h.buttonsContainer.setVisibility(View.GONE); return; }

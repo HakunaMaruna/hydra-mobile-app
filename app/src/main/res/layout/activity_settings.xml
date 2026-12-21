@@ -203,22 +203,6 @@
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
                 </LinearLayout>
 
-                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" android:layout_marginStart="50dp" android:layout_marginEnd="14dp"/>
-
-                <LinearLayout android:id="@+id/omemoDevicesRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
-                    android:orientation="horizontal" android:gravity="center_vertical"
-                    android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp"
-                    android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground">
-                    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
-                        android:src="@drawable/ic_lock" android:tint="@color/text_secondary" android:contentDescription="@null"/>
-                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Устройства OMEMO" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textSize="13sp"
-                            android:text="Текущий ключ и удаление старых устройств"/>
-                    </LinearLayout>
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
-                </LinearLayout>
             </LinearLayout>
 
             <!-- Group: Updates -->
@@ -310,22 +294,6 @@
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
                 </LinearLayout>
 
-                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" android:layout_marginStart="50dp" android:layout_marginEnd="14dp"/>
-
-                <LinearLayout android:id="@+id/omemoDevicesRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
-                    android:orientation="horizontal" android:gravity="center_vertical"
-                    android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp"
-                    android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground">
-                    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
-                        android:src="@drawable/ic_lock" android:tint="@color/text_secondary" android:contentDescription="@null"/>
-                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Устройства OMEMO" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textSize="13sp"
-                            android:text="Текущий ключ и удаление старых устройств"/>
-                    </LinearLayout>
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
-                </LinearLayout>
             </LinearLayout>
 
             <!-- Group: About -->
