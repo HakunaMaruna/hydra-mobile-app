@@ -14,13 +14,14 @@ import org.jivesoftware.smack.packet.IQ.Type;
 import org.jivesoftware.smack.filter.AndFilter;
 import org.jivesoftware.smack.filter.StanzaTypeFilter;
 import org.jivesoftware.smack.filter.StanzaFilter;
-import org.jivesoftware.smack.stanza.StanzaListener;
+import org.jivesoftware.smack.StanzaListener;
 import org.jivesoftware.smack.tcp.XMPPTCPConnection;
 import org.jivesoftware.smack.tcp.XMPPTCPConnectionConfiguration;
 import org.jivesoftware.smackx.muc.MultiUserChat;
 import org.jivesoftware.smackx.muc.MultiUserChatManager;
 import org.jxmpp.jid.EntityBareJid;
 import org.jxmpp.jid.impl.JidCreate;
+import org.jxmpp.jid.parts.Resourcepart;
 
 import org.json.JSONObject;
 
@@ -117,31 +118,29 @@ public class RoomBanTest {
 
     /** IQ для установки affiliation=outcast (бан) в MUC комнате. */
     private static class BanIQ extends IQ {
-        private final String roomJid;
         private final String victimJid;
 
-        BanIQ(String roomJid, String victimJid) {
-            super("set");
-            this.roomJid = roomJid;
+        BanIQ(String roomJid, String victimJid) throws Exception {
+            super("query", "http://jabber.org/protocol/muc#admin");
+            setType(Type.set);
+            setTo(JidCreate.entityBareFrom(roomJid));
             this.victimJid = victimJid;
         }
 
         @Override
-        public String getChildElementXML() {
-            return "<query xmlns='http://jabber.org/protocol/muc#admin'>"
-                    + "<item jid='" + victimJid + "' affiliation='outcast'/>"
-                    + "<reason>integration test ban</reason>"
-                    + "</query>";
-        }
-
-        @Override
-        public String getChildElementNamespace() {
-            return "http://jabber.org/protocol/muc#admin";
-        }
-
-        @Override
-        public String getTo() {
-            return JidCreate.entityBareFrom(roomJid).toString();
+        protected IQChildElementXmlStringBuilder getIQChildElementBuilder(
+                IQChildElementXmlStringBuilder xml) {
+            // Smack 4.5: the builder already holds the half-open <query> element.
+            xml.rightAngleBracket();
+            xml.halfOpenElement("item")
+                    .attribute("jid", victimJid)
+                    .attribute("affiliation", "outcast")
+                    .rightAngleBracket();
+            xml.halfOpenElement("reason").rightAngleBracket();
+            xml.escape("integration test ban");
+            xml.closeElement("reason");
+            xml.closeElement("item");
+            return xml;
         }
     }
 
@@ -164,7 +163,8 @@ public class RoomBanTest {
     private static void joinRoom(AbstractXMPPConnection conn, String roomJid) throws Exception {
         MultiUserChatManager mgr = MultiUserChatManager.getInstanceFor(conn);
         MultiUserChat muc = mgr.getMultiUserChat(JidCreate.entityBareFrom(roomJid));
-        muc.join();
+        // Smack 4.5 requires an explicit resourcepart for joining a MUC.
+        muc.join(Resourcepart.from("hydra_it"));
     }
 
     /** Ждать событие {@code op=ban} для комнаты в headline-сообщениях. */

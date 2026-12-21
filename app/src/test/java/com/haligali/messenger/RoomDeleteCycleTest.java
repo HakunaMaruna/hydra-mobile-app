@@ -13,7 +13,7 @@ import org.jivesoftware.smack.packet.Stanza;
 import org.jivesoftware.smack.filter.StanzaTypeFilter;
 import org.jivesoftware.smack.filter.AndFilter;
 import org.jivesoftware.smack.filter.StanzaFilter;
-import org.jivesoftware.smack.stanza.StanzaListener;
+import org.jivesoftware.smack.StanzaListener;
 import org.jivesoftware.smack.tcp.XMPPTCPConnectionConfiguration;
 
 import org.json.JSONObject;
