@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import org.json.JSONObject;
+
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -67,5 +69,27 @@ public final class Metrics {
                 + " catalog_open_count=" + catCount
                 + " catalog_open_avg_ms=" + catAvg
                 + " catalog_open_last_ms=" + CATALOG_OPEN_LAST_MS.get();
+    }
+
+    /** JSON snapshot for panel telemetry (no PII, no message content). */
+    public static JSONObject snapshotJson() {
+        JSONObject o = new JSONObject();
+        try {
+            long ok = OMEMO_DECRYPT_OK.get();
+            long fail = OMEMO_DECRYPT_FAIL.get();
+            long total = ok + fail;
+            long pctFail = total == 0 ? 0 : (fail * 100 / total);
+            long catCount = CATALOG_OPEN_COUNT.get();
+            long catAvg = catCount == 0 ? 0 : (CATALOG_OPEN_TOTAL_MS.get() / catCount);
+            o.put("omemo_decrypt_ok", ok);
+            o.put("omemo_decrypt_fail", fail);
+            o.put("omemo_decrypt_fail_pct", pctFail);
+            o.put("msg_sent", MSG_SENT.get());
+            o.put("msg_delivered", MSG_DELIVERED.get());
+            o.put("catalog_open_count", catCount);
+            o.put("catalog_open_avg_ms", catAvg);
+            o.put("catalog_open_last_ms", CATALOG_OPEN_LAST_MS.get());
+        } catch (Throwable ignored) {}
+        return o;
     }
 }
