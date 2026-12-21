@@ -2,6 +2,9 @@ package com.haligali.messenger.miniapp
 
 import android.app.Activity
 import android.content.Context
+import android.os.Build
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -9,14 +12,17 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONObject
+import java.net.URLEncoder
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * Веб-мини-приложение: HTML/JS, загружаемый по URL.
- * Работает внутри WebView с JS-мостом Hydra.
- * Используется сторонними разработчиками.
+ * Работает внутри WebView с JS-мостом Hydra (аналог Telegram.WebApp).
  */
 class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
     override val id: String = manifest.id
@@ -40,7 +46,6 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
         webView.webChromeClient = WebChromeClient()
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                // Блокируем навигацию на внешние URL — только исходный URL.
                 val url = request?.url?.toString() ?: return true
                 return !url.startsWith(manifest.url)
             }
@@ -80,9 +85,7 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
         subTv.tag = "subtitle"
         container.addView(subTv)
 
-        // Показываем сохранённые данные виджета (если есть).
         applyWidgetData(context, container)
-
         return container
     }
 
@@ -94,10 +97,10 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
         try {
             val sp = context.getSharedPreferences("miniapp_widget_${id}", Context.MODE_PRIVATE)
             val json = sp.getString("data", null) ?: return
-            val o = org.json.JSONObject(json)
+            val o = JSONObject(json)
             val titleTv = view.findViewWithTag<TextView>("title")
             val subTv = view.findViewWithTag<TextView>("subtitle")
-            // Погода
+
             val city = o.optString("city", "")
             val temp = o.optString("temp", "")
             val desc = o.optString("desc", "")
@@ -106,7 +109,7 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
                 if (subTv != null) subTv.text = if (temp.isNotEmpty()) temp + (if (desc.isNotEmpty()) " · $desc" else "") else desc
                 return
             }
-            // Курс валют
+
             val from = o.optString("from", "")
             val to = o.optString("to", "")
             val rate = o.optString("rate", "")
@@ -123,20 +126,30 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
 }
 
 /**
- * JS-мост для веб-мини-приложений.
+ * JS-мост для веб-мини-приложений (аналог Telegram.WebApp).
  * Доступен в JS как window.Hydra.
  */
 class WebMiniAppBridge(
     private val activity: Activity,
     private val app: WebMiniApp
 ) {
+    private val context: Context = activity.applicationContext
+
+    // ---------- Пользователь и разрешения ----------
+
     @JavascriptInterface
     fun getUserId(): String? {
         return try {
-            com.haligali.messenger.XmppManager.get(activity.applicationContext).ownBareJid()
+            com.haligali.messenger.XmppManager.get(context).ownBareJid()
         } catch (t: Throwable) {
             null
         }
+    }
+
+    @JavascriptInterface
+    fun getChatId(): String? {
+        // Чат передаётся при открытии из контекста; пока null.
+        return null
     }
 
     @JavascriptInterface
@@ -145,18 +158,164 @@ class WebMiniAppBridge(
         return MiniAppPermissions.has(MiniAppRegistry.manifest(app.id), p)
     }
 
+    // ---------- initData (подписанная строка) ----------
+
     @JavascriptInterface
-    fun currentChat(): String? {
-        // Контекст чата не передаётся для веб-приложений по умолчанию.
-        return null
+    fun initData(): String {
+        val userId = getUserId() ?: ""
+        val chatId = getChatId() ?: ""
+        val authDate = (System.currentTimeMillis() / 1000).toString()
+        val queryId = java.util.UUID.randomUUID().toString()
+
+        val params = linkedMapOf(
+            "user" to userId,
+            "chat" to chatId,
+            "auth_date" to authDate,
+            "query_id" to queryId
+        )
+        // Строка параметров для подписи (как в Telegram).
+        val dataString = params.entries.joinToString("\n") { "${it.key}=${it.value}" }
+        val secret = "HydraMiniAppSecret" // В продакшене — серверная проверка.
+        val hash = hmacSha256(secret, dataString)
+        params["hash"] = hash
+
+        // URL-encoded строка (как Telegram initData).
+        return params.entries.joinToString("&") { (k, v) ->
+            "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}"
+        }
     }
 
     @JavascriptInterface
-    fun sendMessage(text: String): Boolean {
-        // Отправка сообщений требует разрешения CHAT и chatId.
-        // Для веб-приложений пока не поддерживается (нет chatId).
-        return false
+    fun initDataUnsafe(): String {
+        val obj = JSONObject()
+        obj.put("user", JSONObject().put("id", getUserId() ?: ""))
+        obj.put("chat", getChatId() ?: JSONObject.NULL)
+        obj.put("auth_date", System.currentTimeMillis() / 1000)
+        obj.put("query_id", java.util.UUID.randomUUID().toString())
+        return obj.toString()
     }
+
+    // ---------- Тема ----------
+
+    @JavascriptInterface
+    fun themeParams(): String {
+        val obj = JSONObject()
+        obj.put("bg_color", "#111318")
+        obj.put("text_color", "#FFFFFF")
+        obj.put("hint_color", "#A9ABB1")
+        obj.put("link_color", "#4A90D9")
+        obj.put("button_color", "#4A90D9")
+        obj.put("button_text_color", "#FFFFFF")
+        obj.put("secondary_bg_color", "#1A1D24")
+        return obj.toString()
+    }
+
+    @JavascriptInterface
+    fun colorScheme(): String = "dark"
+
+    // ---------- Виджет ----------
+
+    @JavascriptInterface
+    fun setWidgetData(json: String) {
+        try {
+            val sp = context.getSharedPreferences("miniapp_widget_${app.id}", Context.MODE_PRIVATE)
+            sp.edit().putString("data", json).apply()
+        } catch (t: Throwable) {
+        }
+    }
+
+    @JavascriptInterface
+    fun getWidgetData(): String? {
+        return try {
+            val sp = context.getSharedPreferences("miniapp_widget_${app.id}", Context.MODE_PRIVATE)
+            sp.getString("data", null)
+        } catch (t: Throwable) {
+            null
+        }
+    }
+
+    // ---------- MainButton / BackButton ----------
+
+    @JavascriptInterface
+    fun mainButtonSetText(text: String) {
+        // Сохраняем текст для нативной кнопки (пока Toast).
+        activity.runOnUiThread {
+            android.widget.Toast.makeText(activity, text, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    @JavascriptInterface
+    fun mainButtonShow() {
+        // Заглушка: в будущем показать нативную кнопку.
+    }
+
+    @JavascriptInterface
+    fun mainButtonHide() {
+        // Заглушка.
+    }
+
+    @JavascriptInterface
+    fun backButtonShow() {
+        // Нативный header уже имеет кнопку «Назад».
+    }
+
+    @JavascriptInterface
+    fun backButtonHide() {
+        // Заглушка.
+    }
+
+    // ---------- HapticFeedback ----------
+
+    @JavascriptInterface
+    fun hapticImpact(style: String) {
+        vibrate(50)
+    }
+
+    @JavascriptInterface
+    fun hapticSelection() {
+        vibrate(10)
+    }
+
+    @JavascriptInterface
+    fun hapticNotification(type: String) {
+        vibrate(100)
+    }
+
+    // ---------- CloudStorage ----------
+
+    @JavascriptInterface
+    fun cloudStorageGet(key: String): String? {
+        return try {
+            val sp = context.getSharedPreferences("miniapp_cloud_${app.id}", Context.MODE_PRIVATE)
+            sp.getString(key, null)
+        } catch (t: Throwable) {
+            null
+        }
+    }
+
+    @JavascriptInterface
+    fun cloudStorageSet(key: String, value: String): Boolean {
+        return try {
+            val sp = context.getSharedPreferences("miniapp_cloud_${app.id}", Context.MODE_PRIVATE)
+            sp.edit().putString(key, value).apply()
+            true
+        } catch (t: Throwable) {
+            false
+        }
+    }
+
+    @JavascriptInterface
+    fun cloudStorageRemove(key: String): Boolean {
+        return try {
+            val sp = context.getSharedPreferences("miniapp_cloud_${app.id}", Context.MODE_PRIVATE)
+            sp.edit().remove(key).apply()
+            true
+        } catch (t: Throwable) {
+            false
+        }
+    }
+
+    // ---------- Управление ----------
 
     @JavascriptInterface
     fun close() {
@@ -166,32 +325,48 @@ class WebMiniAppBridge(
     }
 
     @JavascriptInterface
-    fun setTitle(title: String) {
-        // Можно обновить заголовок в будущем.
-    }
-
-    @JavascriptInterface
-    fun setWidgetData(json: String) {
-        // Сохраняем данные виджета для последующего отображения.
+    fun openLink(url: String) {
         try {
-            val sp = activity.getSharedPreferences("miniapp_widget_${app.id}", Context.MODE_PRIVATE)
-            sp.edit().putString("data", json).apply()
+            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+            activity.startActivity(intent)
         } catch (t: Throwable) {
-        }
-    }
-
-    @JavascriptInterface
-    fun getWidgetData(): String? {
-        return try {
-            val sp = activity.getSharedPreferences("miniapp_widget_${app.id}", Context.MODE_PRIVATE)
-            sp.getString("data", null)
-        } catch (t: Throwable) {
-            null
         }
     }
 
     @JavascriptInterface
     fun log(message: String) {
         android.util.Log.d("WebMiniApp", "[${app.id}] $message")
+    }
+
+    // ---------- Вспомогательные ----------
+
+    private fun vibrate(ms: Long) {
+        try {
+            val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val mgr = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+                mgr.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vib.vibrate(android.os.VibrationEffect.createOneShot(ms, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                vib.vibrate(ms)
+            }
+        } catch (t: Throwable) {
+        }
+    }
+
+    private fun hmacSha256(key: String, data: String): String {
+        return try {
+            val mac = Mac.getInstance("HmacSHA256")
+            mac.init(SecretKeySpec(key.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+            val bytes = mac.doFinal(data.toByteArray(Charsets.UTF_8))
+            bytes.joinToString("") { "%02x".format(it) }
+        } catch (t: Throwable) {
+            ""
+        }
     }
 }
