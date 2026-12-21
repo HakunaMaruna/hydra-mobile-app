@@ -34,7 +34,7 @@ jobs:
               ast.parse(open(path, encoding='utf-8').read(), filename=path)
           PY
           cd server-admin && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 tools/test_spaces.py
-          cd server-admin && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 tools/test_public_rooms.py
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 tools/test_public_rooms.py
       - name: Upload static admin artifact
         uses: actions/upload-artifact@v4
         with:
