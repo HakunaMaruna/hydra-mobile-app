@@ -66,6 +66,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
     private volatile boolean joinBarShown = false;
     private XmppManager xmpp;
     private MessageSender sender;
+    private ReactionManager reactionManager;
     private MessageAdapter adapter;
     private RecyclerView list;
     private EditText input;
@@ -347,6 +348,14 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             }
             @Override public void showToast(String text) {
                 Toast.makeText(ChatKitChatActivity.this, text, Toast.LENGTH_LONG).show();
+            }
+        });
+        reactionManager = new ReactionManager(xmpp, new ReactionManager.Callback() {
+            @Override public void onReactionToggled(Msg msg, boolean liked) {
+                if (adapter != null) adapter.refreshLike(msg);
+            }
+            @Override public void onReactionFailed(Msg msg, Throwable t) {
+                // keep optimistic state; error surfaced by XmppManager.onError()
             }
         });
         list = findViewById(R.id.messagesList);
@@ -5236,14 +5245,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
 
         private void onQuickLike(Msg msg, View anchor) {
             if (msg == null || msg.id == null) return;
-            String cur = msg.myReaction == null ? "" : msg.myReaction;
-            String neu = "\u2764\uFE0F".equals(cur) ? "" : "\u2764\uFE0F";
-            boolean liked = !neu.isEmpty();
-            try { xmpp.setMyReaction(msg.peer, msg.id, neu); }
-            catch (Throwable t) { msg.liked = liked; }
-            // The store shares Msg instances with the adapter, so DiffUtil alone would
-            // never notice the change and the heart appeared only after a later redraw.
-            if (adapter != null) adapter.refreshLike(msg);
+            boolean liked = reactionManager.toggleLike(msg);
             if (liked) {
                 showHeartBurst(anchor);
                 try { com.haligali.messenger.util.UiHaptics.longPress(anchor != null ? anchor : list); } catch (Throwable ignored) {}
