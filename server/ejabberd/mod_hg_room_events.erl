@@ -161,6 +161,15 @@ room_iq_event(SubEls, IQ, StateData) ->
                         owner -> emit_settings(RoomJid, Members, Fields, Ts);
                         _ -> ok
                     end;
+                %% A destroy removes every occupant, and the room_destroyed
+                %% hook runs after that, with an empty recipient list. Emit
+                %% here, while the members are still known; the later hook
+                %% event is dropped by the dedupe key {destroy, RoomJid}.
+                [#muc_owner{destroy = #muc_destroy{}}] ->
+                    case room_affiliation(From, StateData) of
+                        owner -> emit_destroy(RoomJid, Members, Ts);
+                        _ -> ok
+                    end;
                 [#muc_admin{items = Items}] ->
                     case room_affiliation(From, StateData) of
                         owner -> emit_items(RoomJid, Members, Items, From, StateData, Ts);
@@ -182,6 +191,11 @@ room_affiliation(From, StateData) ->
 %% A config submit carries the whole form, so the title and the description
 %% are reported on every save. Applying the same value twice is harmless on
 %% the client, and the buffer drops an identical event for 30 seconds.
+emit_destroy(RoomJid, Members, Ts) ->
+    Event = hg_room_events_json:single_event(destroy, RoomJid, Ts),
+    enqueue(Members, {destroy, RoomJid}, Event),
+    log_event(destroy, RoomJid, length(Members), Ts).
+
 emit_settings(RoomJid, Members, Fields, Ts) ->
     Changed = lists:append([settings_change(Var, first_value(Vals))
                             || #xdata_field{var = Var, values = Vals} <- Fields]),
