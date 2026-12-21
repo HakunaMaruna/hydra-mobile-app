@@ -4255,41 +4255,42 @@ public class XmppManager {
             if (fromBare == null || fromBare.isEmpty()) return;
             if (self != null && fromBare.equalsIgnoreCase(self)) return;
 
-            // Friend-request flow stays inline (side effects/order are behavior-critical).
+            // Friend-request flow: decision is pure (PresenceFriendFlow), side effects stay here
+            // so order/logging remains explicit and behavior-preserving.
+            com.haligali.messenger.util.PresenceFriendFlow.Event friendEvent = null;
             if (p.getType() == org.jivesoftware.smack.packet.Presence.Type.subscribe) {
-                // A friend request (or the reciprocal subscribe that follows an
-                // approval). Nothing is accepted silently: the user answers it in
-                // the chat list, which then calls acceptFriend/declineFriend.
-                boolean alreadyFriends = com.haligali.messenger.util.FriendsStore.isFriend(ctx, fromBare);
-                boolean iAsked = com.haligali.messenger.util.FriendsStore.hasOutgoing(ctx, fromBare);
-                if (alreadyFriends || iAsked) {
+                friendEvent = com.haligali.messenger.util.PresenceFriendFlow.Event.SUBSCRIBE;
+            } else if (p.getType() == org.jivesoftware.smack.packet.Presence.Type.subscribed) {
+                friendEvent = com.haligali.messenger.util.PresenceFriendFlow.Event.SUBSCRIBED;
+            } else if (p.getType() == org.jivesoftware.smack.packet.Presence.Type.unsubscribed) {
+                friendEvent = com.haligali.messenger.util.PresenceFriendFlow.Event.UNSUBSCRIBED;
+            }
+            if (friendEvent != null) {
+                boolean alreadyFriends = friendEvent == com.haligali.messenger.util.PresenceFriendFlow.Event.SUBSCRIBE
+                        && com.haligali.messenger.util.FriendsStore.isFriend(ctx, fromBare);
+                boolean iAsked = friendEvent == com.haligali.messenger.util.PresenceFriendFlow.Event.SUBSCRIBE
+                        && com.haligali.messenger.util.FriendsStore.hasOutgoing(ctx, fromBare);
+                com.haligali.messenger.util.PresenceFriendFlow.Decision d =
+                        com.haligali.messenger.util.PresenceFriendFlow.decide(friendEvent, alreadyFriends, iAsked);
+                if (d.getSendSubscribedPresence()) {
                     sendPresenceSafely(conn, p.getFrom(),
                             org.jivesoftware.smack.packet.Presence.Type.subscribed);
-                    com.haligali.messenger.util.FriendsStore.add(ctx, fromBare);
-                    com.haligali.messenger.util.FriendsStore.removeOutgoing(ctx, fromBare);
-                    com.haligali.messenger.util.FriendsStore.removeIncoming(ctx, fromBare);
+                }
+                if (d.getAddFriend()) com.haligali.messenger.util.FriendsStore.add(ctx, fromBare);
+                if (d.getRemoveOutgoing()) com.haligali.messenger.util.FriendsStore.removeOutgoing(ctx, fromBare);
+                if (d.getRemoveIncoming()) com.haligali.messenger.util.FriendsStore.removeIncoming(ctx, fromBare);
+                if (d.getAddIncoming()) com.haligali.messenger.util.FriendsStore.addIncoming(ctx, fromBare);
+                // Logging kept at call site (observability only), same branch meaning as before.
+                if (d.getOutcome() == com.haligali.messenger.util.PresenceFriendFlow.Outcome.MUTUAL_SUBSCRIBE_ACCEPTED) {
                     com.haligali.messenger.util.DiagLog.i("FRIEND", "mutual subscription with " + fromBare);
-                    // Announce our key so the peer (who initiated) can send encrypted messages immediately.
-                    announceKey(fromBare, true);
-                } else {
-                    com.haligali.messenger.util.FriendsStore.addIncoming(ctx, fromBare);
+                } else if (d.getOutcome() == com.haligali.messenger.util.PresenceFriendFlow.Outcome.INCOMING_REQUEST) {
                     com.haligali.messenger.util.DiagLog.i("FRIEND", "request received from " + fromBare);
                 }
-                emitSocialChanged();
-                return;
-            } else if (p.getType() == org.jivesoftware.smack.packet.Presence.Type.subscribed) {
-                // The other side approved the request we sent.
-                com.haligali.messenger.util.FriendsStore.add(ctx, fromBare);
-                com.haligali.messenger.util.FriendsStore.removeOutgoing(ctx, fromBare);
-                // Announce our key so the new friend can immediately send encrypted messages.
-                // Without this, their first message would fail with "no key" error.
-                announceKey(fromBare, true);
-                emitSocialChanged();
-                return;
-            } else if (p.getType() == org.jivesoftware.smack.packet.Presence.Type.unsubscribed) {
-                // The other side declined our request (or revoked the subscription).
-                com.haligali.messenger.util.FriendsStore.removeOutgoing(ctx, fromBare);
-                emitSocialChanged();
+                if (d.getAnnounceKey()) {
+                    // Announce our key so the peer can send encrypted messages immediately.
+                    announceKey(fromBare, true);
+                }
+                if (d.getEmitSocialChanged()) emitSocialChanged();
                 return;
             }
 
@@ -4488,7 +4489,7 @@ public class XmppManager {
             java.util.Collections.synchronizedMap(new java.util.HashMap<String, Long>());
     void syncMam(AbstractXMPPConnection connection) {
         final long now = System.currentTimeMillis();
-        if (now - lastMamSync < 3000) return;
+        if (com.haligali.messenger.util.MamCursorPolicy.shouldThrottleGlobalSync(now, lastMamSync)) return;
         lastMamSync = now;
         new Thread(() -> {
             synchronized (mamSyncLock) {
@@ -4505,7 +4506,8 @@ public class XmppManager {
                 final long nowMs = System.currentTimeMillis();
                 // A clock-skewed stamp must never push the sync cursor (and with it
                 // every fallback timestamp) into the future.
-                long since = Math.min(prefs.getLong("mam_since", 0L), nowMs);
+                long since = com.haligali.messenger.util.MamCursorPolicy.normalizeSince(
+                        prefs.getLong("mam_since", 0L), nowMs);
                 // Gap window: a previous tail sync stopped at the page cap before
                 // covering the older part of its window. Query that exact window
                 // (bounded above by mam_gap_until) instead of re-fetching the
@@ -4514,7 +4516,8 @@ public class XmppManager {
                 // last page, so anything below the cap stayed unreachable.
                 long gapUntil = prefs.getLong("mam_gap_until", 0L);
                 long gapSince = prefs.getLong("mam_gap_since", 0L);
-                if (gapUntil > 0L && gapUntil <= gapSince) {
+                if (!com.haligali.messenger.util.MamCursorPolicy.isGapWindowValid(gapSince, gapUntil)
+                        && gapUntil > 0L) {
                     // Invalid persisted window (reachable when fillUnknown invented
                     // the oldest stamp before the window start). Smack rejects
                     // start >= end, so every later sync would fail identically and
@@ -4525,14 +4528,14 @@ public class XmppManager {
                     gapSince = 0L;
                     gapUntil = 0L;
                 }
-                final boolean gapMode = gapUntil > 0L;
+                final boolean gapMode = com.haligali.messenger.util.MamCursorPolicy.isGapMode(gapUntil);
                 // Ask the server only for the part of the archive that is missing.
                 // Re-reading the whole tail on every connect downloaded old history
                 // again and again, which looked like a never-ending "loading".
                 // Two minutes of overlap cover second-precision stamps and small
                 // clock skew; ChatStore drops the repeats.
-                final long startFrom = gapMode ? gapSince
-                        : (since > 0L ? Math.max(0L, since - 2 * 60 * 1000L) : 0L);
+                final long startFrom = com.haligali.messenger.util.MamCursorPolicy.queryStartFrom(
+                        gapMode, gapSince, since);
                 java.util.List<org.jivesoftware.smackx.mam.element.MamElements.MamResultExtension> ext =
                         new java.util.ArrayList<>();
                 boolean mamComplete = false;
@@ -4712,7 +4715,7 @@ public class XmppManager {
                         com.haligali.messenger.data.ChatStore.endBatch();
                     }
                 }
-                if (maxTs > nowMs + 60_000L) maxTs = nowMs;
+                maxTs = com.haligali.messenger.util.MamCursorPolicy.clampMaxTs(maxTs, nowMs);
                 if (gapMode) {
                     if (mamComplete) {
                         // Older window fully covered; normal tail syncs resume.

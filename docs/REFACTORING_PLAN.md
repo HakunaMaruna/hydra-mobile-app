@@ -112,12 +112,12 @@ app/
 - [ ] **P2-X5** Выделить MAM/Archive слой.
   - [x] Карта ответственностей: `docs/MAM_ARCHIVE_RESPONSIBILITIES.md`.
   - [x] Safe seam: `util/MamArchiveHelper.kt` (`stanzaKey`, null-safe) + делегирование из `XmppManager`; JVM test `MamArchiveHelperTest.java`.
-  - [x] Safe seam: `util/MamCursorPolicy.kt` (pure cursor/gap/chain policy) + JVM test + `docs/MAM_CURSOR_POLICY.md` (не подключён к XmppManager, wiring после characterization).
+  - [x] Safe seam: `util/MamCursorPolicy.kt` (pure cursor/gap/chain policy) + JVM test + `docs/MAM_CURSOR_POLICY.md`; подключены безопасные точки в `syncMam` (throttle/normalize/clamp/queryStartFrom).
   - [ ] Вынос cursor/gap/paging policy в wiring + сетевой sync orchestration (после characterization).
 - [ ] **P2-X6** Выделить Presence/Roster слой.
   - [x] Карта ответственностей: `docs/PRESENCE_ROSTER_RESPONSIBILITIES.md`.
   - [x] Safe seam: `util/PresenceRosterHelper.kt` (`statusForPresence/isAwayMode`, pure) + JVM test; `XmppManager.presenceListener` делегирует status-mapping (friend-flow порядок сохранён).
-  - [x] Safe seam: `util/PresenceFriendFlow.kt` (pure decision для subscribe/subscribed/unsubscribed) + JVM test + `docs/PRESENCE_FRIEND_FLOW.md` (не подключён к XmppManager, wiring после characterization).
+  - [x] Safe seam: `util/PresenceFriendFlow.kt` (pure decision для subscribe/subscribed/unsubscribed) + JVM test + `docs/PRESENCE_FRIEND_FLOW.md`; подключён в `XmppManager.presenceListener` с сохранением порядка side-effects/logging.
   - [ ] Вынести roster-sync/friend-presence orchestration (после characterization side-effects).
 - [ ] **P2-X7** Оставить `XmppManager` тонким фасадом/адаптером совместимости.
 
