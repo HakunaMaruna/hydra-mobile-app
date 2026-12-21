@@ -113,6 +113,8 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
         titleTv.setTextColor(0xFFFFFFFF.toInt())
         titleTv.textSize = 13f
         titleTv.setTypeface(null, android.graphics.Typeface.BOLD)
+        // Лёгкая тень: текст остаётся читаемым поверх погодной анимации/облаков.
+        titleTv.setShadowLayer(dp(context, 2).toFloat(), 0f, dp(context, 1).toFloat(), 0x99000000.toInt())
         // Название города/валюты не рвём по буквам: одна строка, аккуратное усечение.
         titleTv.maxLines = 1
         titleTv.ellipsize = android.text.TextUtils.TruncateAt.END
@@ -122,8 +124,10 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
 
         val subTv = TextView(context)
         subTv.text = subtitle
-        subTv.setTextColor(0xFFA9ABB1.toInt())
-        subTv.textSize = 11f
+        subTv.setTextColor(0xFFFFFFFF.toInt())
+        subTv.textSize = 12f
+        subTv.setTypeface(null, android.graphics.Typeface.BOLD)
+        subTv.setShadowLayer(dp(context, 2).toFloat(), 0f, dp(context, 1).toFloat(), 0x99000000.toInt())
         subTv.maxLines = 2
         subTv.ellipsize = android.text.TextUtils.TruncateAt.END
         subTv.tag = "subtitle"
