@@ -17,7 +17,7 @@ object MiniAppHost {
 
         val container = FrameLayout(activity)
         container.tag = TAG
-        container.setBackgroundColor(0xFF111318.toInt())
+        container.setBackgroundColor(activity.getColor(com.haligali.messenger.R.color.chats_bg))
 
         val column = LinearLayout(activity)
         column.orientation = LinearLayout.VERTICAL
@@ -40,19 +40,19 @@ object MiniAppHost {
         header.orientation = LinearLayout.HORIZONTAL
         header.gravity = android.view.Gravity.CENTER_VERTICAL
         header.setPadding(dp(activity, 4), dp(activity, 8), dp(activity, 8), dp(activity, 8))
-        header.setBackgroundColor(0xFF1A1D24.toInt())
+        header.setBackgroundColor(activity.getColor(com.haligali.messenger.R.color.hg_surface_2))
 
         val back = ImageButton(activity)
         back.setImageResource(com.haligali.messenger.R.drawable.ic_back)
         back.background = null
-        back.setColorFilter(0xFFFFFFFF.toInt())
+        back.setColorFilter(activity.getColor(com.haligali.messenger.R.color.text_primary))
         back.contentDescription = activity.getString(com.haligali.messenger.R.string.back)
         back.setOnClickListener { close(activity) }
         header.addView(back)
 
         val avatar = TextView(activity)
         avatar.text = app.title.take(1).uppercase()
-        avatar.setTextColor(0xFFFFFFFF.toInt())
+        avatar.setTextColor(activity.getColor(com.haligali.messenger.R.color.text_primary))
         avatar.gravity = android.view.Gravity.CENTER
         avatar.textSize = 14f
         avatar.setTypeface(null, android.graphics.Typeface.BOLD)
@@ -64,7 +64,7 @@ object MiniAppHost {
 
         val title = TextView(activity)
         title.text = app.title
-        title.setTextColor(0xFFFFFFFF.toInt())
+        title.setTextColor(activity.getColor(com.haligali.messenger.R.color.text_primary))
         title.textSize = 16f
         title.setTypeface(null, android.graphics.Typeface.BOLD)
         title.maxLines = 1
@@ -76,7 +76,7 @@ object MiniAppHost {
         val addBtn = ImageButton(activity)
         addBtn.setImageResource(android.R.drawable.ic_input_add)
         addBtn.background = null
-        addBtn.setColorFilter(0xFFA9ABB1.toInt())
+        addBtn.setColorFilter(activity.getColor(com.haligali.messenger.R.color.text_secondary))
         addBtn.contentDescription = "Добавить к себе"
         addBtn.setOnClickListener { MiniAppWidgets.addWidget(activity, app.id) }
         header.addView(addBtn)
@@ -84,7 +84,7 @@ object MiniAppHost {
         val closeBtn = ImageButton(activity)
         closeBtn.setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
         closeBtn.background = null
-        closeBtn.setColorFilter(0xFFA9ABB1.toInt())
+        closeBtn.setColorFilter(activity.getColor(com.haligali.messenger.R.color.text_secondary))
         closeBtn.setOnClickListener { close(activity) }
         header.addView(closeBtn)
 
@@ -103,10 +103,10 @@ object MiniAppHost {
         ratingRow.orientation = LinearLayout.HORIZONTAL
         ratingRow.gravity = android.view.Gravity.CENTER_VERTICAL
         ratingRow.setPadding(dp(activity, 12), dp(activity, 6), dp(activity, 12), dp(activity, 6))
-        ratingRow.setBackgroundColor(0x11FFFFFF)
+        ratingRow.setBackgroundColor(activity.getColor(com.haligali.messenger.R.color.hg_surface_3))
 
         val ratingText = TextView(activity)
-        ratingText.setTextColor(0xFFA9ABB1.toInt())
+        ratingText.setTextColor(activity.getColor(com.haligali.messenger.R.color.text_secondary))
         ratingText.textSize = 13f
         val ratingLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         ratingText.layoutParams = ratingLp
@@ -115,8 +115,8 @@ object MiniAppHost {
         val rateBtn = android.widget.Button(activity)
         rateBtn.text = "Оценить"
         rateBtn.textSize = 12f
-        rateBtn.setBackgroundResource(com.haligali.messenger.R.drawable.bg_modal_button)
-        rateBtn.setTextColor(0xFFFFFFFF.toInt())
+        rateBtn.setBackgroundResource(com.haligali.messenger.R.drawable.bg_button)
+        rateBtn.setTextColor(activity.getColor(com.haligali.messenger.R.color.text_primary))
         rateBtn.setOnClickListener {
             var selected = MiniAppRatingStore.getUserRating(activity, app.id)
             val root = LinearLayout(activity)
