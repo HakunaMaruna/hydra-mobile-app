@@ -4936,7 +4936,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     com.haligali.messenger.util.Poll.Data pd =
                             com.haligali.messenger.util.Poll.parse(m.text);
                     int optCount = m.pollOptions != null ? m.pollOptions.size()
-                            : (pd == null ? 0 : pd.options.size());
+                            : (pd != null && pd.options != null ? pd.options.size() : 0);
                     fp.append(java.util.Arrays.toString(
                                     com.haligali.messenger.util.PollStore.counts(m.id, optCount)))
                             .append(':')

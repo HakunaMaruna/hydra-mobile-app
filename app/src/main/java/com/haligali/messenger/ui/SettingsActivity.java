@@ -187,6 +187,12 @@ public class SettingsActivity extends AppCompatActivity {
         syncWifiOnlyEnabled();
 
         checkUpdatesRow.setOnClickListener(v -> manualCheckUpdates(false));
+        // Клик по всей строке Wi-Fi тоже переключает свитч (а не только сам свитч).
+        if (updateWifiRow != null && updateWifiOnlySwitch != null) {
+            updateWifiRow.setOnClickListener(v -> {
+                if (updateWifiOnlySwitch.isEnabled()) updateWifiOnlySwitch.toggle();
+            });
+        }
         autoCheck.setOnCheckedChangeListener((b, checked) -> {
             UpdatePrefs.setAutoCheck(this, checked);
             if (checked) {
