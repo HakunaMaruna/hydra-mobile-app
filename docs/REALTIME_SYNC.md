@@ -53,8 +53,9 @@
 cd ~/hydra-deploy/beams   # сюда положены бимы из артефакта
 TS=$(date +%Y%m%d-%H%M%S); mkdir -p ~/hydra-deploy/backup/$TS
 sudo cp -a /opt/haligali/ejabberd/ejabberd-pgsql.yml ~/hydra-deploy/backup/$TS/
-docker cp mod_hg_room_events.beam haligali-ejabberd:/home/ejabberd/lib/ejabberd-26.9.0/ebin/
-docker cp hg_room_events_json.beam haligali-ejabberd:/home/ejabberd/lib/ejabberd-26.9.0/ebin/
+# бимы лежат в /opt/ejabberd/modules и подключаются bind-mount'ом, поэтому
+# docker cp не нужен; после замены файла на хосте контейнер надо перезапустить,
+# иначе он продолжит использовать старый inode.
 sudo cp mod_hg_room_events.beam hg_room_events_json.beam /opt/ejabberd/modules/
 docker restart haligali-ejabberd
 ```
@@ -64,10 +65,10 @@ docker restart haligali-ejabberd
 4. Проверка: `docker logs haligali-ejabberd | grep room_events` — при заходе в
    комнату появляется `op=member_joined`, при смене названия — `op=settings`.
 
-> ebin контейнера не смонтирован с хоста: остальные бимы (`mod_hg_clear`,
-> `mod_hg_invites`) подключены отдельными bind-mount, а наши два лежат копией
-> в слое контейнера. Если контейнер пересоздадут (не просто `restart`), шаг
-> `docker cp` и копирование в `/opt/ejabberd/modules` нужно повторить.
+> Оба бима (`mod_hg_room_events`, `hg_room_events_json`) подключены bind-mount'ом
+> из `/opt/ejabberd/modules`, как `mod_hg_clear` и `mod_hg_invites`: пересоздание
+> контейнера их не теряет. Обновление бима требует перезапуска контейнера,
+> потому что bind-mount файла привязан к inode.
 
 ## Ограничения
 
