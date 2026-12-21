@@ -45,16 +45,14 @@ jobs:
       # production release gives the exact record layout, so the beam built
       # here matches the running server. Compiled in CI only, as with the other
       # modules: the server copies the artifact, it does not build.
-      - name: Compile room-events module against ejabberd 26.9 headers
+      - name: Compile room-events module against ejabberd 26.09 headers
         shell: bash
         run: |
           set -euo pipefail
           curl -fsSL -o ejabberd-src.tar.gz \
-            https://github.com/processone/ejabberd/archive/refs/tags/26.9.tar.gz
+            https://github.com/processone/ejabberd/archive/refs/tags/26.09.tar.gz
           tar xzf ejabberd-src.tar.gz
-          SRC=$(ls -d ejabberd-26.9*)
-          mv "$SRC" ejabberd-src
-          erlc -I ejabberd-src/include -I ejabberd-src/src -o beams \
+          erlc -I ejabberd-26.09/include -I ejabberd-26.09/src -o beams \
                server/ejabberd/mod_hg_room_events.erl
           ls -la beams
 
