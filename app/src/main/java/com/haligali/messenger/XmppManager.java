@@ -4254,19 +4254,9 @@ public class XmppManager {
             String self = ownBareJid();
             if (fromBare == null || fromBare.isEmpty()) return;
             if (self != null && fromBare.equalsIgnoreCase(self)) return;
-            String status;
-            if (p.getType() == org.jivesoftware.smack.packet.Presence.Type.unavailable) {
-                status = com.haligali.messenger.data.ChatStore.STATUS_OFFLINE;
-            } else if (p.getType() == org.jivesoftware.smack.packet.Presence.Type.available) {
-                org.jivesoftware.smack.packet.Presence.Mode mode = p.getMode();
-                if (mode == org.jivesoftware.smack.packet.Presence.Mode.away
-                        || mode == org.jivesoftware.smack.packet.Presence.Mode.xa
-                        || mode == org.jivesoftware.smack.packet.Presence.Mode.dnd) {
-                    status = com.haligali.messenger.data.ChatStore.STATUS_AWAY;
-                } else {
-                    status = com.haligali.messenger.data.ChatStore.STATUS_ONLINE;
-                }
-            } else if (p.getType() == org.jivesoftware.smack.packet.Presence.Type.subscribe) {
+
+            // Friend-request flow stays inline (side effects/order are behavior-critical).
+            if (p.getType() == org.jivesoftware.smack.packet.Presence.Type.subscribe) {
                 // A friend request (or the reciprocal subscribe that follows an
                 // approval). Nothing is accepted silently: the user answers it in
                 // the chat list, which then calls acceptFriend/declineFriend.
@@ -4301,9 +4291,13 @@ public class XmppManager {
                 com.haligali.messenger.util.FriendsStore.removeOutgoing(ctx, fromBare);
                 emitSocialChanged();
                 return;
-            } else {
-                return; // subscribe/unsubscribe/etc
             }
+
+            // Pure status mapping seam (P2-X6): same result as legacy inline logic.
+            String typeName = p.getType() == null ? null : p.getType().name();
+            String modeName = p.getMode() == null ? null : p.getMode().name();
+            String status = com.haligali.messenger.util.PresenceRosterHelper.statusForPresence(typeName, modeName);
+            if (status == null) return; // subscribe/unsubscribe/error/probe/etc
             com.haligali.messenger.data.ChatStore.setStatus(fromBare, status);
         } catch (Throwable ignored) {}
     };

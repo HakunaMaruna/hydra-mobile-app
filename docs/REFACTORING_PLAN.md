@@ -114,23 +114,29 @@ app/
   - [x] Safe seam: `util/MamArchiveHelper.kt` (`stanzaKey`, null-safe) + делегирование из `XmppManager`; JVM test `MamArchiveHelperTest.java`.
   - [ ] Вынос cursor/gap/paging policy и сетевого sync orchestration (после characterization).
 - [ ] **P2-X6** Выделить Presence/Roster слой.
+  - [x] Карта ответственностей: `docs/PRESENCE_ROSTER_RESPONSIBILITIES.md`.
+  - [x] Safe seam: `util/PresenceRosterHelper.kt` (`statusForPresence/isAwayMode`, pure) + JVM test; `XmppManager.presenceListener` делегирует status-mapping (friend-flow порядок сохранён).
+  - [ ] Вынести roster-sync/friend-presence orchestration (после characterization side-effects).
 - [ ] **P2-X7** Оставить `XmppManager` тонким фасадом/адаптером совместимости.
 
 ### ChatKitChatActivity (P1)
-- [ ] **P2-C1** Карта ответственностей (UI bind, send, media, reactions, threads, permissions, OMEMO UI).
+- [x] **P2-C1** Карта ответственностей (UI bind, send, media, reactions, threads, permissions, OMEMO UI).
+  - Артефакт: `docs/CHATKIT_ACTIVITY_RESPONSIBILITIES.md`.
 - [ ] **P2-C2** Characterization/UI smoke сценарии.
 - [ ] **P2-C3** Вынос send/media orchestration в use-case/manager.
 - [ ] **P2-C4** Вынос OMEMO UI/retry состояния.
 - [ ] **P2-C5** Уменьшение Activity до координации UI.
 
 ### MessageAdapter (P1)
-- [ ] **P2-M1** Карта ответственностей (bind, preview, reactions, status, media, menus).
+- [x] **P2-M1** Карта ответственностей (bind, preview, reactions, status, media, menus).
+  - Артефакт: `docs/MESSAGE_ADAPTER_RESPONSIBILITIES.md`.
 - [ ] **P2-M2** Вынести оставшиеся preview/renderers/view-holders.
 - [ ] **P2-M3** Вынести model->UI mappers.
 - [ ] **P2-M4** Упростить diff/bind, убрать дубли.
 
 ### ChatsActivity (P2)
-- [ ] **P2-L1** Карта ответственностей (list, filters, room actions, sync state).
+- [x] **P2-L1** Карта ответственностей (list, filters, room actions, sync state).
+  - Артефакт: `docs/CHATS_ACTIVITY_RESPONSIBILITIES.md`.
 - [ ] **P2-L2** Вынести list state mapping / actions.
 
 ## Фаза 3 — Java → Kotlin (по фичам)

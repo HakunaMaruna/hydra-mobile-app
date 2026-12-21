@@ -42,6 +42,11 @@
 - `app/src/main/java/com/haligali/messenger/XmppClient.kt` / `XmppManagerClientAdapter.kt` — seam-интерфейс поверх XmppManager (P1-03, behavior-preserving).
 - `app/src/main/java/com/haligali/messenger/XmppListenerRegistry.kt` — централизованная регистрация core stanza + invitation + connection listeners (P2-X4, порядок/guards сохранены).
 - `app/src/main/java/com/haligali/messenger/util/MamArchiveHelper.kt` — pure helper для MAM dedupe key (P2-X5, seam).
+- `app/src/main/java/com/haligali/messenger/util/PresenceRosterHelper.kt` — pure маппинг presence type/mode -> статус (P2-X6 seam).
+- `docs/PRESENCE_ROSTER_RESPONSIBILITIES.md` — карта Presence/Roster (P2-X6).
+- `docs/CHATKIT_ACTIVITY_RESPONSIBILITIES.md` — карта ChatKitChatActivity (P2-C1).
+- `docs/MESSAGE_ADAPTER_RESPONSIBILITIES.md` — карта MessageAdapter (P2-M1).
+- `docs/CHATS_ACTIVITY_RESPONSIBILITIES.md` — карта ChatsActivity (P2-L1).
 - `docs/DI_STRATEGY_P1_05.md` — стратегия поэтапного DI (singleton -> adapter -> Hilt).
 - `app/src/main/java/com/haligali/messenger/util/Metrics.java` / `MetricsReporter.kt` — метрики.
 - `app/src/main/java/com/haligali/messenger/util/ApiJson.kt` / `AppException.kt` / `Result.kt` — парсинг/ошибки.
