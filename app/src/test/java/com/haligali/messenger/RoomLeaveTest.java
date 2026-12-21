@@ -11,7 +11,7 @@ import org.jivesoftware.smack.packet.Presence;
 import org.jivesoftware.smack.filter.AndFilter;
 import org.jivesoftware.smack.filter.StanzaTypeFilter;
 import org.jivesoftware.smack.filter.StanzaFilter;
-import org.jivesoftware.smack.stanza.StanzaListener;
+import org.jivesoftware.smack.StanzaListener;
 import org.jivesoftware.smack.tcp.XMPPTCPConnection;
 import org.jivesoftware.smack.tcp.XMPPTCPConnectionConfiguration;
 import org.jivesoftware.smackx.muc.MultiUserChat;
@@ -19,6 +19,7 @@ import org.jivesoftware.smackx.muc.MultiUserChatManager;
 import org.jivesoftware.smackx.muc.packet.MUCInitialPresence;
 import org.jxmpp.jid.EntityBareJid;
 import org.jxmpp.jid.impl.JidCreate;
+import org.jxmpp.jid.parts.Resourcepart;
 
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -135,8 +136,8 @@ public class RoomLeaveTest {
                 if (!(packet instanceof Presence)) return;
                 Presence p = (Presence) packet;
                 if (p.getType() == Presence.Type.available
-                        && roomJid.equals(p.getFrom().toString())
-                        && p.getFrom().getResource() != null) {
+                        && p.getFrom() != null
+                        && p.getFrom().toString().startsWith(roomJid + "/")) {
                     got.set(true);
                     joined.countDown();
                 }
@@ -149,7 +150,7 @@ public class RoomLeaveTest {
                         && packet.getFrom().toString().startsWith(roomJid + "/"));
         conn.addAsyncStanzaListener(presenceListener, presenceFilter);
         try {
-            muc.join();
+            muc.join(Resourcepart.from("hydra_it"));
             joined.await(15, TimeUnit.SECONDS);
         } finally {
             conn.removeAsyncStanzaListener(presenceListener);
@@ -159,17 +160,12 @@ public class RoomLeaveTest {
         }
     }
 
-    /** Покинуть комнату (MUC leave). */
-    private static void leaveRoom(AbstractXMPPConnection conn, String roomJid) throws Exception {
+    /** Покинуть комнату и дождаться подтверждения (presence unavailable от сервера). */
+    private static boolean leaveAndAwait(AbstractXMPPConnection conn, String roomJid) throws Exception {
         MultiUserChatManager mgr = MultiUserChatManager.getInstanceFor(conn);
         MultiUserChat muc = mgr.getMultiUserChat(JidCreate.entityBareFrom(roomJid));
-        if (muc.isJoined()) {
-            muc.leave();
-        }
-    }
+        if (!muc.isJoined()) return false;
 
-    /** Проверить, что мы больше не в комнате (presence unavailable от сервера). */
-    private static boolean awaitLeft(AbstractXMPPConnection conn, String roomJid) throws Exception {
         final CountDownLatch left = new CountDownLatch(1);
         final AtomicBoolean got = new AtomicBoolean(false);
         StanzaListener listener = new StanzaListener() {
@@ -178,7 +174,8 @@ public class RoomLeaveTest {
                 if (!(packet instanceof Presence)) return;
                 Presence p = (Presence) packet;
                 if (p.getType() == Presence.Type.unavailable
-                        && roomJid.equals(p.getFrom().toString())) {
+                        && p.getFrom() != null
+                        && p.getFrom().toString().startsWith(roomJid + "/")) {
                     got.set(true);
                     left.countDown();
                 }
@@ -189,8 +186,10 @@ public class RoomLeaveTest {
                 (StanzaFilter) packet -> packet instanceof Presence
                         && packet.getFrom() != null
                         && packet.getFrom().toString().startsWith(roomJid + "/"));
+        // Listener must be registered before leave() so the confirmation is not missed.
         conn.addAsyncStanzaListener(listener, filter);
         try {
+            muc.leave();
             left.await(15, TimeUnit.SECONDS);
         } finally {
             conn.removeAsyncStanzaListener(listener);
@@ -228,10 +227,8 @@ public class RoomLeaveTest {
             joinRoom(conn, roomJid);
 
             // Step 3: покидаем комнату — сервер должен подтвердить leave
-            leaveRoom(conn, roomJid);
-
             // Step 4: сервер отвечает OK (unavailable presence) → фиксируем
-            boolean left = awaitLeft(conn, roomJid);
+            boolean left = leaveAndAwait(conn, roomJid);
             org.junit.Assert.assertTrue(
                     "сервер не подтвердил leave комнаты " + roomJid, left);
 
@@ -266,7 +263,8 @@ public class RoomLeaveTest {
                 if (muc.isJoined()) {
                     muc.leave();
                 } else {
-                    muc.join(); // несуществующая комната → сервер вернёт ошибку
+                    // несуществующая комната → сервер вернёт ошибку
+                    muc.join(Resourcepart.from("hydra_it"));
                 }
             } catch (SmackException | XMPPException | InterruptedException e) {
                 threw = true;
