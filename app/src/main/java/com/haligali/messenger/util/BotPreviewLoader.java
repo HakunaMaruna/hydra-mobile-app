@@ -3,6 +3,9 @@ package com.haligali.messenger.util;
 import android.content.Context;
 import android.util.Log;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
@@ -126,13 +129,16 @@ public final class BotPreviewLoader {
                     }
                 }
             }
-            JSONObject root = new JSONObject(body.toString());
-            JSONObject bot = root.optJSONObject("bot");
-            if (bot == null) {
+            JsonObject root = ApiJson.parseObjectStrict(body.toString(), "bot");
+            JsonElement botEl = root.get("bot");
+            if (botEl == null || botEl.isJsonNull() || !botEl.isJsonObject()) {
                 return Result.failure(new AppException(
                         AppException.Code.PARSE, "missing bot object"));
             }
-            return Result.success(bot);
+            JsonObject bot = ApiJson.validateBot(botEl.getAsJsonObject());
+            return Result.success(new JSONObject(bot.toString()));
+        } catch (AppException e) {
+            return Result.failure(e);
         } catch (java.net.SocketTimeoutException e) {
             return Result.failure(new AppException(AppException.Code.TIMEOUT, "bot preview timeout", e));
         } catch (java.net.MalformedURLException e) {

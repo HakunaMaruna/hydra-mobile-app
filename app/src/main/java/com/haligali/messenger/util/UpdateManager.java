@@ -352,7 +352,7 @@ public final class UpdateManager {
             return Result.failure(new AppException(AppException.Code.PARSE, "empty manifest"));
         }
         try {
-            JSONObject root = new JSONObject(text);
+            JSONObject root = new JSONObject(ApiJson.parseObjectStrict(text, "update manifest").toString());
             if (root.optInt("schema", 1) != 1) {
                 return Result.failure(new AppException(AppException.Code.PARSE, "unsupported schema"));
             }
@@ -387,6 +387,9 @@ public final class UpdateManager {
                 return Result.failure(new AppException(AppException.Code.PARSE, "invalid release manifest"));
             }
             return Result.success(release);
+        } catch (AppException e) {
+            DiagLog.w(TAG, "parse failed source=" + sourceUrl + " error=" + e);
+            return Result.failure(e);
         } catch (Throwable t) {
             DiagLog.w(TAG, "parse failed source=" + sourceUrl + " error=" + t);
             return Result.failure(new AppException(AppException.Code.PARSE, "parse failed", t));

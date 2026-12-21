@@ -99,7 +99,11 @@ public final class SpaceCloudSync {
                 }
                 text = out.toString("UTF-8");
             }
-            return Result.success(new JSONObject(text));
+            com.google.gson.JsonObject parsed = ApiJson.parseObjectStrict(text, "space api");
+            return Result.success(new JSONObject(parsed.toString()));
+        } catch (AppException e) {
+            DiagLog.w("SPACE", "server response validation failed route=" + logRoute(path) + ": " + e);
+            return Result.failure(e);
         } catch (java.net.SocketTimeoutException e) {
             DiagLog.w("SPACE", "server request timeout route=" + logRoute(path) + ": " + e);
             return Result.failure(new AppException(AppException.Code.TIMEOUT, "request timeout", e));
@@ -253,7 +257,10 @@ public final class SpaceCloudSync {
             if (space == null) {
                 return Result.failure(new AppException(AppException.Code.PARSE, "missing space"));
             }
+            ApiJson.validateSpace(ApiJson.parseObjectStrict(space.toString(), "space"));
             return Result.success(space);
+        } catch (AppException e) {
+            return Result.failure(e);
         } catch (Throwable t) {
             DiagLog.w("SPACE", "preview failed: " + t);
             return Result.failure(new AppException(AppException.Code.PARSE, "preview failed", t));

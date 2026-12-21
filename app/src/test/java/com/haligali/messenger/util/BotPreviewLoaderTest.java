@@ -101,6 +101,9 @@ public class BotPreviewLoaderTest {
                     } else if ("/broken".equals(path)) {
                         code = 200;
                         body = "not json";
+                    } else if ("/badbot".equals(path)) {
+                        code = 200;
+                        body = "{\"bot\":{\"name\":123}}";
                     } else {
                         code = 500;
                         body = "";
@@ -141,6 +144,10 @@ public class BotPreviewLoaderTest {
             Result<JSONObject> broken = BotPreviewLoader.fetchNow("broken");
             assertTrue(broken.isFailure());
             assertEquals(AppException.Code.PARSE, broken.getError().getCode());
+
+            Result<JSONObject> badBot = BotPreviewLoader.fetchNow("badbot");
+            assertTrue(badBot.isFailure());
+            assertEquals(AppException.Code.PARSE, badBot.getError().getCode());
 
             Result<JSONObject> error = BotPreviewLoader.fetchNow("error");
             assertTrue(error.isFailure());
