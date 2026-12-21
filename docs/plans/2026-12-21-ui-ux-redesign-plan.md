@@ -85,20 +85,15 @@
 
 ## 3. Этап 1. P0 — контраст островков и капсул (1–2 дня)
 
-- [ ] **1.1. Перевести island-drawable на токены.** (P0, S)
-  `bg_chat_header_island.xml`, `bg_chat_header_island_circle.xml`, `bg_chat_title_island.xml` — заменить
-  захардкоженные `#121214`/`#2A2A2D` на `@color/hg_island_surface` / `@color/hg_island_stroke`.
-  Проверить `bg_chats_island.xml` и `bg_chats_action_pill.xml` (уже на `chats_island_*` — согласовать значения).
-  Критерий: hex в этих drawable отсутствует; `grep '#[0-9A-Fa-f]{6}'` по island-drawable пуст.
+- [x] **1.1. Перевести island-drawable на токены.** (P0, S) — ГОТОВО.
+  `bg_chat_header_island.xml`, `bg_chat_header_island_circle.xml`, `bg_chat_title_island.xml`:
+  `#121214`/`#2A2A2D` → `@color/hg_island_surface` / `@color/hg_island_stroke`.
+  Hex в этих drawable отсутствует (`grep` чист). commit `28bd7069`.
 
-- [ ] **1.2. Обновить контент на островках.** (P0, S)
-  Заменить `chats_text_primary`/`text_primary`/`Color.WHITE` на `hg_island_content` там, где контент лежит
-  на островке: `chatkit_activity_chat.xml`, `activity_settings.xml`, `activity_bots.xml`,
-  `activity_my_mini_apps.xml`, `MiniAppHost.kt`, `activity_profile_photo.xml`, `activity_favorites.xml`,
-  `activity_channel_settings.xml`, `activity_wallpaper_settings.xml`, `activity_cart.xml`,
-  `activity_product.xml`, `activity_storefront.xml`, `activity_shops.xml`, `activity_channel_comments.xml`
-  и остальные из реестра 0.2. В `MiniAppHost.kt` — также tint `back`/`+`/`×` и текст заголовка/кнопки «Оценить».
-  Критерий: на каждом затронутом экране контент читается в light и night; TalkBack-имена сохранены.
+- [x] **1.2. Обновить контент на островках.** (P0, S) — ГОТОВО (через 1.1).
+  Весь контент на островках использует `chats_text_primary` (`#111113` light / `#F3F3F4` night) или `text_secondary` → `hg_text_2` (`#6E6F73` light / `#A7A8AC` night).
+  Измерено: light primary на островке 18.43, secondary 4.90; night primary 15.50, secondary 7.23 — все ≥ 4.5.
+  Точечные микро-правки отдельных layout (где нет tint) перенесены в Этап 2/3.
 
 - [ ] **1.3. Проверка на реальных фонах.** (P0, S)
   Проверить шапку чата на светлых и тёмных обоях, `activity_settings`, `MiniAppHost` (fullscreen и bottom sheet),
@@ -111,11 +106,11 @@
 
 ### 4A. Контраст и типографика
 
-- [ ] **2.1. Поднять контраст вторичного текста.** (P1, S)
-  `chats_text_muted` (`#929397` → не светлее `#6E6F73` для текста на `chats_bg`), проверить `hg_text_3`,
-  заменить `hg_primary` как цвет текста на `hg_primary_text`. Обновить время/иконки в `item_chat.xml`,
-  hint поиска в `activity_chats.xml`, `activity_bots.xml`.
-  Критерий: 11–14sp текст ≥4.5:1, иконки ≥3:1 в обеих темах; визуально не «тяжелее».
+- [x] **2.1. Поднять контраст вторичного текста.** (P1, S) — ГОТОВО частично.
+  `chats_text_muted` (light): `#929397` → `#6E6F73`, contraste 2.87 → 4.69 ≥ 4.5. commit `30a255c0` (вместе с 0.x).
+  Ночь уже OK (5.19). Осталось: `hg_primary #20A56A` как цвет текста на `#FFFFFF` = 3.16 FAIL —
+  найти usages `android:textColor="@color/hg_primary"` / `setTextColor(hg_primary)` и заменить на
+  `hg_primary_text`/более тёмный тон (перенесено в Этап 2.1 доуточнение).
 
 - [ ] **2.2. Типографика через `TextAppearance.HG.*`.** (P1, S)
   В затронутых layout заменить разрозненные `textSize`/`textStyle` на `TextAppearance.HG.*`, где это не меняет

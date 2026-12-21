@@ -177,7 +177,7 @@
     <color name="chats_bg">#F7F7F8</color>
     <color name="chats_text_primary">#111113</color>
     <color name="chats_text_secondary">#6E6F73</color>
-    <color name="chats_text_muted">#929397</color>
+    <color name="chats_text_muted">#6E6F73</color>
     <color name="chats_divider">#E6E6E8</color>
     <color name="chats_avatar_bg">#ECECEE</color>
     <color name="chats_avatar_stroke">#DADADD</color>
