@@ -207,4 +207,11 @@
     <color name="chats_on_accent">#FF07130D</color>
     <color name="chats_unread_bg">#FF6E6E6E</color>
     <color name="chats_unread_text">#FFFFFFFF</color>
+
+    <!-- Island / floating capsule surfaces (theme-aware, для bg_chat_header_island*,
+         bg_chat_title_island и dérivés). Контент на них — hg_island_content / muted. -->
+    <color name="hg_island_surface">#F2FFFFFF</color>
+    <color name="hg_island_stroke">#DEDEE2</color>
+    <color name="hg_island_content">#111113</color>
+    <color name="hg_island_content_muted">#6E6F73</color>
 </resources>

@@ -131,4 +131,10 @@
     <color name="hg_select_bar_stroke">#33FFFFFF</color>
     <color name="hg_select_bar_text">#F5F5F7</color>
     <color name="hg_select_bar_icon">#F5F5F7</color>
+
+    <!-- Island / floating capsule surfaces (theme-aware). -->
+    <color name="hg_island_surface">#1B1B1E</color>
+    <color name="hg_island_stroke">#28282B</color>
+    <color name="hg_island_content">#F3F3F4</color>
+    <color name="hg_island_content_muted">#A7A8AC</color>
 </resources>

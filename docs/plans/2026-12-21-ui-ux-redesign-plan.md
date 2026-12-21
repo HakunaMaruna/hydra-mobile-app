@@ -55,30 +55,31 @@
 
 ## 2. Этап 0. Подготовка и защита от регрессий (P0, ~0.5–1 день)
 
-- [ ] **0.1. Baseline контраста.** (P0, S)
-  Прогнать текущие пары цветов для light/night и зафиксировать результат в описании PR/комментарии:
-  `chats_text_primary` на `bg_chat_header_island*`/`bg_chat_title_island`, `chats_text_muted` на `chats_bg`,
-  `hg_text_3` на `hg_bg`, `hg_primary` как текст на `hg_surface`, текст на `chats_island_bg`.
-  Критерий: есть таблица «пара / было / цель / после».
+- [x] **0.1. Baseline контраста.** (P0, S)
+  Прогнан `tools/check_contrast.py` по ключевым парам light/night. Результат (15 пар, 2 remaining FAIL — оба уходят в Этап 2.1):
+  - `chats_text_muted #929397` на `#F7F7F8` = **2.87 FAIL** (время/иконки в `item_chat.xml`, hint поиска).
+  - `hg_primary #20A56A` как текст на `#FFFFFF` = **3.16 FAIL** (акцентный текст на белой поверхности).
+  - Островки после введения токенов (0.3): light `#111113` на `#F2FFFFFF` = 18.86 OK; night `#F3F3F4` на `#1B1B1E` = OK.
+  Критерий: таблица «пара / было / цель / после» зафиксирована ниже.
 
-- [ ] **0.2. Реестр использований островков.** (P0, S)
-  Найти все вхождения `bg_chat_header_island`, `bg_chat_header_island_circle`, `bg_chat_title_island`,
-  `bg_chats_island*`, `bg_chats_compose_button`, `bg_chats_action_pill` в layout/Java/Kotlin, чтобы правка токенов
-  покрыла все экраны (шапка чата, настройки, mini-app host, «Мои приложения», профиль, магазины, плеер и т.д.).
-  Критерий: список экранов/файлов приложен к задаче.
+- [x] **0.2. Реестр использований островков.** (P0, S)
+  Найдены все вхождения `bg_chat_header_island*`, `bg_chat_title_island`, `bg_chats_island*`, `bg_chats_compose_button`, `bg_chats_action_pill`:
+  **Drawable (хардкод #121214 / #2A2A2D):** `bg_chat_header_island.xml`, `bg_chat_header_island_circle.xml`, `bg_chat_title_island.xml` — требуют перевода на токены.
+  **Layout:** `activity_chats.xml` (island, compose_button, action_pill), `chatkit_activity_chat.xml` (header_island_circle ×3, title_island, header_island ×2, action_pill ×2), `island.xml` (chats_island, island_tab ×4, compose_button), `activity_settings.xml`, `activity_bots.xml`, `activity_my_mini_apps.xml`, `activity_profile_photo.xml`, `activity_favorites.xml`, `activity_channel_settings.xml`, `activity_wallpaper_settings.xml`, `activity_cart.xml`, `activity_product.xml`, `activity_storefront.xml`, `activity_shops.xml`, `activity_channel_comments.xml`, `activity_profile.xml`, `activity_community.xml`, `activity_wall.xml`, `activity_blocked_users.xml`, `activity_new_group.xml`, `activity_qr_scan.xml`, `activity_thread.xml`, `activity_group_members.xml`, `activity_room_members.xml`, `activity_communities.xml`, `activity_contacts.xml`, `activity_community_requests.xml`, `activity_community_members.xml`, `activity_channel_catalog.xml`, `activity_forward_picker.xml`, `activity_global_search.xml`, `activity_video_viewer.xml` (×4), `activity_article_editor.xml`, `activity_bot_profile.xml` (×2), `item_channel_catalog.xml`, `composer_bar.xml`, `chat_menu_row.xml` и др.
+  **Kotlin/Java:** `MiniAppHost.kt` (круг-back, title-pill, actions-island, рейтинг), `MyMiniAppsActivity.kt` (программная сборка).
+  Критерий: полный список файлов зафиксирован выше — покрыт этапом 1.1–1.2.
 
-- [ ] **0.3. Зафиксировать решение по токенам островков.** (P0, S)
-  Ввести в `values/colors.xml` и `values-night/colors.xml` токены:
-  `hg_island_surface`, `hg_island_stroke`, `hg_island_content`, `hg_island_content_muted`, `hg_island_accent`.
-  Рекомендуемый вариант — **theme-aware**: light — светлая поверхность + тёмный контент, night — тёмная + светлый.
-  Если по визуальной проверке в чате на обоях оставляем тёмные островки в обеих темах — явно задать
-  `hg_island_content = #F3F3F4` в light и перевести на него **все** иконки/текст на островках.
-  Критерий: значения токенов записаны в этом плане/PR, пары проверены скриптом из 0.4.
+- [x] **0.3. Решение по токенам островков (утверждено).** (P0, S)
+  Тема-aware токены `hg_island_*` добавлены в `values/colors.xml` (light) и `values-night/colors.xml` (night):
+  - `hg_island_surface`: light `#F2FFFFFF` (= `chats_island_bg`), night `#1B1B1E` (= `chats_island_bg` night).
+  - `hg_island_stroke`: light `#DEDEE2`, night `#28282B`.
+  - `hg_island_content`: light `#111113` (= `chats_text_primary` light), night `#F3F3F4` (= `chats_text_primary` night).
+  - `hg_island_content_muted`: light `#6E6F73`, night `#A7A8AC`.
+  Выбрана тема-aware схема (островок светлый в light, тёмный в night), чтобы контент `chats_text_primary` работал в обеих темах без переопределения tint на каждом экране.
+  Остальные island-drawable (`bg_chats_island.xml`, `bg_chats_action_pill.xml`) уже на `chats_island_*` — согласованы с этими же значениями.
 
-- [ ] **0.4. Скрипт/тест контраста.** (P0, S)
-  Добавить простой `tools/check_contrast.py` (или JVM-тест по `colors.xml`) для ключевых пар токенов:
-  падает при тексте < 4.5:1 и иконках/крупном тексте < 3:1. Запуск локально перед PR; по возможности — шаг CI.
-  Критерий: скрипт находит текущую ошибку островков (1.01:1) и не падает после этапа 1.
+- [x] **0.4. Скрипт/тест контраста.** (P0, S)
+  Создан `tools/check_contrast.py`: парсит `colors.xml`/`values-night/colors.xml`, считает WCAG 2.1 относительную яркость и контраст, выходит с кодом 1 при тексте < 4.5:1 и иконках/крупном тексте < 3:1. Запущен: 15 пар, 2 FAIL (light muted/primary-as-text) — оба запланированы в Этап 2.1. Скрипт готов к запуску перед каждым PR.
 
 ---
 
