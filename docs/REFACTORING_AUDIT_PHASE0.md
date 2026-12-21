@@ -1,14 +1,14 @@
-# Фаза 0 — Аудит (initial snapshot, без правок кода)
+# Фаза 0 — Аудит (без правок кода)
 
 Дата: 2026-12-21  
-Статус: черновой аудит для подтверждения плана. Код не менялся.
+Статус: черновой аудит (DRAFT для подтверждения). Код не менялся.
 
-## 1. Размеры (крупнейшие файлы)
+## 1. Размеры — крупнейшие файлы
 
 | Строки | Файл | Примечание |
 |---:|---|---|
 | 7146 | `app/src/main/java/com/haligali/messenger/XmppManager.java` | God-class: connect/listeners/OMEMO/MAM/MUC/send/receive |
-| 6331 | `app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java` | God-class UI+domain orchestration |
+| 6331 | `app/src/main/java/com/haligali/messenger/ui/ChatKitChatActivity.java` | God-class UI + domain orchestration |
 | 5523 | `app/src/main/java/com/haligali/messenger/ui/MessageAdapter.java` | God-adapter |
 | 2142 | `app/src/main/java/com/haligali/messenger/data/ChatStore.java` | большой store/facade |
 | 2013 | `app/src/main/java/com/haligali/messenger/ui/ChannelCommentsActivity.java` | большой экран |
@@ -26,7 +26,7 @@
 
 - Java/Kotlin prod: 190/18.
 - JVM test classes: 35.
-- `catch (Throwable ...)`: 1341; `catch (Throwable ignored)`: 728 (ratchet gate).
+- `catch (Throwable ...)`: 1341; `catch (Throwable ignored)`: 728 (CI ratchet baseline, `scripts/check_ignored_throwables.py`).
 - Уже выделены: `MucManager`, `BotManager`, `RoomCatalogManager`, `BotPreviewViewHolder`, `RoomStatusStore`, `ChatStoreFlows`, `MessageProcessor`, `ConnectionManager`.
 
 ## 3. Что уже хорошо (не ломать)
@@ -37,75 +37,113 @@
 - Интеграционные тесты 3.2.x для живого сервера.
 - KPI/metrics контракты и server-admin тесты.
 
-## 4. Основные зоны риска
+## 4. Ограничения рефакторинга (обязательные)
 
-- `XmppManager` — центральная точка: любая ошибка ломает подключение/OMEMO/сообщения/комнаты.
-- `ChatKitChatActivity` и `MessageAdapter` — смешение UI, домена, медиа, крипто-статусов.
-- OMEMO/MAM/reconnect — поведение зависит от порядка listener'ов и таймингов.
-- Много broad catch/ignored — скрытые регрессии.
+- НЕ менять внешнее поведение (behavior-preserving), особенно порядок StanzaListener'ов и reconnect.
+- Один PR/коммит = одно логическое изменение.
+- Перед дроблением крупного класса — characterization tests.
+- Не удалять код без доказательства неиспользования (поиск по проекту).
+- Комментарии — только «почему/контракт/edge-case».
+- Новый Android-код — Kotlin; локальные APK-сборки запрещены.
 
-## 5. P0/P1/P2 (предварительно)
+## 5. Stanza / Connection listeners (XmppManager, ConnectionManager)
 
-### P0 (сначала)
-- Карта ответственностей + characterization tests для `XmppManager` (connect, incoming stanza routing, OMEMO decrypt path, room events, reconnect).
-- Выделение listener registry / connection state без изменения поведения.
-- Инвентаризация listener registration points.
+### Registration points (поиск по проекту)
+| Файл | Строка | Что делает |
+|---|---|---|
+| `ConnectionManager.java` | 787 | `addAsyncStanzaListener(xmpp.messageListener, StanzaTypeFilter.MESSAGE)` |
+| `ConnectionManager.java` | 789 | `addAsyncStanzaListener(xmpp.presenceListener, StanzaTypeFilter.PRESENCE)` |
+| `ConnectionManager.java` | 791 | `addAsyncStanzaListener(xmpp.roomEventsListener, StanzaTypeFilter.MESSAGE)` |
+| `ConnectionManager.java` | 129 / 661 | `connection.addConnectionListener(connectionListener)` |
+| `ConnectionManager.java` | 297 | `ConnectionListener connectionListener = new ConnectionListener()` |
+| `XmppManager.java` | 4237 | `StanzaListener messageListener = new StanzaListener() {` |
+| `XmppManager.java` | 4247 | `presenceListener` — presence/статусы |
+| `XmppManager.java` | 4351 | `roomEventsListener` — headline room events (`op=destroy/settings/member_joined/...`) |
+| `XmppManager.java` | 4440 | `removeAsyncStanzaListener(...)` — снятие при re-register на reconnect |
 
-### P1
-- Дробление `ChatKitChatActivity` по use-case (send/media/retry/reactions), не UI rewrite.
-- Дробление `MessageAdapter` на рендереры/мапперы.
-- Java->Kotlin для новых выделяемых классов.
+### Что делают слушатели (выдержки кода)
+- `messageListener` — обработка входящих сообщений.
+- `presenceListener` — `Presence.Type.available/unavailable`, режим `away/xa`, `sendPresenceSafely()` (~4192-4263), обработка подписок `subscribe/subscribed/unsubscribe/unsubscribed`.
+- `roomEventsListener` — headline room events; комната/кэш/статус комнаты.
+- `ConnectionListener` — own watchdog вместо Smack `ReconnectionManager` (`disableAutomaticReconnection()`).
 
-### P2
-- Остальные большие Activities/util stores.
-- Дальнейшее снижение Throwable ignored по P0 путям.
+### Риск
+Все StanzaListener'ы зарегистрированы в монолитном `XmppManager`/`ConnectionManager`. Порядок регистрации/удаления влияет на дедуп, OMEMO decrypt и room events. Перед выделением — characterization tests порядка вызовов.
 
-## 6. Незавершённые пункты аудита (следующий шаг Фазы 0)
+## 6. MAM / RSM / XEP-0313
 
-- [ ] Подсчитать классы >200 строк (точный список).
-- [ ] Инвентаризировать `StanzaListener`/`ConnectionListener`/`addAsyncStanzaListener`.
-- [ ] Найти MAM/RSM места (`MamManager`, queryid, paging).
-- [ ] Найти roster/presence/resource conflict обработку.
-- [ ] Найти `!!`, `lateinit`, `println`, `Log.` в Kotlin/Java.
-- [ ] Отметить дублирование stanza parsing/dispatch.
-- [ ] Подготовить финальную таблицу P0/P1/P2 с риском и порядком PR.
+| Место | Что |
+|---|---|
+| `XmppManager.java` 2128–2145 | `MamManager.getInstanceFor(conn)`, `MamQueryArgs.builder()`, `mam.queryArchive(args)` — user archive sync |
+| `XmppManager.java` 2358–2381 | `MamManager.getInstanceFor(c, roomJidXmpp)` — room archive per room |
+| `XmppManager.java` 4506–4576 | `MamManager.getInstanceFor(connection)` + `MamQueryArgs` + `queryArchive(args)` — путь #3 |
+| Комментарии | queryArchive страницы, MAM page failed attempts, fetch counts |
 
-## 7. Стоп-точка
+### Риск
+MAM-запросы размазаны по монолиту. QueryID/RSM-пагинация и self-heal (rewind cursor) должны быть задокументированы перед выделением `MamManager`/`ArchiveRepository`.
 
-Код не менялся. Нужное подтверждение: начинать ли Фазу 0 полностью (с таблицами/поиском по listeners/MAM/roster/presence) и в каком формате фиксировать результаты.
+## 7. OMEMO
 
-## 8. Фактические находки (первый проход Фазы 0)
+| Файл | Что |
+|---|---|
+| `util/OmemoSupport.java` | OMEMO manager rebind на reconnect; `IllegalStateException` на повторном init |
+| `XmppManager.java` 945, 993 | OMEMO probe stale после reconnect; комната остаётся без шифрования если не переподписаться |
+| `ui/ChatKitChatActivity.java` 1487, 1492-1494, 1618 | Group OMEMO, decrypt retry, `encrypted` флаг |
 
-### 8.1 Stanza/Connection listeners (XmppManager)
-- `messageListener` — `StanzaListener` (~4237) — обработка входящих сообщений.
-- `presenceListener` — (~4247) — presence/статусы.
-- `roomEventsListener` — (~4351) — headline room events (`op=destroy/settings/member_joined/...`).
-- `removeAsyncStanzaListener` используется при очистке (~4440).
-- `ConnectionListener`/reconnect упоминаются (import/использование есть), но требуется полный inventory по ConnectionManager/XmppManager (следующий шаг).
+### Риск
+OMEMO 상태 (identity/trust/session) привязан к переподключению; удаление/очистка ключей на reconnect ломает шифрование до пересинка.
 
-**Риск:** слушатели зарегистрированы в монолите; порядок регистрации/удаления влияет на дедуп, OMEMO decrypt и room events.
+## 8. Ростер / Presence / Resource conflict
 
-### 8.2 MAM / RSM
-- Используется `MamManager` (Smack) в `XmppManager` (>=2091).
-- Есть peer/user archive sync, rewind cursor/self-heal, пагинация страниц (`queryArchive(args)`).
-- Логи по тегу `MAM`.
+| Место | Что |
+|---|---|
+| `XmppManager.java` ~4192–4263 | `sendPresenceSafely()` (subscribe/subscribed/unsubscribe/unsubscribed/unavailable/available), mode away/xa |
+| `XmppManager.java` ~3143, 3160 | Комментарии: "locked out on the next reconnect" — политика closeold/setrole влияет на multi-device |
+| `XmppManager.java` 4432 | "Remove a stanza listener before re-adding it on reconnect" |
 
-**Риск:** MAM-запросы размазаны по монолиту; queryid/RSM/paging правила должны быть задокументированы перед выделением.
+### Риск
+Политика разрешения конфликта ресурса (setrole/closeold) не задокументирована; выделение `RosterManager`/roster push требует фиксации текущего поведения.
 
-### 8.3 Roster / Presence
-- Presence subscribe/subscribed/unsubscribe/unavailable/available обрабатывается в `XmppManager`.
-- Есть send presence helpers, обработка `Presence.Type` и mode away/xa.
-- Отдельного RosterManager слоя нет (текущая логика в монолите).
+## 9. Reconnect / backoff (ConnectionManager — P0)
 
-### 8.4 Kotlin/Java smells (быстрый срез)
-- Kotlin: `lateinit` в `OmemoDevicesActivity.kt` (3 поля), `Log.d` в `miniapp/WebMiniApp.kt` (1).
-- `!!` в Kotlin не найдено быстрым поиском (нужен полный подтверждающий проход).
-- Java: `getInstance()` в UI форматировании/календарях (не XMPP singleton), `Log.println` в `DiagLog.java` (централизованный логгер — не удалять вслепую).
+| Место | Что |
+|---|---|
+| `ConnectionManager.java` 44 | "XMPP connection management: connect/login/register, reconnection watchdog..." |
+| `ConnectionManager.java` 399-403 | Smack's `ReconnectionManager` отключён; вместо него own single-flight watchdog ("conflict loop" — расе и дублирование сессий) |
+| `ConnectionManager.java` 405-408 | duplications если включить оба |
+| `ConnectionManager.java` 561, 578 | "Background watchdog: one reconnect attempt at a time" |
+| `ConnectionManager.java` 690 | "Ensure connection is alive (reconnect if needed). Safe to call from UI" |
+| `ConnectionManager.java` 746 | "would block reconnects forever" |
+| `XmppManager.java` 6145, 6218 | Wait briefly for in-progress connect/reconnect instead of dropping |
 
-### 8.5 Что делать дальше в Фазе 0 (без кода)
-- [ ] Полный список listener registrations/removals по всем файлам.
-- [ ] Карта MAM entry points (user archive, room archive, heal, paging).
-- [ ] Карта OMEMO entry points (encrypt/decrypt/session repair/trust).
-- [ ] Карта reconnect/backoff/resource conflict.
-- [ ] Таблица "файл > 400 строк" с ответственностями (расширить).
-- [ ] Подтверждённый P0/P1/P2 план первой итерации рефакторинга.
+### Риск
+Watchdog + Smack reconnect — потенциальный конфликт; при дроблении сохранять singleflight и тайминги.
+
+## 9.x Kotlin/Java smells (финальный срез Фазы 0)
+- **Kotlin**: `lateinit` в `OmemoDevicesActivity.kt` (3 поля: `currentView`, `listView`, `adapter`).
+- **Kotlin**: `Log.d` в `miniapp/WebMiniApp.kt:393` (1 вхождение).
+- **Kotlin**: `!!` — не найдено быстрым `rg` (нужен confirmatory проход).
+- **Java**: `getInstance()`/`Calendar.getInstance()` в UI (`LoginActivity`, `FavoritesActivity`, `CommunityUi`, `ChatsActivity`, `MessageAdapter`) — не XMPP, не угроза.
+- **Java**: `Log.println` в `DiagLog.java:124` — централизованный логгер, не удалять вслепую.
+
+## 10. Резюме Фазы 0
+
+| Зона | Находка | Риск / Действие |
+|---|---|---|
+| Stanza listeners (XmppManager) | 3 слушателя (message/presence/roomEvents) монолитны; регистр./снятие в `ConnectionManager` | Перед выделением: characterization tests порядка вызовов.
+| MAM (XmppManager) | `queryArchive` c RSM pagination; peer/user archive; self-heal | Зафиксировать queryid/RSM rules до дробления.
+| Presence/Roster (XmppManager) | subscribe/unsubscribe/mode; `sendPresenceSafely`; resource conflict notes | Докулить policy и entrypoints.
+| Reconnect (ConnectionManager+XmppManager) | watchdog singleflight, `disableAutomaticReconnection`, "conflict loop"; live msgs lost; OMEMO cleared | Critical path: characterization tests + cautious re-org.
+| Smells | 1 `lateinit`, 1 `Log.d` (Kotlin); `Calendar.getInstance()`, `Log.println` (Java UI) | Minimal risk; не блокер.
+| All | 728 `catch (Throwable ignored)` | Already in CI ratchet gate.
+
+## 11. Шаги Фазы 0 (оставшиеся, без кода)
+- [x] Все `addAsyncStanzaListener`/`removeAsyncStanzaListener` по файлам (строки) — зафиксировано.
+- [x] Inventory MAM queryid/RSM entrypoints + policy notes — зафиксировано.
+- [x] Inventory reconnect watchdog + resource conflict notes — зафиксировано.
+- [ ] Написать финальную таблицу P0/P1/P2 + риски + порядок кодовой итерации (P2-X1/X2).
+- [ ] Подтвердить План итерации 1 (первый безопасный refactor-коммит).
+
+## 12. Стоп-точка
+
+Код не менялся. Нужное подтверждение: фиксировать таблицу P0/P1/P2 и начинать **Итерацию 1** (первый безопасный рефакторинг — `XmppManager` listener registry / connection state, без изменения поведения).
