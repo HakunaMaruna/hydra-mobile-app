@@ -72,8 +72,8 @@ app/
 ## Фаза 0 — Аудит (без правок кода)
 - [x] **P0-01** Построить карту модулей/пакетов/ключевых классов (обновить `docs/AGENT_CODEMAP.md`).
 - [x] **P0-02** Таблица файлов >400 строк (начальный срез) — `docs/REFACTORING_AUDIT_PHASE0.md`.
-- [ ] **P0-03** Инвентаризация запахов: `!!`, `lateinit`, `println/Log.*`, singleton/getInstance, static deps, callback chains, дублирование stanza parsing, мёртвый код.
-- [ ] **P0-04** Доля Java/Kotlin по пакетам.
+- [x] **P0-03** Инвентаризация запахов (срез): `!!` не найдено в Kotlin; `lateinit` (3, OmemoDevicesActivity); `Log.d` (1, WebMiniApp); `getInstance()` в UI/Calendar; `catch(Throwable ignored)=728` (ratchet). Детали: `REFACTORING_AUDIT_PHASE0.md`, `TECH_DEBT_EXCEPTIONS.md`.
+- [x] **P0-04** Доля Java/Kotlin (prod): 190/18 (срез; детали в аудите).
 - [x] **P0-05** XMPP-аудит: где регистрируются StanzaListener/ConnectionListener, reconnect, roster push, presence, MAM, OMEMO, resource conflict (начальный срез).
 - [x] **P0-06** Приоритизированный план P0/P1/P2 с риском и зависимостями.
 - [x] **P0-07** Подтверждение плана пользователем (стоп-точка).

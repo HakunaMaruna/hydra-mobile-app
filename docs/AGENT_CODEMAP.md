@@ -15,6 +15,7 @@
 
 ### Вход/ядро
 - `app/src/main/java/com/haligali/messenger/XmppManager.java` — монолитный XMPP-фасад (подключение, listeners, OMEMO, MAM, отправка/приём, room events).
+- `app/src/main/java/com/haligali/messenger/XmppListenerRegistry.kt` — регистрация core stanza listeners (message/presence/roomEvents) в прежнем порядке (P2-X4).
 - `app/src/main/java/com/haligali/messenger/MucManager.java` — MUC-операции (вынесено).
 - `app/src/main/java/com/haligali/messenger/BotManager.java` — бот-операции (вынесено).
 - `app/src/main/java/com/haligali/messenger/RoomCatalogManager.java` — каталог комнат/пагинация/кэш (вынесено).
@@ -36,6 +37,7 @@
 ### Утилиты/сеть
 - `app/src/main/java/com/haligali/messenger/util/BotPreviewLoader.java` — загрузка превью бота (кэш/rate-limit/fail-closed).
 - `app/src/main/java/com/haligali/messenger/util/RoomEventRules.kt` — правила применения room events (ts/dedup).
+- `app/src/main/java/com/haligali/messenger/util/RoomEventParser.kt` — pure-парсинг headline room events (batch/malformed), вынесен из `XmppManager` (P2-X2).
 - `app/src/main/java/com/haligali/messenger/util/Metrics.java` / `MetricsReporter.kt` — метрики.
 - `app/src/main/java/com/haligali/messenger/util/ApiJson.kt` / `AppException.kt` / `Result.kt` — парсинг/ошибки.
 
