@@ -286,7 +286,9 @@ send_membership(Op, RoomName, Server, Jid, Delta) ->
     try
         RoomJid = room_jid(RoomName, Server),
         Ts = erlang:system_time(millisecond),
-        Bare = to_bin(jid:encode(Jid)),
+        %% The hook passes the full JID with the session resource; recipients
+        %% and the "by" field use the bare address.
+        Bare = to_bin(jid:encode(jid:remove_resource(Jid))),
         Members = room_members(RoomName, Server),
         Count = length(lists:usort([Bare | Members])) + Delta,
         Event = hg_room_events_json:event(atom_to_binary(Op, utf8), RoomJid, Ts,
