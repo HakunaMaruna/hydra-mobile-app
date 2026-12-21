@@ -17,8 +17,12 @@ object MiniAppHost {
 
         val container = FrameLayout(activity)
         container.tag = TAG
-        // Прозрачный «Liquid Glass» фон, как в чатах.
-        container.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        // Полноэкранный оверлей — непрозрачный (не просвечивает экран снизу).
+        // Для bottomSheet фон контейнера оставляем прозрачным, чтобы был виден dim/экран сверху.
+        container.setBackgroundColor(
+            if (bottomSheet) android.graphics.Color.TRANSPARENT
+            else activity.getColor(com.haligali.messenger.R.color.chats_bg)
+        )
 
         val column = LinearLayout(activity)
         column.orientation = LinearLayout.VERTICAL
@@ -36,14 +40,25 @@ object MiniAppHost {
             )
         }
         column.layoutParams = colLp
-        column.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        // Фон контента мини-приложения — непрозрачный, чтобы элементы не накладывались на экран под ним.
+        column.setBackgroundColor(activity.getColor(com.haligali.messenger.R.color.chats_bg))
 
-        // Шапка в стиле чата: прозрачный фон, «островки»-капсулы для кнопок/заголовка.
+        // Шапка в стиле чата: «островки»-капсулы для кнопок/заголовка.
         val header = LinearLayout(activity)
         header.orientation = LinearLayout.HORIZONTAL
         header.gravity = android.view.Gravity.CENTER_VERTICAL
-        header.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8))
-        header.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        val headerPadH = dp(activity, 12)
+        val headerPadV = dp(activity, 8)
+        header.setPadding(headerPadH, headerPadV, headerPadH, headerPadV)
+        // Непрозрачный фон шапки фиксирует вертикальный поток (без наложения на экран под оверлеем).
+        header.setBackgroundColor(activity.getColor(com.haligali.messenger.R.color.chats_bg))
+
+        // Учитываем системный статус-бар/safe-area, иначе шапка уезжает под иконки.
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(header) { v, insets ->
+            val top = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars()).top
+            v.setPadding(headerPadH, headerPadV + top, headerPadH, headerPadV)
+            insets
+        }
 
         val back = ImageButton(activity)
         back.setImageResource(com.haligali.messenger.R.drawable.ic_back)
@@ -117,12 +132,12 @@ object MiniAppHost {
         header.addView(actionsIsland)
         column.addView(header)
 
-        // Строка рейтинга: прозрачный фон, текст + капсула-кнопка в едином стиле.
+        // Строка рейтинга: отдельный блок под шапкой (без наложения), с собственным фоном.
         val ratingRow = LinearLayout(activity)
         ratingRow.orientation = LinearLayout.HORIZONTAL
         ratingRow.gravity = android.view.Gravity.CENTER_VERTICAL
-        ratingRow.setPadding(dp(activity, 12), dp(activity, 2), dp(activity, 12), dp(activity, 6))
-        ratingRow.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        ratingRow.setPadding(dp(activity, 12), dp(activity, 4), dp(activity, 12), dp(activity, 8))
+        ratingRow.setBackgroundColor(activity.getColor(com.haligali.messenger.R.color.chats_bg))
 
         val ratingText = TextView(activity)
         ratingText.setTextColor(activity.getColor(com.haligali.messenger.R.color.chats_text_secondary))
@@ -209,6 +224,8 @@ object MiniAppHost {
         contentFrame.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         )
+        // Фон контентной области, чтобы карточка мини-приложения не просвечивала.
+        contentFrame.setBackgroundColor(activity.getColor(com.haligali.messenger.R.color.chats_bg))
         contentFrame.addView(app.createView(activity))
         column.addView(contentFrame)
 
