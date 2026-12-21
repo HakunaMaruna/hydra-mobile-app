@@ -101,7 +101,7 @@
 - [x] **2.3.4.** (commit 49a87f96) Ввести единый класс `AppException` с кодами ошибок (`NETWORK`, `SERVER`, `PARSE`, `AUTH`, `FORBIDDEN`, `NOT_FOUND`, `TIMEOUT`, `STORAGE`, `UNKNOWN`)
 
 ### 2.4. Работа с БД и Room
-- [ ] **2.4.1.** Аудит всех запросов к Room — убедиться, что нет долгих операций в основном потоке
+- [x] **2.4.1.** Аудит всех запросов к Room — убедиться, что нет долгих операций в основном потоке — аудит: Room используется только в `ChatStore`; убран `allowMainThreadQueries()` из `AppDatabase`; все записи/удаления/upsert-ы из UI-потока переведены на единый фоновый executor через `ChatStore.dbExecute()`, первичная загрузка идёт в `chatstore-load`, fallback `persistAll` — в отдельном daemon-потоке; main-thread Room-вызовы исключены
 - [x] **2.4.2.** (verified, no change) `ChatStore.deleteConversation()` пишет messages+conversations в `db.runInTransaction(...)`; батч-вставки через `@Insert(List)` Room оборачивает в транзакцию
 - [x] **2.4.3.** (verified, no change) Схема v8, миграции 1→2 … 7→8 зарегистрированы в `AppDatabase`; `fallbackToDestructiveMigration` отключён
 - [x] **2.4.4.** (verified, no change) `MessageEntity` имеет индексы `(peer, timestamp)` и `(peer)`; `conversations.peer` — primary key

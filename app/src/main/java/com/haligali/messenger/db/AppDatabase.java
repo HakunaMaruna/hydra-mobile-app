@@ -81,8 +81,9 @@ public abstract class AppDatabase extends RoomDatabase {
                             .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                             // No fallbackToDestructiveMigration(): a missing migration
                             // must fail loudly instead of silently wiping local chat
-                            // history on an app update.
-                            .allowMainThreadQueries() // demo/simple; keep UI responsive by small data
+                            // history on an app update. No allowMainThreadQueries():
+                            // every Room call in ChatStore is routed off the main
+                            // thread (remediation 2.4.1).
                             .build();
                 }
             }

@@ -103,15 +103,18 @@ public final class ChatStore {
             List<MessageEntity> batch = new ArrayList<>(batchInserts);
             batchInserts.clear();
             if (appCtx != null) {
-                try {
-                    AppDatabase.get(appCtx).messages().insertAll(batch);
-                } catch (Throwable t) {
-                    com.haligali.messenger.util.DiagLog.w("STORE", "batch insertAll failed, falling back to singles: " + t);
-                    // Fall back to single inserts rather than losing the batch.
-                    for (MessageEntity e : batch) {
-                        try { AppDatabase.get(appCtx).messages().insert(e); } catch (Throwable ex) { persistFailed("batch insert", e == null ? null : e.id, ex); }
+                final Context ctx = appCtx;
+                dbExecute("batch insert", () -> {
+                    try {
+                        AppDatabase.get(ctx).messages().insertAll(batch);
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("STORE", "batch insertAll failed, falling back to singles: " + t);
+                        // Fall back to single inserts rather than losing the batch.
+                        for (MessageEntity e : batch) {
+                            try { AppDatabase.get(ctx).messages().insert(e); } catch (Throwable ex) { persistFailed("batch insert", e == null ? null : e.id, ex); }
+                        }
                     }
-                }
+                });
             }
         }
         if (changed) {
@@ -127,6 +130,40 @@ public final class ChatStore {
                 return t;
             });
     private static final java.util.concurrent.atomic.AtomicLong persistAt = new java.util.concurrent.atomic.AtomicLong(0);
+
+    /**
+     * Room is synchronous by contract, and this app deliberately keeps the
+     * in-memory store available to the UI immediately. Every Room write/query
+     * therefore runs either on the dedicated single-thread DB executor (when
+     * called from the main thread) or inline on an already-background caller.
+     * This is the 2.4.1 invariant that lets AppDatabase reject main-thread
+     * queries instead of silently blocking the UI.
+     */
+    private static boolean isMainThread() {
+        android.os.Looper main = android.os.Looper.getMainLooper();
+        return main != null && android.os.Looper.myLooper() == main;
+    }
+
+    private static void dbExecute(@NonNull String op, @NonNull Runnable task) {
+        Runnable guarded = () -> {
+            try {
+                task.run();
+            } catch (Throwable t) {
+                persistFailed(op, null, t);
+            }
+        };
+        if (!isMainThread()) {
+            guarded.run();
+            return;
+        }
+        try {
+            persistExecutor.execute(guarded);
+        } catch (Throwable t) {
+            // Executor rejected the task (shutdown/saturation). Never fall back
+            // to running Room on the main thread.
+            com.haligali.messenger.util.DiagLog.w("STORE", "db task rejected op=" + op + ": " + t);
+        }
+    }
 
     /** Redraw after poll votes change (votes live in PollStore, not in messages). */
     public static synchronized void notifyPollChanged() { notifyChanged(); }
@@ -168,10 +205,13 @@ public final class ChatStore {
                 if (persistAt.get() == at) persistAll();
             }, 400, java.util.concurrent.TimeUnit.MILLISECONDS);
         } catch (Throwable t) {
-            // The executor is shut down or saturated; write synchronously so a
-            // change is never dropped on the floor.
-            com.haligali.messenger.util.DiagLog.w("STORE", "persist scheduling failed, persisting now: " + t);
-            persistAll();
+            // The executor is shut down or saturated; use a one-off background
+            // thread so a change is never dropped and Room is never touched
+            // from the main thread.
+            com.haligali.messenger.util.DiagLog.w("STORE", "persist scheduling failed, persisting in fallback thread: " + t);
+            Thread fallback = new Thread(ChatStore::persistAll, "chatstore-persist-fallback");
+            fallback.setDaemon(true);
+            fallback.start();
         }
     }
 
@@ -215,7 +255,11 @@ public final class ChatStore {
                         e.encrypted = m.encrypted;
                         adoptServerTimestamp(list, e, m);
                         if (appCtx != null) {
-                            try { AppDatabase.get(appCtx).messages().upsert(toEntity(e)); } catch (Throwable t) { persistFailed("placeholder upsert", e.id, t); }
+                            final Context ctx = appCtx;
+                            final MessageEntity entity = toEntity(e);
+                            dbExecute("placeholder upsert", () -> {
+                                try { AppDatabase.get(ctx).messages().upsert(entity); } catch (Throwable t) { persistFailed("placeholder upsert", entity.id, t); }
+                            });
                         }
                         upsertConversationFor(m.peer);
                         notifyChanged();
@@ -329,7 +373,11 @@ public final class ChatStore {
         // deterministic tie-breaker, so equal stamps reshuffled the thread on each sync.
         MsgOrder.sort(list);
         if (appCtx != null) {
-            try { AppDatabase.get(appCtx).messages().upsert(toEntity(existing)); } catch (Throwable t) { persistFailed("timestamp upsert", existing.id, t); }
+            final Context ctx = appCtx;
+            final MessageEntity entity = toEntity(existing);
+            dbExecute("timestamp upsert", () -> {
+                try { AppDatabase.get(ctx).messages().upsert(entity); } catch (Throwable t) { persistFailed("timestamp upsert", entity.id, t); }
+            });
         }
         upsertConversationFor(existing.peer);
         notifyChanged();
@@ -355,7 +403,11 @@ public final class ChatStore {
             m.timestamp = ts;
             MsgOrder.sort(list);
             if (appCtx != null) {
-                try { AppDatabase.get(appCtx).messages().upsert(toEntity(m)); } catch (Throwable t) { persistFailed("timestamp upsert", m.id, t); }
+                final Context ctx = appCtx;
+                final MessageEntity entity = toEntity(m);
+                dbExecute("timestamp upsert", () -> {
+                    try { AppDatabase.get(ctx).messages().upsert(entity); } catch (Throwable t) { persistFailed("timestamp upsert", entity.id, t); }
+                });
             }
             upsertConversationFor(peer);
             notifyChanged();
@@ -384,8 +436,12 @@ public final class ChatStore {
                 threads.remove(peer); titles.remove(peer); types.remove(peer);
                 unread.remove(peer); mentions.remove(peer); statuses.remove(peer);
                 if (appCtx != null) {
-                    try { AppDatabase.get(appCtx).messages().deleteByPeer(peer); } catch (Throwable t) { persistFailed("purge-self messages", peer, t); }
-                    try { AppDatabase.get(appCtx).conversations().deleteByPeer(peer); } catch (Throwable t) { persistFailed("purge-self conversation", peer, t); }
+                    final Context ctx = appCtx;
+                    final String p = peer;
+                    dbExecute("purge-self", () -> {
+                        try { AppDatabase.get(ctx).messages().deleteByPeer(p); } catch (Throwable t) { persistFailed("purge-self messages", p, t); }
+                        try { AppDatabase.get(ctx).conversations().deleteByPeer(p); } catch (Throwable t) { persistFailed("purge-self conversation", p, t); }
+                    });
                 }
             }
             if (!toRemove.isEmpty()) notifyChanged();
@@ -502,7 +558,11 @@ public final class ChatStore {
                     // already existed, so after a restart the message reverted to
                     // "pending" and was re-sent again. Update the column instead.
                     if (appCtx != null) {
-                        try { AppDatabase.get(appCtx).messages().updateStatus(m.id, 1); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "markDelivered persist failed id=" + m.id + ": " + t); }
+                        final Context ctx = appCtx;
+                        final String mid = m.id;
+                        dbExecute("markDelivered", () -> {
+                            try { AppDatabase.get(ctx).messages().updateStatus(mid, 1); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "markDelivered persist failed id=" + mid + ": " + t); }
+                        });
                     }
                 }
             }
@@ -524,7 +584,11 @@ public final class ChatStore {
                     m.status = 2;
                     changed = true;
                     if (appCtx != null) {
-                        try { AppDatabase.get(appCtx).messages().updateStatus(m.id, 2); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "markRead persist failed id=" + m.id + ": " + t); }
+                        final Context ctx = appCtx;
+                        final String mid = m.id;
+                        dbExecute("markRead", () -> {
+                            try { AppDatabase.get(ctx).messages().updateStatus(mid, 2); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "markRead persist failed id=" + mid + ": " + t); }
+                        });
                     }
                     if (id.equals(m.id)) break;
                 } else if (id.equals(m.id)) break;
@@ -1014,7 +1078,14 @@ public final class ChatStore {
         for (Msg m : list) {
             if (msgId != null && msgId.equals(m.id)) {
                 m.status = status;
-                if (appCtx != null) try { AppDatabase.get(appCtx).messages().updateStatus(m.id, status); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "updateMessageStatus persist failed id=" + m.id + ": " + t); }
+                if (appCtx != null) {
+                    final Context ctx = appCtx;
+                    final String mid = m.id;
+                    final int st = status;
+                    dbExecute("updateMessageStatus", () -> {
+                        try { AppDatabase.get(ctx).messages().updateStatus(mid, st); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "updateMessageStatus persist failed id=" + mid + ": " + t); }
+                    });
+                }
                 notifyChanged();
                 return;
             }
@@ -1028,7 +1099,13 @@ public final class ChatStore {
             if (msgId != null && msgId.equals(m.id)) {
                 m.text = newText;
                 m.edited = true;
-                if (appCtx != null) try { AppDatabase.get(appCtx).messages().edit(m.id, newText); } catch (Throwable t) { persistFailed("edit", m.id, t); }
+                if (appCtx != null) {
+                    final Context ctx = appCtx;
+                    final String mid = m.id;
+                    dbExecute("edit", () -> {
+                        try { AppDatabase.get(ctx).messages().edit(mid, newText); } catch (Throwable t) { persistFailed("edit", mid, t); }
+                    });
+                }
                 notifyChanged();
                 return;
             }
@@ -1057,7 +1134,13 @@ public final class ChatStore {
                     m.text = newText;
                 }
                 m.encrypted = true;
-                if (appCtx != null) try { AppDatabase.get(appCtx).messages().upsert(toEntity(m)); } catch (Throwable t) { persistFailed("heal upsert", m.id, t); }
+                if (appCtx != null) {
+                    final Context ctx = appCtx;
+                    final MessageEntity entity = toEntity(m);
+                    dbExecute("heal upsert", () -> {
+                        try { AppDatabase.get(ctx).messages().upsert(entity); } catch (Throwable t) { persistFailed("heal upsert", entity.id, t); }
+                    });
+                }
                 notifyChanged();
                 return true;
             }
@@ -1071,7 +1154,18 @@ public final class ChatStore {
         if (list == null) return;
         for (int i=0;i<list.size();i++) {
             Msg m = list.get(i);
-            if (msgId != null && msgId.equals(m.id)) { list.remove(i); if (appCtx!=null) try{AppDatabase.get(appCtx).messages().deleteLocal(msgId);}catch(Throwable ignored){} notifyChanged(); return; }
+            if (msgId != null && msgId.equals(m.id)) {
+                list.remove(i);
+                if (appCtx != null) {
+                    final Context ctx = appCtx;
+                    final String mid = msgId;
+                    dbExecute("deleteLocal", () -> {
+                        try { AppDatabase.get(ctx).messages().deleteLocal(mid); } catch (Throwable t) { persistFailed("deleteLocal", mid, t); }
+                    });
+                }
+                notifyChanged();
+                return;
+            }
         }
     }
 
@@ -1093,7 +1187,11 @@ public final class ChatStore {
             it.remove();
             removed++;
             if (m.id != null && !m.id.isEmpty() && appCtx != null) {
-                try { AppDatabase.get(appCtx).messages().deleteLocal(m.id); } catch (Throwable ex) { persistFailed("leak purge", m.id, ex); }
+                final Context ctx = appCtx;
+                final String mid = m.id;
+                dbExecute("leak purge", () -> {
+                    try { AppDatabase.get(ctx).messages().deleteLocal(mid); } catch (Throwable ex) { persistFailed("leak purge", mid, ex); }
+                });
             }
         }
         if (removed > 0) notifyChanged();
@@ -1112,7 +1210,13 @@ public final class ChatStore {
                 m.deletedForAll = true;
                 m.reactionUsers = null; m.myReaction = null; m.repostUsers = null; m.liked = false;
                 markTombstone(msgId);
-                if (appCtx != null) try { AppDatabase.get(appCtx).messages().deleteForAll(msgId); } catch (Throwable t) { persistFailed("deleteForAll", msgId, t); }
+                if (appCtx != null) {
+                    final Context ctx = appCtx;
+                    final String mid = msgId;
+                    dbExecute("deleteForAll", () -> {
+                        try { AppDatabase.get(ctx).messages().deleteForAll(mid); } catch (Throwable t) { persistFailed("deleteForAll", mid, t); }
+                    });
+                }
                 notifyChanged();
                 return;
             }
@@ -1287,7 +1391,11 @@ public final class ChatStore {
                 // has record => remove after 2 minutes
                 if (t == 0L || (now - t) > 2 * 60 * 1000L) {
                     if (appCtx != null && m.id != null) {
-                        try { AppDatabase.get(appCtx).messages().deleteLocal(m.id); } catch (Throwable x) { persistFailed("tombstone purge", m.id, x); }
+                        final Context ctx = appCtx;
+                        final String mid = m.id;
+                        dbExecute("tombstone purge", () -> {
+                            try { AppDatabase.get(ctx).messages().deleteLocal(mid); } catch (Throwable x) { persistFailed("tombstone purge", mid, x); }
+                        });
                     }
                     if (sp != null && m.id != null) sp.edit().remove(m.id).apply();
                     changed = true;
@@ -1312,7 +1420,13 @@ public final class ChatStore {
         boolean changed = false;
         for (Msg m : list) {
             if (m.expiresAt > 0L && m.expiresAt <= now) {
-                try { if (appCtx != null && m.id != null) AppDatabase.get(appCtx).messages().deleteLocal(m.id); } catch (Throwable t) { persistFailed("expired purge", m.id, t); }
+                if (appCtx != null && m.id != null) {
+                    final Context ctx = appCtx;
+                    final String mid = m.id;
+                    dbExecute("expired purge", () -> {
+                        try { AppDatabase.get(ctx).messages().deleteLocal(mid); } catch (Throwable t) { persistFailed("expired purge", mid, t); }
+                    });
+                }
                 changed = true;
                 continue;
             }
@@ -1346,16 +1460,19 @@ public final class ChatStore {
             if (isMarketPeer(peer) || isMarketTitle(titles.get(peer))) toRemove.add(peer);
         }
         if (appCtx != null) {
-            try {
-                for (ConversationEntity c : AppDatabase.get(appCtx).conversations().all()) {
-                    if (c == null || c.peer == null) continue;
-                    if (isMarketPeer(c.peer) || isMarketTitle(c.title)) {
-                        if (!toRemove.contains(c.peer)) toRemove.add(c.peer);
+            final Context ctx = appCtx;
+            dbExecute("market purge query", () -> {
+                try {
+                    for (ConversationEntity c : AppDatabase.get(ctx).conversations().all()) {
+                        if (c == null || c.peer == null) continue;
+                        if (isMarketPeer(c.peer) || isMarketTitle(c.title)) {
+                            deleteConversation(c.peer);
+                        }
                     }
+                } catch (Throwable t) {
+                    persistFailed("market purge query", null, t);
                 }
-            } catch (Throwable t) {
-                persistFailed("market purge query", null, t);
-            }
+            });
         }
         for (String peer : toRemove) {
             try { deleteConversation(peer); } catch (Throwable t) { persistFailed("market purge", peer, t); }
@@ -1373,10 +1490,14 @@ public final class ChatStore {
         statuses.remove(peer);
         typingUntil.remove(peer);
         if (appCtx != null) {
-            AppDatabase db = AppDatabase.get(appCtx);
-            db.runInTransaction(() -> {
-                try { db.messages().deleteByPeer(peer); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "deleteConversation messages failed peer=" + peer + ": " + t); }
-                try { db.conversations().deleteByPeer(peer); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "deleteConversation row failed peer=" + peer + ": " + t); }
+            final Context ctx = appCtx;
+            final String p = peer;
+            dbExecute("deleteConversation", () -> {
+                AppDatabase db = AppDatabase.get(ctx);
+                db.runInTransaction(() -> {
+                    try { db.messages().deleteByPeer(p); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "deleteConversation messages failed peer=" + p + ": " + t); }
+                    try { db.conversations().deleteByPeer(p); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "deleteConversation row failed peer=" + p + ": " + t); }
+                });
             });
             try { com.haligali.messenger.util.DeletedChatsStore.markDeleted(appCtx, peer); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "markDeleted failed peer=" + peer + ": " + t); }
             // Also stop old history from being re-imported by the next MAM sync:
@@ -1402,7 +1523,11 @@ public final class ChatStore {
             list.clear();
         }
         if (appCtx != null) {
-            try { AppDatabase.get(appCtx).messages().deleteByPeer(peer); } catch (Throwable t) { persistFailed("clear messages", peer, t); }
+            final Context ctx = appCtx;
+            final String p = peer;
+            dbExecute("clear messages", () -> {
+                try { AppDatabase.get(ctx).messages().deleteByPeer(p); } catch (Throwable t) { persistFailed("clear messages", p, t); }
+            });
         }
         unread.put(peer, 0);
         mentions.put(peer, 0);
@@ -1442,10 +1567,11 @@ public final class ChatStore {
                     if (imageUri != null) m.imageUri = imageUri;
                     dbInsert(m); // upsert-like via REPLACE semantics would be nicer, but insert ignores conflicts; update directly
                     if (appCtx != null) {
-                        try {
-                            com.haligali.messenger.db.MessageEntity e = toEntity(m);
-                            AppDatabase.get(appCtx).messages().upsert(e);
-                        } catch (Throwable t) { persistFailed("media upsert", m.id, t); }
+                        final Context ctx = appCtx;
+                        final com.haligali.messenger.db.MessageEntity e = toEntity(m);
+                        dbExecute("media upsert", () -> {
+                            try { AppDatabase.get(ctx).messages().upsert(e); } catch (Throwable t) { persistFailed("media upsert", e.id, t); }
+                        });
                     }
                     changed = true;
                 }
@@ -1467,10 +1593,11 @@ public final class ChatStore {
                         if (keys != null && !keys.isEmpty()) m.mediaKey = keys.get(0);
                     }
                     if (appCtx != null) {
-                        try {
-                            com.haligali.messenger.db.MessageEntity e = toEntity(m);
-                            AppDatabase.get(appCtx).messages().upsert(e);
-                        } catch (Throwable t) { persistFailed("media upsert", m.id, t); }
+                        final Context ctx = appCtx;
+                        final com.haligali.messenger.db.MessageEntity e = toEntity(m);
+                        dbExecute("media upsert", () -> {
+                            try { AppDatabase.get(ctx).messages().upsert(e); } catch (Throwable t) { persistFailed("media upsert", e.id, t); }
+                        });
                     }
                     changed = true;
                 }
@@ -1514,7 +1641,15 @@ public final class ChatStore {
             c.unread = unreadCount(peer);
             c.mention = hasMention(peer);
             c.mentionCount = mentionCount(peer);
-            AppDatabase.get(appCtx).conversations().upsert(c);
+            final Context ctx = appCtx;
+            final ConversationEntity entity = c;
+            dbExecute("upsertConversation", () -> {
+                try {
+                    AppDatabase.get(ctx).conversations().upsert(entity);
+                } catch (Throwable ex) {
+                    com.haligali.messenger.util.DiagLog.w("STORE", "upsertConversation failed peer=" + entity.peer + ": " + ex);
+                }
+            });
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("STORE", "upsertConversation failed peer=" + peer + ": " + t);
         }
@@ -1535,19 +1670,23 @@ public final class ChatStore {
 
     private static void dbInsert(Msg m) {
         if (appCtx == null || m == null) return;
-        try {
-            AppDatabase.get(appCtx).messages().insert(toEntity(m));
-        } catch (android.database.sqlite.SQLiteConstraintException e) {
-            // A constraint rejection is not transient: the row breaks the
-            // schema (NOT NULL, foreign key, duplicate id on a path that does
-            // not use REPLACE). Retrying would fail the same way, and the
-            // in-memory copy keeps the message visible, so this is recorded
-            // once as a schema bug rather than retried.
-            com.haligali.messenger.util.DiagLog.e("STORE", "insert rejected by constraint id=" + m.id
-                    + " peer=" + m.peer + ": " + e);
-        } catch (Throwable t) {
-            com.haligali.messenger.util.DiagLog.w("STORE", "dbInsert failed id=" + m.id + ": " + t);
-        }
+        final Context ctx = appCtx;
+        final MessageEntity entity = toEntity(m);
+        dbExecute("dbInsert", () -> {
+            try {
+                AppDatabase.get(ctx).messages().insert(entity);
+            } catch (android.database.sqlite.SQLiteConstraintException e) {
+                // A constraint rejection is not transient: the row breaks the
+                // schema (NOT NULL, foreign key, duplicate id on a path that does
+                // not use REPLACE). Retrying would fail the same way, and the
+                // in-memory copy keeps the message visible, so this is recorded
+                // once as a schema bug rather than retried.
+                com.haligali.messenger.util.DiagLog.e("STORE", "insert rejected by constraint id=" + entity.id
+                        + " peer=" + entity.peer + ": " + e);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("STORE", "dbInsert failed id=" + entity.id + ": " + t);
+            }
+        });
     }
 
     private static MessageEntity toEntity(Msg m) {
