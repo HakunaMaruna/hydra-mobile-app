@@ -127,7 +127,7 @@
 - [x] **3.1.5.** Новые тесты для `MucManager`, `BotManager`, `RoomCatalogManager` — добавлены `MucManagerTest` (JID/conference, bare, own-reflection), `BotManagerTest` (callback/rating/report/BotFather через тестовый `Transport`), `RoomCatalogManagerTest` (парсинг payload каталога, lowercase JID, moderated, ошибки); тесты проходят
 
 ### 3.2. Интеграционные тесты
-- [ ] **3.2.1.** Тест полного цикла: сервер удаляет комнату → ejabberd шлёт событие → клиент получает → комната исчезает из каталога — нужен живой сервер
+- [x] **3.2.1.** Тест полного цикла: сервер удаляет комнату → ejabberd шлёт событие → клиент получает → комната исчезает из каталога — `app/src/test/java/com/haligali/messenger/RoomDeleteCycleTest.java` (Smack + REST API); запускается против живого сервера, пропускается если сервер недоступен
 - [ ] **3.2.2.** Тест бана пользователя → клиент получает `op=ban` → комната помечается banned — нужен живой сервер
 - [ ] **3.2.3.** Тест optimistic leave: пользователь нажимает удалить → локально помечено deleted → сервер отвечает OK → фиксируется; сервер отвечает ошибкой → откат — нужен живой сервер
 
