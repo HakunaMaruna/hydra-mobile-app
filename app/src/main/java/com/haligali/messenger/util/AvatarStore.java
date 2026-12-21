@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -39,7 +42,7 @@ public final class AvatarStore {
         return s.replaceAll("[^a-zA-Z0-9._-]", "_");
     }
 
-    public static void save(Context ctx, String jid, byte[] jpeg) {
+    public static void save(@NonNull Context ctx, @NonNull String jid, byte[] jpeg) {
         try {
             File f = new File(dir(ctx), key(jid) + ".jpg");
             try (FileOutputStream os = new FileOutputStream(f)) {
@@ -83,7 +86,7 @@ public final class AvatarStore {
      * repeated downloads of the current photo never spam the gallery).
      * Order is by file mtime, newest first; capped at {@link #HISTORY_MAX_PER_JID}.
      */
-    public static void recordHistory(Context ctx, String jid, byte[] jpeg) {
+    public static void recordHistory(@Nullable Context ctx, @Nullable String jid, byte[] jpeg) {
         if (ctx == null || jid == null || jpeg == null || jpeg.length == 0) return;
         try {
             String sha = sha256Hex(jpeg);
@@ -118,7 +121,7 @@ public final class AvatarStore {
     /** All photos ever seen for the JID, newest first. Seeds from the
      *  current cache file on first use so pre-history installs still show
      *  their current photo. */
-    public static java.util.List<File> history(Context ctx, String jid) {
+    @NonNull public static java.util.List<File> history(@Nullable Context ctx, @Nullable String jid) {
         java.util.List<File> out = new java.util.ArrayList<>();
         if (ctx == null || jid == null) return out;
         try {
@@ -142,7 +145,7 @@ public final class AvatarStore {
     }
 
     /** Remove cached avatar(s) for the peer (current + legacy keys). */
-    public static void delete(Context ctx, String jid) {
+    public static void delete(@NonNull Context ctx, @NonNull String jid) {
         try {
             new File(dir(ctx), key(jid) + ".jpg").delete();
             new File(dir(ctx), legacyKey(jid) + ".jpg").delete();
@@ -156,7 +159,7 @@ public final class AvatarStore {
 
     /** Cached photo if present, else a generated round initial avatar. Never null. */
     /** Bundled avatar drawable for official system bots, or 0. */
-    public static int systemBotAvatarRes(String jid) {
+    public static int systemBotAvatarRes(@Nullable String jid) {
         String lp = "";
         if (jid != null) {
             int at = jid.indexOf('@');
@@ -169,7 +172,7 @@ public final class AvatarStore {
         return 0;
     }
 
-    public static android.graphics.Bitmap loadOrInitial(Context ctx, String jid, String name) {
+    @NonNull public static android.graphics.Bitmap loadOrInitial(@NonNull Context ctx, @NonNull String jid, @Nullable String name) {
         android.graphics.Bitmap bmp = load(ctx, jid);
         if (bmp != null) return bmp;
         int sysRes = systemBotAvatarRes(jid);
@@ -218,7 +221,7 @@ public final class AvatarStore {
     }
 
     /** @return last modified time of the cached avatar, or 0. */
-    public static long lastModified(Context ctx, String jid) {
+    public static long lastModified(@NonNull Context ctx, @NonNull String jid) {
         try {
             File f = new File(dir(ctx), key(jid) + ".jpg");
             return f.exists() ? f.lastModified() : 0L;
@@ -238,7 +241,7 @@ public final class AvatarStore {
 
     /** @return cached avatar for the peer, or null. Legacy localpart files are
      *  intentionally ignored: they may hold stale/collided images. */
-    public static Bitmap load(Context ctx, String jid) {
+    @Nullable public static Bitmap load(@NonNull Context ctx, @NonNull String jid) {
         try {
             File f = new File(dir(ctx), key(jid) + ".jpg");
             if (!f.exists()) return null;
@@ -254,7 +257,7 @@ public final class AvatarStore {
     }
 
     /** Raw cached JPEG bytes for the peer, or null. */
-    public static byte[] loadBytes(Context ctx, String jid) {
+    public static byte[] loadBytes(@NonNull Context ctx, @NonNull String jid) {
         try {
             File f = new File(dir(ctx), key(jid) + ".jpg");
             if (!f.exists()) return null;

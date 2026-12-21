@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -28,7 +31,7 @@ public final class DownloadStore {
 
     private DownloadStore() {}
 
-    public static File dir(Context ctx) {
+    @NonNull public static File dir(@NonNull Context ctx) {
         // On Android 10+ scoped storage makes public dirs unreliable; use app-specific external dir.
         // On older Android, prefer public Downloads/hydrachat.
         if (android.os.Build.VERSION.SDK_INT < 29) {
@@ -49,7 +52,7 @@ public final class DownloadStore {
         return d;
     }
 
-    public static synchronized void add(Context ctx, String name, String path, String mime) {
+    public static synchronized void add(@NonNull Context ctx, @NonNull String name, @Nullable String path, @Nullable String mime) {
         try {
             List<Item> items = list(ctx);
             ArrayList<Item> out = new ArrayList<>();
@@ -72,7 +75,7 @@ public final class DownloadStore {
         } catch (Throwable ignored) {}
     }
 
-    public static synchronized List<Item> list(Context ctx) {
+    @NonNull public static synchronized List<Item> list(@NonNull Context ctx) {
         ArrayList<Item> out = new ArrayList<>();
         try {
             String raw = prefs(ctx).getString(KEY, "[]");

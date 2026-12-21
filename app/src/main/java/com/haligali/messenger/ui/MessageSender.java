@@ -1,5 +1,8 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.net.Uri;
 import android.os.Handler;
@@ -47,7 +50,7 @@ public class MessageSender {
     }
 
     /** Send (or edit) a text message. Returns the reply id+preview used. */
-    public String[] sendText(String text, Msg editingMsg, Msg replyTarget, Callback cb) {
+    @NonNull public String[] sendText(@Nullable String text, @Nullable Msg editingMsg, @NonNull Msg replyTarget, @NonNull Callback cb) {
         String plain = text == null ? "" : text.trim();
         String html = RichText.toHtml(text == null ? "" : text).trim();
         if (html.isEmpty()) html = plain;
@@ -77,13 +80,13 @@ public class MessageSender {
     }
 
     /** Send a media attachment. */
-    public void sendMedia(Uri uri, String kind, String caption, boolean noCompress) {
+    public void sendMedia(@NonNull Uri uri, @NonNull String kind, @NonNull String caption, boolean noCompress) {
         sendMedia(uri, kind, caption, noCompress, null, null, cb);
     }
 
     /** Send a media attachment with a reply quote and an explicit callback. */
-    public void sendMedia(Uri uri, String kind, String caption, boolean noCompress,
-                          String replyId, String replyPrev, Callback cb) {
+    public void sendMedia(@NonNull Uri uri, @NonNull String kind, @NonNull String caption, boolean noCompress,
+                          @NonNull String replyId, @NonNull String replyPrev, @NonNull Callback cb) {
         new Thread(() -> {
             try {
                 Uri sendUri = uri;
@@ -111,13 +114,13 @@ public class MessageSender {
     }
 
     /** Send a voice recording preview file. */
-    public void sendRecording(Uri uri, long duration, String waveform) {
+    public void sendRecording(@NonNull Uri uri, long duration, @NonNull String waveform) {
         sendRecording(uri, duration, waveform, null, null, cb);
     }
 
     /** Send a voice recording with a reply quote and an explicit callback. */
-    public void sendRecording(Uri uri, long duration, String waveform,
-                              String replyId, String replyPrev, Callback cb) {
+    public void sendRecording(@NonNull Uri uri, long duration, @NonNull String waveform,
+                              @NonNull String replyId, @NonNull String replyPrev, @NonNull Callback cb) {
         new Thread(() -> {
             xmpp.sendMedia(peer, uri, MediaStore.KIND_VOICE, "", duration, waveform,
                     false, false, replyId, replyPrev);
@@ -127,13 +130,13 @@ public class MessageSender {
     }
 
     /** Send a sticker. */
-    public void sendSticker(String value) {
+    public void sendSticker(@Nullable String value) {
         if (value == null || value.isEmpty()) return;
         xmpp.sendMessage(peer, value);
     }
 
     /** Resolve the reply id + preview for the current reply target. */
-    public String[] captureReplyForSend(Msg replyTarget) {
+    @NonNull public String[] captureReplyForSend(@Nullable Msg replyTarget) {
         if (replyTarget == null) return new String[]{null, null};
         String id = replyTarget.id;
         String prev = replyAuthor(replyTarget) + "\u241F" + msgPreview(replyTarget);

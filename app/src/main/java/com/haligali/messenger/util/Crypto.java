@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
@@ -65,7 +68,7 @@ public class Crypto {
     }
 
     /** Restore a key pair from base64 exports. */
-    public void restore(String privB64, String pubB64) throws GeneralSecurityException {
+    public void restore(@NonNull String privB64, @NonNull String pubB64) throws GeneralSecurityException {
         KeyFactory kf = KeyFactory.getInstance(KEY_ALG);
         byte[] priv = unb64(privB64);
         byte[] pub = unb64(pubB64);
@@ -79,22 +82,22 @@ public class Crypto {
     }
 
     /** Our own public key, base64 X.509. */
-    public String publicKeyB64() {
+    @NonNull public String publicKeyB64() {
         return publicKeyB64;
     }
 
     /** Our own private key, base64 PKCS#8 (for local persistence only). */
-    public String privateKeyB64() {
+    @Nullable public String privateKeyB64() {
         return privateKey == null ? null : b64(privateKey.getEncoded());
     }
 
     /** Wire token announcing our public key. */
-    public String keyAnnouncement() {
+    @NonNull public String keyAnnouncement() {
         return KEY_PREFIX + publicKeyB64;
     }
 
     /** Decode a contact's base64 X.509 public key. */
-    public static PublicKey parsePublicKey(String b64) throws GeneralSecurityException {
+    @NonNull public static PublicKey parsePublicKey(@NonNull String b64) throws GeneralSecurityException {
         KeyFactory kf = KeyFactory.getInstance(KEY_ALG);
         return kf.generatePublic(new X509EncodedKeySpec(unb64(b64)));
     }
@@ -108,7 +111,7 @@ public class Crypto {
     }
 
     /** Derive the shared AES-256 key with a contact via ECDH + HKDF-SHA256. */
-    public byte[] sharedKey(PublicKey other) throws GeneralSecurityException {
+    public byte[] sharedKey(@NonNull PublicKey other) throws GeneralSecurityException {
         return hkdfSha256(ecdhSecret(other), HKDF_SALT, HKDF_INFO);
     }
 
@@ -122,7 +125,7 @@ public class Crypto {
     }
 
     /** Encrypt UTF-8 plaintext for a contact; returns {@code HGENC1:base64}. */
-    public String encryptFor(String plaintext, PublicKey recipient) throws GeneralSecurityException {
+    @NonNull public String encryptFor(@NonNull String plaintext, @NonNull PublicKey recipient) throws GeneralSecurityException {
         byte[] key = sharedKey(recipient);
         byte[] iv = new byte[GCM_IV_BYTES];
         new SecureRandom().nextBytes(iv);
@@ -136,7 +139,7 @@ public class Crypto {
     }
 
     /** Decrypt a {@code HGENC1:...} body from a contact. */
-    public String decryptFrom(String wire, PublicKey sender) throws GeneralSecurityException {
+    @NonNull public String decryptFrom(@NonNull String wire, @NonNull PublicKey sender) throws GeneralSecurityException {
         String data = wire.startsWith(ENC_PREFIX) ? wire.substring(ENC_PREFIX.length()) : wire;
         byte[] blob = unb64(data);
         if (blob.length < GCM_IV_BYTES + 1) throw new GeneralSecurityException("ciphertext too short");
@@ -201,11 +204,11 @@ public class Crypto {
         return out;
     }
 
-    public static String b64(byte[] data) {
+    @NonNull public static String b64(byte[] data) {
         return java.util.Base64.getEncoder().encodeToString(data);
     }
 
-    public static byte[] unb64(String s) {
+    public static byte[] unb64(@NonNull String s) {
         return java.util.Base64.getDecoder().decode(s);
     }
 }

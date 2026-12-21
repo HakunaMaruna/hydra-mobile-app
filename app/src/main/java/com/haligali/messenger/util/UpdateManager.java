@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -111,7 +114,7 @@ public final class UpdateManager {
 
     // ------------------------------------------------------------------ info
 
-    public static long currentVersionCode(Context ctx) {
+    public static long currentVersionCode(@NonNull Context ctx) {
         try {
             PackageInfo pi = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
             return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
@@ -121,7 +124,7 @@ public final class UpdateManager {
         }
     }
 
-    public static String currentVersionName(Context ctx) {
+    @NonNull public static String currentVersionName(@NonNull Context ctx) {
         try {
             PackageInfo pi = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
             return pi.versionName == null ? "" : pi.versionName;
@@ -130,11 +133,11 @@ public final class UpdateManager {
         }
     }
 
-    public static String flavor() {
+    @NonNull public static String flavor() {
         return BuildConfig.TEST_USER == null ? "" : BuildConfig.TEST_USER;
     }
 
-    public static boolean isMetered(Context ctx) {
+    public static boolean isMetered(@NonNull Context ctx) {
         try {
             ConnectivityManager cm = (ConnectivityManager)
                     ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -148,14 +151,14 @@ public final class UpdateManager {
         }
     }
 
-    public static boolean shouldAutoDownload(Context ctx) {
+    public static boolean shouldAutoDownload(@NonNull Context ctx) {
         return UpdatePrefs.isAutoDownload(ctx)
                 && (!UpdatePrefs.isWifiOnly(ctx) || !isMetered(ctx));
     }
 
     // ------------------------------------------------------------- scheduling
 
-    public static void schedule(Context ctx) {
+    public static void schedule(@NonNull Context ctx) {
         Context app = ctx.getApplicationContext();
         try {
             if (!UpdatePrefs.isAutoCheck(app)) {
@@ -177,7 +180,7 @@ public final class UpdateManager {
         }
     }
 
-    public static void cancelPeriodic(Context ctx) {
+    public static void cancelPeriodic(@NonNull Context ctx) {
         try {
             WorkManager.getInstance(ctx.getApplicationContext()).cancelUniqueWork(UNIQUE_PERIODIC);
         } catch (Throwable t) {
@@ -185,7 +188,7 @@ public final class UpdateManager {
         }
     }
 
-    public static void enqueueOnce(Context ctx) {
+    public static void enqueueOnce(@NonNull Context ctx) {
         try {
             Constraints constraints = new Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -204,7 +207,7 @@ public final class UpdateManager {
     // ---------------------------------------------------------------- fetching
 
     /** Fetch and parse every configured manifest; unreachable sources are logged and skipped. */
-    public static List<UpdateRelease> fetchCandidates(Context ctx) {
+    @NonNull public static List<UpdateRelease> fetchCandidates(@NonNull Context ctx) {
         List<UpdateRelease> out = new ArrayList<>();
         for (String endpoint : ENDPOINTS) {
             try {
@@ -346,8 +349,8 @@ public final class UpdateManager {
      * Result-typed manifest parser (remediation 2.3.1): callers get a
      * categorized {@link AppException} instead of a bare null.
      */
-    public static Result<UpdateRelease> parseReleaseResult(String text, String expectedPackage,
-                                                           String sourceUrl) {
+    @Nullable public static Result<UpdateRelease> parseReleaseResult(@Nullable String text, @NonNull String expectedPackage,
+                                                           @NonNull String sourceUrl) {
         if (text == null || text.trim().isEmpty()) {
             return Result.failure(new AppException(AppException.Code.PARSE, "empty manifest"));
         }
@@ -396,7 +399,7 @@ public final class UpdateManager {
         }
     }
 
-    public static UpdateRelease parseRelease(String text, String expectedPackage, String sourceUrl) {
+    @NonNull public static UpdateRelease parseRelease(@NonNull String text, @NonNull String expectedPackage, @NonNull String sourceUrl) {
         return parseReleaseResult(text, expectedPackage, sourceUrl).getData();
     }
 
@@ -404,7 +407,7 @@ public final class UpdateManager {
      * Check both sources. When {@code downloadIfAvailable} is false this only
      * records the newest release; the UI can ask before spending traffic.
      */
-    public static CheckResult check(Context ctx, boolean downloadIfAvailable) throws IOException {
+    @NonNull public static CheckResult check(@NonNull Context ctx, boolean downloadIfAvailable) throws IOException {
         Context app = ctx.getApplicationContext();
         List<UpdateRelease> candidates = fetchCandidates(app);
         if (candidates.isEmpty()) {
@@ -441,7 +444,7 @@ public final class UpdateManager {
     }
 
     /** Download the highest newer release, trying same-version mirror/GitHub URLs in order. */
-    public static CheckResult downloadLatest(Context ctx, DownloadCallback callback) throws IOException {
+    @NonNull public static CheckResult downloadLatest(@NonNull Context ctx, @NonNull DownloadCallback callback) throws IOException {
         Context app = ctx.getApplicationContext();
         List<UpdateRelease> candidates = fetchCandidates(app);
         if (candidates.isEmpty()) {
@@ -489,13 +492,13 @@ public final class UpdateManager {
 
     // ---------------------------------------------------------------- download
 
-    public static File updateDir(Context ctx) {
+    @NonNull public static File updateDir(@NonNull Context ctx) {
         File dir = new File(ctx.getApplicationContext().getCacheDir(), "updates");
         if (!dir.exists()) dir.mkdirs();
         return dir;
     }
 
-    public static File downloadedFileFor(Context ctx, UpdateRelease release) {
+    @Nullable public static File downloadedFileFor(@NonNull Context ctx, @Nullable UpdateRelease release) {
         if (release == null) return null;
         String suffix = flavor();
         if (suffix == null || suffix.isEmpty()) {
@@ -506,7 +509,7 @@ public final class UpdateManager {
         return new File(updateDir(ctx), "update-" + release.versionCode + "-" + suffix + ".apk");
     }
 
-    public static File latestDownloadedApk(Context ctx) {
+    @Nullable public static File latestDownloadedApk(@NonNull Context ctx) {
         Context app = ctx.getApplicationContext();
         UpdateRelease release = UpdatePrefs.latestRelease(app);
         if (release == null) return null;
@@ -518,7 +521,7 @@ public final class UpdateManager {
         return null;
     }
 
-    public static File download(Context ctx, UpdateRelease release, DownloadCallback callback)
+    @NonNull public static File download(@NonNull Context ctx, @Nullable UpdateRelease release, @Nullable DownloadCallback callback)
             throws IOException {
         Context app = ctx.getApplicationContext();
         if (release == null || !release.isValidFor(app.getPackageName())) {
@@ -600,7 +603,7 @@ public final class UpdateManager {
         }
     }
 
-    public static boolean isValidDownloadedApk(Context ctx, File apk, UpdateRelease release) {
+    public static boolean isValidDownloadedApk(@NonNull Context ctx, @Nullable File apk, @Nullable UpdateRelease release) {
         if (apk == null || release == null || !apk.exists() || apk.length() <= 0) return false;
         try {
             return isValidDownloadedApk(ctx, apk, release, sha256File(apk));
@@ -709,7 +712,7 @@ public final class UpdateManager {
 
     // ----------------------------------------------------------------- install
 
-    public static boolean canRequestInstall(Context ctx) {
+    public static boolean canRequestInstall(@NonNull Context ctx) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true;
         try {
             return ctx.getPackageManager().canRequestPackageInstalls();
@@ -718,14 +721,14 @@ public final class UpdateManager {
         }
     }
 
-    public static Intent buildInstallPermissionIntent(Context ctx) {
+    @NonNull public static Intent buildInstallPermissionIntent(@NonNull Context ctx) {
         Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
         intent.setData(Uri.parse("package:" + ctx.getPackageName()));
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         return intent;
     }
 
-    public static boolean openInstaller(Context ctx, File apk) {
+    public static boolean openInstaller(@NonNull Context ctx, @Nullable File apk) {
         if (apk == null || !apk.exists()) return false;
         try {
             Context app = ctx.getApplicationContext();
@@ -772,7 +775,7 @@ public final class UpdateManager {
         return PendingIntent.getActivity(app, requestCode, intent, flags);
     }
 
-    public static void showAvailableNotification(Context ctx, UpdateRelease release, File apk) {
+    public static void showAvailableNotification(@NonNull Context ctx, @Nullable UpdateRelease release, @Nullable File apk) {
         if (release == null || !Notifier.canNotify(ctx)) return;
         Context app = ctx.getApplicationContext();
         ensureChannel(app);
@@ -808,7 +811,7 @@ public final class UpdateManager {
         }
     }
 
-    public static void showDownloadingNotification(Context ctx, UpdateRelease release,
+    public static void showDownloadingNotification(@NonNull Context ctx, @Nullable UpdateRelease release,
                                                    long downloaded, long total) {
         if (release == null || !Notifier.canNotify(ctx)) return;
         Context app = ctx.getApplicationContext();
@@ -837,7 +840,7 @@ public final class UpdateManager {
         }
     }
 
-    public static void clearNotification(Context ctx) {
+    public static void clearNotification(@NonNull Context ctx) {
         try {
             NotificationManagerCompat.from(ctx.getApplicationContext()).cancel(NOTIFICATION_ID);
         } catch (Throwable t) {
@@ -910,7 +913,7 @@ public final class UpdateManager {
         return sb.toString();
     }
 
-    public static String formatSize(long bytes) {
+    @NonNull public static String formatSize(long bytes) {
         if (bytes < 1024) return bytes + " B";
         if (bytes < 1024L * 1024L) return String.format(Locale.ROOT, "%.0f KB", bytes / 1024.0);
         return String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));

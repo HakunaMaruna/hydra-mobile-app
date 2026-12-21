@@ -1,5 +1,7 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.NonNull;
+
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -54,7 +56,7 @@ public class CommunityAddChatsActivity extends AppCompatActivity {
     private final List<Conversation> filtered = new ArrayList<>();
     private final Set<String> selected = new LinkedHashSet<>();
 
-    public static Intent intent(Context ctx, String communityId) {
+    @NonNull public static Intent intent(@NonNull Context ctx, @NonNull String communityId) {
         Intent i = new Intent(ctx, CommunityAddChatsActivity.class);
         i.putExtra(EXTRA_ID, communityId);
         return i;

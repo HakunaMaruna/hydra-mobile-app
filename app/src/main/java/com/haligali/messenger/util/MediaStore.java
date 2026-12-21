@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.net.Uri;
 import android.util.Base64;
@@ -65,11 +68,11 @@ public final class MediaStore {
         public UploadResult(String url, String keyB64) { this.url = url; this.keyB64 = keyB64; }
     }
 
-    public static UploadResult uploadEncrypted(Context ctx, Uri source) throws Exception {
+    @NonNull public static UploadResult uploadEncrypted(@NonNull Context ctx, @NonNull Uri source) throws Exception {
         return uploadEncrypted(ctx, source, null);
     }
 
-    public static UploadResult uploadEncrypted(Context ctx, Uri source, ProgressListener progress) throws Exception {
+    @NonNull public static UploadResult uploadEncrypted(@NonNull Context ctx, @NonNull Uri source, @Nullable ProgressListener progress) throws Exception {
         if (progress != null) progress.onProgress(1);
         byte[] plain = readAll(ctx, source);
         if (progress != null) progress.onProgress(10);
@@ -87,7 +90,7 @@ public final class MediaStore {
      * text, so embedded images/files are addressed by a plain URL).
      * Streams the source so multi-gigabyte files never load into memory.
      */
-    public static String uploadPlain(Context ctx, Uri source, ProgressListener progress) throws Exception {
+    @NonNull public static String uploadPlain(@NonNull Context ctx, @NonNull Uri source, @Nullable ProgressListener progress) throws Exception {
         // Fast path: a real file on disk — stream it with its exact length.
         if ("file".equals(source.getScheme())) {
             File f = new File(source.getPath());
@@ -173,7 +176,7 @@ public final class MediaStore {
     }
 
     /** Compress image to JPEG for "normal" send; returns a temp file Uri. */
-    public static Uri compressImage(Context ctx, Uri source, int maxPx, int quality) {
+    @NonNull public static Uri compressImage(@NonNull Context ctx, @NonNull Uri source, int maxPx, int quality) {
         try {
             android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
             o.inJustDecodeBounds = true;
@@ -201,7 +204,7 @@ public final class MediaStore {
         }
     }
 
-    public static File downloadDecrypted(Context ctx, String url, String keyB64, String nameHint) throws Exception {
+    @NonNull public static File downloadDecrypted(@NonNull Context ctx, @NonNull String url, @NonNull String keyB64, @Nullable String nameHint) throws Exception {
         File dir = new File(ctx.getCacheDir(), "media");
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
@@ -255,7 +258,7 @@ public final class MediaStore {
     public interface Progress { void onProgress(int percent); }
 
     /** Download+decrypt to a specific target file (for user-visible downloads). */
-    public static File downloadDecryptedTo(Context ctx, String url, String keyB64, String displayName, File targetDir, Progress progress) throws Exception {
+    @NonNull public static File downloadDecryptedTo(@NonNull Context ctx, @NonNull String url, @NonNull String keyB64, @Nullable String displayName, @Nullable File targetDir, @Nullable Progress progress) throws Exception {
         if (targetDir == null) targetDir = new File(ctx.getCacheDir(), "media");
         //noinspection ResultOfMethodCallIgnored
         targetDir.mkdirs();
@@ -381,7 +384,7 @@ public final class MediaStore {
      * the public host with the same paths, so rewrite at the transport
      * layer and old voice/photos/files keep downloading.
      */
-    public static String normalizeDownloadUrl(String urlStr) {
+    @Nullable public static String normalizeDownloadUrl(@Nullable String urlStr) {
         if (urlStr == null) return null;
         if (urlStr.startsWith("http://201.8.90.241:8081/")) {
             return MEDIA_PUBLIC + urlStr.substring("http://201.8.90.241:8081".length());
@@ -393,26 +396,26 @@ public final class MediaStore {
     }
 
 
-    public static String buildMediaBody(String kind, UploadResult up, String mime, String name,
-                                        long durationMs, String waveform, String caption) {
+    @NonNull public static String buildMediaBody(@NonNull String kind, @NonNull UploadResult up, @NonNull String mime, @NonNull String name,
+                                        long durationMs, @NonNull String waveform, @NonNull String caption) {
         return buildMediaBody(kind, up, mime, name, durationMs, waveform, caption, false);
     }
 
-    public static String buildMediaBody(String kind, UploadResult up, String mime, String name,
-                                        long durationMs, String waveform, String caption,
+    @NonNull public static String buildMediaBody(@NonNull String kind, @NonNull UploadResult up, @NonNull String mime, @NonNull String name,
+                                        long durationMs, @NonNull String waveform, @NonNull String caption,
                                         boolean original) {
         return buildMediaBody(kind, up, mime, name, durationMs, waveform, caption, original, null, null);
     }
 
-    public static String buildMediaBody(String kind, UploadResult up, String mime, String name,
-                                        long durationMs, String waveform, String caption,
-                                        boolean original, String replyToId, String replyPreview) {
+    @NonNull public static String buildMediaBody(@NonNull String kind, @NonNull UploadResult up, @NonNull String mime, @NonNull String name,
+                                        long durationMs, @NonNull String waveform, @NonNull String caption,
+                                        boolean original, @NonNull String replyToId, @NonNull String replyPreview) {
         return buildMediaBody(kind, up, mime, name, durationMs, waveform, caption, original, replyToId, replyPreview, 0, 0);
     }
 
-    public static String buildMediaBody(String kind, UploadResult up, String mime, String name,
-                                        long durationMs, String waveform, String caption,
-                                        boolean original, String replyToId, String replyPreview,
+    @NonNull public static String buildMediaBody(@NonNull String kind, @NonNull UploadResult up, @Nullable String mime, @Nullable String name,
+                                        long durationMs, @Nullable String waveform, @Nullable String caption,
+                                        boolean original, @Nullable String replyToId, @Nullable String replyPreview,
                                         int width, int height) {
         try {
             JSONObject o = new JSONObject();
@@ -441,18 +444,18 @@ public final class MediaStore {
     }
 
     /** Build a media descriptor carrying several images (an album) in one message. */
-    public static String buildAlbumBody(java.util.List<UploadResult> ups,
-                                        java.util.List<String> mimes,
-                                        java.util.List<String> names,
-                                        String caption, boolean original) {
+    @NonNull public static String buildAlbumBody(@NonNull java.util.List<UploadResult> ups,
+                                        @NonNull java.util.List<String> mimes,
+                                        @NonNull java.util.List<String> names,
+                                        @NonNull String caption, boolean original) {
         return buildAlbumBody(ups, mimes, names, caption, original, null, null);
     }
 
-    public static String buildAlbumBody(java.util.List<UploadResult> ups,
-                                        java.util.List<String> mimes,
-                                        java.util.List<String> names,
-                                        String caption, boolean original,
-                                        String replyToId, String replyPreview) {
+    @Nullable public static String buildAlbumBody(@Nullable java.util.List<UploadResult> ups,
+                                        @Nullable java.util.List<String> mimes,
+                                        @Nullable java.util.List<String> names,
+                                        @Nullable String caption, boolean original,
+                                        @Nullable String replyToId, @Nullable String replyPreview) {
         try {
             JSONObject o = new JSONObject();
             o.put("v", 1);
@@ -492,11 +495,11 @@ public final class MediaStore {
         }
     }
 
-    public static boolean isMediaBody(String body) {
+    public static boolean isMediaBody(@Nullable String body) {
         return body != null && body.startsWith("HGMEDIA1:");
     }
 
-    public static void applyMediaBody(com.haligali.messenger.model.Msg m, String body) {
+    public static void applyMediaBody(@Nullable com.haligali.messenger.model.Msg m, @Nullable String body) {
         if (m == null || body == null || !body.startsWith("HGMEDIA1:")) return;
         try {
             JSONObject o = new JSONObject(body.substring("HGMEDIA1:".length()));
@@ -547,12 +550,12 @@ public final class MediaStore {
         }
     }
 
-    public static boolean isSticker(com.haligali.messenger.model.Msg m) {
+    public static boolean isSticker(@Nullable com.haligali.messenger.model.Msg m) {
         return m != null && KIND_IMAGE.equals(m.mediaKind)
                 && m.fileName != null && m.fileName.startsWith("hgstk_");
     }
 
-    public static String displayLabel(com.haligali.messenger.model.Msg m) {
+    @NonNull public static String displayLabel(@Nullable com.haligali.messenger.model.Msg m) {
         if (m == null || m.mediaKind == null) return m == null ? "" : m.text;
         if (isSticker(m)) return "Стикер";
         switch (m.mediaKind) {
@@ -565,7 +568,7 @@ public final class MediaStore {
         }
     }
 
-    public static String guessMime(Context ctx, Uri uri, String fallback) {
+    @Nullable public static String guessMime(@NonNull Context ctx, @Nullable Uri uri, @Nullable String fallback) {
         try {
             String t = ctx.getContentResolver().getType(uri);
             if (t != null) return t;
@@ -586,7 +589,7 @@ public final class MediaStore {
         return fallback != null ? fallback : "application/octet-stream";
     }
 
-    public static String guessName(Context ctx, Uri uri, String kind) {
+    @NonNull public static String guessName(@NonNull Context ctx, @NonNull Uri uri, @NonNull String kind) {
         try {
             android.database.Cursor c = ctx.getContentResolver().query(uri,
                     new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null);

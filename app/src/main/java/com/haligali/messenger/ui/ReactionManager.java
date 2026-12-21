@@ -1,5 +1,8 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.model.Msg;
 import com.haligali.messenger.util.DiagLog;
@@ -36,7 +39,7 @@ public class ReactionManager {
     }
 
     /** Toggle the like on {@code msg} (heart <-> none). Returns the new state. */
-    public boolean toggleLike(Msg msg) {
+    public boolean toggleLike(@Nullable Msg msg) {
         if (msg == null || msg.id == null) return false;
         String cur = msg.myReaction == null ? "" : msg.myReaction;
         boolean liked = !REACTION_HEART.equals(cur);
@@ -46,7 +49,7 @@ public class ReactionManager {
     }
 
     /** Set a specific reaction on {@code msg}. */
-    public void setReaction(Msg msg, String emoji) {
+    public void setReaction(@Nullable Msg msg, @NonNull String emoji) {
         if (msg == null || msg.id == null) return;
         applyReaction(msg, emoji);
     }

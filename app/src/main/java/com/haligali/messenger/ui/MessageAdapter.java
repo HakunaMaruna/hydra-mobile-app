@@ -1,5 +1,7 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
@@ -61,11 +63,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     public interface SelectionListener { void onSelectionChanged(int count); }
     public interface StickerPackListener { void onStickerPack(String link); }
     private StickerPackListener stickerPackListener;
-    public void setStickerPackListener(StickerPackListener l) { this.stickerPackListener = l; }
+    public void setStickerPackListener(@NonNull StickerPackListener l) { this.stickerPackListener = l; }
     /** Row tap in a reading feed (the wall): open the channel post. */
     public interface OpenListener { void onOpen(Msg msg); }
     private OpenListener openListener;
-    public void setOpenListener(OpenListener l) { this.openListener = l; }
+    public void setOpenListener(@NonNull OpenListener l) { this.openListener = l; }
     // The wall shows posts as wider cards than a one-to-one chat bubble.
     private boolean wallMode;
     public void setWallMode(boolean on) { this.wallMode = on; }
@@ -105,7 +107,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     // the top of the screen, not as a quote); only a quote of another comment
     // renders as a quote block.
     private String threadPostId;
-    public void setThreadPostId(String postId) { this.threadPostId = postId; }
+    public void setThreadPostId(@NonNull String postId) { this.threadPostId = postId; }
 
     /** Whether the quote block above this message should be drawn. */
     private boolean showsQuote(Msg m) {
@@ -184,11 +186,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         return false;
     }
     private String playingId = null;
-    public void setActionListener(ActionListener l) { this.actionListener = l; }
-    public void setSelectionListener(SelectionListener l) { this.selectionListener = l; }
+    public void setActionListener(@NonNull ActionListener l) { this.actionListener = l; }
+    public void setSelectionListener(@NonNull SelectionListener l) { this.selectionListener = l; }
 
     public boolean isSelectionMode() { return selectionMode; }
-    public java.util.List<Msg> getSelected() {
+    @Nullable public java.util.List<Msg> getSelected() {
         java.util.ArrayList<Msg> out = new java.util.ArrayList<>();
         for (Msg m : items) if (m.id != null && selectedIds.contains(m.id)) out.add(m);
         return out;
@@ -200,14 +202,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         notifyDataSetChanged();
         if (selectionListener != null) selectionListener.onSelectionChanged(0);
     }
-    public void startSelection(Msg m) {
+    public void startSelection(@Nullable Msg m) {
         selectionMode = true;
         selectedIds.clear();
         if (m != null && m.id != null) { selectedIds.add(m.id); pulseId = m.id; }
         notifyDataSetChanged();
         if (selectionListener != null) selectionListener.onSelectionChanged(selectedIds.size());
     }
-    public void toggleSelection(Msg m) {
+    public void toggleSelection(@Nullable Msg m) {
         if (m == null || m.id == null) return;
         if (selectedIds.contains(m.id)) selectedIds.remove(m.id);
         else selectedIds.add(m.id);
@@ -215,7 +217,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         notifyDataSetChanged();
         if (selectionListener != null) selectionListener.onSelectionChanged(selectedIds.size());
     }
-    public void pulse(Msg m) {
+    public void pulse(@Nullable Msg m) {
         // Rebind only the rows involved: notifyDataSetChanged() made the whole list
         // re-measure and could visibly jump while it settled.
         String previous = pulseId;
@@ -226,7 +228,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (now >= 0 && now != was) notifyItemChanged(now);
     }
 
-    public void setItems(List<Msg> msgs) {
+    public void setItems(@Nullable List<Msg> msgs) {
         final java.util.List<Msg> old = new java.util.ArrayList<>(items);
         final java.util.List<Object[]> oldSnap = new java.util.ArrayList<>(contentSnapshots);
         final java.util.List<Msg> next = msgs != null ? new java.util.ArrayList<>(msgs) : new java.util.ArrayList<Msg>();
@@ -364,12 +366,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private static boolean eq(Object a, Object b) { return a == null ? b == null : a.equals(b); }
 
     /** Rebind one row after a like toggled on its stored message. */
-    public void refreshLike(Msg m) {
+    public void refreshLike(@Nullable Msg m) {
         int pos = indexOfId(m == null ? null : m.id);
         if (pos >= 0) notifyItemChanged(pos);
     }
 
-    public int indexOfId(String id) {
+    public int indexOfId(@Nullable String id) {
         if (id == null) return -1;
         for (int i = 0; i < items.size(); i++) {
             Msg m = items.get(i);
@@ -378,7 +380,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         return -1;
     }
 
-    public Msg getItem(int pos) {
+    @Nullable public Msg getItem(int pos) {
         if (pos < 0 || pos >= items.size()) return null;
         return items.get(pos);
     }
@@ -1856,7 +1858,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private static volatile long pendingMenuAt;
     private static final long PENDING_MENU_TTL_MS = 8000L;
 
-    public static void requestMenuOnReturn(String peer, String msgId) {
+    public static void requestMenuOnReturn(@NonNull String peer, @NonNull String msgId) {
         pendingMenuPeer = peer;
         pendingMenuId = msgId;
         pendingMenuAt = android.os.SystemClock.uptimeMillis();
@@ -1872,7 +1874,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     /** Returns {peer,msgId} once and clears it, or null. Requests older than a
      *  few seconds are ignored: a stale request must never open a menu when the
      *  user later enters the chat from somewhere else. */
-    public static String[] consumePendingMenu() {
+    @Nullable public static String[] consumePendingMenu() {
         String peer = pendingMenuPeer;
         String id = pendingMenuId;
         long at = pendingMenuAt;
@@ -2249,7 +2251,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     /** Voter identity used to show this user's own choice. */
     private String pollVoterKey;
-    public void setPollVoterKey(String key) { this.pollVoterKey = key; }
+    public void setPollVoterKey(@NonNull String key) { this.pollVoterKey = key; }
 
     private void bindPoll(H h, Msg m) {
         if (h.pollContainer == null) return;
@@ -4987,10 +4989,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     }
 
     /** Public wrapper so the media gallery resolves the same source as a bubble. */
-    public static String sourceFor(Msg m) { return mediaSource(m); }
+    @NonNull public static String sourceFor(@NonNull Msg m) { return mediaSource(m); }
 
     /** Decode a small bitmap for gallery tiles (shares the bubble image cache). */
-    public static android.graphics.Bitmap loadThumb(Context ctx, String src, int maxPx) {
+    @Nullable public static android.graphics.Bitmap loadThumb(@NonNull Context ctx, @Nullable String src, int maxPx) {
         if (src == null) return null;
         android.graphics.Bitmap cached = IMG_CACHE.get(src);
         if (cached != null && !cached.isRecycled()) return cached;

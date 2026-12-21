@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 
@@ -41,7 +44,7 @@ public final class SpaceLinkPreview {
     }
 
     /** Last resolved metadata if still fresh, or null. */
-    public static JSONObject cached(String slug, String token) {
+    @Nullable public static JSONObject cached(@NonNull String slug, @NonNull String token) {
         String canonical = Usernames.spaceSlug(slug);
         if (canonical.isEmpty()) return null;
         Cached c = CACHE.get(cacheKey(canonical, token));
@@ -52,7 +55,7 @@ public final class SpaceLinkPreview {
     }
 
     /** Load public/private space metadata on a worker thread; callback is off the UI thread. */
-    public static void load(Context ctx, String slug, String token, Callback cb) {
+    public static void load(@Nullable Context ctx, @NonNull String slug, @NonNull String token, @Nullable Callback cb) {
         final String canonical = Usernames.spaceSlug(slug);
         if (canonical.isEmpty() || ctx == null) {
             if (cb != null) cb.onPreview(null);
@@ -84,7 +87,7 @@ public final class SpaceLinkPreview {
     }
 
     /** Public endpoint serving the space photo; private links require their invite token. */
-    public static String photoUrl(String slug, String token) {
+    @NonNull public static String photoUrl(@NonNull String slug, @Nullable String token) {
         String canonical = Usernames.spaceSlug(slug);
         if (canonical.isEmpty()) return "";
         String url = "https://panel.hydrachat.online/api/public/spaces/"
@@ -96,7 +99,7 @@ public final class SpaceLinkPreview {
     }
 
     /** Downscale/upscale blur suitable for a private space preview backdrop. */
-    public static Bitmap blurCached(String key, Bitmap src) {
+    @Nullable public static Bitmap blurCached(@Nullable String key, @Nullable Bitmap src) {
         if (src == null) return null;
         if (key != null) {
             Bitmap cached = BLUR_CACHE.get(key);

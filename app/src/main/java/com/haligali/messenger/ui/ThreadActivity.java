@@ -1,5 +1,8 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
@@ -47,7 +50,7 @@ public class ThreadActivity extends AppCompatActivity {
     /** Reactive store subscription (2.2.3); closed in onPause/onStop. */
     private AutoCloseable storeObserver;
 
-    public static Intent intent(Context ctx, String peer, String rootId, String rootText, String title) {
+    @NonNull public static Intent intent(@NonNull Context ctx, @NonNull String peer, @NonNull String rootId, @Nullable String rootText, @Nullable String title) {
         Intent i = new Intent(ctx, ThreadActivity.class);
         i.putExtra(EXTRA_PEER, peer);
         i.putExtra(EXTRA_ROOT_ID, rootId);

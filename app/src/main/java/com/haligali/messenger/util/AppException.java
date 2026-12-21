@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.Nullable;
+
 /**
  * Unified application exception with error codes.
  * Replaces scattered {@code catch (Throwable ignored)} blocks with explicit,
@@ -31,7 +33,7 @@ public class AppException extends Exception {
         this.code = code;
     }
 
-    public Code getCode() {
+    @Nullable public Code getCode() {
         return code;
     }
 

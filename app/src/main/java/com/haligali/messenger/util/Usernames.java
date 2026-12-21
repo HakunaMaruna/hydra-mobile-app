@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
@@ -38,7 +41,7 @@ public final class Usernames {
     private Usernames() {}
 
     /** Lowercased bare localpart of a JID/username, leading '@' stripped. */
-    public static String localpart(String jid) {
+    @NonNull public static String localpart(@Nullable String jid) {
         if (jid == null) return "";
         String s = jid.trim().toLowerCase(Locale.ROOT);
         int slash = s.indexOf('/');
@@ -50,38 +53,38 @@ public final class Usernames {
     }
 
     /** "@alice" for any user/bot/room JID, or "" when unusable. */
-    public static String atName(String jid) {
+    @NonNull public static String atName(@NonNull String jid) {
         String lp = localpart(jid);
         return lp.isEmpty() ? "" : "@" + lp;
     }
 
-    public static String normalize(String candidate) {
+    @NonNull public static String normalize(@NonNull String candidate) {
         return localpart(candidate);
     }
 
-    public static boolean isValid(String candidate) {
+    public static boolean isValid(@NonNull String candidate) {
         String u = normalize(candidate);
         return USERNAME_RE.matcher(u).matches() && !RESERVED.contains(u);
     }
 
-    public static boolean isValidBot(String candidate) {
+    public static boolean isValidBot(@NonNull String candidate) {
         String u = normalize(candidate);
         return BOT_RE.matcher(u).matches() && !RESERVED.contains(u);
     }
 
-    public static boolean isReserved(String candidate) {
+    public static boolean isReserved(@NonNull String candidate) {
         return RESERVED.contains(normalize(candidate));
     }
 
     /** Bot accounts: mandatory _bot suffix (system botfather account exempt). */
-    public static boolean isBot(String jid) {
+    public static boolean isBot(@NonNull String jid) {
         String lp = localpart(jid);
         return lp.equals("botfather") || lp.equals("tokenbot") || lp.equals("support")
                 || lp.endsWith("_bot");
     }
 
     /** Search query normalization: trim, lowercase, drop leading '@'. */
-    public static String normalizeQuery(String q) {
+    @NonNull public static String normalizeQuery(@Nullable String q) {
         if (q == null) return "";
         String s = q.trim().toLowerCase(Locale.ROOT);
         if (s.startsWith("@")) s = s.substring(1).trim();
@@ -89,14 +92,14 @@ public final class Usernames {
     }
 
     /** Slug suggestion for a room username from a human title ("Мой Канал!" -> "мойканал" filtered to [a-z0-9_]). */
-    public static String suggestSlug(String title) {
+    @NonNull public static String suggestSlug(@Nullable String title) {
         if (title == null) return "";
         String s = title.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "");
         return s;
     }
 
     /** Convert a human space name or legacy alias to the canonical space handle. */
-    public static String spaceSlug(String value) {
+    @NonNull public static String spaceSlug(@Nullable String value) {
         String raw = value == null ? "" : value.trim();
         while (raw.startsWith("@")) raw = raw.substring(1);
         String slug = normalize(raw).replaceAll("[^a-z0-9_]", "");
@@ -107,7 +110,7 @@ public final class Usernames {
         return slug + "_space";
     }
 
-    public static boolean isValidSpaceSlug(String value) {
+    public static boolean isValidSpaceSlug(@NonNull String value) {
         String slug = spaceSlug(value);
         return SPACE_RE.matcher(slug).matches() && !RESERVED.contains(slug);
     }

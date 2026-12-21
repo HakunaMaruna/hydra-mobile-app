@@ -1,5 +1,7 @@
 package com.haligali.messenger.data;
 
+import androidx.annotation.NonNull;
+
 import com.haligali.messenger.model.Shop;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -15,7 +17,7 @@ public final class ShopSorter {
     private ShopSorter() {}
 
     /** Weighted score. */
-    public static double score(Shop s) {
+    public static double score(@NonNull Shop s) {
         double rating = s.rating / 5.0;                         // 0..1
         double reviews = Math.log1p(Math.max(0, s.reviewCount)) / Math.log1p(5000); // 0..~1
         double relevance = clamp(s.relevance);
@@ -23,7 +25,7 @@ public final class ShopSorter {
         return relevance * 0.45 + reviews * 0.25 + rating * 0.30 + (s.verified ? 0.05 : 0.0);
     }
 
-    public static List<Shop> sorted(List<Shop> in) {
+    @NonNull public static List<Shop> sorted(@NonNull List<Shop> in) {
         List<Shop> out = new ArrayList<>(in);
         Collections.sort(out, new Comparator<Shop>() {
             @Override public int compare(Shop a, Shop b) {

@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -25,12 +28,12 @@ public final class Throttle {
      * @return true when the caller may proceed, false when the previous attempt
      *         is younger than the interval
      */
-    public boolean tryAcquire(String key) {
+    public boolean tryAcquire(@NonNull String key) {
         return tryAcquire(key, System.currentTimeMillis());
     }
 
     /** Same as {@link #tryAcquire(String)} with an explicit clock. */
-    public boolean tryAcquire(String key, long now) {
+    public boolean tryAcquire(@Nullable String key, long now) {
         if (key == null) return true;
         Long prev = lastAt.putIfAbsent(key, now);
         if (prev == null) return true;
@@ -41,14 +44,14 @@ public final class Throttle {
     }
 
     /** True when the key was attempted less than the interval ago. */
-    public boolean isThrottled(String key, long now) {
+    public boolean isThrottled(@Nullable String key, long now) {
         if (key == null) return false;
         Long prev = lastAt.get(key);
         return prev != null && now - prev < intervalMs;
     }
 
     /** Drop all keys, or only those with the given prefix when non-null. */
-    public void clear(String prefix) {
+    public void clear(@Nullable String prefix) {
         if (prefix == null) {
             lastAt.clear();
         } else {

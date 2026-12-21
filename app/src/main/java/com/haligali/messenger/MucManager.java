@@ -1,5 +1,8 @@
 package com.haligali.messenger;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -74,7 +77,7 @@ public final class MucManager {
      * @param roomJid room bare JID
      * @return MUC instance for the room, or {@code null} if it cannot be resolved
      */
-    public MultiUserChat mucFor(String roomJid) {
+    @NonNull public MultiUserChat mucFor(@NonNull String roomJid) {
         MultiUserChat muc = mucRooms.get(roomJid);
         if (xmpp.conn != null) {
             try {
@@ -107,7 +110,7 @@ public final class MucManager {
      * @param msg incoming stanza
      * @return {@code true} if the sender is this account (by occupant JID or nick)
      */
-    public boolean isOwnMucMessage(MultiUserChat muc, Message msg) {
+    public boolean isOwnMucMessage(@NonNull MultiUserChat muc, @Nullable Message msg) {
         try {
             if (msg == null || msg.getFrom() == null) return false;
             String own = xmpp.ownBareJid();
@@ -144,7 +147,7 @@ public final class MucManager {
      * @param roomJid room bare JID
      * @return {@code true} if join succeeded
      */
-    public boolean joinRoomAsMember(String roomJid) {
+    public boolean joinRoomAsMember(@NonNull String roomJid) {
         boolean ok = joinChannel(roomJid);
         if (ok) {
             if (ctx != null) {
@@ -213,7 +216,7 @@ public final class MucManager {
      * @param roomJid room bare JID
      * @return {@code true} when local membership is present
      */
-    public boolean isRoomMember(String roomJid) {
+    public boolean isRoomMember(@Nullable String roomJid) {
         if (roomJid == null || roomJid.trim().isEmpty()) return false;
         try {
             migrateRoomMembership();
@@ -242,7 +245,7 @@ public final class MucManager {
      * @param roomJid room bare JID
      * @return {@code true} if the room is joined
      */
-    public boolean joinChannel(String roomJid) {
+    public boolean joinChannel(@Nullable String roomJid) {
         if (xmpp.conn == null || roomJid == null) return false;
         ChatStore.init(ctx);
         // A declined invitation means the user explicitly refused access;
@@ -546,7 +549,7 @@ public final class MucManager {
      * @param roomJid room bare JID
      * @return {@code true} if leave was completed (or room was already absent)
      */
-    public boolean leaveChannel(String roomJid) {
+    public boolean leaveChannel(@Nullable String roomJid) {
         if (roomJid == null) return false;
         try {
             MultiUserChat muc = mucFor(roomJid);
@@ -598,7 +601,7 @@ public final class MucManager {
      * @param roomJid room bare JID
      * @return own {@link Occupant}, or {@code null} when unavailable
      */
-    public Occupant ownOccupant(String roomJid) {
+    @Nullable public Occupant ownOccupant(@NonNull String roomJid) {
         try {
             MultiUserChat muc = mucFor(roomJid);
             if (muc == null) return null;
@@ -619,7 +622,7 @@ public final class MucManager {
      * @param roomJid room bare JID
      * @return {@code true} when self occupant can speak as participant/moderator
      */
-    public boolean isOwnParticipant(String roomJid) {
+    public boolean isOwnParticipant(@NonNull String roomJid) {
         try {
             Occupant me = ownOccupant(roomJid);
             return me != null
@@ -636,7 +639,7 @@ public final class MucManager {
      * @param roomJid room bare JID
      * @return {@code true} when joined
      */
-    public boolean isJoinedToRoom(String roomJid) {
+    public boolean isJoinedToRoom(@NonNull String roomJid) {
         try {
             MultiUserChat muc = mucFor(roomJid);
             return muc != null && muc.isJoined();
@@ -652,7 +655,7 @@ public final class MucManager {
      * @param roomJid room bare JID
      * @return {@code true} when self occupant exists
      */
-    public boolean isSelfOccupant(String roomJid) {
+    public boolean isSelfOccupant(@NonNull String roomJid) {
         try {
             return ownOccupant(roomJid) != null;
         } catch (Throwable ignored) {
@@ -667,7 +670,7 @@ public final class MucManager {
      * @param jid JID string
      * @return {@code true} for conference JIDs (e.g. {@code @conference.*})
      */
-    public static boolean isConferenceJid(String jid) {
+    public static boolean isConferenceJid(@Nullable String jid) {
         if (jid == null) return false;
         return jid.toLowerCase(java.util.Locale.ROOT).contains("conference");
     }
@@ -683,7 +686,7 @@ public final class MucManager {
      *
      * @return last join error, or {@code null} if none
      */
-    public String getLastMucJoinError() {
+    @Nullable public String getLastMucJoinError() {
         return lastMucJoinError;
     }
 }

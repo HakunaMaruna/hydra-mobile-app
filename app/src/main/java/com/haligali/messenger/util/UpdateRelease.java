@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -49,7 +52,7 @@ public final class UpdateRelease {
     }
 
     /** Parse "1.2.3" (optional leading v) into [major, minor, patch], else null. */
-    public static int[] parseSemver(String v) {
+    public static int[] parseSemver(@Nullable String v) {
         if (v == null) return null;
         String t = v.trim();
         if (t.startsWith("v") || t.startsWith("V")) t = t.substring(1);
@@ -68,13 +71,13 @@ public final class UpdateRelease {
     }
 
     /** Sort-key versionCode derived from semver (ordering only). */
-    public static long semverCode(String v) {
+    public static long semverCode(@NonNull String v) {
         int[] p = parseSemver(v);
         if (p == null) return 0;
         return p[0] * 1000000L + p[1] * 1000L + p[2];
     }
 
-    public static boolean isSemverNewer(String candidate, String current) {
+    public static boolean isSemverNewer(@NonNull String candidate, @NonNull String current) {
         int[] a = parseSemver(candidate);
         int[] b = parseSemver(current);
         if (a == null || b == null) return false;
@@ -84,7 +87,7 @@ public final class UpdateRelease {
         return false;
     }
 
-    public boolean isValidFor(String expectedPackage) {
+    public boolean isValidFor(@Nullable String expectedPackage) {
         if (versionCode <= 0 || packageName.isEmpty() || apkUrl.isEmpty()) return false;
         if (expectedPackage != null && !expectedPackage.equals(packageName)) return false;
         if (!apkUrl.startsWith("https://")) return false;
@@ -101,16 +104,16 @@ public final class UpdateRelease {
      * endpoint order (backup mirror first, GitHub second), so callers can try the
      * mirror APK and fall back to the same GitHub build if needed.
      */
-    public static List<UpdateRelease> newerCandidates(List<UpdateRelease> releases,
-                                                      String packageName,
+    @NonNull public static List<UpdateRelease> newerCandidates(@NonNull List<UpdateRelease> releases,
+                                                      @NonNull String packageName,
                                                       long currentVersionCode) {
         return newerCandidates(releases, packageName, currentVersionCode, "");
     }
 
-    public static List<UpdateRelease> newerCandidates(List<UpdateRelease> releases,
-                                                      String packageName,
+    @NonNull public static List<UpdateRelease> newerCandidates(@Nullable List<UpdateRelease> releases,
+                                                      @NonNull String packageName,
                                                       long currentVersionCode,
-                                                      String currentVersionName) {
+                                                      @NonNull String currentVersionName) {
         List<UpdateRelease> out = new ArrayList<>();
         if (releases != null) {
             for (UpdateRelease r : releases) {

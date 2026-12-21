@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 
 import org.jivesoftware.smack.AbstractXMPPConnection;
@@ -53,7 +56,7 @@ public final class OmemoSupport {
 
     private volatile MucReceiver mucReceiver;
 
-    public void setMucReceiver(MucReceiver receiver) { this.mucReceiver = receiver; }
+    public void setMucReceiver(@NonNull MucReceiver receiver) { this.mucReceiver = receiver; }
 
     private OmemoManager omemoManager;
     public volatile boolean available;
@@ -86,12 +89,12 @@ public final class OmemoSupport {
 
     private static volatile OmemoSupport instance;
 
-    public static synchronized OmemoSupport get() {
+    @NonNull public static synchronized OmemoSupport get() {
         if (instance == null) instance = new OmemoSupport();
         return instance;
     }
 
-    public synchronized void setup(AbstractXMPPConnection conn, Context ctx, final Receiver receiver) {
+    public synchronized void setup(@Nullable AbstractXMPPConnection conn, @Nullable Context ctx, @Nullable final Receiver receiver) {
         if (conn == null) { available = false; return; }
         this.lastConn = conn;
         if (ctx != null) {
@@ -304,13 +307,13 @@ public final class OmemoSupport {
         setup(c, ctx, appReceiver);
     }
 
-    public OmemoManager manager() { retryIfNeeded(); return omemoManager; }
+    @NonNull public OmemoManager manager() { retryIfNeeded(); return omemoManager; }
 
     /**
      * Ledger of already-decrypted stanzas, for callers that decrypt themselves
      * (archived MUC posts bypass Smack's OMEMO listener).
      */
-    public OmemoDecryptLedger decryptLedger() { return decryptLedger; }
+    @NonNull public OmemoDecryptLedger decryptLedger() { return decryptLedger; }
 
     /**
      * OMEMO &lt;encrypted&gt; element of the stanza, or null when absent.
@@ -318,7 +321,7 @@ public final class OmemoSupport {
      * Smack 4.5, so getExtension(OmemoElement.class) always throws and
      * spammed "direct decrypt failed" on every checked message.
      */
-    public static OmemoElement omemoElement(org.jivesoftware.smack.packet.Stanza stanza) {
+    @Nullable public static OmemoElement omemoElement(@Nullable org.jivesoftware.smack.packet.Stanza stanza) {
         if (stanza == null) return null;
         try {
             Object el = stanza.getExtensionElement("encrypted", "eu.siacs.conversations.axolotl");
@@ -338,7 +341,7 @@ public final class OmemoSupport {
     }
 
     /** True when the stanza carries an OMEMO &lt;encrypted&gt; element. */
-    public static boolean hasOmemoElement(org.jivesoftware.smack.packet.Stanza stanza) {
+    public static boolean hasOmemoElement(@Nullable org.jivesoftware.smack.packet.Stanza stanza) {
         if (stanza == null) return false;
         if (omemoElement(stanza) != null) return true;
         try {
@@ -360,7 +363,7 @@ public final class OmemoSupport {
      * @return true when the stanza was consumed (decrypted, or a key-transport
      *         message that only establishes a session)
      */
-    public boolean tryDecrypt(org.jivesoftware.smack.packet.Stanza stanza, String senderBare) {
+    public boolean tryDecrypt(@Nullable org.jivesoftware.smack.packet.Stanza stanza, @Nullable String senderBare) {
         retryIfNeeded();
         OmemoManager m = omemoManager;
         if (!available || m == null || stanza == null || senderBare == null || senderBare.isEmpty()) return false;
@@ -547,7 +550,7 @@ public final class OmemoSupport {
     }
 
     /** True if OMEMO initialized AND the contact has an OMEMO-capable device. */
-    public boolean contactSupportsOmemo(String peerBare) {
+    public boolean contactSupportsOmemo(@Nullable String peerBare) {
         retryIfNeeded();
         OmemoManager m = omemoManager;
         if (!available || m == null || peerBare == null) return false;
@@ -579,7 +582,7 @@ public final class OmemoSupport {
         }
     }
 
-    public boolean sendOmemo(AbstractXMPPConnection conn, String peerBare, String text) {
+    public boolean sendOmemo(@NonNull AbstractXMPPConnection conn, @NonNull String peerBare, @NonNull String text) {
         return sendOmemo(conn, peerBare, text, null);
     }
 
@@ -587,22 +590,22 @@ public final class OmemoSupport {
      * Encrypt + send a chat message with OMEMO. Returns false to let caller
      * fall back to {@link Crypto} / plaintext.
      */
-    public boolean sendOmemo(AbstractXMPPConnection conn, String peerBare, String text, String stanzaId) {
+    public boolean sendOmemo(@NonNull AbstractXMPPConnection conn, @NonNull String peerBare, @NonNull String text, @NonNull String stanzaId) {
         return sendOmemo(conn, peerBare, text, stanzaId, null, null, null);
     }
 
-    public boolean sendOmemo(AbstractXMPPConnection conn, String peerBare, String text, String stanzaId,
-                             String replyToId, String replyToJid) {
+    public boolean sendOmemo(@NonNull AbstractXMPPConnection conn, @NonNull String peerBare, @NonNull String text, @NonNull String stanzaId,
+                             @NonNull String replyToId, @NonNull String replyToJid) {
         return sendOmemo(conn, peerBare, text, stanzaId, replyToId, replyToJid, null);
     }
 
-    public boolean sendOmemo(AbstractXMPPConnection conn, String peerBare, String text, String stanzaId,
-                             String replyToId, String replyToJid, String replyPreview) {
+    public boolean sendOmemo(@NonNull AbstractXMPPConnection conn, @NonNull String peerBare, @NonNull String text, @NonNull String stanzaId,
+                             @NonNull String replyToId, @NonNull String replyToJid, @NonNull String replyPreview) {
         return sendOmemo(conn, peerBare, text, stanzaId, replyToId, replyToJid, replyPreview, 0L);
     }
 
-    public boolean sendOmemo(AbstractXMPPConnection conn, String peerBare, String text, String stanzaId,
-                             String replyToId, String replyToJid, String replyPreview, long expiresAt) {
+    public boolean sendOmemo(@Nullable AbstractXMPPConnection conn, @Nullable String peerBare, @Nullable String text, @Nullable String stanzaId,
+                             @Nullable String replyToId, @Nullable String replyToJid, @Nullable String replyPreview, long expiresAt) {
         retryIfNeeded();
         OmemoManager m = omemoManager;
         if (!available || m == null || conn == null || peerBare == null || text == null) return false;
@@ -687,7 +690,7 @@ public final class OmemoSupport {
     }
 
     /** True if the room is members-only + non-anonymous, i.e. OMEMO group encryption is possible. */
-    public boolean mucSupportsOmemo(MultiUserChat muc) {
+    public boolean mucSupportsOmemo(@Nullable MultiUserChat muc) {
         retryIfNeeded();
         OmemoManager m = omemoManager;
         if (!available || m == null || muc == null) return false;
@@ -703,11 +706,11 @@ public final class OmemoSupport {
      * stanza. Returns false when OMEMO is unavailable for this room, so the
      * caller can fall back to plain text.
      */
-    public boolean sendOmemoToMuc(AbstractXMPPConnection conn, MultiUserChat muc, String text, String stanzaId) {
+    public boolean sendOmemoToMuc(@NonNull AbstractXMPPConnection conn, @NonNull MultiUserChat muc, @NonNull String text, @NonNull String stanzaId) {
         return sendOmemoToMuc(conn, muc, text, stanzaId, 0L);
     }
 
-    public boolean sendOmemoToMuc(AbstractXMPPConnection conn, MultiUserChat muc, String text, String stanzaId,
+    public boolean sendOmemoToMuc(@Nullable AbstractXMPPConnection conn, @Nullable MultiUserChat muc, @Nullable String text, @Nullable String stanzaId,
                                   long expiresAt) {
         retryIfNeeded();
         OmemoManager m = omemoManager;
@@ -818,7 +821,7 @@ public final class OmemoSupport {
      * Missing trust data also fails closed so a message is never delivered
      * without a recorded identity.
      */
-    public boolean verifySender(OmemoMessage.Received received) {
+    public boolean verifySender(@Nullable OmemoMessage.Received received) {
         try {
             Context c = appCtx;
             if (c == null || received == null) return false;
@@ -843,7 +846,7 @@ public final class OmemoSupport {
      * Refresh the peer device list and return all known devices with their
      * verification state. Network work: call from a worker thread.
      */
-    public java.util.List<OmemoTrustStore.PeerDevice> peerKeys(String peerBare) {
+    @NonNull public java.util.List<OmemoTrustStore.PeerDevice> peerKeys(@Nullable String peerBare) {
         retryIfNeeded();
         java.util.Map<Integer, String> live = new java.util.HashMap<>();
         OmemoManager m = omemoManager;
@@ -870,7 +873,7 @@ public final class OmemoSupport {
     }
 
     /** Own OMEMO fingerprint (for display / verification), or null. */
-    public String ownFingerprint() {
+    @Nullable public String ownFingerprint() {
         retryIfNeeded();
         OmemoManager m = omemoManager;
         if (!available || m == null) return null;

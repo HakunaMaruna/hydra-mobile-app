@@ -1,5 +1,8 @@
 package com.haligali.messenger.data;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import com.haligali.messenger.model.Msg;
 import java.util.List;
 import java.util.Map;
@@ -45,7 +48,7 @@ public class PendingOutbox {
     /** Generate a stable stanza ID for an outgoing message.
      *  @param text the message text (used as part of the ID for dedupe)
      *  @return a stable stanza ID */
-    public static String generateStanzaId(String text) {
+    @NonNull public static String generateStanzaId(@NonNull String text) {
         long timestamp = System.currentTimeMillis();
         long counter = idCounter.incrementAndGet();
         return "HGOUT" + String.format("%012x%04x", timestamp, counter);
@@ -53,7 +56,7 @@ public class PendingOutbox {
 
     /** Mark a stanza ID as delivered (via XEP-0198 MAM echo).
      *  @param stanzaId the stanza ID to mark */
-    public static void markDelivered(String stanzaId) {
+    public static void markDelivered(@NonNull String stanzaId) {
         PendingEntry entry = pendingMap.get(stanzaId);
         if (entry != null) {
             entry.delivered = true;
@@ -62,7 +65,7 @@ public class PendingOutbox {
 
     /** Check if a stanza ID has been delivered.
      *  @param stanzaId the stanza ID to check */
-    public static boolean isDelivered(String stanzaId) {
+    public static boolean isDelivered(@NonNull String stanzaId) {
         PendingEntry entry = pendingMap.get(stanzaId);
         return entry != null && entry.delivered;
     }
@@ -70,13 +73,13 @@ public class PendingOutbox {
     /** Record a newly sent message in the pending outbox.
      *  @param stanzaId the stanza ID
      *  @param timestamp when it was sent */
-    public static void recordSent(String stanzaId, long timestamp) {
+    public static void recordSent(@NonNull String stanzaId, long timestamp) {
         pendingMap.put(stanzaId, new PendingEntry(stanzaId, timestamp));
     }
 
     /** Get all pending (not yet delivered) stanza IDs.
      *  @return list of pending stanza IDs */
-    public static List<String> getPending() {
+    @Nullable public static List<String> getPending() {
         return pendingMap.entrySet().stream()
             .filter(e -> !e.getValue().delivered)
             .map(Map.Entry::getKey)
@@ -85,7 +88,7 @@ public class PendingOutbox {
 
     /** Remove a delivered entry from the pending outbox.
      *  @param stanzaId the stanza ID to remove */
-    public static void remove(String stanzaId) {
+    public static void remove(@NonNull String stanzaId) {
         pendingMap.remove(stanzaId);
     }
 
@@ -99,7 +102,7 @@ public class PendingOutbox {
 
     /** Get the sent timestamp for a stanza ID.
      *  @param stanzaId the stanza ID */
-    public static long getSentTimestamp(String stanzaId) {
+    public static long getSentTimestamp(@NonNull String stanzaId) {
         PendingEntry entry = pendingMap.get(stanzaId);
         return entry != null ? entry.sentTimestamp : -1;
     }
@@ -108,7 +111,7 @@ public class PendingOutbox {
      *  This is used by the resend worker to honestly report delivery state.
      *  @param stanzaId the stanza ID
      *  @param now current time */
-    public static Msg toStatusMsg(String stanzaId, long now, String peer) {
+    @NonNull public static Msg toStatusMsg(@NonNull String stanzaId, long now, @NonNull String peer) {
         long ts = getSentTimestamp(stanzaId);
         Msg m = new Msg(peer, true, "", true);
         m.id = stanzaId;

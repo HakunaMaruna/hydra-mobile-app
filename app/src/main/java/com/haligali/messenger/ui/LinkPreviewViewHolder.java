@@ -1,5 +1,7 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.view.View;
 import android.widget.ImageView;
@@ -60,7 +62,7 @@ public class LinkPreviewViewHolder extends RecyclerView.ViewHolder {
      * @param position adapter position of the item being bound, used to drop stale
      *                 asynchronous callbacks after a view is rebound/recycled.
      */
-    public boolean bind(Context ctx, Msg m, boolean wallMode, int position, String link) {
+    public boolean bind(@NonNull Context ctx, @NonNull Msg m, boolean wallMode, int position, @Nullable String link) {
         bindPosition = position;
         reset();
         if (m.deletedForAll || link == null) return false;

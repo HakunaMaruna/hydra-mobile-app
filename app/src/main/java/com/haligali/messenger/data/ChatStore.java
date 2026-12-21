@@ -176,7 +176,7 @@ public final class ChatStore {
     }
 
     /** @return true if the message was new, false if it was already stored (duplicate). */
-    public static synchronized boolean addMessage(Msg m) {
+    public static synchronized boolean addMessage(@Nullable Msg m) {
         init(appCtx);
         if (isDeleted(m)) {
             com.haligali.messenger.util.DiagLog.i("STORE", "skip deleted msg id=" + (m == null ? null : m.id));
@@ -342,7 +342,7 @@ public final class ChatStore {
      *
      * @return true when the stored timestamp was corrected.
      */
-    public static synchronized boolean reconcileTimestamp(String peer, String msgId, long ts) {
+    public static synchronized boolean reconcileTimestamp(@Nullable String peer, @Nullable String msgId, long ts) {
         if (peer == null || msgId == null || ts <= 0L) return false;
         if (!reconciledIds.add(msgId)) return false; // already corrected this session
         List<Msg> list = threads.get(peer);
@@ -365,7 +365,7 @@ public final class ChatStore {
         return false;
     }
 
-    public static synchronized void setOwnLocal(String local) {
+    public static synchronized void setOwnLocal(@Nullable String local) {
         ownLocal = local == null ? null : local.toLowerCase();
         // Purge any accidental "chat with myself" thread left from older builds.
         if (ownLocal != null && !ownLocal.isEmpty()) {
@@ -415,11 +415,11 @@ public final class ChatStore {
     // Opening a chat must not block the UI: persistAll() walks every thread
     // and upserts every conversation row, which was noticeable on large
     // databases. The debounced background persist still runs 400 ms later.
-    public static synchronized void setActivePeer(String peer) { activePeer = peer; if (peer != null) { unread.put(peer, 0); mentions.put(peer, 0); upsertConversationFor(peer); persistSoon(); } }
-    public static synchronized void clearActivePeer(String peer) { if (peer != null && peer.equals(activePeer)) activePeer = null; }
-    public static synchronized String getActivePeer() { return activePeer; }
+    public static synchronized void setActivePeer(@Nullable String peer) { activePeer = peer; if (peer != null) { unread.put(peer, 0); mentions.put(peer, 0); upsertConversationFor(peer); persistSoon(); } }
+    public static synchronized void clearActivePeer(@Nullable String peer) { if (peer != null && peer.equals(activePeer)) activePeer = null; }
+    @Nullable public static synchronized String getActivePeer() { return activePeer; }
 
-    public static synchronized String lastIncomingMessageId(String peer) {
+    @Nullable public static synchronized String lastIncomingMessageId(@NonNull String peer) {
         init(appCtx);
         List<Msg> list = threads.get(peer);
         if (list == null) return null;
@@ -430,7 +430,7 @@ public final class ChatStore {
         return null;
     }
 
-    public static synchronized List<Msg> failedOutgoingTextMessages() {
+    @NonNull public static synchronized List<Msg> failedOutgoingTextMessages() {
         init(appCtx);
         List<Msg> out = new ArrayList<>();
         for (List<Msg> list : threads.values()) {
@@ -444,7 +444,7 @@ public final class ChatStore {
         return out;
     }
 
-    public static synchronized List<Msg> pendingOutgoingTextMessages() {
+    @NonNull public static synchronized List<Msg> pendingOutgoingTextMessages() {
         init(appCtx);
         List<Msg> out = new ArrayList<>();
         long cutoff = System.currentTimeMillis() - 30_000L;
@@ -462,7 +462,7 @@ public final class ChatStore {
         return out;
     }
 
-    public static synchronized List<Msg> pendingOutgoingMediaMessages() {
+    @NonNull public static synchronized List<Msg> pendingOutgoingMediaMessages() {
         init(appCtx);
         List<Msg> out = new ArrayList<>();
         long cutoff = System.currentTimeMillis() - 20_000L;
@@ -478,18 +478,18 @@ public final class ChatStore {
         }
         return out;
     }
-    public static synchronized void setTyping(String peer, boolean composing) {
+    public static synchronized void setTyping(@Nullable String peer, boolean composing) {
         if (peer == null) return;
         if (composing) typingUntil.put(peer, System.currentTimeMillis() + 8000);
         else typingUntil.remove(peer);
         // Don't rebuild/scroll the message list just for chat-state; header reads isTyping separately.
     }
-    public static synchronized boolean isTyping(String peer) {
+    public static synchronized boolean isTyping(@NonNull String peer) {
         Long until = typingUntil.get(peer);
         return until != null && until > System.currentTimeMillis();
     }
-    public static synchronized void markRead(String peer) { unread.put(peer, 0); mentions.put(peer, 0); upsertConversationFor(peer); notifyChanged(); }
-    public static synchronized void markDelivered(String id) {
+    public static synchronized void markRead(@NonNull String peer) { unread.put(peer, 0); mentions.put(peer, 0); upsertConversationFor(peer); notifyChanged(); }
+    public static synchronized void markDelivered(@Nullable String id) {
         if (id == null || id.isEmpty()) return;
         boolean changed = false;
         for (List<Msg> list : threads.values()) {
@@ -510,7 +510,7 @@ public final class ChatStore {
         if (changed) notifyChanged();
     }
 
-    public static synchronized void markReadById(String id) {
+    public static synchronized void markReadById(@Nullable String id) {
         if (id == null || id.isEmpty()) return;
         boolean changed = false;
         for (List<Msg> list : threads.values()) {
@@ -533,20 +533,20 @@ public final class ChatStore {
         if (changed) notifyChanged();
     }
     /** True when a thread exists for this peer (mention resolution, badges). */
-    public static synchronized boolean hasConversation(String peer) {
+    public static synchronized boolean hasConversation(@Nullable String peer) {
         return peer != null && threads.containsKey(peer);
     }
 
     /** Stored display title for a peer, or null when unknown. */
-    public static synchronized String titleFor(String peer) {
+    @Nullable public static synchronized String titleFor(@Nullable String peer) {
         if (peer == null) return null;
         String t = titles.get(peer);
         return t == null || t.isEmpty() ? null : t;
     }
 
-    public static synchronized int unreadCount(String peer) { Integer v = unread.get(peer); return v == null ? 0 : v; }
-    public static synchronized boolean hasMention(String peer) { return mentionCount(peer) > 0; }
-    public static synchronized int mentionCount(String peer) { Integer v = mentions.get(peer); return v == null ? 0 : v; }
+    public static synchronized int unreadCount(@NonNull String peer) { Integer v = unread.get(peer); return v == null ? 0 : v; }
+    public static synchronized boolean hasMention(@NonNull String peer) { return mentionCount(peer) > 0; }
+    public static synchronized int mentionCount(@NonNull String peer) { Integer v = mentions.get(peer); return v == null ? 0 : v; }
     public static synchronized int totalUnread() {
         // Only visible conversations count. The raw map can hold phantom
         // keys — peers whose thread is gone (deleted/self/market purges,
@@ -608,7 +608,7 @@ public final class ChatStore {
      * discussion rooms, thread-less phantoms). Shown by long-pressing the
      * island badge so a stuck count can be identified from a screenshot.
      */
-    public static synchronized String unreadBreakdown() {
+    @NonNull public static synchronized String unreadBreakdown() {
         StringBuilder sb = new StringBuilder();
         for (Map.Entry<String, Integer> e : unread.entrySet()) {
             Integer v = e.getValue();
@@ -630,14 +630,14 @@ public final class ChatStore {
         return sb.toString();
     }
 
-    public static synchronized void setStatus(String peer, String status) { if (peer != null && status != null) { statuses.put(peer, status); notifyChanged(); } }
-    public static synchronized String getStatus(String peer) {
+    public static synchronized void setStatus(@Nullable String peer, @Nullable String status) { if (peer != null && status != null) { statuses.put(peer, status); notifyChanged(); } }
+    @Nullable public static synchronized String getStatus(@NonNull String peer) {
         String s = statuses.get(peer);
         if (s != null) return s;
         return STATUS_OFFLINE;
     }
 
-    public static synchronized List<Msg> messagesFor(String peer) {
+    @NonNull public static synchronized List<Msg> messagesFor(@NonNull String peer) {
         init(appCtx);
         List<Msg> list = threads.get(peer);
         if (list == null) return new ArrayList<Msg>();
@@ -649,7 +649,7 @@ public final class ChatStore {
     }
 
     /** How many loaded messages reply to this one (a message thread). */
-    public static synchronized int replyCount(String peer, String rootId) {
+    public static synchronized int replyCount(@Nullable String peer, @Nullable String rootId) {
         init(appCtx);
         if (peer == null || rootId == null || rootId.isEmpty()) return 0;
         List<Msg> list = threads.get(peer);
@@ -662,7 +662,7 @@ public final class ChatStore {
     }
 
     /** Copies of messages with a future auto-delete deadline, for rescheduling after restart. */
-    public static synchronized List<Msg> expiringMessages() {
+    @NonNull public static synchronized List<Msg> expiringMessages() {
         init(appCtx);
         long now = System.currentTimeMillis();
         List<Msg> out = new ArrayList<>();
@@ -677,7 +677,7 @@ public final class ChatStore {
     }
 
     /** Oldest still-shown timestamp of a thread, or 0 when it has no usable stamp. */
-    public static synchronized long oldestTimestamp(String peer) {
+    public static synchronized long oldestTimestamp(@NonNull String peer) {
         init(appCtx);
         List<Msg> list = threads.get(peer);
         if (list == null || list.isEmpty()) return 0L;
@@ -689,7 +689,7 @@ public final class ChatStore {
     }
 
     /** Messages in {@code peer} that reply to {@code replyToId} (channel comments). */
-    public static synchronized List<Msg> messagesForReply(String peer, String replyToId) {
+    @NonNull public static synchronized List<Msg> messagesForReply(@NonNull String peer, @Nullable String replyToId) {
         List<Msg> out = new ArrayList<>();
         if (replyToId == null || replyToId.isEmpty()) return out;
         for (Msg m : messagesFor(peer)) {
@@ -699,7 +699,7 @@ public final class ChatStore {
     }
 
     /** Cheap reply/comment count without copying the whole thread. */
-    public static synchronized int countReplies(String peer, String replyToId) {
+    public static synchronized int countReplies(@Nullable String peer, @Nullable String replyToId) {
         if (peer == null || replyToId == null || replyToId.isEmpty()) return 0;
         List<Msg> list = threads.get(peer);
         if (list == null) return 0;
@@ -711,12 +711,12 @@ public final class ChatStore {
     }
 
     /** Comments under a channel post, stored in the channel's discussion room. */
-    public static synchronized int commentCount(String channelPeer, String postId) {
+    public static synchronized int commentCount(@NonNull String channelPeer, @NonNull String postId) {
         String discussion = com.haligali.messenger.util.ChannelSettings.discussionJid(channelPeer);
         return countReplies(discussion, postId);
     }
 
-    public static synchronized boolean hasThread(String peer) {
+    public static synchronized boolean hasThread(@Nullable String peer) {
         return peer != null && threads.containsKey(peer);
     }
 
@@ -727,7 +727,7 @@ public final class ChatStore {
     }
 
     /** Toggle an Instagram-style "like" on a message; returns the new state. */
-    public static synchronized boolean toggleLike(String peer, String msgId) {
+    public static synchronized boolean toggleLike(@Nullable String peer, @Nullable String msgId) {
         if (peer == null || msgId == null) return false;
         List<Msg> list = threads.get(peer);
         if (list == null) return false;
@@ -746,7 +746,7 @@ public final class ChatStore {
     private static final String RX_SEP = "\u0001";
 
     /** Per-emoji reaction counts for a message, most popular first. */
-    public static java.util.LinkedHashMap<String, Integer> reactionCountsOf(Msg m) {
+    @NonNull public static java.util.LinkedHashMap<String, Integer> reactionCountsOf(@Nullable Msg m) {
         java.util.LinkedHashMap<String, Integer> counts = new java.util.LinkedHashMap<>();
         if (m == null || m.reactionUsers == null || m.reactionUsers.isEmpty()) return counts;
         // Dedupe by normalized user first: legacy stored rows may contain the
@@ -773,7 +773,7 @@ public final class ChatStore {
     }
 
     /** Number of recorded reposts of a message. */
-    public static int repostCountOf(Msg m) {
+    public static int repostCountOf(@Nullable Msg m) {
         if (m == null || m.repostUsers == null || m.repostUsers.isEmpty()) return 0;
         int n = 0;
         for (String k : m.repostUsers.split(";")) if (!k.isEmpty()) n++;
@@ -784,8 +784,8 @@ public final class ChatStore {
      * Set senderKey's reaction on a message (empty emoji clears it).
      * Idempotent under MAM replay. Returns true when state changed.
      */
-    public static synchronized boolean applyReaction(String peer, String msgId, String senderKey,
-                                                     String emoji, String myKey) {
+    public static synchronized boolean applyReaction(@Nullable String peer, @Nullable String msgId, @Nullable String senderKey,
+                                                     @Nullable String emoji, @NonNull String myKey) {
         if (peer == null || msgId == null || senderKey == null) return false;
         // Normalize 1-1 sender identity to the bare JID so live, MAM-replayed
         // and carbon copies of one reaction dedupe to a single entry. Room
@@ -830,7 +830,7 @@ public final class ChatStore {
     }
 
     /** Record one repost (dedupe key) on a message. Returns true when new. */
-    public static synchronized boolean applyRepost(String peer, String msgId, String dedupeKey) {
+    public static synchronized boolean applyRepost(@Nullable String peer, @Nullable String msgId, @Nullable String dedupeKey) {
         if (peer == null || msgId == null || dedupeKey == null || dedupeKey.isEmpty()) return false;
         List<Msg> list = threads.get(peer);
         if (list == null) return false;
@@ -923,7 +923,7 @@ public final class ChatStore {
                 ConversationCache.build(appCtx, threads, titles, types, ownLocal));
     }
 
-    public static synchronized void ensureThread(String peer, String title) {
+    public static synchronized void ensureThread(@Nullable String peer, @Nullable String title) {
         init(appCtx);
         // "Hydra Market" chat is disabled: never recreate its thread.
         if (isMarketPeer(peer)) return;
@@ -951,39 +951,39 @@ public final class ChatStore {
         notifyChanged();
     }
 
-    public static synchronized void ensureThread(String peer, String title, com.haligali.messenger.model.ChatType type) {
+    public static synchronized void ensureThread(@NonNull String peer, @NonNull String title, @Nullable com.haligali.messenger.model.ChatType type) {
         ensureThread(peer, title);
         if (type != null) { types.put(peer, type); upsertConversationFor(peer); notifyChanged(); }
     }
 
-    public static synchronized void setType(String peer, com.haligali.messenger.model.ChatType type) {
+    public static synchronized void setType(@NonNull String peer, @NonNull com.haligali.messenger.model.ChatType type) {
         types.put(peer, type); upsertConversationFor(peer); notifyChanged();
     }
 
-    public static synchronized boolean isChannel(String peer) {
+    public static synchronized boolean isChannel(@Nullable String peer) {
         if (peer == null) return false;
         com.haligali.messenger.model.ChatType t = types.get(peer);
         return t == com.haligali.messenger.model.ChatType.CHANNEL;
     }
 
-    public static synchronized com.haligali.messenger.model.ChatType typeOf(String peer) {
+    @NonNull public static synchronized com.haligali.messenger.model.ChatType typeOf(@Nullable String peer) {
         if (peer == null) return com.haligali.messenger.model.ChatType.DIRECT;
         com.haligali.messenger.model.ChatType t = types.get(peer);
         return t != null ? t : com.haligali.messenger.model.ChatType.DIRECT;
     }
 
     /** Synthetic per-account "saved messages" thread. */
-    public static synchronized String favoritesPeer() {
+    @NonNull public static synchronized String favoritesPeer() {
         String local = ownLocal;
         if (local == null || local.trim().isEmpty()) local = "me";
         return "favorites." + local + "@" + com.haligali.messenger.XmppDefaults.XMPP_DOMAIN;
     }
 
-    public static synchronized boolean isFavoritesPeer(String peer) {
+    public static synchronized boolean isFavoritesPeer(@Nullable String peer) {
         return peer != null && peer.equalsIgnoreCase(favoritesPeer());
     }
 
-    public static synchronized java.util.List<String> channelPeers() {
+    @NonNull public static synchronized java.util.List<String> channelPeers() {
         java.util.List<String> out = new java.util.ArrayList<>();
         for (java.util.Map.Entry<String, com.haligali.messenger.model.ChatType> e : types.entrySet()) {
             if (e.getValue() == com.haligali.messenger.model.ChatType.CHANNEL) out.add(e.getKey());
@@ -992,7 +992,7 @@ public final class ChatStore {
     }
 
     /** All MUC rooms (channels + groups) that this device should stay joined to. */
-    public static synchronized java.util.List<String> roomPeers() {
+    @NonNull public static synchronized java.util.List<String> roomPeers() {
         java.util.List<String> out = new java.util.ArrayList<>();
         for (java.util.Map.Entry<String, com.haligali.messenger.model.ChatType> e : types.entrySet()) {
             if (e.getValue() == com.haligali.messenger.model.ChatType.CHANNEL
@@ -1008,7 +1008,7 @@ public final class ChatStore {
     }
 
     // ---- edit/delete/status (Stage 1 groundwork) ----
-    public static synchronized void updateMessageStatus(String peer, String msgId, int status) {
+    public static synchronized void updateMessageStatus(@NonNull String peer, @Nullable String msgId, int status) {
         List<Msg> list = threads.get(peer);
         if (list == null) return;
         for (Msg m : list) {
@@ -1021,7 +1021,7 @@ public final class ChatStore {
         }
     }
 
-    public static synchronized void editMessage(String peer, String msgId, String newText) {
+    public static synchronized void editMessage(@NonNull String peer, @Nullable String msgId, @NonNull String newText) {
         List<Msg> list = threads.get(peer);
         if (list == null) return;
         for (Msg m : list) {
@@ -1042,7 +1042,7 @@ public final class ChatStore {
      * If the decrypted body is a media payload (HGMEDIA1:...), parse it and
      * persist all media fields so the message renders as media, not raw JSON.
      */
-    public static synchronized boolean healMessageText(String peer, String msgId, String newText) {
+    public static synchronized boolean healMessageText(@Nullable String peer, @Nullable String msgId, @Nullable String newText) {
         if (peer == null || msgId == null || newText == null) return false;
         List<Msg> list = threads.get(peer);
         if (list == null) return false;
@@ -1065,7 +1065,7 @@ public final class ChatStore {
         return false;
     }
 
-    public static synchronized void deleteMessageLocal(String peer, String msgId) {
+    public static synchronized void deleteMessageLocal(@NonNull String peer, @Nullable String msgId) {
         markDeleted(peer, msgId);
         List<Msg> list = threads.get(peer);
         if (list == null) return;
@@ -1076,7 +1076,7 @@ public final class ChatStore {
     }
 
     /** Remove leaked key/encryption control messages accidentally stored in a chat. */
-    public static synchronized int purgeLeakedControlMessages(String peer) {
+    public static synchronized int purgeLeakedControlMessages(@Nullable String peer) {
         if (peer == null) return 0;
         List<Msg> list = threads.get(peer);
         if (list == null) return 0;
@@ -1100,7 +1100,7 @@ public final class ChatStore {
         return removed;
     }
 
-    public static synchronized void deleteMessageForAll(String peer, String msgId) {
+    public static synchronized void deleteMessageForAll(@NonNull String peer, @Nullable String msgId) {
         markDeleted(peer, msgId);
         List<Msg> list = threads.get(peer);
         if (list == null) return;
@@ -1146,7 +1146,7 @@ public final class ChatStore {
     }
 
     /** Record a message as deleted so MAM/live delivery cannot re-add it. */
-    public static synchronized void markDeleted(String peer, String msgId) {
+    public static synchronized void markDeleted(@NonNull String peer, @Nullable String msgId) {
         if (appCtx == null) return;
         Msg target = null;
         List<Msg> list = threads.get(peer);
@@ -1204,7 +1204,7 @@ public final class ChatStore {
         }
     }
 
-    public static synchronized boolean isDeletedId(String id) {
+    public static synchronized boolean isDeletedId(@Nullable String id) {
         if (appCtx == null || id == null || id.isEmpty()) return false;
         try {
             java.util.Set<String> ids = deletedSp().getStringSet("ids", null);
@@ -1217,7 +1217,7 @@ public final class ChatStore {
         }
     }
 
-    public static synchronized boolean isDeleted(Msg m) {
+    public static synchronized boolean isDeleted(@Nullable Msg m) {
         if (appCtx == null || m == null) return false;
         try {
             java.util.Set<String> ids = deletedSp().getStringSet("ids", null);
@@ -1272,7 +1272,7 @@ public final class ChatStore {
     }
 
     /** Remove deleted-for-all tombstones after grace period (2 min) or if orphaned from old session. */
-    public static synchronized void purgeTombstones(String peer) {
+    public static synchronized void purgeTombstones(@Nullable String peer) {
         if (peer == null) return;
         List<Msg> list = threads.get(peer);
         if (list == null) return;
@@ -1303,7 +1303,7 @@ public final class ChatStore {
     }
 
     /** Remove posts whose auto-delete timer has expired (stage 3, C26). */
-    public static synchronized void purgeExpired(String peer) {
+    public static synchronized void purgeExpired(@Nullable String peer) {
         if (peer == null) return;
         List<Msg> list = threads.get(peer);
         if (list == null) return;
@@ -1325,7 +1325,7 @@ public final class ChatStore {
     }
 
     /** True for the disabled "Hydra Market" chat peer (shop@domain). */
-    public static boolean isMarketPeer(String peer) {
+    public static boolean isMarketPeer(@Nullable String peer) {
         if (peer == null) return false;
         String p = peer.trim().toLowerCase(java.util.Locale.ROOT);
         if (p.equals(ShopSampleData.DEMO_SHOP_JID.toLowerCase(java.util.Locale.ROOT))) return true;
@@ -1389,7 +1389,7 @@ public final class ChatStore {
     }
 
     /** Remove every message of a chat but keep the conversation itself in the list. */
-    public static synchronized void clearMessages(String peer) {
+    public static synchronized void clearMessages(@Nullable String peer) {
         if (peer == null) return;
         List<Msg> list = threads.get(peer);
         if (list != null) {
@@ -1410,18 +1410,18 @@ public final class ChatStore {
         notifyChanged();
     }
 
-    public static synchronized Msg getMessage(String peer, String msgId) {
+    @Nullable public static synchronized Msg getMessage(@NonNull String peer, @Nullable String msgId) {
         List<Msg> list = threads.get(peer);
         if (list == null || msgId == null) return null;
         for (Msg m : list) if (msgId.equals(m.id)) return m;
         return null;
     }
 
-    public static synchronized boolean hasMessage(String peer, String msgId) {
+    public static synchronized boolean hasMessage(@NonNull String peer, @NonNull String msgId) {
         return getMessage(peer, msgId) != null;
     }
 
-    public static synchronized Msg findByMediaUrl(String peer, String mediaUrl) {
+    @Nullable public static synchronized Msg findByMediaUrl(@Nullable String peer, @Nullable String mediaUrl) {
         if (peer == null || mediaUrl == null) return null;
         List<Msg> list = threads.get(peer);
         if (list == null) return null;
@@ -1432,7 +1432,7 @@ public final class ChatStore {
         return null;
     }
 
-    public static synchronized void updateMediaLocal(String msgId, String localPath, String imageUri) {
+    public static synchronized void updateMediaLocal(@Nullable String msgId, @NonNull String localPath, @Nullable String imageUri) {
         if (msgId == null) return;
         boolean changed = false;
         for (List<Msg> list : threads.values()) {
@@ -1454,7 +1454,7 @@ public final class ChatStore {
         if (changed) notifyChanged();
     }
 
-    public static synchronized void updateAlbumMedia(String msgId, java.util.List<String> urls, java.util.List<String> keys) {
+    public static synchronized void updateAlbumMedia(@Nullable String msgId, @Nullable java.util.List<String> urls, @Nullable java.util.List<String> keys) {
         if (msgId == null) return;
         boolean changed = false;
         for (java.util.List<Msg> list : threads.values()) {
@@ -1479,7 +1479,7 @@ public final class ChatStore {
         if (changed) notifyChanged();
     }
 
-    public static synchronized void updateUploadProgress(String msgId, int percent, boolean uploading) {
+    public static synchronized void updateUploadProgress(@Nullable String msgId, int percent, boolean uploading) {
         if (msgId == null) return;
         boolean changed = false;
         for (List<Msg> list : threads.values()) {

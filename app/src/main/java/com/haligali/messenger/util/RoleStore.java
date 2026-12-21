@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -45,7 +47,7 @@ public final class RoleStore {
         return cached;
     }
 
-    public static boolean isModerator(Context ctx, String jid) {
+    public static boolean isModerator(@Nullable Context ctx, @Nullable String jid) {
         if (ctx == null || jid == null || jid.isEmpty()) return false;
         String bare = jid.trim().toLowerCase(Locale.ROOT);
         int slash = bare.indexOf('/');
@@ -53,7 +55,7 @@ public final class RoleStore {
         return load(ctx).contains(bare);
     }
 
-    public static void refreshAsync(Context ctx) {
+    public static void refreshAsync(@Nullable Context ctx) {
         if (ctx == null) return;
         final Context app = ctx.getApplicationContext();
         try {

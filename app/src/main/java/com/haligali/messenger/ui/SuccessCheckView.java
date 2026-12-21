@@ -1,5 +1,7 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.Nullable;
+
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -106,7 +108,7 @@ public class SuccessCheckView extends View {
     }
 
     /** Shows the confirmation over the whole activity and removes itself when done. */
-    public static void show(Activity activity) {
+    public static void show(@Nullable Activity activity) {
         if (activity == null || activity.isFinishing()) return;
         final ViewGroup root = activity.findViewById(android.R.id.content);
         if (root == null) return;

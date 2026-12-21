@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 
 import androidx.annotation.NonNull;
@@ -31,7 +33,7 @@ public class ResendWorker extends Worker {
         }
     }
 
-    public static void enqueue(Context ctx) {
+    public static void enqueue(@Nullable Context ctx) {
         if (ctx == null) return;
         try {
             Constraints c = new Constraints.Builder()

@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -89,7 +92,7 @@ public final class CommunityStore {
         return c.getApplicationContext().getSharedPreferences(PREF, Context.MODE_PRIVATE);
     }
 
-    public static synchronized List<Community> list(Context c) {
+    @Nullable public static synchronized List<Community> list(@Nullable Context c) {
         List<Community> out = new ArrayList<>();
         if (c == null) return out;
         try {
@@ -278,7 +281,7 @@ public final class CommunityStore {
         prefs(c).edit().putString(KEY, arr.toString()).apply();
     }
 
-    public static synchronized Community get(Context c, String id) {
+    @Nullable public static synchronized Community get(@NonNull Context c, @Nullable String id) {
         if (id == null) return null;
         for (Community cm : list(c)) if (id.equals(cm.id)) return cm;
         return null;
@@ -288,14 +291,14 @@ public final class CommunityStore {
         return value == null || value.isEmpty() ? null : value;
     }
 
-    public static synchronized Community bySlug(Context c, String slug) {
+    @Nullable public static synchronized Community bySlug(@NonNull Context c, @Nullable String slug) {
         if (slug == null) return null;
         for (Community cm : list(c)) if (slug.equalsIgnoreCase(cm.slug)) return cm;
         return null;
     }
 
     /** Role from the server-backed membership record; local spaces belong to this account. */
-    public static String roleOf(Community cm, String account) {
+    @NonNull public static String roleOf(@Nullable Community cm, @Nullable String account) {
         if (cm == null || account == null || account.isEmpty()) return "";
         if (cm.slug == null || cm.slug.isEmpty()) return Permissions.OWNER;
         if (account.equalsIgnoreCase(cm.owner)) return Permissions.OWNER;
@@ -306,7 +309,7 @@ public final class CommunityStore {
     }
 
     /** Check membership using the same full account address as the server. */
-    public static boolean isMember(Context c, Community cm) {
+    public static boolean isMember(@Nullable Context c, @Nullable Community cm) {
         if (c == null || cm == null) return false;
         String me;
         try {
@@ -319,7 +322,7 @@ public final class CommunityStore {
     }
 
     /** Merge a server space into the local cache, preserving its local photo/id. */
-    public static synchronized Community mergeRemote(Context c, JSONObject remote) {
+    @Nullable public static synchronized Community mergeRemote(@Nullable Context c, @Nullable JSONObject remote) {
         if (c == null || remote == null) return null;
         String slug = remote.optString("slug", "").trim().toLowerCase(java.util.Locale.ROOT);
         if (slug.isEmpty()) return null;
@@ -448,7 +451,7 @@ public final class CommunityStore {
         return target;
     }
 
-    public static synchronized void reconcileRemote(Context c, java.util.Set<String> remoteSlugs) {
+    public static synchronized void reconcileRemote(@Nullable Context c, @Nullable java.util.Set<String> remoteSlugs) {
         if (c == null || remoteSlugs == null) return;
         List<Community> keep = new ArrayList<>();
         for (Community cm : list(c)) {
@@ -460,8 +463,8 @@ public final class CommunityStore {
     }
 
     /** Apply server-side visibility filtering without losing owner-only entries. */
-    public static synchronized void applyPublishedPeers(Context c, String id,
-                                                        List<String> acceptedPeers) {
+    public static synchronized void applyPublishedPeers(@Nullable Context c, @Nullable String id,
+                                                        @Nullable List<String> acceptedPeers) {
         if (c == null || id == null || acceptedPeers == null) return;
         List<Community> items = list(c);
         for (Community cm : items) if (id.equals(cm.id)) {
@@ -475,10 +478,10 @@ public final class CommunityStore {
         save(c, items);
     }
 
-    public static synchronized void setSharing(Context c, String id, String slug,
-                                               String visibility, String owner,
-                                               String inviteToken, List<String> members,
-                                               List<String> admins, String description) {
+    public static synchronized void setSharing(@Nullable Context c, @Nullable String id, @NonNull String slug,
+                                               @Nullable String visibility, @NonNull String owner,
+                                               @Nullable String inviteToken, @Nullable List<String> members,
+                                               @Nullable List<String> admins, @Nullable String description) {
         if (c == null || id == null) return;
         List<Community> items = list(c);
         for (Community cm : items) {
@@ -500,35 +503,35 @@ public final class CommunityStore {
         save(c, items);
     }
 
-    public static synchronized void setDescription(Context c, String id, String description) {
+    public static synchronized void setDescription(@Nullable Context c, @Nullable String id, @Nullable String description) {
         if (c == null || id == null) return;
         List<Community> items = list(c);
         for (Community cm : items) if (id.equals(cm.id)) cm.description = description == null ? "" : description;
         save(c, items);
     }
 
-    public static synchronized void setListed(Context c, String id, boolean listed) {
+    public static synchronized void setListed(@Nullable Context c, @Nullable String id, boolean listed) {
         if (c == null || id == null) return;
         List<Community> items = list(c);
         for (Community cm : items) if (id.equals(cm.id)) cm.listed = listed;
         save(c, items);
     }
 
-    public static synchronized void setArchived(Context c, String id, boolean archived) {
+    public static synchronized void setArchived(@Nullable Context c, @Nullable String id, boolean archived) {
         if (c == null || id == null) return;
         List<Community> items = list(c);
         for (Community cm : items) if (id.equals(cm.id)) cm.archived = archived;
         save(c, items);
     }
 
-    public static synchronized void setPinnedPost(Context c, String id, String text) {
+    public static synchronized void setPinnedPost(@Nullable Context c, @Nullable String id, @Nullable String text) {
         if (c == null || id == null) return;
         List<Community> items = list(c);
         for (Community cm : items) if (id.equals(cm.id)) cm.pinnedPost = text == null ? "" : text;
         save(c, items);
     }
 
-    public static synchronized void setPeerCategory(Context c, String id, String peer, String category) {
+    public static synchronized void setPeerCategory(@Nullable Context c, @Nullable String id, @Nullable String peer, @Nullable String category) {
         if (c == null || id == null || peer == null) return;
         List<Community> items = list(c);
         for (Community cm : items) if (id.equals(cm.id)) {
@@ -538,7 +541,7 @@ public final class CommunityStore {
         save(c, items);
     }
 
-    public static synchronized void setJoinMode(Context c, String id, String joinMode) {
+    public static synchronized void setJoinMode(@Nullable Context c, @Nullable String id, @NonNull String joinMode) {
         if (c == null || id == null) return;
         List<Community> items = list(c);
         String mode = "approval".equals(joinMode) ? "approval" : "open";
@@ -546,7 +549,7 @@ public final class CommunityStore {
         save(c, items);
     }
 
-    public static synchronized Community create(Context c, String name) {
+    @Nullable public static synchronized Community create(@Nullable Context c, @Nullable String name) {
         if (c == null) return null;
         Community cm = new Community();
         cm.id = UUID.randomUUID().toString();
@@ -558,7 +561,7 @@ public final class CommunityStore {
         return cm;
     }
 
-    public static synchronized void delete(Context c, String id) {
+    public static synchronized void delete(@Nullable Context c, @Nullable String id) {
         if (c == null || id == null) return;
         List<Community> items = list(c);
         List<Community> keep = new ArrayList<>();
@@ -573,7 +576,7 @@ public final class CommunityStore {
         return c != null && !ChannelSettings.published(c, p);
     }
 
-    public static synchronized void addPeer(Context c, String id, String peer) {
+    public static synchronized void addPeer(@Nullable Context c, @Nullable String id, @Nullable String peer) {
         if (c == null || id == null || peer == null || peer.isEmpty()) return;
         List<Community> items = list(c);
         for (Community cm : items) {
@@ -586,7 +589,7 @@ public final class CommunityStore {
         save(c, items);
     }
 
-    public static synchronized void removePeer(Context c, String id, String peer) {
+    public static synchronized void removePeer(@Nullable Context c, @Nullable String id, @Nullable String peer) {
         if (c == null || id == null || peer == null) return;
         List<Community> items = list(c);
         for (Community cm : items) {
@@ -598,8 +601,8 @@ public final class CommunityStore {
         save(c, items);
     }
 
-    public static synchronized void restoreLocalContent(Context c, String id, String visibility,
-                                                         List<String> peers, List<String> localPeers) {
+    public static synchronized void restoreLocalContent(@Nullable Context c, @Nullable String id, @Nullable String visibility,
+                                                         @Nullable List<String> peers, @Nullable List<String> localPeers) {
         if (c == null || id == null) return;
         List<Community> items = list(c);
         for (Community cm : items) if (id.equals(cm.id)) {
@@ -613,7 +616,7 @@ public final class CommunityStore {
     }
 
     /** Partition entries before sharing: open spaces publish only public rooms. */
-    public static synchronized Community prepareForShare(Context c, String id, String visibility) {
+    @Nullable public static synchronized Community prepareForShare(@Nullable Context c, @Nullable String id, @NonNull String visibility) {
         if (c == null || id == null) return null;
         List<Community> items = list(c);
         Community found = null;
@@ -639,7 +642,7 @@ public final class CommunityStore {
         return found;
     }
 
-    public static synchronized void setPhotoSyncedAt(Context c, String id, long version) {
+    public static synchronized void setPhotoSyncedAt(@Nullable Context c, @Nullable String id, long version) {
         if (c == null || id == null) return;
         List<Community> items = list(c);
         for (Community cm : items) if (id.equals(cm.id)) cm.photoSyncedAt = version;
@@ -647,7 +650,7 @@ public final class CommunityStore {
     }
 
     /** Peers in explicit local order, then any remaining peers. */
-    public static synchronized List<String> orderedPeers(Community cm) {
+    @NonNull public static synchronized List<String> orderedPeers(@Nullable Community cm) {
         List<String> out = new ArrayList<>();
         if (cm == null) return out;
         List<String> all = new ArrayList<>(cm.peers);
@@ -659,7 +662,7 @@ public final class CommunityStore {
         return out;
     }
 
-    public static synchronized void setOrder(Context c, String id, List<String> order) {
+    public static synchronized void setOrder(@Nullable Context c, @Nullable String id, @Nullable List<String> order) {
         if (c == null || id == null || order == null) return;
         List<Community> items = list(c);
         for (Community cm : items) {
@@ -673,7 +676,7 @@ public final class CommunityStore {
     }
 
     /** Move a peer one position up (negative delta) or down (positive). */
-    public static synchronized boolean movePeer(Context c, String id, String peer, int delta) {
+    public static synchronized boolean movePeer(@Nullable Context c, @Nullable String id, @Nullable String peer, int delta) {
         if (c == null || id == null || peer == null || delta == 0) return false;
         List<Community> items = list(c);
         for (Community cm : items) {
@@ -691,14 +694,14 @@ public final class CommunityStore {
         return false;
     }
 
-    public static synchronized void setPhoto(Context c, String id, String path) {
+    public static synchronized void setPhoto(@Nullable Context c, @Nullable String id, @NonNull String path) {
         if (c == null || id == null) return;
         List<Community> items = list(c);
         for (Community cm : items) if (id.equals(cm.id)) cm.photo = path;
         save(c, items);
     }
 
-    public static synchronized void rename(Context c, String id, String name) {
+    public static synchronized void rename(@Nullable Context c, @Nullable String id, @Nullable String name) {
         if (c == null || id == null || name == null || name.trim().isEmpty()) return;
         List<Community> items = list(c);
         for (Community cm : items) if (id.equals(cm.id)) cm.name = name.trim();

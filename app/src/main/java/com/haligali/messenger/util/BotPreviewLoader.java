@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.util.Log;
 
@@ -50,7 +52,7 @@ public final class BotPreviewLoader {
     }
 
     /** Load bot metadata from /api/public/bots/<name>. Cache key is user-bot pair. */
-    public static void load(Context ctx, String userId, String botName, Callback cb) {
+    public static void load(@Nullable Context ctx, @Nullable String userId, @Nullable String botName, @Nullable Callback cb) {
         if (botName == null || botName.isEmpty() || ctx == null) {
             if (cb != null) cb.onBotMetadata(null);
             return;
@@ -211,7 +213,7 @@ public final class BotPreviewLoader {
     }
 
     /** Clear cache for a user (e.g. on logout). */
-    public static void clearCache(String userId) {
+    public static void clearCache(@Nullable String userId) {
         if (userId == null) return;
         String prefix = userId + ":";
         CACHE.keySet().removeIf(k -> k.startsWith(prefix));

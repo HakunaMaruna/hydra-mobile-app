@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
@@ -49,7 +52,7 @@ public final class WallpaperStore {
     }
 
     /** Returns the stored spec for this peer, or the global one, or the default. */
-    public static String effectiveSpec(Context ctx, String peer) {
+    @NonNull public static String effectiveSpec(@NonNull Context ctx, @NonNull String peer) {
         String chat = readSpec(ctx, peer);
         if (chat != null && !chat.trim().isEmpty()) return chat.trim();
         String global = readSpec(ctx, null);
@@ -57,7 +60,7 @@ public final class WallpaperStore {
         return "preset:0";
     }
 
-    public static int effectivePreset(Context ctx, String peer) {
+    public static int effectivePreset(@NonNull Context ctx, @NonNull String peer) {
         String s = effectiveSpec(ctx, peer);
         if (s.startsWith("preset:")) {
             try { return Integer.parseInt(s.substring("preset:".length()).trim()); }
@@ -66,13 +69,13 @@ public final class WallpaperStore {
         return CUSTOM;
     }
 
-    public static String customPath(Context ctx, String peer) {
+    @Nullable public static String customPath(@NonNull Context ctx, @NonNull String peer) {
         String s = effectiveSpec(ctx, peer);
         if (s.startsWith("custom:")) return s.substring("custom:".length()).trim();
         return null;
     }
 
-    public static void setPreset(Context ctx, String peer, int preset) {
+    public static void setPreset(@NonNull Context ctx, @NonNull String peer, int preset) {
         if (preset < 0 || preset >= PRESET_COUNT) preset = 0;
         // Replacing a custom wallpaper with a preset frees the old file.
         String old = sp(ctx).getString(key(peer), null);
@@ -83,7 +86,7 @@ public final class WallpaperStore {
     }
 
     /** Copies the picked image into private storage. Returns true on success. */
-    public static boolean setCustom(Context ctx, String peer, Uri uri) {
+    public static boolean setCustom(@Nullable Context ctx, @Nullable String peer, @Nullable Uri uri) {
         if (ctx == null || uri == null) return false;
         try {
             byte[] bytes = readBytes(ctx, uri);
@@ -119,7 +122,7 @@ public final class WallpaperStore {
     }
 
     /** Removes a per-chat override (global reset goes back to the default preset). */
-    public static void reset(Context ctx, String peer) {
+    public static void reset(@NonNull Context ctx, @Nullable String peer) {
         if (peer == null) {
             setPreset(ctx, null, PRESET_DEFAULT);
             return;
@@ -132,13 +135,13 @@ public final class WallpaperStore {
     }
 
     /** Applies the effective wallpaper to a view (and an optional image view for photos). */
-    public static void apply(Context ctx, String peer, View target, ImageView photoView) {
+    public static void apply(@Nullable Context ctx, @NonNull String peer, @Nullable View target, @NonNull ImageView photoView) {
         if (ctx == null || target == null) return;
         applySpec(ctx, effectiveSpec(ctx, peer), target, photoView);
     }
 
     /** Applies an arbitrary stored spec string to a view. */
-    public static void applySpec(Context ctx, String spec, View target, ImageView photoView) {
+    public static void applySpec(@Nullable Context ctx, @Nullable String spec, @Nullable View target, @Nullable ImageView photoView) {
         if (ctx == null || target == null) return;
         String s = (spec == null || spec.trim().isEmpty()) ? "preset:0" : spec.trim();
         if (s.startsWith("custom:")) {
@@ -196,7 +199,7 @@ public final class WallpaperStore {
         return imageResForPreset(preset) != 0;
     }
 
-    public static Drawable presetDrawable(Context ctx, int preset) {
+    @NonNull public static Drawable presetDrawable(@NonNull Context ctx, int preset) {
         int imageRes = imageResForPreset(preset);
         if (imageRes != 0) {
             Drawable d = ContextCompat.getDrawable(ctx, imageRes);
@@ -233,7 +236,7 @@ public final class WallpaperStore {
         }
     }
 
-    public static String[] presetLabels() {
+    @NonNull public static String[] presetLabels() {
         return new String[]{"По умолчанию", "Тёмный", "Светлый", "Закат", "Море", "Изумруд"};
     }
 

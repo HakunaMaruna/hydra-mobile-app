@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -35,14 +38,14 @@ public final class BotFavorites {
 
     private BotFavorites() {}
 
-    public static String normName(String s) {
+    @NonNull public static String normName(@Nullable String s) {
         if (s == null) return "";
         String v = s.trim().toLowerCase(Locale.ROOT);
         int at = v.indexOf('@');
         return at >= 0 ? v.substring(0, at) : v;
     }
 
-    public static synchronized Set<String> load(Context ctx) {
+    @NonNull public static synchronized Set<String> load(@NonNull Context ctx) {
         Set<String> out = new HashSet<>();
         try {
             Set<String> raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -62,12 +65,12 @@ public final class BotFavorites {
         } catch (Throwable ignored) {}
     }
 
-    public static boolean isFavorite(Context ctx, String name) {
+    public static boolean isFavorite(@NonNull Context ctx, @NonNull String name) {
         return load(ctx).contains(normName(name));
     }
 
     /** Toggle locally; returns the new state. Sync separately (off-thread). */
-    public static synchronized boolean toggle(Context ctx, String name) {
+    public static synchronized boolean toggle(@NonNull Context ctx, @NonNull String name) {
         Set<String> cur = load(ctx);
         String v = normName(name);
         if (v.isEmpty()) return false;
@@ -77,7 +80,7 @@ public final class BotFavorites {
         return now;
     }
 
-    public static synchronized void mergeNames(Context ctx, Iterable<String> names) {
+    public static synchronized void mergeNames(@NonNull Context ctx, @Nullable Iterable<String> names) {
         if (names == null) return;
         Set<String> cur = load(ctx);
         boolean changed = false;
@@ -113,7 +116,7 @@ public final class BotFavorites {
     }
 
     /** Blocking GET + merge. Call off the main thread. Returns server list or null. */
-    public static List<String> fetchFromServer(Context ctx) {
+    @Nullable public static List<String> fetchFromServer(@NonNull Context ctx) {
         String[] creds = credentials(ctx);
         if (creds == null) return null;
         HttpURLConnection conn = null;
@@ -145,7 +148,7 @@ public final class BotFavorites {
     }
 
     /** Blocking POST of one toggle. Call off the main thread. */
-    public static void setOnServer(Context ctx, String name, boolean favorite) {
+    public static void setOnServer(@NonNull Context ctx, @NonNull String name, boolean favorite) {
         String[] creds = credentials(ctx);
         if (creds == null) return;
         HttpURLConnection conn = null;

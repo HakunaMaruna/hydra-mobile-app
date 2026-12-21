@@ -1,5 +1,8 @@
 package com.haligali.messenger.ui.modal;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import androidx.appcompat.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Color;
@@ -13,11 +16,11 @@ import com.haligali.messenger.R;
 public final class AppDialogs {
     private AppDialogs() {}
 
-    public static AlertDialog.Builder builder(Context c) {
+    @NonNull public static AlertDialog.Builder builder(@NonNull Context c) {
         return new AlertDialog.Builder(c, R.style.ThemeOverlay_HG_AppDialog);
     }
 
-    public static void stylize(AlertDialog dlg) {
+    public static void stylize(@Nullable AlertDialog dlg) {
         if (dlg == null || dlg.getWindow() == null) return;
         // Plain title/message/button dialogs have no content background of
         // their own; a transparent window makes the text float over the
@@ -31,7 +34,7 @@ public final class AppDialogs {
         }
     }
 
-    public static void showStyled(AlertDialog dlg) {
+    public static void showStyled(@NonNull AlertDialog dlg) {
         dlg.show();
         stylize(dlg);
         // tint buttons brand/danger by text heuristic not needed; default accent is brand

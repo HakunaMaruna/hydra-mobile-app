@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -52,7 +55,7 @@ public final class ChannelInviteLinks {
             return !revoked && !expired() && (maxUses <= 0 || uses < maxUses);
         }
 
-        public String url(String roomJid) { return ChannelAddress.inviteLink(roomJid, token); }
+        @NonNull public String url(@NonNull String roomJid) { return ChannelAddress.inviteLink(roomJid, token); }
     }
 
     private ChannelInviteLinks() {}
@@ -65,7 +68,7 @@ public final class ChannelInviteLinks {
         return ChannelAddress.username(roomJid) + "|links";
     }
 
-    public static List<Link> list(Context ctx, String roomJid) {
+    @NonNull public static List<Link> list(@NonNull Context ctx, @NonNull String roomJid) {
         ArrayList<Link> out = new ArrayList<>();
         try {
             JSONArray a = new JSONArray(sp(ctx).getString(k(roomJid), "[]"));
@@ -85,7 +88,7 @@ public final class ChannelInviteLinks {
     /** Newest first, so the fresh link is at the top of the settings list.
      *  Local-only mint kept for offline fallback; new links should come from
      *  the server via {@link #saveServerLink} so limits actually enforce. */
-    public static Link create(Context ctx, String roomJid, int days, int maxUses) {
+    @NonNull public static Link create(@NonNull Context ctx, @NonNull String roomJid, int days, int maxUses) {
         List<Link> all = list(ctx, roomJid);
         String token = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         long now = System.currentTimeMillis();
@@ -97,7 +100,7 @@ public final class ChannelInviteLinks {
     }
 
     /** Cache a plaintext token the server just minted (shown once, there). */
-    public static Link saveServerLink(Context ctx, String roomJid, String token,
+    @NonNull public static Link saveServerLink(@NonNull Context ctx, @NonNull String roomJid, @NonNull String token,
                                       int days, int maxUses, boolean requestNeeded) {
         List<Link> all = list(ctx, roomJid);
         long now = System.currentTimeMillis();
@@ -114,8 +117,8 @@ public final class ChannelInviteLinks {
      * Server timestamps are seconds; local ones are milliseconds.
      * Returns true when anything changed (the caller should re-render).
      */
-    public static boolean refreshFromServer(Context ctx, String roomJid,
-                                            java.util.List<com.haligali.messenger.XmppManager.ServerInvite> server) {
+    public static boolean refreshFromServer(@NonNull Context ctx, @NonNull String roomJid,
+                                            @Nullable java.util.List<com.haligali.messenger.XmppManager.ServerInvite> server) {
         if (server == null || server.isEmpty()) return false;
         java.util.Map<String, com.haligali.messenger.XmppManager.ServerInvite> byHash =
                 new java.util.HashMap<>();
@@ -157,7 +160,7 @@ public final class ChannelInviteLinks {
         }
     }
 
-    public static boolean revoke(Context ctx, String roomJid, String token) {
+    public static boolean revoke(@NonNull Context ctx, @NonNull String roomJid, @Nullable String token) {
         if (token == null) return false;
         List<Link> all = list(ctx, roomJid);
         boolean found = false;
@@ -175,7 +178,7 @@ public final class ChannelInviteLinks {
      * Spend one use of a link. Returns true and bumps the counter when the link
      * is still valid, false when it is expired, revoked or used up.
      */
-    public static boolean redeem(Context ctx, String roomJid, String token) {
+    public static boolean redeem(@NonNull Context ctx, @NonNull String roomJid, @Nullable String token) {
         if (token == null) return false;
         List<Link> all = list(ctx, roomJid);
         for (int i = 0; i < all.size(); i++) {

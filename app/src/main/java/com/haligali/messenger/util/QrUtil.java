@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.Nullable;
+
 import android.graphics.Bitmap;
 import android.graphics.Color;
 
@@ -18,7 +20,7 @@ public final class QrUtil {
 
     /** Styled QR modal: card surface, QR inside a rounded frame stroked with the
      *  avatar-ring color (bg_qr_frame), share button below. */
-    public static void show(android.app.Activity act, String title, String link) {
+    public static void show(@Nullable android.app.Activity act, @Nullable String title, @Nullable String link) {
         if (act == null || link == null || link.isEmpty()) return;
         Bitmap bmp = encode(link, 720);
         if (bmp == null) {
@@ -48,7 +50,7 @@ public final class QrUtil {
         }
     }
 
-    public static Bitmap encode(String text, int sizePx) {
+    @Nullable public static Bitmap encode(@Nullable String text, int sizePx) {
         if (text == null || text.isEmpty()) return null;
         try {
             Map<EncodeHintType, Object> hints = new EnumMap<>(EncodeHintType.class);

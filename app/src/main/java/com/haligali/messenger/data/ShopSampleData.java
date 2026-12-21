@@ -1,5 +1,7 @@
 package com.haligali.messenger.data;
 
+import androidx.annotation.NonNull;
+
 import com.haligali.messenger.model.Product;
 import com.haligali.messenger.model.Shop;
 import java.util.ArrayList;
@@ -11,7 +13,7 @@ public final class ShopSampleData {
     public static final String DEMO_SHOP_JID = "shop@" + com.haligali.messenger.XmppDefaults.XMPP_DOMAIN;
     public static final String DEMO_SHOP_NAME = "Hydra Маркет";
 
-    public static List<Shop> demoShops() {
+    @NonNull public static List<Shop> demoShops() {
         List<Shop> shops = new ArrayList<>();
         shops.add(demoShop("shop.fashion@" + com.haligali.messenger.XmppDefaults.XMPP_DOMAIN, "StyleShop", "Одежда и обувь", "👗", "fashion", 4.6, 1240, 0.92, true));
         shops.add(demoShop("shop.tech@" + com.haligali.messenger.XmppDefaults.XMPP_DOMAIN, "TechMart", "Гаджеты и электроника", "📱", "tech", 4.4, 3120, 0.88, true));
@@ -27,7 +29,7 @@ public final class ShopSampleData {
         return s;
     }
 
-    public static Shop haliGaliMarket() {
+    @NonNull public static Shop haliGaliMarket() {
         Shop shop = new Shop(DEMO_SHOP_JID, DEMO_SHOP_NAME,
                 "Товары прямо в мессенджере. Заказы шлются по XMPP с шифрованием.", "🛍️");
         shop.products.add(new Product("p1", "Сумка-мессенджер", "Водонепроницаемая, 12 л, для ноутбука до 15″.",
@@ -46,7 +48,7 @@ public final class ShopSampleData {
         return shop;
     }
 
-    public static Shop shopByJid(String jid) {
+    @NonNull public static Shop shopByJid(@NonNull String jid) {
         for (Shop s : demoShops()) {
             if (s.jid.equalsIgnoreCase(jid)) return s;
         }

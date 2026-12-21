@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.Nullable;
+
 import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.content.Context;
@@ -11,7 +13,7 @@ public final class ReminderScheduler {
 
     private ReminderScheduler() {}
 
-    public static void schedule(Context ctx, ReminderStore.Item it) {
+    public static void schedule(@Nullable Context ctx, @Nullable ReminderStore.Item it) {
         if (ctx == null || it == null || it.id == null || it.id.isEmpty()) return;
         try {
             AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
@@ -28,7 +30,7 @@ public final class ReminderScheduler {
         } catch (Throwable ignored) {}
     }
 
-    public static void cancel(Context ctx, String id) {
+    public static void cancel(@Nullable Context ctx, @Nullable String id) {
         if (ctx == null || id == null || id.isEmpty()) return;
         try {
             AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
@@ -37,7 +39,7 @@ public final class ReminderScheduler {
     }
 
     /** Re-arm every stored reminder (after reboot, app update or process start). */
-    public static void rescheduleAll(Context ctx) {
+    public static void rescheduleAll(@Nullable Context ctx) {
         if (ctx == null) return;
         try {
             for (ReminderStore.Item it : ReminderStore.all(ctx)) schedule(ctx, it);

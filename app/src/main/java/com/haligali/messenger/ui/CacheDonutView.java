@@ -1,5 +1,7 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.Nullable;
+
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -38,7 +40,7 @@ public class CacheDonutView extends View {
     }
 
     /** segments in bytes; draws proportion. */
-    public void setData(long[] values, int[] colors, String centerText, long total) {
+    public void setData(long[] values, int[] colors, @Nullable String centerText, long total) {
         this.segColors = colors != null ? colors : this.colors;
         this.centerText = centerText != null ? centerText : "";
         long sum = 0; for (long v : values) sum += Math.max(0, v);

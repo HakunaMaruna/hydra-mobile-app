@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -42,7 +45,7 @@ public final class OmemoDiag {
      * text. Empty when the message carries no such list (an auth-tag or payload
      * failure, which Smack reports without a recipient listing).
      */
-    public static Set<Integer> providedDeviceIds(String message) {
+    @NonNull public static Set<Integer> providedDeviceIds(@Nullable String message) {
         if (message == null || message.isEmpty()) return Collections.emptySet();
         Matcher m = PROVIDED_KEYS.matcher(message);
         if (!m.find()) return Collections.emptySet();
@@ -66,7 +69,7 @@ public final class OmemoDiag {
      * why decryption failed, and a failed stanza that was already decrypted once
      * also answers true.</p>
      */
-    public static boolean addressedTo(String message, int deviceId) {
+    public static boolean addressedTo(@NonNull String message, int deviceId) {
         return providedDeviceIds(message).contains(deviceId);
     }
 
@@ -77,7 +80,7 @@ public final class OmemoDiag {
      * present/absent") instead of guessing a cause, because the same Smack text
      * covers several causes that need different fixes.</p>
      */
-    public static String describe(String message, int ownDeviceId) {
+    @NonNull public static String describe(@NonNull String message, int ownDeviceId) {
         Set<Integer> ids = providedDeviceIds(message);
         if (ids.isEmpty()) return "no-recipient-list";
         String own = ids.contains(ownDeviceId)

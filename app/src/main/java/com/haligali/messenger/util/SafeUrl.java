@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.Nullable;
+
 import java.util.Locale;
 
 /**
@@ -18,7 +20,7 @@ public final class SafeUrl {
      * Allowed schemes: http, https, mailto, tel. A bare host/path is assumed
      * to be https; "www." gets https as well.
      */
-    public static String normalizeExternal(String value) {
+    @Nullable public static String normalizeExternal(@Nullable String value) {
         if (value == null) return null;
         String out = value.trim();
         if (out.isEmpty()) return null;
@@ -40,7 +42,7 @@ public final class SafeUrl {
     }
 
     /** True when the scheme is explicitly allowed (no implicit https prefixing). */
-    public static boolean isAllowedExternal(String value) {
+    public static boolean isAllowedExternal(@Nullable String value) {
         if (value == null) return false;
         String out = value.trim();
         String lower = out.toLowerCase(Locale.ROOT);

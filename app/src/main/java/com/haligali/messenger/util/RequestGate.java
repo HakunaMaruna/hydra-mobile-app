@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
@@ -43,7 +46,7 @@ public final class RequestGate {
      *
      * @return true when the caller now owns the key and must call {@link #end}
      */
-    public boolean tryBegin(String key) {
+    public boolean tryBegin(@Nullable String key) {
         if (key == null) return false;
         if (inFlight.putIfAbsent(key, Boolean.TRUE) != null) {
             long hits = rejectedInFlight.incrementAndGet();
@@ -61,7 +64,7 @@ public final class RequestGate {
     }
 
     /** Release a reservation taken by a successful {@link #tryBegin}. */
-    public void end(String key) {
+    public void end(@Nullable String key) {
         if (key == null) return;
         if (inFlight.remove(key) != null) permits.release();
     }
@@ -91,7 +94,7 @@ public final class RequestGate {
     }
 
     /** True while another caller is already loading this key. */
-    public boolean isInFlight(String key) {
+    public boolean isInFlight(@Nullable String key) {
         return key != null && inFlight.containsKey(key);
     }
 
@@ -104,7 +107,7 @@ public final class RequestGate {
      * Run {@code task} under the gate, or return {@code fallback} when the key
      * is busy or the device is already at its limit.
      */
-    public <T> T call(String key, Callable<T> task, T fallback) {
+    @NonNull public <T> T call(@NonNull String key, @NonNull Callable<T> task, @NonNull T fallback) {
         if (!tryBegin(key)) return fallback;
         try {
             return task.call();

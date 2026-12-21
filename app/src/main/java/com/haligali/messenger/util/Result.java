@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+
 import androidx.annotation.Nullable;
 
 /**
@@ -24,11 +26,11 @@ public final class Result<T> {
         this.error = error;
     }
 
-    public static <T> Result<T> success(T data) {
+    @NonNull public static <T> Result<T> success(@NonNull T data) {
         return new Result<>(data, null);
     }
 
-    public static <T> Result<T> failure(AppException error) {
+    @NonNull public static <T> Result<T> failure(@NonNull AppException error) {
         return new Result<>(null, error);
     }
 
@@ -53,14 +55,14 @@ public final class Result<T> {
     /**
      * If this result is a failure, return the provided fallback value instead.
      */
-    public T orElse(T fallback) {
+    @NonNull public T orElse(@NonNull T fallback) {
         return isSuccess() ? data : fallback;
     }
 
     /**
      * If this result is a failure, throw the stored exception.
      */
-    public T orThrow() throws AppException {
+    @NonNull public T orThrow() throws AppException {
         if (error != null) throw error;
         return data;
     }

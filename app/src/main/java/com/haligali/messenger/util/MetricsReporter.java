@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.os.Build;
@@ -27,7 +30,7 @@ public final class MetricsReporter {
     private MetricsReporter() {}
 
     /** Build JSON payload from current in-process counters. */
-    public static JSONObject payload(Context ctx) {
+    @NonNull public static JSONObject payload(@NonNull Context ctx) {
         JSONObject root = new JSONObject();
         try {
             root.put("schema", 1);
@@ -46,7 +49,7 @@ public final class MetricsReporter {
     }
 
     /** Random installation id (no JID/PII), persisted locally. */
-    public static synchronized String installId(Context ctx) {
+    @NonNull public static synchronized String installId(@Nullable Context ctx) {
         if (ctx == null) return "";
         try {
             android.content.SharedPreferences sp = ctx.getApplicationContext()
@@ -68,7 +71,7 @@ public final class MetricsReporter {
      *
      * @return true when server accepted the payload (2xx)
      */
-    public static boolean flush(Context ctx, String endpointUrl) {
+    public static boolean flush(@NonNull Context ctx, @Nullable String endpointUrl) {
         if (endpointUrl == null || endpointUrl.trim().isEmpty()) return false;
         HttpURLConnection conn = null;
         try {

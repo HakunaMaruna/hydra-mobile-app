@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 
 import com.haligali.messenger.R;
@@ -9,11 +12,11 @@ import com.haligali.messenger.model.ChatType;
 public final class ChatVisibility {
     private ChatVisibility() {}
 
-    public static boolean isPublic(Context ctx, String peer) {
+    public static boolean isPublic(@NonNull Context ctx, @NonNull String peer) {
         return !ChannelSettings.inviteOnly(ctx, peer);
     }
 
-    public static String label(Context ctx, ChatType type, boolean isPublic) {
+    @NonNull public static String label(@NonNull Context ctx, @NonNull ChatType type, boolean isPublic) {
         if (type == ChatType.CHANNEL) {
             return ctx.getString(isPublic
                     ? R.string.chat_visibility_public_channel
@@ -27,7 +30,7 @@ public final class ChatVisibility {
         return "";
     }
 
-    public static void bind(android.widget.TextView badge, Context ctx, String peer, ChatType type) {
+    public static void bind(@Nullable android.widget.TextView badge, @NonNull Context ctx, @NonNull String peer, @NonNull ChatType type) {
         if (badge == null) return;
         if (type != ChatType.CHANNEL && type != ChatType.GROUP) {
             badge.setVisibility(android.view.View.GONE);

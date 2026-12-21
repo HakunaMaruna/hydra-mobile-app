@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -68,8 +71,8 @@ public final class ReminderStore {
         prefs(c).edit().putString(KEY, arr.toString()).apply();
     }
 
-    public static synchronized Item add(Context c, String peer, String msgId,
-                                        String title, String preview, long at) {
+    @Nullable public static synchronized Item add(@NonNull Context c, @Nullable String peer, @Nullable String msgId,
+                                        @Nullable String title, @Nullable String preview, long at) {
         if (peer == null || peer.isEmpty() || at <= 0) return null;
         Item it = new Item();
         it.id = "r" + System.nanoTime();
@@ -86,11 +89,11 @@ public final class ReminderStore {
         return it;
     }
 
-    public static synchronized List<Item> all(Context c) {
+    @NonNull public static synchronized List<Item> all(@NonNull Context c) {
         return read(c);
     }
 
-    public static synchronized Item get(Context c, String id) {
+    @Nullable public static synchronized Item get(@NonNull Context c, @Nullable String id) {
         if (id == null) return null;
         for (Item it : read(c)) {
             if (id.equals(it.id)) return it;
@@ -98,7 +101,7 @@ public final class ReminderStore {
         return null;
     }
 
-    public static synchronized void remove(Context c, String id) {
+    public static synchronized void remove(@NonNull Context c, @Nullable String id) {
         if (id == null) return;
         List<Item> items = read(c);
         List<Item> keep = new ArrayList<>();

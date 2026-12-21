@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import org.json.JSONObject;
 
 import java.util.concurrent.atomic.AtomicLong;
@@ -25,7 +28,7 @@ public final class Metrics {
         OMEMO_DECRYPT_OK.incrementAndGet();
     }
 
-    public static void omemoDecryptFail(String peer, String reason) {
+    public static void omemoDecryptFail(@NonNull String peer, @NonNull String reason) {
         long fail = OMEMO_DECRYPT_FAIL.incrementAndGet();
         long ok = OMEMO_DECRYPT_OK.get();
         long total = ok + fail;
@@ -54,7 +57,7 @@ public final class Metrics {
         DiagLog.i("METRIC", "catalog_open ms=" + durationMs + " avgMs=" + avg + " count=" + count);
     }
 
-    public static String snapshot() {
+    @Nullable public static String snapshot() {
         long ok = OMEMO_DECRYPT_OK.get();
         long fail = OMEMO_DECRYPT_FAIL.get();
         long total = ok + fail;
@@ -72,7 +75,7 @@ public final class Metrics {
     }
 
     /** JSON snapshot for panel telemetry (no PII, no message content). */
-    public static JSONObject snapshotJson() {
+    @NonNull public static JSONObject snapshotJson() {
         JSONObject o = new JSONObject();
         try {
             long ok = OMEMO_DECRYPT_OK.get();

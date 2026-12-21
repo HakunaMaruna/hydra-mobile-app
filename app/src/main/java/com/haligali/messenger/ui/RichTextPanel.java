@@ -1,5 +1,7 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.Nullable;
+
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -39,7 +41,7 @@ public final class RichTextPanel {
     }
 
     /** Bind the panel that lives above {@code input} inside {@code root}. */
-    public static RichTextPanel attach(View root, RichEditText input) {
+    @Nullable public static RichTextPanel attach(@Nullable View root, @Nullable RichEditText input) {
         if (root == null || input == null) return null;
         View toggle = root.findViewById(R.id.formatToggle);
         View scroll = root.findViewById(R.id.formatScroll);

@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 
@@ -38,7 +41,7 @@ public final class LinkPreviewFetcher {
     private static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024;
     private static final int MAX_CACHED_PREVIEWS = 40;
 
-    public static String firstLink(String text) {
+    @Nullable public static String firstLink(@Nullable String text) {
         if (text == null) return null;
         Matcher m = LINK.matcher(text);
         if (!m.find()) return null;
@@ -85,7 +88,7 @@ public final class LinkPreviewFetcher {
     public interface Callback { void onPreview(Preview p); }
     public interface ImageCallback { void onImage(Bitmap bmp); }
 
-    public static void fetch(String url, Callback cb) {
+    public static void fetch(@Nullable String url, @Nullable Callback cb) {
         if (url == null) return;
         Preview cached = PREVIEWS.get(url);
         if (cached != null) { if (cb != null) cb.onPreview(cached); return; }
@@ -104,7 +107,7 @@ public final class LinkPreviewFetcher {
      * Result-typed variant of {@link #fetchSync(String)} (remediation 2.3.1):
      * failures carry a categorized {@link AppException} instead of a bare null.
      */
-    public static Result<Preview> fetchResult(String url) {
+    @NonNull public static Result<Preview> fetchResult(@Nullable String url) {
         if (url == null || url.isEmpty()) {
             return Result.failure(new AppException(AppException.Code.NOT_FOUND, "empty url"));
         }
@@ -137,7 +140,7 @@ public final class LinkPreviewFetcher {
         }
     }
 
-    public static Preview fetchSync(String url) throws Exception {
+    @NonNull public static Preview fetchSync(@NonNull String url) throws Exception {
         Result<Preview> result = fetchResult(url);
         if (result.isFailure()) throw result.getError();
         return result.getData();
@@ -208,7 +211,7 @@ public final class LinkPreviewFetcher {
     }
 
     /** Load an og:image without blocking the caller. Results (even failures) are cached. */
-    public static void loadImage(String url, int maxPx, ImageCallback cb) {
+    public static void loadImage(@Nullable String url, int maxPx, @Nullable ImageCallback cb) {
         if (url == null || url.isEmpty()) return;
         // Only cheap syntax validation here: this method is called on the UI
         // thread, so DNS resolution / SSRF checks happen on the worker below.

@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -14,27 +17,27 @@ public final class HgCache {
 
     private HgCache() {}
 
-    public static int getCacheSizeGb(Context ctx) {
+    public static int getCacheSizeGb(@NonNull Context ctx) {
         SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         int gb = p.getInt(KEY_GB, DEFAULT_GB);
         return Math.max(MIN_GB, gb);
     }
 
-    public static void setCacheSizeGb(Context ctx, int gb) {
+    public static void setCacheSizeGb(@NonNull Context ctx, int gb) {
         SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         p.edit().putInt(KEY_GB, Math.max(MIN_GB, gb)).apply();
     }
 
-    public static long getCacheSizeBytes(Context ctx) { return getCacheSizeGb(ctx) * 1024L * 1024L * 1024L; }
+    public static long getCacheSizeBytes(@NonNull Context ctx) { return getCacheSizeGb(ctx) * 1024L * 1024L * 1024L; }
 
-    public static File cacheRoot(Context ctx) {
+    @NonNull public static File cacheRoot(@NonNull Context ctx) {
         File d = new File(ctx.getCacheDir(), "hg_cache");
         if (!d.exists()) //noinspection ResultOfMethodCallIgnored
             d.mkdirs();
         return d;
     }
 
-    public static File mediaDir(Context ctx) {
+    @NonNull public static File mediaDir(@NonNull Context ctx) {
         File d = new File(cacheRoot(ctx), "media");
         if (!d.exists()) //noinspection ResultOfMethodCallIgnored
             d.mkdirs();
@@ -51,7 +54,7 @@ public final class HgCache {
         public long limit;   // configured cache limit
     }
 
-    public static Usage usage(Context ctx) {
+    @NonNull public static Usage usage(@NonNull Context ctx) {
         Usage u = new Usage();
         try {
             File root = android.os.Environment.getDataDirectory();
@@ -72,7 +75,7 @@ public final class HgCache {
     }
 
     /** [totalBytes, fileCount] */
-    public static long[] folderStats(File f) {
+    public static long[] folderStats(@Nullable File f) {
         long[] out = new long[2];
         if (f == null || !f.exists()) return out;
         if (f.isFile()) { out[0] = f.length(); out[1] = 1; return out; }
@@ -85,7 +88,7 @@ public final class HgCache {
     private static long countImages(File f) { return 0; }
 
     /** Clear cached media, keep downloads + database + keys. */
-    public static void clearMediaCache(Context ctx) {
+    public static void clearMediaCache(@NonNull Context ctx) {
         deleteContents(mediaDir(ctx));
         deleteContents(new File(ctx.getCacheDir(), "upload"));
         deleteContents(new File(ctx.getCacheDir(), "camera"));
@@ -93,12 +96,12 @@ public final class HgCache {
     }
 
     /** Clear app local cache (cacheDir), keep hg_download + Room messages + keys. */
-    public static void clearLocalCache(Context ctx) {
+    public static void clearLocalCache(@NonNull Context ctx) {
         deleteContents(ctx.getCacheDir());
         clearMediaCache(ctx);
     }
 
-    public static void deleteContents(File f) {
+    public static void deleteContents(@Nullable File f) {
         if (f == null || !f.exists()) return;
         if (f.isFile()) { try { //noinspection ResultOfMethodCallIgnored
                 f.delete(); } catch (Throwable ignored) {} return; }

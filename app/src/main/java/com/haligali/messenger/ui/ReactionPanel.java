@@ -1,5 +1,7 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -60,7 +62,7 @@ public final class ReactionPanel {
     }
 
     /** Populate the reaction tray and full grid in an inflated action sheet. */
-    public static void attach(View root, Msg msg, final Pick pick) {
+    public static void attach(@Nullable View root, @Nullable Msg msg, @Nullable final Pick pick) {
         if (root == null || msg == null || pick == null) return;
         final LinearLayout bar = root.findViewById(R.id.reactionBar);
         if (bar == null) return;

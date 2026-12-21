@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -21,7 +23,7 @@ public final class PollStore {
 
     private PollStore() {}
 
-    public static synchronized void init(Context ctx) {
+    public static synchronized void init(@Nullable Context ctx) {
         if (ctx != null) appCtx = ctx.getApplicationContext();
     }
 
@@ -47,7 +49,7 @@ public final class PollStore {
     }
 
     /** Replace one voter's choice with the given option indexes (csv). */
-    public static synchronized void applyVote(String pollId, String voterKey, String csv) {
+    public static synchronized void applyVote(@Nullable String pollId, @Nullable String voterKey, @Nullable String csv) {
         if (pollId == null || pollId.isEmpty() || voterKey == null || voterKey.isEmpty()) return;
         try {
             JSONObject all = read();
@@ -75,7 +77,7 @@ public final class PollStore {
     }
 
     /** Option indexes chosen by one voter. */
-    public static synchronized Set<Integer> votesOf(String pollId, String voterKey) {
+    @Nullable public static synchronized Set<Integer> votesOf(@Nullable String pollId, @Nullable String voterKey) {
         Set<Integer> out = new LinkedHashSet<>();
         if (pollId == null || voterKey == null) return out;
         try {
@@ -90,7 +92,7 @@ public final class PollStore {
     }
 
     /** Vote count per option index. */
-    public static synchronized int[] counts(String pollId, int options) {
+    public static synchronized int[] counts(@Nullable String pollId, int options) {
         int[] out = new int[Math.max(0, options)];
         if (pollId == null) return out;
         try {
@@ -112,7 +114,7 @@ public final class PollStore {
     }
 
     /** Number of people who voted. */
-    public static synchronized int voters(String pollId) {
+    public static synchronized int voters(@Nullable String pollId) {
         if (pollId == null) return 0;
         try {
             JSONObject poll = read().optJSONObject(pollId);

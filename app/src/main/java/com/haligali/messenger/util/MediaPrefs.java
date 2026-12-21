@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -13,9 +15,9 @@ public final class MediaPrefs {
         return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    public static boolean isAutoplay(Context c) { return sp(c).getBoolean("autoplay_video", true); }
-    public static void setAutoplay(Context c, boolean v) { sp(c).edit().putBoolean("autoplay_video", v).apply(); }
+    public static boolean isAutoplay(@NonNull Context c) { return sp(c).getBoolean("autoplay_video", true); }
+    public static void setAutoplay(@NonNull Context c, boolean v) { sp(c).edit().putBoolean("autoplay_video", v).apply(); }
 
-    public static boolean isSoundOn(Context c) { return sp(c).getBoolean("sound_on", true); }
-    public static void setSoundOn(Context c, boolean v) { sp(c).edit().putBoolean("sound_on", v).apply(); }
+    public static boolean isSoundOn(@NonNull Context c) { return sp(c).getBoolean("sound_on", true); }
+    public static void setSoundOn(@NonNull Context c, boolean v) { sp(c).edit().putBoolean("sound_on", v).apply(); }
 }

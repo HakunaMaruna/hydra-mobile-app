@@ -1,5 +1,7 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.NonNull;
+
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -56,7 +58,7 @@ public class CommunityActivity extends AppCompatActivity {
     private ImageView settingsPhotoView;
     private TextView settingsPhotoLetterView;
 
-    public static Intent intent(Context ctx, String communityId) {
+    @NonNull public static Intent intent(@NonNull Context ctx, @NonNull String communityId) {
         Intent i = new Intent(ctx, CommunityActivity.class);
         i.putExtra(EXTRA_ID, communityId);
         return i;

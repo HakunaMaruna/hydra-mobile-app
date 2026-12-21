@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+
 import android.app.Activity;
 import android.content.Context;
 import android.view.View;
@@ -16,25 +18,25 @@ public final class IconPack {
 
     private IconPack() {}
 
-    public static String get(Context ctx) {
+    @NonNull public static String get(@NonNull Context ctx) {
         return ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString(KEY, LUCIDE);
     }
 
-    public static void set(Context ctx, String pack) {
+    public static void set(@NonNull Context ctx, @NonNull String pack) {
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString(KEY, pack).apply();
     }
 
-    public static void applyToActivity(Activity a) {
+    public static void applyToActivity(@NonNull Activity a) {
         setIf(a, android.R.id.content, 0, null); // no-op anchor
         setBtnIf(a, com.haligali.messenger.R.id.back, back(a));
     }
 
-    public static int navWall(Context ctx) { return pick(ctx, "ic_wall"); }
-    public static int navChats(Context ctx) { return pick(ctx, "ic_chats"); }
-    public static int navShop(Context ctx) { return pick(ctx, "ic_shop"); }
-    public static int navProfile(Context ctx) { return pick(ctx, "ic_profile"); }
-    public static int navSettings(Context ctx) { return pick(ctx, "ic_settings"); }
-    public static int back(Context ctx) { return pick(ctx, "ic_back"); }
+    public static int navWall(@NonNull Context ctx) { return pick(ctx, "ic_wall"); }
+    public static int navChats(@NonNull Context ctx) { return pick(ctx, "ic_chats"); }
+    public static int navShop(@NonNull Context ctx) { return pick(ctx, "ic_shop"); }
+    public static int navProfile(@NonNull Context ctx) { return pick(ctx, "ic_profile"); }
+    public static int navSettings(@NonNull Context ctx) { return pick(ctx, "ic_settings"); }
+    public static int back(@NonNull Context ctx) { return pick(ctx, "ic_back"); }
 
     private static int pick(Context ctx, String base) {
         String pack = get(ctx);

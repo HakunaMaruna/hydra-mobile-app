@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -32,46 +34,46 @@ public final class PrivacyPrefs {
     }
 
     /** Who may fetch the published profile photo from the server vCard. */
-    public static int photoAudience(Context c) {
+    public static int photoAudience(@NonNull Context c) {
         return sp(c).getInt("photo_audience", AUDIENCE_EVERYBODY);
     }
 
-    public static void setPhotoAudience(Context c, int audience) {
+    public static void setPhotoAudience(@NonNull Context c, int audience) {
         sp(c).edit().putInt("photo_audience", audience).apply();
     }
 
-    public static boolean isPhotoHidden(Context c) {
+    public static boolean isPhotoHidden(@NonNull Context c) {
         return photoAudience(c) == AUDIENCE_NOBODY;
     }
 
     /** Online visibility: EVERYBODY sends/remains presence, NOBODY is invisible. */
-    public static int onlineAudience(Context c) {
+    public static int onlineAudience(@NonNull Context c) {
         return sp(c).getInt("online_audience", AUDIENCE_EVERYBODY);
     }
 
-    public static void setOnlineAudience(Context c, int audience) {
+    public static void setOnlineAudience(@NonNull Context c, int audience) {
         sp(c).edit().putInt("online_audience", audience).apply();
     }
 
-    public static boolean isOnlineHidden(Context c) {
+    public static boolean isOnlineHidden(@NonNull Context c) {
         return onlineAudience(c) == AUDIENCE_NOBODY;
     }
 
     /** Send XEP-0333 "displayed" chat markers (device-local). Default on. */
-    public static boolean isReadReceiptsOn(Context c) {
+    public static boolean isReadReceiptsOn(@NonNull Context c) {
         return sp(c).getBoolean("send_displayed", true);
     }
 
-    public static void setReadReceiptsOn(Context c, boolean v) {
+    public static void setReadReceiptsOn(@NonNull Context c, boolean v) {
         sp(c).edit().putBoolean("send_displayed", v).apply();
     }
 
     /** Send chat-state "composing" typing indicators (device-local). Default on. */
-    public static boolean isTypingOn(Context c) {
+    public static boolean isTypingOn(@NonNull Context c) {
         return sp(c).getBoolean("send_typing", true);
     }
 
-    public static void setTypingOn(Context c, boolean v) {
+    public static void setTypingOn(@NonNull Context c, boolean v) {
         sp(c).edit().putBoolean("send_typing", v).apply();
     }
 }

@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+
 import android.content.Context;
 
 import com.haligali.messenger.XmppManager;
@@ -28,7 +30,7 @@ public final class RoomTagsSync {
     private RoomTagsSync() {}
 
     /** Blocking POST of one room's tags. Call off the main thread. */
-    public static void sync(Context ctx, String roomJid, List<String> tags) {
+    public static void sync(@NonNull Context ctx, @NonNull String roomJid, @NonNull List<String> tags) {
         try {
             XmppManager xm = XmppManager.get(ctx);
             String user = xm.ownLocalpart();

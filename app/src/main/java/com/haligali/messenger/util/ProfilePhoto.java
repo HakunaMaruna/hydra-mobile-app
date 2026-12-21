@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
@@ -28,7 +31,7 @@ public final class ProfilePhoto {
      * file on a fresh install (which self-heals from the server), an explicit
      * removal must also clear the server copy and stay removed.
      */
-    public static boolean isRemoved(Context ctx) {
+    public static boolean isRemoved(@NonNull Context ctx) {
         try { return prefs(ctx).getBoolean(KEY_REMOVED, false); }
         catch (Throwable t) { return false; }
     }
@@ -44,7 +47,7 @@ public final class ProfilePhoto {
     }
 
     /** Copy the picked image into our own storage. Returns true on success. */
-    public static boolean save(Context ctx, Uri uri) {
+    public static boolean save(@NonNull Context ctx, @NonNull Uri uri) {
         try {
             byte[] bytes = read(ctx, uri);
             Bitmap bmp = decode(bytes);
@@ -74,7 +77,7 @@ public final class ProfilePhoto {
     }
 
     /** @return the stored photo, or null if none. */
-    public static Bitmap load(Context ctx) {
+    @Nullable public static Bitmap load(@NonNull Context ctx) {
         try {
             String path = prefs(ctx).getString(KEY_PATH, null);
             File f = (path != null && !path.isEmpty()) ? new File(path) : null;
@@ -95,7 +98,7 @@ public final class ProfilePhoto {
     }
 
     /** Store already-encoded avatar bytes (e.g. restored from the server vCard). */
-    public static boolean saveBytes(Context ctx, byte[] bytes) {
+    public static boolean saveBytes(@NonNull Context ctx, byte[] bytes) {
         try {
             if (bytes == null || bytes.length == 0) return false;
             File out = file(ctx);
@@ -114,7 +117,7 @@ public final class ProfilePhoto {
     /** @return raw bytes of the stored avatar file, or null. Uses the same
      *  default-file fallback as load(): without it, a lost pref made the
      *  login-time publish believe there was no photo and wipe the server's. */
-    public static byte[] readBytes(Context ctx) {
+    public static byte[] readBytes(@NonNull Context ctx) {
         try {
             String path = prefs(ctx).getString(KEY_PATH, null);
             File f = (path != null && !path.isEmpty()) ? new File(path) : null;
@@ -136,7 +139,7 @@ public final class ProfilePhoto {
         }
     }
 
-    public static void clear(Context ctx) {
+    public static void clear(@NonNull Context ctx) {
         try {
             File f = file(ctx);
             if (f.exists()) f.delete();

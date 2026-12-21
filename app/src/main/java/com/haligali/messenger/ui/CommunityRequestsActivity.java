@@ -1,5 +1,7 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.NonNull;
+
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.Editable;
@@ -29,7 +31,7 @@ import java.util.Locale;
 public class CommunityRequestsActivity extends AppCompatActivity {
     public static final String EXTRA_COMMUNITY_ID = "communityId";
 
-    public static Intent intent(android.content.Context ctx, String communityId) {
+    @NonNull public static Intent intent(@NonNull android.content.Context ctx, @NonNull String communityId) {
         Intent i = new Intent(ctx, CommunityRequestsActivity.class);
         i.putExtra(EXTRA_COMMUNITY_ID, communityId);
         return i;

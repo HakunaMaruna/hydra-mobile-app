@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -32,10 +35,10 @@ public final class ChatFolders {
         return ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE);
     }
 
-    public static boolean isEnabled(Context ctx) { return sp(ctx).getBoolean(K_ENABLED, false); }
-    public static void setEnabled(Context ctx, boolean v) { sp(ctx).edit().putBoolean(K_ENABLED, v).apply(); }
+    public static boolean isEnabled(@NonNull Context ctx) { return sp(ctx).getBoolean(K_ENABLED, false); }
+    public static void setEnabled(@NonNull Context ctx, boolean v) { sp(ctx).edit().putBoolean(K_ENABLED, v).apply(); }
 
-    public static List<String> folders(Context ctx) {
+    @NonNull public static List<String> folders(@NonNull Context ctx) {
         List<String> out = new ArrayList<>();
         try {
             JSONArray a = new JSONArray(sp(ctx).getString(K_FOLDERS, "[]"));
@@ -47,7 +50,7 @@ public final class ChatFolders {
         return out;
     }
 
-    public static void saveFolders(Context ctx, List<String> folders) {
+    public static void saveFolders(@NonNull Context ctx, @NonNull List<String> folders) {
         JSONArray a = new JSONArray();
         LinkedHashSet<String> seen = new LinkedHashSet<>();
         for (String f : folders) {
@@ -59,14 +62,14 @@ public final class ChatFolders {
         sp(ctx).edit().putString(K_FOLDERS, a.toString()).apply();
     }
 
-    public static void addFolder(Context ctx, String name) {
+    public static void addFolder(@NonNull Context ctx, @Nullable String name) {
         List<String> f = folders(ctx);
         String t = name == null ? "" : name.trim();
         if (t.isEmpty()) return;
         if (!f.contains(t)) { f.add(t); saveFolders(ctx, f); }
     }
 
-    public static void removeFolder(Context ctx, String name) {
+    public static void removeFolder(@NonNull Context ctx, @NonNull String name) {
         List<String> f = folders(ctx);
         f.remove(name);
         saveFolders(ctx, f);
@@ -86,7 +89,7 @@ public final class ChatFolders {
         } catch (Throwable ignored) {}
     }
 
-    public static void assign(Context ctx, String peer, String folderOrNull) {
+    public static void assign(@NonNull Context ctx, @Nullable String peer, @Nullable String folderOrNull) {
         if (peer == null) return;
         try {
             JSONObject o = new JSONObject(sp(ctx).getString(K_ASSIGN, "{}"));
@@ -96,7 +99,7 @@ public final class ChatFolders {
         } catch (Throwable ignored) {}
     }
 
-    public static String folderOf(Context ctx, String peer) {
+    @Nullable public static String folderOf(@NonNull Context ctx, @Nullable String peer) {
         if (peer == null) return null;
         try {
             JSONObject o = new JSONObject(sp(ctx).getString(K_ASSIGN, "{}"));
@@ -105,17 +108,17 @@ public final class ChatFolders {
         } catch (Throwable ignored) { return null; }
     }
 
-    public static boolean isArchived(Context ctx, String peer) {
+    public static boolean isArchived(@NonNull Context ctx, @NonNull String peer) {
         return setContains(ctx, K_ARCHIVED, peer);
     }
-    public static void setArchived(Context ctx, String peer, boolean v) {
+    public static void setArchived(@NonNull Context ctx, @NonNull String peer, boolean v) {
         setToggle(ctx, K_ARCHIVED, peer, v);
     }
 
-    public static boolean isFavorite(Context ctx, String msgId) { return setContains(ctx, K_FAVORITES, msgId); }
+    public static boolean isFavorite(@NonNull Context ctx, @NonNull String msgId) { return setContains(ctx, K_FAVORITES, msgId); }
 
     /** Ids of all messages marked as favorite (newest first is up to the caller). */
-    public static List<String> favoriteIds(Context ctx) {
+    @NonNull public static List<String> favoriteIds(@NonNull Context ctx) {
         List<String> out = new ArrayList<>();
         try {
             JSONArray a = new JSONArray(sp(ctx).getString(K_FAVORITES, "[]"));
@@ -126,13 +129,13 @@ public final class ChatFolders {
         } catch (Throwable ignored) {}
         return out;
     }
-    public static void toggleFavorite(Context ctx, String msgId) {
+    public static void toggleFavorite(@NonNull Context ctx, @NonNull String msgId) {
         setToggle(ctx, K_FAVORITES, msgId, !isFavorite(ctx, msgId));
     }
 
     /** Origin info for a bookmark so the favorites screen can jump back to the chat. */
-    public static void saveFavoriteMeta(Context ctx, String msgId, String peer, String title,
-                                        String preview, long ts) {
+    public static void saveFavoriteMeta(@NonNull Context ctx, @Nullable String msgId, @Nullable String peer, @Nullable String title,
+                                        @Nullable String preview, long ts) {
         if (msgId == null || msgId.isEmpty()) return;
         try {
             JSONObject all = new JSONObject(sp(ctx).getString(K_FAV_META, "{}"));
@@ -148,7 +151,7 @@ public final class ChatFolders {
         } catch (Throwable ignored) {}
     }
 
-    public static void removeFavoriteMeta(Context ctx, String msgId) {
+    public static void removeFavoriteMeta(@NonNull Context ctx, @Nullable String msgId) {
         if (msgId == null || msgId.isEmpty()) return;
         try {
             JSONObject all = new JSONObject(sp(ctx).getString(K_FAV_META, "{}"));
@@ -160,7 +163,7 @@ public final class ChatFolders {
     }
 
     /** Returns {peer, title, preview, ts} or null when not stored. */
-    public static String[] favoriteMeta(Context ctx, String msgId) {
+    @Nullable public static String[] favoriteMeta(@NonNull Context ctx, @Nullable String msgId) {
         if (msgId == null || msgId.isEmpty()) return null;
         try {
             JSONObject all = new JSONObject(sp(ctx).getString(K_FAV_META, "{}"));

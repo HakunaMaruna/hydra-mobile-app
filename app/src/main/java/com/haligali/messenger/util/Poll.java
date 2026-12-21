@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -33,7 +36,7 @@ public final class Poll {
 
     private Poll() {}
 
-    public static String build(String question, List<String> options, boolean multi) {
+    @NonNull public static String build(@Nullable String question, @Nullable List<String> options, boolean multi) {
         String q = question == null ? "" : question.replace('\n', ' ').replace('\r', ' ').trim();
         JSONArray arr = new JSONArray();
         if (options != null) {
@@ -52,11 +55,11 @@ public final class Poll {
         return MARK + o.toString();
     }
 
-    public static boolean isPoll(String text) {
+    public static boolean isPoll(@Nullable String text) {
         return text != null && text.startsWith(MARK);
     }
 
-    public static Data parse(String text) {
+    @Nullable public static Data parse(@NonNull String text) {
         if (!isPoll(text)) return null;
         try {
             JSONObject o = new JSONObject(text.substring(MARK.length()).trim());
@@ -76,7 +79,7 @@ public final class Poll {
     }
 
     /** Question for previews, or the original text when it is not a poll. */
-    public static String preview(String text) {
+    @NonNull public static String preview(@NonNull String text) {
         Data d = parse(text);
         return d != null ? d.question : text;
     }

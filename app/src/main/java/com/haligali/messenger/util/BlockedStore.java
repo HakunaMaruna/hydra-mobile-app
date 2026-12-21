@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -40,13 +43,13 @@ public final class BlockedStore {
         return !n.isEmpty() && set != null && set.contains(n);
     }
 
-    public static boolean isBlocked(Context c, String jid) {
+    public static boolean isBlocked(@Nullable Context c, @NonNull String jid) {
         if (c == null) return false;
         return contains(sp(c).getStringSet(KEY, Collections.<String>emptySet()), jid);
     }
 
     /** Sorted bare JIDs for display. */
-    public static List<String> list(Context c) {
+    @NonNull public static List<String> list(@NonNull Context c) {
         Set<String> raw = sp(c).getStringSet(KEY, Collections.<String>emptySet());
         List<String> out = new ArrayList<>();
         if (raw != null) {
@@ -59,7 +62,7 @@ public final class BlockedStore {
         return out;
     }
 
-    public static void replaceAll(Context c, Set<String> bareJids) {
+    public static void replaceAll(@NonNull Context c, @Nullable Set<String> bareJids) {
         Set<String> clean = new HashSet<>();
         if (bareJids != null) {
             for (String j : bareJids) {
@@ -70,14 +73,14 @@ public final class BlockedStore {
         sp(c).edit().putStringSet(KEY, clean).apply();
     }
 
-    public static void add(Context c, String jid) {
+    public static void add(@NonNull Context c, @NonNull String jid) {
         String n = normalize(jid);
         if (n.isEmpty()) return;
         Set<String> cur = new HashSet<>(sp(c).getStringSet(KEY, Collections.<String>emptySet()));
         if (cur.add(n)) sp(c).edit().putStringSet(KEY, cur).apply();
     }
 
-    public static void remove(Context c, String jid) {
+    public static void remove(@NonNull Context c, @NonNull String jid) {
         String n = normalize(jid);
         Set<String> cur = new HashSet<>(sp(c).getStringSet(KEY, Collections.<String>emptySet()));
         if (cur.remove(n)) sp(c).edit().putStringSet(KEY, cur).apply();

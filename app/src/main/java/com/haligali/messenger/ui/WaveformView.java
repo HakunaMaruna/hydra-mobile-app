@@ -1,5 +1,7 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.Nullable;
+
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -67,7 +69,7 @@ public class WaveformView extends View {
         invalidate();
     }
 
-    public static float[] parse(String csv) {
+    public static float[] parse(@Nullable String csv) {
         if (csv == null || csv.isEmpty()) return new float[0];
         String[] parts = csv.split(",");
         float[] out = new float[parts.length];

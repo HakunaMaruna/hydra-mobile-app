@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -55,7 +58,7 @@ public final class EntityLinks {
             Pattern.CASE_INSENSITIVE);
 
     /** First entity link in the text, or null. */
-    public static Entity find(String text) {
+    @Nullable public static Entity find(@Nullable String text) {
         if (text == null || text.isEmpty()) return null;
         Matcher m = WEB.matcher(text);
         if (m.find()) return fromParts(m.group(1), m.group(2), m.group(), m.group(3));
@@ -67,7 +70,7 @@ public final class EntityLinks {
     }
 
     /** Parse a link already extracted by the generic link finder. */
-    public static Entity fromLink(String link) {
+    @Nullable public static Entity fromLink(@Nullable String link) {
         if (link == null || link.isEmpty()) return null;
         return find(link);
     }
@@ -98,7 +101,7 @@ public final class EntityLinks {
     }
 
     /** Synthetic public link for a bare @mention (tap target + card identity). */
-    public static String mentionLink(String section, String name) {
+    @NonNull public static String mentionLink(@NonNull String section, @Nullable String name) {
         if (name == null || name.isEmpty()) return "";
         if ("b".equals(section)) return ChannelAddress.botLink(name);
         if ("c".equals(section)) return ChannelAddress.publicLink(name + "@conference.localhost");

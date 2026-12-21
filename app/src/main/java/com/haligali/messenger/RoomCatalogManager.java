@@ -1,5 +1,7 @@
 package com.haligali.messenger;
 
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 
 import com.haligali.messenger.util.DiagLog;
@@ -131,7 +133,7 @@ public final class RoomCatalogManager {
      * @param roomJid room bare JID
      * @return subscriber count, or {@code -1} when the room is unknown/not cached
      */
-    public int publicRoomSubscriberCount(String roomJid) {
+    public int publicRoomSubscriberCount(@Nullable String roomJid) {
         if (roomJid == null) return -1;
         ensurePublicRoomsCached();
         Integer v = subscribers.get(roomJid.toLowerCase(Locale.ROOT));
@@ -144,7 +146,7 @@ public final class RoomCatalogManager {
      * @param roomJid room bare JID
      * @return {@code true} when the room is known as moderated
      */
-    public boolean isPublicModeratedRoom(String roomJid) {
+    public boolean isPublicModeratedRoom(@Nullable String roomJid) {
         if (roomJid == null) return false;
         ensurePublicRoomsCached();
         return moderated.contains(roomJid.toLowerCase(Locale.ROOT));

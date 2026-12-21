@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -63,7 +66,7 @@ public final class HtmlSanitizer {
      * Return a safe HTML string built only from the allowlisted subset.
      * Never returns {@code null}; malformed markup is escaped or removed.
      */
-    public static String sanitize(String html) {
+    @NonNull public static String sanitize(@Nullable String html) {
         if (html == null || html.isEmpty()) return "";
         String input = html.length() > MAX_INPUT_CHARS
                 ? html.substring(0, MAX_INPUT_CHARS) : html;

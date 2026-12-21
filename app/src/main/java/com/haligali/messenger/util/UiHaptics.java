@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.os.Build;
 import android.os.VibrationEffect;
@@ -9,7 +11,7 @@ import android.view.View;
 
 public final class UiHaptics {
     private UiHaptics() {}
-    public static void longPress(View v) {
+    public static void longPress(@Nullable View v) {
         if (v == null) return;
         try { v.setHapticFeedbackEnabled(true); v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); } catch (Throwable ignored) {}
         try {

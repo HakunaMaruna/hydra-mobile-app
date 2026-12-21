@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -34,53 +36,53 @@ public final class FriendsStore {
         return jid.trim().toLowerCase(Locale.ROOT);
     }
 
-    public static List<String> list(Context ctx) {
+    @NonNull public static List<String> list(@NonNull Context ctx) {
         return read(ctx, KEY_FRIENDS);
     }
 
     /** Friend requests other people sent to this account. */
-    public static List<String> incoming(Context ctx) {
+    @NonNull public static List<String> incoming(@NonNull Context ctx) {
         return read(ctx, KEY_INCOMING);
     }
 
     /** Requests this account sent that have not been answered yet. */
-    public static List<String> outgoing(Context ctx) {
+    @NonNull public static List<String> outgoing(@NonNull Context ctx) {
         return read(ctx, KEY_OUTGOING);
     }
 
-    public static boolean isFriend(Context ctx, String jid) {
+    public static boolean isFriend(@NonNull Context ctx, @NonNull String jid) {
         return contains(ctx, KEY_FRIENDS, jid);
     }
 
-    public static boolean hasIncoming(Context ctx, String jid) {
+    public static boolean hasIncoming(@NonNull Context ctx, @NonNull String jid) {
         return contains(ctx, KEY_INCOMING, jid);
     }
 
-    public static boolean hasOutgoing(Context ctx, String jid) {
+    public static boolean hasOutgoing(@NonNull Context ctx, @NonNull String jid) {
         return contains(ctx, KEY_OUTGOING, jid);
     }
 
-    public static void add(Context ctx, String jid) {
+    public static void add(@NonNull Context ctx, @NonNull String jid) {
         addTo(ctx, KEY_FRIENDS, jid);
     }
 
-    public static void addIncoming(Context ctx, String jid) {
+    public static void addIncoming(@NonNull Context ctx, @NonNull String jid) {
         addTo(ctx, KEY_INCOMING, jid);
     }
 
-    public static void addOutgoing(Context ctx, String jid) {
+    public static void addOutgoing(@NonNull Context ctx, @NonNull String jid) {
         addTo(ctx, KEY_OUTGOING, jid);
     }
 
-    public static void removeIncoming(Context ctx, String jid) {
+    public static void removeIncoming(@NonNull Context ctx, @NonNull String jid) {
         removeFrom(ctx, KEY_INCOMING, jid);
     }
 
-    public static void removeOutgoing(Context ctx, String jid) {
+    public static void removeOutgoing(@NonNull Context ctx, @NonNull String jid) {
         removeFrom(ctx, KEY_OUTGOING, jid);
     }
 
-    public static void removeFriend(Context ctx, String jid) {
+    public static void removeFriend(@NonNull Context ctx, @NonNull String jid) {
         removeFrom(ctx, KEY_FRIENDS, jid);
     }
 

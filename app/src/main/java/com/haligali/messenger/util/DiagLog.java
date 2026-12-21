@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.util.Log;
@@ -33,7 +36,7 @@ public final class DiagLog {
 
     private DiagLog() {}
 
-    public static void init(Context context) {
+    public static void init(@Nullable Context context) {
         if (context == null) return;
         Context ctx = context.getApplicationContext();
         synchronized (LOCK) {
@@ -91,17 +94,17 @@ public final class DiagLog {
         } catch (Throwable ignored) {}
     }
 
-    public static void i(String tag, String message) { write('I', tag, message); }
-    public static void w(String tag, String message) { write('W', tag, message); }
-    public static void e(String tag, String message) { write('E', tag, message); }
+    public static void i(@NonNull String tag, @NonNull String message) { write('I', tag, message); }
+    public static void w(@NonNull String tag, @NonNull String message) { write('W', tag, message); }
+    public static void e(@NonNull String tag, @NonNull String message) { write('E', tag, message); }
 
     /** Log a warning with full stack trace (centralized for 9.1.1 / 1.1.4). */
-    public static void w(String tag, String message, Throwable t) {
+    public static void w(@NonNull String tag, @NonNull String message, @NonNull Throwable t) {
         write('W', tag, message + "\n" + stackOf(t));
     }
 
     /** Log an error with full stack trace (centralized for 9.1.1 / 1.1.4). */
-    public static void e(String tag, String message, Throwable t) {
+    public static void e(@NonNull String tag, @NonNull String message, @NonNull Throwable t) {
         write('E', tag, message + "\n" + stackOf(t));
     }
 
@@ -157,7 +160,7 @@ public final class DiagLog {
      * The rotated previous file is included too: a noisy burst can rotate the
      * log within seconds and would otherwise drop the lines we are looking for.
      */
-    public static String readTail(int maxChars) {
+    @NonNull public static String readTail(int maxChars) {
         synchronized (LOCK) {
             if (logFile == null) return "(лог пуст)";
             File old = new File(logFile.getParentFile(), "hydra.old.log");
@@ -187,7 +190,7 @@ public final class DiagLog {
         }
     }
 
-    public static String fileName() {
+    @NonNull public static String fileName() {
         synchronized (LOCK) {
             return logFile == null ? "" : logFile.getName();
         }

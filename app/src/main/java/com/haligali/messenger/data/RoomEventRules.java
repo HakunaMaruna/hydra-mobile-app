@@ -1,5 +1,8 @@
 package com.haligali.messenger.data;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import java.util.Locale;
 
 /**
@@ -25,7 +28,7 @@ public final class RoomEventRules {
     }
 
     /** Lower-case event name, or an empty string for null. */
-    public static String normalizeOp(String op) {
+    @NonNull public static String normalizeOp(@Nullable String op) {
         if (op == null) return "";
         return op.trim().toLowerCase(Locale.ROOT);
     }

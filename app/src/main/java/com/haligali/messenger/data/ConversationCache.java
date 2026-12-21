@@ -1,5 +1,8 @@
 package com.haligali.messenger.data;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 
 import com.haligali.messenger.model.ChatType;
@@ -34,11 +37,11 @@ public final class ConversationCache {
      * @param types peer -> chat type (may be null, defaults to DIRECT/SHOP)
      * @param ownLocal our bare-JID localpart (self-chat guard, passed in)
      */
-    public static List<Conversation> build(Context appCtx,
-                                           Map<String, List<Msg>> threads,
-                                           Map<String, String> titles,
-                                           Map<String, ChatType> types,
-                                           String ownLocal) {
+    @Nullable public static List<Conversation> build(@Nullable Context appCtx,
+                                           @Nullable Map<String, List<Msg>> threads,
+                                           @Nullable Map<String, String> titles,
+                                           @Nullable Map<String, ChatType> types,
+                                           @NonNull String ownLocal) {
         if (appCtx == null || threads == null) return Collections.emptyList();
         List<Conversation> out = new ArrayList<>();
         for (Map.Entry<String, List<Msg>> e : threads.entrySet()) {

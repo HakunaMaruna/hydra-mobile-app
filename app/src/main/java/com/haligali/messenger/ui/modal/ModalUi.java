@@ -1,5 +1,8 @@
 package com.haligali.messenger.ui.modal;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
@@ -22,11 +25,11 @@ import java.util.Locale;
 public final class ModalUi {
     private ModalUi() {}
 
-    public static int dp(Context c, int v) {
+    public static int dp(@NonNull Context c, int v) {
         return (int) (v * c.getResources().getDisplayMetrics().density);
     }
 
-    public static int menuWidthPx(Context c) {
+    public static int menuWidthPx(@NonNull Context c) {
         int screen = c.getResources().getDisplayMetrics().widthPixels;
         int byPercent = Math.round(screen * 0.62f);
         int min = dp(c, 240);
@@ -34,13 +37,13 @@ public final class ModalUi {
         return Math.max(min, Math.min(byPercent, max));
     }
 
-    public static void styleCard(View root) {
+    public static void styleCard(@Nullable View root) {
         if (root == null) return;
         root.setBackgroundResource(R.drawable.bg_app_modal);
         root.setElevation(dp(root.getContext(), 10));
     }
 
-    public static void bindDismiss(View root, PopupWindow popup) {
+    public static void bindDismiss(@NonNull View root, @NonNull PopupWindow popup) {
         PopupKit.closeStyled(root, popup::dismiss);
     }
 
@@ -50,7 +53,7 @@ public final class ModalUi {
      * corner of its header by default (see AGENTS.md). Callers may omit it
      * only for transient anchored menus that close on outside touch.
      */
-    public static android.widget.ImageButton makeCloseButton(Context context, Runnable onClose) {
+    @NonNull public static android.widget.ImageButton makeCloseButton(@NonNull Context context, @Nullable Runnable onClose) {
         android.widget.ImageButton btn = new android.widget.ImageButton(context);
         btn.setImageResource(R.drawable.ic_close);
         btn.setColorFilter(androidx.core.content.ContextCompat.getColor(context, R.color.text_secondary));
@@ -70,16 +73,16 @@ public final class ModalUi {
      * Append the standard close button to a horizontal header row, which
      * places it in the top-right corner of the modal.
      */
-    public static void addCloseButton(android.widget.LinearLayout headerRow, Runnable onClose) {
+    public static void addCloseButton(@Nullable android.widget.LinearLayout headerRow, @NonNull Runnable onClose) {
         if (headerRow == null) return;
         headerRow.addView(makeCloseButton(headerRow.getContext(), onClose));
     }
 
-    public static void haptic(View v) {
+    public static void haptic(@NonNull View v) {
         try { com.haligali.messenger.util.UiHaptics.longPress(v); } catch (Throwable ignored) {}
     }
 
-    public static String statusLine(Context c, Msg msg) {
+    @NonNull public static String statusLine(@NonNull Context c, @NonNull Msg msg) {
         String time = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(msg.timestamp));
         if (msg.outgoing) {
             if (msg.status >= 2) return c.getString(R.string.msg_status_read_at, time);
@@ -94,9 +97,9 @@ public final class ModalUi {
      * label. Used for "choose one of these" lists instead of the plain
      * system list dialog.
      */
-    public static void showListPicker(Activity activity, View anchor, String title,
-                                      java.util.List<String> labels,
-                                      java.util.function.IntConsumer onPick) {
+    public static void showListPicker(@Nullable Activity activity, @Nullable View anchor, @Nullable String title,
+                                      @Nullable java.util.List<String> labels,
+                                      @Nullable java.util.function.IntConsumer onPick) {
         if (activity == null || labels == null || labels.isEmpty()) return;
         View menu = activity.getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
         PopupWindow popup = new PopupWindow(menu,
@@ -126,7 +129,7 @@ public final class ModalUi {
         showCentered(activity, root, menu, popup);
     }
 
-    public static void showAnchored(Activity activity, View anchor, View content, PopupWindow popup) {
+    public static void showAnchored(@NonNull Activity activity, @NonNull View anchor, @NonNull View content, @NonNull PopupWindow popup) {
         popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setFocusable(true);
@@ -168,7 +171,7 @@ public final class ModalUi {
         dimBehind(popup, 0.45f);
     }
 
-    public static void dimBehind(PopupWindow popup, float amount) {
+    public static void dimBehind(@NonNull PopupWindow popup, float amount) {
         try {
             View container = popup.getContentView().getRootView();
             Context context = popup.getContentView().getContext();
@@ -181,7 +184,7 @@ public final class ModalUi {
         } catch (Throwable ignored) {}
     }
 
-    public static void showCentered(Activity activity, View root, View content, PopupWindow popup) {
+    public static void showCentered(@NonNull Activity activity, @NonNull View root, @NonNull View content, @NonNull PopupWindow popup) {
         popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setFocusable(true);

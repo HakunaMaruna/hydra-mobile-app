@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.Manifest;
 import android.app.Activity;
 import android.app.Notification;
@@ -58,7 +61,7 @@ public final class Notifier {
 
     private Notifier() {}
 
-    public static void init(Context ctx) {
+    public static void init(@NonNull Context ctx) {
         if (initialized) return;
         initialized = true;
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
@@ -121,7 +124,7 @@ public final class Notifier {
     }
 
     /** Ask for notification permission on Android 13+. Safe to call repeatedly. */
-    public static void ensurePermission(Activity activity) {
+    public static void ensurePermission(@Nullable Activity activity) {
         if (activity == null || Build.VERSION.SDK_INT < 33) return;
         try {
             if (ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS)
@@ -132,7 +135,7 @@ public final class Notifier {
         }
     }
 
-    public static boolean canNotify(Context ctx) {
+    public static boolean canNotify(@NonNull Context ctx) {
         try {
             if (Build.VERSION.SDK_INT >= 33
                     && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
@@ -145,11 +148,11 @@ public final class Notifier {
         }
     }
 
-    public static void show(Context ctx, String peer, String text) {
+    public static void show(@NonNull Context ctx, @NonNull String peer, @NonNull String text) {
         show(ctx, peer, text, false);
     }
 
-    public static void show(Context ctx, String peer, String text, boolean silentPost) {
+    public static void show(@NonNull Context ctx, @Nullable String peer, @Nullable String text, boolean silentPost) {
         // Control stanzas (reactions, reposts, retractions, clears, ciphertext)
         // must never leak into a notification as raw text.
         if (text != null && (text.startsWith(XmppManager.REACT_PREFIX)
@@ -255,13 +258,13 @@ public final class Notifier {
      * with a new post of that room. A tap opens the chat list, where the
      * invitation card waits with Accept and Decline.
      */
-    public static void showChannelInvite(Context ctx, String room, String inviterJid,
-                                         String channelName) {
+    public static void showChannelInvite(@NonNull Context ctx, @NonNull String room, @NonNull String inviterJid,
+                                         @NonNull String channelName) {
         showRoomInvite(ctx, room, inviterJid, channelName, "channel");
     }
 
-    public static void showRoomInvite(Context ctx, String room, String inviterJid,
-                                      String roomName, String kind) {
+    public static void showRoomInvite(@NonNull Context ctx, @NonNull String room, @Nullable String inviterJid,
+                                      @Nullable String roomName, @NonNull String kind) {
         try {
             init(ctx);
             if (!canNotify(ctx)) return;
@@ -307,7 +310,7 @@ public final class Notifier {
     }
 
     /** A message reminder: tap opens the chat on that message. */
-    public static void showReminder(Context ctx, ReminderStore.Item it) {
+    public static void showReminder(@Nullable Context ctx, @Nullable ReminderStore.Item it) {
         if (ctx == null || it == null || it.peer == null || it.peer.isEmpty()) return;
         try {
             init(ctx);
@@ -352,7 +355,7 @@ public final class Notifier {
     }
 
     /** Cancel a chat notification (e.g. when the conversation is opened). */
-    public static void clear(Context ctx, String peer) {
+    public static void clear(@NonNull Context ctx, @Nullable String peer) {
         if (peer == null) return;
         try {
             NotificationManagerCompat.from(ctx).cancel(idFor(peer));
@@ -361,7 +364,7 @@ public final class Notifier {
     }
 
     /** Recompute the group summary / launcher badge from the current unread state. */
-    public static void refreshSummary(Context ctx) {
+    public static void refreshSummary(@NonNull Context ctx) {
         try {
             init(ctx);
             updateSummary(ctx);

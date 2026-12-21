@@ -1,5 +1,7 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.Nullable;
+
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
@@ -65,9 +67,9 @@ public final class MessageActionSheet {
      * Inflate and wire the sheet without showing it yet. Returns null when the
      * activity is finishing, so callers never leak a window.
      */
-    public static MessageActionSheet create(final Activity activity, Msg msg,
-                                            final ReactionPanel.Pick onPick,
-                                            final OnAction onAction) {
+    @Nullable public static MessageActionSheet create(@Nullable final Activity activity, @Nullable Msg msg,
+                                            @Nullable final ReactionPanel.Pick onPick,
+                                            @Nullable final OnAction onAction) {
         if (activity == null || msg == null || activity.isFinishing()) return null;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 && activity.isDestroyed()) {
             return null;
@@ -100,7 +102,7 @@ public final class MessageActionSheet {
         return sheet;
     }
 
-    public View getView() {
+    @Nullable public View getView() {
         return root;
     }
 

@@ -1,5 +1,8 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.os.Bundle;
@@ -89,15 +92,15 @@ public class BotsActivity extends AppCompatActivity {
         public int ratingCount;
         public int score;
 
-        public boolean isMine(String ownBare) {
+        public boolean isMine(@Nullable String ownBare) {
             return ownBare != null && owner != null && ownBare.equalsIgnoreCase(owner);
         }
 
-        public String commandsText() {
+        @NonNull public String commandsText() {
             return String.join("\n", commands);
         }
 
-        public Intent profileIntent(android.content.Context ctx) {
+        @NonNull public Intent profileIntent(@NonNull android.content.Context ctx) {
             Intent i = new Intent(ctx, BotProfileActivity.class);
             i.putExtra(BotProfileActivity.EXTRA_NAME, name);
             i.putExtra(BotProfileActivity.EXTRA_JID, jid);
@@ -431,8 +434,8 @@ public class BotsActivity extends AppCompatActivity {
         return j == null ? "" : j.trim().toLowerCase(Locale.ROOT);
     }
 
-    public static Sections partition(List<BotEntry> all, String own,
-                                       Set<String> favorites, Set<String> chattingJids) {
+    @NonNull public static Sections partition(@NonNull List<BotEntry> all, @NonNull String own,
+                                       @Nullable Set<String> favorites, @Nullable Set<String> chattingJids) {
         Sections s = new Sections();
         for (BotEntry b : all) {
             if (b == null) continue;

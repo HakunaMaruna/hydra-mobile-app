@@ -1,5 +1,8 @@
 package com.haligali.messenger;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -77,14 +80,14 @@ public final class ConnectionManager {
 
     // ---------------- connect / login / register ----------------
 
-    public void connectAndLogin(String localpart, String password, XmppManager.Result result) {
+    public void connectAndLogin(@NonNull String localpart, @NonNull String password, @NonNull XmppManager.Result result) {
         connectAndLogin(
                 XmppDefaults.XMPP_HOST, XmppDefaults.XMPP_PORT, XmppDefaults.XMPP_DOMAIN,
                 localpart, password, xmpp.resource, result);
     }
 
     /** In-band registration (XEP-0077) + login on the built-in server. User supplies only the login. */
-    public void register(String localpart, String password, XmppManager.Result result) {
+    public void register(@NonNull String localpart, @NonNull String password, @NonNull XmppManager.Result result) {
         register(
                 XmppDefaults.XMPP_HOST, XmppDefaults.XMPP_PORT, XmppDefaults.XMPP_DOMAIN,
                 localpart, password, xmpp.resource, result);
@@ -99,9 +102,9 @@ public final class ConnectionManager {
     }
 
     /** Connect + login. Runs async; result delivered on a background thread. */
-    public void connectAndLogin(final String host, final int port, final String domain,
-                                final String username, final String password, final String resource,
-                                final XmppManager.Result result) {
+    public void connectAndLogin(@NonNull final String host, final int port, @Nullable final String domain,
+                                @NonNull final String username, @NonNull final String password, @Nullable final String resource,
+                                @Nullable final XmppManager.Result result) {
         xmpp.host = host;
         xmpp.port = port;
         xmpp.domain = (domain == null || domain.isEmpty()) ? host : domain;
@@ -164,9 +167,9 @@ public final class ConnectionManager {
     }
 
     /** In-band registration (XEP-0077) then login. */
-    public void register(final String host, final int port, final String domain,
-                         final String username, final String password, final String resource,
-                         final XmppManager.Result result) {
+    public void register(@NonNull final String host, final int port, @Nullable final String domain,
+                         @NonNull final String username, @NonNull final String password, @Nullable final String resource,
+                         @Nullable final XmppManager.Result result) {
         xmpp.host = host;
         xmpp.port = port;
         xmpp.domain = (domain == null || domain.isEmpty()) ? host : domain;

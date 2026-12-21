@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.Nullable;
+
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.security.keystore.KeyPermanentlyInvalidatedException;
@@ -45,7 +47,7 @@ public final class SecretBox {
         return gen.generateKey();
     }
 
-    public static String encrypt(String plain) {
+    @Nullable public static String encrypt(@Nullable String plain) {
         if (plain == null) return null;
         try {
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
@@ -63,7 +65,7 @@ public final class SecretBox {
     }
 
     /** Decrypts a value produced by {@link #encrypt}; null on failure (fail closed). */
-    public static String decrypt(String stored) {
+    @Nullable public static String decrypt(@Nullable String stored) {
         if (stored == null || !stored.startsWith(PREFIX)) return null;
         try {
             byte[] raw = Base64.decode(stored.substring(PREFIX.length()), Base64.NO_WRAP);

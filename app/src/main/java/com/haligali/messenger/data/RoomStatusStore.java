@@ -40,7 +40,7 @@ public final class RoomStatusStore {
 
     private RoomStatusStore() {}
 
-    public static synchronized void init(Context ctx) {
+    public static synchronized void init(@Nullable Context ctx) {
         if (ctx != null) appCtx = ctx.getApplicationContext();
         load();
     }
@@ -97,7 +97,7 @@ public final class RoomStatusStore {
     }
 
     /** Own role in the room as reported by a role event ("" when unknown). */
-    public static synchronized String ownRole(@Nullable String peer) {
+    @Nullable public static synchronized String ownRole(@Nullable String peer) {
         load();
         String role = peer == null ? null : ownRoles.get(peer);
         return role == null ? "" : role;

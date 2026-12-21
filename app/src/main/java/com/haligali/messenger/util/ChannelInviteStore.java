@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -43,7 +46,7 @@ public final class ChannelInviteStore {
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    public static List<Invite> list(Context ctx) {
+    @NonNull public static List<Invite> list(@NonNull Context ctx) {
         ArrayList<Invite> out = new ArrayList<>();
         try {
             JSONArray a = new JSONArray(sp(ctx).getString(KEY, "[]"));
@@ -64,12 +67,12 @@ public final class ChannelInviteStore {
     }
 
     /** Remember an invitation; a newer one for the same room replaces the old entry. */
-    public static void add(Context ctx, String room, String inviter, String name) {
+    public static void add(@NonNull Context ctx, @NonNull String room, @NonNull String inviter, @NonNull String name) {
         add(ctx, room, inviter, name, "");
     }
 
     /** Remember an invitation with its room kind ("group" or "channel"). */
-    public static void add(Context ctx, String room, String inviter, String name, String kind) {
+    public static void add(@NonNull Context ctx, @Nullable String room, @Nullable String inviter, @Nullable String name, @Nullable String kind) {
         if (room == null || room.trim().isEmpty()) return;
         String r = room.trim();
         JSONArray a = new JSONArray();
@@ -90,7 +93,7 @@ public final class ChannelInviteStore {
     }
 
     /** Room kind stored with a pending invitation: "group", "channel" or "". */
-    public static String kind(Context ctx, String room) {
+    @NonNull public static String kind(@Nullable Context ctx, @Nullable String room) {
         if (ctx == null || room == null) return "";
         for (Invite x : list(ctx)) {
             if (x.room.equalsIgnoreCase(room.trim())) return x.kind;
@@ -98,7 +101,7 @@ public final class ChannelInviteStore {
         return "";
     }
 
-    public static void remove(Context ctx, String room) {
+    public static void remove(@NonNull Context ctx, @Nullable String room) {
         if (room == null) return;
         String r = room.trim();
         JSONArray a = new JSONArray();
@@ -110,7 +113,7 @@ public final class ChannelInviteStore {
     }
 
     /** Mark a room invitation as explicitly declined by the user. */
-    public static void addDeclined(Context ctx, String room) {
+    public static void addDeclined(@NonNull Context ctx, @Nullable String room) {
         if (room == null || room.trim().isEmpty()) return;
         String r = room.trim();
         JSONArray a = new JSONArray();
@@ -129,7 +132,7 @@ public final class ChannelInviteStore {
     }
 
     /** True when the user explicitly declined this room's invitation. */
-    public static boolean isDeclined(Context ctx, String room) {
+    public static boolean isDeclined(@Nullable Context ctx, @Nullable String room) {
         if (ctx == null || room == null) return false;
         try {
             JSONArray a = new JSONArray(sp(ctx).getString(KEY_DECLINED, "[]"));
@@ -142,7 +145,7 @@ public final class ChannelInviteStore {
     }
 
     /** Clear the declined mark, e.g. when a new invitation arrives or the user accepts. */
-    public static void clearDeclined(Context ctx, String room) {
+    public static void clearDeclined(@NonNull Context ctx, @Nullable String room) {
         if (room == null) return;
         String r = room.trim();
         JSONArray a = new JSONArray();
@@ -158,7 +161,7 @@ public final class ChannelInviteStore {
     // ---- invitations this device sent, so the invite screen can mark them ----
 
     /** People this device already invited to the room and who have not joined yet. */
-    public static List<String> sent(Context ctx, String room) {
+    @NonNull public static List<String> sent(@NonNull Context ctx, @Nullable String room) {
         ArrayList<String> out = new ArrayList<>();
         if (room == null) return out;
         try {
@@ -175,7 +178,7 @@ public final class ChannelInviteStore {
     }
 
     /** Remember a sent invitation: the person stays marked as "Приглашён". */
-    public static void addSent(Context ctx, String room, String jid) {
+    public static void addSent(@NonNull Context ctx, @Nullable String room, @Nullable String jid) {
         if (room == null || jid == null || jid.trim().isEmpty()) return;
         JSONArray a = new JSONArray();
         try {
@@ -197,7 +200,7 @@ public final class ChannelInviteStore {
     }
 
     /** Drop the sent mark, e.g. after the person joined the channel. */
-    public static void removeSent(Context ctx, String room, String jid) {
+    public static void removeSent(@NonNull Context ctx, @Nullable String room, @Nullable String jid) {
         if (room == null || jid == null) return;
         JSONArray a = new JSONArray();
         try {

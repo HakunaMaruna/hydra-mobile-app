@@ -1,5 +1,7 @@
 package com.haligali.messenger.db;
 
+import androidx.annotation.NonNull;
+
 import android.content.Context;
 
 import androidx.room.Database;
@@ -71,7 +73,7 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract MessageDao messages();
     public abstract ConversationDao conversations();
 
-    public static AppDatabase get(Context ctx) {
+    @NonNull public static AppDatabase get(@NonNull Context ctx) {
         if (INSTANCE == null) {
             synchronized (AppDatabase.class) {
                 if (INSTANCE == null) {

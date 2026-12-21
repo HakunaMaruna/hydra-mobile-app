@@ -1,5 +1,7 @@
 package com.haligali.messenger.data;
 
+import androidx.annotation.NonNull;
+
 import com.haligali.messenger.model.Msg;
 
 import java.util.ArrayList;
@@ -31,7 +33,7 @@ public final class HistoryDedupe {
     private HistoryDedupe() {}
 
     /** @return messages that repeat an earlier message in the sorted list. */
-    public static List<Msg> duplicates(List<Msg> sorted) {
+    @NonNull public static List<Msg> duplicates(@NonNull List<Msg> sorted) {
         List<Msg> dups = new ArrayList<>();
         Set<String> ids = new HashSet<>();
         Set<String> mediaKeys = new HashSet<>();

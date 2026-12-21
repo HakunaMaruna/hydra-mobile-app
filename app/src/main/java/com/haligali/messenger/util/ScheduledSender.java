@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
@@ -20,7 +22,7 @@ public final class ScheduledSender {
     private ScheduledSender() {}
 
     /** Start the ticker once per process; safe to call from every screen start. */
-    public static synchronized void start(Context ctx) {
+    public static synchronized void start(@Nullable Context ctx) {
         if (ctx != null) appCtx = ctx.getApplicationContext();
         if (running || appCtx == null) return;
         running = true;

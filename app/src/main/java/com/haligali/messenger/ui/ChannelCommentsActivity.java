@@ -1,5 +1,8 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
@@ -151,7 +154,7 @@ public class ChannelCommentsActivity extends AppCompatActivity {
                 else Toast.makeText(this, R.string.err_mic_permission, Toast.LENGTH_SHORT).show();
             });
 
-    public static Intent intentFor(Context ctx, Msg post, String preview) {
+    @NonNull public static Intent intentFor(@NonNull Context ctx, @Nullable Msg post, @Nullable String preview) {
         Intent i = new Intent(ctx, ChannelCommentsActivity.class);
         if (post != null) {
             i.putExtra(EXTRA_CHANNEL, post.peer);

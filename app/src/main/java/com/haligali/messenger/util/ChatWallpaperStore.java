@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.Uri;
@@ -18,7 +20,7 @@ public final class ChatWallpaperStore {
     }
     private static String key(String peer) { return peer == null ? "" : peer; }
 
-    public static String getPath(Context ctx, String peer) {
+    @Nullable public static String getPath(@Nullable Context ctx, @Nullable String peer) {
         if (ctx == null || peer == null) return null;
         String p = sp(ctx).getString(key(peer), null);
         if (p == null || p.trim().isEmpty()) return null;
@@ -26,7 +28,7 @@ public final class ChatWallpaperStore {
         return f.exists() && f.length() > 0 ? p : null;
     }
 
-    public static void clear(Context ctx, String peer) {
+    public static void clear(@Nullable Context ctx, @Nullable String peer) {
         if (ctx == null || peer == null) return;
         String old = sp(ctx).getString(key(peer), null);
         sp(ctx).edit().remove(key(peer)).apply();
@@ -36,7 +38,7 @@ public final class ChatWallpaperStore {
     }
 
     /** Copies selected image to app-private storage and stores path. Returns stored file path or null. */
-    public static String setFromUri(Context ctx, String peer, Uri uri) {
+    @Nullable public static String setFromUri(@Nullable Context ctx, @Nullable String peer, @Nullable Uri uri) {
         if (ctx == null || peer == null || uri == null) return null;
         InputStream in = null;
         FileOutputStream out = null;

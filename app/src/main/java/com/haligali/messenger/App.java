@@ -1,5 +1,7 @@
 package com.haligali.messenger;
 
+import androidx.annotation.Nullable;
+
 import android.app.Application;
 
 import com.haligali.messenger.util.DiagLog;
@@ -23,15 +25,15 @@ public class App extends Application {
         // an explicit verifier now fail closed instead.
         try {
             org.jivesoftware.smack.util.stringencoder.Base64.setEncoder(new org.jivesoftware.smack.util.stringencoder.Base64.Encoder() {
-                public byte[] decode(String s) {
+                public byte[] decode(@Nullable String s) {
                     if (s == null) return null;
                     return android.util.Base64.decode(s, android.util.Base64.DEFAULT);
                 }
-                public String encodeToString(byte[] b) {
+                @Nullable public String encodeToString(byte[] b) {
                     if (b == null) return null;
                     return android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP);
                 }
-                public String encodeToStringWithoutPadding(byte[] b) {
+                @Nullable public String encodeToStringWithoutPadding(byte[] b) {
                     if (b == null) return null;
                     return android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING);
                 }
@@ -43,12 +45,12 @@ public class App extends Application {
         } catch (Throwable t) { DiagLog.w("APP", "Base64 encoder setup failed: " + t); }
         try {
             org.jivesoftware.smack.util.stringencoder.Base64UrlSafeEncoder.setEncoder(new org.jivesoftware.smack.util.stringencoder.StringEncoder<String>() {
-                public String encode(String s) {
+                @Nullable public String encode(@Nullable String s) {
                     if (s == null) return null;
                     return android.util.Base64.encodeToString(s.getBytes(java.nio.charset.StandardCharsets.UTF_8),
                             android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING);
                 }
-                public String decode(String s) {
+                @Nullable public String decode(@Nullable String s) {
                     if (s == null) return null;
                     byte[] b = android.util.Base64.decode(s, android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING);
                     return b == null ? null : new String(b, java.nio.charset.StandardCharsets.UTF_8);

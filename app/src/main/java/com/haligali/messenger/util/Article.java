@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 /**
  * Channel article inside one plain message body.
  *
@@ -20,18 +23,18 @@ public final class Article {
 
     private Article() {}
 
-    public static String build(String title, String bodyHtml) {
+    @NonNull public static String build(@Nullable String title, @NonNull String bodyHtml) {
         String safeTitle = title == null ? "" : title.replace('\n', ' ').replace('\r', ' ').trim();
         String body = HtmlSanitizer.sanitize(bodyHtml);
         return MARK + safeTitle + "\n" + body;
     }
 
-    public static boolean isArticle(String text) {
+    public static boolean isArticle(@Nullable String text) {
         return text != null && text.startsWith(MARK);
     }
 
     /** Title of an article, or {@code null} when the text is not an article. */
-    public static String title(String text) {
+    @Nullable public static String title(@NonNull String text) {
         if (!isArticle(text)) return null;
         int start = MARK.length();
         int end = text.indexOf('\n', start);
@@ -40,7 +43,7 @@ public final class Article {
     }
 
     /** Body HTML of an article, or an empty string. */
-    public static String body(String text) {
+    @NonNull public static String body(@NonNull String text) {
         if (!isArticle(text)) return "";
         int start = text.indexOf('\n', MARK.length());
         if (start < 0) return "";

@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -30,7 +32,7 @@ public final class DeletedChatsStore {
         return p.toLowerCase(Locale.ROOT).trim();
     }
 
-    public static synchronized boolean isDeleted(Context ctx, String peer) {
+    public static synchronized boolean isDeleted(@Nullable Context ctx, @Nullable String peer) {
         if (ctx == null || peer == null) return false;
         try {
             Set<String> set = sp(ctx).getStringSet(KEY, Collections.emptySet());
@@ -38,7 +40,7 @@ public final class DeletedChatsStore {
         } catch (Throwable t) { return false; }
     }
 
-    public static synchronized void markDeleted(Context ctx, String peer) {
+    public static synchronized void markDeleted(@Nullable Context ctx, @Nullable String peer) {
         if (ctx == null || peer == null) return;
         try {
             Set<String> cur = new HashSet<>(sp(ctx).getStringSet(KEY, Collections.emptySet()));
@@ -47,7 +49,7 @@ public final class DeletedChatsStore {
         } catch (Throwable ignored) {}
     }
 
-    public static synchronized void forget(Context ctx, String peer) {
+    public static synchronized void forget(@Nullable Context ctx, @Nullable String peer) {
         if (ctx == null || peer == null) return;
         try {
             Set<String> cur = new HashSet<>(sp(ctx).getStringSet(KEY, Collections.emptySet()));

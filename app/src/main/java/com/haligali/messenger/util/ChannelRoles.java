@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import org.jxmpp.jid.EntityFullJid;
 import org.jivesoftware.smackx.muc.Affiliate;
 import org.jivesoftware.smackx.muc.MUCRole;
@@ -29,7 +32,7 @@ public final class ChannelRoles {
      * real JID exposed on the occupant when the server reveals it, and
      * otherwise by the current nickname reported by the joined room.
      */
-    public static Occupant ownOccupant(MultiUserChat muc, String ownBareJid) {
+    @Nullable public static Occupant ownOccupant(@Nullable MultiUserChat muc, @Nullable String ownBareJid) {
         if (muc == null || ownBareJid == null || ownBareJid.isEmpty()) return null;
         try {
             for (EntityFullJid full : muc.getOccupants()) {
@@ -57,7 +60,7 @@ public final class ChannelRoles {
         return null;
     }
 
-    public static Role resolve(MultiUserChat muc, String ownBareJid) {
+    @NonNull public static Role resolve(@Nullable MultiUserChat muc, @Nullable String ownBareJid) {
         if (muc == null || ownBareJid == null || ownBareJid.isEmpty()) return Role.UNKNOWN;
         // Own presence works even when affiliation lists are forbidden. Check
         // the occupant role before member affiliation so moderators stay distinct.
@@ -80,7 +83,7 @@ public final class ChannelRoles {
     }
 
     /** Owner or admin: may publish posts. */
-    public static boolean canPublish(Role role) {
+    public static boolean canPublish(@NonNull Role role) {
         return role == Role.OWNER || role == Role.ADMIN;
     }
 
@@ -89,7 +92,7 @@ public final class ChannelRoles {
      * Presence carries our own affiliation, so this also works when the
      * outcast list itself is forbidden for plain members.
      */
-    public static boolean isOutcast(MultiUserChat muc, String ownBareJid) {
+    public static boolean isOutcast(@Nullable MultiUserChat muc, @Nullable String ownBareJid) {
         if (muc == null || ownBareJid == null || ownBareJid.isEmpty()) return false;
         try {
             if (contains(muc.getOutcasts(), ownBareJid)) return true;
@@ -104,7 +107,7 @@ public final class ChannelRoles {
     }
 
     /** Affiliation of the account in the room, or null when unknown. */
-    public static String affiliationOf(MultiUserChat muc, String bareJid) {
+    @Nullable public static String affiliationOf(@Nullable MultiUserChat muc, @Nullable String bareJid) {
         if (muc == null || bareJid == null || bareJid.isEmpty()) return null;
         try {
             for (EntityFullJid full : muc.getOccupants()) {

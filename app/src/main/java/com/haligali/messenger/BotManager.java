@@ -1,5 +1,8 @@
 package com.haligali.messenger;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 
 import com.haligali.messenger.model.Msg;
@@ -36,7 +39,7 @@ public final class BotManager {
      * @param msgId original message id the button belongs to
      * @param data  callback payload from the button
      */
-    public void sendCallbackTo(String peer, String msgId, String data) {
+    public void sendCallbackTo(@Nullable String peer, @Nullable String msgId, @Nullable String data) {
         if (peer == null || msgId == null || data == null) return;
         xmpp.sendControlReliableAsync(peer, "HGCB1:" + msgId + ":" + data, "BOTBTN");
     }
@@ -47,7 +50,7 @@ public final class BotManager {
      * @param text command text (e.g. {@code /newbot ...})
      * @return {@code true} if the message was accepted for sending
      */
-    public boolean sendBotFatherCommand(String text) {
+    public boolean sendBotFatherCommand(@Nullable String text) {
         if (text == null || text.trim().isEmpty()) return false;
         return xmpp.sendMessage("botfather@localhost", text);
     }
@@ -59,7 +62,7 @@ public final class BotManager {
      * @param reason  short reason code (e.g. {@code spam}, {@code other})
      * @param comment optional user comment
      */
-    public void reportMessage(Msg msg, String reason, String comment) {
+    public void reportMessage(@Nullable Msg msg, @NonNull String reason, @NonNull String comment) {
         if (msg == null || msg.peer == null) return;
         String room = XmppManager.isConferenceJid(msg.peer) ? msg.peer : "";
         String preview = "";
@@ -80,7 +83,7 @@ public final class BotManager {
      * @param comment   optional user comment
      * @return {@code true} when the report was queued/sent to BotFather
      */
-    public boolean reportTarget(String targetJid, String roomJid, String reason, String comment) {
+    public boolean reportTarget(@Nullable String targetJid, @Nullable String roomJid, @NonNull String reason, @NonNull String comment) {
         if (targetJid == null || targetJid.isEmpty()) return false;
         return sendReportJson(targetJid, roomJid == null ? "" : roomJid, "", "", reason, comment);
     }
@@ -113,7 +116,7 @@ public final class BotManager {
      * @param botName bot name or JID
      * @param score   rating in range 1..5
      */
-    public void sendBotRating(String botName, int score) {
+    public void sendBotRating(@Nullable String botName, int score) {
         if (botName == null || score < 1 || score > 5) return;
         String clean = botName.trim().toLowerCase(java.util.Locale.ROOT);
         int at = clean.indexOf('@');

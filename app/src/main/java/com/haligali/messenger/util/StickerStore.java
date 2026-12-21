@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.graphics.drawable.Drawable;
 import android.util.Base64;
@@ -76,16 +79,16 @@ public final class StickerStore {
             this.keywords = keywords;
         }
 
-        public static Sticker emoji(String e) { return new Sticker("emoji", e, null, null, null, null); }
-        public static Sticker drawable(String resName) { return new Sticker("image", resName, null, null, "image/jpeg", null); }
-        public static Sticker remoteImage(String url, String key, String mime, String name) {
+        @NonNull public static Sticker emoji(@NonNull String e) { return new Sticker("emoji", e, null, null, null, null); }
+        @NonNull public static Sticker drawable(@NonNull String resName) { return new Sticker("image", resName, null, null, "image/jpeg", null); }
+        @NonNull public static Sticker remoteImage(@NonNull String url, @NonNull String key, @Nullable String mime, @NonNull String name) {
             return new Sticker("image", null, url, key, mime == null ? "image/jpeg" : mime, name);
         }
-        public static Sticker remoteVideo(String url, String key, String mime, String name) {
+        @NonNull public static Sticker remoteVideo(@NonNull String url, @NonNull String key, @Nullable String mime, @NonNull String name) {
             return new Sticker("video", null, url, key, mime == null ? "video/mp4" : mime, name);
         }
 
-        public JSONObject toJson() {
+        @NonNull public JSONObject toJson() {
             JSONObject o = new JSONObject();
             try {
                 o.put("type", type);
@@ -100,7 +103,7 @@ public final class StickerStore {
             return o;
         }
 
-        public static Sticker fromJson(Object raw) {
+        @Nullable public static Sticker fromJson(@NonNull Object raw) {
             if (raw instanceof String) {
                 String s = ((String) raw).trim();
                 if (s.isEmpty()) return null;
@@ -171,7 +174,7 @@ public final class StickerStore {
     }
 
     /** Built-in pack first, then everything the user installed from links. */
-    public static List<Pack> packs(Context ctx) {
+    @NonNull public static List<Pack> packs(@NonNull Context ctx) {
         ArrayList<Pack> out = new ArrayList<>();
         // Built-in image stickers.
         ArrayList<Sticker> base = new ArrayList<>();
@@ -208,7 +211,7 @@ public final class StickerStore {
     }
 
     /** Find a sticker pack by name (case-insensitive). Returns null if not found. */
-    public static Pack findPackByName(Context ctx, String name) {
+    @Nullable public static Pack findPackByName(@NonNull Context ctx, @Nullable String name) {
         if (name == null || name.isEmpty()) return null;
         String target = name.trim().toLowerCase(java.util.Locale.ROOT);
         for (Pack pk : packs(ctx)) {
@@ -229,7 +232,7 @@ public final class StickerStore {
      * false; now a same-id/same-name pack is replaced in place and the call
      * still reports success.
      */
-    public static boolean addPack(Context ctx, Pack pack) {
+    public static boolean addPack(@Nullable Context ctx, @Nullable Pack pack) {
         if (ctx == null || pack == null) return false;
         String name = pack.name == null ? "" : pack.name.trim();
         if (name.isEmpty() || pack.items == null || pack.items.isEmpty()) return false;
@@ -274,13 +277,13 @@ public final class StickerStore {
         }
     }
 
-    public static boolean addPack(Context ctx, String name, List<Sticker> items) {
+    public static boolean addPack(@NonNull Context ctx, @NonNull String name, @NonNull List<Sticker> items) {
         return addPack(ctx, new Pack(name, items, false));
     }
 
     /** Persist the server id / description / install counter for an installed pack. */
-    public static void updatePackMeta(Context ctx, String name, String id,
-                                      String description, int installs) {
+    public static void updatePackMeta(@Nullable Context ctx, @Nullable String name, @Nullable String id,
+                                      @Nullable String description, int installs) {
         if (ctx == null || name == null) return;
         try {
             JSONArray arr = new JSONArray(prefs(ctx).getString("packs", "[]"));
@@ -301,7 +304,7 @@ public final class StickerStore {
     }
 
 
-    public static void removePack(Context ctx, String name) {
+    public static void removePack(@NonNull Context ctx, @NonNull String name) {
         try {
             JSONArray arr = new JSONArray(prefs(ctx).getString("packs", "[]"));
             JSONArray keep = new JSONArray();
@@ -314,7 +317,7 @@ public final class StickerStore {
     }
 
     /** Serialize a pack into a JSON manifest. */
-    public static JSONObject toJson(Pack pack) {
+    @NonNull public static JSONObject toJson(@NonNull Pack pack) {
         JSONObject o = new JSONObject();
         try {
             o.put("name", pack.name);
@@ -335,7 +338,7 @@ public final class StickerStore {
     }
 
     /** Parse a pack from a JSON manifest. Returns null on failure. */
-    public static Pack fromJsonManifest(JSONObject o) {
+    @Nullable public static Pack fromJsonManifest(@Nullable JSONObject o) {
         if (o == null) return null;
         String name = o.optString("name", "Набор");
         JSONArray items = o.optJSONArray("items");
@@ -360,7 +363,7 @@ public final class StickerStore {
 
     /** Build a deep link that installs this pack. Published packs use the
      *  short server id; local ones embed the manifest so they work offline. */
-    public static String deepLink(Pack pack) {
+    @Nullable public static String deepLink(@NonNull Pack pack) {
         try {
             if (pack.id != null && !pack.id.trim().isEmpty()) {
                 return com.haligali.messenger.util.DeepLinks.STICKER_PACK
@@ -375,14 +378,14 @@ public final class StickerStore {
     }
 
     /** True when a link carries its manifest inline (no network needed). */
-    public static boolean hasInlineManifest(String linkOrData) {
+    public static boolean hasInlineManifest(@Nullable String linkOrData) {
         if (linkOrData == null) return false;
         String s = linkOrData.trim();
         return s.contains("?d=") || s.startsWith("{") || (!s.contains("://") && s.length() > 24);
     }
 
     /** Decode only inline links (base64/json), never touches the network. */
-    public static Pack fromDeepLinkInline(String linkOrData) {
+    @Nullable public static Pack fromDeepLinkInline(@Nullable String linkOrData) {
         if (linkOrData == null) return null;
         String data = linkOrData.trim();
         try {
@@ -405,7 +408,7 @@ public final class StickerStore {
     }
 
     /** Extract a server pack id from a deep link, or null. */
-    public static String idFromLink(String link) {
+    @Nullable public static String idFromLink(@Nullable String link) {
         if (link == null) return null;
         try {
             if (link.startsWith("hydra://stickerpack") || link.startsWith("haligali://stickerpack")) {
@@ -420,7 +423,7 @@ public final class StickerStore {
 
     /** Decode a deep link (or raw base64/json) into a pack. Server `?id=`
      *  links are fetched; inline `?d=` links still work offline. */
-    public static Pack fromDeepLink(String linkOrData) {
+    @Nullable public static Pack fromDeepLink(@Nullable String linkOrData) {
         if (linkOrData == null) return null;
         String data = linkOrData.trim();
         try {
@@ -438,7 +441,7 @@ public final class StickerStore {
     }
 
     /** Fetch a pack manifest from a URL. */
-    public static Pack fromUrl(String url) {
+    @Nullable public static Pack fromUrl(@NonNull String url) {
         try {
             String text = Http.get(url);
             JSONObject o;
@@ -503,7 +506,7 @@ public final class StickerStore {
     }
 
     /** GET a published pack (manifest + install counter). */
-    public static Pack fetchPack(String id) {
+    @Nullable public static Pack fetchPack(@Nullable String id) {
         if (id == null || id.trim().isEmpty()) return null;
         try {
             String text = Http.get(API_BASE + "/" + android.net.Uri.encode(id.trim()));
@@ -521,7 +524,7 @@ public final class StickerStore {
     }
 
     /** Publish a pack; on success the pack gets a stable id and the short link. */
-    public static String publish(Pack pack) {
+    @Nullable public static String publish(@Nullable Pack pack) {
         if (pack == null) return null;
         try {
             JSONObject o = new JSONObject();
@@ -549,7 +552,7 @@ public final class StickerStore {
     }
 
     /** Register an install on the server; returns the new counter or -1. */
-    public static int reportInstall(String id) {
+    public static int reportInstall(@Nullable String id) {
         if (id == null || id.trim().isEmpty()) return -1;
         try {
             String text = Http.post(API_BASE + "/" + android.net.Uri.encode(id.trim()) + "/install",
@@ -566,7 +569,7 @@ public final class StickerStore {
     }
 
     /** Install a pack from a link/manifest/data; returns pack name or null. */
-    public static String installFromLink(Context ctx, String urlOrData) {
+    @Nullable public static String installFromLink(@NonNull Context ctx, @NonNull String urlOrData) {
         Pack p = fromDeepLink(urlOrData);
         if (p == null) return null;
         boolean ok = addPack(ctx, p);
@@ -666,7 +669,7 @@ public final class StickerStore {
         return sb.toString();
     }
 
-    public static Pack fromZip(Context ctx, java.io.InputStream in, String suggestedName) {
+    @NonNull public static Pack fromZip(@NonNull Context ctx, @NonNull java.io.InputStream in, @NonNull String suggestedName) {
         return importZip(ctx, in, suggestedName, 0L, null).pack;
     }
 
@@ -833,13 +836,13 @@ public final class StickerStore {
      * sticker (35-100%). The returned {@link ZipImport#error} explains a
      * failure instead of the old silent null.</p>
      */
-    public static ZipImport importZip(Context ctx, java.io.InputStream in, String suggestedName,
-                                      long totalBytes, Progress progress) {
+    @NonNull public static ZipImport importZip(@NonNull Context ctx, @NonNull java.io.InputStream in, @NonNull String suggestedName,
+                                      long totalBytes, @NonNull Progress progress) {
         return importZip(ctx, in, suggestedName, totalBytes, progress, false);
     }
 
-    public static ZipImport importZip(Context ctx, java.io.InputStream in, String suggestedName,
-                                      long totalBytes, Progress progress, boolean emojiType) {
+    @NonNull public static ZipImport importZip(@Nullable Context ctx, @Nullable java.io.InputStream in, @Nullable String suggestedName,
+                                      long totalBytes, @NonNull Progress progress, boolean emojiType) {
         ZipImport result = new ZipImport();
         if (ctx == null || in == null) {
             result.error = "Не удалось открыть архив";
@@ -996,7 +999,7 @@ public final class StickerStore {
     }
 
     /** First emoji-ish codepoint in a file name, else a default sparkle alt. */
-    public static String emojiAltFor(String fileName) {
+    @NonNull public static String emojiAltFor(@Nullable String fileName) {
         if (fileName != null) {
             int i = 0;
             while (i < fileName.length()) {
@@ -1012,7 +1015,7 @@ public final class StickerStore {
     }
 
     /** Slug for inline emoji tokens: pack name reduced to [a-z0-9_-]. */
-    public static String packSlug(String name) {
+    @NonNull public static String packSlug(@Nullable String name) {
         if (name == null) return "pack";
         String slug = name.toLowerCase(java.util.Locale.ROOT)
                 .replaceAll("[^a-z0-9_-]+", "-").replaceAll("^-+|-+$", "");
@@ -1020,7 +1023,7 @@ public final class StickerStore {
     }
 
     /** Inline custom-emoji token embedded in message text: HGEMO1:<ref>:<idx>:<alt>. */
-    public static String emojiToken(Pack pack, int idx, Sticker st) {
+    @NonNull public static String emojiToken(@NonNull Pack pack, int idx, @NonNull Sticker st) {
         String ref = pack.id != null && !pack.id.trim().isEmpty()
                 ? pack.id.trim() : packSlug(pack.name);
         String alt = st.alt != null && !st.alt.trim().isEmpty()
@@ -1031,7 +1034,7 @@ public final class StickerStore {
     }
 
     /** Resolve a custom-emoji token ref+index against locally installed packs. */
-    public static Sticker resolveEmojiItem(Context ctx, String ref, int idx) {
+    @Nullable public static Sticker resolveEmojiItem(@Nullable Context ctx, @Nullable String ref, int idx) {
         if (ctx == null || ref == null || idx < 0) return null;
         try {
             for (Pack pk : packs(ctx)) {
@@ -1178,7 +1181,7 @@ public final class StickerStore {
     }
 
     /** Detect whether a text contains a sticker-pack deep link. */
-    public static String findDeepLink(String text) {
+    @Nullable public static String findDeepLink(@Nullable String text) {
         if (text == null) return null;
         // hydra://stickerpack... (legacy: haligali://stickerpack)
         int i = text.indexOf(com.haligali.messenger.util.DeepLinks.STICKER_PACK);

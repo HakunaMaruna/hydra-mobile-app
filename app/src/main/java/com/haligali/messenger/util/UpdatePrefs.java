@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -28,32 +31,32 @@ public final class UpdatePrefs {
         return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    public static boolean isAutoCheck(Context c) { return sp(c).getBoolean("auto_check", true); }
-    public static void setAutoCheck(Context c, boolean v) {
+    public static boolean isAutoCheck(@NonNull Context c) { return sp(c).getBoolean("auto_check", true); }
+    public static void setAutoCheck(@NonNull Context c, boolean v) {
         sp(c).edit().putBoolean("auto_check", v).apply();
     }
 
-    public static boolean isAutoDownload(Context c) { return sp(c).getBoolean("auto_download", true); }
-    public static void setAutoDownload(Context c, boolean v) {
+    public static boolean isAutoDownload(@NonNull Context c) { return sp(c).getBoolean("auto_download", true); }
+    public static void setAutoDownload(@NonNull Context c, boolean v) {
         sp(c).edit().putBoolean("auto_download", v).apply();
     }
 
-    public static boolean isWifiOnly(Context c) { return sp(c).getBoolean("wifi_only", true); }
-    public static void setWifiOnly(Context c, boolean v) {
+    public static boolean isWifiOnly(@NonNull Context c) { return sp(c).getBoolean("wifi_only", true); }
+    public static void setWifiOnly(@NonNull Context c, boolean v) {
         sp(c).edit().putBoolean("wifi_only", v).apply();
     }
 
-    public static long lastCheckedAt(Context c) { return sp(c).getLong("last_checked_at", 0L); }
-    public static String state(Context c) { return sp(c).getString("state", STATE_IDLE); }
+    public static long lastCheckedAt(@NonNull Context c) { return sp(c).getLong("last_checked_at", 0L); }
+    @NonNull public static String state(@NonNull Context c) { return sp(c).getString("state", STATE_IDLE); }
 
-    public static void saveChecked(Context c, String newState) {
+    public static void saveChecked(@NonNull Context c, @NonNull String newState) {
         sp(c).edit()
                 .putLong("last_checked_at", System.currentTimeMillis())
                 .putString("state", newState)
                 .apply();
     }
 
-    public static void saveRelease(Context c, UpdateRelease r, String newState, File apk) {
+    public static void saveRelease(@NonNull Context c, @Nullable UpdateRelease r, @NonNull String newState, @Nullable File apk) {
         if (r == null) return;
         sp(c).edit()
                 .putLong("last_checked_at", System.currentTimeMillis())
@@ -72,7 +75,7 @@ public final class UpdatePrefs {
                 .apply();
     }
 
-    public static UpdateRelease latestRelease(Context c) {
+    @Nullable public static UpdateRelease latestRelease(@NonNull Context c) {
         SharedPreferences p = sp(c);
         long code = p.getLong("latest_version_code", 0L);
         if (code <= 0) return null;
@@ -102,14 +105,14 @@ public final class UpdatePrefs {
                 semverOnly);
     }
 
-    public static File downloadedApk(Context c) {
+    @Nullable public static File downloadedApk(@NonNull Context c) {
         String path = sp(c).getString("downloaded_path", "");
         if (path == null || path.isEmpty()) return null;
         File f = new File(path);
         return f.exists() && f.length() > 0 ? f : null;
     }
 
-    public static void clearDownloaded(Context c) {
+    public static void clearDownloaded(@NonNull Context c) {
         sp(c).edit().putString("downloaded_path", "").apply();
     }
 }

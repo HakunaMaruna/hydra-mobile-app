@@ -1,5 +1,8 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -31,11 +34,11 @@ public class ProfilePhotoViewerActivity extends AppCompatActivity {
     public static final String EXTRA_JID = "jid";
     public static final String EXTRA_TITLE = "title";
 
-    public static void start(Context ctx, String jid) {
+    public static void start(@NonNull Context ctx, @NonNull String jid) {
         start(ctx, jid, null);
     }
 
-    public static void start(Context ctx, String jid, String title) {
+    public static void start(@Nullable Context ctx, @Nullable String jid, @Nullable String title) {
         if (ctx == null || jid == null || jid.isEmpty()) return;
         Intent i = new Intent(ctx, ProfilePhotoViewerActivity.class);
         i.putExtra(EXTRA_JID, jid);

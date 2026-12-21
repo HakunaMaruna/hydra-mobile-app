@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -24,7 +27,7 @@ public final class WallPrefs {
     }
 
     /** Channels the user switched off on the wall. */
-    public static Set<String> hiddenChannels(Context ctx) {
+    @NonNull public static Set<String> hiddenChannels(@NonNull Context ctx) {
         Set<String> out = new LinkedHashSet<>();
         String raw = sp(ctx).getString(KEY_HIDDEN, "");
         if (raw == null || raw.isEmpty()) return out;
@@ -34,7 +37,7 @@ public final class WallPrefs {
         return out;
     }
 
-    public static void setHidden(Context ctx, String peer, boolean hidden) {
+    public static void setHidden(@Nullable Context ctx, @Nullable String peer, boolean hidden) {
         if (ctx == null || peer == null) return;
         Set<String> hiddenSet = hiddenChannels(ctx);
         if (hidden) hiddenSet.add(peer);
@@ -44,11 +47,11 @@ public final class WallPrefs {
         sp(ctx).edit().putString(KEY_HIDDEN, out.toString()).apply();
     }
 
-    public static boolean onlyArticles(Context ctx) {
+    public static boolean onlyArticles(@NonNull Context ctx) {
         return sp(ctx).getBoolean(KEY_ONLY_ARTICLES, false);
     }
 
-    public static void setOnlyArticles(Context ctx, boolean on) {
+    public static void setOnlyArticles(@NonNull Context ctx, boolean on) {
         sp(ctx).edit().putBoolean(KEY_ONLY_ARTICLES, on).apply();
     }
 
@@ -58,26 +61,26 @@ public final class WallPrefs {
     // offset of its top edge. Ids survive new posts being appended and the
     // occasional prune of old ones; the index is only a fallback.
 
-    public static String anchorId(Context ctx) {
+    @Nullable public static String anchorId(@NonNull Context ctx) {
         String v = sp(ctx).getString(KEY_ANCHOR_ID, null);
         return (v == null || v.isEmpty()) ? null : v;
     }
 
-    public static int anchorIndex(Context ctx) {
+    public static int anchorIndex(@NonNull Context ctx) {
         return sp(ctx).getInt(KEY_ANCHOR_INDEX, -1);
     }
 
-    public static int anchorOffset(Context ctx) {
+    public static int anchorOffset(@NonNull Context ctx) {
         return sp(ctx).getInt(KEY_ANCHOR_OFFSET, 0);
     }
 
     /** True when the user left the wall on the newest post. Such a visit
      *  reopens at the tail, so posts that arrived meanwhile are visible. */
-    public static boolean anchorAtBottom(Context ctx) {
+    public static boolean anchorAtBottom(@NonNull Context ctx) {
         return sp(ctx).getBoolean(KEY_ANCHOR_BOTTOM, true);
     }
 
-    public static void setAnchor(Context ctx, String id, int index, int offset, boolean atBottom) {
+    public static void setAnchor(@NonNull Context ctx, @Nullable String id, int index, int offset, boolean atBottom) {
         SharedPreferences.Editor e = sp(ctx).edit()
                 .putString(KEY_ANCHOR_ID, id == null ? "" : id)
                 .putInt(KEY_ANCHOR_INDEX, index)

@@ -1,5 +1,7 @@
 package com.haligali.messenger.data;
 
+import androidx.annotation.NonNull;
+
 import com.haligali.messenger.model.Msg;
 
 import java.util.Comparator;
@@ -25,12 +27,12 @@ public final class MsgOrder {
         return ai.compareTo(bi);
     };
 
-    public static void sort(List<Msg> list) {
+    public static void sort(@NonNull List<Msg> list) {
         list.sort(CHRONOLOGICAL);
     }
 
     /** Inserts {@code m} at its chronological position (O(log n) search + shift). */
-    public static void insertSorted(List<Msg> list, Msg m) {
+    public static void insertSorted(@NonNull List<Msg> list, @NonNull Msg m) {
         int lo = 0;
         int hi = list.size();
         while (lo < hi) {

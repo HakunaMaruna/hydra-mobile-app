@@ -1,5 +1,7 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.NonNull;
+
 import android.content.Context;
 import android.text.Editable;
 import android.util.AttributeSet;
@@ -72,11 +74,11 @@ public class RichEditText extends AppCompatEditText {
         installSelectionMenu();
     }
 
-    public void setSelectionListener(SelectionListener listener) {
+    public void setSelectionListener(@NonNull SelectionListener listener) {
         this.selectionListener = listener;
     }
 
-    public void setShortcutListener(ShortcutListener listener) {
+    public void setShortcutListener(@NonNull ShortcutListener listener) {
         this.shortcutListener = listener;
     }
 

@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -29,7 +31,7 @@ public final class ViewStore {
     }
 
     /** Add one unique viewer and return the new count. */
-    public static synchronized int addViewer(Context c, String msgId, String viewerKey) {
+    public static synchronized int addViewer(@Nullable Context c, @Nullable String msgId, @Nullable String viewerKey) {
         if (c == null || msgId == null || msgId.isEmpty()
                 || viewerKey == null || viewerKey.isEmpty()) return 0;
         JSONObject all = readViews(c);
@@ -44,14 +46,14 @@ public final class ViewStore {
         return viewers.length();
     }
 
-    public static synchronized int count(Context c, String msgId) {
+    public static synchronized int count(@Nullable Context c, @Nullable String msgId) {
         if (c == null || msgId == null || msgId.isEmpty()) return 0;
         JSONArray viewers = readViews(c).optJSONArray(msgId);
         return viewers == null ? 0 : viewers.length();
     }
 
     /** True only the first time this device reports a view of that post. */
-    public static boolean claimSeen(Context c, String msgId) {
+    public static boolean claimSeen(@Nullable Context c, @Nullable String msgId) {
         if (c == null || msgId == null || msgId.isEmpty()) return false;
         synchronized (ViewStore.class) {
             SharedPreferences sp = prefs(c);

@@ -75,7 +75,7 @@ public class SpacePreviewViewHolder extends RecyclerView.ViewHolder {
      * @param position adapter position of the bound item; used to drop stale
      *                 asynchronous callbacks after a view is rebound/recycled.
      */
-    public boolean bindSpace(Context ctx, Msg m, boolean wallMode, EntityLinks.Entity ent,
+    public boolean bindSpace(@NonNull Context ctx, @NonNull Msg m, boolean wallMode, @NonNull EntityLinks.Entity ent,
                              int position) {
         if (!"space".equals(ent.section)) return false;
         bindPosition = position;

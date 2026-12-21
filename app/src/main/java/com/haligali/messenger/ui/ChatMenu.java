@@ -1,5 +1,8 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
@@ -47,17 +50,17 @@ public final class ChatMenu {
         }
 
         /** Normal, neutral row. */
-        public static Item of(int iconRes, CharSequence label, Runnable action) {
+        @NonNull public static Item of(int iconRes, @NonNull CharSequence label, @NonNull Runnable action) {
             return new Item(iconRes, label, false, false, action);
         }
 
         /** Row in the accent danger colour (delete, leave, ...). */
-        public static Item danger(int iconRes, CharSequence label, Runnable action) {
+        @NonNull public static Item danger(int iconRes, @NonNull CharSequence label, @NonNull Runnable action) {
             return new Item(iconRes, label, true, false, action);
         }
 
         /** Small empty space between two groups of rows; drawn as no line. */
-        public static Item gap() {
+        @NonNull public static Item gap() {
             return new Item(0, null, false, true, null);
         }
     }
@@ -72,7 +75,7 @@ public final class ChatMenu {
     private ChatMenu() {}
 
     /** Shows the menu under {@code anchor}, right-aligned with the three-dot icon. */
-    public static void show(final Activity activity, final View anchor, final List<Item> items) {
+    public static void show(@Nullable final Activity activity, @Nullable final View anchor, @Nullable final List<Item> items) {
         if (activity == null || activity.isFinishing() || items == null || items.isEmpty()) return;
         final float density = activity.getResources().getDisplayMetrics().density;
 

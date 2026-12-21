@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -80,11 +83,11 @@ public final class OmemoTrustStore {
     private static String prevKey(String jid, int deviceId) { return "prev|" + jid + "|" + deviceId; }
     private static String verifiedKey(String jid, int deviceId) { return "verified|" + jid + "|" + deviceId; }
 
-    public static void addListener(Runnable listener) {
+    public static void addListener(@Nullable Runnable listener) {
         if (listener != null) LISTENERS.add(listener);
     }
 
-    public static void removeListener(Runnable listener) {
+    public static void removeListener(@Nullable Runnable listener) {
         if (listener != null) LISTENERS.remove(listener);
     }
 
@@ -98,7 +101,7 @@ public final class OmemoTrustStore {
      * Record a fingerprint seen for a peer device (from an encrypted stanza, a
      * bundle refresh or Smack's trust callback). Returns the resulting state.
      */
-    public static String observe(Context ctx, String peerJid, int deviceId, String fingerprint) {
+    @NonNull public static String observe(@Nullable Context ctx, @NonNull String peerJid, int deviceId, @NonNull String fingerprint) {
         if (ctx == null) return STATE_UNVERIFIED;
         String j = normJid(peerJid);
         String fp = normFp(fingerprint);
@@ -150,7 +153,7 @@ public final class OmemoTrustStore {
      * fingerprint must match the currently displayed (pending or baseline) key,
      * so a stale screen can never silently accept a newer key.
      */
-    public static boolean confirm(Context ctx, String peerJid, int deviceId, String fingerprint) {
+    public static boolean confirm(@Nullable Context ctx, @NonNull String peerJid, int deviceId, @NonNull String fingerprint) {
         if (ctx == null) return false;
         String j = normJid(peerJid);
         String fp = normFp(fingerprint);
@@ -182,7 +185,7 @@ public final class OmemoTrustStore {
     }
 
     /** True when at least one device of the peer has an unconfirmed key change. */
-    public static boolean hasChangedKey(Context ctx, String peerJid) {
+    public static boolean hasChangedKey(@Nullable Context ctx, @NonNull String peerJid) {
         if (ctx == null) return false;
         String j = normJid(peerJid);
         if (j.isEmpty()) return false;
@@ -207,7 +210,7 @@ public final class OmemoTrustStore {
      * fetched from the OMEMO device list right now; stored devices stay visible
      * even when the list could not be refreshed.
      */
-    public static List<PeerDevice> describe(Context ctx, String peerJid, Map<Integer, String> live) {
+    @NonNull public static List<PeerDevice> describe(@Nullable Context ctx, @NonNull String peerJid, @Nullable Map<Integer, String> live) {
         List<PeerDevice> out = new ArrayList<>();
         if (ctx == null) return out;
         String j = normJid(peerJid);

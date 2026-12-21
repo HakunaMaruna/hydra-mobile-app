@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -51,8 +54,8 @@ public final class SpaceCloudSync {
      * Result-typed API call (remediation 2.3.1): failures carry a categorized
      * {@link AppException} (AUTH/NETWORK/TIMEOUT/SERVER/PARSE/NOT_FOUND/FORBIDDEN).
      */
-    public static Result<JSONObject> requestResult(Context ctx, String method, String path,
-                                                   JSONObject body, boolean auth) {
+    @NonNull public static Result<JSONObject> requestResult(@NonNull Context ctx, @NonNull String method, @NonNull String path,
+                                                   @Nullable JSONObject body, boolean auth) {
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(API + path).openConnection();
@@ -151,7 +154,7 @@ public final class SpaceCloudSync {
         return out;
     }
 
-    public static List<CommunityStore.Community> fetchJoined(Context ctx) {
+    @Nullable public static List<CommunityStore.Community> fetchJoined(@NonNull Context ctx) {
         JSONObject response = request(ctx, "GET", "/me/spaces", null, true);
         JSONArray arr = response == null ? null : response.optJSONArray("spaces");
         if (arr == null) return null;
@@ -172,8 +175,8 @@ public final class SpaceCloudSync {
         return out;
     }
 
-    public static JSONObject publish(Context ctx, CommunityStore.Community cm,
-                                     String slug, String visibility) {
+    @Nullable public static JSONObject publish(@NonNull Context ctx, @Nullable CommunityStore.Community cm,
+                                     @NonNull String slug, @NonNull String visibility) {
         if (cm == null) return null;
         List<String> oldPeers = new ArrayList<>(cm.peers);
         List<String> oldLocalPeers = new ArrayList<>(cm.localPeers);
@@ -224,7 +227,7 @@ public final class SpaceCloudSync {
     }
 
     /** Search public spaces listed by their owners. Returns null on network failure. */
-    public static List<JSONObject> fetchCatalog(Context ctx, String query) {
+    @Nullable public static List<JSONObject> fetchCatalog(@NonNull Context ctx, @Nullable String query) {
         List<JSONObject> out = new ArrayList<>();
         try {
             String route = "/public/spaces";
@@ -247,7 +250,7 @@ public final class SpaceCloudSync {
         }
     }
 
-    public static Result<JSONObject> previewResult(Context ctx, String slug, String token) {
+    @NonNull public static Result<JSONObject> previewResult(@NonNull Context ctx, @NonNull String slug, @Nullable String token) {
         try {
             String route = "/public/spaces/" + URLEncoder.encode(slug, "UTF-8");
             if (token != null && !token.isEmpty()) route += "?t=" + URLEncoder.encode(token, "UTF-8");
@@ -267,11 +270,11 @@ public final class SpaceCloudSync {
         }
     }
 
-    public static JSONObject preview(Context ctx, String slug, String token) {
+    @NonNull public static JSONObject preview(@NonNull Context ctx, @NonNull String slug, @NonNull String token) {
         return previewResult(ctx, slug, token).getData();
     }
 
-    public static JSONObject requestJoin(Context ctx, String slug, String token) {
+    @Nullable public static JSONObject requestJoin(@NonNull Context ctx, @NonNull String slug, @Nullable String token) {
         try {
             JSONObject body = new JSONObject().put("slug", slug).put("token", token == null ? "" : token);
             return request(ctx, "POST", "/me/spaces/join", body, true);
@@ -281,7 +284,7 @@ public final class SpaceCloudSync {
         }
     }
 
-    public static CommunityStore.Community join(Context ctx, String slug, String token) {
+    @Nullable public static CommunityStore.Community join(@NonNull Context ctx, @NonNull String slug, @NonNull String token) {
         JSONObject response = requestJoin(ctx, slug, token);
         JSONObject remote = response == null ? null : response.optJSONObject("space");
         if (remote == null || response.optBoolean("pending", false)
@@ -289,7 +292,7 @@ public final class SpaceCloudSync {
         return CommunityStore.mergeRemote(ctx, remote);
     }
 
-    public static String createInvite(Context ctx, String slug, int expiresInHours, int maxUses) {
+    @Nullable public static String createInvite(@NonNull Context ctx, @NonNull String slug, int expiresInHours, int maxUses) {
         try {
             JSONObject body = new JSONObject().put("slug", slug)
                     .put("expiresInHours", Math.max(0, expiresInHours))
@@ -311,7 +314,7 @@ public final class SpaceCloudSync {
         }
     }
 
-    public static CommunityStore.Community revokeInvite(Context ctx, String slug, String inviteId) {
+    @Nullable public static CommunityStore.Community revokeInvite(@NonNull Context ctx, @NonNull String slug, @NonNull String inviteId) {
         try {
             JSONObject body = new JSONObject().put("slug", slug).put("invite", inviteId);
             JSONObject response = request(ctx, "POST", "/me/spaces/invites/revoke", body, true);
@@ -323,7 +326,7 @@ public final class SpaceCloudSync {
         }
     }
 
-    public static String rotateInvite(Context ctx, String slug) {
+    @Nullable public static String rotateInvite(@NonNull Context ctx, @NonNull String slug) {
         try {
             JSONObject response = request(ctx, "POST", "/me/spaces/rotate-token",
                     new JSONObject().put("slug", slug), true);
@@ -343,7 +346,7 @@ public final class SpaceCloudSync {
         }
     }
 
-    public static boolean removeFromServer(Context ctx, String slug) {
+    public static boolean removeFromServer(@NonNull Context ctx, @NonNull String slug) {
         try {
             return request(ctx, "POST", "/me/spaces/delete",
                     new JSONObject().put("slug", slug), true) != null;
@@ -353,7 +356,7 @@ public final class SpaceCloudSync {
         }
     }
 
-    public static CommunityStore.Community refreshSpace(Context ctx, String slug) {
+    @Nullable public static CommunityStore.Community refreshSpace(@NonNull Context ctx, @NonNull String slug) {
         JSONObject response = request(ctx, "GET", "/me/spaces", null, true);
         JSONArray arr = response == null ? null : response.optJSONArray("spaces");
         if (arr == null) return null;
@@ -383,33 +386,33 @@ public final class SpaceCloudSync {
         }
     }
 
-    public static CommunityStore.Community setMemberRole(Context ctx, String slug,
-                                                         String member, String role) {
+    @NonNull public static CommunityStore.Community setMemberRole(@NonNull Context ctx, @NonNull String slug,
+                                                         @NonNull String member, @NonNull String role) {
         return memberAction(ctx, "/me/spaces/members/role", slug, member, role);
     }
 
-    public static CommunityStore.Community removeMember(Context ctx, String slug, String member) {
+    @NonNull public static CommunityStore.Community removeMember(@NonNull Context ctx, @NonNull String slug, @NonNull String member) {
         return memberAction(ctx, "/me/spaces/members/remove", slug, member, null);
     }
 
-    public static CommunityStore.Community transferOwnership(Context ctx, String slug,
-                                                             String member) {
+    @NonNull public static CommunityStore.Community transferOwnership(@NonNull Context ctx, @NonNull String slug,
+                                                             @NonNull String member) {
         return memberAction(ctx, "/me/spaces/transfer", slug, member, null);
     }
 
-    public static CommunityStore.Community approveRequest(Context ctx, String slug, String member) {
+    @NonNull public static CommunityStore.Community approveRequest(@NonNull Context ctx, @NonNull String slug, @NonNull String member) {
         return memberAction(ctx, "/me/spaces/requests/approve", slug, member, null);
     }
 
-    public static CommunityStore.Community rejectRequest(Context ctx, String slug, String member) {
+    @NonNull public static CommunityStore.Community rejectRequest(@NonNull Context ctx, @NonNull String slug, @NonNull String member) {
         return memberAction(ctx, "/me/spaces/requests/reject", slug, member, null);
     }
 
-    public static CommunityStore.Community banMember(Context ctx, String slug, String member) {
+    @NonNull public static CommunityStore.Community banMember(@NonNull Context ctx, @NonNull String slug, @NonNull String member) {
         return memberAction(ctx, "/me/spaces/members/ban", slug, member, null);
     }
 
-    public static CommunityStore.Community unbanMember(Context ctx, String slug, String member) {
+    @NonNull public static CommunityStore.Community unbanMember(@NonNull Context ctx, @NonNull String slug, @NonNull String member) {
         return memberAction(ctx, "/me/spaces/members/unban", slug, member, null);
     }
 
@@ -443,7 +446,7 @@ public final class SpaceCloudSync {
     }
 
     /** Upload the local space photo; server keeps a compact 512px JPEG. */
-    public static boolean uploadPhoto(Context ctx, String slug, String path) {
+    public static boolean uploadPhoto(@Nullable Context ctx, @Nullable String slug, @Nullable String path) {
         if (ctx == null || slug == null || slug.isEmpty() || path == null || path.isEmpty()) return false;
         try {
             byte[] raw = encodeSpacePhoto(path);
@@ -467,7 +470,7 @@ public final class SpaceCloudSync {
     }
 
     /** Download a newer server photo when the local copy is missing or stale. */
-    public static boolean syncPhoto(Context ctx, CommunityStore.Community cm) {
+    public static boolean syncPhoto(@Nullable Context ctx, @Nullable CommunityStore.Community cm) {
         if (ctx == null || cm == null || cm.slug == null || cm.slug.isEmpty()) return false;
         if (cm.photoUpdatedAt <= 0 || cm.photoSyncedAt == cm.photoUpdatedAt) return false;
         HttpURLConnection conn = null;
@@ -517,7 +520,7 @@ public final class SpaceCloudSync {
         }
     }
 
-    public static boolean leave(Context ctx, String slug) {
+    public static boolean leave(@NonNull Context ctx, @NonNull String slug) {
         try {
             return request(ctx, "POST", "/me/spaces/leave",
                     new JSONObject().put("slug", slug), true) != null;
@@ -527,14 +530,14 @@ public final class SpaceCloudSync {
         }
     }
 
-    public static String deeplink(String slug, String token) {
+    @NonNull public static String deeplink(@NonNull String slug, @Nullable String token) {
         String canonical = Usernames.spaceSlug(slug);
         if (canonical.isEmpty()) return "";
         return "hydra://my_space/" + canonical
                 + (token == null || token.isEmpty() ? "" : "?t=" + token);
     }
 
-    public static String webLink(String slug, String token) {
+    @NonNull public static String webLink(@NonNull String slug, @Nullable String token) {
         String canonical = Usernames.spaceSlug(slug);
         if (canonical.isEmpty()) return "";
         return "https://hydrachat.online/my_space/" + canonical

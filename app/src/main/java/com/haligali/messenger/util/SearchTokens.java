@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -40,7 +43,7 @@ public final class SearchTokens {
     public static final int MAX_TAG_LEN = 24;
 
     /** Lowercase (ROOT), fold ё→е, trim. Null-safe. */
-    public static String fold(String s) {
+    @NonNull public static String fold(@Nullable String s) {
         if (s == null) return "";
         return s.trim().toLowerCase(Locale.ROOT).replace('ё', 'е');
     }
@@ -50,7 +53,7 @@ public final class SearchTokens {
      * '#' stripped, whitespace removed, trailing punctuation stripped, then
      * letters/digits/'_'/'-' only (Cyrillic included), 1..24 chars.
      */
-    public static String normTag(String raw) {
+    @NonNull public static String normTag(@NonNull String raw) {
         String t = fold(raw);
         while (t.startsWith("#")) t = t.substring(1);
         t = stripWhitespace(t);
@@ -66,7 +69,7 @@ public final class SearchTokens {
     }
 
     /** Canonicalize a stored tag list: valid tags only, deduped, capped. */
-    public static List<String> normalizeTags(Iterable<String> raw) {
+    @NonNull public static List<String> normalizeTags(@Nullable Iterable<String> raw) {
         List<String> out = new ArrayList<>();
         if (raw == null) return out;
         for (String item : raw) {
@@ -80,7 +83,7 @@ public final class SearchTokens {
     }
 
     /** Parse free-form editor input ("#новости, музыка #спорт") into tags. */
-    public static List<String> parseTagInput(String input) {
+    @NonNull public static List<String> parseTagInput(@Nullable String input) {
         List<String> out = new ArrayList<>();
         if (input == null) return out;
         for (String part : splitWords(input, true)) {
@@ -130,7 +133,7 @@ public final class SearchTokens {
     }
 
     /** Editor/storage form: "news, music". */
-    public static String joinTags(List<String> tags) {
+    @NonNull public static String joinTags(@NonNull List<String> tags) {
         List<String> clean = normalizeTags(tags);
         StringBuilder sb = new StringBuilder();
         for (String t : clean) {
@@ -141,7 +144,7 @@ public final class SearchTokens {
     }
 
     /** Display form: "#news #music". */
-    public static String displayTags(List<String> tags) {
+    @NonNull public static String displayTags(@NonNull List<String> tags) {
         List<String> clean = normalizeTags(tags);
         StringBuilder sb = new StringBuilder();
         for (String t : clean) {
@@ -153,7 +156,7 @@ public final class SearchTokens {
 
     /** Hashtags embedded in free text (descriptions often carry them).
      *  Manual scan: '#' followed by a run of letters/digits/'_'/'-'. */
-    public static List<String> extractHashtags(String text) {
+    @NonNull public static List<String> extractHashtags(@Nullable String text) {
         List<String> out = new ArrayList<>();
         if (text == null) return out;
         int n = text.length();
@@ -178,7 +181,7 @@ public final class SearchTokens {
      * Effective searchable tags: stored tags plus hashtags extracted from
      * the given texts (name/description/about). Capped like stored tags.
      */
-    public static List<String> withExtracted(List<String> stored, String... texts) {
+    @NonNull public static List<String> withExtracted(@NonNull List<String> stored, @Nullable String... texts) {
         Set<String> seen = new LinkedHashSet<>(normalizeTags(stored));
         if (texts != null) {
             for (String text : texts) {
@@ -196,7 +199,7 @@ public final class SearchTokens {
      * callers can tell filters from free text; plain tokens lose any
      * leading '@'. Empty query → empty list.
      */
-    public static List<String> tokenize(String query) {
+    @NonNull public static List<String> tokenize(@Nullable String query) {
         List<String> out = new ArrayList<>();
         if (query == null) return out;
         String trimmed = query.trim();
@@ -220,7 +223,7 @@ public final class SearchTokens {
         return out;
     }
 
-    public static boolean isTagToken(String token) {
+    public static boolean isTagToken(@Nullable String token) {
         return token != null && token.startsWith("#");
     }
 
@@ -232,8 +235,8 @@ public final class SearchTokens {
      * 25, description/text contains 10. Tag tokens ("#foo") only ever
      * match tags (exact or prefix) — they are filters, not free text.
      */
-    public static int score(String query, String name, String subName,
-                            List<String> tags, String text) {
+    public static int score(@NonNull String query, @NonNull String name, @NonNull String subName,
+                            @NonNull List<String> tags, @NonNull String text) {
         List<String> tokens = tokenize(query);
         if (tokens.isEmpty()) return 0;
         String n = fold(name);
@@ -251,8 +254,8 @@ public final class SearchTokens {
         return total;
     }
 
-    public static boolean matches(String query, String name, String subName,
-                                  List<String> tags, String text) {
+    public static boolean matches(@NonNull String query, @NonNull String name, @NonNull String subName,
+                                  @NonNull List<String> tags, @NonNull String text) {
         return score(query, name, subName, tags, text) >= 0;
     }
 
@@ -287,7 +290,7 @@ public final class SearchTokens {
     }
 
     /** Shared immutable empty list for call sites without tags. */
-    public static List<String> noTags() {
+    @NonNull public static List<String> noTags() {
         return Collections.emptyList();
     }
 }

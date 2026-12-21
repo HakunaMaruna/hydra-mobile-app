@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -32,7 +35,7 @@ public final class PickerRecent {
     // ---------------- pure helpers (unit-tested) ----------------
 
     /** Move {@code key} to the front (dedupe), capped at {@code cap} entries. */
-    public static List<String> moveToFront(List<String> in, String key, int cap) {
+    @NonNull public static List<String> moveToFront(@Nullable List<String> in, @Nullable String key, int cap) {
         ArrayList<String> out = new ArrayList<>();
         if (key != null && !key.isEmpty()) out.add(key);
         if (in != null) {
@@ -48,7 +51,7 @@ public final class PickerRecent {
     }
 
     /** Toggle {@code key} in a favorites list: present -> removed, absent -> front. */
-    public static List<String> toggleInList(List<String> in, String key, int cap) {
+    @NonNull public static List<String> toggleInList(@Nullable List<String> in, @Nullable String key, int cap) {
         if (key == null || key.isEmpty()) {
             return in == null ? new ArrayList<String>() : new ArrayList<>(in);
         }
@@ -62,15 +65,15 @@ public final class PickerRecent {
         return moveToFront(in, key, cap);
     }
 
-    public static String emojiKey(String unicode) {
+    @NonNull public static String emojiKey(@Nullable String unicode) {
         return "u" + SEP + (unicode == null ? "" : unicode);
     }
 
-    public static String customEmojiKey(String packName, int index) {
+    @NonNull public static String customEmojiKey(@Nullable String packName, int index) {
         return "e" + SEP + (packName == null ? "" : packName) + SEP + index;
     }
 
-    public static String stickerKey(String packName, int index) {
+    @NonNull public static String stickerKey(@Nullable String packName, int index) {
         return (packName == null ? "" : packName) + SEP + index;
     }
 
@@ -107,53 +110,53 @@ public final class PickerRecent {
         save(ctx, prefKey, moveToFront(load(ctx, prefKey), key, MAX_STORED));
     }
 
-    public static void recordEmoji(Context ctx, String unicode) {
+    public static void recordEmoji(@NonNull Context ctx, @Nullable String unicode) {
         if (unicode == null || unicode.isEmpty()) return;
         record(ctx, KEY_EMOJI, emojiKey(unicode));
     }
 
-    public static void recordCustomEmoji(Context ctx, String packName, int index) {
+    public static void recordCustomEmoji(@NonNull Context ctx, @Nullable String packName, int index) {
         if (packName == null || packName.isEmpty() || index < 0) return;
         record(ctx, KEY_EMOJI, customEmojiKey(packName, index));
     }
 
-    public static void recordSticker(Context ctx, String packName, int index) {
+    public static void recordSticker(@NonNull Context ctx, @Nullable String packName, int index) {
         if (packName == null || packName.isEmpty() || index < 0) return;
         record(ctx, KEY_STICKERS, stickerKey(packName, index));
     }
 
     /** Newest-first emoji keys (may be empty on first use). */
-    public static List<String> emojiKeys(Context ctx) {
+    @NonNull public static List<String> emojiKeys(@NonNull Context ctx) {
         return load(ctx, KEY_EMOJI);
     }
 
     /** Newest-first sticker keys (may be empty). */
-    public static List<String> stickerKeys(Context ctx) {
+    @NonNull public static List<String> stickerKeys(@NonNull Context ctx) {
         return load(ctx, KEY_STICKERS);
     }
 
-    public static void clearEmojis(Context ctx) {
+    public static void clearEmojis(@NonNull Context ctx) {
         try { prefs(ctx).edit().remove(KEY_EMOJI).apply(); } catch (Throwable ignored) {}
     }
 
-    public static void clearStickers(Context ctx) {
+    public static void clearStickers(@NonNull Context ctx) {
         try { prefs(ctx).edit().remove(KEY_STICKERS).apply(); } catch (Throwable ignored) {}
     }
 
     // ---------------- favorites ("Избранные" section, star rail chip) ----------------
 
     /** Favorite sticker keys, newest-added first (may be empty). */
-    public static List<String> favoriteKeys(Context ctx) {
+    @NonNull public static List<String> favoriteKeys(@NonNull Context ctx) {
         return load(ctx, KEY_FAVORITES);
     }
 
-    public static boolean isFavoriteSticker(Context ctx, String packName, int index) {
+    public static boolean isFavoriteSticker(@NonNull Context ctx, @Nullable String packName, int index) {
         if (packName == null || packName.isEmpty() || index < 0) return false;
         return favoriteKeys(ctx).contains(stickerKey(packName, index));
     }
 
     /** Toggle a sticker in favorites; returns the new state (true = now favorite). */
-    public static boolean toggleFavoriteSticker(Context ctx, String packName, int index) {
+    public static boolean toggleFavoriteSticker(@Nullable Context ctx, @Nullable String packName, int index) {
         if (ctx == null || packName == null || packName.isEmpty() || index < 0) return false;
         String key = stickerKey(packName, index);
         List<String> next = toggleInList(load(ctx, KEY_FAVORITES), key, MAX_FAVORITES);

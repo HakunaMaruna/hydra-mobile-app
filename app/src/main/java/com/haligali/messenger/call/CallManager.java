@@ -1,5 +1,8 @@
 package com.haligali.messenger.call;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.Intent;
 import android.media.AudioManager;
@@ -103,23 +106,23 @@ public final class CallManager {
         this.audioManager = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
     }
 
-    public static synchronized CallManager get(Context ctx) {
+    @NonNull public static synchronized CallManager get(@NonNull Context ctx) {
         if (instance == null) instance = new CallManager(ctx.getApplicationContext());
         return instance;
     }
 
     // ---------------- read-only state for the UI ----------------
 
-    public State state() { return state; }
-    public String peer() { return peer; }
+    @NonNull public State state() { return state; }
+    @NonNull public String peer() { return peer; }
     public boolean outgoing() { return outgoing; }
     public long connectedAt() { return connectedAt; }
     public boolean muted() { return muted; }
     public boolean speakerOn() { return speaker; }
-    public String endReason() { return endReason; }
+    @NonNull public String endReason() { return endReason; }
 
-    public void addListener(Listener l) { if (l != null) listeners.add(l); }
-    public void removeListener(Listener l) { listeners.remove(l); }
+    public void addListener(@Nullable Listener l) { if (l != null) listeners.add(l); }
+    public void removeListener(@NonNull Listener l) { listeners.remove(l); }
 
     private void notifyChanged() {
         main.post(() -> {
@@ -137,7 +140,7 @@ public final class CallManager {
     // ---------------- outgoing ----------------
 
     /** Starts an outgoing call. False when another call is already running. */
-    public boolean startCall(String peerBare) {
+    public boolean startCall(@Nullable String peerBare) {
         if (peerBare == null || peerBare.trim().isEmpty()) return false;
         if (state != State.IDLE && state != State.ENDED && state != State.FAILED) return false;
         peer = peerBare;
@@ -179,11 +182,11 @@ public final class CallManager {
      * Signal entry point, called from the chat connection on its own thread.
      * The body after the marker is one JSON object.
      */
-    public void onSignal(String fromPeer, String payload) {
+    public void onSignal(@NonNull String fromPeer, @NonNull String payload) {
         onSignal(fromPeer, payload, 0L);
     }
 
-    public void onSignal(String fromPeer, String payload, long timestampOverride) {
+    public void onSignal(@NonNull String fromPeer, @NonNull String payload, long timestampOverride) {
         try {
             JSONObject o = new JSONObject(payload);
             String action = o.optString("a", "");

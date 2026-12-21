@@ -1,5 +1,8 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.animation.ObjectAnimator;
 import android.animation.PropertyValuesHolder;
 import android.app.Activity;
@@ -31,7 +34,7 @@ public final class BottomIsland {
 
     private BottomIsland() {}
 
-    public static void updateBadges(Activity a) {
+    public static void updateBadges(@NonNull Activity a) {
         View root = a.findViewById(android.R.id.content);
         if (root != null) {
             applyBadges(root);
@@ -40,7 +43,7 @@ public final class BottomIsland {
         }
     }
 
-    public static void attach(final Activity a, int selectedTab) {
+    public static void attach(@NonNull final Activity a, int selectedTab) {
         View root = a.findViewById(android.R.id.content);
         if (root == null) return;
 
@@ -207,7 +210,7 @@ public final class BottomIsland {
         }
     }
 
-    public static void openProfile(Activity a) {
+    public static void openProfile(@NonNull Activity a) {
         String jid = com.haligali.messenger.XmppManager.get(a).ownBareJid();
         Intent i = new Intent(a, ProfileActivity.class);
         i.putExtra(ProfileActivity.EXTRA_JID, jid);
@@ -292,7 +295,7 @@ public final class BottomIsland {
     }
 
     /** Same transition when a tab screen leaves (back arrow / system back). */
-    public static void finishWithTransition(Activity a) {
+    public static void finishWithTransition(@Nullable Activity a) {
         if (a == null) return;
         a.finish();
         try {

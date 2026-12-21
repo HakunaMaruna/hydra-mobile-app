@@ -97,7 +97,7 @@
 ### 2.3. Обработка ошибок и валидация
 - [x] **2.3.1.** Ввести результат-типы (`Result<T>`, `Either<Error, T>`) вместо разбросанных `null`-проверок — `Result<T>` + `AppException` применены в реальных путях: `LinkPreviewFetcher.fetchResult()`, `BotPreviewLoader.fetchNow()`, `UpdateManager.parseReleaseResult()`, `SpaceCloudSync.requestResult()/previewResult()` (коды AUTH/NETWORK/TIMEOUT/SERVER/PARSE/NOT_FOUND/FORBIDDEN); старые API делегируют и сохранены для совместимости; добавлены unit-тесты
 - [x] **2.3.2.** Добавить валидацию входящих JSON-ответов API с помощью Moshi/Gson со строгой схемой — добавлен Gson 2.10.1 и `ApiJson`: строгий парсер (`lenient=false`, без дублей ключей/trailing data) + схемы `validateBot()` / `validateSpace()`; применено в `BotPreviewLoader.fetchNow()`, `SpaceCloudSync.requestResult()/previewResult()`, `UpdateManager.parseReleaseResult()`; unit-тесты `ApiJsonTest` + расширены `BotPreviewLoaderTest`/`UpdateReleaseTest`
-- [ ] **2.3.3.** Добавить аннотации `@NonNull` / `@Nullable` на все публичные методы
+- [x] **2.3.3.** Добавить аннотации `@NonNull` / `@Nullable` на все публичные методы — все публичные Java-методы с ссылочными параметрами/возвращаемыми типами в `app/src/main/java` аннотированы (`androidx.annotation.NonNull/Nullable`), null-допустимость выведена по проверкам `== null` и возвратам `null`/`Map.get`; `@Override`-методы наследуют контракт, Kotlin-файлы null-safe по умолчанию; проверено компиляцией и аудитом (0 непокрытых ссылочных параметров/возвратов)
 - [x] **2.3.4.** (commit 49a87f96) Ввести единый класс `AppException` с кодами ошибок (`NETWORK`, `SERVER`, `PARSE`, `AUTH`, `FORBIDDEN`, `NOT_FOUND`, `TIMEOUT`, `STORAGE`, `UNKNOWN`)
 
 ### 2.4. Работа с БД и Room

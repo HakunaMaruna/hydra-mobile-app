@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 import androidx.appcompat.app.AppCompatDelegate;
@@ -11,12 +13,12 @@ public final class ThemePrefs {
 
     private ThemePrefs() {}
 
-    public static boolean isNoir(Context ctx) {
+    public static boolean isNoir(@NonNull Context ctx) {
         // Noir (dark) is the default product theme from first launch.
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_NOIR, true);
     }
 
-    public static void setNoir(Context ctx, boolean noir) {
+    public static void setNoir(@NonNull Context ctx, boolean noir) {
         SharedPreferences.Editor e = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
         e.putBoolean(KEY_NOIR, noir);
         e.apply();
@@ -26,17 +28,17 @@ public final class ThemePrefs {
 
     private static final String KEY_FONT_SCALE = "font_scale";
 
-    public static float getFontScale(Context ctx) {
+    public static float getFontScale(@NonNull Context ctx) {
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getFloat(KEY_FONT_SCALE, 1.15f);
     }
 
-    public static void setFontScale(Context ctx, float scale) {
+    public static void setFontScale(@NonNull Context ctx, float scale) {
         SharedPreferences.Editor e = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
         e.putFloat(KEY_FONT_SCALE, scale);
         e.apply();
     }
 
-    public static void apply(Context ctx) {
+    public static void apply(@NonNull Context ctx) {
         AppCompatDelegate.setDefaultNightMode(isNoir(ctx)
                 ? AppCompatDelegate.MODE_NIGHT_YES
                 : AppCompatDelegate.MODE_NIGHT_NO);

@@ -1,5 +1,8 @@
 package com.haligali.messenger;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 
 import com.haligali.messenger.data.ChatStore;
@@ -44,7 +47,7 @@ public final class MessageProcessor {
     }
 
     /** Main entry point: process one incoming stanza (live, MAM replay or carbon). */
-    public void processStanza(Stanza stanza, String stableId, long timestampOverride,
+    public void processStanza(@NonNull Stanza stanza, @Nullable String stableId, long timestampOverride,
                               boolean archived, boolean timestampKnown, boolean archiveTimeline,
                               boolean fromArchive) {
         if (!(stanza instanceof Message)) return;
@@ -920,29 +923,29 @@ public final class MessageProcessor {
 
     // ---- convenience overloads ----
 
-    public void processStanza(Stanza stanza) {
+    public void processStanza(@NonNull Stanza stanza) {
         processStanza(stanza, null, 0L, false, false);
     }
 
-    public void processStanza(Stanza stanza, String stableId) {
+    public void processStanza(@NonNull Stanza stanza, @NonNull String stableId) {
         processStanza(stanza, stableId, 0L, false, false);
     }
 
-    public void processStanza(Stanza stanza, String stableId, long timestampOverride) {
+    public void processStanza(@NonNull Stanza stanza, @NonNull String stableId, long timestampOverride) {
         processStanza(stanza, stableId, timestampOverride, false, timestampOverride > 0L);
     }
 
-    public void processStanza(Stanza stanza, String stableId, long timestampOverride,
+    public void processStanza(@NonNull Stanza stanza, @NonNull String stableId, long timestampOverride,
                               boolean archived) {
         processStanza(stanza, stableId, timestampOverride, archived, timestampOverride > 0L);
     }
 
-    public void processStanza(Stanza stanza, String stableId, long timestampOverride,
+    public void processStanza(@NonNull Stanza stanza, @NonNull String stableId, long timestampOverride,
                               boolean archived, boolean timestampKnown) {
         processStanza(stanza, stableId, timestampOverride, archived, timestampKnown, timestampKnown, false);
     }
 
-    public void processStanza(Stanza stanza, String stableId, long timestampOverride,
+    public void processStanza(@NonNull Stanza stanza, @NonNull String stableId, long timestampOverride,
                               boolean archived, boolean timestampKnown, boolean archiveTimeline) {
         processStanza(stanza, stableId, timestampOverride, archived, timestampKnown, archiveTimeline, false);
     }

@@ -46,7 +46,7 @@ public class BotPreviewViewHolder extends RecyclerView.ViewHolder {
      * @param position adapter position of the bound item, compared against
      *                 in-flight callbacks to avoid writing to a recycled view.
      */
-    public boolean bindBotMetadata(Context ctx, Msg m, EntityLinks.Entity ent, int position) {
+    public boolean bindBotMetadata(@NonNull Context ctx, @NonNull Msg m, @NonNull EntityLinks.Entity ent, int position) {
         if (!isBot(ent)) return false;
         bindPosition = position;
 

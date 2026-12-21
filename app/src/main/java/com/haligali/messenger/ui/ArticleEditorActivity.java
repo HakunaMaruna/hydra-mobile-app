@@ -1,5 +1,8 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import androidx.appcompat.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Color;
@@ -322,14 +325,14 @@ public class ArticleEditorActivity extends AppCompatActivity {
 
     private final class Bridge {
         @JavascriptInterface
-        public void onFormats(final String json) {
+        public void onFormats(@NonNull final String json) {
             runOnUiThread(() -> {
                 try { applyFormats(new JSONObject(json)); } catch (Throwable ignored) {}
             });
         }
 
         @JavascriptInterface
-        public void onChange(final String html, final int words, final int chars) {
+        public void onChange(@Nullable final String html, final int words, final int chars) {
             runOnUiThread(() -> {
                 bodyHtml = html == null ? "" : html;
                 bodyWords = Math.max(0, words);

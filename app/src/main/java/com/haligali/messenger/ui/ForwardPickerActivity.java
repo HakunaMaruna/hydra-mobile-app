@@ -1,5 +1,8 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Typeface;
@@ -45,7 +48,7 @@ public class ForwardPickerActivity extends AppCompatActivity {
     public static final String EXTRA_WAVEFORM = "waveform";
     public static final String EXTRA_SOURCE_PEER = "sourcePeer";
 
-    public static Intent intent(Context ctx, Msg msg, String sourcePeer) {
+    @NonNull public static Intent intent(@NonNull Context ctx, @Nullable Msg msg, @NonNull String sourcePeer) {
         Intent i = new Intent(ctx, ForwardPickerActivity.class);
         if (msg != null) {
             i.putExtra(EXTRA_PEER, msg.peer);

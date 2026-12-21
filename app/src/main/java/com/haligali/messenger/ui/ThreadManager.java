@@ -1,5 +1,7 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.NonNull;
+
 import com.haligali.messenger.model.Msg;
 
 /**
@@ -39,12 +41,12 @@ public class ThreadManager {
     }
 
     /** Currently quoted message, or {@code null}. */
-    public Msg replyTarget() {
+    @NonNull public Msg replyTarget() {
         return replyTarget;
     }
 
     /** Currently edited message, or {@code null}. */
-    public Msg editingMsg() {
+    @NonNull public Msg editingMsg() {
         return editingMsg;
     }
 
@@ -54,7 +56,7 @@ public class ThreadManager {
     }
 
     /** Start replying to {@code msg} (and leave edit mode). */
-    public void setReply(Msg msg) {
+    public void setReply(@NonNull Msg msg) {
         editingMsg = null;
         replyTarget = msg;
         ui.renderReplyBar(null, msg);
@@ -68,7 +70,7 @@ public class ThreadManager {
     }
 
     /** Start editing {@code msg} (and leave reply mode). */
-    public void startEdit(Msg msg) {
+    public void startEdit(@NonNull Msg msg) {
         editingMsg = msg;
         replyTarget = null;
         ui.renderReplyBar(msg, null);
@@ -84,7 +86,7 @@ public class ThreadManager {
     }
 
     /** Scroll the list to {@code msgId} and pulse it. */
-    public void jumpToMessage(String msgId) {
+    public void jumpToMessage(@NonNull String msgId) {
         ui.jumpToMessage(msgId);
     }
 }

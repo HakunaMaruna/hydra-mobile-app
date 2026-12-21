@@ -1,5 +1,8 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.app.Activity;
 import android.content.Context;
 import android.content.res.ColorStateList;
@@ -37,7 +40,7 @@ public final class StickerPreview {
     private StickerPreview() {}
 
     /** Resolve a link (server id or inline manifest) and show the preview. */
-    public static void showLink(final Activity activity, final String link, final Runnable onInstalled) {
+    public static void showLink(@Nullable final Activity activity, @NonNull final String link, @NonNull final Runnable onInstalled) {
         if (activity == null || activity.isFinishing()) return;
         StickerStore.Pack inline = StickerStore.fromDeepLinkInline(link);
         if (inline != null) {
@@ -61,8 +64,8 @@ public final class StickerPreview {
     }
 
     /** Show the preview for an already resolved pack. */
-    public static void present(final Activity activity, final StickerStore.Pack pack,
-                               final Runnable onInstalled) {
+    public static void present(@Nullable final Activity activity, @Nullable final StickerStore.Pack pack,
+                               @Nullable final Runnable onInstalled) {
         if (activity == null || pack == null) return;
         View v = activity.getLayoutInflater().inflate(R.layout.dialog_sticker_pack_preview, null, false);
         final TextView nameView = v.findViewById(R.id.packDialogName);
@@ -136,7 +139,7 @@ public final class StickerPreview {
     }
 
     /** "N стикеров · M установок" line. */
-    public static String stats(Context ctx, StickerStore.Pack pack) {
+    @NonNull public static String stats(@NonNull Context ctx, @NonNull StickerStore.Pack pack) {
         String count = ctx.getString(R.string.sticker_pack_subtitle, pack.items.size());
         if (pack.author != null && !pack.author.trim().isEmpty()) {
             String at = com.haligali.messenger.util.Usernames.atName(pack.author);
@@ -149,7 +152,7 @@ public final class StickerPreview {
         return count;
     }
 
-    public static boolean isInstalled(Context ctx, StickerStore.Pack pack) {
+    public static boolean isInstalled(@NonNull Context ctx, @Nullable StickerStore.Pack pack) {
         if (pack == null) return false;
         try {
             for (StickerStore.Pack p : StickerStore.packs(ctx)) {
@@ -161,7 +164,7 @@ public final class StickerPreview {
         return false;
     }
 
-    public static void fillGrid(Context ctx, GridLayout grid, List<StickerStore.Sticker> items,
+    public static void fillGrid(@NonNull Context ctx, @Nullable GridLayout grid, @Nullable List<StickerStore.Sticker> items,
                                 int max, int cellPx) {
         if (grid == null) return;
         grid.removeAllViews();
@@ -201,8 +204,8 @@ public final class StickerPreview {
         }
     }
 
-    public static void loadImage(final Context ctx, final ImageView iv,
-                                 final String url, final String key) {
+    public static void loadImage(@NonNull final Context ctx, @NonNull final ImageView iv,
+                                 @NonNull final String url, @Nullable final String key) {
         new Thread(() -> {
             Bitmap bmp = null;
             try {
@@ -235,7 +238,7 @@ public final class StickerPreview {
         }, "sticker-load").start();
     }
 
-    public static AlertDialog loadingDialog(Activity activity) {
+    @NonNull public static AlertDialog loadingDialog(@NonNull Activity activity) {
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
@@ -268,13 +271,13 @@ public final class StickerPreview {
         return dlg;
     }
 
-    public static void dismiss(AlertDialog dlg) {
+    public static void dismiss(@Nullable AlertDialog dlg) {
         try {
             if (dlg != null && dlg.isShowing()) dlg.dismiss();
         } catch (Throwable ignored) {}
     }
 
-    public static int dp(Context ctx, int v) {
+    public static int dp(@NonNull Context ctx, int v) {
         return (int) (v * ctx.getResources().getDisplayMetrics().density);
     }
 }

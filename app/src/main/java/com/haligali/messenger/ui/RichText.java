@@ -1,5 +1,8 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.res.Resources;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
@@ -207,7 +210,7 @@ public final class RichText {
     // ---------------------------------------------------------------- headings
 
     /** Toggle a heading on every selected line (or the line at the caret). */
-    public static void toggleHeading(EditText input, int level) {
+    public static void toggleHeading(@Nullable EditText input, int level) {
         if (input == null) return;
         Editable text = input.getText();
         if (text == null) return;
@@ -247,7 +250,7 @@ public final class RichText {
 
     // ---------------------------------------------------------------- toggles
 
-    public static boolean isActive(EditText input, Style style) {
+    public static boolean isActive(@Nullable EditText input, @NonNull Style style) {
         if (input == null) return false;
         Editable text = input.getText();
         if (text == null) return false;
@@ -290,7 +293,7 @@ public final class RichText {
     }
 
     /** Apply or remove {@code style} on the given range, or at the caret when the range is empty. */
-    public static void toggle(EditText input, Style style, int start, int end) {
+    public static void toggle(@Nullable EditText input, @NonNull Style style, int start, int end) {
         if (input == null) return;
         Editable text = input.getText();
         if (text == null) return;
@@ -349,7 +352,7 @@ public final class RichText {
     }
 
     /** Convert loaded quote spans to editor bar-only rendering (no plate). */
-    public static void makeEditorQuotesBarOnly(Editable text) {
+    public static void makeEditorQuotesBarOnly(@Nullable Editable text) {
         if (text == null) return;
         try {
             for (Quote q : text.getSpans(0, text.length(), Quote.class)) {
@@ -388,7 +391,7 @@ public final class RichText {
     }
 
     /** Add a link on the given range, or insert the URL as its own label at the caret. */
-    public static void applyLink(EditText input, String url, int start, int end) {
+    public static void applyLink(@Nullable EditText input, @Nullable String url, int start, int end) {
         if (input == null) return;
         url = com.haligali.messenger.util.SafeUrl.normalizeExternal(url);
         if (url == null) return;
@@ -411,7 +414,7 @@ public final class RichText {
 
     /** Reset formatting on the selection, or the whole message when nothing is selected. */
     /** Reset formatting on the given range, or on the whole text when the range is empty. */
-    public static void clearFormatting(EditText input, int start, int end) {
+    public static void clearFormatting(@Nullable EditText input, int start, int end) {
         if (input == null) return;
         Editable text = input.getText();
         if (text == null) return;
@@ -599,7 +602,7 @@ public final class RichText {
     }
 
     /** Plain text for previews: no tags visible anywhere in the UI. */
-    public static String toPlain(String html) {
+    @NonNull public static String toPlain(@Nullable String html) {
         if (html == null || html.isEmpty()) return "";
         // Custom-emoji tokens read as their alt char in previews/search.
         if (html.contains("HGEMO1:")) {
@@ -619,7 +622,7 @@ public final class RichText {
     }
 
     /** Load HTML into editable spans (drafts, saved descriptions). */
-    public static CharSequence fromHtml(String html) {
+    @NonNull public static CharSequence fromHtml(@Nullable String html) {
         if (html == null || html.isEmpty()) return "";
         try { PENDING_BUTTONS.remove(); } catch (Throwable ignored) {}
         html = com.haligali.messenger.util.HtmlSanitizer.sanitize(html);
@@ -685,7 +688,7 @@ public final class RichText {
      * of every quote span, and guarantee at least one blank line between two
      * neighbouring quote spans.
      */
-    public static void normalizeQuoteSpans(SpannableStringBuilder out) {
+    public static void normalizeQuoteSpans(@Nullable SpannableStringBuilder out) {
         if (out == null || out.length() == 0) return;
         Quote[] quotes = out.getSpans(0, out.length(), Quote.class);
         if (quotes == null || quotes.length == 0) return;
@@ -858,7 +861,7 @@ public final class RichText {
      * native buttons directly under the article card (no bubble around them).
      * Paragraphs that held only buttons are dropped entirely.
      */
-    public static ExtractedButtons extractButtons(String html) {
+    @NonNull public static ExtractedButtons extractButtons(@Nullable String html) {
         if (html == null || html.isEmpty() || !html.contains("hg-btn")) {
             return new ExtractedButtons(html == null ? "" : html, new java.util.ArrayList<>());
         }

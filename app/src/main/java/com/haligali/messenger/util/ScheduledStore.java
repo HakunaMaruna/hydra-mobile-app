@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -62,7 +65,7 @@ public final class ScheduledStore {
         prefs(c).edit().putString(KEY, arr.toString()).apply();
     }
 
-    public static synchronized String add(Context c, String peer, String text, long at) {
+    @NonNull public static synchronized String add(@NonNull Context c, @Nullable String peer, @Nullable String text, long at) {
         if (peer == null || text == null || text.isEmpty()) return "";
         List<Item> items = read(c);
         Item it = new Item();
@@ -75,11 +78,11 @@ public final class ScheduledStore {
         return it.id;
     }
 
-    public static synchronized List<Item> all(Context c) {
+    @NonNull public static synchronized List<Item> all(@NonNull Context c) {
         return read(c);
     }
 
-    public static synchronized List<Item> forPeer(Context c, String peer) {
+    @NonNull public static synchronized List<Item> forPeer(@NonNull Context c, @Nullable String peer) {
         List<Item> out = new ArrayList<>();
         for (Item it : read(c)) {
             if (it.peer != null && it.peer.equals(peer)) out.add(it);
@@ -87,7 +90,7 @@ public final class ScheduledStore {
         return out;
     }
 
-    public static synchronized List<Item> due(Context c, long now) {
+    @NonNull public static synchronized List<Item> due(@NonNull Context c, long now) {
         List<Item> out = new ArrayList<>();
         for (Item it : read(c)) {
             if (it.at > 0 && it.at <= now) out.add(it);
@@ -95,7 +98,7 @@ public final class ScheduledStore {
         return out;
     }
 
-    public static synchronized void remove(Context c, String id) {
+    public static synchronized void remove(@NonNull Context c, @Nullable String id) {
         if (id == null) return;
         List<Item> items = read(c);
         List<Item> keep = new ArrayList<>();
@@ -105,7 +108,7 @@ public final class ScheduledStore {
         write(c, keep);
     }
 
-    public static synchronized boolean hasForPeer(Context c, String peer) {
+    public static synchronized boolean hasForPeer(@NonNull Context c, @NonNull String peer) {
         return !forPeer(c, peer).isEmpty();
     }
 }

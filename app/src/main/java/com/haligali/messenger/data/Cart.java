@@ -1,5 +1,8 @@
 package com.haligali.messenger.data;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import com.haligali.messenger.model.Product;
 import java.util.ArrayList;
 import java.util.List;
@@ -11,12 +14,12 @@ public final class Cart {
 
     private Cart() {}
 
-    public static synchronized void add(Product p, String shopJid) {
+    public static synchronized void add(@NonNull Product p, @NonNull String shopJid) {
         Cart.shopJid = shopJid;
         items.add(p);
     }
 
-    public static synchronized void remove(Product p) {
+    public static synchronized void remove(@NonNull Product p) {
         items.remove(p);
     }
 
@@ -24,7 +27,7 @@ public final class Cart {
         items.clear();
     }
 
-    public static synchronized List<Product> items() {
+    @NonNull public static synchronized List<Product> items() {
         return new ArrayList<>(items);
     }
 
@@ -38,16 +41,16 @@ public final class Cart {
         return t;
     }
 
-    public static synchronized String shopJid() {
+    @NonNull public static synchronized String shopJid() {
         return shopJid;
     }
 
-    public static synchronized String currency() {
+    @Nullable public static synchronized String currency() {
         if (items.isEmpty()) return "RUB";
         return items.get(0).currency != null ? items.get(0).currency : "RUB";
     }
 
-    public static String formatTotal() {
+    @NonNull public static String formatTotal() {
         long minor = totalMinor();
         return String.format("%,d.%02d %s", minor / 100, minor % 100, currency()).replace(',', ' ');
     }

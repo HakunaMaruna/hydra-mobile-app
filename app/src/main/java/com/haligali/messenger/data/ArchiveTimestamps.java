@@ -1,5 +1,7 @@
 package com.haligali.messenger.data;
 
+import androidx.annotation.NonNull;
+
 import java.util.List;
 
 /**
@@ -31,7 +33,7 @@ public final class ArchiveTimestamps {
      * @param cutoff instant at or before which messages count as history
      * @return the newest known timestamp, or {@code 0} when none was known
      */
-    public static long fillUnknown(List<Long> stamps, long cutoff) {
+    public static long fillUnknown(@NonNull List<Long> stamps, long cutoff) {
         int n = stamps.size();
         long newest = 0L;
         for (Long value : stamps) {

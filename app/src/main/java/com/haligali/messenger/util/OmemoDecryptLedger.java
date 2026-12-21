@@ -1,5 +1,7 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.Nullable;
+
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -62,7 +64,7 @@ public final class OmemoDecryptLedger {
      * stanza id, or no sender). Callers treat {@code null} as "no memory", which
      * is the previous behaviour and never loses a message.
      */
-    public static String key(String senderBare, String stanzaId) {
+    @Nullable public static String key(@Nullable String senderBare, @Nullable String stanzaId) {
         if (senderBare == null || senderBare.isEmpty()) return null;
         if (stanzaId == null || stanzaId.isEmpty()) return null;
         return senderBare.toLowerCase(Locale.ROOT) + '|' + stanzaId;
@@ -75,7 +77,7 @@ public final class OmemoDecryptLedger {
      *         already decrypted or another thread is decrypting it right now, in
      *         which case the caller must neither decrypt nor report a failure.
      */
-    public boolean begin(String key) {
+    public boolean begin(@Nullable String key) {
         if (key == null) return true; // unidentifiable: nothing to coordinate on
         synchronized (spent) {
             if (spent.containsKey(key)) return false;
@@ -89,7 +91,7 @@ public final class OmemoDecryptLedger {
      * {@code FALSE} decrypted but deliberately not shown, {@code null} not
      * decrypted yet (or still in flight, or the last attempt failed).
      */
-    public Boolean outcome(String key) {
+    @Nullable public Boolean outcome(@Nullable String key) {
         if (key == null) return null;
         synchronized (spent) {
             return spent.get(key);
@@ -97,7 +99,7 @@ public final class OmemoDecryptLedger {
     }
 
     /** The ciphertext was decrypted and the plaintext was passed to the app. */
-    public void endDelivered(String key) {
+    public void endDelivered(@Nullable String key) {
         if (key == null) return;
         synchronized (spent) {
             spent.put(key, DELIVERED);
@@ -112,7 +114,7 @@ public final class OmemoDecryptLedger {
      * <p>Never downgrades a recorded delivery: for a carbon copy of a message
      * that already arrived live, the delivered outcome is the true one.</p>
      */
-    public void endConsumed(String key) {
+    public void endConsumed(@Nullable String key) {
         if (key == null) return;
         synchronized (spent) {
             if (DELIVERED.equals(spent.get(key))) return;
@@ -124,7 +126,7 @@ public final class OmemoDecryptLedger {
      * The attempt failed, so the message key was not consumed. Release the claim
      * to keep the stanza retryable after a session repair or key exchange.
      */
-    public void endFailed(String key) {
+    public void endFailed(@Nullable String key) {
         if (key == null) return;
         synchronized (spent) {
             if (DELIVERED.equals(spent.get(key)) || CONSUMED.equals(spent.get(key))) return;

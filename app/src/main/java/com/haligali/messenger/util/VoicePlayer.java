@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.media.MediaPlayer;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,7 +18,7 @@ public final class VoicePlayer {
     }
 
     private static final VoicePlayer I = new VoicePlayer();
-    public static VoicePlayer get() { return I; }
+    @NonNull public static VoicePlayer get() { return I; }
 
     private MediaPlayer mp;
     private String currentId;
@@ -38,9 +41,9 @@ public final class VoicePlayer {
 
     private VoicePlayer() {}
 
-    public synchronized void setListener(Listener l) { this.listener = l; }
-    public synchronized String currentId() { return currentId; }
-    public synchronized boolean isPlaying(String id) { return id != null && id.equals(currentId) && mp != null && mp.isPlaying(); }
+    public synchronized void setListener(@NonNull Listener l) { this.listener = l; }
+    @NonNull public synchronized String currentId() { return currentId; }
+    public synchronized boolean isPlaying(@Nullable String id) { return id != null && id.equals(currentId) && mp != null && mp.isPlaying(); }
     public synchronized float speed() { return speed; }
     public synchronized void setMuted(boolean m) { muted = m; applyVolume(); }
 
@@ -48,7 +51,7 @@ public final class VoicePlayer {
         try { if (mp != null) mp.setVolume(muted ? 0f : 1f, muted ? 0f : 1f); } catch (Throwable ignored) {}
     }
 
-    public synchronized void toggle(String id, String path, Listener l) {
+    public synchronized void toggle(@Nullable String id, @NonNull String path, @NonNull Listener l) {
         this.listener = l;
         if (id != null && id.equals(currentId) && mp != null) {
             try {
@@ -63,7 +66,7 @@ public final class VoicePlayer {
         play(id, path, l);
     }
 
-    public synchronized void play(String id, String path, Listener l) {
+    public synchronized void play(@NonNull String id, @Nullable String path, @NonNull Listener l) {
         stop();
         this.listener = l;
         if (path == null) {
@@ -95,7 +98,7 @@ public final class VoicePlayer {
         }
     }
 
-    public synchronized void seekTo(String id, float fraction) {
+    public synchronized void seekTo(@Nullable String id, float fraction) {
         if (id == null || !id.equals(currentId) || mp == null) return;
         try {
             int dur = mp.getDuration();
@@ -104,7 +107,7 @@ public final class VoicePlayer {
         } catch (Throwable ignored) {}
     }
 
-    public synchronized void cycleSpeed(String id) {
+    public synchronized void cycleSpeed(@Nullable String id) {
         if (speed == 1f) speed = 1.5f; else if (speed == 1.5f) speed = 2f; else speed = 1f;
         if (id != null && id.equals(currentId)) applySpeed();
     }

@@ -1,5 +1,8 @@
 package com.haligali.messenger.util;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
@@ -25,7 +28,7 @@ public final class ApiJson {
     private ApiJson() {}
 
     /** Parse a strict JSON object; rejects malformed/lenient JSON. */
-    public static JsonObject parseObjectStrict(String text, String what) throws AppException {
+    @NonNull public static JsonObject parseObjectStrict(@Nullable String text, @NonNull String what) throws AppException {
         if (text == null || text.trim().isEmpty()) {
             throw new AppException(AppException.Code.PARSE, what + ": empty body");
         }
@@ -89,7 +92,7 @@ public final class ApiJson {
     }
 
     /** Validate the public bot metadata object returned under {@code {"bot": ...}}. */
-    public static JsonObject validateBot(JsonObject bot) throws AppException {
+    @NonNull public static JsonObject validateBot(@Nullable JsonObject bot) throws AppException {
         if (bot == null) throw new AppException(AppException.Code.PARSE, "bot: missing object");
         requireString(bot, "name", "bot", true);
         optString(bot, "jid", "bot");
@@ -108,7 +111,7 @@ public final class ApiJson {
     }
 
     /** Validate a public/private space object returned by the spaces API. */
-    public static JsonObject validateSpace(JsonObject space) throws AppException {
+    @NonNull public static JsonObject validateSpace(@Nullable JsonObject space) throws AppException {
         if (space == null) throw new AppException(AppException.Code.PARSE, "space: missing object");
         requireString(space, "slug", "space", true);
         optString(space, "name", "space");
@@ -133,7 +136,7 @@ public final class ApiJson {
         return space;
     }
 
-    public static String requireString(JsonObject obj, String key, String what, boolean nonEmpty)
+    @NonNull public static String requireString(@NonNull JsonObject obj, @NonNull String key, @NonNull String what, boolean nonEmpty)
             throws AppException {
         JsonElement el = obj.get(key);
         if (el == null || el.isJsonNull() || !el.isJsonPrimitive()
@@ -149,7 +152,7 @@ public final class ApiJson {
         return value;
     }
 
-    public static String optString(JsonObject obj, String key, String what) throws AppException {
+    @Nullable public static String optString(@NonNull JsonObject obj, @NonNull String key, @NonNull String what) throws AppException {
         JsonElement el = obj.get(key);
         if (el == null || el.isJsonNull()) return null;
         if (!el.isJsonPrimitive() || !el.getAsJsonPrimitive().isString()) {
@@ -159,7 +162,7 @@ public final class ApiJson {
         return el.getAsString();
     }
 
-    public static Boolean optBoolean(JsonObject obj, String key, String what) throws AppException {
+    @Nullable public static Boolean optBoolean(@NonNull JsonObject obj, @NonNull String key, @NonNull String what) throws AppException {
         JsonElement el = obj.get(key);
         if (el == null || el.isJsonNull()) return null;
         if (!el.isJsonPrimitive() || !el.getAsJsonPrimitive().isBoolean()) {
@@ -169,7 +172,7 @@ public final class ApiJson {
         return el.getAsBoolean();
     }
 
-    public static Long optLong(JsonObject obj, String key, String what) throws AppException {
+    @Nullable public static Long optLong(@NonNull JsonObject obj, @NonNull String key, @NonNull String what) throws AppException {
         JsonElement el = obj.get(key);
         if (el == null || el.isJsonNull()) return null;
         if (!el.isJsonPrimitive() || !el.getAsJsonPrimitive().isNumber()) {
@@ -184,7 +187,7 @@ public final class ApiJson {
         }
     }
 
-    public static List<String> optStringArray(JsonObject obj, String key, String what)
+    @Nullable public static List<String> optStringArray(@NonNull JsonObject obj, @NonNull String key, @NonNull String what)
             throws AppException {
         List<String> out = new ArrayList<>();
         JsonElement el = obj.get(key);
@@ -205,7 +208,7 @@ public final class ApiJson {
         return out;
     }
 
-    public static void optStringMap(JsonObject obj, String key, String what) throws AppException {
+    public static void optStringMap(@NonNull JsonObject obj, @NonNull String key, @NonNull String what) throws AppException {
         JsonElement el = obj.get(key);
         if (el == null || el.isJsonNull()) return;
         if (!el.isJsonObject()) {
@@ -223,7 +226,7 @@ public final class ApiJson {
         }
     }
 
-    public static void optObjectArray(JsonObject obj, String key, String what) throws AppException {
+    public static void optObjectArray(@NonNull JsonObject obj, @NonNull String key, @NonNull String what) throws AppException {
         JsonElement el = obj.get(key);
         if (el == null || el.isJsonNull()) return;
         if (!el.isJsonArray()) {

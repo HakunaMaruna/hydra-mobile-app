@@ -1,5 +1,8 @@
 package com.haligali.messenger;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -88,7 +91,7 @@ public class XmppManager {
     private final java.util.concurrent.ConcurrentHashMap<String, Long> keyAnnounceAt =
             new java.util.concurrent.ConcurrentHashMap<>();
 
-    public static synchronized XmppManager get(Context ctx) {
+    @NonNull public static synchronized XmppManager get(@NonNull Context ctx) {
         if (instance == null) instance = new XmppManager(ctx.getApplicationContext());
         com.haligali.messenger.data.ChatStore.init(ctx.getApplicationContext());
         return instance;
@@ -155,8 +158,8 @@ public class XmppManager {
 
     // ---------------- listeners ----------------
 
-    public void addListener(XmppListener l) { listeners.add(l); }
-    public void removeListener(XmppListener l) { listeners.remove(l); }
+    public void addListener(@NonNull XmppListener l) { listeners.add(l); }
+    public void removeListener(@NonNull XmppListener l) { listeners.remove(l); }
 
     /** Epoch millis of the most recent successful (re)connect; used to ignore
      *  call offers that arrive during the initial sync window. */
@@ -176,11 +179,11 @@ public class XmppManager {
 
     // ---------------- crypto keys ----------------
 
-    public String ownPublicKeyB64() { return crypto.publicKeyB64(); }
+    @NonNull public String ownPublicKeyB64() { return crypto.publicKeyB64(); }
 
-    public boolean hasKeyFor(String bareJid) { return keyPrefs.getString("key:" + bareJid, null) != null; }
+    public boolean hasKeyFor(@NonNull String bareJid) { return keyPrefs.getString("key:" + bareJid, null) != null; }
 
-    public String contactKeyB64(String bareJid) { return keyPrefs.getString("key:" + bareJid, null); }
+    @NonNull public String contactKeyB64(@NonNull String bareJid) { return keyPrefs.getString("key:" + bareJid, null); }
 
     PublicKey contactPublicKey(String bareJid) {
         String b64 = keyPrefs.getString("key:" + bareJid, null);
@@ -219,7 +222,7 @@ public class XmppManager {
     }
 
     /** Explicit join by the user (Join button, deeplink, invite): join and remember membership. */
-    public boolean joinRoomAsMember(String roomJid) {
+    public boolean joinRoomAsMember(@NonNull String roomJid) {
         return mucManager.joinRoomAsMember(roomJid);
     }
 
@@ -241,11 +244,11 @@ public class XmppManager {
      * flag), currently an occupant, or has a member/admin/owner affiliation.
      * Used to show the Join button only to non-members.
      */
-    public boolean isRoomMember(String roomJid) {
+    public boolean isRoomMember(@NonNull String roomJid) {
         return mucManager.isRoomMember(roomJid);
     }
 
-    public boolean joinChannel(String roomJid) {
+    public boolean joinChannel(@NonNull String roomJid) {
         return mucManager.joinChannel(roomJid);
     }
 
@@ -626,16 +629,16 @@ public class XmppManager {
         }
     }
 
-    public String createChannel(String name) { return createRoom(name, false, null); }
+    @NonNull public String createChannel(@NonNull String name) { return createRoom(name, false, null); }
 
     /** Create a channel with an explicit @username (room localpart), or null when taken/invalid. */
-    public String createChannel(String name, String username) { return createRoom(name, false, username); }
+    @NonNull public String createChannel(@NonNull String name, @NonNull String username) { return createRoom(name, false, username); }
 
     /** Group chat: same MUC room without moderation, so every member can post. */
-    public String createGroup(String name) { return createRoom(name, true, null); }
+    @NonNull public String createGroup(@NonNull String name) { return createRoom(name, true, null); }
 
     /** Create a group chat with an explicit @username (room localpart), or null when taken/invalid. */
-    public String createGroup(String name, String username) { return createRoom(name, true, username); }
+    @NonNull public String createGroup(@NonNull String name, @NonNull String username) { return createRoom(name, true, username); }
 
     private String createRoom(String name, boolean group, String explicitUsername) {
         if (conn == null || name == null || name.trim().isEmpty()) return null;
@@ -730,7 +733,7 @@ public class XmppManager {
     }
 
     /** Best-effort list of public MUC rooms on the conference service. */
-    public java.util.List<String> listChannels() {
+    @NonNull public java.util.List<String> listChannels() {
         java.util.List<String> out = new java.util.ArrayList<>();
         if (conn == null) return out;
         ChatStore.init(ctx);
@@ -754,12 +757,12 @@ public class XmppManager {
     /** ejabberd disco#items appends occupant info to room names ("name (2)",
      *  "name (private, 1)"); the roomconfig name carries no such suffix.
      *  Strip it so catalogs and settings show the real room name. */
-    public static String cleanRoomDisplayName(String name) {
+    @NonNull public static String cleanRoomDisplayName(@Nullable String name) {
         if (name == null) return "";
         return name.replaceAll("\\s*\\((?:private,\\s*)?\\d+\\)\\s*$", "").trim();
     }
 
-    public java.util.List<Channel> listChannelCatalog() {
+    @NonNull public java.util.List<Channel> listChannelCatalog() {
         ChatStore.init(ctx);
         java.util.List<Channel> out = new java.util.ArrayList<>();
         if (conn == null) return withLocalChannels(out);
@@ -889,15 +892,15 @@ public class XmppManager {
         return out;
     }
 
-    public boolean sendChannelMessage(String roomJid, String text) {
+    public boolean sendChannelMessage(@NonNull String roomJid, @NonNull String text) {
         return sendChannelMessage(roomJid, text, false);
     }
 
-    public boolean sendChannelMessage(String roomJid, String text, boolean silent) {
+    public boolean sendChannelMessage(@NonNull String roomJid, @NonNull String text, boolean silent) {
         return sendChannelMessage(roomJid, text, silent, null);
     }
 
-    public boolean sendChannelMessage(String roomJid, String text, boolean silent, String[] errorOut) {
+    public boolean sendChannelMessage(@NonNull String roomJid, @NonNull String text, boolean silent, @NonNull String[] errorOut) {
         return sendChannelMessage(roomJid, text, silent, errorOut, null, null);
     }
 
@@ -907,8 +910,8 @@ public class XmppManager {
      * add the same XEP-0461 + hg-reply extensions the direct path uses, so a
      * quote reply inside a group is not silently dropped.
      */
-    public boolean sendChannelMessage(String roomJid, String text, boolean silent, String[] errorOut,
-                                      String replyToId, String replyPreview) {
+    public boolean sendChannelMessage(@Nullable String roomJid, @Nullable String text, boolean silent, @Nullable String[] errorOut,
+                                      @Nullable String replyToId, @NonNull String replyPreview) {
         if (roomJid == null || text == null) { if (errorOut != null && errorOut.length > 0) errorOut[0] = "пустые данные"; return false; }
         ChatStore.init(ctx);
         connectionManager.ensureConnectedQuietly();
@@ -1048,13 +1051,13 @@ public class XmppManager {
     }
 
     /** Invite a friend to a channel and grant membership (needed for members-only rooms). */
-    public boolean inviteToChannel(String roomJid, String inviteeBareJid) {
+    public boolean inviteToChannel(@NonNull String roomJid, @NonNull String inviteeBareJid) {
         return inviteToChannel(roomJid, inviteeBareJid, null);
     }
 
     /** Like {@link #inviteToChannel(String, String)}, but writes the failure reason into
      *  {@code errorOut[0]} so the UI can show it instead of a bare "failed" toast. */
-    public boolean inviteToChannel(String roomJid, String inviteeBareJid, String[] errorOut) {
+    public boolean inviteToChannel(@Nullable String roomJid, @NonNull String inviteeBareJid, @Nullable String[] errorOut) {
         if (conn == null || roomJid == null) {
             if (errorOut != null && errorOut.length > 0) errorOut[0] = "no connection";
             return false;
@@ -1166,7 +1169,7 @@ public class XmppManager {
     }
 
     /** Owners of a room (affiliation), bare JIDs. */
-    public java.util.List<String> channelOwners(String roomJid) {
+    @NonNull public java.util.List<String> channelOwners(@Nullable String roomJid) {
         java.util.List<String> out = new java.util.ArrayList<>();
         if (conn == null || roomJid == null) return out;
         try {
@@ -1187,7 +1190,7 @@ public class XmppManager {
     }
 
     /** Bare JIDs of currently present room occupants (real JID when the room is not anonymous). */
-    public java.util.List<String> roomOccupantBareJids(String roomJid) {
+    @NonNull public java.util.List<String> roomOccupantBareJids(@Nullable String roomJid) {
         java.util.List<String> out = new java.util.ArrayList<>();
         if (conn == null || roomJid == null) return out;
         try {
@@ -1212,7 +1215,7 @@ public class XmppManager {
         return out;
     }
 
-    public java.util.List<String> channelMembers(String roomJid) {
+    @NonNull public java.util.List<String> channelMembers(@Nullable String roomJid) {
         java.util.List<String> out = new java.util.ArrayList<>();
         if (conn == null || roomJid == null) return out;
         try {
@@ -1245,7 +1248,7 @@ public class XmppManager {
         public int occupants = -1;
     }
 
-    public RoomPreview roomPreview(String roomJid) {
+    @NonNull public RoomPreview roomPreview(@Nullable String roomJid) {
         RoomPreview out = new RoomPreview();
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated() || roomJid == null || roomJid.trim().isEmpty()) return out;
@@ -1297,12 +1300,12 @@ public class XmppManager {
     }
 
     /** Join a channel the user was invited to and put it into the chat list. */
-    public boolean acceptChannelInvite(String roomJid) {
+    public boolean acceptChannelInvite(@NonNull String roomJid) {
         return acceptChannelInvite(roomJid, null);
     }
 
     /** Like {@link #acceptChannelInvite(String)}, with an explicit room kind when the caller knows it. */
-    public boolean acceptChannelInvite(String roomJid, com.haligali.messenger.model.ChatType kindHint) {
+    public boolean acceptChannelInvite(@Nullable String roomJid, @NonNull com.haligali.messenger.model.ChatType kindHint) {
         if (roomJid == null || roomJid.trim().isEmpty()) return false;
         ChatStore.init(ctx);
         String room = roomJid.trim();
@@ -1339,7 +1342,7 @@ public class XmppManager {
     /** Forget an invitation without joining the channel. The user explicitly
      *  declined: mark the room as declined and leave it if we are joined, so
      *  the declined room cannot be accessed or written to anymore. */
-    public void declineChannelInvite(String roomJid) {
+    public void declineChannelInvite(@Nullable String roomJid) {
         if (roomJid == null) return;
         String room = roomJid.trim();
         // Leave the room if we are currently an occupant (declined = no access).
@@ -1411,7 +1414,7 @@ public class XmppManager {
 
     /** Create a server invite link for a room the caller owns/administers.
      *  Returns the plaintext token exactly once, or "" on failure. */
-    public String createServerInvite(String roomJid, int days, int maxUses, boolean requestNeeded) {
+    @NonNull public String createServerInvite(@NonNull String roomJid, int days, int maxUses, boolean requestNeeded) {
         String xml = sendInviteIq("create", new String[][]{
                 {"room", bare(roomJid)},
                 {"days", String.valueOf(days)},
@@ -1425,7 +1428,7 @@ public class XmppManager {
     /** Redeem a link for the signed-in account: "approved", "pending", or ""
      *  when the link is unknown/dead. A direct approval also grants room
      *  membership server-side, which is what admits the caller. */
-    public String redeemServerInvite(String roomJid, String token) {
+    @NonNull public String redeemServerInvite(@NonNull String roomJid, @Nullable String token) {
         if (token == null || token.trim().isEmpty()) return "";
         String xml = sendInviteIq("redeem", new String[][]{
                 {"room", bare(roomJid)},
@@ -1436,7 +1439,7 @@ public class XmppManager {
     }
 
     /** Revoke a server invite link by its plaintext token. */
-    public boolean revokeServerInvite(String token) {
+    public boolean revokeServerInvite(@Nullable String token) {
         if (token == null || token.trim().isEmpty()) return false;
         String xml = sendInviteIq("revoke", new String[][]{{"token", token.trim()}});
         boolean ok = xml != null && xml.contains("<revoked");
@@ -1445,7 +1448,7 @@ public class XmppManager {
     }
 
     /** Server-side invite metadata for a room (token hashes only). Empty on failure. */
-    public java.util.List<ServerInvite> listServerInvites(String roomJid) {
+    @NonNull public java.util.List<ServerInvite> listServerInvites(@NonNull String roomJid) {
         java.util.List<ServerInvite> out = new java.util.ArrayList<>();
         String xml = sendInviteIq("list", new String[][]{{"room", bare(roomJid)}});
         if (xml == null) return out;
@@ -1463,7 +1466,7 @@ public class XmppManager {
     }
 
     /** Pending join requests for a room (admins only). Empty on failure. */
-    public java.util.List<PendingInvite> listPendingInvites(String roomJid) {
+    @NonNull public java.util.List<PendingInvite> listPendingInvites(@NonNull String roomJid) {
         java.util.List<PendingInvite> out = new java.util.ArrayList<>();
         String xml = sendInviteIq("pending", new String[][]{{"room", bare(roomJid)}});
         if (xml == null) return out;
@@ -1477,7 +1480,7 @@ public class XmppManager {
     }
 
     /** Approve a pending join request; also grants room membership. */
-    public boolean approveServerInvite(String roomJid, String userBare) {
+    public boolean approveServerInvite(@NonNull String roomJid, @NonNull String userBare) {
         String xml = sendInviteIq("approve", new String[][]{
                 {"room", bare(roomJid)}, {"user", bare(userBare)}});
         boolean ok = xml != null && xml.contains("<approved");
@@ -1486,7 +1489,7 @@ public class XmppManager {
     }
 
     /** Reject a pending join request and refund its link use. */
-    public boolean rejectServerInvite(String roomJid, String userBare) {
+    public boolean rejectServerInvite(@NonNull String roomJid, @NonNull String userBare) {
         String xml = sendInviteIq("reject", new String[][]{
                 {"room", bare(roomJid)}, {"user", bare(userBare)}});
         boolean ok = xml != null && xml.contains("<rejected");
@@ -1566,7 +1569,7 @@ public class XmppManager {
      * Role of the signed-in account in a channel: OWNER, ADMIN, SUBSCRIBER or
      * an empty string when it cannot be determined (not joined / no answer).
      */
-    public String channelRole(String roomJid) {
+    @NonNull public String channelRole(@Nullable String roomJid) {
         if (roomJid == null) return "";
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
@@ -1586,7 +1589,7 @@ public class XmppManager {
      * never even see the composer. Open groups (posting not restricted)
      * stay open to every member.
      */
-    public boolean canPublishInChannel(String roomJid) {
+    public boolean canPublishInChannel(@Nullable String roomJid) {
         if (roomJid == null) return false;
         // Removed or banned users can never post.
         if (isBannedFromChannel(roomJid)) return false;
@@ -1630,7 +1633,7 @@ public class XmppManager {
     }
 
     /** True when this account is banned (outcast) in the room. */
-    public boolean isBannedFromChannel(String roomJid) {
+    public boolean isBannedFromChannel(@Nullable String roomJid) {
         if (roomJid == null) return false;
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
@@ -1643,7 +1646,7 @@ public class XmppManager {
     }
 
     /** Public switching for channels: members-only (private) or open (public). */
-    public boolean setChannelPrivate(String roomJid, boolean isPrivate) {
+    public boolean setChannelPrivate(@Nullable String roomJid, boolean isPrivate) {
         if (roomJid == null) return false;
         if (!"OWNER".equals(channelRole(roomJid))) return false;
         ChatStore.init(ctx);
@@ -1682,7 +1685,7 @@ public class XmppManager {
     }
 
     /** Owners and admins of a channel, owner first; empty when not permitted. */
-    public java.util.List<String> channelAdmins(String roomJid) {
+    @NonNull public java.util.List<String> channelAdmins(@Nullable String roomJid) {
         java.util.List<String> out = new java.util.ArrayList<>();
         if (roomJid == null) return out;
         try {
@@ -1714,7 +1717,7 @@ public class XmppManager {
     }
 
     /** Grant or revoke the admin affiliation of a channel member (owner only). */
-    public boolean setChannelAdmin(String roomJid, String jid, boolean admin) {
+    public boolean setChannelAdmin(@Nullable String roomJid, @Nullable String jid, boolean admin) {
         if (roomJid == null || jid == null) return false;
         try {
             if (!"OWNER".equals(channelRole(roomJid))) return false;
@@ -1737,7 +1740,7 @@ public class XmppManager {
     /** Publish/unpublish a room in the catalog (owner/admins). Maps to the
      *  server-side muc#roomconfig_publicroom flag, so other clients stop
      *  seeing the room in the catalog when it is unpublished. */
-    public boolean setRoomPublished(String roomJid, boolean published) {
+    public boolean setRoomPublished(@Nullable String roomJid, boolean published) {
         if (roomJid == null) return false;
         if (!"OWNER".equals(channelRole(roomJid))) return false;
         ChatStore.init(ctx);
@@ -1760,7 +1763,7 @@ public class XmppManager {
     }
 
     /** "Admins only post" mode for group chats: toggles room moderation. */
-    public boolean setAdminsOnly(String roomJid, boolean onlyAdmins) {
+    public boolean setAdminsOnly(@Nullable String roomJid, boolean onlyAdmins) {
         if (roomJid == null) return false;
         if (!"OWNER".equals(channelRole(roomJid))) return false;
         LAST_ADMINS_ONLY_CHANGE.put(roomJid, System.currentTimeMillis());
@@ -1784,12 +1787,12 @@ public class XmppManager {
     }
 
     /** Create (as owner) or join the unmoderated discussion room for a channel. */
-    public synchronized boolean ensureDiscussionRoom(String channelJid) {
+    public synchronized boolean ensureDiscussionRoom(@NonNull String channelJid) {
         return ensureDiscussionRoom(channelJid, true);
     }
 
     /** Join the channel's discussion room if it already exists; never create it. */
-    public synchronized boolean discoverDiscussionRoom(String channelJid) {
+    public synchronized boolean discoverDiscussionRoom(@NonNull String channelJid) {
         return ensureDiscussionRoom(channelJid, false);
     }
 
@@ -1913,7 +1916,7 @@ public class XmppManager {
     }
 
     /** Owner/admin toggle: create the discussion room when enabling, broadcast the setting. */
-    public boolean setChannelCommentsEnabled(String roomJid, boolean enabled) {
+    public boolean setChannelCommentsEnabled(@Nullable String roomJid, boolean enabled) {
         if (roomJid == null || conn == null) return false;
         ChatStore.init(ctx);
         connectionManager.ensureConnectedQuietly();
@@ -1944,13 +1947,13 @@ public class XmppManager {
     }
 
     /** Send one comment under a channel post into the discussion room. */
-    public boolean sendChannelComment(String channelJid, String postId, String postPreview, String text) {
+    public boolean sendChannelComment(@NonNull String channelJid, @NonNull String postId, @NonNull String postPreview, @NonNull String text) {
         return sendChannelComment(channelJid, postId, postPreview, text, null, null);
     }
 
     /** Comment under a post, optionally quoting another comment (quoteId/quotePreview). */
-    public boolean sendChannelComment(String channelJid, String postId, String postPreview, String text,
-                                      String quoteId, String quotePreview) {
+    public boolean sendChannelComment(@Nullable String channelJid, @Nullable String postId, @NonNull String postPreview, @Nullable String text,
+                                      @Nullable String quoteId, @NonNull String quotePreview) {
         String effReplyId = (quoteId != null && !quoteId.isEmpty()) ? quoteId : postId;
         String effPreview = effReplyId.equals(postId) ? postPreview : quotePreview;
         if (channelJid == null || postId == null || postId.isEmpty() || text == null || text.trim().isEmpty()) return false;
@@ -1997,18 +2000,18 @@ public class XmppManager {
     }
 
     /** Send a media comment (photo/voice/video/audio/file) under a channel post. */
-    public boolean sendChannelCommentMedia(String channelJid, String postId, String postPreview,
-                                           android.net.Uri source, String kind, String caption,
-                                           long durationMs, String waveform) {
+    public boolean sendChannelCommentMedia(@NonNull String channelJid, @NonNull String postId, @NonNull String postPreview,
+                                           @NonNull android.net.Uri source, @NonNull String kind, @NonNull String caption,
+                                           long durationMs, @NonNull String waveform) {
         return sendChannelCommentMedia(channelJid, postId, postPreview, source, kind, caption,
                 durationMs, waveform, null, null);
     }
 
     /** Media comment under a post, optionally quoting another comment. */
-    public boolean sendChannelCommentMedia(String channelJid, String postId, String postPreview,
-                                           android.net.Uri source, String kind, String caption,
-                                           long durationMs, String waveform,
-                                           String quoteId, String quotePreview) {
+    public boolean sendChannelCommentMedia(@Nullable String channelJid, @Nullable String postId, @NonNull String postPreview,
+                                           @Nullable android.net.Uri source, @Nullable String kind, @Nullable String caption,
+                                           long durationMs, @NonNull String waveform,
+                                           @Nullable String quoteId, @NonNull String quotePreview) {
         String effReplyId = (quoteId != null && !quoteId.isEmpty()) ? quoteId : postId;
         String effPreview = effReplyId.equals(postId) ? postPreview : quotePreview;
         if (channelJid == null || postId == null || postId.isEmpty() || source == null || kind == null) return false;
@@ -2103,7 +2106,7 @@ public class XmppManager {
      * tail sync pages through every chat, so an old bot thread like
      * BotFather's can fall outside the newest-1000 window and stay empty).
      */
-    public void syncArchiveForPeer(String peer) {
+    public void syncArchiveForPeer(@Nullable String peer) {
         if (peer == null || peer.isEmpty()) return;
         final String target = normalizeJid(peer);
         final long now = System.currentTimeMillis();
@@ -2313,7 +2316,7 @@ public class XmppManager {
      * handler could use, so {@link #injectRoomRecipient} stamps our own bare
      * JID as the recipient before dispatching.
      */
-    public void syncArchiveForRoom(String roomJid) {
+    public void syncArchiveForRoom(@Nullable String roomJid) {
         if (roomJid == null || roomJid.isEmpty()) return;
         final String target = normalizeJid(roomJid);
         if (!isConferenceJid(target)) return;
@@ -2436,7 +2439,7 @@ public class XmppManager {
     }
 
     /** Nick that a replayed room stanza should carry, or null to keep its From. */
-    public static String roomReplayNick(String roomBare, String fromJid) {
+    @Nullable public static String roomReplayNick(@Nullable String roomBare, @Nullable String fromJid) {
         if (roomBare == null || roomBare.isEmpty() || fromJid == null || fromJid.isEmpty()) return null;
         String fromBare = bare(fromJid);
         // Already an occupant JID (room/nick): the archive kept the nick.
@@ -2506,7 +2509,7 @@ public class XmppManager {
      * our own echoed control stanzas, which is why channel history looked
      * empty.
      */
-    public void syncArchiveForChat(String peer) {
+    public void syncArchiveForChat(@Nullable String peer) {
         if (peer == null || peer.isEmpty()) return;
         if (isConferenceJid(peer)) syncArchiveForRoom(peer);
         else syncArchiveForPeer(peer);
@@ -2518,7 +2521,7 @@ public class XmppManager {
     }
 
     /** Remove an online occupant without banning or revoking membership. */
-    public boolean removeRoomMember(String roomJid, String jid) {
+    public boolean removeRoomMember(@NonNull String roomJid, @NonNull String jid) {
         return kickRoomMember(roomJid, jid);
     }
 
@@ -2536,7 +2539,7 @@ public class XmppManager {
     }
 
     /** Role of another user, resolved by exact identity; unknown fails closed. */
-    public String roomMemberRole(String roomJid, String jid) {
+    @NonNull public String roomMemberRole(@Nullable String roomJid, @Nullable String jid) {
         if (roomJid == null || jid == null) return "";
         try {
             if (normalizeJid(jid).equalsIgnoreCase(ownBareJid())) {
@@ -2559,7 +2562,7 @@ public class XmppManager {
         return "";
     }
 
-    public boolean kickRoomMember(String roomJid, String jid) {
+    public boolean kickRoomMember(@Nullable String roomJid, @Nullable String jid) {
         if (roomJid == null || jid == null) return false;
         try {
             String actor = channelRole(roomJid);
@@ -2579,7 +2582,7 @@ public class XmppManager {
     }
 
     /** One acknowledged affiliation operation: no partial revoke followed by a hidden failure. */
-    public boolean banRoomMember(String roomJid, String jid) {
+    public boolean banRoomMember(@Nullable String roomJid, @Nullable String jid) {
         if (roomJid == null || jid == null) return false;
         try {
             String actor = channelRole(roomJid);
@@ -2599,7 +2602,7 @@ public class XmppManager {
     }
 
     /** Grant or revoke the admin affiliation of a room member. */
-    public boolean setRoomAdmin(String roomJid, String jid, boolean admin) {
+    public boolean setRoomAdmin(@Nullable String roomJid, @Nullable String jid, boolean admin) {
         if (roomJid == null || jid == null) return false;
         try {
             if (!"OWNER".equals(channelRole(roomJid))) return false;
@@ -2618,7 +2621,7 @@ public class XmppManager {
     }
 
     /** Whether the JID currently holds the admin affiliation in the room. */
-    public boolean isRoomAdmin(String roomJid, String jid) {
+    public boolean isRoomAdmin(@Nullable String roomJid, @Nullable String jid) {
         if (roomJid == null || jid == null) return false;
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
@@ -2636,7 +2639,7 @@ public class XmppManager {
     }
 
     /** Owner/admin AFFILIATION check (no occupant-role fallback): true manager rights. */
-    public boolean isRoomManager(String roomJid, String jid) {
+    public boolean isRoomManager(@NonNull String roomJid, @NonNull String jid) {
         String role = roomMemberRole(roomJid, jid);
         return com.haligali.messenger.util.Permissions.canDeleteOthers(role);
     }
@@ -2647,17 +2650,17 @@ public class XmppManager {
     }
 
     /** True when this account currently speaks in the room as a participant. */
-    public boolean isOwnParticipant(String roomJid) {
+    public boolean isOwnParticipant(@NonNull String roomJid) {
         return mucManager.isOwnParticipant(roomJid);
     }
 
     /** True when this account is currently joined to the MUC room. */
-    public boolean isJoinedToRoom(String roomJid) {
+    public boolean isJoinedToRoom(@NonNull String roomJid) {
         return mucManager.isJoinedToRoom(roomJid);
     }
 
     /** True when this account is present in the room as any occupant (any role). */
-    public boolean isSelfOccupant(String roomJid) {
+    public boolean isSelfOccupant(@NonNull String roomJid) {
         return mucManager.isSelfOccupant(roomJid);
     }
 
@@ -2846,11 +2849,11 @@ public class XmppManager {
         roomCatalogManager.ensurePublicRoomsCached();
     }
 
-    public int publicRoomSubscriberCount(String roomJid) {
+    public int publicRoomSubscriberCount(@NonNull String roomJid) {
         return roomCatalogManager.publicRoomSubscriberCount(roomJid);
     }
 
-    public boolean isPublicModeratedRoom(String roomJid) {
+    public boolean isPublicModeratedRoom(@NonNull String roomJid) {
         return roomCatalogManager.isPublicModeratedRoom(roomJid);
     }
 
@@ -2870,7 +2873,7 @@ public class XmppManager {
      * Unknown defaults to CHANNEL only as last resort (legacy compat), but callers
      * should avoid poisoning stored type when evidence is weak.
      */
-    public com.haligali.messenger.model.ChatType detectRoomType(String roomJid) {
+    @NonNull public com.haligali.messenger.model.ChatType detectRoomType(@Nullable String roomJid) {
         // Hydra News is always a channel, regardless of server disco flags.
         if (roomJid != null && roomJid.toLowerCase().contains("hydranews")) {
             return com.haligali.messenger.model.ChatType.CHANNEL;
@@ -3048,7 +3051,7 @@ public class XmppManager {
     }
 
     /** Leave a MUC room and forget its cached chat object. */
-    public boolean leaveChannel(String roomJid) {
+    public boolean leaveChannel(@NonNull String roomJid) {
         return mucManager.leaveChannel(roomJid);
     }
 
@@ -3056,7 +3059,7 @@ public class XmppManager {
      * Send a channel complaint to the room owners, or to the server's abuse address
      * when the affiliation list is unavailable. Never posted inside the channel.
      */
-    public boolean reportChannel(String roomJid, String reason) {
+    public boolean reportChannel(@Nullable String roomJid, @Nullable String reason) {
         if (roomJid == null || reason == null) return false;
         java.util.List<String> targets = new java.util.ArrayList<>();
         try {
@@ -3099,7 +3102,7 @@ public class XmppManager {
     /** Tell room members that a manager toggled room encryption. Best
      *  effort: members offline right now pick the flag up from the next
      *  received OMEMO post instead. */
-    public void sendRoomEncryptionConfig(String roomJid, boolean encrypted) {
+    public void sendRoomEncryptionConfig(@Nullable String roomJid, boolean encrypted) {
         if (conn == null || roomJid == null) return;
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
@@ -3113,7 +3116,7 @@ public class XmppManager {
         }
     }
 
-    public boolean prepareChannelForOmemo(String roomJid) {
+    public boolean prepareChannelForOmemo(@Nullable String roomJid) {
         if (conn == null || roomJid == null) return false;
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
@@ -3183,7 +3186,7 @@ public class XmppManager {
     }
 
     /** Publish name/description to the room config (best effort; local copy is the source of truth). */
-    public boolean updateChannelInfo(String roomJid, String name, String description) {
+    public boolean updateChannelInfo(@Nullable String roomJid, @Nullable String name, @Nullable String description) {
         if (conn == null || roomJid == null) return false;
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
@@ -3213,7 +3216,7 @@ public class XmppManager {
         }
     }
 
-    public String ownBareJid() {
+    @NonNull public String ownBareJid() {
         if (conn != null && conn.getUser() != null) return conn.getUser().asBareJid().toString();
         return username + "@" + domain;
     }
@@ -3221,16 +3224,16 @@ public class XmppManager {
     public boolean isConnected() { return conn != null && conn.isConnected() && conn.isAuthenticated(); }
 
     /** Localpart (before '@') of our own JID. */
-    public String ownLocalpart() { return localpart(ownBareJid(), domain); }
+    @NonNull public String ownLocalpart() { return localpart(ownBareJid(), domain); }
 
     /** Display name for a JID: just the localpart (domain hidden). */
     /** "@localpart" for display, falling back to the plain localpart. */
-    public static String atNameOrDisplay(String jid) {
+    @NonNull public static String atNameOrDisplay(@NonNull String jid) {
         String at = com.haligali.messenger.util.Usernames.atName(jid);
         return at.isEmpty() ? displayName(jid) : at;
     }
 
-    public static String displayName(String jid) {
+    @NonNull public static String displayName(@Nullable String jid) {
         if (jid == null) return "";
         String b = bare(jid);
         int at = b.indexOf('@');
@@ -3246,7 +3249,7 @@ public class XmppManager {
      * MUC domains are forced to conference.<own domain> too: a typed
      * room@conference.194.226.187.109 would join a foreign service.
      */
-    public String normalizeJid(String input) {
+    @NonNull public String normalizeJid(@Nullable String input) {
         if (input == null) return "";
         String s = input.trim().toLowerCase(java.util.Locale.ROOT);
         int slash = s.indexOf('/'); if (slash >= 0) s = s.substring(0, slash);
@@ -3261,7 +3264,7 @@ public class XmppManager {
     }
 
     /** Static helper for unit tests: normalize a JID with a given default domain. */
-    public static String normalizeJidStatic(String input, String defaultDomain) {
+    @NonNull public static String normalizeJidStatic(@Nullable String input, @Nullable String defaultDomain) {
         if (input == null) return "";
         String s = input.trim().toLowerCase(java.util.Locale.ROOT);
         int slash = s.indexOf('/'); if (slash >= 0) s = s.substring(0, slash);
@@ -3277,12 +3280,12 @@ public class XmppManager {
     }
 
     /** Returns the XMPP message type for a peer. */
-    public static String messageTypeForPeer(String peer) {
+    @NonNull public static String messageTypeForPeer(@NonNull String peer) {
         return isConferenceJid(peer) ? "groupchat" : "chat";
     }
 
     /** True when the JID belongs to a MUC room. */
-    public static boolean isConferenceJid(String jid) {
+    public static boolean isConferenceJid(@Nullable String jid) {
         if (jid == null) return false;
         return jid.toLowerCase(java.util.Locale.ROOT).contains("conference");
     }
@@ -3303,7 +3306,7 @@ public class XmppManager {
      * positive millisecond timestamp. Without this check an ordinary message
      * that happened to start with "HGCLEAR1:" wiped the chat for both sides.
      */
-    public static boolean isClearControlBody(String body) {
+    public static boolean isClearControlBody(@Nullable String body) {
         if (body == null || !body.startsWith(CLEAR_PREFIX)) return false;
         String arg = body.substring(CLEAR_PREFIX.length()).trim();
         if (arg.isEmpty() || arg.length() > 19) return false;
@@ -3314,7 +3317,7 @@ public class XmppManager {
     }
 
     /** True when a key announcement deserves a reply. */
-    public static boolean shouldReplyToKey(String existingKey, String newKey) {
+    public static boolean shouldReplyToKey(@Nullable String existingKey, @Nullable String newKey) {
         if (newKey == null || newKey.trim().isEmpty()) return false;
         if (existingKey == null || existingKey.trim().isEmpty()) return true;
         return !existingKey.trim().equals(newKey.trim());
@@ -3325,26 +3328,26 @@ public class XmppManager {
     public interface Result { void onResult(boolean ok, String error); }
 
     /** Connect + login on the built-in server. User supplies only the login (before '@'). */
-    public void connectAndLogin(String localpart, String password, Result result) {
+    public void connectAndLogin(@NonNull String localpart, @NonNull String password, @NonNull Result result) {
         connectionManager.connectAndLogin(localpart, password, result);
     }
 
     /** In-band registration (XEP-0077) + login on the built-in server. User supplies only the login. */
-    public void register(String localpart, String password, Result result) {
+    public void register(@NonNull String localpart, @NonNull String password, @NonNull Result result) {
         connectionManager.register(localpart, password, result);
     }
 
     /** Connect + login. Runs async; result delivered on a background thread. */
-    public void connectAndLogin(final String host, final int port, final String domain,
-                                final String username, final String password, final String resource,
-                                final Result result) {
+    public void connectAndLogin(@NonNull final String host, final int port, @NonNull final String domain,
+                                @NonNull final String username, @NonNull final String password, @NonNull final String resource,
+                                @NonNull final Result result) {
         connectionManager.connectAndLogin(host, port, domain, username, password, resource, result);
     }
 
     /** In-band registration (XEP-0077) then login. */
-    public void register(final String host, final int port, final String domain,
-                         final String username, final String password, final String resource,
-                         final Result result) {
+    public void register(@NonNull final String host, final int port, @NonNull final String domain,
+                         @NonNull final String username, @NonNull final String password, @NonNull final String resource,
+                         @NonNull final Result result) {
         connectionManager.register(host, port, domain, username, password, resource, result);
     }
 
@@ -3757,15 +3760,15 @@ public class XmppManager {
     }
 
     /** True if OMEMO is active AND the contact is OMEMO-capable. */
-    public boolean isOmemoActiveFor(String peerBare) {
+    public boolean isOmemoActiveFor(@NonNull String peerBare) {
         return com.haligali.messenger.util.OmemoSupport.get().contactSupportsOmemo(bare(peerBare));
     }
 
     /** Own OMEMO fingerprint for display/verification. */
-    public String omemoFingerprint() { return com.haligali.messenger.util.OmemoSupport.get().ownFingerprint(); }
+    @Nullable public String omemoFingerprint() { return com.haligali.messenger.util.OmemoSupport.get().ownFingerprint(); }
 
     /** Peer OMEMO devices with verification state (network work: call off the main thread). */
-    public java.util.List<com.haligali.messenger.util.OmemoTrustStore.PeerDevice> omemoPeerKeys(String peerBare) {
+    @Nullable public java.util.List<com.haligali.messenger.util.OmemoTrustStore.PeerDevice> omemoPeerKeys(@NonNull String peerBare) {
         return com.haligali.messenger.util.OmemoSupport.get().peerKeys(bare(peerBare));
     }
 
@@ -3881,7 +3884,7 @@ public class XmppManager {
 
     // ---------------- blocking (XEP-0191, ejabberd mod_blocking) ----------------
 
-    public boolean isBlockedPeer(String jid) {
+    public boolean isBlockedPeer(@NonNull String jid) {
         return ctx != null && com.haligali.messenger.util.BlockedStore.isBlocked(ctx, jid);
     }
 
@@ -3904,7 +3907,7 @@ public class XmppManager {
         }, "blocklist-sync").start();
     }
 
-    public void blockContact(String jid) {
+    public void blockContact(@Nullable String jid) {
         final String b = bare(jid == null ? "" : jid);
         if (b.isEmpty()) return;
         // Optimistic local add: incoming filtering works instantly; the
@@ -3924,7 +3927,7 @@ public class XmppManager {
         }, "block-contact").start();
     }
 
-    public void unblockContact(String jid) {
+    public void unblockContact(@Nullable String jid) {
         final String b = bare(jid == null ? "" : jid);
         if (b.isEmpty()) return;
         com.haligali.messenger.util.BlockedStore.remove(ctx, b);
@@ -3956,7 +3959,7 @@ public class XmppManager {
     }
 
     /** Fetch a contact's avatar from vCard-temp and cache it locally. */
-    public void fetchAvatar(String peerBare) {
+    public void fetchAvatar(@Nullable String peerBare) {
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated() || peerBare == null) return;
         // MUC rooms are not users: they have no vCard avatar (fetching one only
@@ -4011,7 +4014,7 @@ public class XmppManager {
      * True when the local cache lacks the server room photo, or the cached
      * copy was never synced from the server (marker "vcard").
      */
-    public boolean roomPhotoNeedsSync(String roomJid) {
+    public boolean roomPhotoNeedsSync(@Nullable String roomJid) {
         if (roomJid == null || ctx == null) return true;
         try {
             String marker = com.haligali.messenger.util.ChannelSettings.avatar(ctx, roomJid);
@@ -4027,7 +4030,7 @@ public class XmppManager {
      * the local avatar cache. ejabberd stores it and lets anyone read it;
      * only the room owner may set it (see publishRoomAvatar).
      */
-    public void fetchRoomAvatar(String roomJid) {
+    public void fetchRoomAvatar(@Nullable String roomJid) {
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated() || roomJid == null) return;
         try {
@@ -4102,13 +4105,13 @@ public class XmppManager {
     }
 
     /** Set the room photo on the server (room owner only). Blocking; call off the UI thread. */
-    public boolean publishRoomAvatar(String roomJid, byte[] jpeg) {
+    public boolean publishRoomAvatar(@NonNull String roomJid, byte[] jpeg) {
         if (jpeg == null || jpeg.length == 0) return false;
         return sendRoomVCard(roomJid, jpeg);
     }
 
     /** Remove the room photo on the server (room owner only). Blocking; call off the UI thread. */
-    public boolean removeRoomAvatar(String roomJid) {
+    public boolean removeRoomAvatar(@NonNull String roomJid) {
         return sendRoomVCard(roomJid, null);
     }
 
@@ -4121,7 +4124,7 @@ public class XmppManager {
      * It stays pending until the other side answers it (see the presence
      * listener and acceptFriend); only then does the contact become a friend.
      */
-    public void requestFriend(String jid) {
+    public void requestFriend(@NonNull String jid) {
         try {
             AbstractXMPPConnection c = conn;
             if (c == null || !c.isConnected() || !c.isAuthenticated()) {
@@ -4155,7 +4158,7 @@ public class XmppManager {
      * Accept an incoming friend request: approve presence both ways, remember the
      * contact and drop the pending entry. Safe to call when there was no request.
      */
-    public boolean acceptFriend(String jid) {
+    public boolean acceptFriend(@NonNull String jid) {
         String normalized = normalizeJid(jid);
         if (normalized == null || normalized.isEmpty()) return false;
         org.jxmpp.jid.Jid to;
@@ -4177,7 +4180,7 @@ public class XmppManager {
     }
 
     /** Decline an incoming friend request; the sender is simply told "no". */
-    public boolean declineFriend(String jid) {
+    public boolean declineFriend(@NonNull String jid) {
         String normalized = normalizeJid(jid);
         if (normalized == null || normalized.isEmpty()) return false;
         org.jxmpp.jid.Jid to;
@@ -4217,11 +4220,11 @@ public class XmppManager {
     private final java.util.Set<RoomOccupantListener> roomOccupantListeners =
             java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
 
-    public void addRoomOccupantListener(RoomOccupantListener l) {
+    public void addRoomOccupantListener(@Nullable RoomOccupantListener l) {
         if (l != null) roomOccupantListeners.add(l);
     }
 
-    public void removeRoomOccupantListener(RoomOccupantListener l) {
+    public void removeRoomOccupantListener(@Nullable RoomOccupantListener l) {
         if (l != null) roomOccupantListeners.remove(l);
     }
 
@@ -4868,7 +4871,7 @@ public class XmppManager {
     }
 
     /** Send a chat message; encrypts end-to-end if we have the recipient's key. */
-    public boolean sendMessage(String toBareJid, String text) {
+    public boolean sendMessage(@NonNull String toBareJid, @NonNull String text) {
         return sendMessage(toBareJid, text, null, null, false);
     }
 
@@ -4902,7 +4905,7 @@ public class XmppManager {
         return true;
     }
 
-    public boolean sendMessage(String toBareJid, String text, String replyToId, String replyPreview, boolean silent) {
+    public boolean sendMessage(@NonNull String toBareJid, @NonNull String text, @Nullable String replyToId, @NonNull String replyPreview, boolean silent) {
         ChatStore.init(ctx);
         // "Saved messages" is a local-only thread: favorites.<local>@domain is
         // not a real account, so a stanza sent there is dropped by the server
@@ -5065,7 +5068,7 @@ public class XmppManager {
 
     /** Upload a local file to the encrypted media store (direct HTTP with
      *  XEP-0363 fallback, same path as chat media). Used by sticker ZIP import. */
-    public com.haligali.messenger.util.MediaStore.UploadResult uploadMediaEncrypted(android.net.Uri source) throws Exception {
+    @NonNull public com.haligali.messenger.util.MediaStore.UploadResult uploadMediaEncrypted(@NonNull android.net.Uri source) throws Exception {
         return uploadEncryptedMedia(source, null);
     }
 
@@ -5237,8 +5240,8 @@ public class XmppManager {
         try { return v == null ? 0 : Integer.parseInt(v.trim()); } catch (Throwable t) { return 0; }
     }
 
-    public Msg sendMedia(String toBareJid, android.net.Uri source, String kind,
-                         String caption, long durationMs, String waveform) {
+    @NonNull public Msg sendMedia(@NonNull String toBareJid, @NonNull android.net.Uri source, @NonNull String kind,
+                         @NonNull String caption, long durationMs, @NonNull String waveform) {
         return sendMedia(toBareJid, source, kind, caption, durationMs, waveform, false);
     }
 
@@ -5254,8 +5257,8 @@ public class XmppManager {
         return uri.toString();
     }
 
-    public Msg sendMedia(String toBareJid, android.net.Uri source, String kind,
-                         String caption, long durationMs, String waveform, boolean silent) {
+    @NonNull public Msg sendMedia(@NonNull String toBareJid, @NonNull android.net.Uri source, @NonNull String kind,
+                         @NonNull String caption, long durationMs, @NonNull String waveform, boolean silent) {
         return sendMedia(toBareJid, source, kind, caption, durationMs, waveform, silent, false);
     }
 
@@ -5263,15 +5266,15 @@ public class XmppManager {
      * @param noCompress sender kept the original bytes ("Не сжимать"); the flag is
      *                   carried in the media descriptor so both sides render the same.
      */
-    public Msg sendMedia(String toBareJid, android.net.Uri source, String kind,
-                         String caption, long durationMs, String waveform, boolean silent,
+    @NonNull public Msg sendMedia(@NonNull String toBareJid, @NonNull android.net.Uri source, @NonNull String kind,
+                         @NonNull String caption, long durationMs, @NonNull String waveform, boolean silent,
                          boolean noCompress) {
         return sendMedia(toBareJid, source, kind, caption, durationMs, waveform, silent, noCompress, null, null);
     }
 
-    public Msg sendMedia(String toBareJid, android.net.Uri source, String kind,
-                         String caption, long durationMs, String waveform, boolean silent,
-                         boolean noCompress, String replyToId, String replyPreview) {
+    @Nullable public Msg sendMedia(@NonNull String toBareJid, @NonNull android.net.Uri source, @NonNull String kind,
+                         @Nullable String caption, long durationMs, @NonNull String waveform, boolean silent,
+                         boolean noCompress, @Nullable String replyToId, @NonNull String replyPreview) {
         String peer = normalizeJid(toBareJid);
         Msg out = new Msg(peer, true, caption == null ? "" : caption, true);
         out.mediaKind = kind;
@@ -5510,13 +5513,13 @@ public class XmppManager {
     }
 
     /** Send several images as one album message. Call off the UI thread. */
-    public Msg sendAlbum(String toBareJid, java.util.List<android.net.Uri> sources,
-                         String caption, boolean noCompress) {
+    @NonNull public Msg sendAlbum(@NonNull String toBareJid, @NonNull java.util.List<android.net.Uri> sources,
+                         @NonNull String caption, boolean noCompress) {
         return sendAlbum(toBareJid, sources, caption, noCompress, null, null);
     }
 
-    public Msg sendAlbum(String toBareJid, java.util.List<android.net.Uri> sources,
-                         String caption, boolean noCompress, String replyToId, String replyPreview) {
+    @Nullable public Msg sendAlbum(@NonNull String toBareJid, @Nullable java.util.List<android.net.Uri> sources,
+                         @Nullable String caption, boolean noCompress, @Nullable String replyToId, @NonNull String replyPreview) {
         String peer = normalizeJid(toBareJid);
         Msg out = new Msg(peer, true, caption == null ? "" : caption, true);
         out.mediaKind = com.haligali.messenger.util.MediaStore.KIND_IMAGE;
@@ -5720,7 +5723,7 @@ public class XmppManager {
     }
 
     /** Retry sending an already-uploaded media descriptor. */
-    public boolean resendMediaDescriptor(Msg msg) {
+    public boolean resendMediaDescriptor(@Nullable Msg msg) {
         if (msg == null || msg.mediaUrl == null || msg.mediaKey == null) return false;
         try {
             connectionManager.ensureConnectedBlocking();
@@ -5799,7 +5802,7 @@ public class XmppManager {
         }
     }
 
-    public void sendChatState(String toBareJid, String state) {
+    public void sendChatState(@NonNull String toBareJid, @NonNull String state) {
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return;
         // Typing privacy (device-local): "composing" is simply never sent.
@@ -5949,7 +5952,7 @@ public class XmppManager {
     }
 
     /** Send XEP-0333 chat marker: displayed. */
-    public void sendDisplayed(String toBareJid, String stanzaId) {
+    public void sendDisplayed(@NonNull String toBareJid, @Nullable String stanzaId) {
         if (stanzaId == null || stanzaId.isEmpty()) return;
         // Read-receipt privacy (device-local): suppress the marker entirely.
         if (ctx != null && !com.haligali.messenger.util.PrivacyPrefs.isReadReceiptsOn(ctx)) return;
@@ -5975,7 +5978,7 @@ public class XmppManager {
     }
 
     /** Send a raw (already-prepared) body, e.g. encrypted orders. */
-    public boolean sendRawBody(String toBareJid, String body) {
+    public boolean sendRawBody(@NonNull String toBareJid, @NonNull String body) {
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isConnected()) return false;
         try {
@@ -6018,7 +6021,7 @@ public class XmppManager {
      * immediately; a custom XMPP control message asks the other client to do
      * the same. Persistent clear markers also filter older server MAM replays.
      */
-    public boolean clearChatHistory(String peerBareJid) {
+    public boolean clearChatHistory(@Nullable String peerBareJid) {
         String peer = peerBareJid == null ? "" : bare(peerBareJid).trim();
         if (peer.isEmpty()) return false;
         long clearTimestamp = System.currentTimeMillis();
@@ -6053,32 +6056,32 @@ public class XmppManager {
     }
 
     /** Bot inline-keyboard callback: tell the bot peer which button was pressed (plain control, like HGDEL1). */
-    public void sendCallbackTo(String peer, String msgId, String data) {
+    public void sendCallbackTo(@NonNull String peer, @NonNull String msgId, @NonNull String data) {
         botManager.sendCallbackTo(peer, msgId, data);
     }
 
     /** Send a BotFather command as the signed-in owner (profile management in the app). */
-    public boolean sendBotFatherCommand(String text) {
+    public boolean sendBotFatherCommand(@NonNull String text) {
         return botManager.sendBotFatherCommand(text);
     }
 
     /** Report a message to the moderation queue (BotFather stores it for the admin panel). */
-    public void reportMessage(Msg msg, String reason, String comment) {
+    public void reportMessage(@NonNull Msg msg, @NonNull String reason, @NonNull String comment) {
         botManager.reportMessage(msg, reason, comment);
     }
 
     /** Report a whole user/channel (no specific message). True when queued to the bot. */
-    public boolean reportTarget(String targetJid, String roomJid, String reason, String comment) {
+    public boolean reportTarget(@NonNull String targetJid, @NonNull String roomJid, @NonNull String reason, @NonNull String comment) {
         return botManager.reportTarget(targetJid, roomJid, reason, comment);
     }
 
     /** Rate a bot 1..5; BotFather stores one rating per user (HGRATE1 control). */
-    public void sendBotRating(String botName, int score) {
+    public void sendBotRating(@NonNull String botName, int score) {
         botManager.sendBotRating(botName, score);
     }
 
     /** Outcast (room-banned) bare JIDs of a room. */
-    public java.util.List<String> roomOutcasts(String roomJid) {
+    @NonNull public java.util.List<String> roomOutcasts(@Nullable String roomJid) {
         java.util.List<String> out = new java.util.ArrayList<>();
         if (conn == null || roomJid == null) return out;
         try {
@@ -6097,7 +6100,7 @@ public class XmppManager {
     }
 
     /** Unban a room outcast by granting member affiliation (outcast -> member). */
-    public boolean unbanRoomUser(String roomJid, String jid) {
+    public boolean unbanRoomUser(@Nullable String roomJid, @Nullable String jid) {
         if (roomJid == null || jid == null) return false;
         try {
             if (!com.haligali.messenger.util.Permissions.canBan(channelRole(roomJid))) return false;
@@ -6115,7 +6118,7 @@ public class XmppManager {
     }
 
     /** Grant/revoke voice for an occupant nick (mute in moderated rooms). */
-    public boolean setRoomVoice(String roomJid, String jid, boolean voice) {
+    public boolean setRoomVoice(@Nullable String roomJid, @Nullable String jid, boolean voice) {
         if (roomJid == null || jid == null) return false;
         try {
             String actor = channelRole(roomJid);
@@ -6205,7 +6208,7 @@ public class XmppManager {
      * off. The body is a control marker, not a chat message, so it is never
      * shown in the thread.
      */
-    public boolean sendEncryptionState(String peerBareJid, boolean on) {
+    public boolean sendEncryptionState(@Nullable String peerBareJid, boolean on) {
         String peer = peerBareJid == null ? "" : bare(peerBareJid).trim();
         if (peer.isEmpty()) return false;
         // Rooms use their own OMEMO config; a direct-chat control stanza sent
@@ -6245,7 +6248,7 @@ public class XmppManager {
     }
 
     /** Announce our public key to a peer (rate limited). Used to start key exchange. */
-    public void announceKeyTo(String peerBareJid) {
+    public void announceKeyTo(@Nullable String peerBareJid) {
         String peer = peerBareJid == null ? "" : bare(peerBareJid).trim();
         if (peer.isEmpty()) return;
         try { announceKey(peer, false); } catch (Throwable ignored) {}
@@ -6276,7 +6279,7 @@ public class XmppManager {
      * own key - that produced an endless ping-pong (13k control stanzas in the server archive,
      * which also buried real history in MAM pages).</p>
      */
-    public void announceKey(String peerBare, boolean force) {
+    public void announceKey(@NonNull String peerBare, boolean force) {
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return;
         // Key announcements are 1:1 only. Sending HGKEY1 to a MUC/groupchat leaks
@@ -6310,7 +6313,7 @@ public class XmppManager {
      * HGDEL1 control stanza. The control is archived by MAM like any other
      * message, so an offline peer still retracts on next sync.
      */
-    public void deleteMessageForAll(String peer, String msgId) {
+    public void deleteMessageForAll(@Nullable String peer, @Nullable String msgId) {
         if (peer == null || msgId == null || msgId.isEmpty()) return;
         String normalized = normalizeJid(peer);
         com.haligali.messenger.data.ChatStore.deleteMessageForAll(normalized, msgId);
@@ -6428,7 +6431,7 @@ public class XmppManager {
      * Supports direct chats and non-encrypted group/channel rooms; media edits
      * are not supported yet.
      */
-    public boolean editMessage(String peer, String msgId, String newText) {
+    public boolean editMessage(@Nullable String peer, @Nullable String msgId, @Nullable String newText) {
         if (peer == null || msgId == null || msgId.isEmpty() || newText == null) return false;
         String trimmed = newText.trim();
         if (trimmed.isEmpty()) return false;
@@ -6488,7 +6491,7 @@ public class XmppManager {
      * Set my emoji reaction on a message: apply locally, then notify the peer
      * with an MAM-archived HGREACT1 control stanza (empty emoji clears).
      */
-    public void setMyReaction(String peer, String msgId, String emoji) {
+    public void setMyReaction(@Nullable String peer, @Nullable String msgId, @Nullable String emoji) {
         if (peer == null || msgId == null || msgId.isEmpty()) return;
         String normalized = normalizeJid(peer);
         String clean = emoji == null ? "" : emoji.trim();
@@ -6499,18 +6502,18 @@ public class XmppManager {
     }
 
     /** Voter key for this user in a chat: bare JID in 1-1, occupant JID in a room. */
-    public String pollVoterKey(String peer) {
+    @NonNull public String pollVoterKey(@NonNull String peer) {
         return myReactionKey(normalizeJid(peer));
     }
 
     /** Report that this member viewed a channel post; the room keeps the count. */
-    public void markPostViewed(String peer, String msgId) {
+    public void markPostViewed(@Nullable String peer, @Nullable String msgId) {
         if (peer == null || msgId == null || msgId.isEmpty()) return;
         sendControlReliableAsync(normalizeJid(peer), VIEW_PREFIX + msgId, "VIEW");
     }
 
     /** Cast or change this user's vote; the choice is sent to the chat as HGVOTE1. */
-    public void castPollVote(String peer, String msgId, java.util.Set<Integer> indexes) {
+    public void castPollVote(@Nullable String peer, @Nullable String msgId, @Nullable java.util.Set<Integer> indexes) {
         if (peer == null || msgId == null || msgId.isEmpty()) return;
         String normalized = normalizeJid(peer);
         StringBuilder csv = new StringBuilder();
@@ -6531,7 +6534,7 @@ public class XmppManager {
      * Record that the original message (in origPeer) was forwarded to targetPeer:
      * bump its repost counter locally and notify the source chat participants.
      */
-    public void recordRepost(String origPeer, String origMsgId, String targetPeer) {
+    public void recordRepost(@Nullable String origPeer, @Nullable String origMsgId, @Nullable String targetPeer) {
         if (origPeer == null || origMsgId == null || origMsgId.isEmpty()) return;
         String normalized = normalizeJid(origPeer);
         String target = targetPeer == null ? "" : normalizeJid(targetPeer);
@@ -6574,7 +6577,7 @@ public class XmppManager {
 
 
     /** Send a shop order as an encrypted XMPP message. */
-    public boolean sendOrder(String shopBareJid, String orderJson) {
+    public boolean sendOrder(@NonNull String shopBareJid, @NonNull String orderJson) {
         String peer = bare(shopBareJid);
         PublicKey recipient = contactPublicKey(normalizeJid(peer));
         String body;
@@ -6601,12 +6604,12 @@ public class XmppManager {
 
     // ---------------- persistence ----------------
 
-    public String savedHost() { return prefs.getString("host", ""); }
+    @NonNull public String savedHost() { return prefs.getString("host", ""); }
     public int savedPort() { return prefs.getInt("port", 5222); }
-    public String savedDomain() { return prefs.getString("domain", ""); }
-    public String savedUsername() { return prefs.getString("username", ""); }
+    @NonNull public String savedDomain() { return prefs.getString("domain", ""); }
+    @NonNull public String savedUsername() { return prefs.getString("username", ""); }
     public boolean hasSavedAccount() { return prefs.getBoolean("saved", false); }
-    public String savedPassword() {
+    @NonNull public String savedPassword() {
         String enc = prefs.getString("password_enc", null);
         if (enc != null) {
             String dec = com.haligali.messenger.util.SecretBox.decrypt(enc);
@@ -6656,7 +6659,7 @@ public class XmppManager {
      * carries data (avatar/photo/name).
      */
     /** True when a MUC room with this JID exists (disco#info muc identity/feature). */
-    public boolean roomExists(String roomJid) {
+    public boolean roomExists(@Nullable String roomJid) {
         if (conn == null || roomJid == null || roomJid.trim().isEmpty()) return false;
         try {
             org.jxmpp.jid.EntityBareJid e = org.jxmpp.jid.impl.JidCreate.entityBareFrom(normalizeJid(roomJid.trim()));
@@ -6681,7 +6684,7 @@ public class XmppManager {
      * ejabberd exposes no user search, so user detection relies on positive
      * evidence (see userExists); room detection via disco is authoritative.
      */
-    public boolean usernameTaken(String username) {
+    public boolean usernameTaken(@NonNull String username) {
         String u = com.haligali.messenger.util.Usernames.normalize(username);
         if (u.isEmpty()) return true;
         try {
@@ -6696,7 +6699,7 @@ public class XmppManager {
     }
 
     /** Usernames (nicks) of current room occupants, for @mention autocomplete. */
-    public java.util.List<String> roomOccupants(String roomJid) {
+    @NonNull public java.util.List<String> roomOccupants(@Nullable String roomJid) {
         java.util.List<String> out = new java.util.ArrayList<>();
         if (conn == null || roomJid == null) return out;
         try {
@@ -6723,7 +6726,7 @@ public class XmppManager {
         return out;
     }
 
-    public boolean userExists(String jid) {
+    public boolean userExists(@NonNull String jid) {
         String normalized = normalizeJid(jid);
         if (normalized == null || normalized.isEmpty()) return false;
         if (isConferenceJid(normalized)) return false;
@@ -6768,7 +6771,7 @@ public class XmppManager {
      * service. Returns bare JIDs (localpart@domain). Empty if the server does
      * not expose search or the query returns nothing.
      */
-    public java.util.List<String> searchUsers(String query) {
+    @NonNull public java.util.List<String> searchUsers(@Nullable String query) {
         java.util.List<String> out = new java.util.ArrayList<>();
         if (query == null) return out;
         String q = query.trim();
@@ -7139,5 +7142,5 @@ public class XmppManager {
         return (s == null || s.isEmpty()) ? name : name + ": " + s;
     }
 
-    public List<XmppListener> listeners() { return listeners; }
+    @NonNull public List<XmppListener> listeners() { return listeners; }
 }

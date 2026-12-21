@@ -1,5 +1,8 @@
 package com.haligali.messenger.ui;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -36,14 +39,14 @@ public final class CommunityUi {
 
     private CommunityUi() {}
 
-    public static File photoFile(Context ctx, String id) {
+    @NonNull public static File photoFile(@NonNull Context ctx, @Nullable String id) {
         File dir = new File(ctx.getApplicationContext().getFilesDir(), "space_photos");
         if (!dir.exists()) dir.mkdirs();
         return new File(dir, (id == null ? "space" : id) + ".img");
     }
 
     /** Copies the picked image into app storage and returns its path. */
-    public static String savePhoto(Context ctx, String id, Uri uri) {
+    @Nullable public static String savePhoto(@Nullable Context ctx, @Nullable String id, @Nullable Uri uri) {
         if (ctx == null || id == null || uri == null) return null;
         try (InputStream in = ctx.getContentResolver().openInputStream(uri)) {
             if (in == null) return null;
@@ -59,7 +62,7 @@ public final class CommunityUi {
         }
     }
 
-    public static Bitmap loadPhoto(Context ctx, String path) {
+    @Nullable public static Bitmap loadPhoto(@Nullable Context ctx, @Nullable String path) {
         if (ctx == null || path == null) return null;
         try {
             File f = new File(path);
@@ -78,7 +81,7 @@ public final class CommunityUi {
     }
 
     /** Two-letter monogram for a space without a photo. */
-    public static String monogram(String name) {
+    @NonNull public static String monogram(@Nullable String name) {
         String t = name == null ? "" : name.trim();
         while (t.startsWith("@")) t = t.substring(1).trim();
         if (t.isEmpty()) return "?";
@@ -89,7 +92,7 @@ public final class CommunityUi {
     }
 
     /** Binds one space row (name, chat count, photo or monogram). */
-    public static View bindSpaceRow(View row, CommunityStore.Community cm, int dp) {
+    @NonNull public static View bindSpaceRow(@Nullable View row, @Nullable CommunityStore.Community cm, int dp) {
         if (row == null || cm == null) return row;
         TextView avatar = row.findViewById(R.id.avatar);
         ImageView photo = row.findViewById(R.id.avatarPhoto);
@@ -145,7 +148,7 @@ public final class CommunityUi {
      * (members + admins + owners, occupants when the lists are hidden).
      * Blocking call: run it off the UI thread.
      */
-    public static int audienceCount(Context ctx, String peer) {
+    public static int audienceCount(@Nullable Context ctx, @Nullable String peer) {
         if (ctx == null || peer == null) return 0;
         java.util.Set<String> audience = new java.util.HashSet<>();
         try {
@@ -171,7 +174,7 @@ public final class CommunityUi {
     }
 
     /** Binds one chat row with the same layout and data as the chats tab. */
-    public static View bindChatRow(View row, Conversation c) {
+    @NonNull public static View bindChatRow(@NonNull View row, @NonNull Conversation c) {
         return bindChatRow(row, c, 0);
     }
 
@@ -179,7 +182,7 @@ public final class CommunityUi {
      * Binds one chat row with the same layout and data as the chats tab,
      * including the member count of a channel or group.
      */
-    public static View bindChatRow(View row, Conversation c, int audience) {
+    @Nullable public static View bindChatRow(@Nullable View row, @Nullable Conversation c, int audience) {
         if (row == null || c == null) return row;
         Context ctx = row.getContext();
         TextView avatar = row.findViewById(R.id.avatar);
@@ -296,7 +299,7 @@ public final class CommunityUi {
     }
 
     /** Short list timestamp: time today, then date. */
-    public static String listTime(long ts) {
+    @NonNull public static String listTime(long ts) {
         if (ts <= 0) return "";
         Calendar now = Calendar.getInstance();
         Calendar then = Calendar.getInstance();
