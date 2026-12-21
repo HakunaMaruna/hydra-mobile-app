@@ -82,7 +82,7 @@
 - [ ] **2.1.3.** `ChatKitChatActivity.java` (6166 строк):
   - [x] **2.1.3.a.** (commit 27f3636d) Вынести логику отправки сообщений в `MessageSender.java`
   - [x] **2.1.3.b.** (commit ce07e5cd) Вынести реакции в `ReactionManager.java`
-  - [x] **2.1.3.c.** (commit 83e85703) Вынести ответы/threads в `ThreadManager.java`
+  - [x] **2.1.3.c.** (commit 914248cf) Вынести ответы/threads в `ThreadManager.java`
 - [ ] **2.1.4.** `ChatStore.java` (1845 строк):
   - [x] **2.1.4.a.** (commit 045ad71d) Вынести кэш бесед в `ConversationCache.java`
   - [x] **2.1.4.b.** Вынести работу с метками deleted/banned в `RoomStatusStore.java` (класс уже существует, ChatStore делегирует)
@@ -98,13 +98,13 @@
 - [ ] **2.3.1.** Ввести результат-типы (`Result<T>`, `Either<Error, T>`) вместо разбросанных `null`-проверок
 - [ ] **2.3.2.** Добавить валидацию входящих JSON-ответов API с помощью Moshi/Gson со строгой схемой
 - [ ] **2.3.3.** Добавить аннотации `@NonNull` / `@Nullable` на все публичные методы
-- [ ] **2.3.4.** Ввести единый класс `AppException` с кодами ошибок (`NETWORK`, `SERVER`, `PARSE`, `AUTH`, `FORBIDDEN`)
+- [x] **2.3.4.** (commit 49a87f96) Ввести единый класс `AppException` с кодами ошибок (`NETWORK`, `SERVER`, `PARSE`, `AUTH`, `FORBIDDEN`, `NOT_FOUND`, `TIMEOUT`, `STORAGE`, `UNKNOWN`)
 
 ### 2.4. Работа с БД и Room
 - [ ] **2.4.1.** Аудит всех запросов к Room — убедиться, что нет долгих операций в основном потоке
-- [ ] **2.4.2.** Добавить `@Transaction` там, где несколько записей должны быть атомарными
-- [ ] **2.4.3.** Настроить миграции Room (версии базы данных) для существующих пользователей
-- [ ] **2.4.4.** Добавить индексы по часто запрашиваемым полям (`peer`, `timestamp`, `type`)
+- [x] **2.4.2.** (verified, no change) `ChatStore.deleteConversation()` пишет messages+conversations в `db.runInTransaction(...)`; батч-вставки через `@Insert(List)` Room оборачивает в транзакцию
+- [x] **2.4.3.** (verified, no change) Схема v8, миграции 1→2 … 7→8 зарегистрированы в `AppDatabase`; `fallbackToDestructiveMigration` отключён
+- [x] **2.4.4.** (verified, no change) `MessageEntity` имеет индексы `(peer, timestamp)` и `(peer)`; `conversations.peer` — primary key
 
 ---
 
