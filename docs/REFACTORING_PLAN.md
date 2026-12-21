@@ -102,11 +102,13 @@ app/
   - `app/src/main/java/com/haligali/messenger/util/RoomEventParser.kt` + `RoomEventParserTest.java` — вынесен парсинг room events (behavior-preserving), покрыт JVM тестами.
   - Попытка вынести RoomEventAction (JSON->action) откачена: CI unit-tests fail (причина не подтверждена без логов); оставлено как следующий кандидат с локальным воспроизведением в CI-совместимой среде.
   - TODO: characterization для reconnect/MAM/presence order на Smack mock/fake (следующая итерация).
-- [ ] **P2-X3** Выделить `XmppConnectionManager` (connect/reconnect/backoff/state).
-- [ ] **P2-X4** Выделить регистрацию слушателей в `XmppListenerRegistry`/stanza layer.
+- [x] **P2-X3** Выделить `XmppConnectionManager` (connect/reconnect/backoff/state).
+  - Фактический extraction уже существует как `ConnectionManager.java` (connect/login/register, watchdog/reconnect, stream/carbons/ping wiring). Переименование не делалось (риск массовых ссылок без пользы).
+  - Добавлен structural contract test `ConnectionManagerContractTest.java` (API surface/ключевые методы).
+- [x] **P2-X4** Выделить регистрацию слушателей в `XmppListenerRegistry`/stanza layer.
   - [x] Core listeners (message/presence/roomEvents) вынесены в `XmppListenerRegistry.attachCoreListeners` (порядок сохранён).
-  - [x] Invitation listener attach вынесен в `XmppListenerRegistry.attachInvitationListener` (guard по identity connection сохранён; состояние `invitationAttachedFor` пока в ConnectionManager).
-  - [ ] Reconnect/ConnectionListener lifecycle — следующий шаг.
+  - [x] Invitation listener attach вынесен в `XmppListenerRegistry.attachInvitationListener` (guard по identity connection сохранён).
+  - [x] ConnectionListener attach вынесен в `XmppListenerRegistry.attachConnectionListener` (identity-guard, тот же listener объект). Lifecycle/state владельца подключения остаётся в `ConnectionManager` (осознанно).
 - [ ] **P2-X5** Выделить MAM/Archive слой.
 - [ ] **P2-X6** Выделить Presence/Roster слой.
 - [ ] **P2-X7** Оставить `XmppManager` тонким фасадом/адаптером совместимости.

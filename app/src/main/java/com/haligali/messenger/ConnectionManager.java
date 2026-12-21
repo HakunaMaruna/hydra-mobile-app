@@ -67,6 +67,8 @@ public final class ConnectionManager {
     private volatile AbstractXMPPConnection autoReconnectWiredFor;
     /** Connection instance the MUC invitation listener is attached to. */
     private volatile AbstractXMPPConnection invitationAttachedFor;
+    /** Connection instance the ConnectionListener is attached to. */
+    private volatile AbstractXMPPConnection connectionListenerAttachedFor;
     /** Did we announce our key this session. */
     private volatile boolean registeredSelfKey;
 
@@ -125,7 +127,8 @@ public final class ConnectionManager {
                         + " resource=" + xmpp.resource);
                 disconnectForFreshConnect();
                 XMPPTCPConnection connection = buildConnection(xmpp.username, password);
-                connection.addConnectionListener(connectionListener);
+                connectionListenerAttachedFor = XmppListenerRegistry.attachConnectionListener(
+                        connection, connectionListener, connectionListenerAttachedFor);
                 connection.connect();
                 connection.login();
                 xmpp.conn = connection;
@@ -657,7 +660,8 @@ public final class ConnectionManager {
             disconnectForFreshConnect();
             XMPPTCPConnection connection =
                     buildConnection(XmppManager.localpart(u, (d == null || d.isEmpty()) ? h : d), pwd);
-            connection.addConnectionListener(connectionListener);
+            connectionListenerAttachedFor = XmppListenerRegistry.attachConnectionListener(
+                    connection, connectionListener, connectionListenerAttachedFor);
             connection.connect();
             connection.login();
             xmpp.conn = connection;

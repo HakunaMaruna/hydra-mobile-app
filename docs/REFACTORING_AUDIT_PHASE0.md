@@ -144,7 +144,8 @@ Watchdog + Smack reconnect — потенциальный конфликт; пр
 | **P0** | XmppManager | P2-X1: Карта ответственностей (connection, auth, listeners, MAM, OMEMO, MUC, presence, send/receive) | Высокий | Зафиксировано в `XMPP_MANAGER_RESPONSIBILITIES.md` | ✅ |
 | **P0** | XmppManager | P2-X2: Characterization tests для stanza/listener порядка и критических сценариев | Средний | Структурный контракт + `RoomEventParser` + JVM тесты; остальное (reconnect/MAM order) — след. итерация | 🟡 |
 | **P0** | ConnectionManager | P2-X3: Выделить XmppConnectionManager (connect/reconnect/backoff/state) | Высокий | Выделить класс, вынести connect/reconnect/backoff | ⏳ |
-| **P0** | ConnectionManager | P2-X4: Выделить регистрацию слушателей в XmppListenerRegistry | Средний | Core+invitation attach вынесены в `XmppListenerRegistry`; connection/reconnect lifecycle — остаток | 🟡 |
+| **P0** | ConnectionManager | P2-X3: зафиксировать extraction connect/reconnect/backoff/state | Средний | `ConnectionManager` уже выделен; добавлен contract test | 🟢 |
+| **P0** | ConnectionManager | P2-X4: Выделить регистрацию слушателей в XmppListenerRegistry | Средний | Core+invitation+connection attach вынесены в `XmppListenerRegistry` (guards/order сохранены) | 🟢 |
 | **P1** | XmppManager | P2-X5: Выделить MAM/Archive слой | Средний | Выделить MamManager, ArchiveRepository, тесты | ⏳ |
 | **P1** | XmppManager | P2-X6: Выделить Presence/Roster слой | Средний | Выделить PresenceManager, RosterRepository, тесты | ⏳ |
 | **P1** | ChatKitChatActivity | P2-C1: Карта ответственностей (UI bind, send, media, reactions, threads, permissions, OMEMO UI) | Средний | Выделить use-case/manager | ⏳ |

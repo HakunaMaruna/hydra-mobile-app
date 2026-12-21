@@ -2,18 +2,19 @@ package com.haligali.messenger
 
 import com.haligali.messenger.util.DiagLog
 import org.jivesoftware.smack.AbstractXMPPConnection
+import org.jivesoftware.smack.ConnectionListener
 import org.jivesoftware.smack.filter.StanzaTypeFilter
 import org.jivesoftware.smackx.muc.MultiUserChatManager
 
 /**
- * Central place for core stanza listener wiring (P2-X4).
+ * Central place for core stanza/connection listener wiring (P2-X4).
  *
  * Why this exists:
- * - XmppManager used to expose listener fields and ConnectionManager manually re-attached them.
+ * - XmppManager/ConnectionManager used to wire listeners manually.
  * - Registration order and detach-before-attach are behavior-critical during reconnect
  *   (duplicate listeners => duplicate message processing / room event side effects).
  *
- * This helper keeps the exact same attach order as before extraction.
+ * This helper keeps the same attach order/guards as before extraction.
  */
 object XmppListenerRegistry {
 
@@ -60,6 +61,25 @@ object XmppListenerRegistry {
             // Listener registration failure must not break reconnect flow.
             DiagLog.w("MUC", "invitation listener: $t")
         }
+        return connection
+    }
+
+    /**
+     * Attaches [ConnectionListener] once per connection identity (P2-X4).
+     *
+     * ConnectionManager creates a new XMPPTCPConnection per connect attempt; guard prevents
+     * accidental double-add on the same object while keeping behavior unchanged.
+     *
+     * @return connection to store as "attachedFor".
+     */
+    @JvmStatic
+    fun attachConnectionListener(
+        connection: AbstractXMPPConnection,
+        listener: ConnectionListener,
+        attachedFor: AbstractXMPPConnection?
+    ): AbstractXMPPConnection {
+        if (attachedFor === connection) return connection
+        connection.addConnectionListener(listener)
         return connection
     }
 }

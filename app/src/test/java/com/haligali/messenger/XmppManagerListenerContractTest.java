@@ -101,4 +101,14 @@ public class XmppManagerListenerContractTest {
                 org.jivesoftware.smack.AbstractXMPPConnection.class);
         assertNotNull(m);
     }
+
+    @Test
+    public void listenerRegistry_hasAttachConnectionListener() throws Exception {
+        Method m = XmppListenerRegistry.class.getDeclaredMethod(
+                "attachConnectionListener",
+                org.jivesoftware.smack.AbstractXMPPConnection.class,
+                org.jivesoftware.smack.ConnectionListener.class,
+                org.jivesoftware.smack.AbstractXMPPConnection.class);
+        assertNotNull(m);
+    }
 }
