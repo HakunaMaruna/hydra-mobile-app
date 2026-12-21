@@ -39,6 +39,7 @@ KEYS_FILE = os.path.join(BASE_DIR, "keys.json")
 BOTS_FILE = os.path.join(BASE_DIR, "bots.json")
 BOTS_LOCK = BOTS_FILE + ".lock"
 RATINGS_FILE = os.path.join(BASE_DIR, "ratings.json")
+REVIEWS_FILE = os.path.join(BASE_DIR, "reviews.json")
 REPORTS_FILE = os.path.join(BASE_DIR, "reports.json")
 OWNERS = set(x.strip() for x in os.environ.get("BOTFATHER_OWNERS", "alice@localhost").split(",") if x.strip())
 RESERVED = {
@@ -361,6 +362,9 @@ class BotFather(slixmpp.ClientXMPP):
         self.peers = data.get("peers", {}) or {}
         self.bots = load_json(BOTS_FILE, {}) or {}
         self.ratings = load_json(RATINGS_FILE, {}) or {}
+        self.reviews = load_json(REVIEWS_FILE, {}) or {}
+        if not isinstance(self.reviews, dict):
+            self.reviews = {}
         self.reports = load_json(REPORTS_FILE, []) or []
         if not isinstance(self.reports, list):
             self.reports = []
@@ -678,6 +682,9 @@ class BotFather(slixmpp.ClientXMPP):
         log("cmd from", bare, ":", text[:120])
         if text.startswith("HGRATE1:"):
             self.cmd_rate(bare, text)
+            return
+        if text.startswith("HGREVIEW1:"):
+            self.cmd_review(bare, text)
             return
         if text.startswith("HGREPORT1:"):
             self.cmd_report(bare, text)
@@ -1329,6 +1336,46 @@ class BotFather(slixmpp.ClientXMPP):
                     log("report notify failed:", bare, repr(e))
         except Exception as e:
             log("report notify failed:", repr(e))
+
+    def cmd_review(self, bare, text):
+        # HGREVIEW1:<bot>:<text> — user comment for a bot. Stored server-side;
+        # one review per user per bot (latest wins). Moderation of content is
+        # done in the admin panel later; here we only enforce length.
+        try:
+            rest = text[len("HGREVIEW1:"):].strip()
+            name, review_text = rest.split(":", 1)
+            name = name.strip().lower().lstrip("@")
+            review_text = review_text.strip()
+        except Exception:
+            return
+        if not name or not review_text:
+            return
+        known = set(self.bots.keys()) | {"botfather"}
+        if name not in known:
+            return
+        if bare == "%s@%s" % (name, DOMAIN):
+            return
+        rec = self.bots.get(name) or {}
+        if (rec.get("owner") or "") == bare:
+            return
+        if len(review_text) > 500:
+            review_text = review_text[:500]
+        per_bot = self.reviews.get(name)
+        if not isinstance(per_bot, dict):
+            per_bot = {}
+        per_user = per_bot.get("reviews")
+        if not isinstance(per_user, dict):
+            per_user = {}
+        per_user[bare] = review_text
+        per_bot["reviews"] = per_user
+        per_bot["updated"] = time.time()
+        self.reviews[name] = per_bot
+        try:
+            save_json(REVIEWS_FILE, self.reviews)
+        except Exception as e:
+            log("reviews save failed:", repr(e))
+            return
+        log("review accepted", name, "by", bare)
 
     def cmd_rate(self, bare, text):
         # HGRATE1:<bot>:<1..5> — one rating per user, from any account (not only owners).

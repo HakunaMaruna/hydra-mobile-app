@@ -125,6 +125,11 @@ from hg_panel.public_api import (  # noqa: F401
     verify_captcha,
 )
 
+from hg_panel.miniapps import (  # noqa: F401
+    MINIAPP_SECRET, miniapp_rating_set, miniapp_review_add,
+    miniapp_ratings_get, verify_init_data,
+)
+
 from hg_panel.spaces import (  # noqa: F401
     approve_join_request, ban_member, create_invite, get_space_for_link,
     get_space_photo, get_space_photo_for_member, join_space,
@@ -803,6 +808,12 @@ class Handler(BaseHTTPRequestHandler):
                     if pack is None:
                         return self.send_json({"error": "not_found"}, 404)
                     self.send_json(pack)
+                elif rest.startswith("miniapps/") and rest.endswith("/ratings"):
+                    app_id = urllib.parse.unquote(rest[len("miniapps/"):-len("/ratings")].strip("/"))
+                    data = miniapp_ratings_get(app_id)
+                    if data is None:
+                        return self.send_json({"error": "not_found"}, 404)
+                    self.send_json(data)
                 else:
                     self.send_json({"error": "not_found"}, 404)
             elif path == "/api/powerdns/status": self.send_json(pdns_status())
@@ -1385,6 +1396,43 @@ class Handler(BaseHTTPRequestHandler):
                 if n_installs is None:
                     return self.send_json({"error": "not_found"}, 404)
                 return self.send_json({"installs": n_installs})
+            _ma_rating_match = re.fullmatch(r"/api/public/miniapps/([a-z0-9_]+)/rating", path)
+            if _ma_rating_match:
+                if not _rate_hit("miniapp_rating", self.client_ip(), 60, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                app_id = _ma_rating_match.group(1)
+                init_data = body.get("initData") or body.get("init_data") or ""
+                ok, parsed = verify_init_data(init_data)
+                if not ok:
+                    return self.send_json({"error": "bad_init_data"}, 401)
+                user_id = parsed.get("user") or body.get("userId") or body.get("user")
+                score = body.get("score")
+                res, err = miniapp_rating_set(app_id, user_id, score)
+                if err:
+                    return self.send_json({"error": err}, 400)
+                return self.send_json({"ok": True, "score": res})
+            _ma_review_match = re.fullmatch(r"/api/public/miniapps/([a-z0-9_]+)/review", path)
+            if _ma_review_match:
+                if not _rate_hit("miniapp_review", self.client_ip(), 30, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                app_id = _ma_review_match.group(1)
+                init_data = body.get("initData") or body.get("init_data") or ""
+                ok, parsed = verify_init_data(init_data)
+                if not ok:
+                    return self.send_json({"error": "bad_init_data"}, 401)
+                user_id = parsed.get("user") or body.get("userId") or body.get("user")
+                text = body.get("text") or body.get("comment") or ""
+                res, err = miniapp_review_add(app_id, user_id, text)
+                if err:
+                    return self.send_json({"error": err}, 400)
+                return self.send_json({"ok": True, "text": res})
+            _ma_verify_match = re.fullmatch(r"/api/public/miniapps/verify", path)
+            if _ma_verify_match:
+                init_data = body.get("initData") or body.get("init_data") or ""
+                ok, parsed = verify_init_data(init_data)
+                if not ok:
+                    return self.send_json({"ok": False, "error": "bad_signature"}, 401)
+                return self.send_json({"ok": True, "user": parsed.get("user"), "data": parsed})
             invalidate_caches()
             _report_parts = [x for x in path.split("/") if x]
             if len(_report_parts) == 4 and _report_parts[:2] == ["api", "reports"] and _report_parts[3] == "status":

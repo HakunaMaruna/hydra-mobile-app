@@ -146,4 +146,22 @@ public final class BotManager {
         if (clean.isEmpty()) return;
         transport.sendControlReliableAsync("botfather@localhost", "HGRATE1:" + clean + ":" + score, "RATE");
     }
+
+    /**
+     * Sends a bot review/comment to BotFather (HGREVIEW1 control).
+     *
+     * @param botName bot name or JID
+     * @param text    review text (up to 500 chars)
+     */
+    public void sendBotReview(@Nullable String botName, @Nullable String text) {
+        if (botName == null || text == null) return;
+        String clean = botName.trim().toLowerCase(java.util.Locale.ROOT);
+        int at = clean.indexOf('@');
+        if (at > 0) clean = clean.substring(0, at);
+        if (clean.isEmpty()) return;
+        String body = text.trim();
+        if (body.isEmpty()) return;
+        if (body.length() > 500) body = body.substring(0, 500);
+        transport.sendControlReliableAsync("botfather@localhost", "HGREVIEW1:" + clean + ":" + body, "REVIEW");
+    }
 }

@@ -178,8 +178,8 @@ class WebMiniAppBridge(
             "auth_date" to authDate,
             "query_id" to queryId
         )
-        // Строка параметров для подписи (как в Telegram).
-        val dataString = params.entries.joinToString("\n") { "${it.key}=${it.value}" }
+        // Строка параметров для подписи (как в Telegram): ключи отсортированы.
+        val dataString = params.keys.sorted().joinToString("\n") { "$it=${params[it]}" }
         val secret = "HydraMiniAppSecret" // В продакшене — серверная проверка.
         val hash = hmacSha256(secret, dataString)
         params["hash"] = hash
@@ -187,6 +187,37 @@ class WebMiniAppBridge(
         // URL-encoded строка (как Telegram initData).
         return params.entries.joinToString("&") { (k, v) ->
             "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}"
+        }
+    }
+
+    @JavascriptInterface
+    fun rateApp(score: Int): Boolean {
+        return postMiniApp("rating", org.json.JSONObject().put("score", score))
+    }
+
+    @JavascriptInterface
+    fun reviewApp(text: String): Boolean {
+        return postMiniApp("review", org.json.JSONObject().put("text", text))
+    }
+
+    private fun postMiniApp(endpoint: String, extra: org.json.JSONObject): Boolean {
+        return try {
+            val url = java.net.URL("https://hydrachat.online/api/public/miniapps/${app.id}/$endpoint")
+            val conn = url.openConnection() as java.net.HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.doOutput = true
+            val body = org.json.JSONObject()
+            body.put("initData", initData())
+            val keys = extra.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                body.put(k, extra.get(k))
+            }
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            conn.responseCode in 200..299
+        } catch (t: Throwable) {
+            false
         }
     }
 
