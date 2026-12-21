@@ -78,7 +78,7 @@ jobs:
         run: |
           set -o pipefail
           for i in 1 2 3; do
-            if ./gradlew :app:assembleHydraRelease --no-daemon 2>&1 | tee /tmp/gradle-build.log; then exit 0; fi
+            if ./gradlew :app:assembleHydraRelease :app:bundleHydraRelease --no-daemon 2>&1 | tee /tmp/gradle-build.log; then exit 0; fi
             echo "build attempt $i failed; retrying after backoff..."
             sleep 20
           done
@@ -96,8 +96,13 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then TAG="$INPUT_TAG"; fi
           OUT="hydra-${TAG#v}.apk"
           cp app/build/outputs/apk/hydra/release/app-hydra-release.apk "$OUT"
+          # AAB for Play Store / internal testing. Published alongside the APK;
+          # the in-app updater keeps using the APK manifest in latest.json.
+          AAB_IN="$(ls app/build/outputs/bundle/hydraRelease/*.aab | head -1)"
+          AAB_OUT="hydra-${TAG#v}.aab"
+          cp "$AAB_IN" "$AAB_OUT"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$OUT" --clobber
+            gh release upload "$TAG" "$OUT" "$AAB_OUT" --clobber
           else
             PREV_TAG=$(git tag --list 'v*' --sort=-version:refname | grep -v "^${TAG}$" | head -1 || true)
             if [ -n "$PREV_TAG" ]; then
@@ -108,6 +113,7 @@ jobs:
             [ -n "$NOTES" ] || NOTES="- Обновление Hydra ${TAG#v}"
             gh release create "$TAG" "$OUT" --title "Hydra ${TAG#v}" --notes "$NOTES"
           fi
+          gh release upload "$TAG" "$AAB_OUT" --clobber
           # Public-flavor update manifest. Installed Hydra builds look for
           # flavor "hydra" in latest.json manifests: the backup mirror
           # copies this asset (and hosts the APK), and clients also fetch

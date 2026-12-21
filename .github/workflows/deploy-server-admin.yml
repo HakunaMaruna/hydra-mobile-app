@@ -1,0 +1,102 @@
+name: deploy-server-admin
+
+# Manual production deploy of the admin panel/API to `msc`.
+#
+# Nothing runs automatically: a bad deploy must never land on push. Trigger
+# manually after reviewing the diff, the workflow builds the tarball and runs
+# server-admin/deploy_remote.sh, which backs up the live tree, restarts the
+# service and rolls back automatically if the health check or the integrity
+# comparison fails.
+#
+# Required repository secrets:
+#   HG_DEPLOY_SSH_KEY   private key of a deploy user with sudo for the service
+#   HG_DEPLOY_HOST      server hostname/IP
+#   HG_DEPLOY_USER      SSH user (needs passwordless sudo for restart)
+# Optional:
+#   HG_DEPLOY_KNOWN_HOSTS  pinned known_hosts entry; if empty, host key is
+#                         accepted on first use (StrictHostKeyChecking=accept-new)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch/tag/commit to deploy"
+        required: false
+        default: main
+      dry_run:
+        description: "Only print the planned actions"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-server-admin
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Package server-admin
+        run: |
+          set -euo pipefail
+          chmod +x server-admin/deploy_remote.sh server-admin/tools/package_deploy.sh
+          ./server-admin/tools/package_deploy.sh "$RUNNER_TEMP/server-admin.tgz"
+          ls -la "$RUNNER_TEMP/server-admin.tgz"
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.HG_DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.HG_DEPLOY_HOST }}
+          KNOWN_HOSTS: ${{ secrets.HG_DEPLOY_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${SSH_KEY:-}" ] || [ -z "${HOST:-}" ]; then
+            echo "::error::HG_DEPLOY_SSH_KEY / HG_DEPLOY_HOST secrets are not configured"
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [ -n "${KNOWN_HOSTS:-}" ]; then
+            printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          fi
+          ssh -i ~/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "${{ secrets.HG_DEPLOY_USER }}@$HOST" 'true'
+
+      - name: Run deploy
+        env:
+          HOST: ${{ secrets.HG_DEPLOY_HOST }}
+          USER: ${{ secrets.HG_DEPLOY_USER }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          scp -i ~/.ssh/id_deploy -o BatchMode=yes \
+            "$RUNNER_TEMP/server-admin.tgz" \
+            "$USER@$HOST:/tmp/server-admin-deploy.tgz"
+          scp -i ~/.ssh/id_deploy -o BatchMode=yes \
+            server-admin/deploy_remote.sh \
+            "$USER@$HOST:/tmp/deploy_remote.sh"
+          ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$USER@$HOST" \
+            "DRY_RUN=$DRY_RUN bash /tmp/deploy_remote.sh /tmp/server-admin-deploy.tgz"
+
+      - name: Remove temporary files
+        if: always()
+        env:
+          HOST: ${{ secrets.HG_DEPLOY_HOST }}
+          USER: ${{ secrets.HG_DEPLOY_USER }}
+        shell: bash
+        run: |
+          ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$USER@$HOST" \
+            'rm -f /tmp/server-admin-deploy.tgz /tmp/deploy_remote.sh' || true

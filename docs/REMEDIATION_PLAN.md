@@ -243,18 +243,18 @@
 ## 7. DEVOPS, CI/CD, ДЕПЛОЙ (DevOps)
 
 ### 7.1. Сборка Android
-- [ ] **7.1.1.** Настроить GitHub Actions для автоматической сборки APK/AAB (сейчас только локально, что запрещено правилами для APK)
-- [ ] **7.1.2.** Настроить подпись приложения через secrets в GitHub (не хранить keystore в репозитории)
-- [ ] **7.1.3.** Добавить прогон unit-тестов на каждый пуш в CI
+- [x] **7.1.1.** Настроить GitHub Actions для автоматической сборки APK/AAB (сейчас только локально, что запрещено правилами для APK) — APK: `build-apk.yml` (debug/test, push/PR) и `release-hydra.yml` (release по тегу `v*`); AAB: `release-hydra.yml` собирает `bundleHydraRelease` и публикует `hydra-<tag>.aab` рядом с APK (манифест `latest.json` остаётся APK для in-app апдейтера).
+- [x] **7.1.2.** Настроить подпись приложения через secrets в GitHub (не хранить keystore в репозитории) — release: `release-hydra.yml` требует `HG_KEYSTORE_B64`/`HG_STORE_PASSWORD`/`HG_KEY_ALIAS`/`HG_KEY_PASSWORD` и падает без них; `app/build.gradle` не подписывает release без env. Test/debug CI (`build-apk.yml`) использует закоммиченный `keystore/haligali-debug.jks` как стабильный test-ключ (допустимо только для test-канала) с опциональным переопределением через `HG_DEBUG_KEYSTORE_B64`.
+- [x] **7.1.3.** Добавить прогон unit-тестов на каждый пуш в CI — `build-apk.yml` запускает `:app:testAliceDebugUnitTest` на push/PR перед сборкой APK.
 
 ### 7.2. Сервер
-- [x] **7.2.1.** Настроить сборку ejabberd-модулей (`mod_hg_room_events.erl`) в CI — `build-server-modules.yml` собирает все модули против заголовков 26.09 и кладёт бимы в артефакт `ejabberd-beams`
-- [ ] **7.2.2.** Создать Docker-контейнер для ejabberd с предустановленными модулями
-- [ ] **7.2.3.** Настроить автодеплой `hg-server-admin-api` на сервер `msc` по SSH (уже частично есть)
+- [x] **7.2.1.** Настроить сборку ejabberd-модулей (`mod_hg_room_events.erl`) в CI — `.github/workflows/build-server-modules.yml` (OTP 27, ejabberd 26.09 headers + xmpp 1.13.5) компилирует `hg_room_events_json`, `mod_hg_clear`, `mod_hg_invites`, `mod_hg_room_events`, гоняет `hg_room_events_json_tests` и публикует артефакт `ejabberd-beams`.
+- [x] **7.2.2.** Создать Docker-контейнер для ejabberd с предустановленными модулями — `server/ejabberd/Dockerfile` (база `ejabberd/ecs:26.09`, копирует `*.beam` из CI-артефакта `beams/` в versioned ebin; конфиг/БД/серты монтируются как в проде, в образ не запекаются).
+- [x] **7.2.3.** Настроить автодеплой `hg-server-admin-api` на сервер `msc` по SSH (уже частично есть) — `.github/workflows/deploy-server-admin.yml` (ручной `workflow_dispatch`, environment `production`) + `server-admin/deploy_remote.sh`: упаковка `server-admin/` (`tools/package_deploy.sh`), SCP на `msc`, бэкап `/root/hg-backup-<ts>`, замена файлов/`api.py`, `systemctl restart`, health-check, проверка целостности и автоматический rollback при ошибке. Требует secrets `HG_DEPLOY_SSH_KEY`/`HG_DEPLOY_HOST`/`HG_DEPLOY_USER` (опц. `HG_DEPLOY_KNOWN_HOSTS`); без secrets workflow падает явно.
 
 ### 7.3. Мониторинг деплоя
-- [ ] **7.3.1.** Добавить проверку health-check после деплоя (`/api/health` на сервере)
-- [ ] **7.3.2.** Настроить откат (rollback) при неудачном деплое
+- [x] **7.3.1.** Добавить проверку health-check после деплоя (`/api/health` на сервере) — `server-admin/deploy_remote.sh` опрашивает `http://172.17.0.1:8787/api/health` до 30 сек после рестарта.
+- [x] **7.3.2.** Настроить откат (rollback) при неудачном деплое — `deploy_remote.sh` делает бэкап до изменений и при любой ошибке (в т.ч. health-check/проверка целостности) восстанавливает предыдущий `server-admin/` + `api.py`, перезапускает сервис и проверяет здоровье после отката.
 
 ---
 
