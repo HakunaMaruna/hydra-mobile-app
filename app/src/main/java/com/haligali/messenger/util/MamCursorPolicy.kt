@@ -33,6 +33,7 @@ object MamCursorPolicy {
      * Mirrors: `since > 0L ? Math.max(0L, since - 2 * 60 * 1000L) : 0L`.
      */
     @JvmStatic
+    @JvmOverloads
     fun overlapStart(sinceMs: Long, overlapMs: Long = OVERLAP_MS): Long {
         return if (sinceMs > 0L) maxOf(0L, sinceMs - overlapMs) else 0L
     }
@@ -54,6 +55,7 @@ object MamCursorPolicy {
      * Query range start: gap window uses gapSince, tail uses overlap from cursor.
      */
     @JvmStatic
+    @JvmOverloads
     fun queryStartFrom(
         gapMode: Boolean,
         gapSinceMs: Long,
@@ -68,12 +70,14 @@ object MamCursorPolicy {
      * Mirrors: `if (maxTs > nowMs + 60_000L) maxTs = nowMs`.
      */
     @JvmStatic
+    @JvmOverloads
     fun clampMaxTs(maxTs: Long, nowMs: Long, toleranceMs: Long = FUTURE_SKEW_TOLERANCE_MS): Long {
         return if (maxTs > nowMs + toleranceMs) nowMs else maxTs
     }
 
     /** Mirrors global sync throttle: `now - lastMamSync < 3000`. */
     @JvmStatic
+    @JvmOverloads
     fun shouldThrottleGlobalSync(
         nowMs: Long,
         lastMamSyncMs: Long,
@@ -176,6 +180,7 @@ object MamCursorPolicy {
      * Mirrors: `gapUntil > 0L && !ext.isEmpty() && mamGapChain < 5`.
      */
     @JvmStatic
+    @JvmOverloads
     fun shouldChainGap(
         mamGapChain: Int,
         gapUntilMs: Long,
