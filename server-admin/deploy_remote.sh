@@ -60,12 +60,19 @@ trap 'rm -rf "$STAGE"' EXIT
 
 log "backup -> $BACKUP"
 asroot mkdir -p "$BACKUP"
-asroot cp -a "$TARGET_DIR" "$BACKUP/server-admin"
+# Exclude bulky distributables from code rollback backup (they live in /opt and
+# caused prod disk-full incidents). Code/config is enough for rollback.
+if command -v rsync >/dev/null 2>&1; then
+  asroot rsync -a --exclude 'landing/apk/' --exclude 'landing/updates/' "$TARGET_DIR/" "$BACKUP/server-admin/"
+else
+  asroot cp -a "$TARGET_DIR" "$BACKUP/server-admin"
+  asroot rm -rf "$BACKUP/server-admin/landing/apk" "$BACKUP/server-admin/landing/updates" 2>/dev/null || true
+fi
 asroot cp -a "$API_BIN" "$BACKUP/api.py"
 
 # Retention: deploy backups are rollback safety, not long-term archives.
 # Keep newest N backups to avoid filling /root (prod incident: disk 100%).
-BACKUP_KEEP="${BACKUP_KEEP:-5}"
+BACKUP_KEEP="${BACKUP_KEEP:-2}"
 if [ "$DRY_RUN" != "1" ]; then
   # shellcheck disable=SC2012
   ls -1dt "$BACKUP_ROOT"/hg-backup-* 2>/dev/null | tail -n +"$((BACKUP_KEEP+1))" | while IFS= read -r old; do
