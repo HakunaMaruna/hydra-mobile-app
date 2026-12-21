@@ -22,8 +22,9 @@
   - Факт: `server-admin/hg_panel/core.py` добавлен `ej_secret_result/ej_secret` (пароль передаётся через stdin в `docker exec -i ... sh -c`, host argv не содержит секрет).
   - Факт: заменены вызовы в `server-admin/api.py` (`_me_user_bare` check_password, register, change_password) и `server-admin/hg_panel/public_api.py` (public register).
   - Ограничение: ejabberdctl внутри контейнера всё ещё получает пароль позиционным аргументом (ограничение CLI); риск снижен на хосте/в audit процессов хоста.
-- [ ] 7. Публичный каталог (`/api/public/*`): минимизация полей/anti-scraping — продуктовое решение, согласовать перед ужесточением.
-  - Риск: перечисление пользователей/комнат/ботов/метаданных.
+- [~] 7. Публичный каталог (`/api/public/*`): минимальный hardening без ломающего продукт изменения.
+  - Факт: добавлен отдельный rate limit на `/api/public/users` (60/60s на IP) поверх общего `public_read`.
+  - Осталось (продуктовое): минимизация полей/anti-scraping/ограничение выдачи по политике — согласовать, какие поля обязательны для клиентов.
 - [x] 8. Прогнать таргетные проверки, обновить этот документ статусами/заметками, подготовить отчёт.
   - Проверка: `python3 -m py_compile server-admin/api.py server-admin/hg_panel/miniapps.py server-admin/hg_panel/files.py server-admin/hg_panel/kpi.py server-admin/hg_panel/public_api.py server-admin/hg_panel/auth.py` — OK.
   - APK не собирался локально. Сервер не деплоился.
@@ -37,9 +38,9 @@
 ## Остаточные риски / следующие шаги
 - [x] `MINIAPP_SECRET` настроен в `/etc/hg-server-admin/panel.env` на `msc` (chmod 600) и подключён через systemd drop-in `EnvironmentFile`; значение не выводилось.
 - [ ] Проверить реальные клиенты miniapp: они должны присылать подписанный `initData` с `hash` и `user`.
-- [ ] Спроектировать безопасный metrics ingestion (п.5).
+- [x] Спроектировать безопасный metrics ingestion (п.5): server token (`METRICS_INGEST_TOKEN`) + rate limit + schema allowlist; admin fallback сохранён.
 - [ ] Убрать секреты из argv ejabberdctl (п.6), проверить на `msc`.
-- [ ] Решить политику публичного каталога (п.7).
+- [ ] Доработать политику публичного каталога (п.7): согласовать минимальный набор полей и anti-scraping.
 - [x] Задеплоен `server-admin/` на `msc` по SSH (tarball + `deploy_remote.sh` на сервере). Health OK (`/api/health`), сервис `hg-server-admin-api` active. Проверено наличие фиксов в `/usr/local/bin/hg-ejabberd-admin-api.py` и `/opt/haligali-server-admin/hg_panel/*`.
 
 ## Допущения

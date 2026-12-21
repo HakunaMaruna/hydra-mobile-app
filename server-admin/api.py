@@ -793,6 +793,9 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send_json({"error": "not_found"}, 404)
                     self.send_json({"bot": entry})
                 elif rest == "users":
+                    # Tighter anti-enumeration limit for user lookup.
+                    if not _rate_hit("public_users", self.client_ip(), 60, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
                     qs = urllib.parse.parse_qs(parsed.query)
                     self.send_json(public_users((qs.get("q") or [""])[0]))
                 elif rest == "rooms":
@@ -1060,10 +1063,31 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self.send_json({"error": "body_too_large"}, 413)
         try:
-            if path == "/api/metrics/client":
+            if path in ("/api/metrics/client", "/api/admin/metrics/client"):
                 # 11.5.2: auth required + rate limit (aggregates only, but protect endpoint).
                 if not _rate_hit("metrics_client", self.client_ip(), 30, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
+                # Preferred for app background ingest: dedicated token (no admin CSRF/session).
+                ingest_token = (os.environ.get("METRICS_INGEST_TOKEN") or "").strip()
+                auth = (self.headers.get("Authorization") or "").strip()
+                x_token = (self.headers.get("X-Metrics-Token") or "").strip()
+                token_ok = False
+                if ingest_token:
+                    if x_token:
+                        try:
+                            token_ok = secrets.compare_digest(x_token, ingest_token)
+                        except Exception:
+                            token_ok = False
+                    elif auth.lower().startswith("bearer "):
+                        try:
+                            token_ok = secrets.compare_digest(auth[7:].strip(), ingest_token)
+                        except Exception:
+                            token_ok = False
+                if token_ok:
+                    result = ingest_client_metrics(body if isinstance(body, dict) else {})
+                    code = 200 if result.get("ok") else 400
+                    return self.send_json(result, code)
+                # Fallback: admin session + CSRF.
                 if not self._check_auth("POST", path):
                     return
                 result = ingest_client_metrics(body if isinstance(body, dict) else {})
