@@ -58,6 +58,7 @@
 
 -include("mod_muc.hrl").
 -include("xmpp_codec.hrl").
+-include("jid.hrl").
 
 -define(HOOK_SEQ, 50).
 
