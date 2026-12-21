@@ -114,29 +114,41 @@ public final class MucManager {
         try {
             if (msg == null || msg.getFrom() == null) return false;
             String own = xmpp.ownBareJid();
+            String occupantJid = null;
             try {
                 Occupant occ =
                         muc.getOccupant((EntityFullJid) msg.getFrom());
-                if (occ != null && occ.getJid() != null && own != null
-                        && bare(occ.getJid().toString()).equalsIgnoreCase(bare(own))) return true;
+                if (occ != null && occ.getJid() != null) occupantJid = occ.getJid().toString();
             } catch (Throwable ignored) {
                 // Runs for every room stanza; a room that withholds occupant
                 // JIDs (semi-anonymous) is normal, not an error.
             }
+            String ownNick = null;
             try {
                 Resourcepart nickPart = muc.getNickname();
-                String res = null;
-                String fromStr = msg.getFrom().toString();
-                int slash = fromStr.indexOf('/');
-                if (slash >= 0 && slash + 1 < fromStr.length()) res = fromStr.substring(slash + 1);
-                if (nickPart != null && res != null && nickPart.toString().equalsIgnoreCase(res)) return true;
+                if (nickPart != null) ownNick = nickPart.toString();
             } catch (Throwable ignored) {
                 // Nickname unavailable while the room is still joining.
             }
-            return own != null && bare(msg.getFrom().toString()).equalsIgnoreCase(bare(own));
+            String fromStr = msg.getFrom().toString();
+            String fromResource = null;
+            int slash = fromStr.indexOf('/');
+            if (slash >= 0 && slash + 1 < fromStr.length()) fromResource = fromStr.substring(slash + 1);
+            return isOwnMucSender(own, fromStr, occupantJid, ownNick, fromResource);
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    /** Pure own-reflection rule used by {@link #isOwnMucMessage}: real JID, nick, or bare JID match. */
+    static boolean isOwnMucSender(@Nullable String ownBare, @Nullable String msgFrom,
+                                  @Nullable String occupantJid, @Nullable String ownNick,
+                                  @Nullable String fromResource) {
+        if (ownBare == null || ownBare.isEmpty()) return false;
+        if (occupantJid != null && !occupantJid.isEmpty()
+                && bare(occupantJid).equalsIgnoreCase(bare(ownBare))) return true;
+        if (ownNick != null && fromResource != null && ownNick.equalsIgnoreCase(fromResource)) return true;
+        return msgFrom != null && bare(msgFrom).equalsIgnoreCase(bare(ownBare));
     }
 
     /**

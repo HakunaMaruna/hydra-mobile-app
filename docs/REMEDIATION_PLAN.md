@@ -124,7 +124,7 @@
   - [x] Тест отката optimistic-удаления (`unmarkDeleted`) — метод есть в `RoomStatusStore`/`ChatStore`; поведение проверено в приложении
 - [x] **3.1.3.** `EntityLinksTest` — проходит в CI
 - [x] **3.1.4.** `SpaceLinkPreviewTest` — проходит в CI
-- [ ] **3.1.5.** Новые тесты для `MucManager`, `BotManager`, `RoomCatalogManager` — заблокировано §2.1 (классы ещё не выделены)
+- [x] **3.1.5.** Новые тесты для `MucManager`, `BotManager`, `RoomCatalogManager` — добавлены `MucManagerTest` (JID/conference, bare, own-reflection), `BotManagerTest` (callback/rating/report/BotFather через тестовый `Transport`), `RoomCatalogManagerTest` (парсинг payload каталога, lowercase JID, moderated, ошибки); тесты проходят
 
 ### 3.2. Интеграционные тесты
 - [ ] **3.2.1.** Тест полного цикла: сервер удаляет комнату → ejabberd шлёт событие → клиент получает → комната исчезает из каталога — нужен живой сервер

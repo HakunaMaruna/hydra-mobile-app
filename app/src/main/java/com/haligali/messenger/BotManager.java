@@ -21,12 +21,34 @@ import org.json.JSONObject;
  */
 public final class BotManager {
 
+    /** Minimal transport used by BotManager; lets unit tests observe stanzas. */
+    interface Transport {
+        void sendControlReliableAsync(@NonNull String peer, @NonNull String body, @NonNull String tag);
+        boolean sendMessage(@NonNull String toBareJid, @NonNull String text);
+    }
+
     private final XmppManager xmpp;
     private final Context ctx;
+    private final Transport transport;
 
-    BotManager(XmppManager xmpp) {
+    BotManager(@NonNull XmppManager xmpp) {
         this.xmpp = xmpp;
         this.ctx = xmpp.ctx;
+        this.transport = new Transport() {
+            @Override public void sendControlReliableAsync(@NonNull String peer, @NonNull String body, @NonNull String tag) {
+                BotManager.this.xmpp.sendControlReliableAsync(peer, body, tag);
+            }
+            @Override public boolean sendMessage(@NonNull String toBareJid, @NonNull String text) {
+                return BotManager.this.xmpp.sendMessage(toBareJid, text);
+            }
+        };
+    }
+
+    /** Test seam: run the manager against a fake transport without XMPP. */
+    BotManager(@NonNull Transport transport) {
+        this.xmpp = null;
+        this.ctx = null;
+        this.transport = transport;
     }
 
     /**
@@ -41,7 +63,7 @@ public final class BotManager {
      */
     public void sendCallbackTo(@Nullable String peer, @Nullable String msgId, @Nullable String data) {
         if (peer == null || msgId == null || data == null) return;
-        xmpp.sendControlReliableAsync(peer, "HGCB1:" + msgId + ":" + data, "BOTBTN");
+        transport.sendControlReliableAsync(peer, "HGCB1:" + msgId + ":" + data, "BOTBTN");
     }
 
     /**
@@ -52,7 +74,7 @@ public final class BotManager {
      */
     public boolean sendBotFatherCommand(@Nullable String text) {
         if (text == null || text.trim().isEmpty()) return false;
-        return xmpp.sendMessage("botfather@localhost", text);
+        return transport.sendMessage("botfather@localhost", text);
     }
 
     /**
@@ -100,7 +122,7 @@ public final class BotManager {
             o.put("comment", comment == null ? "" : comment);
             // Reliable: sent now when online, queued in hg_pending_controls
             // otherwise and flushed after login — BotFather always gets it.
-            xmpp.sendControlReliableAsync("botfather@localhost", "HGREPORT1:" + o.toString(), "REPORT");
+            transport.sendControlReliableAsync("botfather@localhost", "HGREPORT1:" + o.toString(), "REPORT");
             return true;
         } catch (Throwable t) {
             DiagLog.w("REPORT", "build failed: " + t);
@@ -122,6 +144,6 @@ public final class BotManager {
         int at = clean.indexOf('@');
         if (at > 0) clean = clean.substring(0, at);
         if (clean.isEmpty()) return;
-        xmpp.sendControlReliableAsync("botfather@localhost", "HGRATE1:" + clean + ":" + score, "RATE");
+        transport.sendControlReliableAsync("botfather@localhost", "HGRATE1:" + clean + ":" + score, "RATE");
     }
 }

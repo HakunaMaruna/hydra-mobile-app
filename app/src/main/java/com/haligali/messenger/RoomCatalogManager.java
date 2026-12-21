@@ -1,5 +1,6 @@
 package com.haligali.messenger;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import android.content.Context;
@@ -81,21 +82,9 @@ public final class RoomCatalogManager {
                     out.write(buf, 0, n);
                 }
                 String text = out.toString("UTF-8");
-                JSONObject obj = new JSONObject(text);
-                JSONArray arr = obj.optJSONArray("rooms");
-                if (arr == null) return false;
                 Map<String, Integer> subs = new HashMap<>();
                 Set<String> mod = new HashSet<>();
-                for (int i = 0; i < arr.length(); i++) {
-                    JSONObject o = arr.optJSONObject(i);
-                    if (o == null) continue;
-                    String jid = o.optString("jid", "");
-                    if (jid.isEmpty()) continue;
-                    subs.put(jid.toLowerCase(Locale.ROOT), o.optInt("subscribers", 0));
-                    if (o.optBoolean("moderated", false)) {
-                        mod.add(jid.toLowerCase(Locale.ROOT));
-                    }
-                }
+                if (!parseRooms(text, subs, mod)) return false;
                 subscribers = subs;
                 moderated = mod;
                 cacheAt = System.currentTimeMillis();
@@ -103,7 +92,7 @@ public final class RoomCatalogManager {
             } finally {
                 try { in.close(); } catch (IOException ignored) {}
             }
-        } catch (IOException | org.json.JSONException e) {
+        } catch (IOException e) {
             // Offline or a panel hiccup: the catalog keeps the previous list.
             DiagLog.w("MUC", "public rooms refresh failed: " + e);
             return false;
@@ -111,6 +100,34 @@ public final class RoomCatalogManager {
             if (connHttp != null) {
                 try { connHttp.disconnect(); } catch (RuntimeException ignored) {}
             }
+        }
+    }
+
+    /**
+     * Parse the public-rooms payload into normalized lowercase JID maps.
+     * Exposed package-private so schema handling is unit-testable without a
+     * live panel connection.
+     */
+    static boolean parseRooms(@Nullable String text, @NonNull Map<String, Integer> subs,
+                              @NonNull Set<String> mod) {
+        if (text == null || text.trim().isEmpty()) return false;
+        try {
+            JSONObject obj = new JSONObject(text);
+            JSONArray arr = obj.optJSONArray("rooms");
+            if (arr == null) return false;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                String jid = o.optString("jid", "");
+                if (jid.isEmpty()) continue;
+                String key = jid.toLowerCase(Locale.ROOT);
+                subs.put(key, o.optInt("subscribers", 0));
+                if (o.optBoolean("moderated", false)) mod.add(key);
+            }
+            return true;
+        } catch (org.json.JSONException e) {
+            DiagLog.w("MUC", "public rooms parse failed: " + e);
+            return false;
         }
     }
 
