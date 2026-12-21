@@ -6276,7 +6276,7 @@ public class XmppManager {
      * own key - that produced an endless ping-pong (13k control stanzas in the server archive,
      * which also buried real history in MAM pages).</p>
      */
-    void announceKey(String peerBare, boolean force) {
+    public void announceKey(String peerBare, boolean force) {
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return;
         // Key announcements are 1:1 only. Sending HGKEY1 to a MUC/groupchat leaks
