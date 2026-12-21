@@ -149,11 +149,12 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
             val city = o.optString("city", "")
             val temp = o.optString("temp", "")
             val desc = o.optString("desc", "")
-            val code = if (o.has("code")) o.optInt("code", -1) else -1
+            var code = if (o.has("code")) o.optInt("code", -1) else -1
             if (city.isNotEmpty()) {
                 if (titleTv != null) titleTv.text = city
                 if (subTv != null) subTv.text = if (temp.isNotEmpty()) temp + (if (desc.isNotEmpty()) " · $desc" else "") else desc
-                // Анимация погоды в виджете (если это weather_app).
+                // Если code не сохранён (старые данные/кэш web-страницы), выводим по описанию.
+                if (code < 0) code = inferWeatherCode(desc)
                 (view.findViewWithTag<View>("weather_anim") as? WeatherAnimView)?.setWeather(code)
                 return
             }
@@ -166,6 +167,26 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
                 if (subTv != null && rate.isNotEmpty()) subTv.text = rate
             }
         } catch (t: Throwable) {
+        }
+    }
+
+    /** Фолбэк: угадываем код погоды по русскому описанию (для старых сохранённых данных). */
+    private fun inferWeatherCode(desc: String): Int {
+        val d = desc.lowercase()
+        return when {
+            d.isBlank() -> -1
+            d.contains("гроз") -> 95
+            d.contains("град") -> 96
+            d.contains("ливен") -> 80
+            d.contains("снег") || d.contains("снеж") -> 73
+            d.contains("ледян") && d.contains("дожд") -> 66
+            d.contains("морос") -> 53
+            d.contains("дожд") -> 63
+            d.contains("туман") -> 45
+            d.contains("пасмур") -> 3
+            d.contains("перемен") || d.contains("облач") -> 2
+            d.contains("ясн") -> 0
+            else -> -1
         }
     }
 

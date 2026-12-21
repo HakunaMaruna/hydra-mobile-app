@@ -349,6 +349,13 @@ object MiniAppWidgets {
                 .build()
             androidx.work.WorkManager.getInstance(activity.applicationContext)
                 .enqueueUniquePeriodicWork("miniapp_widget_refresh", androidx.work.ExistingPeriodicWorkPolicy.KEEP, req)
+
+            // Одноразовое обновление: чтобы виджет погоды/курса получил данные сразу, а не через 15 мин.
+            val once = androidx.work.OneTimeWorkRequestBuilder<WidgetRefreshWorker>()
+                .setConstraints(constraints)
+                .build()
+            androidx.work.WorkManager.getInstance(activity.applicationContext)
+                .enqueueUniqueWork("miniapp_widget_refresh_once", androidx.work.ExistingWorkPolicy.KEEP, once)
         } catch (t: Throwable) {}
     }
 
