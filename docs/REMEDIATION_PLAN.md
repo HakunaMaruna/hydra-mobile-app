@@ -89,7 +89,7 @@
 
 ### 2.2. Переход на Kotlin и современный стек
 - [x] **2.2.1.** (commit 6b4093a5) Добавить поддержку Kotlin в `build.gradle`
-- [ ] **2.2.2.** Заменить `new Thread(...)` + `Handler.post()` на Kotlin Coroutines (`Dispatchers.IO`, `Dispatchers.Main`)
+- [x] **2.2.2.** (commit bd6d9566) Заменить `new Thread(...)` + `Handler.post()` на Kotlin Coroutines (`Dispatchers.IO`, `Dispatchers.Main`)
 - [ ] **2.2.3.** Заменить ручной кэш в памяти на `Flow` + `StateFlow` для реактивного UI
 - [ ] **2.2.4.** Заменить `RecyclerView.Adapter` с огромным `MessageAdapter` на `ListAdapter` + `DiffUtil`
 - [ ] **2.2.5.** Перевести XML-разметки на Jetpack Compose для новых экранов
