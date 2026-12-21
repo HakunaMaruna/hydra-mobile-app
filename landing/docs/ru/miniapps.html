@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мини-приложения Hydra — создание и публикация</title>
+<meta name="theme-color" content="#0b1020">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<style>
+.doc{max-width:980px;margin:0 auto;padding:48px 24px 88px}
+.doc h1{font-size:clamp(30px,5vw,48px);margin:0 0 10px;letter-spacing:-.03em}
+.doc .lead{margin:0 0 24px;text-align:left;max-width:none}
+.doc-card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:28px;margin:0 0 18px}
+.doc-card h2{margin:0 0 14px;font-size:24px;letter-spacing:-.02em}
+.doc-card h3{margin:22px 0 10px;font-size:17px}
+.doc-card p,.doc-card li,.doc-card td,.doc-card th{color:var(--muted);line-height:1.8}
+.doc-card ul,.doc-card ol{margin:10px 0 0 20px;padding:0}
+.doc-card code{background:#0f1624;border:1px solid var(--line);padding:1px 6px;border-radius:6px;font-size:.92em;color:var(--text)}
+.note{padding:14px 16px;border-radius:12px;background:#101826;border:1px solid #263248;color:#c8d5e6;margin:14px 0}
+.lang{display:inline-flex;gap:8px;margin:0 0 18px}
+.lang a{padding:8px 12px;border:1px solid var(--line);border-radius:10px;color:var(--muted);text-decoration:none;background:var(--surface)}
+.lang a.active{color:var(--text);border-color:#3a4a63}
+</style>
+</head>
+<body>
+<div class="bg-glow bg-glow-a"></div>
+<header class="nav">
+  <a class="brand" href="/" aria-label="Hydra">
+    <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" width="22" height="22" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L13.8 7.2L19 9L13.8 10.8L10.2 7.2L12 2Z" fill="currentColor"/></svg></span>
+    <span class="brand-name">Hydra</span>
+  </a>
+  <nav class="nav-links"><a href="/">На главную</a><a href="/docs/ru/">Документация</a><a href="/docs/en/bots.html">Docs (EN)</a><a href="/privacy.html">Конфиденциальность</a><a href="/support.html">Поддержка</a></nav>
+</header>
+<main class="doc">
+  <p class="eyebrow"><span class="dot"></span>Документация · Мини-приложения</p>
+  <h1>Мини-приложения Hydra</h1>
+  <p class="lead">Мини-приложение — нативный модуль приложения Hydra (Kotlin/Java), который открывается внутри чата или поверх экрана. Он имеет общий контракт <code>MiniApp</code>, виджет на главном экране и запись в каталоге.</p>
+  <p class="lang"><a class="active" href="/docs/ru/miniapps.html">Русский</a></p>
+
+  <section class="doc-card">
+    <h2 id="what">Что такое мини-приложение</h2>
+    <ul>
+      <li>Открывается внутри приложения Hydra (overlay поверх текущего экрана), а не отдельным окном.</li>
+      <li>Имеет виджет на главном экране (тёмный полупрозрачный прямоугольник).</li>
+      <li>Показывается в разделе «Боты и приложения» с бейджем <code>app</code>.</li>
+      <li>Открывается по deep link <code>hydra://app/&lt;id&gt;</code>.</li>
+    </ul>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="create">Как создать мини-приложение</h2>
+    <ol>
+      <li><b>Создайте класс</b>, реализующий интерфейс <code>MiniApp</code> (пакет <code>com.haligali.messenger.miniapp</code>). Обязательные поля: <code>id</code>, <code>title</code>, <code>subtitle</code>. Методы: <code>createView(activity)</code> и <code>createWidget(context)</code>.</li>
+      <li><b>Добавьте логику</b>: сохранение данных в <code>SharedPreferences</code>, сетевые запросы (если нужно разрешение <code>network</code>).</li>
+      <li><b>Зарегистрируйте</b> объект в <code>MiniAppRegistry.apps</code> (список встроенных мини-приложений).</li>
+      <li><b>Добавьте запись в каталог</b>: <code>landing/miniapps/catalog.json</code> и <code>MiniAppCatalog.fallback()</code>.</li>
+    </ol>
+    <div class="note">Эталон: <code>WeatherMiniApp.kt</code> — мини-приложение «Погода» с Compose-экраном, сохранением города и виджетом.</div>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="publish">Как опубликовать мини-приложение</h2>
+    <ul>
+      <li>Добавьте запись в <code>landing/miniapps/catalog.json</code>: <code>id</code>, <code>title</code>, <code>subtitle</code>, <code>version</code>, <code>permissions</code>, <code>featured</code>, а также <code>icon</code>, <code>photo</code>, <code>ratingAvg</code>, <code>ratingCount</code>, <code>users</code>, <code>installs</code>, <code>settings</code>.</li>
+      <li>Добавьте ту же запись в <code>MiniAppCatalog.fallback()</code> (используется при офлайне).</li>
+      <li>Установите <code>featured: true</code>, чтобы приложение показывалось в каталоге.</li>
+      <li>Убедитесь, что запись с <code>id</code> мини-приложения есть в каталоге ботов (если нужно показывать в разделе «Боты и приложения»).</li>
+    </ul>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="add-to-self">Кнопка «Добавить к себе»</h2>
+    <p>В каждом мини-приложении есть кнопка «Добавить к себе». Она вызывает <code>MiniAppWidgets.addWidget(activity, id)</code>, который сохраняет виджет на главном экране (ChatsActivity). Долгий тап по виджету включает режим редактирования: виджеты трясутся, появляется красный крестик для удаления.</p>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="tokens">Токены и backend</h2>
+    <p>У нативных мини-приложений своих токенов нет. Если мини-приложению нужен backend или бот, разработчик создаёт бота через Hydra BotFather и получает токен (пароль бота). Токен используется для подключения к серверу Hydra: адрес сервера, логин — адрес бота, пароль — токен.</p>
+    <p>Управление ботом и токенами — через команды BotFather: <code>/show</code>, <code>/token</code>, <code>/setname</code>, <code>/setdescription</code>, <code>/settags</code>, <code>/public</code>, <code>/revoke</code>.</p>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="example">Пример: мини-приложение «Погода»</h2>
+    <ul>
+      <li><b>id:</b> <code>weather_app</code></li>
+      <li><b>Разрешения:</b> <code>network</code></li>
+      <li><b>Настройки:</b> город (сохраняется в SharedPreferences)</li>
+      <li><b>Виджет:</b> тёмный полупрозрачный прямоугольник с иконкой, температурой, городом и описанием</li>
+      <li><b>Экран:</b> Compose, поле ввода города, кнопки «Сохранить» и «Обновить погоду»</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

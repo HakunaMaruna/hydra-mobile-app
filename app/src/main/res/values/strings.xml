@@ -5,8 +5,8 @@
     <string name="tab_shop">Витрина</string>
     <string name="tab_profile">Профиль</string>
     <string name="tab_settings">Настройки</string>
-    <string name="tab_bots">Боты</string>
-    <string name="bots_title">Боты</string>
+    <string name="tab_bots">Боты и приложения</string>
+    <string name="bots_title">Боты и приложения</string>
     <string name="bots_search_hint">Поиск ботов и @username</string>
     <string name="bots_my_section">Мои боты</string>
     <string name="bots_global_section">Каталог</string>

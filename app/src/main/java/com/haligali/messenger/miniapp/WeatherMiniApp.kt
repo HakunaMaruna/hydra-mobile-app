@@ -28,10 +28,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.res.colorResource
+import com.haligali.messenger.R
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -51,7 +55,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.haligali.messenger.R
 import com.haligali.messenger.ui.WeatherMiniAppActivity
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -413,6 +416,18 @@ fun WeatherScreen(
                     onValueChange = { cityInput = it },
                     singleLine = true,
                     label = { Text("Город") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = colorResource(R.color.hg_primary),
+                        unfocusedBorderColor = colorResource(R.color.hg_outline),
+                        focusedTextColor = colorResource(R.color.hg_text),
+                        unfocusedTextColor = colorResource(R.color.hg_text),
+                        focusedLabelColor = colorResource(R.color.hg_primary),
+                        unfocusedLabelColor = colorResource(R.color.hg_text_2),
+                        cursorColor = colorResource(R.color.hg_primary),
+                        focusedContainerColor = colorResource(R.color.hg_surface),
+                        unfocusedContainerColor = colorResource(R.color.hg_surface),
+                    ),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.weight(1f),
                 )
                 Button(
@@ -478,15 +493,30 @@ fun WeatherScreen(
         }
 
         Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = { refresh() },
-            enabled = !loading,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp),
-            shape = RoundedCornerShape(16.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(if (loading) "Обновление…" else "Обновить погоду", fontSize = 16.sp)
+            Button(
+                onClick = { refresh() },
+                enabled = !loading,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                Text(if (loading) "Обновление…" else "Обновить погоду", fontSize = 16.sp)
+            }
+            OutlinedButton(
+                onClick = {
+                    val a = context as? android.app.Activity
+                    if (a != null) MiniAppWidgets.addWidget(a, "weather_app")
+                },
+                modifier = Modifier.height(54.dp),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                Text("Добавить к себе", fontSize = 14.sp)
+            }
         }
     }
 }

@@ -22,7 +22,7 @@
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_gravity="top"
         android:orientation="vertical"
-        android:background="@android:color/transparent"
+        android:background="@color/chats_bg"
         android:clickable="false" android:focusable="false"
         android:clipChildren="false" android:clipToPadding="false">
 

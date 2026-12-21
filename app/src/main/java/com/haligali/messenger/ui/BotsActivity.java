@@ -304,7 +304,20 @@ public class BotsActivity extends AppCompatActivity {
                 "Погода в выбранном городе", "Мини-приложение: погода", 27);
         weather.tags.add("app");
         weather.description = "Мини-приложение: погода в выбранном городе";
+        weather.installs = 0;
+        weather.users = 0;
+        weather.ratingAvg = -1;
+        weather.ratingCount = 0;
         out.add(weather);
+        BotEntry currency = systemBot("currency_app", "Курс валют",
+                "Актуальный курс валют", "Мини-приложение: курс валют", 26);
+        currency.tags.add("app");
+        currency.description = "Мини-приложение: актуальный курс валют";
+        currency.installs = 0;
+        currency.users = 0;
+        currency.ratingAvg = -1;
+        currency.ratingCount = 0;
+        out.add(currency);
         return out;
     }
 

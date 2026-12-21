@@ -9,6 +9,28 @@ import org.json.JSONObject
  */
 object MiniAppCatalog {
     const val CATALOG_URL = "https://hydrachat.online/miniapps/catalog.json"
+    private const val PREFS = "miniapp_catalog"
+    private const val KEY_JSON = "json"
+    private const val KEY_TS = "ts"
+    private const val TTL_MS = 60 * 60 * 1000L // 1 час
+
+    /** Читает кэшированный каталог (если не устарел). */
+    fun loadCached(context: android.content.Context): List<MiniAppManifest>? {
+        val sp = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        val json = sp.getString(KEY_JSON, null) ?: return null
+        val ts = sp.getLong(KEY_TS, 0L)
+        if (System.currentTimeMillis() - ts > TTL_MS) return null
+        return parse(json)
+    }
+
+    /** Сохраняет каталог в кэш. */
+    fun saveCached(context: android.content.Context, json: String) {
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_JSON, json)
+            .putLong(KEY_TS, System.currentTimeMillis())
+            .apply()
+    }
 
     fun parse(text: String?): List<MiniAppManifest> {
         if (text.isNullOrBlank()) return fallback()
@@ -25,6 +47,11 @@ object MiniAppCatalog {
                 if (pa != null) {
                     for (j in 0 until pa.length()) perms.add(pa.optString(j))
                 }
+                val settings = mutableListOf<String>()
+                val sa = o.optJSONArray("settings")
+                if (sa != null) {
+                    for (j in 0 until sa.length()) settings.add(sa.optString(j))
+                }
                 out.add(
                     MiniAppManifest(
                         id = id,
@@ -32,7 +59,14 @@ object MiniAppCatalog {
                         subtitle = o.optString("subtitle", ""),
                         version = o.optString("version", "1.0"),
                         permissions = perms,
-                        featured = o.optBoolean("featured", false)
+                        featured = o.optBoolean("featured", false),
+                        icon = o.optString("icon", ""),
+                        photo = o.optString("photo", ""),
+                        ratingAvg = if (o.isNull("ratingAvg")) -1.0 else o.optDouble("ratingAvg", -1.0),
+                        ratingCount = o.optInt("ratingCount", 0),
+                        users = o.optInt("users", 0),
+                        installs = o.optInt("installs", 0),
+                        settings = settings
                     )
                 )
             }
@@ -56,13 +90,50 @@ object MiniAppCatalog {
         }
     }
 
+    /** Сетевой запрос с сохранением результата в кэш. */
+    fun fetch(context: android.content.Context): List<MiniAppManifest> {
+        return try {
+            val conn = java.net.URL(CATALOG_URL).openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = 15000
+            conn.readTimeout = 20000
+            conn.setRequestProperty("Accept", "application/json")
+            if (conn.responseCode !in 200..299) return fallback()
+            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            saveCached(context, text)
+            parse(text)
+        } catch (t: Throwable) {
+            loadCached(context) ?: fallback()
+        }
+    }
+
     fun fallback(): List<MiniAppManifest> = listOf(
         MiniAppManifest(
             id = "weather_app",
             title = "Погода",
             subtitle = "Город и температура",
             permissions = listOf("network"),
-            featured = true
+            featured = true,
+            icon = "weather",
+            photo = "",
+            ratingAvg = -1.0,
+            ratingCount = 0,
+            users = 0,
+            installs = 0,
+            settings = listOf("city")
+        ),
+        MiniAppManifest(
+            id = "currency_app",
+            title = "Курс валют",
+            subtitle = "Актуальный курс",
+            permissions = listOf("network"),
+            featured = true,
+            icon = "currency",
+            photo = "",
+            ratingAvg = -1.0,
+            ratingCount = 0,
+            users = 0,
+            installs = 0,
+            settings = listOf("from", "to")
         )
     )
 }

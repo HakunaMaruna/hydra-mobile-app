@@ -63,6 +63,14 @@ object MiniAppHost {
         title.layoutParams = titleLp
         header.addView(title)
 
+        val addBtn = ImageButton(activity)
+        addBtn.setImageResource(android.R.drawable.ic_input_add)
+        addBtn.background = null
+        addBtn.setColorFilter(0xFFA9ABB1.toInt())
+        addBtn.contentDescription = "Добавить к себе"
+        addBtn.setOnClickListener { MiniAppWidgets.addWidget(activity, app.id) }
+        header.addView(addBtn)
+
         val closeBtn = ImageButton(activity)
         closeBtn.setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
         closeBtn.background = null
@@ -78,6 +86,63 @@ object MiniAppHost {
 
         column.addView(header)
         column.addView(divider)
+
+        // Рейтинг и отзывы мини-приложения (по аналогии с ботами).
+        val ratingRow = LinearLayout(activity)
+        ratingRow.orientation = LinearLayout.HORIZONTAL
+        ratingRow.gravity = android.view.Gravity.CENTER_VERTICAL
+        ratingRow.setPadding(dp(activity, 12), dp(activity, 6), dp(activity, 12), dp(activity, 6))
+        ratingRow.setBackgroundColor(0x11FFFFFF)
+
+        val ratingText = TextView(activity)
+        ratingText.setTextColor(0xFFA9ABB1.toInt())
+        ratingText.textSize = 13f
+        ratingRow.addView(ratingText)
+
+        val stars = arrayOfNulls<TextView>(5)
+        for (i in 0 until 5) {
+            val star = TextView(activity)
+            star.text = "★"
+            star.textSize = 18f
+            star.setPadding(dp(activity, 2), 0, dp(activity, 2), 0)
+            val value = i + 1
+            star.setOnClickListener {
+                MiniAppRatingStore.setUserRating(activity, app.id, value)
+                updateRatingUi(activity, app.id, ratingText, stars)
+                android.widget.Toast.makeText(activity, "Спасибо! Оценка отправлена.", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            stars[i] = star
+            ratingRow.addView(star)
+        }
+
+        val reviewBtn = android.widget.Button(activity)
+        reviewBtn.text = "Отзыв"
+        reviewBtn.textSize = 12f
+        reviewBtn.setOnClickListener {
+            val input = android.widget.EditText(activity)
+            input.hint = "Ваш отзыв"
+            val dlg = androidx.appcompat.app.AlertDialog.Builder(activity)
+                .setTitle("Отзыв о ${app.title}")
+                .setView(input)
+                .setPositiveButton("Отправить") { _, _ ->
+                    MiniAppRatingStore.addReview(activity, app.id, input.text.toString())
+                    updateRatingUi(activity, app.id, ratingText, stars)
+                    android.widget.Toast.makeText(activity, "Спасибо за отзыв!", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("Отмена", null)
+                .create()
+            dlg.show()
+        }
+        val reviewLp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        reviewLp.setMargins(dp(activity, 8), 0, 0, 0)
+        reviewBtn.layoutParams = reviewLp
+        ratingRow.addView(reviewBtn)
+
+        updateRatingUi(activity, app.id, ratingText, stars)
+        column.addView(ratingRow)
 
         val contentFrame = FrameLayout(activity)
         contentFrame.layoutParams = LinearLayout.LayoutParams(
@@ -112,4 +177,19 @@ object MiniAppHost {
 
     private fun dp(activity: Activity, v: Int): Int =
         (v * activity.resources.displayMetrics.density).toInt()
+
+    private fun updateRatingUi(
+        activity: Activity,
+        appId: String,
+        ratingText: TextView,
+        stars: Array<TextView?>
+    ) {
+        val userRating = MiniAppRatingStore.getUserRating(activity, appId)
+        val reviews = MiniAppRatingStore.reviewCount(activity, appId)
+        ratingText.text = "Ваша оценка: ${if (userRating > 0) userRating else "—"} · отзывов: $reviews"
+        for (i in 0 until 5) {
+            val star = stars[i] ?: continue
+            star.setTextColor(if (i + 1 <= userRating) 0xFFFFC107.toInt() else 0xFF555555.toInt())
+        }
+    }
 }

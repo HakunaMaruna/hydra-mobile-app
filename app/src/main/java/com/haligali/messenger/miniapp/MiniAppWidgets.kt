@@ -88,6 +88,14 @@ object MiniAppWidgets {
             close.setOnClickListener { removeWidget(id) }
             container.addView(close)
 
+            // Виджет сам может перехватывать касания; снимаем его обработчики,
+            // чтобы долгий тап и клик обрабатывались контейнером.
+            widget.setOnClickListener(null)
+            widget.setOnLongClickListener {
+                enterEditMode()
+                true
+            }
+            container.isLongClickable = true
             container.setOnLongClickListener {
                 enterEditMode()
                 true
@@ -142,6 +150,17 @@ object MiniAppWidgets {
     private fun saveVisible(activity: Activity) {
         activity.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
             .edit().putString(KEY_VISIBLE, visibleIds.joinToString(",")).apply()
+    }
+
+    /** Добавляет виджет мини-приложения на главный экран («добавить к себе»). */
+    fun addWidget(activity: Activity, id: String) {
+        loadVisible(activity)
+        if (!visibleIds.contains(id)) {
+            visibleIds.add(id)
+            saveVisible(activity)
+        }
+        Toast.makeText(activity, "Добавлено на главный экран", Toast.LENGTH_SHORT).show()
+        populate(activity, rowRef)
     }
 
     private fun removeWidget(id: String) {

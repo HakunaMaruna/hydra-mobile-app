@@ -4,7 +4,7 @@ import android.content.Context
 
 object MiniAppRegistry {
     // Встроенные нативные мини-приложения.
-    val apps: List<MiniApp> = listOf(WeatherMiniApp)
+    val apps: List<MiniApp> = listOf(WeatherMiniApp, CurrencyMiniApp)
 
     // Каталог (метаданные) загружается лениво.
     @Volatile
@@ -26,10 +26,11 @@ object MiniAppRegistry {
         byId(id)?.open(context)
     }
 
-    /** Обновляет каталог в фоне (не блокирует UI). */
+    /** Обновляет каталог в фоне (не блокирует UI): сначала кэш, затем сеть. */
     fun refreshCatalog(context: Context) {
         Thread {
-            manifests = MiniAppCatalog.fetch()
+            MiniAppCatalog.loadCached(context)?.let { manifests = it }
+            manifests = MiniAppCatalog.fetch(context)
         }.start()
     }
 }

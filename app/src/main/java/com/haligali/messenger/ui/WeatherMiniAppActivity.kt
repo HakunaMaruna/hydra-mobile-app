@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -178,6 +180,18 @@ private fun WeatherScreen(
                 onValueChange = { cityInput = it },
                 singleLine = true,
                 label = { Text("Город") },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    focusedLabelColor = MaterialTheme.colorScheme.primary,
+                    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    cursorColor = MaterialTheme.colorScheme.primary,
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                ),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.weight(1f),
             )
             Button(onClick = {
@@ -231,14 +245,28 @@ private fun WeatherScreen(
         }
 
         Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = { refresh() },
-            enabled = !loading,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(if (loading) "Обновление…" else "Обновить погоду")
+            Button(
+                onClick = { refresh() },
+                enabled = !loading,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(52.dp),
+            ) {
+                Text(if (loading) "Обновление…" else "Обновить погоду")
+            }
+            OutlinedButton(
+                onClick = {
+                    val a = context as? android.app.Activity
+                    if (a != null) com.haligali.messenger.miniapp.MiniAppWidgets.addWidget(a, "weather_app")
+                },
+                modifier = Modifier.height(52.dp),
+            ) {
+                Text("Добавить к себе")
+            }
         }
     }
 }

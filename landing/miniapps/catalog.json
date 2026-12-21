@@ -6,7 +6,29 @@
       "subtitle": "Город и температура",
       "version": "1.0",
       "permissions": ["network"],
-      "featured": true
+      "featured": true,
+      "icon": "weather",
+      "photo": "",
+      "ratingAvg": -1,
+      "ratingCount": 0,
+      "users": 0,
+      "installs": 0,
+      "settings": ["city"]
+    },
+    {
+      "id": "currency_app",
+      "title": "Курс валют",
+      "subtitle": "Актуальный курс",
+      "version": "1.0",
+      "permissions": ["network"],
+      "featured": true,
+      "icon": "currency",
+      "photo": "",
+      "ratingAvg": -1,
+      "ratingCount": 0,
+      "users": 0,
+      "installs": 0,
+      "settings": ["from", "to"]
     }
   ]
 }
