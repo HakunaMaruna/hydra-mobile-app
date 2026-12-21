@@ -38,7 +38,7 @@ object MiniAppHost {
         column.layoutParams = colLp
         column.setBackgroundColor(android.graphics.Color.TRANSPARENT)
 
-        // Шапка: отдельный островок «назад» слева, заголовок, островок «+» и «×» справа.
+        // Шапка в стиле чата: прозрачный фон, «островки»-капсулы для кнопок/заголовка.
         val header = LinearLayout(activity)
         header.orientation = LinearLayout.HORIZONTAL
         header.gravity = android.view.Gravity.CENTER_VERTICAL
@@ -47,42 +47,56 @@ object MiniAppHost {
 
         val back = ImageButton(activity)
         back.setImageResource(com.haligali.messenger.R.drawable.ic_back)
+        // Круглая капсула, как у кнопки «назад» в чате.
         back.background = activity.getDrawable(com.haligali.messenger.R.drawable.bg_chat_header_island_circle)
         back.setColorFilter(activity.getColor(com.haligali.messenger.R.color.chats_text_primary))
         back.contentDescription = activity.getString(com.haligali.messenger.R.string.back)
         back.setPadding(dp(activity, 13), dp(activity, 13), dp(activity, 13), dp(activity, 13))
+        back.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
         back.elevation = dp(activity, 6).toFloat()
         back.setOnClickListener { close(activity) }
         val backLp = LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48))
         back.layoutParams = backLp
         header.addView(back)
 
+        // Заголовок в пилюле (bg_chat_title_island) — единый паттерн с чатом.
+        val titlePill = LinearLayout(activity)
+        titlePill.orientation = LinearLayout.VERTICAL
+        titlePill.gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
+        titlePill.background = activity.getDrawable(com.haligali.messenger.R.drawable.bg_chat_title_island)
+        titlePill.setPadding(dp(activity, 12), dp(activity, 6), dp(activity, 12), dp(activity, 6))
+        titlePill.elevation = dp(activity, 6).toFloat()
+        val titlePillLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        titlePillLp.setMargins(dp(activity, 8), 0, dp(activity, 8), 0)
+        titlePill.layoutParams = titlePillLp
+
         val title = TextView(activity)
         title.text = app.title
-        title.setTextColor(activity.getColor(com.haligali.messenger.R.color.text_primary))
-        title.textSize = 16f
+        title.setTextColor(activity.getColor(com.haligali.messenger.R.color.chats_text_primary))
+        title.textSize = 17f
         title.setTypeface(null, android.graphics.Typeface.BOLD)
         title.maxLines = 1
         title.ellipsize = android.text.TextUtils.TruncateAt.END
-        val titleLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        titleLp.setMargins(dp(activity, 12), 0, dp(activity, 12), 0)
-        title.layoutParams = titleLp
-        header.addView(title)
+        titlePill.addView(title)
+        header.addView(titlePill)
 
-        // Отдельный островок с «+» и «×».
+        // Островок действий справа (пилюля), как headerActions в чате.
         val actionsIsland = LinearLayout(activity)
         actionsIsland.orientation = LinearLayout.HORIZONTAL
         actionsIsland.gravity = android.view.Gravity.CENTER_VERTICAL
-        actionsIsland.background = activity.getDrawable(com.haligali.messenger.R.drawable.bg_chat_header_island_circle)
+        actionsIsland.background = activity.getDrawable(com.haligali.messenger.R.drawable.bg_chat_header_island)
         actionsIsland.setPadding(dp(activity, 4), dp(activity, 4), dp(activity, 4), dp(activity, 4))
         actionsIsland.elevation = dp(activity, 6).toFloat()
 
         val addBtn = ImageButton(activity)
         addBtn.setImageResource(com.haligali.messenger.R.drawable.ic_plus)
-        addBtn.background = null
+        val ripple = android.util.TypedValue()
+        activity.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)
+        addBtn.setBackgroundResource(ripple.resourceId)
         addBtn.setColorFilter(activity.getColor(com.haligali.messenger.R.color.chats_text_primary))
         addBtn.contentDescription = "Добавить к себе"
-        addBtn.setPadding(dp(activity, 10), dp(activity, 10), dp(activity, 10), dp(activity, 10))
+        addBtn.setPadding(dp(activity, 9), dp(activity, 9), dp(activity, 9), dp(activity, 9))
+        addBtn.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
         addBtn.setOnClickListener { MiniAppWidgets.addWidget(activity, app.id) }
         val addLp = LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40))
         addBtn.layoutParams = addLp
@@ -90,38 +104,43 @@ object MiniAppHost {
 
         val closeBtn = ImageButton(activity)
         closeBtn.setImageResource(com.haligali.messenger.R.drawable.ic_close)
-        closeBtn.background = null
+        closeBtn.setBackgroundResource(ripple.resourceId)
         closeBtn.setColorFilter(activity.getColor(com.haligali.messenger.R.color.chats_text_primary))
         closeBtn.contentDescription = "Закрыть"
-        closeBtn.setPadding(dp(activity, 10), dp(activity, 10), dp(activity, 10), dp(activity, 10))
+        closeBtn.setPadding(dp(activity, 9), dp(activity, 9), dp(activity, 9), dp(activity, 9))
+        closeBtn.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
         closeBtn.setOnClickListener { close(activity) }
         val closeLp = LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40))
         closeBtn.layoutParams = closeLp
         actionsIsland.addView(closeBtn)
 
         header.addView(actionsIsland)
-
         column.addView(header)
 
-        // Компактная строка рейтинга/отзыва.
+        // Строка рейтинга: прозрачный фон, текст + капсула-кнопка в едином стиле.
         val ratingRow = LinearLayout(activity)
         ratingRow.orientation = LinearLayout.HORIZONTAL
         ratingRow.gravity = android.view.Gravity.CENTER_VERTICAL
-        ratingRow.setPadding(dp(activity, 12), dp(activity, 4), dp(activity, 12), dp(activity, 4))
+        ratingRow.setPadding(dp(activity, 12), dp(activity, 2), dp(activity, 12), dp(activity, 6))
+        ratingRow.setBackgroundColor(android.graphics.Color.TRANSPARENT)
 
         val ratingText = TextView(activity)
-        ratingText.setTextColor(activity.getColor(com.haligali.messenger.R.color.text_secondary))
+        ratingText.setTextColor(activity.getColor(com.haligali.messenger.R.color.chats_text_secondary))
         ratingText.textSize = 12f
         val ratingLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        ratingLp.marginStart = dp(activity, 4)
         ratingText.layoutParams = ratingLp
         ratingRow.addView(ratingText)
 
-        val rateBtn = android.widget.Button(activity)
-        rateBtn.text = "Оценить"
-        rateBtn.textSize = 11f
-        rateBtn.setBackgroundResource(com.haligali.messenger.R.drawable.bg_button)
-        rateBtn.setTextColor(activity.getColor(com.haligali.messenger.R.color.text_primary))
-        rateBtn.setPadding(dp(activity, 10), dp(activity, 4), dp(activity, 10), dp(activity, 4))
+        val rateBtn = TextView(activity)
+        rateBtn.text = "★  Оценить"
+        rateBtn.textSize = 12f
+        rateBtn.setTypeface(null, android.graphics.Typeface.BOLD)
+        // Капсула-островок, как у кнопок в шапке.
+        rateBtn.background = activity.getDrawable(com.haligali.messenger.R.drawable.bg_chat_header_island)
+        rateBtn.setTextColor(activity.getColor(com.haligali.messenger.R.color.chats_text_primary))
+        rateBtn.setPadding(dp(activity, 14), dp(activity, 8), dp(activity, 14), dp(activity, 8))
+        rateBtn.elevation = dp(activity, 4).toFloat()
         rateBtn.setOnClickListener {
             var selected = 0
             val root = LinearLayout(activity)
@@ -225,9 +244,24 @@ object MiniAppHost {
     }
 
     private fun getInitData(activity: Activity, app: MiniApp): String {
-        return if (app is WebMiniApp) {
-            try { WebMiniAppBridge(activity, app).initData() } catch (t: Throwable) { "" }
-        } else ""
+        // Нативный хост формирует initData напрямую (без WebView/origin-гейта bridge),
+        // чтобы рейтинг/отзыв из меню приложения доходил до сервера с user id.
+        return try {
+            val userId = com.haligali.messenger.XmppManager.get(activity.applicationContext).ownBareJid() ?: ""
+            val authDate = (System.currentTimeMillis() / 1000).toString()
+            val queryId = java.util.UUID.randomUUID().toString()
+            val params = linkedMapOf(
+                "user" to userId,
+                "chat" to "",
+                "auth_date" to authDate,
+                "query_id" to queryId
+            )
+            params.entries.joinToString("&") { (k, v) ->
+                "${java.net.URLEncoder.encode(k, "UTF-8")}=${java.net.URLEncoder.encode(v, "UTF-8")}"
+            }
+        } catch (t: Throwable) {
+            ""
+        }
     }
 
     private fun fetchServerRatings(activity: Activity, appId: String, ratingText: TextView) {
