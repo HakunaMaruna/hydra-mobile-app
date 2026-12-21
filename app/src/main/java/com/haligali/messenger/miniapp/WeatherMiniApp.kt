@@ -1,16 +1,24 @@
 package com.haligali.messenger.miniapp
 
+import android.app.Activity
 import android.content.Context
-import android.content.Intent
-import android.view.View
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.util.TypedValue
-import android.view.Gravity
-import android.widget.LinearLayout
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
 import android.widget.TextView
+import android.widget.Toast
+import com.haligali.messenger.R
 import com.haligali.messenger.ui.WeatherMiniAppActivity
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 
 object WeatherMiniApp : MiniApp {
     override val id: String = "weather"
@@ -21,7 +29,6 @@ object WeatherMiniApp : MiniApp {
     private const val KEY_CITY = "city"
     private const val KEY_TEMP = "temp"
     private const val KEY_DESC = "desc"
-    private const val KEY_UPDATED = "updated"
 
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -37,7 +44,6 @@ object WeatherMiniApp : MiniApp {
         prefs(context).edit()
             .putString(KEY_TEMP, temp)
             .putString(KEY_DESC, desc)
-            .putLong(KEY_UPDATED, System.currentTimeMillis())
             .apply()
     }
 
@@ -47,15 +53,104 @@ object WeatherMiniApp : MiniApp {
     fun savedDesc(context: Context): String =
         prefs(context).getString(KEY_DESC, "Обновите погоду") ?: "Обновите погоду"
 
-    override fun open(context: Context) {
-        val i = Intent(context, WeatherMiniAppActivity::class.java)
-        if (context !is android.app.Activity) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(i)
+    override fun createView(activity: Activity): View {
+        val view = activity.layoutInflater.inflate(R.layout.activity_weather_miniapp, null)
+        val cityInput = view.findViewById<EditText>(R.id.cityInput)
+        val temperature = view.findViewById<TextView>(R.id.temperature)
+        val description = view.findViewById<TextView>(R.id.description)
+        val city = view.findViewById<TextView>(R.id.city)
+        val updated = view.findViewById<TextView>(R.id.updated)
+
+        val saved = savedCity(activity)
+        cityInput.setText(saved)
+        city.text = saved
+        temperature.text = savedTemp(activity)
+        description.text = savedDesc(activity)
+
+        view.findViewById<Button>(R.id.saveCity).setOnClickListener {
+            val c = cityInput.text.toString().trim()
+            if (c.isEmpty()) {
+                Toast.makeText(activity, "Введите город", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            saveCity(activity, c)
+            city.text = c
+            Toast.makeText(activity, "Город сохранён", Toast.LENGTH_SHORT).show()
+        }
+
+        val refresh = Runnable { refresh(activity, city, temperature, description, updated) }
+        view.findViewById<Button>(R.id.refresh).setOnClickListener { refresh.run() }
+        refresh.run()
+
+        return view
+    }
+
+    private fun refresh(
+        activity: Activity,
+        city: TextView,
+        temperature: TextView,
+        description: TextView,
+        updated: TextView
+    ) {
+        val c = savedCity(activity)
+        city.text = c
+        description.text = "Загрузка..."
+        Thread {
+            try {
+                val enc = URLEncoder.encode(c, "UTF-8")
+                val geoText = fetch("https://geocoding-api.open-meteo.com/v1/search?name=$enc&count=1&language=ru&format=json")
+                val geo = JSONObject(geoText)
+                val results = geo.optJSONArray("results")
+                if (results == null || results.length() == 0) {
+                    activity.runOnUiThread { description.text = "Город не найден" }
+                    return@Thread
+                }
+                val first = results.getJSONObject(0)
+                val lat = first.getDouble("latitude")
+                val lon = first.getDouble("longitude")
+                val name = first.optString("name", c)
+                val forecastText = fetch("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current_weather=true")
+                val forecast = JSONObject(forecastText)
+                val cw = forecast.getJSONObject("current_weather")
+                val temp = cw.getDouble("temperature")
+                val code = cw.getInt("weathercode")
+                val desc = weatherDescription(code)
+                saveWeather(activity, "${temp.toInt()}°", desc)
+                activity.runOnUiThread {
+                    temperature.text = "${temp.toInt()}°"
+                    description.text = desc
+                    city.text = name
+                    updated.text = "Обновлено: ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())}"
+                }
+            } catch (t: Throwable) {
+                activity.runOnUiThread { description.text = "Ошибка сети" }
+            }
+        }.start()
+    }
+
+    private fun fetch(url: String): String {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 15000
+        conn.readTimeout = 20000
+        conn.requestMethod = "GET"
+        return conn.inputStream.bufferedReader().use { it.readText() }
+    }
+
+    private fun weatherDescription(code: Int): String = when (code) {
+        0 -> "Ясно"
+        1, 2, 3 -> "Облачно"
+        45, 48 -> "Туман"
+        51, 53, 55 -> "Морось"
+        61, 63, 65 -> "Дождь"
+        71, 73, 75 -> "Снег"
+        80, 81, 82 -> "Ливень"
+        95 -> "Гроза"
+        else -> "Погода"
     }
 
     override fun createWidget(context: Context): View {
-        val root = LinearLayout(context)
-        root.orientation = LinearLayout.VERTICAL
+        val root = android.widget.LinearLayout(context)
+        root.orientation = android.widget.LinearLayout.VERTICAL
         root.setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 10))
         val bg = GradientDrawable()
         bg.cornerRadius = dp(context, 16).toFloat()
@@ -89,7 +184,10 @@ object WeatherMiniApp : MiniApp {
         desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         root.addView(desc)
 
-        root.setOnClickListener { open(context) }
+        root.setOnClickListener {
+            val a = context as? Activity
+            if (a != null) open(a)
+        }
         return root
     }
 
