@@ -43,6 +43,8 @@
 - `app/src/main/java/com/haligali/messenger/XmppListenerRegistry.kt` — централизованная регистрация core stanza + invitation + connection listeners (P2-X4, порядок/guards сохранены).
 - `app/src/main/java/com/haligali/messenger/util/MamArchiveHelper.kt` — pure helper для MAM dedupe key (P2-X5, seam).
 - `app/src/main/java/com/haligali/messenger/util/PresenceRosterHelper.kt` — pure маппинг presence type/mode -> статус (P2-X6 seam).
+- `app/src/main/java/com/haligali/messenger/util/PresenceFriendFlow.kt` — pure decision для friend-presence веток (P2-X6 seam, пока не подключён).
+- `app/src/main/java/com/haligali/messenger/util/MamCursorPolicy.kt` — pure MAM cursor/gap/chain policy (P2-X5 seam, пока не подключён).
 - `docs/PRESENCE_ROSTER_RESPONSIBILITIES.md` — карта Presence/Roster (P2-X6).
 - `docs/CHATKIT_ACTIVITY_RESPONSIBILITIES.md` — карта ChatKitChatActivity (P2-C1).
 - `docs/MESSAGE_ADAPTER_RESPONSIBILITIES.md` — карта MessageAdapter (P2-M1).
