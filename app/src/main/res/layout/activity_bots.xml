@@ -15,7 +15,7 @@
             android:layout_height="48dp"
             android:background="@drawable/bg_chat_header_island_circle"
             android:src="@drawable/ic_back"
-            android:contentDescription="@string/close" android:padding="13dp" android:tint="@color/chats_text_primary" android:scaleType="centerInside" android:elevation="6dp" />
+            android:contentDescription="@string/back" android:padding="13dp" android:tint="@color/chats_text_primary" android:scaleType="centerInside" android:elevation="6dp" />
 
         <TextView
             android:id="@+id/botsTitle"
@@ -31,8 +31,14 @@
             android:id="@+id/myMiniApps"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
             android:padding="8dp"
-            android:text="Мои"
+            android:gravity="center"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="@string/bots_my_apps"
+            android:text="@string/bots_my_apps"
             android:textColor="@color/text_primary"
             android:textStyle="bold" />
     </LinearLayout>

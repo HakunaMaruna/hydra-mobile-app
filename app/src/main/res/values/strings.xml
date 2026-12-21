@@ -9,6 +9,7 @@
     <string name="bots_title">Боты и приложения</string>
     <string name="bots_search_hint">Поиск ботов и @username</string>
     <string name="bots_my_section">Мои боты</string>
+    <string name="bots_my_apps">Мои приложения</string>
     <string name="bots_global_section">Каталог</string>
     <string name="bots_created_section">Созданы мной</string>
     <string name="bots_system_section">Сервисные</string>
@@ -1429,4 +1430,26 @@
     <string name="community_category_new">Новая категория</string>
     <string name="community_category_none">Без категории</string>
     <string name="community_archive_hidden">Показаны активные</string>
+
+    <!-- HG Aurora: miniapp widgets — метки кнопок и тосты (a11y) -->
+    <string name="miniapp_widgets_show">Показать виджеты</string>
+    <string name="miniapp_widgets_hide">Скрыть виджеты</string>
+    <string name="miniapp_widgets_add">Добавить виджет</string>
+    <string name="miniapp_widgets_remove">Удалить виджет</string>
+    <string name="miniapp_widget_removed">Виджет убран</string>
+    <string name="miniapp_widget_added">Добавлено на главный экран</string>
+
+    <!-- HG Aurora: settings screen copy (extracted from activity_settings.xml hardcode) -->
+    <string name="settings_wallpaper">Обои чатов</string>
+    <string name="settings_wallpaper_default">По умолчанию</string>
+    <string name="settings_omemo_devices">Устройства OMEMO</string>
+    <string name="settings_omemo_devices_hint">Текущий ключ и удаление старых устройств</string>
+    <string name="settings_font_scale_value">115%</string>
+    <string name="settings_font_scale_glyph">Aа</string>
+    <string name="settings_clear_media_cache">Очистить кэш медиа</string>
+    <string name="settings_clear_local_cache">Очистить локальный кэш</string>
+    <string name="settings_cache_chip_5gb">5 ГБ</string>
+    <string name="settings_cache_chip_10gb">10 ГБ</string>
+    <string name="settings_cache_chip_20gb">20 ГБ</string>
+    <string name="settings_cache_chip_50gb">50 ГБ</string>
 </resources>

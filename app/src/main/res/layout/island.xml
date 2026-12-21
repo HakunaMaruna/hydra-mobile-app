@@ -17,12 +17,13 @@
         <LinearLayout android:id="@+id/tabWall" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
             android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
             android:orientation="vertical" android:gravity="center"
-            android:background="@drawable/bg_chats_island_tab" android:clipChildren="false" android:focusable="true">
+            android:background="@drawable/bg_chats_island_tab" android:clipChildren="false"
+            android:focusable="true" android:selected="false"
+            android:contentDescription="@string/tab_wall">
             <ImageView android:id="@+id/icWall" android:layout_width="24dp" android:layout_height="24dp"
                 android:src="@drawable/ic_wallpaper" android:importantForAccessibility="no"/>
             <TextView android:id="@+id/labelWall" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/tab_wall" android:textSize="11sp" android:textColor="@color/text_secondary"
-                android:visibility="gone" android:importantForAccessibility="no"/>
+                android:text="@string/tab_wall" android:textSize="11sp" android:textColor="@color/text_secondary"/>
             <View android:id="@+id/indWall" android:layout_width="18dp" android:layout_height="3dp"
                 android:layout_marginTop="2dp" android:background="@drawable/bg_tab_indicator" android:visibility="gone"/>
         </LinearLayout>
@@ -30,7 +31,9 @@
         <LinearLayout android:id="@+id/tabChats" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
             android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
             android:orientation="vertical" android:gravity="center"
-            android:background="@drawable/bg_chats_island_tab" android:clipChildren="false" android:focusable="true">
+            android:background="@drawable/bg_chats_island_tab" android:clipChildren="false"
+            android:focusable="true" android:selected="false"
+            android:contentDescription="@string/tab_chats">
             <FrameLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:clipChildren="false">
                 <ImageView android:id="@+id/icChats" android:layout_width="24dp" android:layout_height="24dp"
                     android:layout_gravity="center" android:src="@drawable/ic_chats" android:importantForAccessibility="no"/>
@@ -49,8 +52,7 @@
                 </LinearLayout>
             </FrameLayout>
             <TextView android:id="@+id/labelChats" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/tab_chats" android:textSize="11sp" android:textColor="@color/text_secondary"
-                android:visibility="gone" android:importantForAccessibility="no"/>
+                android:text="@string/tab_chats" android:textSize="11sp" android:textColor="@color/text_secondary"/>
             <View android:id="@+id/indChats" android:layout_width="18dp" android:layout_height="3dp"
                 android:layout_marginTop="2dp" android:background="@drawable/bg_tab_indicator" android:visibility="gone"/>
         </LinearLayout>
@@ -58,12 +60,13 @@
         <LinearLayout android:id="@+id/tabBots" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
             android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
             android:orientation="vertical" android:gravity="center"
-            android:background="@drawable/bg_chats_island_tab" android:clipChildren="false" android:focusable="true">
+            android:background="@drawable/bg_chats_island_tab" android:clipChildren="false"
+            android:focusable="true" android:selected="false"
+            android:contentDescription="@string/tab_bots">
             <ImageView android:id="@+id/icBots" android:layout_width="24dp" android:layout_height="24dp"
                 android:src="@drawable/ic_bot" android:importantForAccessibility="no"/>
             <TextView android:id="@+id/labelBots" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/tab_bots" android:textSize="11sp" android:textColor="@color/text_secondary"
-                android:visibility="gone" android:importantForAccessibility="no"/>
+                android:text="@string/tab_bots" android:textSize="11sp" android:textColor="@color/text_secondary"/>
             <View android:id="@+id/indBots" android:layout_width="18dp" android:layout_height="3dp"
                 android:layout_marginTop="2dp" android:background="@drawable/bg_tab_indicator" android:visibility="gone"/>
         </LinearLayout>
@@ -71,12 +74,13 @@
         <LinearLayout android:id="@+id/tabSettings" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
             android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
             android:orientation="vertical" android:gravity="center"
-            android:background="@drawable/bg_chats_island_tab" android:clipChildren="false" android:focusable="true">
+            android:background="@drawable/bg_chats_island_tab" android:clipChildren="false"
+            android:focusable="true" android:selected="false"
+            android:contentDescription="@string/tab_settings">
             <ImageView android:id="@+id/icSettings" android:layout_width="24dp" android:layout_height="24dp"
                 android:src="@drawable/ic_settings" android:importantForAccessibility="no"/>
             <TextView android:id="@+id/labelSettings" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/tab_settings" android:textSize="11sp" android:textColor="@color/text_secondary"
-                android:visibility="gone" android:importantForAccessibility="no"/>
+                android:text="@string/tab_settings" android:textSize="11sp" android:textColor="@color/text_secondary"/>
             <View android:id="@+id/indSettings" android:layout_width="18dp" android:layout_height="3dp"
                 android:layout_marginTop="2dp" android:background="@drawable/bg_tab_indicator" android:visibility="gone"/>
         </LinearLayout>

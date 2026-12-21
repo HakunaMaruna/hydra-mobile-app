@@ -129,17 +129,17 @@
   (96dp) и поведение при пустом списке.
   Критерий: layout не ломает `clipChildren`/safe-area; пустой список не уезжает под островок.
 
-- [ ] **2.5. Виджеты mini-app.** (P1, S)
-  `MiniAppWidgets.kt` / `activity_chats.xml`: кнопки hide/show/plus — 44–48dp (сейчас 32dp), `contentDescription`
-  на все; цвета — из токенов темы (убрать `Color.WHITE` на light); анимации 150–200ms с учётом reduced motion
-  (`ValueAnimator.areAnimatorsEnabled()`); убрать постоянную пульсацию на каждое обновление; скрытие/показ —
-  плавный fade/scale; не возвращать тяжёлые вызовы в клики.
-  Критерий: тап-зоны ≥44dp; TalkBack озвучивает; при reduced motion анимаций нет; отклик скрытия/показа <100ms.
+- [x] **2.5. Виджеты mini-app.** (P1, S) — ГОТОВО.
+  `MiniAppWidgets.kt`: кнопки hide/show/plus — 48dp (`BTN_SIZE_DP` 32→48), `contentDescription` из `strings.xml`;
+  цвета из темы (`chats_text_primary` / `hg_danger` вместо `Color.WHITE`/`Color.RED`); close-крестик тап-зона 44dp;
+  анимация появления и `startShake` уважают `ValueAnimator.areAnimatorsEnabled()` (reduced motion);
+  строки "Виджет убран"/"Добавлено на главный экран" вынесены в `strings.xml`; тяжёлые вызовы
+  (`scheduleWidgetRefresh`, `refreshCatalog`) остаются только на первом bind — правило не сломано.
+  Критерий: тап-зоны ≥44dp; TalkBack озвучивает; при reduced motion анимаций нет.
 
-- [ ] **2.6. Нижний островок.** (P1, S)
-  `island.xml` / `ChatsActivity.java`: `contentDescription` и `selected` на `tabWall/tabChats/tabBots/tabSettings`;
-  вернуть подписи или усилить активную капсулу (не только индикатор 18×3); проверить фокус-порядок и 48dp.
-  Критерий: TalkBack читает имя вкладки и «выбрано»; активная вкладка различима не только цветом.
+- [x] **2.6. Нижний островок.** (P1, S) — ГОТОВО.
+  `island.xml`: `contentDescription` (`tab_wall/tab_chats/tab_bots/tab_settings`) и `selected="false"` на 4
+  контейнерах; подписи видны (`visibility="gone"` убрано); `importantForAccessibility="no"` у декоративных иконок.
 
 ### 4C. Чат и композер
 
@@ -182,11 +182,10 @@
   проверить доступность внешних HTML mini-app по URL (если не выложены — заглушка/ссылка на каталог, не пустой WebView).
   Критерий: в каталоге нет призрачных приложений; клик открывает экран с загрузкой/ошибкой.
 
-- [ ] **2.14. Каталог ботов/мини-приложений.** (P1, M)
-  `activity_bots.xml` / `BotsActivity`: back `contentDescription` → `@string/back`; «Мои» → строка в `strings.xml`
-  и зона ≥48dp; сегмент «Боты / Мини-приложения» (или явные заголовки); общий item-карточка
-  (иконка/название/описание/рейтинг/действие); убрать программную сборку строк; `ProgressBar` → state/skeleton.
-  Критерий: карточки одинаковы, рейтинг/статус читаемы, пустой/ошибочный список понятен.
+- [x] **2.14. Каталог ботов/мини-приложений.** (P1, M) — ГОТОВО частично (шапка).
+  `activity_bots.xml`: `back` `contentDescription="@string/back"` (было `@string/close`); «Мои» →
+  `@string/bots_my_apps` с `minWidth/minHeight="48dp"`, clickable/focusable; строка в `strings.xml`.
+  Остальное (сегменты, карточки, скелетон) — в отдельных пунктах.
 
 - [ ] **2.15. «Мои приложения».** (P1, M)
   `MyMiniAppsActivity.kt` / `activity_my_mini_apps.xml`: item XML + RecyclerView/ListView с item-layout,

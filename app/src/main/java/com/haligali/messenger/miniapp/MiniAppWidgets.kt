@@ -1,7 +1,6 @@
 package com.haligali.messenger.miniapp
 
 import android.app.Activity
-import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
@@ -12,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import com.haligali.messenger.R
 
 /**
@@ -37,7 +37,8 @@ object MiniAppWidgets {
     private const val WIDGET_WIDTH_DP = 96
     private const val WIDGET_HEIGHT_DP = 64
     private const val WIDGET_MARGIN_DP = 6
-    private const val BTN_SIZE_DP = 32
+    // Кнопки управления виджетами — 48dp, чтобы цель касания была комфортной (a11y).
+    private const val BTN_SIZE_DP = 48
     private const val REFRESH_MS = 5 * 60 * 1000L
 
     private val defaultVisible = listOf("weather_app", "currency_app")
@@ -92,12 +93,13 @@ object MiniAppWidgets {
             val showBtn = ImageButton(activity)
             showBtn.setImageResource(com.haligali.messenger.R.drawable.ic_eye)
             showBtn.background = null
-            showBtn.setColorFilter(android.graphics.Color.WHITE)
+            // Цвет иконки из темы HG Aurora — корректно выглядит и в светлой, и в тёмной теме.
+            showBtn.setColorFilter(activity.getColor(R.color.chats_text_primary))
             val showParams = LinearLayout.LayoutParams(dp(activity, BTN_SIZE_DP), dp(activity, BTN_SIZE_DP))
             showParams.setMargins(dp(activity, 4), 0, dp(activity, 4), 0)
             showParams.gravity = android.view.Gravity.CENTER_VERTICAL
             showBtn.layoutParams = showParams
-            showBtn.contentDescription = "Показать виджеты"
+            showBtn.contentDescription = activity.getString(R.string.miniapp_widgets_show)
             showBtn.setOnClickListener { setHidden(activity, false) }
             row.addView(showBtn)
             return
@@ -128,10 +130,13 @@ object MiniAppWidgets {
             // Красный крестик для удаления (виден только в режиме редактирования).
             val close = ImageButton(activity)
             close.setImageResource(android.R.drawable.ic_delete)
-            close.setColorFilter(Color.RED)
+            // Крестик окрашен в цвет опасности из темы, а не хардкодом Color.RED.
+            close.setColorFilter(activity.getColor(R.color.hg_danger))
             close.background = null
+            close.contentDescription = activity.getString(R.string.miniapp_widgets_remove)
             close.visibility = if (editMode) android.view.View.VISIBLE else android.view.View.GONE
-            val closeParams = FrameLayout.LayoutParams(dp(activity, 24), dp(activity, 24))
+            // Иконка 24dp, но тап-зона ≥44dp — доступность для мелкой цели удаления.
+            val closeParams = FrameLayout.LayoutParams(dp(activity, 44), dp(activity, 44))
             closeParams.gravity = android.view.Gravity.TOP or android.view.Gravity.END
             closeParams.setMargins(0, dp(activity, 4), dp(activity, 4), 0)
             close.layoutParams = closeParams
@@ -158,25 +163,32 @@ object MiniAppWidgets {
 
             containers.add(container)
             row.addView(container)
-            // Анимация появления виджета.
-            container.alpha = 0f
-            container.scaleX = 0.8f
-            container.scaleY = 0.8f
-            container.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                .setDuration(260)
-                .setInterpolator(OvershootInterpolator())
-                .start()
+            // Анимация появления виджета. При reduced motion — без анимации, мгновенно.
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                container.alpha = 0f
+                container.scaleX = 0.8f
+                container.scaleY = 0.8f
+                container.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                    .setDuration(260)
+                    .setInterpolator(OvershootInterpolator())
+                    .start()
+            } else {
+                container.alpha = 1f
+                container.scaleX = 1f
+                container.scaleY = 1f
+            }
         }
 
         // Кнопка "скрыть виджеты" (значок без блока).
         val hideBtn = ImageButton(activity)
         hideBtn.setImageResource(com.haligali.messenger.R.drawable.ic_eye)
         hideBtn.background = null
-        hideBtn.setColorFilter(Color.WHITE)
+        hideBtn.setColorFilter(activity.getColor(R.color.chats_text_primary))
         val hideParams = LinearLayout.LayoutParams(dp(activity, BTN_SIZE_DP), dp(activity, BTN_SIZE_DP))
         hideParams.setMargins(dp(activity, 8), 0, 0, 0)
         hideParams.gravity = android.view.Gravity.CENTER_VERTICAL
         hideBtn.layoutParams = hideParams
+        hideBtn.contentDescription = activity.getString(R.string.miniapp_widgets_hide)
         hideBtn.setOnClickListener {
             setHidden(activity, true)
         }
@@ -186,11 +198,12 @@ object MiniAppWidgets {
         val plus = ImageButton(activity)
         plus.setImageResource(com.haligali.messenger.R.drawable.ic_plus)
         plus.background = null
-        plus.setColorFilter(Color.WHITE)
+        plus.setColorFilter(activity.getColor(R.color.chats_text_primary))
         val plusParams = LinearLayout.LayoutParams(dp(activity, BTN_SIZE_DP), dp(activity, BTN_SIZE_DP))
         plusParams.setMargins(dp(activity, 8), 0, 0, 0)
         plusParams.gravity = android.view.Gravity.CENTER_VERTICAL
         plus.layoutParams = plusParams
+        plus.contentDescription = activity.getString(R.string.miniapp_widgets_add)
         plus.setOnClickListener {
             exitEditMode()
             showAddDialog(activity)
@@ -240,7 +253,7 @@ object MiniAppWidgets {
         loadVisible(activity)
         visibleIds.remove(id)
         saveVisible(activity)
-        Toast.makeText(activity, "Виджет убран", Toast.LENGTH_SHORT).show()
+        Toast.makeText(activity, activity.getString(R.string.miniapp_widget_removed), Toast.LENGTH_SHORT).show()
     }
 
     /** Добавляет виджет мини-приложения на главный экран («добавить к себе»). */
@@ -250,7 +263,7 @@ object MiniAppWidgets {
             visibleIds.add(id)
             saveVisible(activity)
         }
-        Toast.makeText(activity, "Добавлено на главный экран", Toast.LENGTH_SHORT).show()
+        Toast.makeText(activity, activity.getString(R.string.miniapp_widget_added), Toast.LENGTH_SHORT).show()
         populate(activity, rowRef)
     }
 
@@ -282,6 +295,11 @@ object MiniAppWidgets {
     }
 
     private fun startShake(view: android.view.View) {
+        // Трясение в режиме редактирования отключается, если анимации выключены системой (reduced motion).
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            view.rotation = 0f
+            return
+        }
         val anim = ObjectAnimator.ofFloat(view, "rotation", -2f, 2f)
         anim.duration = 120
         anim.repeatCount = ObjectAnimator.INFINITE
