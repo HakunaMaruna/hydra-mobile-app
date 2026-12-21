@@ -4721,26 +4721,20 @@ public class XmppManager {
                 }
                 maxTs = com.haligali.messenger.util.MamCursorPolicy.clampMaxTs(maxTs, nowMs);
                 if (gapMode) {
-                    if (mamComplete) {
-                        // Older window fully covered; normal tail syncs resume.
+                    // Gap-window decision is pure (MamCursorPolicy); prefs writes stay here.
+                    com.haligali.messenger.util.MamCursorPolicy.GapResolution gr =
+                            com.haligali.messenger.util.MamCursorPolicy.resolveGapAfterSync(
+                                    mamComplete, oldestFetchedTs, gapSince, gapUntil);
+                    if (gr.getClearGap()) {
+                        // Older window fully covered or invalid/stuck window: drop gap.
                         prefs.edit().remove("mam_gap_until").remove("mam_gap_since").apply();
+                    } else if (gr.getNewGapUntilMs() != null) {
+                        // Shrink window from top (+1s: second-precision stamps can share oldest stamp).
+                        prefs.edit().putLong("mam_gap_until", gr.getNewGapUntilMs()).apply();
+                    }
+                    if (gr.getResetGapChain()) {
+                        // Progress/terminal state: allow chaining again next round.
                         mamGapChain = 0;
-                    } else if (oldestFetchedTs > 0L) {
-                        // Shrink the window from the top (+1s: delay stamps have
-                        // second precision, several entries can share the oldest
-                        // stamp). Force progress if the bound would not move.
-                        long newUntil = oldestFetchedTs + 1000L;
-                        if (newUntil >= gapUntil) newUntil = gapUntil - 1L;
-                        if (newUntil > gapSince) {
-                            prefs.edit().putLong("mam_gap_until", newUntil).apply();
-                            // Progress made: allow chaining again next round
-                            // (the counter otherwise sticks at the cap for the
-                            // whole process lifetime).
-                            mamGapChain = 0;
-                        } else {
-                            prefs.edit().remove("mam_gap_until").remove("mam_gap_since").apply();
-                            mamGapChain = 0;
-                        }
                     }
                 } else {
                     // Tail sync: everything from oldestFetchedTs..maxTs was stored,
