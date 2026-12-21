@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.view.View
+import com.haligali.messenger.ui.MiniAppChatActivity
 import com.haligali.messenger.ui.WeatherMiniAppActivity
 
 interface MiniApp {
@@ -11,8 +12,17 @@ interface MiniApp {
     val title: String
     val subtitle: String
 
+    // Разрешения, которые нужны мини-приложению (например, network).
+    val permissions: List<String> get() = emptyList()
+
+    // Обновляет уже показанный виджет без пересоздания.
+    fun refreshWidget(context: Context, view: View) {}
+
     fun open(activity: Activity) {
-        MiniAppHost.show(activity, this)
+        // Открываем мини-приложение как чат-экран (без поля ввода).
+        val i = Intent(activity, MiniAppChatActivity::class.java)
+        i.putExtra(MiniAppChatActivity.EXTRA_APP_ID, id)
+        activity.startActivity(i)
     }
 
     fun open(context: Context) {
@@ -20,7 +30,8 @@ interface MiniApp {
         if (a != null) {
             open(a)
         } else {
-            val i = Intent(context, WeatherMiniAppActivity::class.java)
+            val i = Intent(context, MiniAppChatActivity::class.java)
+            i.putExtra(MiniAppChatActivity.EXTRA_APP_ID, id)
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(i)
         }

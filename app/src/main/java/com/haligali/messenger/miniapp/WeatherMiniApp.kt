@@ -25,6 +25,9 @@ object WeatherMiniApp : MiniApp {
     override val title: String = "Погода"
     override val subtitle: String = "Город и температура"
 
+    // Разрешения мини-приложения (проверяются песочницей).
+    override val permissions: List<String> = listOf("network")
+
     private const val PREFS = "miniapp_weather"
     private const val KEY_CITY = "city"
     private const val KEY_TEMP = "temp"
@@ -160,6 +163,26 @@ object WeatherMiniApp : MiniApp {
         else -> "Погода"
     }
 
+    /** Обновляет уже созданный виджет данными из сохранённого города. */
+    override fun refreshWidget(context: Context, view: View) {
+        fun find(tag: String): TextView? {
+            return if (view.tag == tag) view as? TextView else findViewByTag(view, tag)
+        }
+        find("weather_temp")?.text = savedTemp(context)
+        find("weather_city")?.text = savedCity(context)
+        find("weather_desc")?.text = savedDesc(context)
+    }
+
+    private fun findViewByTag(root: View, tag: String): TextView? {
+        if (root is android.view.ViewGroup) {
+            for (i in 0 until root.childCount) {
+                val r = findViewByTag(root.getChildAt(i), tag)
+                if (r != null) return r
+            }
+        }
+        return if (root.tag == tag && root is TextView) root else null
+    }
+
     override fun createWidget(context: Context): View {
         val root = android.widget.LinearLayout(context)
         root.orientation = android.widget.LinearLayout.VERTICAL
@@ -178,6 +201,7 @@ object WeatherMiniApp : MiniApp {
         root.addView(title)
 
         val temp = TextView(context)
+        temp.tag = "weather_temp"
         temp.text = savedTemp(context)
         temp.setTextColor(Color.WHITE)
         temp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
@@ -185,12 +209,14 @@ object WeatherMiniApp : MiniApp {
         root.addView(temp)
 
         val city = TextView(context)
+        city.tag = "weather_city"
         city.text = savedCity(context)
         city.setTextColor(Color.parseColor("#CCFFFFFF"))
         city.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         root.addView(city)
 
         val desc = TextView(context)
+        desc.tag = "weather_desc"
         desc.text = savedDesc(context)
         desc.setTextColor(Color.parseColor("#AAFFFFFF"))
         desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)

@@ -1,38 +1,229 @@
 package com.haligali.messenger.miniapp
 
 import android.app.Activity
+import android.graphics.Color
+import android.os.Handler
+import android.os.Looper
 import android.view.ViewGroup
+import android.view.animation.OvershootInterpolator
+import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import android.animation.ObjectAnimator
+import com.haligali.messenger.R
 
 /**
- * Заполняет ряд виджетов мини-приложений под поиском.
+ * Управляет рядом виджетов мини-приложений под поиском.
  *
- * Виджеты делаются узкими, чтобы на экране помещались два штуки,
- * а остальные прокручивались горизонтально.
+ * Возможности:
+ * - 2 виджета на экране, остальные прокручиваются;
+ * - долгий тап включает режим редактирования: виджеты трясутся,
+ *   в углу появляется красный крестик для удаления;
+ * - кнопка "+" в той же строке добавляет другие доступные виджеты;
+ * - периодическое автообновление виджетов.
  */
 object MiniAppWidgets {
-    // Ширина одного виджета. Два таких виджета + отступ помещаются на экран.
+    private const val PREFS = "miniapp_widgets"
+    private const val KEY_VISIBLE = "visible"
     private const val WIDGET_WIDTH_DP = 140
     private const val WIDGET_MARGIN_DP = 8
+    private const val PLUS_SIZE_DP = 56
+    private const val REFRESH_MS = 5 * 60 * 1000L
+
+    private val defaultVisible = listOf("weather")
+
+    private var editMode = false
+    private val visibleIds = mutableListOf<String>()
+    private val containers = mutableListOf<FrameLayout>()
+    private val animators = mutableListOf<ObjectAnimator>()
+
+    private var activityRef: Activity? = null
+    private var rowRef: LinearLayout? = null
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val refreshRunnable = object : Runnable {
+        override fun run() {
+            refreshAll()
+            handler.postDelayed(this, REFRESH_MS)
+        }
+    }
 
     fun populate(activity: Activity, row: LinearLayout?) {
+        MiniAppRegistry.refreshCatalog(activity)
+        activityRef = activity
+        rowRef = row
         if (row == null) return
-        row.removeAllViews()
 
-        for (app in MiniAppRegistry.apps) {
+        stopShake()
+        row.removeAllViews()
+        containers.clear()
+
+        loadVisible(activity)
+
+        for (id in visibleIds) {
+            val app = MiniAppRegistry.byId(id) ?: continue
             val widget = app.createWidget(activity)
 
-            // Размер виджета: 140dp, чтобы на экране помещались два.
+            val container = FrameLayout(activity)
             val widthPx = dp(activity, WIDGET_WIDTH_DP)
             val marginPx = dp(activity, WIDGET_MARGIN_DP)
             val params = LinearLayout.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
             params.setMargins(0, 0, marginPx, 0)
-            widget.layoutParams = params
+            container.layoutParams = params
 
-            row.addView(widget)
+            container.addView(widget)
+
+            // Красный крестик для удаления (виден только в режиме редактирования).
+            val close = ImageButton(activity)
+            close.setImageResource(android.R.drawable.ic_delete)
+            close.setColorFilter(Color.RED)
+            close.background = null
+            close.visibility = if (editMode) android.view.View.VISIBLE else android.view.View.GONE
+            val closeParams = FrameLayout.LayoutParams(dp(activity, 24), dp(activity, 24))
+            closeParams.gravity = android.view.Gravity.TOP or android.view.Gravity.END
+            closeParams.setMargins(0, dp(activity, 4), dp(activity, 4), 0)
+            close.layoutParams = closeParams
+            close.setOnClickListener { removeWidget(id) }
+            container.addView(close)
+
+            container.setOnLongClickListener {
+                enterEditMode()
+                true
+            }
+            container.setOnClickListener {
+                if (editMode) exitEditMode() else app.open(activity)
+            }
+
+            if (editMode) startShake(container)
+
+            containers.add(container)
+            row.addView(container)
+        }
+
+        // Кнопка "+" в той же строке для добавления других виджетов.
+        val plus = TextView(activity)
+        plus.text = "+"
+        plus.textSize = 28f
+        plus.gravity = android.view.Gravity.CENTER
+        plus.setTextColor(Color.WHITE)
+        val plusBg = android.graphics.drawable.GradientDrawable()
+        plusBg.cornerRadius = dp(activity, 16).toFloat()
+        plusBg.setColor(Color.parseColor("#88141824"))
+        plusBg.setStroke(dp(activity, 1), Color.parseColor("#44FFFFFF"))
+        plus.background = plusBg
+        val plusParams = LinearLayout.LayoutParams(dp(activity, PLUS_SIZE_DP), dp(activity, PLUS_SIZE_DP))
+        plusParams.setMargins(0, 0, 0, 0)
+        plusParams.gravity = android.view.Gravity.CENTER_VERTICAL
+        plus.layoutParams = plusParams
+        plus.setOnClickListener {
+            exitEditMode()
+            showAddDialog(activity)
+        }
+        row.addView(plus)
+
+        if (!editMode) startAutoRefresh()
+    }
+
+    private fun loadVisible(activity: Activity) {
+        visibleIds.clear()
+        val raw = activity.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .getString(KEY_VISIBLE, defaultVisible.joinToString(","))
+        raw?.split(",")?.forEach { id ->
+            val v = id.trim()
+            if (v.isNotEmpty()) visibleIds.add(v)
+        }
+        if (visibleIds.isEmpty()) visibleIds.addAll(defaultVisible)
+    }
+
+    private fun saveVisible(activity: Activity) {
+        activity.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .edit().putString(KEY_VISIBLE, visibleIds.joinToString(",")).apply()
+    }
+
+    private fun removeWidget(id: String) {
+        val activity = activityRef ?: return
+        visibleIds.remove(id)
+        saveVisible(activity)
+        exitEditMode()
+        populate(activity, rowRef)
+    }
+
+    private fun enterEditMode() {
+        editMode = true
+        containers.forEach { c ->
+            val close = findClose(c)
+            close?.visibility = android.view.View.VISIBLE
+            startShake(c)
         }
     }
 
-    private fun dp(activity: Activity, value: Int): Int =
-        (value * activity.resources.displayMetrics.density).toInt()
+    private fun exitEditMode() {
+        editMode = false
+        stopShake()
+        containers.forEach { c ->
+            val close = findClose(c)
+            close?.visibility = android.view.View.GONE
+            c.rotation = 0f
+        }
+    }
+
+    private fun startShake(view: android.view.View) {
+        val anim = ObjectAnimator.ofFloat(view, "rotation", -2f, 2f)
+        anim.duration = 120
+        anim.repeatCount = ObjectAnimator.INFINITE
+        anim.repeatMode = ObjectAnimator.REVERSE
+        anim.start()
+        animators.add(anim)
+    }
+
+    private fun stopShake() {
+        animators.forEach { it.cancel() }
+        animators.clear()
+        containers.forEach { it.rotation = 0f }
+    }
+
+    private fun findClose(container: FrameLayout): ImageButton? {
+        for (i in 0 until container.childCount) {
+            val v = container.getChildAt(i)
+            if (v is ImageButton) return v
+        }
+        return null
+    }
+
+    private fun showAddDialog(activity: Activity) {
+        val available = MiniAppRegistry.apps.filter { !visibleIds.contains(it.id) }
+        if (available.isEmpty()) {
+            Toast.makeText(activity, "Все виджеты уже добавлены", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val names = available.map { it.title }.toTypedArray()
+        com.haligali.messenger.ui.modal.AppDialogs.builder(activity)
+            .setTitle("Добавить виджет")
+            .setItems(names) { _, which ->
+                visibleIds.add(available[which].id)
+                saveVisible(activity)
+                populate(activity, rowRef)
+            }
+            .show()
+    }
+
+    private fun startAutoRefresh() {
+        handler.removeCallbacks(refreshRunnable)
+        handler.postDelayed(refreshRunnable, REFRESH_MS)
+    }
+
+    private fun refreshAll() {
+        val activity = activityRef ?: return
+        visibleIds.forEachIndexed { index, id ->
+            val app = MiniAppRegistry.byId(id) ?: return@forEachIndexed
+            val container = containers.getOrNull(index) ?: return@forEachIndexed
+            val widget = if (container.childCount > 0) container.getChildAt(0) else null
+            if (widget != null) app.refreshWidget(activity, widget)
+        }
+    }
+
+    private fun dp(activity: Activity, v: Int): Int =
+        (v * activity.resources.displayMetrics.density).toInt()
 }
