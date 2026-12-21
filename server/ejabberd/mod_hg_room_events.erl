@@ -286,7 +286,7 @@ send_membership(Op, RoomName, Server, Jid, Delta) ->
     try
         RoomJid = room_jid(RoomName, Server),
         Ts = erlang:system_time(millisecond),
-        Bare = to_bin(Jid),
+        Bare = to_bin(jid:encode(Jid)),
         Members = room_members(RoomName, Server),
         Count = length(lists:usort([Bare | Members])) + Delta,
         Event = hg_room_events_json:event(atom_to_binary(Op, utf8), RoomJid, Ts,
@@ -326,7 +326,8 @@ jid_bin(User, Host) ->
 
 to_bin(V) when is_binary(V) -> V;
 to_bin(V) when is_atom(V) -> atom_to_binary(V, utf8);
-to_bin(V) when is_list(V) -> list_to_binary(V).
+to_bin(V) when is_list(V) -> list_to_binary(V);
+to_bin(#jid{} = V) -> jid:encode(V).
 
 %% 4.1.5: every outgoing event leaves a log line for debugging.
 log_event(Op, RoomJid, Count, Ts) ->
