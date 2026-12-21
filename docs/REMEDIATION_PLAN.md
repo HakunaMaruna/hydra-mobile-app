@@ -84,8 +84,8 @@
   - [ ] **2.1.3.b.** Вынести реакции в `ReactionManager.java`
   - [ ] **2.1.3.c.** Вынести ответы/threads в `ThreadManager.java`
 - [ ] **2.1.4.** `ChatStore.java` (1845 строк):
-  - [ ] **2.1.4.a.** Вынести кэш бесед в `ConversationCache.java`
-  - [ ] **2.1.4.b.** Вынести работу с метками deleted/banned в `RoomStatusStore.java`
+  - [x] **2.1.4.a.** (commit 045ad71d) Вынести кэш бесед в `ConversationCache.java`
+  - [x] **2.1.4.b.** Вынести работу с метками deleted/banned в `RoomStatusStore.java` (класс уже существует, ChatStore делегирует)
 
 ### 2.2. Переход на Kotlin и современный стек
 - [ ] **2.2.1.** Добавить поддержку Kotlin в `build.gradle` (прямо сейчас 0 файлов .kt)
