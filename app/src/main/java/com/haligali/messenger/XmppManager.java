@@ -4387,7 +4387,7 @@ public class XmppManager {
      */
     private void applyRoomEvent(JSONObject evt) {
         com.haligali.messenger.util.RoomEventAction action =
-                com.haligali.messenger.util.RoomEventAction.fromJson(evt);
+                com.haligali.messenger.util.RoomEventActionMapper.fromJson(evt);
         if (action instanceof com.haligali.messenger.util.RoomEventAction.Invalid
                 || action instanceof com.haligali.messenger.util.RoomEventAction.Unknown) {
             return;

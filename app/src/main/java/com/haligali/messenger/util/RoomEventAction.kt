@@ -23,32 +23,35 @@ sealed class RoomEventAction {
 
     data class Unknown(val jid: String, val ts: Long, val op: String) : RoomEventAction()
     data object Invalid : RoomEventAction()
+}
 
-    companion object {
-        /**
-         * Maps raw JSON event to action. No side effects.
-         */
-        @JvmStatic
-        fun fromJson(evt: JSONObject?): RoomEventAction {
-            if (evt == null) return Invalid
-            val op = evt.optString("op", "")
-            val jid = evt.optString("jid", "")
-            val ts = evt.optLong("ts", 0L)
-            if (jid.isEmpty() || op.isEmpty()) return Invalid
-            return when (op) {
-                "destroy" -> Destroy(jid, ts)
-                "ban" -> Ban(jid, ts)
-                "settings" -> Settings(jid, ts, evt.optJSONObject("fields"))
-                "member_joined" -> MemberJoined(jid, ts, evt.optInt("count", -1))
-                "member_left" -> MemberLeft(jid, ts, evt.optInt("count", -1))
-                "role_changed" -> RoleChanged(
-                    jid = jid,
-                    ts = ts,
-                    user = evt.optString("user", ""),
-                    affiliation = evt.optString("affiliation", evt.optString("role", ""))
-                )
-                else -> Unknown(jid, ts, op)
-            }
+/**
+ * Mapper from raw JSON to [RoomEventAction]. Kept as `object` for stable Java interop.
+ */
+object RoomEventActionMapper {
+    /**
+     * Maps raw JSON event to action. No side effects.
+     */
+    @JvmStatic
+    fun fromJson(evt: JSONObject?): RoomEventAction {
+        if (evt == null) return RoomEventAction.Invalid
+        val op = evt.optString("op", "")
+        val jid = evt.optString("jid", "")
+        val ts = evt.optLong("ts", 0L)
+        if (jid.isEmpty() || op.isEmpty()) return RoomEventAction.Invalid
+        return when (op) {
+            "destroy" -> RoomEventAction.Destroy(jid, ts)
+            "ban" -> RoomEventAction.Ban(jid, ts)
+            "settings" -> RoomEventAction.Settings(jid, ts, evt.optJSONObject("fields"))
+            "member_joined" -> RoomEventAction.MemberJoined(jid, ts, evt.optInt("count", -1))
+            "member_left" -> RoomEventAction.MemberLeft(jid, ts, evt.optInt("count", -1))
+            "role_changed" -> RoomEventAction.RoleChanged(
+                jid = jid,
+                ts = ts,
+                user = evt.optString("user", ""),
+                affiliation = evt.optString("affiliation", evt.optString("role", ""))
+            )
+            else -> RoomEventAction.Unknown(jid, ts, op)
         }
     }
 }
