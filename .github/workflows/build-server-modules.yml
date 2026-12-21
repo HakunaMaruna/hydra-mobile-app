@@ -40,17 +40,23 @@ jobs:
           set -euo pipefail
           erl -noshell -pa beams -eval 'ok = hg_room_events_json_tests:run(), halt(0)'
 
-      # ejabberd headers are not in the repo. The stubs in ci_stubs/ carry the
-      # records the room-events module reads, so a syntax error or a wrong
-      # record field fails here. The check output is never uploaded: the beam
-      # that runs in production is compiled on the server build image.
-      - name: Compile room-events module against record stubs
+      # ejabberd headers are not in the repo, and the room-events module reads
+      # real records (mod_muc.hrl, xmpp_codec.hrl). The source tarball of the
+      # production release gives the exact record layout, so the beam built
+      # here matches the running server. Compiled in CI only, as with the other
+      # modules: the server copies the artifact, it does not build.
+      - name: Compile room-events module against ejabberd 26.9 headers
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p check-beams
-          erlc -I server/ejabberd/ci_stubs -o check-beams \
+          curl -fsSL -o ejabberd-src.tar.gz \
+            https://github.com/processone/ejabberd/archive/refs/tags/26.9.tar.gz
+          tar xzf ejabberd-src.tar.gz
+          SRC=$(ls -d ejabberd-26.9*)
+          mv "$SRC" ejabberd-src
+          erlc -I ejabberd-src/include -I ejabberd-src/src -o beams \
                server/ejabberd/mod_hg_room_events.erl
+          ls -la beams
 
       - uses: actions/upload-artifact@v4
         with:
