@@ -38,7 +38,6 @@
 - `app/src/main/java/com/haligali/messenger/util/BotPreviewLoader.java` — загрузка превью бота (кэш/rate-limit/fail-closed).
 - `app/src/main/java/com/haligali/messenger/util/RoomEventRules.kt` — правила применения room events (ts/dedup).
 - `app/src/main/java/com/haligali/messenger/util/RoomEventParser.kt` — pure-парсинг headline room events (batch/malformed), вынесен из `XmppManager` (P2-X2).
-- `app/src/main/java/com/haligali/messenger/util/RoomEventAction.kt` — pure-маппинг JSON room event -> action (destroy/ban/settings/member/role), side effects остаются в XmppManager (P2-X2).
 - `app/src/main/java/com/haligali/messenger/util/Metrics.java` / `MetricsReporter.kt` — метрики.
 - `app/src/main/java/com/haligali/messenger/util/ApiJson.kt` / `AppException.kt` / `Result.kt` — парсинг/ошибки.
 

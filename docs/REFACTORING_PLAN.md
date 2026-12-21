@@ -94,7 +94,7 @@ app/
 - [x] **P2-X2** Characterization tests для stanza/listener порядка и критических сценариев (старт).
   - `app/src/test/java/com/haligali/messenger/XmppManagerListenerContractTest.java` — структурный контракт (reflection).
   - `app/src/main/java/com/haligali/messenger/util/RoomEventParser.kt` + `RoomEventParserTest.java` — вынесен парсинг room events (behavior-preserving), покрыт JVM тестами.
-  - `app/src/main/java/com/haligali/messenger/util/RoomEventAction.kt` + `RoomEventActionTest.java` — pure-маппинг room event -> action; `XmppManager.applyRoomEvent` использует action (behavior-preserving).
+  - Попытка вынести RoomEventAction (JSON->action) откачена: CI unit-tests fail (причина не подтверждена без логов); оставлено как следующий кандидат с локальным воспроизведением в CI-совместимой среде.
   - TODO: characterization для reconnect/MAM/presence order на Smack mock/fake (следующая итерация).
 - [ ] **P2-X3** Выделить `XmppConnectionManager` (connect/reconnect/backoff/state).
 - [ ] **P2-X4** Выделить регистрацию слушателей в `XmppListenerRegistry`/stanza layer.
