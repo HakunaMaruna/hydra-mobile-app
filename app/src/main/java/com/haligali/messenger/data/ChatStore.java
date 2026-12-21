@@ -890,38 +890,7 @@ public final class ChatStore {
 
     public static synchronized @NonNull List<Conversation> conversations() {
         init(appCtx);
-        List<Conversation> out = new ArrayList<>();
-        for (Map.Entry<String, List<Msg>> e : threads.entrySet()) {
-            String peer = e.getKey();
-            if (peer != null && appCtx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, peer)) continue;
-            if (isDeleted(peer) || isBanned(peer)) continue;
-            // Discussion rooms are comment storage for a channel, not standalone chats.
-            if (isHiddenConversationPeer(peer)) continue;
-            List<Msg> list = e.getValue();
-            Msg last = list.isEmpty() ? null : list.get(list.size() - 1);
-            String title = titles.getOrDefault(peer, peer);
-            boolean isShop = peer.toLowerCase().startsWith("shop") || peer.contains("shop");
-            ChatType type = types.get(peer);
-            if (type == null) type = isShop ? ChatType.SHOP : ChatType.DIRECT;
-            boolean shopFlag = type == ChatType.SHOP || isShop;
-            out.add(new Conversation(peer, title,
-                    last != null ? last.text : "",
-                    last != null ? last.timestamp : 0,
-                    last != null && last.encrypted,
-                    shopFlag, type));
-        }
-        Collections.sort(out, new Comparator<Conversation>() {
-            @Override public int compare(Conversation a, Conversation b) {
-                int byTime = Long.compare(b.lastTimestamp, a.lastTimestamp);
-                if (byTime != 0) return byTime;
-                // Deterministic tie-break: equal timestamps used to swap rows
-                // between calls, which rebuilt the chat list over and over.
-                String ap = a.peer == null ? "" : a.peer;
-                String bp = b.peer == null ? "" : b.peer;
-                return ap.compareTo(bp);
-            }
-        });
-        return out;
+        return ConversationCache.build(appCtx, threads, titles, types, ownLocal);
     }
 
     public static synchronized void ensureThread(String peer, String title) {
