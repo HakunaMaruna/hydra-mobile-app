@@ -243,6 +243,8 @@ tasks.register("jacocoAliceDebugUnitTestReport", JacocoReport) {
         xml.required = true
         html.required = true
         csv.required = false
+        xml.outputLocation = layout.buildDirectory.file("reports/jacoco/jacocoAliceDebugUnitTestReport/jacocoAliceDebugUnitTestReport.xml")
+        html.outputLocation = layout.buildDirectory.dir("reports/jacoco/jacocoAliceDebugUnitTestReport/html")
     }
 
     classDirectories.setFrom(jacocoClassDirs)
@@ -282,6 +284,8 @@ tasks.register("jacocoCriticalCoverageReport", JacocoReport) {
     group = "verification"
     description = "JaCoCo XML+HTML coverage report for critical packages (data/util/MucManager/BotManager/RoomCatalogManager)."
     dependsOn tasks.named("testAliceDebugUnitTest")
+    // Fix Gradle implicit-dependency validation when both reports run together.
+    mustRunAfter tasks.named("jacocoAliceDebugUnitTestReport")
 
     reports {
         xml.required = true
