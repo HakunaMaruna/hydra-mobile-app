@@ -17,7 +17,8 @@ object MiniAppHost {
 
         val container = FrameLayout(activity)
         container.tag = TAG
-        container.setBackgroundColor(activity.getColor(com.haligali.messenger.R.color.chats_bg))
+        // Прозрачный «Liquid Glass» фон, как в чатах.
+        container.setBackgroundColor(android.graphics.Color.TRANSPARENT)
 
         val column = LinearLayout(activity)
         column.orientation = LinearLayout.VERTICAL
@@ -35,32 +36,26 @@ object MiniAppHost {
             )
         }
         column.layoutParams = colLp
+        column.setBackgroundColor(android.graphics.Color.TRANSPARENT)
 
+        // Шапка: отдельный островок «назад» слева, заголовок, островок «+» и «×» справа.
         val header = LinearLayout(activity)
         header.orientation = LinearLayout.HORIZONTAL
         header.gravity = android.view.Gravity.CENTER_VERTICAL
-        header.setPadding(dp(activity, 4), dp(activity, 8), dp(activity, 8), dp(activity, 8))
-        header.setBackgroundColor(activity.getColor(com.haligali.messenger.R.color.hg_surface_2))
+        header.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8))
+        header.setBackgroundColor(android.graphics.Color.TRANSPARENT)
 
         val back = ImageButton(activity)
         back.setImageResource(com.haligali.messenger.R.drawable.ic_back)
-        back.background = null
-        back.setColorFilter(activity.getColor(com.haligali.messenger.R.color.text_primary))
+        back.background = activity.getDrawable(com.haligali.messenger.R.drawable.bg_chat_header_island_circle)
+        back.setColorFilter(activity.getColor(com.haligali.messenger.R.color.chats_text_primary))
         back.contentDescription = activity.getString(com.haligali.messenger.R.string.back)
+        back.setPadding(dp(activity, 13), dp(activity, 13), dp(activity, 13), dp(activity, 13))
+        back.elevation = dp(activity, 6).toFloat()
         back.setOnClickListener { close(activity) }
+        val backLp = LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48))
+        back.layoutParams = backLp
         header.addView(back)
-
-        val avatar = TextView(activity)
-        avatar.text = app.title.take(1).uppercase()
-        avatar.setTextColor(activity.getColor(com.haligali.messenger.R.color.text_primary))
-        avatar.gravity = android.view.Gravity.CENTER
-        avatar.textSize = 14f
-        avatar.setTypeface(null, android.graphics.Typeface.BOLD)
-        val avatarLp = LinearLayout.LayoutParams(dp(activity, 36), dp(activity, 36))
-        avatarLp.setMargins(dp(activity, 6), 0, dp(activity, 10), 0)
-        avatar.layoutParams = avatarLp
-        avatar.background = activity.getDrawable(com.haligali.messenger.R.drawable.avatar_bg)
-        header.addView(avatar)
 
         val title = TextView(activity)
         title.text = app.title
@@ -70,53 +65,63 @@ object MiniAppHost {
         title.maxLines = 1
         title.ellipsize = android.text.TextUtils.TruncateAt.END
         val titleLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        titleLp.setMargins(dp(activity, 12), 0, dp(activity, 12), 0)
         title.layoutParams = titleLp
         header.addView(title)
 
+        // Отдельный островок с «+» и «×».
+        val actionsIsland = LinearLayout(activity)
+        actionsIsland.orientation = LinearLayout.HORIZONTAL
+        actionsIsland.gravity = android.view.Gravity.CENTER_VERTICAL
+        actionsIsland.background = activity.getDrawable(com.haligali.messenger.R.drawable.bg_chat_header_island_circle)
+        actionsIsland.setPadding(dp(activity, 4), dp(activity, 4), dp(activity, 4), dp(activity, 4))
+        actionsIsland.elevation = dp(activity, 6).toFloat()
+
         val addBtn = ImageButton(activity)
-        addBtn.setImageResource(android.R.drawable.ic_input_add)
+        addBtn.setImageResource(com.haligali.messenger.R.drawable.ic_plus)
         addBtn.background = null
-        addBtn.setColorFilter(activity.getColor(com.haligali.messenger.R.color.text_secondary))
+        addBtn.setColorFilter(activity.getColor(com.haligali.messenger.R.color.chats_text_primary))
         addBtn.contentDescription = "Добавить к себе"
+        addBtn.setPadding(dp(activity, 10), dp(activity, 10), dp(activity, 10), dp(activity, 10))
         addBtn.setOnClickListener { MiniAppWidgets.addWidget(activity, app.id) }
-        header.addView(addBtn)
+        val addLp = LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40))
+        addBtn.layoutParams = addLp
+        actionsIsland.addView(addBtn)
 
         val closeBtn = ImageButton(activity)
-        closeBtn.setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
+        closeBtn.setImageResource(com.haligali.messenger.R.drawable.ic_close)
         closeBtn.background = null
-        closeBtn.setColorFilter(activity.getColor(com.haligali.messenger.R.color.text_secondary))
+        closeBtn.setColorFilter(activity.getColor(com.haligali.messenger.R.color.chats_text_primary))
+        closeBtn.contentDescription = "Закрыть"
+        closeBtn.setPadding(dp(activity, 10), dp(activity, 10), dp(activity, 10), dp(activity, 10))
         closeBtn.setOnClickListener { close(activity) }
-        header.addView(closeBtn)
+        val closeLp = LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40))
+        closeBtn.layoutParams = closeLp
+        actionsIsland.addView(closeBtn)
 
-        val divider = View(activity)
-        divider.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 1)
-        )
-        divider.setBackgroundColor(0x22FFFFFF)
+        header.addView(actionsIsland)
 
         column.addView(header)
-        column.addView(divider)
 
-        // Рейтинг и отзывы мини-приложения (по аналогии с ботами): нативная
-        // модалка с оценкой 1..5 и комментарием, в стиле приложения.
+        // Компактная строка рейтинга/отзыва.
         val ratingRow = LinearLayout(activity)
         ratingRow.orientation = LinearLayout.HORIZONTAL
         ratingRow.gravity = android.view.Gravity.CENTER_VERTICAL
-        ratingRow.setPadding(dp(activity, 12), dp(activity, 6), dp(activity, 12), dp(activity, 6))
-        ratingRow.setBackgroundColor(activity.getColor(com.haligali.messenger.R.color.hg_surface_3))
+        ratingRow.setPadding(dp(activity, 12), dp(activity, 4), dp(activity, 12), dp(activity, 4))
 
         val ratingText = TextView(activity)
         ratingText.setTextColor(activity.getColor(com.haligali.messenger.R.color.text_secondary))
-        ratingText.textSize = 13f
+        ratingText.textSize = 12f
         val ratingLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         ratingText.layoutParams = ratingLp
         ratingRow.addView(ratingText)
 
         val rateBtn = android.widget.Button(activity)
         rateBtn.text = "Оценить"
-        rateBtn.textSize = 12f
+        rateBtn.textSize = 11f
         rateBtn.setBackgroundResource(com.haligali.messenger.R.drawable.bg_button)
         rateBtn.setTextColor(activity.getColor(com.haligali.messenger.R.color.text_primary))
+        rateBtn.setPadding(dp(activity, 10), dp(activity, 4), dp(activity, 10), dp(activity, 4))
         rateBtn.setOnClickListener {
             var selected = 0
             val root = LinearLayout(activity)
@@ -136,7 +141,7 @@ object MiniAppHost {
             for (i in 0 until 5) {
                 val star = TextView(activity)
                 star.text = "★"
-                star.textSize = 28f
+                star.textSize = 24f
                 star.setPadding(dp(activity, 4), 0, dp(activity, 4), 0)
                 val value = i + 1
                 star.setOnClickListener { selected = value; refreshStars() }
@@ -168,7 +173,7 @@ object MiniAppHost {
                     if (text.isNotEmpty()) {
                         submitReview(activity, app, text)
                     }
-                    updateRatingUi(activity, app.id, ratingText)
+                    updateRatingUi(ratingText)
                     android.widget.Toast.makeText(activity, "Спасибо! Оценка отправлена.", android.widget.Toast.LENGTH_SHORT).show()
                 }
                 .setNegativeButton("Отмена", null)
@@ -177,8 +182,7 @@ object MiniAppHost {
         }
         ratingRow.addView(rateBtn)
 
-        updateRatingUi(activity, app.id, ratingText)
-        // Асинхронно подтягиваем реальные данные с сервера.
+        updateRatingUi(ratingText)
         fetchServerRatings(activity, app.id, ratingText)
         column.addView(ratingRow)
 
@@ -216,11 +220,7 @@ object MiniAppHost {
     private fun dp(activity: Activity, v: Int): Int =
         (v * activity.resources.displayMetrics.density).toInt()
 
-    private fun updateRatingUi(
-        activity: Activity,
-        appId: String,
-        ratingText: TextView
-    ) {
+    private fun updateRatingUi(ratingText: TextView) {
         ratingText.text = "Рейтинг: — · отзывов: 0"
     }
 
