@@ -178,7 +178,10 @@ def ej(args, timeout=8):
             out, err, code = hit
             return out if code == 0 else ""
     out, err, code = _ej_run(args, timeout=timeout)
-    if ttl:
+    # Cache only successful reads: a transient docker exec timeout must not
+    # pin a fake "down/empty" state for the whole TTL (caused false ejabberd
+    # critical alerts in the monitor).
+    if ttl and code == 0:
         _cache_put(_ej_cache, key, ttl, (out, err, code))
     return out if code == 0 else ""
 
@@ -190,7 +193,11 @@ def ej_result(args, timeout=8):
         if hit is not None:
             return hit
     res = _ej_run(args, timeout=timeout)
-    if ttl:
+    out, err, code = res
+    # Cache only successful reads: a transient docker exec timeout must not
+    # pin a fake "down/empty" state for the whole TTL (caused false ejabberd
+    # critical alerts in the monitor).
+    if ttl and code == 0:
         _cache_put(_ej_cache, key, ttl, res)
     return res
 
