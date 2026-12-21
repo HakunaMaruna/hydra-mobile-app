@@ -1,0 +1,12 @@
+{
+  "apps": [
+    {
+      "id": "weather_app",
+      "title": "Погода",
+      "subtitle": "Город и температура",
+      "version": "1.0",
+      "permissions": ["network"],
+      "featured": true
+    }
+  ]
+}

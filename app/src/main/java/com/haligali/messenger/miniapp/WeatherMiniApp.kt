@@ -163,14 +163,34 @@ object WeatherMiniApp : MiniApp {
         else -> "Погода"
     }
 
-    /** Обновляет уже созданный виджет данными из сохранённого города. */
+    /** Обновляет уже созданный виджет: сначала сохранённые данные, затем сеть. */
     override fun refreshWidget(context: Context, view: View) {
         fun find(tag: String): TextView? {
             return if (view.tag == tag) view as? TextView else findViewByTag(view, tag)
         }
+        // Сразу показываем сохранённые данные.
         find("weather_temp")?.text = savedTemp(context)
         find("weather_city")?.text = savedCity(context)
         find("weather_desc")?.text = savedDesc(context)
+
+        // Сетевой refresh только при наличии разрешения network.
+        if (!MiniAppRegistry.hasPermission(id, MiniAppPermission.NETWORK)) return
+        val city = savedCity(context)
+        Thread {
+            try {
+                val snap = fetchWeatherSync(city) ?: return@Thread
+                saveWeather(context, snap.temp, snap.desc)
+                (context as? android.app.Activity)?.runOnUiThread {
+                    find("weather_temp")?.text = snap.temp
+                    find("weather_city")?.text = snap.city
+                    find("weather_desc")?.text = snap.desc
+                } ?: run {
+                    // Контекст не Activity — обновим при следующем populate.
+                }
+            } catch (t: Throwable) {
+                // Оставляем сохранённые данные.
+            }
+        }.start()
     }
 
     private fun findViewByTag(root: View, tag: String): TextView? {
