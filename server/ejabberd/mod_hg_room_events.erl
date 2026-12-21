@@ -412,9 +412,9 @@ prune_seen(Now) ->
 
 %% Send one headline message to one bare JID. ejabberd_router:route/1 reads
 %% the addresses back as jid records, so the packet carries records, not raw
-%% binaries.
+%% binaries. jid:make/1 takes a server name, so the whole address is decoded.
 deliver(To, Events) ->
-    case jid:make(To) of
+    try jid:decode(To) of
         #jid{} = ToJid ->
             Payload = hg_room_events_json:build_payload(Events),
             From = jid:make(<<"events">>, ToJid#jid.lserver, <<>>),
@@ -431,7 +431,9 @@ deliver(To, Events) ->
                 logger:warning("mod_hg_room_events: route to ~ts failed: ~p:~p",
                               [To, Class, Reason]),
                 ok
-            end;
-        _ ->
-            ok
+            end
+    catch Class:Reason ->
+        logger:warning("mod_hg_room_events: bad recipient ~ts: ~p:~p",
+                      [To, Class, Reason]),
+        ok
     end.
