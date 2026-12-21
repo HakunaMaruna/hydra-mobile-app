@@ -28,10 +28,21 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p beams
-          erlc -o beams server/ejabberd/mod_hg_clear.erl server/ejabberd/mod_hg_invites.erl
+          erlc -o beams server/ejabberd/hg_room_events_json.erl \
+                        server/ejabberd/hg_room_events_json_tests.erl \
+                        server/ejabberd/mod_hg_clear.erl \
+                        server/ejabberd/mod_hg_invites.erl
           ls -la beams
+
+      - name: Run Erlang unit checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          erl -noshell -pa beams -eval 'ok = hg_room_events_json_tests:run(), halt(0)'
 
       - uses: actions/upload-artifact@v4
         with:
           name: ejabberd-beams
-          path: beams/*.beam
+          path: |
+            beams/*.beam
+            !beams/hg_room_events_json_tests.beam

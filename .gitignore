@@ -36,3 +36,6 @@ ghtok
 # built artifacts (kept out of VCS; CI rebuilds)
 dist/
 __pycache__/
+
+# Local signing config (see app/build.gradle); never commit real secrets.
+keystore.properties

@@ -14,7 +14,7 @@ import socket
 import threading
 import time
 import urllib.parse
-from hg_panel.core import DOMAIN, MUC_SERVICE, bots_load, cached, ej, invalidate_caches, lines, registered_users, room_detail, rooms  # noqa: F401
+from hg_panel.core import BOT_NAME_RE, DOMAIN, MUC_SERVICE, bots_load, cached, ej, invalidate_caches, lines, registered_users, room_detail, rooms  # noqa: F401
 
 # ---------------- Public API (unauthenticated, rate-limited, safe fields only) ----------------
 # Read-only directory/catalog endpoints used by the mobile app and landing
@@ -192,12 +192,35 @@ def bot_favorite_set(owner_bare, name, fav):
         _fav_save_unlocked(data)
         return sorted(cur)
 
+# Avatar files live on disk under a predictable name, so serving one is the
+# only thing that turns a guessed bot name into a picture. Kept in a module
+# constant so tests can point it at a temporary directory.
+BOT_AVATARS_DIR = os.environ.get("BOT_AVATARS_DIR", "/opt/botfather/avatars")
+
+
+def _bot_is_public(name):
+    """Fail-closed: a bot is public only with an explicit ``public: true``.
+
+    System bots (BotFather and friends) are always public. Anything else —
+    a missing key, ``false``, or an unknown name — must look like it does not
+    exist, otherwise a private bot leaks through a predictable URL.
+    """
+    record = bots_load().get(name)
+    if record is None:
+        return False
+    return _is_system_bot(name, record) or (record or {}).get("public") is True
+
+
 def public_bot_avatar(name):
     if not BOT_NAME_RE.match(name or "") and name != "botfather":
         return None
+    # Check visibility before touching the filesystem: a private bot must not
+    # even reveal that an avatar file exists.
+    if not _bot_is_public(name):
+        return None
     for ext, ctype in ((".png", "image/png"), (".jpg", "image/jpeg"),
                        (".jpeg", "image/jpeg"), (".webp", "image/webp")):
-        path = "/opt/botfather/avatars/%s%s" % (name, ext)
+        path = os.path.join(BOT_AVATARS_DIR, "%s%s" % (name, ext))
         try:
             with open(path, "rb") as f:
                 return f.read(), ctype

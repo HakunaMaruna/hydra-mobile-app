@@ -749,6 +749,12 @@ class Handler(BaseHTTPRequestHandler):
                 elif rest == "bots":
                     self.send_json(public_bots())
                 elif rest.startswith("bots/") and rest.endswith("/avatar"):
+                    # Per-name bucket: the shared public_read bucket (300/min)
+                    # is far too loose for a predictable file path, which is
+                    # what an enumeration attempt hits. 60/min is more than a
+                    # catalog screen needs and still caps a sweep.
+                    if not _rate_hit("public_bot_avatar", self.client_ip(), 60, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
                     bot_name = urllib.parse.unquote(rest[len("bots/"):-len("/avatar")])
                     got = public_bot_avatar(bot_name)
                     if not got:
@@ -760,6 +766,10 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_header("Content-Length", str(len(data_bytes)))
                     self.end_headers(); self.wfile.write(data_bytes)
                 elif rest.startswith("bots/"):
+                    # Same reasoning as the avatar bucket: one name per
+                    # request, so cap guessing separately from the catalog.
+                    if not _rate_hit("public_bot_entry", self.client_ip(), 120, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
                     bot_name = urllib.parse.unquote(rest[len("bots/"):])
                     entry = next((b for b in public_bots()["bots"] if b["name"] == bot_name), None)
                     if entry is None:
