@@ -1060,6 +1060,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error": "body_too_large"}, 413)
         try:
             if path == "/api/metrics/client":
+                # 11.5.2: auth required + rate limit (aggregates only, but protect endpoint).
+                if not _rate_hit("metrics_client", self.client_ip(), 30, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
                 if not self._check_auth("POST", path):
                     return
                 result = ingest_client_metrics(body if isinstance(body, dict) else {})

@@ -387,7 +387,7 @@
 
 ### 11.5. Безопасность/эксплуатация (follow-up)
 - [ ] **11.5.1.** Threat-model обзор приватных ботов/spaces/room events (что считается PII/metadata, где логируется).
-- [ ] **11.5.2.** Проверить ротацию/сроки admin session token и rate-limit для `/api/metrics/client`.
+- [x] **11.5.2.** Проверить ротацию/сроки admin session token и rate-limit для `/api/metrics/client` — review: `docs/SECURITY_REVIEW_11_5_2.md`; добавлен rate limit `30 req/min/IP` для `POST /api/metrics/client` в `server-admin/api.py` (auth уже был). Session token: random, TTL 12h, HttpOnly+SameSite+Secure, in-memory.
 - [x] **11.5.3.** Добавить runbook: «как проверить room events на живом сервере» (команды, ожидаемые payload, rollback) — `docs/ROOM_EVENTS_RUNBOOK.md`.
 
 ---
