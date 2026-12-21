@@ -382,7 +382,7 @@
 - [x] **11.2.2.** Разделить CI на быстрый PR gate (unit + lint) и тяжёлый (instrumentation/integration/nightly).
   - **Статус (2026-12-21, code):** `.github/workflows/pr-gate.yml` добавлен (ratchet+unit tests на PR). Nightly/instrumentation — не добавлен (нет staging/эмулятора).
 - [ ] **11.2.3.** Сделать `build-apk` зелёным gate для main (починить текущие нестабильные падения/конфликты, запрет merge при red).
-  - **Статус (2026-12-21, partial):** `build-apk.yml` убран из PR, оставлен для push/main+publish; ratchet фикс запушен. Требуется подтверждение 5 зелёных main-run и branch protection в GitHub UI.
+  - **Статус (2026-12-21, partial):** `build-apk.yml` убран из PR, оставлен для push/main+publish; ratchet+JaCoCo fixes запушены. Последние runs: c946fbdc✅ 1ed3915f✅ cc2ef2f9❌(fixed) 06b3b245✅ 334ea5bf✅. Осталось: 5 подряд зелёных и branch protection в GitHub UI (нет admin token).
 
 ### 11.3. Контрактные тесты API
 - [x] **11.3.1.** Contract tests для `/api/public/rooms` (пагинация, since, version, hasMore, поля) — покрыто `server-admin/tools/test_public_rooms.py` (6 тестов: full list, paging, limit cap/bad values, cursor не прыгает дальше unseen, since no-change, changed room returns).
