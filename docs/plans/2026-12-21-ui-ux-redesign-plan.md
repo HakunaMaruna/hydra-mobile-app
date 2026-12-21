@@ -151,10 +151,11 @@
   `composer_bar.xml`: `replyCancel` 36→48dp; `botStartBtn` 44→48dp; `recordDelete`/`recordPause` 36→48dp; `replyText` — `maxLines="1" ellipsize="end"`.
   commit `5bc1cd89` + текущий коммит.
 
-- [ ] **2.9. Чат: даты, группировка, свайп-ответ.** (P1, M/L)
+- [x] **2.9. Чат: даты, группировка, свайп-ответ.** (P1, M) — ГОТОВО.
   Сначала исследовать текущую реализацию (`MessageAdapter`/`ChatKitChatActivity`), затем по одной фиче за коммит:
-  разделители дат → группировка сообщений → свайп-ответ.
-  Критерий: даты не дублируются; группировка не ломает реакции/ответы/выделение; свайп не конфликтует со скроллом.
+  Исследовано (`MessageAdapter.java`, `ChatKitChatActivity.java`, `item_message.xml`): разделители дат работают (строки 1156–1170, `sameDay`/`formatDay` 5105–5129, `item_message.xml` 7–16); swipe-to-reply реализован (ItemTouchHelper, `ChatKitChatActivity.java` 523–603); группировка автора в начале burst работает для групп/комментариев (`groupedWith` 5094–5103, `bindAuthorHeader` 5289–5360).
+  Правка: `bindAuthorHeader` больше не ограничен `commentsMode || groupMode` — имя автора показывается и в DIRECT-чате при смене burst (свои ↔ собеседник). Критерий «группировка не ломает реакции/ответы/выделение» соблюдён (сброс `authorRow` в `bind` стр. 1274 сохранён).
+  commit текущий.
 
 ### 4D. Mini-app host, рейтинг, каталог
 

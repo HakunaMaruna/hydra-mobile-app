@@ -5287,7 +5287,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
      * behaves like anywhere else.
      */
     private void bindAuthorHeader(H h, Msg m, int pos) {
-        if (h.authorRow == null || !(commentsMode || groupMode) || m == null) return;
+        if (h.authorRow == null || m == null) return;
         Context ctx = h.itemView.getContext();
         String domain = null;
         try {
