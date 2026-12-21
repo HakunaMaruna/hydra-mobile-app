@@ -309,6 +309,17 @@ public final class OmemoSupport {
 
     @NonNull public OmemoManager manager() { retryIfNeeded(); return omemoManager; }
 
+    /** Context used by OMEMO store/trust (may be null before setup). */
+    @Nullable public Context appContext() { return appCtx; }
+
+    /** Own bare JID string, or empty when not bound. */
+    @NonNull public String ownBareJid() {
+        try {
+            OmemoManager m = omemoManager;
+            return (m != null && m.getOwnJid() != null) ? m.getOwnJid().toString() : "";
+        } catch (Throwable ignored) { return ""; }
+    }
+
     /**
      * Ledger of already-decrypted stanzas, for callers that decrypt themselves
      * (archived MUC posts bypass Smack's OMEMO listener).

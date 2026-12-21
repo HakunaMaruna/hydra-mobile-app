@@ -145,6 +145,11 @@ public class SettingsActivity extends AppCompatActivity {
         if (wallpaperRow != null) wallpaperRow.setOnClickListener(v ->
                 startActivity(new Intent(this, WallpaperSettingsActivity.class)));
 
+        // OMEMO устройства: показывает текущий ключ/fingerprint и даёт удалить stale-устройства.
+        View omemoDevicesRow = findViewById(R.id.omemoDevicesRow);
+        if (omemoDevicesRow != null) omemoDevicesRow.setOnClickListener(v ->
+                startActivity(new Intent(this, OmemoDevicesActivity.class)));
+
         findViewById(R.id.back).setOnClickListener(v -> BottomIsland.finishWithTransition(this));
         BottomIsland.attach(this, BottomIsland.TAB_SETTINGS);
     }

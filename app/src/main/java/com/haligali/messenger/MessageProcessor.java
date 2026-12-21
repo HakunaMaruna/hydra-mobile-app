@@ -187,7 +187,9 @@ public final class MessageProcessor {
                     && !isHealableOmemoPlaceholder(existing.text);
             if (realStored) return; // OMEMO listener already delivered the plaintext
             if (com.haligali.messenger.util.OmemoSupport.get().tryDecrypt(m, outgoing ? self : fromBare)) return;
-            body = "\u26a0\ufe0f [не удалось расшифровать OMEMO-сообщение]";
+            // Честный placeholder: старое сообщение могло быть не зашифровано на это устройство,
+            // либо локальная OMEMO-сессия устарела/повреждена.
+            body = "\u26a0\ufe0f [не удалось расшифровать OMEMO (не для этого устройства или сессия устарела)]";
         }
         // Standard retraction (XEP-0424/0425): carries no body, so it must be
         // handled before the empty-body return below. Same gating as the
@@ -247,8 +249,9 @@ public final class MessageProcessor {
             String sid = stableId != null ? stableId : m.getStanzaId();
             if (sid != null && !sid.isEmpty()
                     && !com.haligali.messenger.data.ChatStore.hasMessage(peer, sid) && !com.haligali.messenger.data.ChatStore.isDeletedId(sid)) {
+                // Честный placeholder: сообщение могло быть не зашифровано на это устройство или сессия устарела.
                 com.haligali.messenger.model.Msg ph =
-                        new com.haligali.messenger.model.Msg(peer, false, "\u26a0\ufe0f [не удалось расшифровать OMEMO-сообщение]", true);
+                        new com.haligali.messenger.model.Msg(peer, false, "\u26a0\ufe0f [не удалось расшифровать OMEMO (не для этого устройства или сессия устарела)]", true);
                 ph.id = sid;
                 long ts = xmpp.tsOf(m);
                 ph.timestamp = ts > 0L ? ts : System.currentTimeMillis();
