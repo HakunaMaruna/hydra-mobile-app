@@ -665,24 +665,18 @@ public final class OmemoSupport {
             if (m.contactSupportsOmemo(to)) return true;
 
             // A fresh peer's device list is often absent from Smack's cache.
-            // Не блокируем UI/send-path сетевым refresh: запускаем фоновое обновление,
-            // а текущий отправке даём быстрый fallback-результат.
+            // Refresh at a bounded rate, then recheck before selecting fallback.
             String key = to.toString();
             long now = System.currentTimeMillis();
             Long last = deviceListProbeAt.putIfAbsent(key, now);
             if (last == null || now - last >= DEVICE_LIST_PROBE_INTERVAL_MS) {
                 deviceListProbeAt.put(key, now);
-                final OmemoManager mm = m;
-                final BareJid toJid = to;
-                Thread t = new Thread(() -> {
-                    try {
-                        mm.requestDeviceListUpdateFor(toJid);
-                    } catch (Throwable e) {
-                        DiagLog.w("Omemo", "device list refresh failed peer=" + key + ": " + e);
-                    }
-                }, "omemo-device-refresh");
-                t.setDaemon(true);
-                t.start();
+                try {
+                    m.requestDeviceListUpdateFor(to);
+                } catch (Throwable t) {
+                    DiagLog.w("Omemo", "device list refresh failed peer=" + key + ": " + t);
+                }
+                return m.contactSupportsOmemo(to);
             }
             return false;
         } catch (Throwable t) {
