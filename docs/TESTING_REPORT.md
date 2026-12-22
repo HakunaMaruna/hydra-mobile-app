@@ -41,8 +41,12 @@
 
 - Процент покрытия (line/branch) **не измерялся** в этом проходе и не заявляется.
 - Полный прогон Gradle/CI в этом чате не запускался (и APK локально не собирался).
-- Espresso/UI instrumentation (раздел 3.3.1–3.3.3 REMEDIATION_PLAN) остаётся блокером: нужны тестовый аккаунт + серверные данные; Espresso-тестов в репозитории нет.
-- 2026-12-22 (VPS `hydra-light-1`, API 30 x86_64, 1 эмулятор): install/launch smoke для `build-1713` (`app-hydra-beta-1713.apk`, ABI включает `x86_64`) пройден — `LoginActivity` стартует, без `FATAL/AndroidRuntime` в logcat. Эмулятор остановлен после проверки.
+- 2026-12-22 (VPS `hydra-light-1`, API 30 x86_64, 1 эмулятор, build-1713 x86_64): install+launch+login+Favorites smoke пройден (аккаунт `emu_smoke_1713@localhost`); без `FATAL/AndroidRuntime/ANR`.
+- 2026-12-22 повторная сессия: login падает `AssertionError` после `login start` (до socket connected/login ok), stack trace не логируется (`describe()` возвращает только тип) — блокирует авторизованные UI-сценарии 3.3.1/3.3.2 на эмуляторе. Требует отдельного дебага.
+- 3.3.3 (private bot fail-closed) подтверждён server+code: `echo_bot` (`public=false`) не в `/api/public/bots`, карточка/аватар -> `HTTP 404 {"error":"not_found"}`; клиент `BotPreviewLoader/BotPreviewViewHolder` fail-closed.
+- 3.3.1 server fixture подтверждён: `create_room/destroy_room emu_smoke_room_1713` на msc работает (комната исчезает). UI-подтверждение не завершено из-за login AssertionError.
+- 3.3.2 код-путь подтверждён (EntityLinks/MessageAdapter/BotPreviewLoader fallback). UI-подтверждение не завершено из-за login AssertionError.
+- Espresso/UI instrumentation тестов в репозитории нет.
 
 ## Следующие шаги (безопасные)
 
