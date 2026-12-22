@@ -4979,7 +4979,7 @@ public class XmppManager {
                         return true;
                     }
                     // OMEMO не отправился — убираем оптимистичную запись и пойдём в fallback.
-                    try { com.haligali.messenger.data.ChatStore.deleteMessageLocal(peer, stanzaId); } catch (Throwable ignored) {}
+                    try { com.haligali.messenger.data.ChatStore.deleteMessageLocal(peer, stanzaId); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("SEND", "rollback optimistic omemo msg failed: " + t); }
                 }
             } catch (Throwable omemoErr) {
                 com.haligali.messenger.util.DiagLog.w("SEND", "OMEMO send failed, fallback: " + omemoErr);
