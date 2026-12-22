@@ -39,10 +39,11 @@ android {
         applicationId "com.haligali.messenger"
         minSdk 26
         targetSdk 34
-        // WebRTC ships ~41 MB of native libs for 4 ABIs. x86/x86_64 are only
-        // needed by emulators; real phones use arm64-v8a or armeabi-v7a.
+        // WebRTC ships native libs per ABI. Keep ARM for real devices and x86_64
+        // for the VPS light emulator (hydra-light-1) so CI debug APKs are testable.
+        // 32-bit x86 is intentionally excluded (no supported test target, extra size).
         ndk {
-            abiFilters 'arm64-v8a', 'armeabi-v7a'
+            abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
         }
         versionCode ((project.findProperty('vc') ?: 2) as Integer)
         // Every CI build is labelled with its GitHub run number (passed as -Pvc=<run_number>),
