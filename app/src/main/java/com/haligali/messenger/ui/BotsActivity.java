@@ -57,7 +57,7 @@ import java.util.Locale;
 import java.util.Set;
 
 /** Bots island tab: my bots first, then the global catalog (BotFather pinned). */
-public class BotsActivity extends AppCompatActivity {
+public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
     private static final String[] CATALOG_URLS = {
             "https://hydrachat.online/bots/catalog.json",
             "https://panel.hydrachat.online/api/public/bots"
