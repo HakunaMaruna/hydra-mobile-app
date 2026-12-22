@@ -1281,8 +1281,6 @@
     <string name="article_uploading">Загрузка… %1$d%%</string>
     <string name="article_insert_photo">Вставить фото</string>
     <string name="article_insert_file">Вставить файл</string>
-    <string name="article_label_photo">Фото</string>
-    <string name="article_label_file">Файл</string>
     <string name="article_insert_failed">Не удалось загрузить файл</string>
     <string name="article_sample">Пример</string>
     <string name="article_clear">Очистить</string>
@@ -1470,7 +1468,4 @@
     <string name="my_mini_apps_open">Открыть</string>
     <string name="my_mini_apps_empty">Пока нет приложений</string>
     <string name="my_mini_apps_empty_subtitle">Добавьте приложения из каталога, чтобы они появились здесь</string>
-
-    <!-- HG Aurora: WebView загрузка (MiniAppHost/WebMiniApp) -->
-    <string name="miniapp_host_load_error">Не удалось загрузить приложение</string>
 </resources>
