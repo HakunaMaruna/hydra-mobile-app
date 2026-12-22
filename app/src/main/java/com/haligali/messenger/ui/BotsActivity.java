@@ -1271,6 +1271,51 @@ public class BotsActivity extends AppCompatActivity {
                 avatarPhoto.setVisibility(View.VISIBLE);
                 avatarPhoto.setClipToOutline(true);
                 if (avatar != null) avatar.setVisibility(View.GONE);
+            } else if (b.photoUrl != null && (b.photoUrl.startsWith("http://") || b.photoUrl.startsWith("https://"))) {
+                // Загружаем логотип mini-app по URL и кешируем как avatar.
+                avatarPhoto.setVisibility(View.GONE);
+                if (avatar != null) {
+                    avatar.setVisibility(View.VISIBLE);
+                    String letter = title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.getDefault());
+                    avatar.setText(letter);
+                }
+                final String photoUrl = b.photoUrl;
+                final String jidKey = b.jid;
+                final ImageView target = avatarPhoto;
+                final TextView fallback = avatar;
+                target.setTag(photoUrl);
+                new Thread(() -> {
+                    try {
+                        java.net.URL url = new java.net.URL(photoUrl);
+                        java.net.HttpURLConnection c = (java.net.HttpURLConnection) url.openConnection();
+                        c.setConnectTimeout(7000);
+                        c.setReadTimeout(10000);
+                        c.setRequestProperty("Accept", "image/png,image/*;q=0.8,*/*;q=0.5");
+                        c.connect();
+                        if (c.getResponseCode() != 200) return;
+                        byte[] bytes;
+                        try (java.io.InputStream in = c.getInputStream(); java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream()) {
+                            byte[] buf = new byte[8192];
+                            int n; int total = 0;
+                            while ((n = in.read(buf)) > 0) {
+                                bos.write(buf, 0, n);
+                                total += n;
+                                if (total > 1024 * 1024) return; // защита от больших файлов
+                            }
+                            bytes = bos.toByteArray();
+                        }
+                        Bitmap decoded = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                        if (decoded == null) return;
+                        AvatarStore.save(BotsActivity.this, jidKey, bytes);
+                        runOnUiThread(() -> {
+                            if (!photoUrl.equals(target.getTag())) return;
+                            target.setImageBitmap(decoded);
+                            target.setVisibility(View.VISIBLE);
+                            target.setClipToOutline(true);
+                            if (fallback != null) fallback.setVisibility(View.GONE);
+                        });
+                    } catch (Throwable ignored) {}
+                }, "miniapp-logo-load").start();
             } else {
                 avatarPhoto.setVisibility(View.GONE);
                 if (avatar != null) {
