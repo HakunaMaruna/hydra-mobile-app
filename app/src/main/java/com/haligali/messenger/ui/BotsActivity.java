@@ -309,14 +309,47 @@ public class BotsActivity extends AppCompatActivity {
         out.add(systemBot("support", getString(R.string.bot_support_name),
                 getString(R.string.bot_support_desc), getString(R.string.bot_support_about), 28));
 
-        // Призрачное мини-приложение убрано из системных ботов: внешние mini-app
-        // пользователь добавляет сам через URL (каталог — landing/miniapps/catalog.json).
-        BotEntry currency = systemBot("currency_app", "Курс валют",
-                "Актуальный курс валют", "Мини-приложение: курс валют", 26);
-        currency.tags.add("app");
-        currency.description = "Мини-приложение: актуальный курс валют";
-        fillMiniAppStats(currency, "currency_app");
-        out.add(currency);
+        // Мини-приложения из каталога (web mini-apps) показываем в общем каталоге.
+        try {
+            java.util.List<com.haligali.messenger.miniapp.MiniAppManifest> catalog =
+                    com.haligali.messenger.miniapp.MiniAppCatalog.INSTANCE.loadCached(this);
+            if (catalog == null || catalog.isEmpty()) {
+                catalog = com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.getManifests();
+            }
+            if (catalog == null || catalog.isEmpty()) {
+                catalog = com.haligali.messenger.miniapp.MiniAppCatalog.INSTANCE.fallback();
+            }
+            int rank = 27;
+            for (com.haligali.messenger.miniapp.MiniAppManifest m : catalog) {
+                if (m == null) continue;
+                String id = m.getId();
+                if (id == null || id.trim().isEmpty()) continue;
+                // не дублируем уже добавленных ботов
+                boolean exists = false;
+                for (BotEntry e : out) { if (id.equals(e.name)) { exists = true; break; } }
+                if (exists) continue;
+                if (!"web".equalsIgnoreCase(m.getType())) continue;
+                String title = (m.getTitle() == null || m.getTitle().trim().isEmpty()) ? id : m.getTitle();
+                String sub = m.getSubtitle() == null ? "" : m.getSubtitle();
+                BotEntry e = systemBot(id, title, sub, sub, rank--);
+                e.tags.add("app");
+                e.description = sub;
+                e.installs = m.getInstalls();
+                e.users = m.getUsers();
+                e.ratingAvg = m.getRatingAvg();
+                e.ratingCount = m.getRatingCount();
+                e.featured = m.getFeatured() || m.getRecommended();
+                out.add(e);
+            }
+        } catch (Throwable t) {
+            // fallback: хотя бы валюту
+            BotEntry currency = systemBot("currency_app", "Курс валют",
+                    "Актуальный курс валют", "Мини-приложение: курс валют", 26);
+            currency.tags.add("app");
+            currency.description = "Мини-приложение: актуальный курс валют";
+            fillMiniAppStats(currency, "currency_app");
+            out.add(currency);
+        }
         return out;
     }
 
