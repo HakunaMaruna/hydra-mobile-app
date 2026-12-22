@@ -81,7 +81,7 @@
                     android:maxLines="1" android:ellipsize="end" android:visibility="gone"/>
                 <TextView android:id="@+id/replyPreview" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:maxLines="4" android:ellipsize="end"
-                    android:textColor="@color/text_secondary" android:textSize="13sp"
+                    android:textColor="@color/hg_bubble_in_meta" android:textSize="13sp"
                     android:lineSpacingExtra="1dp"/>
             </LinearLayout>
         </LinearLayout>
@@ -270,7 +270,7 @@
                 android:layout_marginStart="48dp"
                 android:layout_marginTop="2dp"
                 android:fontFamily="monospace"
-                android:textColor="@color/text_secondary"
+                android:textColor="@color/hg_meta_on_primary"
                 android:textSize="12sp"
                 android:text="0:00 / 0:00" />
         </LinearLayout>
@@ -288,7 +288,7 @@
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:maxWidth="252dp"
-                android:textColor="@color/text_primary" android:textSize="15sp"
+                android:textColor="@color/hg_bubble_in_text" android:textSize="15sp"
                 android:maxLines="2" android:ellipsize="end"/>
                             <ImageView
                     android:id="@+id/fileAction"
@@ -313,7 +313,7 @@
             android:id="@+id/body"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:maxWidth="@dimen/hg_bubble_max_width"
-            android:textColor="@color/text_primary" android:textSize="15sp"
+            android:textColor="@color/hg_bubble_in_text" android:textSize="15sp"
             android:lineSpacingExtra="2dp"
             android:paddingStart="@dimen/hg_bubble_padding_h"
             android:paddingEnd="@dimen/hg_bubble_padding_h"
@@ -370,10 +370,10 @@
                     android:layout_weight="1" android:layout_marginStart="10dp"
                     android:orientation="vertical">
                     <TextView android:id="@+id/entityTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
+                        android:textColor="@color/hg_bubble_in_text" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
                     <TextView android:id="@+id/entityDesc" android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:textColor="@color/text_secondary" android:textSize="12sp" android:maxLines="2" android:ellipsize="end"/>
+                        android:textColor="@color/hg_bubble_in_meta" android:textSize="12sp" android:maxLines="2" android:ellipsize="end"/>
                 </LinearLayout>
             </LinearLayout>
             <LinearLayout android:id="@+id/linkTextBlock" android:layout_width="match_parent"
@@ -381,10 +381,10 @@
                 android:paddingStart="10dp" android:paddingEnd="10dp"
                 android:paddingTop="8dp" android:paddingBottom="8dp">
                 <TextView android:id="@+id/linkTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" android:maxLines="2" android:ellipsize="end"/>
+                    android:textColor="@color/hg_bubble_in_text" android:textSize="13sp" android:textStyle="bold" android:maxLines="2" android:ellipsize="end"/>
                 <TextView android:id="@+id/linkDesc" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:textColor="@color/text_secondary" android:textSize="12sp" android:maxLines="2" android:ellipsize="end"/>
+                    android:textColor="@color/hg_bubble_in_meta" android:textSize="12sp" android:maxLines="2" android:ellipsize="end"/>
                 <TextView android:id="@+id/linkDomain" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:textColor="@color/hg_primary_text" android:textSize="11sp" android:textStyle="bold"/>
@@ -427,7 +427,7 @@
             android:paddingStart="@dimen/hg_bubble_padding_h"
             android:paddingEnd="@dimen/hg_bubble_padding_h"
             android:paddingTop="0dp" android:paddingBottom="2dp"
-            android:textColor="@color/text_secondary" android:textSize="13sp"
+            android:textColor="@color/hg_bubble_in_meta" android:textSize="13sp"
             android:textStyle="italic" android:visibility="gone"/>
 
         <!-- Time, ticks and the encryption lock: green locked, red open. -->
@@ -461,7 +461,7 @@
                 android:paddingBottom="@dimen/hg_bubble_padding_v"
                 android:paddingTop="2dp"
                 android:fontFeatureSettings="tnum"
-                android:textColor="@color/text_secondary" android:textSize="12sp" />
+                android:textColor="@color/hg_bubble_in_meta" android:textSize="12sp" />
         </LinearLayout>
 
         <!-- 10.2.2: явная кнопка повтора для неудачной отправки/расшифровки -->
@@ -596,7 +596,7 @@
             <TextView android:id="@+id/articleMeta"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:fontFeatureSettings="tnum"
-                android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                android:textColor="@color/hg_bubble_in_meta" android:textSize="12sp"/>
         </LinearLayout>
 
         <!-- Reactions inside the card, under the post content (Telegram model).

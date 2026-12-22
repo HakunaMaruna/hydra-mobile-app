@@ -176,11 +176,11 @@ public class SpacePreviewViewHolder extends RecyclerView.ViewHolder {
         if (linkTitle != null) {
             linkTitle.setVisibility(View.VISIBLE);
             linkTitle.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
+                    m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_bubble_in_text));
         }
         if (linkDesc != null) {
             linkDesc.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+                    m.outgoing ? R.color.hg_meta_on_primary : R.color.hg_bubble_in_meta));
         }
         if (linkDomain != null) {
             linkDomain.setVisibility(View.VISIBLE);

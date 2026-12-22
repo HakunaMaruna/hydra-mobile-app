@@ -23,7 +23,7 @@
     <!-- Brand / actions — NEUTRAL slate gray instead of indigo blue -->
     <color name="hg_primary">#20A56A</color>
     <color name="hg_primary_pressed">#178554</color>
-    <color name="hg_primary_text">#178554</color>
+    <color name="hg_primary_text">#116B40</color>
     <color name="hg_on_primary">#07130D</color>
     <color name="hg_primary_container">#E3F3EA</color>
     <color name="hg_on_primary_container">#0E2B1D</color>
@@ -51,20 +51,22 @@
     <color name="hg_chat_badge_private_stroke">#CCEF4444</color>
 
     <!-- Chat bubbles -->
-    <color name="hg_bubble_in">#2A2F3A</color>
-    <color name="hg_bubble_in_end">#25332D</color>
+    <color name="hg_bubble_in">#EEF1F7</color>
+    <color name="hg_bubble_in_end">#E6ECF5</color>
     <color name="hg_bubble_out">#0E1A26</color>
     <color name="hg_bubble_out_end">#2E1B4A</color>
     <color name="hg_quote_in">#DDE4F0</color>
+    <color name="hg_bubble_in_text">#0E1116</color>
+    <color name="hg_bubble_in_meta">#525A68</color>
     <color name="hg_bubble_out_text">#FFFFFF</color>
     <color name="hg_meta_on_primary">#CCFFFFFF</color>
     <color name="hg_tick_on_primary">#FFFFFF</color>
     <color name="hg_tick_on_primary_dim">#CCFFFFFF</color>
     <color name="hg_tick_error_on_primary">#FFC2C9</color>
-    <color name="hg_tick_read">#34D399</color>
+    <color name="hg_tick_read">#116B40</color>
     <color name="hg_tick_read_on_primary">#7CFFCB</color>
-    <color name="hg_wave_in_played">#5A6270</color>
-    <color name="hg_wave_in_unplayed">#665A6270</color>
+    <color name="hg_wave_in_played">#C9D3E3</color>
+    <color name="hg_wave_in_unplayed">#80C9D3E3</color>
     <color name="hg_wave_out_played">#FFFFFF</color>
     <color name="hg_wave_out_unplayed">#B3FFFFFF</color>
     <color name="hg_voice_out_circle">#33FFFFFF</color>
@@ -107,6 +109,8 @@
 
     <!-- Hydra brand artwork -->
     <color name="hydra_navy">#111111</color>
+    <color name="hg_brand_card_bg">#FFFFFF</color>
+    <color name="hg_brand_card_stroke">#DEDEE2</color>
 
     <!-- Presence -->
     <color name="hg_status_online">#20A56A</color>
@@ -121,11 +125,11 @@
     <color name="hg_progress_face">#A0FFFFFF</color>
 
     <!-- Polls -->
-    <color name="hg_poll_row_selected">#2420A56A</color>
-    <color name="hg_poll_stroke">#78FFFFFF</color>
-    <color name="hg_poll_tally_selected">#8EE6B8</color>
-    <color name="hg_poll_icon_bg">#28FFFFFF</color>
-    <color name="hg_poll_icon_stroke">#A0FFFFFF</color>
+    <color name="hg_poll_row_selected">#1F20A56A</color>
+    <color name="hg_poll_stroke">#33116B40</color>
+    <color name="hg_poll_tally_selected">#0F5C37</color>
+    <color name="hg_poll_icon_bg">#14116B40</color>
+    <color name="hg_poll_icon_stroke">#66116B40</color>
 
     <!-- Wallpapers -->
     <color name="hg_wallpaper_dusk_start">#1E1B2E</color>

@@ -53,6 +53,8 @@
     <color name="hg_bubble_out">#0E1A26</color>
     <color name="hg_bubble_out_end">#2E1B4A</color>
     <color name="hg_quote_in">#252E3D</color>
+    <color name="hg_bubble_in_text">#F3F3F4</color>
+    <color name="hg_bubble_in_meta">#A7A8AC</color>
     <color name="hg_bubble_out_text">#FFFFFF</color>
     <color name="hg_meta_on_primary">#CCFFFFFF</color>
     <color name="hg_tick_on_primary">#FFFFFF</color>
@@ -65,6 +67,17 @@
     <color name="hg_wave_out_played">#FFFFFF</color>
     <color name="hg_wave_out_unplayed">#B3FFFFFF</color>
     <color name="hg_voice_out_circle">#33FFFFFF</color>
+
+    <!-- Polls (keep bright-on-dark bubble contrast) -->
+    <color name="hg_poll_row_selected">#2420A56A</color>
+    <color name="hg_poll_stroke">#78FFFFFF</color>
+    <color name="hg_poll_tally_selected">#8EE6B8</color>
+    <color name="hg_poll_icon_bg">#28FFFFFF</color>
+    <color name="hg_poll_icon_stroke">#A0FFFFFF</color>
+
+    <!-- Hydra brand artwork card -->
+    <color name="hg_brand_card_bg">#111111</color>
+    <color name="hg_brand_card_stroke">#26FFFFFF</color>
 
     <!-- Neon rim for popup menus -->
     <color name="hg_neon_a">#5ED98A</color>

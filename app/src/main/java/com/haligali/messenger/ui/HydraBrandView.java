@@ -79,11 +79,11 @@ public class HydraBrandView extends View {
         cardRadius = 24f * d;
 
         cardPaint.setStyle(Paint.Style.FILL);
-        cardPaint.setColor(ContextCompat.getColor(context, R.color.hydra_navy));
+        cardPaint.setColor(ContextCompat.getColor(context, R.color.hg_brand_card_bg));
 
         cardLinePaint.setStyle(Paint.Style.STROKE);
         cardLinePaint.setStrokeWidth(Math.max(1f, d));
-        cardLinePaint.setColor(0x26FFFFFF);
+        cardLinePaint.setColor(ContextCompat.getColor(context, R.color.hg_brand_card_stroke));
 
         int neonA = ContextCompat.getColor(context, R.color.hg_neon_a);
         int neonB = ContextCompat.getColor(context, R.color.hg_neon_b);

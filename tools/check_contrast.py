@@ -26,31 +26,40 @@ MIN_LARGE = 3.0    # крупный текст (>= 18pt / >= 14pt bold) и ик�
 
 
 def parse_colors(path):
-    """Вернуть dict name -> hex (без #) из colors.xml."""
+    """Вернуть dict name -> raw value (#AARRGGBB or #RRGGBB or @color/...)."""
     colors = {}
     if not path.exists():
         return colors
     text = path.read_text(encoding="utf-8")
     for m in re.finditer(
-        r'<color\s+name="([^"]+)">\s*(#?[0-9A-Fa-f]{6,8})\s*</color>', text
+        r'<color\s+name="([^"]+)">\s*(#[0-9A-Fa-f]{6,8}|@color/[A-Za-z0-9_]+)\s*</color>',
+        text,
     ):
-        name, value = m.group(1), m.group(2).lstrip("#")
-        if len(value) == 8:
-            value = value[2:]  # отрезаем альфа-канал для расчёта яркости
-        colors[name] = value.upper()
+        colors[m.group(1)] = m.group(2).strip()
     return colors
 
 
-def resolve(name, light, dark):
-    """Взять значение токена (поддержка ссылок @color/XXX)."""
-    value = light.get(name) or dark.get(name)
-    if value is None and name.startswith("@color/"):
-        value = light.get(name[7:]) or dark.get(name[7:])
-    if value:
-        value = value.lstrip("#")
-        if len(value) == 8:
-            value = value[2:]
-    return value
+def resolve(name, light, dark, _seen=None):
+    """Взять hex (RRGGBB) токена; рекурсивно разворачивает @color/ ссылки."""
+    if _seen is None:
+        _seen = set()
+    if not name or name in _seen:
+        return None
+    _seen.add(name)
+    ref = name[7:] if name.startswith("@color/") else name
+    value = light.get(ref)
+    if value is None:
+        value = dark.get(ref)
+    if value is None:
+        return None
+    if value.startswith("@color/"):
+        return resolve(value, light, dark, _seen)
+    value = value.lstrip("#")
+    if len(value) == 8:
+        value = value[2:]  # отрезаем альфа-канал для расчёта яркости
+    if len(value) != 6:
+        return None
+    return value.upper()
 
 
 def lum(hex6):
@@ -67,8 +76,7 @@ def contrast(a, b):
     return (l1 + 0.05) / (l2 + 0.05)
 
 
-# Пары для проверки: (имя, цвет_передовая, цвет_фон, порог, тема).
-# Если цвет — None, берётся по умолчанию для темы.
+# Пары для проверки: (имя, цвет_передний, цвет_фон, порог, тема).
 DEFAULT_PAIRS = [
     # Светлая тема.
     ("chats_text_primary на chats_bg (light)", "chats_text_primary", "chats_bg", MIN_NORMAL, "light"),
@@ -77,7 +85,19 @@ DEFAULT_PAIRS = [
     ("hg_text на hg_bg (light)", "hg_text", "hg_bg", MIN_NORMAL, "light"),
     ("hg_text_2 на hg_bg (light)", "hg_text_2", "hg_bg", MIN_NORMAL, "light"),
     ("hg_text_3 на hg_bg (light)", "hg_text_3", "hg_bg", MIN_LARGE, "light"),
-    ("hg_primary как текст на hg_surface (light)", "hg_primary", "hg_surface", MIN_NORMAL, "light"),
+    ("hg_primary_text на hg_surface (light)", "hg_primary_text", "hg_surface", MIN_NORMAL, "light"),
+    ("hg_primary_text на hg_bg (light)", "hg_primary_text", "hg_bg", MIN_NORMAL, "light"),
+    ("hg_primary_text на hg_primary_container (light)", "hg_primary_text", "hg_primary_container", MIN_NORMAL, "light"),
+    ("hg_bubble_in_text на hg_bubble_in (light)", "hg_bubble_in_text", "hg_bubble_in", MIN_NORMAL, "light"),
+    ("hg_bubble_in_meta на hg_bubble_in (light)", "hg_bubble_in_meta", "hg_bubble_in", MIN_NORMAL, "light"),
+    ("hg_bubble_in_text на hg_quote_in (light)", "hg_bubble_in_text", "hg_quote_in", MIN_NORMAL, "light"),
+    ("hg_bubble_in_meta на hg_quote_in (light)", "hg_bubble_in_meta", "hg_quote_in", MIN_NORMAL, "light"),
+    ("hg_primary_text на hg_bubble_in (light)", "hg_primary_text", "hg_bubble_in", MIN_NORMAL, "light"),
+    ("hg_bubble_out_text на hg_bubble_out (light)", "hg_bubble_out_text", "hg_bubble_out", MIN_NORMAL, "light"),
+    ("hg_meta_on_primary на hg_bubble_out (light)", "hg_meta_on_primary", "hg_bubble_out", MIN_NORMAL, "light"),
+    ("hg_on_primary на hg_primary (light)", "hg_on_primary", "hg_primary", MIN_NORMAL, "light"),
+    ("hg_tick_read на hg_bubble_in (light)", "hg_tick_read", "hg_bubble_in", MIN_LARGE, "light"),
+    ("hg_danger_text на hg_bubble_in (light)", "hg_danger_text", "hg_bubble_in", MIN_NORMAL, "light"),
     ("chats_text_primary на glass_mid (light)", "chats_text_primary", "chats_island_glass_mid", MIN_NORMAL, "light"),
     ("chats_text_secondary на glass_mid (light)", "chats_text_secondary", "chats_island_glass_mid", MIN_NORMAL, "light"),
     # Тёмная тема.
@@ -87,6 +107,16 @@ DEFAULT_PAIRS = [
     ("hg_text на hg_bg (night)", "hg_text", "hg_bg", MIN_NORMAL, "night"),
     ("hg_text_2 на hg_bg (night)", "hg_text_2", "hg_bg", MIN_NORMAL, "night"),
     ("hg_text_3 на hg_bg (night)", "hg_text_3", "hg_bg", MIN_LARGE, "night"),
+    ("hg_bubble_in_text на hg_bubble_in (night)", "hg_bubble_in_text", "hg_bubble_in", MIN_NORMAL, "night"),
+    ("hg_bubble_in_meta на hg_bubble_in (night)", "hg_bubble_in_meta", "hg_bubble_in", MIN_NORMAL, "night"),
+    ("hg_bubble_in_text на hg_quote_in (night)", "hg_bubble_in_text", "hg_quote_in", MIN_NORMAL, "night"),
+    ("hg_bubble_in_meta на hg_quote_in (night)", "hg_bubble_in_meta", "hg_quote_in", MIN_NORMAL, "night"),
+    ("hg_primary_text на hg_bubble_in (night)", "hg_primary_text", "hg_bubble_in", MIN_NORMAL, "night"),
+    ("hg_bubble_out_text на hg_bubble_out (night)", "hg_bubble_out_text", "hg_bubble_out", MIN_NORMAL, "night"),
+    ("hg_meta_on_primary на hg_bubble_out (night)", "hg_meta_on_primary", "hg_bubble_out", MIN_NORMAL, "night"),
+    ("hg_on_primary на hg_primary (night)", "hg_on_primary", "hg_primary", MIN_NORMAL, "night"),
+    ("hg_tick_read на hg_bubble_in (night)", "hg_tick_read", "hg_bubble_in", MIN_LARGE, "night"),
+    ("hg_danger_text на hg_bubble_in (night)", "hg_danger_text", "hg_bubble_in", MIN_NORMAL, "night"),
     ("chats_text_primary на glass_mid (night)", "chats_text_primary", "chats_island_glass_mid", MIN_NORMAL, "night"),
     ("chats_text_secondary на glass_mid (night)", "chats_text_secondary", "chats_island_glass_mid", MIN_NORMAL, "night"),
 ]
@@ -102,14 +132,16 @@ def main():
 
     failures = 0
     checked = 0
-    print(f"{'пара':<52} {'контраст':>9}  {'порог':>6}  {'статус':<7}  (light/{dark})")
-    print("-" * 90)
+    print(f"{'пара':<52} {'контраст':>9}  {'порог':>6}  статус")
+    print("-" * 92)
 
     for name, fg, bg, threshold, theme in DEFAULT_PAIRS:
-        fg_val = resolve(fg, light if theme == "light" else dark, dark if theme == "light" else light)
-        bg_val = resolve(bg, light if theme == "light" else dark, dark if theme == "light" else light)
+        theme_map = light if theme == "light" else dark
+        other = dark if theme == "light" else light
+        fg_val = resolve(fg, theme_map, other)
+        bg_val = resolve(bg, theme_map, other)
         if not fg_val or not bg_val:
-            print(f"{name:<52} {'-':>9}  {threshold:>6}  {'MISSING':<7}  (цвет не найден)")
+            print(f"{name:<52} {'-':>9}  {threshold:>6}  MISSING  ({fg}={fg_val} {bg}={bg_val})")
             failures += 1
             continue
         c = contrast(fg_val, bg_val)
@@ -119,7 +151,7 @@ def main():
             failures += 1
         print(f"{name:<52} {c:>8.2f}  {threshold:>6}  {status:<7}  #{fg_val} на #{bg_val}")
 
-    print("-" * 90)
+    print("-" * 92)
     print(f"Проверено пар: {checked}, не прошло: {failures}")
     if failures:
         print("РЕЗУЛЬТАТ: ЕСТЬ НАРУШЕНИЯ контраста (см. выше).")

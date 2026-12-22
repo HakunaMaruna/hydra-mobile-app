@@ -173,7 +173,7 @@ public final class WallpaperStore {
             try { preset = Integer.parseInt(s.substring("preset:".length()).trim()); }
             catch (Throwable ignored) { preset = 0; }
         }
-        int imageRes = imageResForPreset(preset);
+        int imageRes = imageResForPreset(ctx, preset);
         if (imageRes != 0 && photoView != null) {
             photoView.setImageResource(imageRes);
             photoView.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -187,8 +187,17 @@ public final class WallpaperStore {
 
     /** Returns the drawable resource id for image-based presets, or 0 for color/gradient presets. */
     public static int imageResForPreset(int preset) {
+        return imageResForPreset(null, preset);
+    }
+
+    public static int imageResForPreset(@Nullable Context ctx, int preset) {
         switch (preset) {
-            case PRESET_DEFAULT: return R.drawable.wallpaper_default;
+            case PRESET_DEFAULT:
+                // Theme-aware default wallpaper (P0-1): light preset for light theme.
+                if (ctx != null && !com.haligali.messenger.util.ThemePrefs.isNoir(ctx)) {
+                    return R.drawable.wallpaper_light;
+                }
+                return R.drawable.wallpaper_default;
             case PRESET_LIGHT: return R.drawable.wallpaper_light;
             case PRESET_DUSK: return R.drawable.wallpaper_dusk;
             default: return 0;
@@ -200,7 +209,7 @@ public final class WallpaperStore {
     }
 
     @NonNull public static Drawable presetDrawable(@NonNull Context ctx, int preset) {
-        int imageRes = imageResForPreset(preset);
+        int imageRes = imageResForPreset(ctx, preset);
         if (imageRes != 0) {
             Drawable d = ContextCompat.getDrawable(ctx, imageRes);
             return d != null ? d : new ColorDrawable(ContextCompat.getColor(ctx, R.color.screen_bg));

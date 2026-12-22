@@ -210,7 +210,7 @@ public class ChatActivity extends AppCompatActivity implements XmppManager.XmppL
 
             TextView body = new TextView(ctx);
             body.setText(m.text);
-            body.setTextColor(m.outgoing ? Color.WHITE : ctx.getColor(R.color.text_primary));
+            body.setTextColor(m.outgoing ? Color.WHITE : ctx.getColor(R.color.hg_bubble_in_text));
             body.setTextSize(15);
             body.setMaxWidth((int)(260*d));
             bubble.addView(body);
@@ -230,7 +230,7 @@ public class ChatActivity extends AppCompatActivity implements XmppManager.XmppL
             TextView time = new TextView(ctx);
             time.setText(timeFmt.format(new Date(m.timestamp)));
             time.setTextSize(11);
-            time.setTextColor(m.outgoing ? ctx.getColor(R.color.hg_meta_on_primary) : ctx.getColor(R.color.text_secondary));
+            time.setTextColor(m.outgoing ? ctx.getColor(R.color.hg_meta_on_primary) : ctx.getColor(R.color.hg_bubble_in_meta));
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             tlp.setMargins((int)(4*d), 0, 0, 0);

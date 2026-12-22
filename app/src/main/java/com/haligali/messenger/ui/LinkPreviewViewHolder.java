@@ -107,8 +107,8 @@ public class LinkPreviewViewHolder extends RecyclerView.ViewHolder {
     }
 
     private void setupColors(Context ctx, Msg m) {
-        int titleColor = m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary;
-        int descColor = m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary;
+        int titleColor = m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_bubble_in_text;
+        int descColor = m.outgoing ? R.color.hg_meta_on_primary : R.color.hg_bubble_in_meta;
         int domainColor = m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_primary_text;
         if (linkTitle != null)
             linkTitle.setTextColor(ContextCompat.getColor(ctx, titleColor));

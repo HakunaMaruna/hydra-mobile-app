@@ -1200,15 +1200,16 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
 
         // Text and controls follow the bubble role instead of being hard-coded.
-        int bubbleText = ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out_text : R.color.hg_text);
+        int bubbleText = ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out_text : R.color.hg_bubble_in_text);
         h.body.setTextColor(bubbleText);
         h.body.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,
                 15f * com.haligali.messenger.util.ThemePrefs.getFontScale(ctx));
         h.fileName.setTextColor(bubbleText);
-        h.voiceDuration.setTextColor(bubbleText);
+        // Voice capsule is intentionally dark in both themes.
+        h.voiceDuration.setTextColor(ContextCompat.getColor(ctx, R.color.hg_meta_on_primary));
         h.voiceSpeed.setTextColor(Color.WHITE);
         h.meta.setTextColor(ContextCompat.getColor(ctx,
-                out ? R.color.hg_meta_on_primary : R.color.hg_text_2));
+                out ? R.color.hg_meta_on_primary : R.color.hg_bubble_in_meta));
         h.voicePlay.setBackgroundResource(R.drawable.bg_voice_btn);
 
         // reset
@@ -1316,11 +1317,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.replyBlock.setBackgroundResource(out ? R.drawable.bg_reply_quote_out : R.drawable.bg_reply_quote_in);
             if (h.replyAuthor != null) {
                 h.replyAuthor.setTextColor(out ? 0xFFFFFFFF
-                        : ContextCompat.getColor(ctx, R.color.hg_primary));
+                        : ContextCompat.getColor(ctx, R.color.hg_primary_text));
             }
             if (h.replyPreview != null) {
                 h.replyPreview.setTextColor(ContextCompat.getColor(ctx,
-                        out ? R.color.hg_meta_on_primary : R.color.hg_text_2));
+                        out ? R.color.hg_meta_on_primary : R.color.hg_bubble_in_meta));
             }
             String author = null;
             final String qTarget = quoteTargetId(m);
@@ -2311,9 +2312,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.bubble.setLayoutParams(bubbleLpPoll);
         Context ctx = h.itemView.getContext();
         int mainColor = ContextCompat.getColor(ctx,
-                m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_text);
+                m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_bubble_in_text);
         int secondColor = ContextCompat.getColor(ctx,
-                m.outgoing ? R.color.hg_meta_on_primary : R.color.hg_text_2);
+                m.outgoing ? R.color.hg_meta_on_primary : R.color.hg_bubble_in_meta);
         int accent = ContextCompat.getColor(ctx, R.color.hg_primary);
         int dividerColor = ContextCompat.getColor(ctx, R.color.hg_tick_on_primary_dim);
 
@@ -2853,12 +2854,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.entityTitle != null) {
             h.entityTitle.setText(title);
             h.entityTitle.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
+                    m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_bubble_in_text));
         }
         if (h.entityDesc != null) {
             h.entityDesc.setText(desc);
             h.entityDesc.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+                    m.outgoing ? R.color.hg_meta_on_primary : R.color.hg_bubble_in_meta));
         }
         android.graphics.Bitmap bmp = null;
         try { bmp = com.haligali.messenger.util.AvatarStore.load(ctx, ent.jid); } catch (Throwable ignored) {}
@@ -3044,12 +3045,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
         if (h.linkTitle != null) {
             h.linkTitle.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
+                    m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_bubble_in_text));
             h.linkTitle.setText(R.string.sticker_pack_label);
         }
         if (h.linkDesc != null) {
             h.linkDesc.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+                    m.outgoing ? R.color.hg_meta_on_primary : R.color.hg_bubble_in_meta));
             h.linkDesc.setVisibility(View.VISIBLE);
             h.linkDesc.setText(R.string.sticker_pack_loading);
         }
@@ -3104,9 +3105,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.linkPreview.setBackgroundResource(m.outgoing
                 ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
         if (h.linkTitle != null) h.linkTitle.setTextColor(ContextCompat.getColor(ctx,
-                m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
+                m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_bubble_in_text));
         if (h.linkDesc != null) h.linkDesc.setTextColor(ContextCompat.getColor(ctx,
-                m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+                m.outgoing ? R.color.hg_meta_on_primary : R.color.hg_bubble_in_meta));
         if (h.linkDomain != null) h.linkDomain.setTextColor(ContextCompat.getColor(ctx,
                 m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_primary_text));
         boolean installed = false;
@@ -3209,13 +3210,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.linkTitle.setVisibility(View.VISIBLE);
             h.linkTitle.setText("@" + ent.name);
             h.linkTitle.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
+                    m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_bubble_in_text));
         }
         if (h.linkDesc != null) {
             h.linkDesc.setVisibility(View.VISIBLE);
             h.linkDesc.setText(ctx.getString(R.string.entity_app));
             h.linkDesc.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+                    m.outgoing ? R.color.hg_meta_on_primary : R.color.hg_bubble_in_meta));
         }
         if (h.linkDomain != null) {
             h.linkDomain.setVisibility(View.VISIBLE);
@@ -3253,13 +3254,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.linkTitle.setVisibility(View.VISIBLE);
             h.linkTitle.setText("@" + ent.name);
             h.linkTitle.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
+                    m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_bubble_in_text));
         }
         if (h.linkDesc != null) {
             h.linkDesc.setVisibility(View.VISIBLE);
             h.linkDesc.setText(ctx.getString(R.string.entity_emoji));
             h.linkDesc.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+                    m.outgoing ? R.color.hg_meta_on_primary : R.color.hg_bubble_in_meta));
         }
         if (h.linkDomain != null) {
             h.linkDomain.setVisibility(View.VISIBLE);
@@ -4646,7 +4647,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         setChildMarginsDp(h, h.metaRow, 0, 0, 0, 0);
         if (h.meta != null) h.meta.setPadding(dp(h, 12), 0, dp(h, 12), dp(h, 8));
         h.meta.setTextColor(ContextCompat.getColor(h.itemView.getContext(),
-                m.outgoing ? R.color.hg_meta_on_primary : R.color.hg_text_2));
+                m.outgoing ? R.color.hg_meta_on_primary : R.color.hg_bubble_in_meta));
         h.voiceRow.setVisibility(View.VISIBLE);
         h.voiceSpeed.setVisibility(View.VISIBLE);
         float[] samples = WaveformView.parse(m.waveform);
@@ -5489,8 +5490,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             chip.setPadding(dp(h, 6), dp(h, 2), dp(h, 6), dp(h, 2));
             boolean own = emoji.equals(mine);
             chip.setBackgroundResource(own ? R.drawable.bg_reaction_chip_on : R.drawable.bg_reaction_chip);
-            chip.setTextColor(own ? android.graphics.Color.WHITE
-                    : ContextCompat.getColor(ctx, R.color.hg_text));
+            chip.setTextColor(own
+                    ? ContextCompat.getColor(ctx, R.color.hg_on_primary)
+                    : ContextCompat.getColor(ctx, R.color.hg_bubble_in_text));
             android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
                     android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
                     android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -5511,7 +5513,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         Context ctx = h.itemView.getContext();
         boolean onImage = tv.getId() == R.id.imageMeta;
         String marks = "";
-        int color = ContextCompat.getColor(ctx, R.color.hg_text_3);
+        int color = ContextCompat.getColor(ctx, R.color.hg_bubble_in_meta);
         if (m.status >= 2) { // read
             marks = " ✓✓";
             color = ContextCompat.getColor(ctx,
@@ -5519,15 +5521,15 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         } else if (m.status == 1) { // delivered
             marks = " ✓✓";
             color = ContextCompat.getColor(ctx,
-                    (m.outgoing || onImage) ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3);
+                    (m.outgoing || onImage) ? R.color.hg_tick_on_primary_dim : R.color.hg_bubble_in_meta);
         } else if (m.status < 0) { // failed
             marks = "  !";
             color = ContextCompat.getColor(ctx,
-                    (m.outgoing || onImage) ? R.color.hg_tick_error_on_primary : R.color.hg_danger);
+                    (m.outgoing || onImage) ? R.color.hg_tick_error_on_primary : R.color.hg_danger_text);
         } else { // sent
             marks = " ✓";
             color = ContextCompat.getColor(ctx,
-                    (m.outgoing || onImage) ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3);
+                    (m.outgoing || onImage) ? R.color.hg_tick_on_primary_dim : R.color.hg_bubble_in_meta);
         }
         String shown = time + (m.edited ? " • " + ctx.getString(R.string.msg_edited) : "") + marks;
         int reposts = com.haligali.messenger.data.ChatStore.repostCountOf(m);

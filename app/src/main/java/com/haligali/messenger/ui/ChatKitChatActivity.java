@@ -274,6 +274,13 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
         getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+        // Chat/wallpaper backgrounds are image-based and dark; keep system icons light.
+        androidx.core.view.WindowInsetsControllerCompat insetsController =
+                androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (insetsController != null) {
+            insetsController.setAppearanceLightStatusBars(false);
+            insetsController.setAppearanceLightNavigationBars(false);
+        }
         com.haligali.messenger.util.IconPack.applyToActivity(this);
         try {
             androidx.core.content.ContextCompat.startForegroundService(this,
