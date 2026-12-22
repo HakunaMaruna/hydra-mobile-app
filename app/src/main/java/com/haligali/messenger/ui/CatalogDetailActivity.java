@@ -94,6 +94,9 @@ public class CatalogDetailActivity extends AppCompatActivity {
             mb.append(" · ★ ").append(String.format("%.1f", entry.ratingAvg))
                     .append(" (").append(entry.ratingCount).append(")");
         }
+        if (entry.trendRank > 0) {
+            mb.append(" · ").append(getString(R.string.badge_trend_rank, entry.trendRank));
+        }
         meta.setText(mb);
 
         // Рейтинг.

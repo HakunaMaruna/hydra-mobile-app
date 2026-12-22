@@ -131,6 +131,7 @@ public class BotsActivity extends AppCompatActivity {
         public int users;
         public int installs;
         public int installsCount;            // viewer-facing установки (stats.installs_count)
+        public int trendRank;                // позиция в тренде (0 = не в тренде)
         public int messagesSent;
         public int updates;
         public int commentsCount;
@@ -603,6 +604,7 @@ public class BotsActivity extends AppCompatActivity {
                 // falls back to the legacy users counter on old snapshots.
                 b.installs = stats.has("installs") ? stats.optInt("installs", 0) : b.users;
                 b.installsCount = stats.optInt("installs_count", 0);
+                b.trendRank = stats.optInt("trend_rank", o.optInt("trend_rank", 0));
                 b.messagesSent = stats.optInt("messagesSent", 0);
                 b.updates = stats.optInt("updates", 0);
                 b.lastActiveAt = stats.optString("lastActiveAt", "");
@@ -1185,7 +1187,10 @@ public class BotsActivity extends AppCompatActivity {
                     int margin = (int) (6 * density);
                     for (String key : b.badges) {
                         TextView chip = new TextView(BotsActivity.this);
-                        chip.setText(badgeLabel(key));
+                        String label = ("trend".equals(key) && b.trendRank > 0)
+                                ? getString(R.string.badge_trend_rank, b.trendRank)
+                                : badgeLabel(key);
+                        chip.setText(label);
                         chip.setBackgroundResource(R.drawable.bg_shelf_chip);
                         chip.setTextSize(11f);
                         chip.setTextColor(getColor(R.color.text_primary));

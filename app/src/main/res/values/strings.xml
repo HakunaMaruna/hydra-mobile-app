@@ -76,6 +76,7 @@
     <string name="bots_no_results">Ничего не найдено</string>
     <string name="bots_try_other">Попробуйте другой запрос или категорию</string>
     <string name="badge_trend">Тренд</string>
+    <string name="badge_trend_rank">Тренд #%1$d</string>
     <string name="badge_featured">Редакция</string>
     <string name="bots_search_hint">Поиск ботов и мини-приложений</string>
     <string name="bot_no_ratings">Пока нет оценок</string>
