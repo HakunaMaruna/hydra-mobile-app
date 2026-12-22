@@ -125,38 +125,54 @@ object MiniAppWidgets {
             params.setMargins(0, 0, marginPx, 0)
             container.layoutParams = params
 
+            // Контент виджета не должен перехватывать тапы: открытие/удаление обрабатывает контейнер.
+            widget.isClickable = false
+            widget.isLongClickable = false
             container.addView(widget)
 
-            // Красный крестик для удаления (виден только в режиме редактирования).
-            val close = ImageButton(activity)
-            close.setImageResource(android.R.drawable.ic_delete)
-            // Крестик окрашен в цвет опасности из темы, а не хардкодом Color.RED.
-            close.setColorFilter(activity.getColor(R.color.hg_danger))
-            close.background = null
-            close.contentDescription = activity.getString(R.string.miniapp_widgets_remove)
-            close.visibility = if (editMode) android.view.View.VISIBLE else android.view.View.GONE
-            // Иконка 24dp, но тап-зона ≥44dp — доступность для мелкой цели удаления.
-            val closeParams = FrameLayout.LayoutParams(dp(activity, 44), dp(activity, 44))
-            closeParams.gravity = android.view.Gravity.TOP or android.view.Gravity.END
-            closeParams.setMargins(0, dp(activity, 4), dp(activity, 4), 0)
-            close.layoutParams = closeParams
-            close.setOnClickListener { removeWidget(id) }
-            container.addView(close)
-
-            // Виджет сам может перехватывать касания; снимаем его обработчики,
-            // чтобы долгий тап и клик обрабатывались контейнером.
-            widget.setOnClickListener(null)
-            widget.setOnLongClickListener {
+            // Прозрачный overlay для надёжного клика/долгого тапа поверх содержимого виджета.
+            val touch = android.view.View(activity)
+            touch.layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            touch.isClickable = true
+            touch.isLongClickable = true
+            touch.setOnClickListener {
+                if (editMode) exitEditMode() else app.open(activity)
+            }
+            touch.setOnLongClickListener {
                 enterEditMode()
                 true
             }
+            container.addView(touch)
+
+            // Красный крестик удаления: тонкий, в круге, в правом верхнем углу.
+            val close = ImageButton(activity)
+            close.setImageResource(R.drawable.ic_close)
+            close.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+            close.setPadding(dp(activity, 5), dp(activity, 5), dp(activity, 5), dp(activity, 5))
+            close.setColorFilter(android.graphics.Color.WHITE)
+            val closeBg = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(android.graphics.Color.parseColor("#E53935"))
+            }
+            close.background = closeBg
+            close.contentDescription = activity.getString(R.string.miniapp_widgets_remove)
+            close.visibility = if (editMode) android.view.View.VISIBLE else android.view.View.GONE
+            val closeSize = dp(activity, 24)
+            val closeParams = FrameLayout.LayoutParams(closeSize, closeSize)
+            closeParams.gravity = android.view.Gravity.TOP or android.view.Gravity.END
+            closeParams.setMargins(0, dp(activity, 2), dp(activity, 2), 0)
+            close.layoutParams = closeParams
+            close.elevation = dp(activity, 4).toFloat()
+            close.setOnClickListener { confirmRemove(activity, id, app.title) }
+            container.addView(close)
+
             container.isLongClickable = true
             container.setOnLongClickListener {
                 enterEditMode()
                 true
-            }
-            container.setOnClickListener {
-                if (editMode) exitEditMode() else app.open(activity)
             }
 
             if (editMode) startShake(container)
@@ -273,6 +289,21 @@ object MiniAppWidgets {
         saveVisible(activity)
         exitEditMode()
         populate(activity, rowRef)
+    }
+
+    private fun confirmRemove(activity: Activity, id: String, title: String) {
+        val dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(activity)
+            .setTitle(activity.getString(R.string.miniapp_widgets_remove_title))
+            .setMessage(activity.getString(R.string.miniapp_widgets_remove_message, title))
+            .setNegativeButton(activity.getString(R.string.cancel), null)
+            .setPositiveButton(activity.getString(R.string.miniapp_widgets_remove_confirm)) { _, _ ->
+                removeWidget(id)
+            }
+            .create()
+        dlg.show()
+        // Горизонтальное расположение по умолчанию; выделяем "Удалить" красным.
+        dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(android.graphics.Color.parseColor("#E53935"))
+        dlg.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(activity.getColor(R.color.text_secondary))
     }
 
     private fun enterEditMode() {
