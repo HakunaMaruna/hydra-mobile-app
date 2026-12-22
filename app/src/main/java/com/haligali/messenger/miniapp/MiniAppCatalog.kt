@@ -81,7 +81,6 @@ object MiniAppCatalog {
                         screenshots = jsonTags(o.optJSONArray("screenshots"))
                     )
                 }
-            }
             if (out.isEmpty()) fallback() else out
         } catch (t: Throwable) {
             fallback()
