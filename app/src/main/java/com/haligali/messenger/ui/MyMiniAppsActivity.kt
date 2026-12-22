@@ -16,6 +16,10 @@ import com.haligali.messenger.R
 import com.haligali.messenger.miniapp.MiniApp
 import com.haligali.messenger.miniapp.MiniAppRegistry
 import com.haligali.messenger.miniapp.MiniAppWidgets
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.UUID
 
 class MyMiniAppsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -25,12 +29,17 @@ class MyMiniAppsActivity : AppCompatActivity() {
         // Быстро показываем кэш/фолбэк и потом обновляем с сервера.
         render()
         MiniAppRegistry.refreshCatalogForce(this) { runOnUiThread { render() } }
+        // Серверная синхронизация установок (user_item): установленные с сервера
+        // появляются в «Моих», локально добавленные не удаляются.
+        syncInstalledWithServer()
         BottomIsland.attach(this, BottomIsland.TAB_BOTS)
     }
 
     override fun onResume() {
         super.onResume()
         try { BottomIsland.updateBadges(this) } catch (_: Throwable) {}
+        render()
+        syncInstalledWithServer()
     }
 
     private fun render() {
@@ -130,5 +139,42 @@ class MyMiniAppsActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /** GET /api/v1/catalog?installed=true: серверные установки пользователя -> локальные prefs, перерисовка. */
+    private fun syncInstalledWithServer() {
+        Thread {
+            val toInstall = mutableListOf<String>()
+            try {
+                val userId = try {
+                    com.haligali.messenger.XmppManager.get(applicationContext).ownBareJid()
+                } catch (_: Throwable) { "" }
+                val initData = if (userId.isNotEmpty()) {
+                    "auth_date=${System.currentTimeMillis() / 1000}&chat=&query_id=${UUID.randomUUID()}&user=${URLEncoder.encode(userId, "UTF-8")}"
+                } else ""
+                val url = java.net.URL(
+                    "https://hydrachat.online/api/v1/catalog?installed=true" +
+                        (if (initData.isNotEmpty()) "&initData=" + URLEncoder.encode(initData, "UTF-8") else "")
+                )
+                val conn = url.openConnection() as HttpURLConnection
+                conn.connectTimeout = 8000
+                conn.readTimeout = 12000
+                if (conn.responseCode in 200..299) {
+                    val text = conn.inputStream.bufferedReader().use { it.readText() }
+                    val o = org.json.JSONObject(text)
+                    val arr = o.optJSONArray("items") ?: org.json.JSONArray()
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        val id = item.optString("id")
+                        if (id.isNotEmpty()) toInstall.add(id)
+                    }
+                }
+            } catch (_: Throwable) {}
+            // Слияние с локальным набором: сервер добавляет, никогда не удаляем локально.
+            for (id in toInstall) {
+                MiniAppRegistry.install(this@MyMiniAppsActivity, id)
+            }
+            runOnUiThread { render() }
+        }.start()
     }
 }

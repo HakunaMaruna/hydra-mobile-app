@@ -376,12 +376,46 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun rateApp(score: Int): Boolean {
-        return postMiniApp("rating", org.json.JSONObject().put("score", score))
+        val result = postMiniApp("rating", org.json.JSONObject().put("score", score))
+        if (result) MiniAppRatingStore.setUserRating(context, app.id, score) // локальный кэш my_rating
+        return result
     }
 
     @JavascriptInterface
     fun reviewApp(text: String): Boolean {
-        return postMiniApp("review", org.json.JSONObject().put("text", text))
+        val result = postMiniApp("review", org.json.JSONObject().put("text", text))
+        if (result) MiniAppRatingStore.addReview(context, app.id, text) // локальный кэш отзывов
+        return result
+    }
+
+    /** Установлен ли элемент для текущего пользователя (user_item: локальные prefs + сервер). */
+    @JavascriptInterface
+    fun getInstalledState(): Boolean {
+        val installed = MiniAppRegistry.isInstalled(context, app.id)
+        alignInstalledStateAsync() // подтягиваем серверное состояние user_item в фоне
+        return installed
+    }
+
+    private fun alignInstalledStateAsync() {
+        Thread {
+            try {
+                val url = java.net.URL("https://hydrachat.online/api/v1/catalog/${app.id}")
+                val conn = url.openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 8000
+                conn.readTimeout = 12000
+                if (conn.responseCode in 200..299) {
+                    val text = conn.inputStream.bufferedReader().use { it.readText() }
+                    val o = org.json.JSONObject(text)
+                    val viewer = o.optJSONObject("viewer")
+                    val serverInstalled = viewer?.optBoolean("installed", false) ?: false
+                    // Сервер — источник установок: если там установлено, гарантируем локально.
+                    // Не удаляем локально — локальный набор может опережать сервер.
+                    if (serverInstalled && !MiniAppRegistry.isInstalled(context, app.id)) {
+                        MiniAppRegistry.install(context, app.id)
+                    }
+                }
+            } catch (_: Throwable) {}
+        }.start()
     }
 
     private fun postMiniApp(endpoint: String, extra: org.json.JSONObject): Boolean {

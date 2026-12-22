@@ -75,13 +75,16 @@
                 android:text="@string/tag_bot"
                 android:textColor="@color/white"
                 android:textSize="12sp" />
-            <TextView android:id="@+id/botStateBadge"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="6dp" android:background="@drawable/tag_bot"
-                android:fontFamily="@font/rubik" android:includeFontPadding="false"
-                android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="2dp" android:paddingBottom="2dp"
-                android:singleLine="true" android:textSize="12sp" android:visibility="gone"/>
         </LinearLayout>
+
+        <!-- Ярлыки полки: "Рекомендуемое", "Популярное", "Новое", "Тренд" и т.п. -->
+        <LinearLayout
+            android:id="@+id/badges"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/description"
@@ -100,5 +103,30 @@
             android:layout_marginTop="4dp"
             android:textColor="@color/text_secondary"
             android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/botStateBadge"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" android:background="@drawable/tag_bot"
+            android:fontFamily="@font/rubik" android:includeFontPadding="false"
+            android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="2dp" android:paddingBottom="2dp"
+            android:singleLine="true" android:textSize="12sp" android:visibility="gone"/>
     </LinearLayout>
+
+    <!-- CTA: "Добавить" → после установки "Открыть". -->
+    <Button
+        android:id="@+id/botCta"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:minWidth="88dp"
+        android:background="@drawable/bg_btn_primary"
+        android:text="@string/cta_add"
+        android:textColor="@color/hg_on_primary_container"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp" />
+
 </LinearLayout>

@@ -83,7 +83,108 @@
             android:src="@drawable/ic_close"
             android:visibility="gone"
             android:contentDescription="@string/clear" />
+
+        <TextView
+            android:id="@+id/btnFilters"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_chip"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:text="@string/filter_title"
+            android:textColor="@color/text_primary"
+            android:textSize="13sp" />
     </LinearLayout>
+
+    <!-- Горизонтальные полки над лентой: "Вся лента" / "Рекомендуемое" / "Популярное" / "Новое". -->
+    <HorizontalScrollView
+        android:id="@+id/shelvesScroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/shelvesBar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="8dp">
+
+            <TextView
+                android:id="@+id/shelf_all"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_shelf_chip"
+                android:fontFamily="@font/rubik"
+                android:includeFontPadding="false"
+                android:minWidth="72dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:text="@string/shelf_all"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/shelf_recommended"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_shelf_chip"
+                android:fontFamily="@font/rubik"
+                android:includeFontPadding="false"
+                android:minWidth="72dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:text="@string/shelf_recommended"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/shelf_popular"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_shelf_chip"
+                android:fontFamily="@font/rubik"
+                android:includeFontPadding="false"
+                android:minWidth="72dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:text="@string/shelf_popular"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/shelf_new"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_shelf_chip"
+                android:fontFamily="@font/rubik"
+                android:includeFontPadding="false"
+                android:minWidth="72dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:text="@string/shelf_new"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </HorizontalScrollView>
 
     <ProgressBar
         android:id="@+id/progress"
@@ -101,6 +202,162 @@
         android:padding="16dp"
         android:textColor="@color/text_secondary"
         android:visibility="gone" />
+
+    <Button
+        android:id="@+id/retry"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:text="@string/retry"
+        android:visibility="gone" />
+
+    <!-- Скелетон карточек во время начальной загрузки. -->
+    <LinearLayout
+        android:id="@+id/skeleton"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp">
+
+            <View
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:background="@drawable/bg_soft_circle" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:orientation="vertical">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="14dp"
+                    android:layout_marginTop="2dp"
+                    android:background="@color/hg_surface_3" />
+
+                <View
+                    android:layout_width="60%"
+                    android:layout_height="12dp"
+                    android:layout_marginTop="6dp"
+                    android:background="@color/hg_surface_3" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="14dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@color/hg_surface_3" />
+
+                <View
+                    android:layout_width="34%"
+                    android:layout_height="34dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@color/hg_primary_container" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp">
+
+            <View
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:background="@drawable/bg_soft_circle" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:orientation="vertical">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="14dp"
+                    android:layout_marginTop="2dp"
+                    android:background="@color/hg_surface_3" />
+
+                <View
+                    android:layout_width="60%"
+                    android:layout_height="12dp"
+                    android:layout_marginTop="6dp"
+                    android:background="@color/hg_surface_3" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="14dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@color/hg_surface_3" />
+
+                <View
+                    android:layout_width="34%"
+                    android:layout_height="34dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@color/hg_primary_container" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp">
+
+            <View
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:background="@drawable/bg_soft_circle" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:orientation="vertical">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="14dp"
+                    android:layout_marginTop="2dp"
+                    android:background="@color/hg_surface_3" />
+
+                <View
+                    android:layout_width="60%"
+                    android:layout_height="12dp"
+                    android:layout_marginTop="6dp"
+                    android:background="@color/hg_surface_3" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="14dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@color/hg_surface_3" />
+
+                <View
+                    android:layout_width="34%"
+                    android:layout_height="34dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@color/hg_primary_container" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
 
     <ListView
         android:id="@+id/list"

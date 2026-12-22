@@ -1,0 +1,116 @@
+package com.haligali.messenger.ui;
+
+import android.os.Bundle;
+import android.text.TextUtils;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
+import android.widget.Button;
+import android.widget.ImageButton;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.haligali.messenger.R;
+import com.haligali.messenger.miniapp.MiniAppCatalog;
+import com.haligali.messenger.miniapp.MiniAppManifest;
+import com.haligali.messenger.miniapp.MiniAppRegistry;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Поиск по каталогу ботов и мини-приложений (фильтрация по загруженному кэшу каталога).
+ * Результаты открывают детальную карточку ({@link CatalogDetailActivity}) или приложение.
+ */
+public class CatalogSearchActivity extends AppCompatActivity {
+    private List<MiniAppManifest> results = new ArrayList<>();
+    private SearchAdapter adapter;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_catalog_search);
+
+        findViewById(R.id.back).setOnClickListener(v -> finish());
+
+        android.widget.EditText query = findViewById(R.id.query);
+        findViewById(R.id.btnSearch).setOnClickListener(v -> runSearch(query.getText().toString()));
+        query.setOnEditorActionListener((v, actionId, event) -> {
+            runSearch(query.getText().toString());
+            return true;
+        });
+
+        adapter = new SearchAdapter();
+        ListView list = findViewById(R.id.list);
+        list.setAdapter(adapter);
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            MiniAppManifest m = results.get(position);
+            MiniAppRegistry.INSTANCE.open(this, m.id);
+        });
+
+        runSearch("");
+    }
+
+    private void runSearch(String q) {
+        String ql = q.toLowerCase();
+        List<MiniAppManifest> all = MiniAppCatalog.INSTANCE.loadCached(this);
+        if (all == null || all.isEmpty()) all = MiniAppCatalog.INSTANCE.fallback();
+        results.clear();
+        for (MiniAppManifest m : all) {
+            if (ql.isEmpty()
+                    || m.title.toLowerCase().contains(ql)
+                    || m.subtitle.toLowerCase().contains(ql)
+                    || containsAny(m.tags, ql)
+                    || m.category.toLowerCase().contains(ql)) {
+                results.add(m);
+            }
+        }
+        adapter.notifyDataSetChanged();
+        boolean empty = results.isEmpty();
+        findViewById(R.id.empty).setVisibility(empty ? View.VISIBLE : View.GONE);
+        findViewById(R.id.emptySub).setVisibility(empty ? View.VISIBLE : View.GONE);
+        findViewById(R.id.list).setVisibility(empty ? View.GONE : View.VISIBLE);
+    }
+
+    private static boolean containsAny(List<String> tags, String ql) {
+        if (tags == null) return false;
+        for (String t : tags) if (t.toLowerCase().contains(ql)) return true;
+        return false;
+    }
+
+    private class SearchAdapter extends BaseAdapter {
+        @Override public int getCount() { return results.size(); }
+        @Override public MiniAppManifest getItem(int p) { return results.get(p); }
+        @Override public long getItemId(int p) { return p; }
+
+        @Override public View getView(int p, View cv, ViewGroup parent) {
+            if (cv == null) cv = LayoutInflater.from(CatalogSearchActivity.this)
+                    .inflate(R.layout.item_bot_catalog, parent, false);
+            MiniAppManifest m = getItem(p);
+            TextView name = cv.findViewById(R.id.name);
+            name.setText(m.title);
+            TextView desc = cv.findViewById(R.id.description);
+            desc.setText(TextUtils.isEmpty(m.subtitle) ? m.category : m.subtitle);
+            TextView stats = cv.findViewById(R.id.stats);
+            stats.setText("");
+            Button cta = cv.findViewById(R.id.botCta);
+            boolean installed = MiniAppRegistry.INSTANCE.isInstalled(CatalogSearchActivity.this, m.id);
+            cta.setText(installed ? R.string.cta_open : R.string.cta_add);
+            cta.setOnClickListener(v -> {
+                if (installed) {
+                    MiniAppRegistry.INSTANCE.open(CatalogSearchActivity.this, m.id);
+                } else {
+                    MiniAppRegistry.INSTANCE.install(CatalogSearchActivity.this, m.id);
+                    MiniAppRegistry.INSTANCE.open(CatalogSearchActivity.this, m.id);
+                    Toast.makeText(CatalogSearchActivity.this, R.string.bot_added, Toast.LENGTH_SHORT).show();
+                }
+            });
+            return cv;
+        }
+    }
+}

@@ -212,6 +212,10 @@
         <activity android:name=".ui.MyMiniAppsActivity" android:exported="false" />
         <activity android:name=".ui.MiniAppChatActivity" android:exported="false"
             android:label="Мини-приложение" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.CatalogDetailActivity" android:exported="false"
+            android:label="@string/screen_catalog_detail" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.CatalogSearchActivity" android:exported="false"
+            android:label="@string/bots_search_hint" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.BotProfileActivity" android:exported="false"
             android:label="@string/bot_username_label" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.ChannelCommentsActivity" android:exported="false"

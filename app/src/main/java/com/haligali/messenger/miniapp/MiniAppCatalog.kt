@@ -74,9 +74,13 @@ object MiniAppCatalog {
                         users = o.optInt("users", 0),
                         installs = o.optInt("installs", 0),
                         settings = settings,
-                        fullscreen = o.optBoolean("fullscreen", true)
+                        fullscreen = o.optBoolean("fullscreen", true),
+                        category = o.optString("category", ""),
+                        tags = jsonTags(o.optJSONArray("tags")),
+                        badges = jsonTags(o.optJSONArray("badges")),
+                        screenshots = jsonTags(o.optJSONArray("screenshots"))
                     )
-                )
+                }
             }
             if (out.isEmpty()) fallback() else out
         } catch (t: Throwable) {
@@ -125,6 +129,40 @@ object MiniAppCatalog {
         }
     }
 
+    private fun jsonTags(arr: JSONArray?): List<String> {
+        if (arr == null) return emptyList()
+        val out = mutableListOf<String>()
+        for (i in 0 until arr.length()) {
+            val t = arr.optString(i, "").trim()
+            if (t.isNotEmpty() && t !in out) out.add(t)
+        }
+        return out
+    }
+
+    /** Элементы полки "Рекомендуемое" (бейдж recommended или флаг recommended). */
+    fun recommended(list: List<MiniAppManifest>): List<MiniAppManifest> =
+        list.filter { it.recommended || "recommended" in it.badges }
+
+    /** Элементы выбранной категории (пустая категория — все элементы). */
+    fun byCategory(list: List<MiniAppManifest>, category: String): List<MiniAppManifest> {
+        if (category.isBlank()) return list
+        return list.filter { it.category.equals(category, ignoreCase = true) }
+    }
+
+    /** По популярности (установки по убыванию). */
+    fun popular(list: List<MiniAppManifest>): List<MiniAppManifest> =
+        list.sortedByDescending { it.installs }
+
+    /** По новизне (каталог от сервера уже отсортирован; здесь — исходный порядок). */
+    fun newest(list: List<MiniAppManifest>): List<MiniAppManifest> = list
+
+    /** Пагинация: limit элементов со смещением offset. */
+    fun paginate(list: List<MiniAppManifest>, limit: Int, offset: Int): List<MiniAppManifest> {
+        if (offset < 0) return emptyList()
+        return list.subList(offset.coerceAtMost(list.size),
+                (offset + limit).coerceAtMost(list.size))
+    }
+
     fun fallback(): List<MiniAppManifest> = listOf(
         MiniAppManifest(
             id = "weather_app",
@@ -141,7 +179,11 @@ object MiniAppCatalog {
             ratingCount = 0,
             users = 0,
             installs = 0,
-            settings = listOf("city")
+            settings = listOf("city"),
+            category = "utilities",
+            tags = listOf("погода", "температура"),
+            badges = emptyList(),
+            screenshots = emptyList()
         ),
         MiniAppManifest(
             id = "currency_app",
@@ -158,7 +200,11 @@ object MiniAppCatalog {
             ratingCount = 0,
             users = 0,
             installs = 0,
-            settings = listOf("from", "to")
+            settings = listOf("from", "to"),
+            category = "finance",
+            tags = listOf("валюта", "курс"),
+            badges = emptyList(),
+            screenshots = emptyList()
         ),
         MiniAppManifest(
             id = "xytor_vps",
@@ -176,7 +222,11 @@ object MiniAppCatalog {
             ratingCount = 0,
             users = 0,
             installs = 0,
-            settings = emptyList()
+            settings = emptyList(),
+            category = "infrastructure",
+            tags = listOf("vps", "баланс"),
+            badges = listOf("recommended"),
+            screenshots = emptyList()
         )
     )
 }

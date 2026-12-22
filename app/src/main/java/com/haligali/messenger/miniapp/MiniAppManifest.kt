@@ -30,5 +30,13 @@ data class MiniAppManifest(
     // Минимальные настройки приложения (ключи/поля, которые оно использует).
     val settings: List<String> = emptyList(),
     // Режим открытия: true — полноэкранный overlay, false — bottom sheet.
-    val fullscreen: Boolean = true
+    val fullscreen: Boolean = true,
+    // Категория элемента для полок и фильтров (например, infrastructure, finance).
+    val category: String = "",
+    // Теги для поиска и ярлыков карточки.
+    val tags: List<String> = emptyList(),
+    // Бейджи карточки (например, "recommended", "popular", "new", "trend").
+    val badges: List<String> = emptyList(),
+    // Скриншоты (используются на экране детализации).
+    val screenshots: List<String> = emptyList()
 )
