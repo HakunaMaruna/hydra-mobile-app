@@ -214,7 +214,7 @@ object MiniAppHost {
         }
         ratingRow.addView(rateBtn)
 
-        updateRatingUi(ratingText)
+        updateRatingUi(activity, ratingText)
         fetchServerRatings(activity, app.id, ratingText)
         column.addView(ratingRow)
 
@@ -310,9 +310,9 @@ object MiniAppHost {
                 override fun onReceivedError(view: android.webkit.WebView?,
                                              request: android.webkit.WebResourceRequest?,
                                              error: android.webkit.WebResourceError?) {
-                    if (request.isForMainFrame) {
+                    if (request?.isForMainFrame == true) {
                         showError(activity, progress, errorView, errorText,
-                            error.description?.toString() ?: "", request.url?.toString())
+                            error?.description?.toString() ?: "", request?.url?.toString())
                     }
                     baseClient?.onReceivedError(view, request, error)
                 }
@@ -329,9 +329,9 @@ object MiniAppHost {
                 override fun onReceivedHttpError(view: android.webkit.WebView?,
                                                  request: android.webkit.WebResourceRequest?,
                                                  errorResponse: android.webkit.WebResourceResponse?) {
-                    if (request.isForMainFrame) {
+                    if (request?.isForMainFrame == true) {
                         showError(activity, progress, errorView, errorText,
-                            "HTTP ${errorResponse.statusCode}", request.url?.toString())
+                            "HTTP ${errorResponse?.statusCode ?: -1}", request?.url?.toString())
                     }
                     baseClient?.onReceivedHttpError(view, request, errorResponse)
                 }
@@ -392,7 +392,7 @@ object MiniAppHost {
         description: String,
         failingUrl: String?,
     ) {
-        val detail = if (failingUrl.isNotBlank()) "$description ($failingUrl)" else description
+        val detail = if (!failingUrl.isNullOrBlank()) "$description ($failingUrl)" else description
         errorText.text = activity.getString(
             com.haligali.messenger.R.string.miniapp_host_load_error, detail
         )
@@ -400,7 +400,7 @@ object MiniAppHost {
         errorView.visibility = View.VISIBLE
     }
 
-    private fun updateRatingUi(ratingText: TextView) {
+    private fun updateRatingUi(activity: Activity, ratingText: TextView) {
         ratingText.text = activity.getString(com.haligali.messenger.R.string.miniapp_host_rating_loading)
     }
 
