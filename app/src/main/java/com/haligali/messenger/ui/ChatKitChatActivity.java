@@ -1091,6 +1091,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             final androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                     .setView(content)
                     .create();
+            com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
             if (dlg.getWindow() != null) {
                 dlg.getWindow().setBackgroundDrawable(
                         new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
@@ -2669,6 +2670,7 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         private void showPackAddCreateChooser() {
             View v = getLayoutInflater().inflate(R.layout.dialog_pack_chooser, null, false);
             final AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this).setView(v).create();
+            com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
             if (dlg.getWindow() != null) {
                 dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
             }
@@ -4560,10 +4562,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     if (isBanned && !banNoticeShown) {
                         banNoticeShown = true;
                         if (!isFinishing() && !isDestroyed()) {
-                            new android.app.AlertDialog.Builder(ChatKitChatActivity.this)
+                            final androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(ChatKitChatActivity.this)
                                     .setMessage(R.string.room_banned_open_message)
                                     .setPositiveButton(android.R.string.ok, null)
-                                    .show();
+                                    .create();
+                            com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
                         }
                     }
 

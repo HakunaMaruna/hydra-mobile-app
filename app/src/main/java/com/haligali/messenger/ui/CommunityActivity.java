@@ -243,6 +243,7 @@ public class CommunityActivity extends AppCompatActivity {
         View content = getLayoutInflater().inflate(R.layout.dialog_community_share, null, false);
         androidx.appcompat.app.AlertDialog dialog = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setView(content).create();
+        com.haligali.messenger.ui.modal.AppDialogs.showStyled(dialog);
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(
                     new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
@@ -358,6 +359,7 @@ public class CommunityActivity extends AppCompatActivity {
         View content = getLayoutInflater().inflate(R.layout.dialog_community_settings, null, false);
         androidx.appcompat.app.AlertDialog dialog = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setView(content).create();
+        com.haligali.messenger.ui.modal.AppDialogs.showStyled(dialog);
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(
                     new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
@@ -979,6 +981,7 @@ public class CommunityActivity extends AppCompatActivity {
         View content = getLayoutInflater().inflate(R.layout.dialog_community_invites, null, false);
         androidx.appcompat.app.AlertDialog dialog = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setView(content).create();
+        com.haligali.messenger.ui.modal.AppDialogs.showStyled(dialog);
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(
                     new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
@@ -1161,7 +1164,7 @@ public class CommunityActivity extends AppCompatActivity {
                 .setView(scroll)
                 .setNegativeButton(android.R.string.cancel, null)
                 .create();
-        dialog.show();
+        com.haligali.messenger.ui.modal.AppDialogs.showStyled(dialog);
     }
 
     private static boolean containsIgnoreCase(java.util.List<String> list, String value) {

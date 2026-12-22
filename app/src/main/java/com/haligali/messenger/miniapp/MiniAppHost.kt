@@ -224,8 +224,138 @@ object MiniAppHost {
         )
         // Фон контентной области, чтобы карточка мини-приложения не просвечивала.
         contentFrame.setBackgroundColor(activity.getColor(com.haligali.messenger.R.color.chats_bg))
-        contentFrame.addView(app.createView(activity))
+
+        val webView = app.createView(activity)
+        contentFrame.addView(webView)
+
+        // Индикатор загрузки над веб-представлением. Изначально скрыт.
+        val progress = android.widget.ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal)
+        progress.layoutParams = android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT, dp(activity, 4)
+        ).apply { gravity = android.view.Gravity.TOP }
+        progress.max = 100
+        progress.progress = 0
+        progress.visibility = View.GONE
+        progress.progressTintList = android.content.res.ColorStateList.valueOf(
+            activity.getColor(com.haligali.messenger.R.color.hg_primary)
+        )
+        contentFrame.addView(progress)
+
+        // Экран ошибки с текстом и кнопкой «Повторить». Изначально скрыт.
+        // Шапка (над contentFrame) остаётся видимой в любом состоянии.
+        val errorView = android.widget.LinearLayout(activity)
+        errorView.orientation = LinearLayout.VERTICAL
+        errorView.gravity = android.view.Gravity.CENTER
+        errorView.layoutParams = android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+        )
+        errorView.setBackgroundColor(activity.getColor(com.haligali.messenger.R.color.chats_bg))
+        errorView.visibility = View.GONE
+
+        val errorText = android.widget.TextView(activity)
+        errorText.setTextColor(activity.getColor(com.haligali.messenger.R.color.chats_text_primary))
+        errorText.textSize = 16f
+        errorText.gravity = android.view.Gravity.CENTER
+        errorText.maxLines = 4
+        errorText.ellipsize = android.text.TextUtils.TruncateAt.END
+        val errorTextLp = android.widget.LinearLayout.LayoutParams(
+            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        errorTextLp.setMargins(dp(activity, 24), 0, dp(activity, 24), 0)
+        errorText.layoutParams = errorTextLp
+        errorView.addView(errorText)
+
+        val retryBtn = android.widget.TextView(activity)
+        retryBtn.text = activity.getString(com.haligali.messenger.R.string.miniapp_host_retry)
+        retryBtn.textSize = 14f
+        retryBtn.setTypeface(null, android.graphics.Typeface.BOLD)
+        retryBtn.background = activity.getDrawable(com.haligali.messenger.R.drawable.bg_chat_header_island)
+        retryBtn.setTextColor(activity.getColor(com.haligali.messenger.R.color.hg_primary))
+        retryBtn.setPadding(dp(activity, 16), dp(activity, 8), dp(activity, 16), dp(activity, 8))
+        retryBtn.gravity = android.view.Gravity.CENTER
+        val retryLp = android.widget.LinearLayout.LayoutParams(
+            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        retryLp.topMargin = dp(activity, 12)
+        retryBtn.layoutParams = retryLp
+        errorView.addView(retryBtn)
+
+        contentFrame.addView(errorView)
         column.addView(contentFrame)
+
+        val appUrl = (app as? WebMiniApp)?.manifest?.url.orEmpty()
+        if (webView is android.webkit.WebView) {
+            val wv = webView
+            val baseClient = wv.webViewClient
+            val baseChrome = wv.webChromeClient
+            // Обёртка над клиентом из WebMiniApp: сохраняем защиту от перехода на сторонний origin
+            // (shouldOverrideUrlLoading) и добавляем индикацию загрузки/ошибок.
+            wv.webViewClient = object : android.webkit.WebViewClient() {
+                override fun onPageStarted(view: android.webkit.WebView?, url: String?,
+                                           favicon: android.graphics.Bitmap?) {
+                    progress.visibility = View.VISIBLE
+                    progress.progress = 0
+                    errorView.visibility = View.GONE
+                    baseClient?.onPageStarted(view, url, favicon)
+                }
+
+                override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
+                    progress.visibility = View.GONE
+                    baseClient?.onPageFinished(view, url)
+                }
+
+                override fun onReceivedError(view: android.webkit.WebView?,
+                                             request: android.webkit.WebResourceRequest?,
+                                             error: android.webkit.WebResourceError?) {
+                    if (request.isForMainFrame) {
+                        showError(activity, progress, errorView, errorText,
+                            error.description?.toString() ?: "", request.url?.toString())
+                    }
+                    baseClient?.onReceivedError(view, request, error)
+                }
+
+                @Suppress("DEPRECATION")
+                override fun onReceivedError(view: android.webkit.WebView?, errorCode: Int,
+                                             description: String?, failingUrl: String?) {
+                    showError(activity, progress, errorView, errorText,
+                        description ?: "", failingUrl)
+                    baseClient?.onReceivedError(view, errorCode, description, failingUrl)
+                }
+
+                @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.P)
+                override fun onReceivedHttpError(view: android.webkit.WebView?,
+                                                 request: android.webkit.WebResourceRequest?,
+                                                 errorResponse: android.webkit.WebResourceResponse?) {
+                    if (request.isForMainFrame) {
+                        showError(activity, progress, errorView, errorText,
+                            "HTTP ${errorResponse.statusCode}", request.url?.toString())
+                    }
+                    baseClient?.onReceivedHttpError(view, request, errorResponse)
+                }
+
+                override fun shouldOverrideUrlLoading(view: android.webkit.WebView?,
+                                                      request: android.webkit.WebResourceRequest?): Boolean {
+                    return baseClient?.shouldOverrideUrlLoading(view, request) ?: false
+                }
+
+                @Suppress("DEPRECATION")
+                override fun shouldOverrideUrlLoading(view: android.webkit.WebView?, url: String?): Boolean {
+                    return baseClient?.shouldOverrideUrlLoading(view, url) ?: false
+                }
+            }
+            wv.webChromeClient = object : android.webkit.WebChromeClient() {
+                override fun onProgressChanged(view: android.webkit.WebView?, newProgress: Int) {
+                    progress.progress = newProgress.coerceIn(0, 100)
+                    baseChrome?.onProgressChanged(view, newProgress)
+                }
+            }
+            // Загрузка стартует ещё внутри WebMiniApp.createView — покажем индикатор сразу,
+            // если страница не взята из кэша моментально.
+            progress.visibility = if (wv.progress == 100) View.GONE else View.VISIBLE
+        }
 
         container.addView(column)
         content.addView(container)
@@ -253,6 +383,22 @@ object MiniAppHost {
 
     private fun dp(activity: Activity, v: Int): Int =
         (v * activity.resources.displayMetrics.density).toInt()
+
+    private fun showError(
+        activity: Activity,
+        progress: android.widget.ProgressBar,
+        errorView: android.widget.LinearLayout,
+        errorText: android.widget.TextView,
+        description: String,
+        failingUrl: String?,
+    ) {
+        val detail = if (failingUrl.isNotBlank()) "$description ($failingUrl)" else description
+        errorText.text = activity.getString(
+            com.haligali.messenger.R.string.miniapp_host_load_error, detail
+        )
+        progress.visibility = View.GONE
+        errorView.visibility = View.VISIBLE
+    }
 
     private fun updateRatingUi(ratingText: TextView) {
         ratingText.text = activity.getString(com.haligali.messenger.R.string.miniapp_host_rating_loading)

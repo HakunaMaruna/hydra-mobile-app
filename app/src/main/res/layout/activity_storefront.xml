@@ -7,7 +7,7 @@
         android:orientation="horizontal" android:gravity="center_vertical"
         android:paddingStart="12dp" android:paddingEnd="12dp" android:background="@android:color/transparent" android:minHeight="64dp" android:paddingTop="8dp" android:paddingBottom="8dp">
         <ImageButton android:id="@+id/back" android:layout_width="48dp" android:layout_height="48dp"
-            android:src="@drawable/ic_back" android:background="@drawable/bg_chat_header_island_circle" android:padding="13dp" android:tint="@color/chats_text_primary" android:scaleType="centerInside" android:elevation="6dp"/>
+            android:src="@drawable/ic_back" android:autoMirrored="true" android:background="@drawable/bg_chat_header_island_circle" android:padding="13dp" android:tint="@color/chats_text_primary" android:scaleType="centerInside" android:elevation="6dp"/>
         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:text="@string/storefront_title" android:textColor="@color/text_primary"
             android:textSize="18sp" android:textStyle="bold" android:layout_marginStart="8dp"/>

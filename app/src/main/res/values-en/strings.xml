@@ -285,6 +285,8 @@
     <string name="article_draft_saved">Article saved as a draft</string>
     <string name="article_counter">%1$d words · %2$d characters</string>
     <string name="article_sample">Sample</string>
+    <string name="article_label_photo">Photo</string>
+    <string name="article_label_file">File</string>
     <string name="msg_encrypted_on">Message is encrypted</string>
     <string name="msg_encrypted_off">Message is not encrypted</string>
 

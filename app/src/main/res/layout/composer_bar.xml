@@ -126,7 +126,7 @@
                 android:layout_marginStart="4dp"
                 android:src="@drawable/ic_mic" android:background="@drawable/bg_chats_action_pill"
                 android:tint="@color/chats_text_primary"
-                android:contentDescription="@string/voice_message" android:padding="11dp" android:scaleType="centerInside"/>
+                android:contentDescription="@string/send" android:padding="11dp" android:scaleType="centerInside"/>
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

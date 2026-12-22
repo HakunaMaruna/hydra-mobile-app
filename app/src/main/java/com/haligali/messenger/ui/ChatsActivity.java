@@ -117,10 +117,11 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             }
             // 10.1.3: явный индикатор при попытке открыть забаненную комнату.
             if (com.haligali.messenger.data.RoomStatusStore.isBanned(c.peer)) {
-                new android.app.AlertDialog.Builder(this)
+                final androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                         .setMessage(R.string.room_banned_open_message)
                         .setPositiveButton(android.R.string.ok, null)
-                        .show();
+                        .create();
+                com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
                 return;
             }
             Intent i = new Intent(this, chatActivityClass());
@@ -368,6 +369,7 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             final androidx.appcompat.app.AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                     .setView(v)
                     .create();
+            com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
             if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
             android.view.View dlClose = v.findViewById(R.id.menuClose);
             if (dlClose != null) dlClose.setOnClickListener(x -> dlg.dismiss());

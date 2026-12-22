@@ -1270,6 +1270,8 @@
     <string name="article_button_layout">Расположение</string>
     <string name="article_button_layout_1">1 кнопка</string>
     <string name="article_button_layout_2">2 в ряд</string>
+    <string name="article_label_photo">Фото</string>
+    <string name="article_label_file">Файл</string>
     <string name="article_button_layout_3">3 вниз</string>
     <string name="article_button_layout_2_1">2 в ряд + 1 вниз</string>
     <string name="article_button_layout_1_1">2 вниз</string>
@@ -1279,6 +1281,8 @@
     <string name="article_uploading">Загрузка… %1$d%%</string>
     <string name="article_insert_photo">Вставить фото</string>
     <string name="article_insert_file">Вставить файл</string>
+    <string name="article_label_photo">Фото</string>
+    <string name="article_label_file">Файл</string>
     <string name="article_insert_failed">Не удалось загрузить файл</string>
     <string name="article_sample">Пример</string>
     <string name="article_clear">Очистить</string>
@@ -1461,6 +1465,8 @@
     <string name="miniapp_host_rating_loading">Загрузка…</string>
     <string name="miniapp_host_rating_error">Не удалось загрузить рейтинг</string>
     <string name="miniapp_host_dialog_title">Оценка %1$s</string>
+    <string name="miniapp_host_load_error">Не удалось загрузить приложение: %1$s</string>
+    <string name="miniapp_host_retry">Повторить</string>
     <string name="my_mini_apps_open">Открыть</string>
     <string name="my_mini_apps_empty">Пока нет приложений</string>
     <string name="my_mini_apps_empty_subtitle">Добавьте приложения из каталога, чтобы они появились здесь</string>

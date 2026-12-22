@@ -8,7 +8,7 @@
         android:paddingStart="12dp" android:paddingEnd="12dp" android:minHeight="64dp"
         android:paddingTop="8dp" android:paddingBottom="8dp">
         <ImageButton android:id="@+id/back" android:layout_width="48dp"
-            android:layout_height="48dp" android:src="@drawable/ic_back"
+            android:layout_height="48dp" android:src="@drawable/ic_back" android:autoMirrored="true"
             android:background="@drawable/bg_chat_header_island_circle"
             android:padding="13dp" android:tint="@color/chats_text_primary"
             android:scaleType="centerInside" android:elevation="6dp"

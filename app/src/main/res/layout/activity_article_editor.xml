@@ -150,7 +150,7 @@
                     android:clickable="false" android:focusable="false"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Фото" android:textSize="11sp"
+                    android:text="@string/article_label_photo" android:textSize="11sp"
                     android:textColor="@color/text_secondary"
                     android:clickable="false" android:focusable="false"/>
             </LinearLayout>
@@ -167,7 +167,7 @@
                     android:clickable="false" android:focusable="false"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Файл" android:textSize="11sp"
+                    android:text="@string/article_label_file" android:textSize="11sp"
                     android:textColor="@color/text_secondary"
                     android:clickable="false" android:focusable="false"/>
             </LinearLayout>
