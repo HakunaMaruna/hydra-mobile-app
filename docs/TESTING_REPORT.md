@@ -41,7 +41,8 @@
 
 - Процент покрытия (line/branch) **не измерялся** в этом проходе и не заявляется.
 - Полный прогон Gradle/CI в этом чате не запускался (и APK локально не собирался).
-- Espresso/UI instrumentation (раздел 3.3 REMEDIATION_PLAN) остаётся отдельным блокером (эмулятор/устройство + тестовый контур).
+- Espresso/UI instrumentation (раздел 3.3.1–3.3.3 REMEDIATION_PLAN) остаётся блокером: нужны тестовый аккаунт + серверные данные; Espresso-тестов в репозитории нет.
+- 2026-12-22 (VPS `hydra-light-1`, API 30 x86_64, 1 эмулятор): install/launch smoke для `build-1713` (`app-hydra-beta-1713.apk`, ABI включает `x86_64`) пройден — `LoginActivity` стартует, без `FATAL/AndroidRuntime` в logcat. Эмулятор остановлен после проверки.
 
 ## Следующие шаги (безопасные)
 
