@@ -469,4 +469,9 @@
     <string name="msg_jump_first">Jump to first message</string>
     <string name="tab_bots_short">Bots</string>
     <string name="wall_scroll_down">Scroll to latest posts</string>
+    <string name="my_mini_apps_subtitle">Installed mini apps and widgets</string>
+    <string name="my_mini_apps_open_catalog">Open catalog</string>
+    <string name="my_mini_apps_count">Installed: %1$d</string>
+    <string name="my_mini_apps_widget_on">Widget on wall</string>
+    <string name="my_mini_apps_widget_off">Widget not added</string>
 </resources>

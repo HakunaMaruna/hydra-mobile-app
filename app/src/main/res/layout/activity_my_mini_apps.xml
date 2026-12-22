@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="@color/hg_bg">
 
     <LinearLayout
+        android:id="@+id/header"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical"
         android:minHeight="64dp" android:paddingStart="12dp" android:paddingEnd="12dp"
@@ -14,28 +16,61 @@
             android:src="@drawable/ic_back" android:padding="13dp"
             android:tint="@color/chats_text_primary" android:scaleType="centerInside"
             android:contentDescription="@string/back" />
-        <TextView android:id="@+id/title"
+        <LinearLayout
             android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:layout_marginStart="8dp"
-            android:text="@string/bots_my_apps" android:textColor="@color/text_primary"
-            android:textSize="18sp" android:textStyle="bold" />
+            android:layout_weight="1" android:layout_marginStart="10dp"
+            android:orientation="vertical">
+            <TextView android:id="@+id/title"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/bots_my_apps" android:textColor="@color/text_primary"
+                android:textSize="20sp" android:textStyle="bold" />
+            <TextView android:id="@+id/subtitle"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/my_mini_apps_subtitle" android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
+        </LinearLayout>
     </LinearLayout>
 
     <ListView android:id="@+id/list"
         android:layout_width="match_parent" android:layout_height="0dp"
-        android:layout_weight="1" android:divider="@null" android:dividerHeight="0dp" />
+        android:layout_weight="1"
+        android:paddingStart="16dp" android:paddingEnd="16dp"
+        android:paddingTop="8dp" android:paddingBottom="96dp"
+        android:clipToPadding="false"
+        android:divider="@android:color/transparent" android:dividerHeight="12dp"
+        android:listSelector="@android:color/transparent" />
 
-    <TextView android:id="@+id/empty"
+    <LinearLayout android:id="@+id/emptyState"
         android:layout_width="match_parent" android:layout_height="0dp"
-        android:layout_weight="1" android:gravity="center" android:visibility="gone"
-        android:text="@string/my_mini_apps_empty" android:textColor="@color/text_primary"
-        android:textSize="18sp" android:textStyle="bold" />
-
-    <TextView android:id="@+id/empty_subtitle"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:gravity="center" android:visibility="gone"
-        android:text="@string/my_mini_apps_empty_subtitle" android:textColor="@color/text_secondary"
-        android:textSize="14sp" android:layout_marginTop="4dp" />
+        android:layout_weight="1" android:gravity="center"
+        android:orientation="vertical" android:padding="32dp"
+        android:visibility="gone">
+        <TextView android:id="@+id/emptyIcon"
+            android:layout_width="72dp" android:layout_height="72dp"
+            android:gravity="center" android:text="⬡"
+            android:textSize="30sp" android:textColor="@color/chats_accent"
+            android:background="@drawable/bg_chat_header_island_circle" />
+        <TextView android:id="@+id/empty"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp" android:gravity="center"
+            android:text="@string/my_mini_apps_empty" android:textColor="@color/text_primary"
+            android:textSize="20sp" android:textStyle="bold" />
+        <TextView android:id="@+id/empty_subtitle"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:gravity="center"
+            android:text="@string/my_mini_apps_empty_subtitle" android:textColor="@color/text_secondary"
+            android:textSize="14sp" />
+        <Button android:id="@+id/emptyCatalogBtn"
+            android:layout_width="wrap_content" android:layout_height="48dp"
+            android:layout_marginTop="18dp"
+            android:minWidth="180dp"
+            android:text="@string/my_mini_apps_open_catalog"
+            android:textAllCaps="false"
+            android:textColor="@color/hg_on_primary"
+            android:background="@drawable/bg_button_primary"
+            android:paddingStart="20dp" android:paddingEnd="20dp" />
+    </LinearLayout>
 
     <include layout="@layout/island"/>
 </LinearLayout>
