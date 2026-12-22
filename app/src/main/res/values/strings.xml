@@ -67,6 +67,7 @@
     <string name="detail_comments">Комментариев</string>
     <string name="detail_no_reviews">Пока нет отзывов</string>
     <string name="detail_write_review">Написать отзыв</string>
+    <string name="review_added">Отзыв добавлен</string>
     <string name="detail_share">Поделиться</string>
     <string name="detail_report">Пожаловаться</string>
     <string name="detail_type_bot">Бот</string>

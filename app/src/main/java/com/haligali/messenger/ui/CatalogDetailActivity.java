@@ -6,6 +6,8 @@ import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.os.Handler;
+import android.os.Looper;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageButton;
@@ -141,10 +143,14 @@ public class CatalogDetailActivity extends AppCompatActivity {
         findViewById(R.id.btnReport).setOnClickListener(v ->
                 Toast.makeText(this, "Жалоба отправлена на модерацию", Toast.LENGTH_SHORT).show());
 
-        // Отзывы.
+        // Отзывы: сначала локальный кэш, затем подтяжка с сервера.
         LinearLayout reviewsContainer = findViewById(R.id.reviewsContainer);
-        java.util.List<MiniAppRatingStore.Review> reviews = MiniAppRatingStore.getReviews(this, entry.name);
-        bindReviews(reviewsContainer, reviews);
+        bindReviews(reviewsContainer, MiniAppRatingStore.getReviews(this, entry.name));
+        MiniAppRatingStore.fetchReviews(this, entry.name, serverReviews -> {
+            // Сервер — источник достоверных отзывов: перерисовываем весь список.
+            new Handler(Looper.getMainLooper()).post(() ->
+                    bindReviews(reviewsContainer, serverReviews));
+        });
 
         // Написать отзыв.
         findViewById(R.id.btnWriteReview).setOnClickListener(v -> {
@@ -158,9 +164,19 @@ public class CatalogDetailActivity extends AppCompatActivity {
                     .setPositiveButton("Отправить", (d, w) -> {
                         String text = input.getText().toString().trim();
                         if (!text.isEmpty()) {
-                            MiniAppRatingStore.addReview(this, entry.name, text);
-                            Toast.makeText(this, "Отзыв добавлен", Toast.LENGTH_SHORT).show();
-                            bindReviews(reviewsContainer, MiniAppRatingStore.getReviews(this, entry.name));
+                            // Серверная запись с initData (идентификация пользователя).
+                            MiniAppRatingStore.addReview(this, entry.name, text, 0, ok -> {
+                                new Handler(Looper.getMainLooper()).post(() -> {
+                                    Toast.makeText(CatalogDetailActivity.this,
+                                            ok ? R.string.review_added : "Ошибка отправки отзыва",
+                                            Toast.LENGTH_SHORT).show();
+                                    // Обновим список: локально сразу, сервер — асинхронно.
+                                    bindReviews(reviewsContainer, MiniAppRatingStore.getReviews(this, entry.name));
+                                    MiniAppRatingStore.fetchReviews(this, entry.name,
+                                            sr -> new Handler(Looper.getMainLooper()).post(
+                                                    () -> bindReviews(reviewsContainer, sr)));
+                                });
+                            });
                         }
                     })
                     .setNegativeButton(android.R.string.cancel, null)

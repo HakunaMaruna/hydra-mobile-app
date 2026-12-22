@@ -113,6 +113,7 @@ public class BotsActivity extends AppCompatActivity {
         public String jid = "";
         public String displayName = "";
         public String owner = "";
+        public String subtitle = "";        // подзаголовок элемента (из манифеста/каталога)
         public String category = "";         // категория элемента (для полок/фильтров)
         public boolean system;
         public boolean featured;
@@ -563,6 +564,7 @@ public class BotsActivity extends AppCompatActivity {
             if (!"bot".equals(b.type) && !"miniapp".equals(b.type)) b.type = "bot";
             b.description = o.optString("description", "");
             b.about = o.optString("about", "");
+            b.subtitle = o.optString("subtitle", "");
             b.created = o.optString("created", "");
             JSONArray commands = o.optJSONArray("commands");
             if (commands != null) {
