@@ -94,6 +94,55 @@ public final class OmemoSupport {
         return instance;
     }
 
+    /**
+     * Выбирает стабильный каталог OMEMO-store.
+     *
+     * <p>Главная цель: не потерять существующую identity после обновления/релогина.
+     * Поэтому предпочитаем каталог с уже существующими данными; новый каталог
+     * используем только когда данных ещё нет.</p>
+     */
+    @NonNull
+    private static File resolveOmemoStoreDir(@NonNull Context useCtx) {
+        File canonical = new File(useCtx.getFilesDir(), "omemo");
+        if (hasOmemoStoreData(canonical)) return canonical;
+
+        // Старые/дефолтные расположения Smack (best-effort). Используем только если
+        // там уже есть данные, чтобы не "сбросить" устройство на пустой каталог.
+        java.util.List<File> candidates = new java.util.ArrayList<>();
+        try {
+            File configured = org.jivesoftware.smackx.omemo.OmemoConfiguration
+                    .getFileBasedOmemoStoreDefaultPath();
+            if (configured != null) candidates.add(configured);
+        } catch (Throwable ignored) {}
+        try {
+            String home = System.getProperty("user.home");
+            if (home != null && !home.trim().isEmpty()) {
+                candidates.add(new File(home, ".omemo"));
+                candidates.add(new File(home, "omemo"));
+            }
+        } catch (Throwable ignored) {}
+        candidates.add(new File("omemo")); // исторический относительный дефолт
+
+        for (File c : candidates) {
+            try {
+                if (c == null) continue;
+                File abs = c.getAbsoluteFile();
+                if (abs.equals(canonical.getAbsoluteFile())) continue;
+                if (hasOmemoStoreData(abs)) {
+                    DiagLog.w("Omemo", "using legacy OMEMO store dir to preserve identity: " + abs);
+                    return abs;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return canonical;
+    }
+
+    private static boolean hasOmemoStoreData(@Nullable File dir) {
+        if (dir == null || !dir.exists() || !dir.isDirectory()) return false;
+        File[] children = dir.listFiles();
+        return children != null && children.length > 0;
+    }
+
     public synchronized void setup(@Nullable AbstractXMPPConnection conn, @Nullable Context ctx, @Nullable final Receiver receiver) {
         if (conn == null) { available = false; return; }
         this.lastConn = conn;
@@ -109,6 +158,21 @@ public final class OmemoSupport {
         try {
             // Smack requires explicitly accepting the libsignal license in OMEMO-Signal.
             SignalOmemoService.acknowledgeLicense();
+
+            Context useCtx = this.appCtx;
+            if (useCtx == null) throw new IllegalStateException("no context for OMEMO store");
+            File dir = resolveOmemoStoreDir(useCtx);
+
+            // Важно: фиксируем путь ДО setup(), иначе Smack может создать store
+            // по дефолтному пути. Повторная установка пути/бэкенда в одном процессе
+            // может бросить IllegalStateException — это нормально при reconnect.
+            try {
+                org.jivesoftware.smackx.omemo.OmemoConfiguration
+                        .setFileBasedOmemoStoreDefaultPath(dir);
+            } catch (Throwable t) {
+                DiagLog.w("Omemo", "setFileBasedOmemoStoreDefaultPath failed: " + t);
+            }
+
             // Both Smack singletons below can only be initialized once per
             // process: a second setup()/setOmemoStoreBackend() throws
             // IllegalStateException. Calling them again on reconnect used to
@@ -117,16 +181,15 @@ public final class OmemoSupport {
                 SignalOmemoService.setup(); // registers SignalOmemoService
             }
 
-            Context useCtx = this.appCtx;
-            if (useCtx == null) throw new IllegalStateException("no context for OMEMO store");
             OmemoService service = OmemoService.getInstance();
-            File dir = new File(useCtx.getFilesDir(), "omemo");
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
             try {
                 service.setOmemoStoreBackend(new SignalFileBasedOmemoStore(dir));
             } catch (IllegalStateException alreadyConfigured) {
-                // Store backend was set earlier in this process (same directory).
+                // Backend уже задан в этом процессе. Не меняем его: смена пути
+                // на лету опаснее, чем переиспользование уже выбранного store.
+                DiagLog.i("Omemo", "OMEMO store backend already configured (process reuse)");
             }
 
             OmemoManager manager = OmemoManager.getInstanceFor(conn);
@@ -291,8 +354,38 @@ public final class OmemoSupport {
             Integer id = safeDeviceId(manager);
             String fingerprint = ownFingerprint();
             DiagLog.i("Omemo", "ready own=" + id + " fingerprint=" + fingerprint);
+            rememberOwnIdentity(manager, id, fingerprint);
         } catch (Throwable t) {
             DiagLog.w("Omemo", "ready, but own identity is unreadable: " + t);
+        }
+    }
+
+    /**
+     * Сохраняем последний известный deviceId/fingerprint для собственного аккаунта.
+     * Это не источник истины (истина — OMEMO store), но даёт диагностику
+     * неожиданной смены ключа после обновления/релогина.
+     */
+    private void rememberOwnIdentity(@NonNull OmemoManager manager, @Nullable Integer id, @Nullable String fingerprint) {
+        try {
+            Context c = appCtx;
+            if (c == null || id == null || id <= 0) return;
+            String bare = "";
+            try { bare = manager.getOwnJid() == null ? "" : manager.getOwnJid().toString().toLowerCase(java.util.Locale.ROOT); } catch (Throwable ignored) {}
+            if (bare.isEmpty()) return;
+            android.content.SharedPreferences sp = c.getSharedPreferences("omemo_device", Context.MODE_PRIVATE);
+            String idKey = "device_id|" + bare;
+            String fpKey = "fingerprint|" + bare;
+            int prevId = sp.getInt(idKey, -1);
+            String prevFp = sp.getString(fpKey, "");
+            if (prevId > 0 && prevId != id) {
+                DiagLog.w("Omemo", "OWN OMEMO DEVICE ID CHANGED for " + bare + ": " + prevId + " -> " + id
+                        + " (fingerprint changed=" + (prevFp != null && fingerprint != null && !prevFp.equals(fingerprint)) + ")");
+            }
+            android.content.SharedPreferences.Editor ed = sp.edit().putInt(idKey, id);
+            if (fingerprint != null && !fingerprint.isEmpty()) ed.putString(fpKey, fingerprint);
+            ed.apply();
+        } catch (Throwable t) {
+            DiagLog.w("Omemo", "rememberOwnIdentity failed: " + t);
         }
     }
 
