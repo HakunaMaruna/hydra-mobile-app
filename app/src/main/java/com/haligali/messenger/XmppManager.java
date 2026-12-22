@@ -949,7 +949,7 @@ public class XmppManager {
                 if (!omemoOk) {
                     com.haligali.messenger.util.DiagLog.w("MUC",
                             "OMEMO probe negative for " + roomJid
-                                    + (groupRoom ? ", group falls back to plaintext" : ", trying send anyway"));
+                                    + (groupRoom ? ", group send will fail closed" : ", trying send anyway"));
                 }
                 // Group: never send OMEMO into a room that is not configured
                 // for it. Other clients cannot decrypt such a post, while the
@@ -5614,7 +5614,7 @@ public class XmppManager {
                         if (!omemoOk) {
                             com.haligali.messenger.util.DiagLog.w("MUC",
                                     "OMEMO probe negative for album room " + peer
-                                            + (groupRoom ? ", group falls back to plaintext" : ", trying send anyway"));
+                                            + (groupRoom ? ", group send will fail closed" : ", trying send anyway"));
                         }
                         try {
                             if ((omemoOk || !groupRoom) && com.haligali.messenger.util.OmemoSupport.get()
@@ -7149,8 +7149,8 @@ public class XmppManager {
                 StackTraceElement top = st[0];
                 base += " @ " + top.getClassName() + "." + top.getMethodName() + ":" + top.getLineNumber();
             }
-        } catch (Throwable ignored) {
-            // keep base description
+        } catch (RuntimeException ignoredDescribe) {
+            // best-effort diagnostics only; keep base description
         }
         return base;
     }
