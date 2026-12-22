@@ -127,7 +127,11 @@ public class BotsActivity extends AppCompatActivity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        try { com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.refreshCatalogForce(this); } catch (Throwable ignored) {}
+        try {
+            com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.refreshCatalogForce(this);
+        } catch (Throwable t) {
+            android.util.Log.w("BotsActivity", "miniapp catalog refresh failed", t);
+        }
         setContentView(R.layout.activity_bots);
 
         search = findViewById(R.id.search);
