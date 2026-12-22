@@ -631,16 +631,16 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
         refreshChatListTopPadding();
         // P0-2: top system banners / warning must not sit under status bar.
         View topBannersHost = findViewById(R.id.topBannersHost);
-        final View warningOverlay = findViewById(R.id.warningOverlay);
-        if (topBannersHost != null || warningOverlay != null) {
-            View insetAnchor = topBannersHost != null ? topBannersHost : warningOverlay;
+        final View warningOverlayTop = findViewById(R.id.warningOverlay);
+        if (topBannersHost != null || warningOverlayTop != null) {
+            View insetAnchor = topBannersHost != null ? topBannersHost : warningOverlayTop;
             androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(insetAnchor, (v, insets) -> {
                 androidx.core.graphics.Insets safe = insets.getInsets(
                         androidx.core.view.WindowInsetsCompat.Type.statusBars()
                                 | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
-                View header = findViewById(R.id.chatHeader);
-                int headerH = header != null && header.getHeight() > 0
-                        ? header.getHeight()
+                View headerView = findViewById(R.id.chatHeader);
+                int headerH = headerView != null && headerView.getHeight() > 0
+                        ? headerView.getHeight()
                         : (getResources().getDimensionPixelSize(R.dimen.hg_chat_header_height) + safe.top);
                 if (topBannersHost != null) {
                     // Banners live in the content column but the header overlays the top of the screen,
@@ -648,11 +648,11 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     topBannersHost.setPadding(topBannersHost.getPaddingStart(), headerH,
                             topBannersHost.getPaddingEnd(), topBannersHost.getPaddingBottom());
                 }
-                if (warningOverlay != null && warningOverlay.getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams) {
+                if (warningOverlayTop != null && warningOverlayTop.getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams) {
                     android.view.ViewGroup.MarginLayoutParams mlp =
-                            (android.view.ViewGroup.MarginLayoutParams) warningOverlay.getLayoutParams();
+                            (android.view.ViewGroup.MarginLayoutParams) warningOverlayTop.getLayoutParams();
                     mlp.topMargin = headerH;
-                    warningOverlay.setLayoutParams(mlp);
+                    warningOverlayTop.setLayoutParams(mlp);
                 }
                 return insets;
             });

@@ -186,7 +186,7 @@ public class LoginActivity extends AppCompatActivity {
                     android.graphics.Rect r = new android.graphics.Rect();
                     v.getDrawingRect(r);
                     scroll.offsetDescendantRectToMyCoords(v, r);
-                    scroll.smoothScrollTo(0, Math.max(0, r.bottom - scroll.getHeight() + dp(24)));
+                    scroll.smoothScrollTo(0, Math.max(0, r.bottom - scroll.getHeight() + (int) (24 * getResources().getDisplayMetrics().density)));
                 }, 180);
             };
             username.setOnFocusChangeListener(scrollToFocus);
