@@ -7,7 +7,6 @@
     <string name="tab_settings">Настройки</string>
     <string name="tab_bots">Боты и приложения</string>
     <string name="bots_title">Боты и приложения</string>
-    <string name="bots_search_hint">Поиск ботов и @username</string>
     <string name="bots_my_section">Мои боты</string>
     <string name="bots_my_apps">Мои приложения</string>
     <string name="bots_global_section">Каталог</string>
@@ -614,7 +613,6 @@
     <string name="send_as_file_hint">Без сжатия, оригинал</string>
     <string name="sending_attachment">Отправка вложения…</string>
     <string name="retry_title">Повторить отправку?</string>
-    <string name="retry">Повторить</string>
     <string name="err_retry_attachment">Не удалось повторить вложение</string>
     <string name="cancel">Отмена</string>
     <string name="action_copy">Копировать</string>
