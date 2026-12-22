@@ -165,7 +165,11 @@ public class BotsActivity extends AppCompatActivity {
                 BotEntry b = (BotEntry) row;
                 com.haligali.messenger.miniapp.MiniApp app =
                         com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.byId(b.name);
-                if (app != null) { app.open(BotsActivity.this); return; }
+                if (app != null) {
+                    com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.install(BotsActivity.this, b.name);
+                    app.open(BotsActivity.this);
+                    return;
+                }
                 startActivity(b.profileIntent(this));
             }
         });

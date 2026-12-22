@@ -3,6 +3,56 @@ package com.haligali.messenger.miniapp
 import android.content.Context
 
 object MiniAppRegistry {
+    private const val PREFS = "miniapp_installed"
+    private const val KEY_IDS = "ids"
+
+    private fun prefsName(context: Context): String {
+        val user = try { com.haligali.messenger.XmppManager.get(context).ownLocalpart() } catch (_: Throwable) { "" }
+        return if (user.isNotEmpty()) "${PREFS}_$user" else PREFS
+    }
+
+    fun installedIds(context: Context): Set<String> {
+        val sp = context.getSharedPreferences(prefsName(context), Context.MODE_PRIVATE)
+        if (!sp.contains(KEY_IDS)) {
+            // Миграция: если пользователь уже добавлял виджеты, считаем эти apps "установленными".
+            val user = try { com.haligali.messenger.XmppManager.get(context).ownLocalpart() } catch (_: Throwable) { "" }
+            val widgetPrefs = if (user.isNotEmpty()) "miniapp_widgets_$user" else "miniapp_widgets"
+            val wRaw = context.getSharedPreferences(widgetPrefs, Context.MODE_PRIVATE).getString("visible", null)
+            val seeded = if (wRaw != null) {
+                wRaw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet()
+            } else mutableSetOf()
+            // Ничего не сеем по умолчанию для новых аккаунтов.
+            sp.edit().putString(KEY_IDS, seeded.joinToString(",")).apply()
+            return seeded
+        }
+        val raw = sp.getString(KEY_IDS, null) ?: return emptySet()
+        return raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
+
+    fun isInstalled(context: Context, id: String): Boolean = installedIds(context).contains(id)
+
+    fun install(context: Context, id: String) {
+        val ids = installedIds(context).toMutableSet()
+        if (ids.add(id)) {
+            context.getSharedPreferences(prefsName(context), Context.MODE_PRIVATE)
+                .edit().putString(KEY_IDS, ids.joinToString(",")).apply()
+        }
+    }
+
+    fun uninstall(context: Context, id: String) {
+        val ids = installedIds(context).toMutableSet()
+        if (ids.remove(id)) {
+            context.getSharedPreferences(prefsName(context), Context.MODE_PRIVATE)
+                .edit().putString(KEY_IDS, ids.joinToString(",")).apply()
+        }
+    }
+
+    fun installedApps(context: Context): List<MiniApp> {
+        val ids = installedIds(context)
+        if (ids.isEmpty()) return emptyList()
+        return ids.mapNotNull { byId(it) }
+    }
+
     // Нативных мини-приложений нет: все мини-приложения — веб (WebMiniApp).
     val apps: List<MiniApp> = emptyList()
 
@@ -35,7 +85,9 @@ object MiniAppRegistry {
     }
 
     fun open(context: Context, id: String) {
-        byId(id)?.open(context)
+        val app = byId(id) ?: return
+        install(context, id)
+        app.open(context)
     }
 
     /** Обновляет каталог в фоне (не блокирует UI): сначала кэш, затем сеть. */

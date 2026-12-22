@@ -31,7 +31,7 @@ class MyMiniAppsActivity : AppCompatActivity() {
         val list = findViewById<ListView>(R.id.list)
         val empty = findViewById<TextView>(R.id.empty)
         val emptySubtitle = findViewById<TextView>(R.id.empty_subtitle)
-        val apps = MiniAppRegistry.availableApps()
+        val apps = MiniAppRegistry.installedApps(this)
 
         if (apps.isEmpty()) {
             list.visibility = View.GONE
