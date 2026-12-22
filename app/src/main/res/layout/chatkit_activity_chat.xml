@@ -20,6 +20,14 @@
         android:orientation="vertical"
         android:background="@android:color/transparent">
 
+    <!-- P0-2: top system banners get status/cutout inset as a group. -->
+    <LinearLayout
+        android:id="@+id/topBannersHost"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@android:color/transparent">
+
     <!-- Direct chat: the peer's OMEMO key changed since the last check. -->
     <LinearLayout android:id="@+id/keyChangeBanner"
         android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -121,6 +129,7 @@
         <LinearLayout android:id="@+id/scheduledCards"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical"/>
+    </LinearLayout>
     </LinearLayout>
 
     <FrameLayout android:id="@+id/chatContent"
@@ -295,7 +304,7 @@
         android:paddingEnd="12dp"
         android:layout_gravity="top"
         android:paddingBottom="8dp"
-        android:background="@android:color/transparent"
+        android:background="@drawable/bg_chat_header_scrim"
         android:elevation="12dp"
         android:clipToPadding="false">
 

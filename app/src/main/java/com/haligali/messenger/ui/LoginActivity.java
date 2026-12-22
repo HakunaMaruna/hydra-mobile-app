@@ -147,10 +147,53 @@ public class LoginActivity extends AppCompatActivity {
         password.setOnKeyListener(enter);
         password2.setOnKeyListener(enter);
         captchaCode.setOnKeyListener(enter);
+        password.setOnEditorActionListener((v, actionId, event) -> {
+            if (mode == MODE_REGISTER && actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT) {
+                password2.requestFocus();
+                return true;
+            }
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) { doAction(); return true; }
+            return false;
+        });
+        password2.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT) {
+                if (captchaWrap != null && captchaWrap.getVisibility() == View.VISIBLE) captchaCode.requestFocus();
+                else doAction();
+                return true;
+            }
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) { doAction(); return true; }
+            return false;
+        });
 
         int initialMode = getIntent() != null
                 ? getIntent().getIntExtra(EXTRA_MODE, MODE_LOGIN) : MODE_LOGIN;
         setMode(initialMode == MODE_REGISTER ? MODE_REGISTER : MODE_LOGIN);
+
+        // P0-5: keep active field/CTA visible above IME.
+        final android.widget.ScrollView scroll = findViewById(R.id.loginScroll);
+        if (scroll != null) {
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(scroll, (v, insets) -> {
+                androidx.core.graphics.Insets ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime());
+                androidx.core.graphics.Insets nav = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars());
+                int bottom = Math.max(ime.bottom, nav.bottom);
+                v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), bottom);
+                return insets;
+            });
+            androidx.core.view.ViewCompat.requestApplyInsets(scroll);
+            View.OnFocusChangeListener scrollToFocus = (v, hasFocus) -> {
+                if (!hasFocus) return;
+                scroll.postDelayed(() -> {
+                    android.graphics.Rect r = new android.graphics.Rect();
+                    v.getDrawingRect(r);
+                    scroll.offsetDescendantRectToMyCoords(v, r);
+                    scroll.smoothScrollTo(0, Math.max(0, r.bottom - scroll.getHeight() + dp(24)));
+                }, 180);
+            };
+            username.setOnFocusChangeListener(scrollToFocus);
+            password.setOnFocusChangeListener(scrollToFocus);
+            password2.setOnFocusChangeListener(scrollToFocus);
+            captchaCode.setOnFocusChangeListener(scrollToFocus);
+        }
 
         XmppManager xmpp = XmppManager.get(this);
         if (xmpp.hasSavedAccount()) {
@@ -178,6 +221,8 @@ public class LoginActivity extends AppCompatActivity {
         status.setVisibility(View.GONE);
 
         boolean register = mode == MODE_REGISTER;
+        View password2Label = findViewById(R.id.password2Label);
+        if (password2Label != null) password2Label.setVisibility(register ? View.VISIBLE : View.GONE);
         if (register) {
             password2Wrap.setVisibility(View.VISIBLE);
             password2Wrap.setAlpha(0f);
@@ -192,12 +237,16 @@ public class LoginActivity extends AppCompatActivity {
         if (termsWrap != null) termsWrap.setVisibility(register ? View.VISIBLE : View.GONE);
         if (captchaCode != null) captchaCode.setError(null);
         actionBtn.setText(register ? R.string.btn_create_account : R.string.btn_login);
-        int on = ContextCompat.getColor(this, R.color.text_primary);
+        int on = ContextCompat.getColor(this, R.color.hg_on_primary);
         int off = ContextCompat.getColor(this, R.color.text_secondary);
         tabLogin.setTextColor(register ? off : on);
         tabRegister.setTextColor(register ? on : off);
-        tabLogin.setBackgroundResource(register ? 0 : R.drawable.bg_button);
-        tabRegister.setBackgroundResource(register ? R.drawable.bg_button : 0);
+        tabLogin.setBackgroundResource(register ? 0 : R.drawable.bg_button_primary);
+        tabRegister.setBackgroundResource(register ? R.drawable.bg_button_primary : 0);
+
+        password.setImeOptions(register ? android.view.inputmethod.EditorInfo.IME_ACTION_NEXT : android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        password2.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
+        if (captchaCode != null) captchaCode.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
     }
 
     private void togglePasswordVisibility(EditText field, ImageButton eye) {

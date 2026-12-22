@@ -231,6 +231,7 @@ public final class BottomIsland {
                 cd.append(", ").append(a.getString(R.string.unread_count, totalUnread));
             }
             tab.setContentDescription(cd.toString());
+            androidx.core.view.ViewCompat.setStateDescription(tab, tab.isSelected() ? a.getString(R.string.tab_selected) : null);
         }
     }
 
@@ -245,13 +246,14 @@ public final class BottomIsland {
         final int top = island.getPaddingTop();
         final int end = island.getPaddingEnd();
         final int fallback = dp(a, 14);
-        island.setOnApplyWindowInsetsListener((v, insets) -> {
-            int bottom = insets.getSystemWindowInsetBottom();
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(island, (v, insets) -> {
+            androidx.core.graphics.Insets nav = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars());
+            int bottom = nav.bottom;
             int pad = bottom > 0 ? dp(a, 8) + bottom : fallback;
             v.setPaddingRelative(start, top, end, pad);
             return insets;
         });
-        island.requestApplyInsets();
+        androidx.core.view.ViewCompat.requestApplyInsets(island);
     }
 
     private static int dp(Activity a, int value) {

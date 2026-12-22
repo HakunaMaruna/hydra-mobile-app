@@ -795,8 +795,12 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 TextView tv = new TextView(this);
                 tv.setText(labels[i]);
                 tv.setTextSize(13f);
-                tv.setPadding(dp(14), dp(7), dp(14), dp(7));
+                tv.setMinHeight(dp(48));
+                tv.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                tv.setPadding(dp(14), dp(10), dp(14), dp(10));
                 tv.setTag(key);
+                tv.setClickable(true);
+                tv.setFocusable(true);
                 android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
                         android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
                         android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -811,11 +815,13 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
             if (!(child instanceof TextView)) continue;
             TextView tv = (TextView) child;
             boolean sel = String.valueOf(tv.getTag()).equals(typeFilter);
+            tv.setSelected(sel);
             tv.setTextColor(getResources().getColor(sel ? R.color.hg_on_primary : R.color.hg_primary_text));
             android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
             bg.setCornerRadius(dp(16));
             bg.setColor(getResources().getColor(sel ? R.color.hg_primary : R.color.hg_surface_2));
             tv.setBackground(bg);
+            androidx.core.view.ViewCompat.setStateDescription(tv, sel ? getString(R.string.tab_selected) : null);
         }
     }
 

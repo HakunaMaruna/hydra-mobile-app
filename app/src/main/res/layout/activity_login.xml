@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/loginScroll"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="@color/screen_bg" android:fillViewport="true">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -30,19 +31,28 @@
                     android:text="@string/register_title" android:textColor="@color/text_secondary" android:textSize="15sp" android:textStyle="bold"/>
             </LinearLayout>
 
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/field_username" android:textColor="@color/text_secondary" android:textSize="13sp"
+                android:layout_marginBottom="6dp" android:labelFor="@id/username"/>
             <EditText android:id="@+id/username" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:hint="@string/field_username_hint" android:textColor="@color/text_primary"
                 android:textColorHint="@color/text_secondary" android:inputType="text"
                 android:background="@drawable/bg_field" android:padding="14dp"
-                android:textSize="16sp" android:autofillHints="" android:singleLine="true"/>
+                android:textSize="16sp" android:autofillHints="" android:singleLine="true"
+                android:imeOptions="actionNext" android:nextFocusForward="@id/password"/>
 
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="12dp" android:layout_marginBottom="6dp"
+                android:text="@string/field_password" android:textColor="@color/text_secondary" android:textSize="13sp"
+                android:labelFor="@id/password"/>
             <!-- password with visibility eye -->
-            <FrameLayout android:id="@+id/passwordWrap" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp">
+            <FrameLayout android:id="@+id/passwordWrap" android:layout_width="match_parent" android:layout_height="wrap_content">
                 <EditText android:id="@+id/password" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:hint="@string/field_password" android:textColor="@color/text_primary"
                     android:textColorHint="@color/text_secondary" android:inputType="textPassword"
                     android:background="@drawable/bg_field" android:paddingStart="14dp" android:paddingEnd="48dp" android:paddingTop="14dp" android:paddingBottom="14dp"
-                    android:textSize="16sp" android:autofillHints="" android:singleLine="true"/>
+                    android:textSize="16sp" android:autofillHints="" android:singleLine="true"
+                    android:imeOptions="actionDone"/>
                 <ImageButton android:id="@+id/passwordEye" android:layout_width="40dp" android:layout_height="40dp"
                     android:layout_gravity="end|center_vertical" android:layout_marginEnd="6dp"
                     android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_eye"
@@ -51,13 +61,18 @@
             </FrameLayout>
 
             <!-- confirm password: registration mode only -->
+            <TextView android:id="@+id/password2Label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="12dp" android:layout_marginBottom="6dp"
+                android:text="@string/field_password_confirm" android:textColor="@color/text_secondary" android:textSize="13sp"
+                android:labelFor="@id/password2" android:visibility="gone"/>
             <FrameLayout android:id="@+id/password2Wrap" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="10dp" android:visibility="gone">
+                android:visibility="gone">
                 <EditText android:id="@+id/password2" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:hint="@string/field_password_confirm" android:textColor="@color/text_primary"
                     android:textColorHint="@color/text_secondary" android:inputType="textPassword"
                     android:background="@drawable/bg_field" android:paddingStart="14dp" android:paddingEnd="48dp" android:paddingTop="14dp" android:paddingBottom="14dp"
-                    android:textSize="16sp" android:autofillHints="" android:singleLine="true"/>
+                    android:textSize="16sp" android:autofillHints="" android:singleLine="true"
+                    android:imeOptions="actionNext"/>
                 <ImageButton android:id="@+id/password2Eye" android:layout_width="40dp" android:layout_height="40dp"
                     android:layout_gravity="end|center_vertical" android:layout_marginEnd="6dp"
                     android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_eye"
@@ -119,7 +134,7 @@
 
             <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp">
                 <Button android:id="@+id/login" android:layout_width="match_parent" android:layout_height="52dp"
-                    android:text="@string/btn_login" android:textAllCaps="false" android:textColor="@color/text_primary" android:textSize="16sp" android:background="@drawable/bg_button"/>
+                    android:text="@string/btn_login" android:textAllCaps="false" android:textColor="@color/hg_on_primary" android:textSize="16sp" android:background="@drawable/bg_button_primary"/>
                 <ProgressBar android:id="@+id/loginProgress" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_gravity="center" android:visibility="gone"/>
             </FrameLayout>

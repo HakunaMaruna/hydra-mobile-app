@@ -133,7 +133,9 @@ public class WallActivity extends AppCompatActivity implements XmppManager.XmppL
         View wallHeader = findViewById(R.id.wallHeader);
         if (wallHeader != null) {
             androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(wallHeader, (v, insets) -> {
-                androidx.core.graphics.Insets status = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars());
+                androidx.core.graphics.Insets status = insets.getInsets(
+                        androidx.core.view.WindowInsetsCompat.Type.statusBars()
+                                | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
                 v.setPadding(v.getPaddingStart(), status.top + dp(8), v.getPaddingEnd(), v.getPaddingBottom());
                 refreshWallFeedPadding();
                 v.post(this::refreshWallFeedPadding);

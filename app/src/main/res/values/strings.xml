@@ -6,6 +6,7 @@
     <string name="tab_profile">Профиль</string>
     <string name="tab_settings">Настройки</string>
     <string name="tab_bots">Боты и приложения</string>
+    <string name="tab_bots_short">Боты</string>
     <string name="bots_title">Боты и приложения</string>
     <string name="bots_search_hint">Поиск ботов и @username</string>
     <string name="bots_my_section">Мои боты</string>
@@ -1468,4 +1469,5 @@
     <string name="my_mini_apps_open">Открыть</string>
     <string name="my_mini_apps_empty">Пока нет приложений</string>
     <string name="my_mini_apps_empty_subtitle">Добавьте приложения из каталога, чтобы они появились здесь</string>
+    <string name="wall_scroll_down">К новым публикациям</string>
 </resources>

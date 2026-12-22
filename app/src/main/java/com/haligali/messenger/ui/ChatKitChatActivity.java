@@ -629,6 +629,35 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             androidx.core.view.ViewCompat.requestApplyInsets(chatHeader);
         }
         refreshChatListTopPadding();
+        // P0-2: top system banners / warning must not sit under status bar.
+        View topBannersHost = findViewById(R.id.topBannersHost);
+        final View warningOverlay = findViewById(R.id.warningOverlay);
+        if (topBannersHost != null || warningOverlay != null) {
+            View insetAnchor = topBannersHost != null ? topBannersHost : warningOverlay;
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(insetAnchor, (v, insets) -> {
+                androidx.core.graphics.Insets safe = insets.getInsets(
+                        androidx.core.view.WindowInsetsCompat.Type.statusBars()
+                                | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+                View header = findViewById(R.id.chatHeader);
+                int headerH = header != null && header.getHeight() > 0
+                        ? header.getHeight()
+                        : (getResources().getDimensionPixelSize(R.dimen.hg_chat_header_height) + safe.top);
+                if (topBannersHost != null) {
+                    // Banners live in the content column but the header overlays the top of the screen,
+                    // so keep them below the actual header (which already includes status/cutout inset).
+                    topBannersHost.setPadding(topBannersHost.getPaddingStart(), headerH,
+                            topBannersHost.getPaddingEnd(), topBannersHost.getPaddingBottom());
+                }
+                if (warningOverlay != null && warningOverlay.getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams) {
+                    android.view.ViewGroup.MarginLayoutParams mlp =
+                            (android.view.ViewGroup.MarginLayoutParams) warningOverlay.getLayoutParams();
+                    mlp.topMargin = headerH;
+                    warningOverlay.setLayoutParams(mlp);
+                }
+                return insets;
+            });
+            androidx.core.view.ViewCompat.requestApplyInsets(insetAnchor);
+        }
         View composerHost = findViewById(R.id.composerHost);
         if (composerHost != null) {
             androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(composerHost, (v, insets) -> {
@@ -642,31 +671,27 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             composerHost.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListBottomPadding());
             androidx.core.view.ViewCompat.requestApplyInsets(composerHost);
         }
-        // The multi-select bottom bar is a sibling of composerHost (channels can
-        // hide the composer entirely), so it owns its navigation-bar inset.
+        // P0-3: bottom action bars must clear navigation/IME insets.
         View selectionBottomBar = findViewById(R.id.selectionBottomBar);
         if (selectionBottomBar != null) {
+            final int selPadL = selectionBottomBar.getPaddingLeft();
+            final int selPadT = selectionBottomBar.getPaddingTop();
+            final int selPadR = selectionBottomBar.getPaddingRight();
+            final int selPadB = selectionBottomBar.getPaddingBottom();
             androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(selectionBottomBar, (v, insets) -> {
                 androidx.core.graphics.Insets nav = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars());
-                v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), dp(8) + nav.bottom);
+                androidx.core.graphics.Insets ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime());
+                int bottom = Math.max(nav.bottom, ime.bottom);
+                v.setPadding(selPadL, selPadT, selPadR, selPadB + bottom);
                 refreshChatListBottomPadding();
                 return insets;
             });
             selectionBottomBar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListBottomPadding());
             androidx.core.view.ViewCompat.requestApplyInsets(selectionBottomBar);
         }
-        View channelReadOnly = findViewById(R.id.channelReadOnly);
-        if (channelReadOnly != null) {
-            channelReadOnly.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListBottomPadding());
-        }
-        View channelMuteBar = findViewById(R.id.channelMuteBar);
-        if (channelMuteBar != null) {
-            channelMuteBar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListBottomPadding());
-            }
-        View joinBar = findViewById(R.id.channelJoinBar);
-        if (joinBar != null) {
-            joinBar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListBottomPadding());
-        }
+        applyBottomBarInsets(findViewById(R.id.channelReadOnly));
+        applyBottomBarInsets(findViewById(R.id.channelMuteBar));
+        applyBottomBarInsets(findViewById(R.id.channelJoinBar));
         View joinBtn = findViewById(R.id.joinChannelBtn);
         if (joinBtn != null) joinBtn.setOnClickListener(v -> {
             // User tapped "Join": join the room and remember the membership.
@@ -1903,6 +1928,57 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             if (header != null && header.getHeight() > 0) top = header.getHeight();
             list.setPadding(list.getPaddingStart(), top, list.getPaddingEnd(), list.getPaddingBottom());
             list.setClipToPadding(false);
+            // Keep top banners below the floating header (header height already includes status/cutout inset).
+            View topBannersHost = findViewById(R.id.topBannersHost);
+            if (topBannersHost != null && topBannersHost.getPaddingTop() != top) {
+                topBannersHost.setPadding(topBannersHost.getPaddingStart(), top,
+                        topBannersHost.getPaddingEnd(), topBannersHost.getPaddingBottom());
+            }
+            View warningOverlay = findViewById(R.id.warningOverlay);
+            if (warningOverlay != null && warningOverlay.getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams) {
+                android.view.ViewGroup.MarginLayoutParams mlp = (android.view.ViewGroup.MarginLayoutParams) warningOverlay.getLayoutParams();
+                if (mlp.topMargin != top) {
+                    mlp.topMargin = top;
+                    warningOverlay.setLayoutParams(mlp);
+                }
+            }
+        }
+
+        /** P0-3: bottom bars (join/read-only/mute) clear nav/IME without hiding content. */
+        private void applyBottomBarInsets(View bar) {
+            if (bar == null) return;
+            final int padL = bar.getPaddingLeft();
+            final int padT = bar.getPaddingTop();
+            final int padR = bar.getPaddingRight();
+            final int padB = bar.getPaddingBottom();
+            final android.view.ViewGroup.MarginLayoutParams mlp =
+                    (bar.getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams)
+                            ? (android.view.ViewGroup.MarginLayoutParams) bar.getLayoutParams() : null;
+            final int baseBottomMargin = mlp != null ? mlp.bottomMargin : 0;
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(bar, (v, insets) -> {
+                androidx.core.graphics.Insets nav = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars());
+                androidx.core.graphics.Insets ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime());
+                int bottom = Math.max(nav.bottom, ime.bottom);
+                v.setPadding(padL, padT, padR, padB + bottom);
+                if (mlp != null) {
+                    mlp.bottomMargin = baseBottomMargin;
+                    v.setLayoutParams(mlp);
+                }
+                refreshChatListBottomPadding();
+                return insets;
+            });
+            bar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListBottomPadding());
+            androidx.core.view.ViewCompat.requestApplyInsets(bar);
+        }
+
+        private int overlayHeightWithMargin(View v) {
+            if (v == null || v.getVisibility() == View.GONE) return 0;
+            int h = v.getHeight();
+            if (v.getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams) {
+                android.view.ViewGroup.MarginLayoutParams mlp = (android.view.ViewGroup.MarginLayoutParams) v.getLayoutParams();
+                h += mlp.topMargin + mlp.bottomMargin;
+            }
+            return h;
         }
 
         /** Keeps the last message visible above the floating composer/island. */
@@ -1913,12 +1989,12 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             View muteBar = findViewById(R.id.channelMuteBar);
             View joinBar = findViewById(R.id.channelJoinBar);
             int overlayH = 0;
-            if (composer != null && composer.getVisibility() != View.GONE) overlayH = Math.max(overlayH, composer.getHeight());
+            overlayH = Math.max(overlayH, overlayHeightWithMargin(composer));
             View selBar = findViewById(R.id.selectionBottomBar);
-            if (selBar != null && selBar.getVisibility() != View.GONE) overlayH = Math.max(overlayH, selBar.getHeight());
-            if (readOnly != null && readOnly.getVisibility() != View.GONE) overlayH = Math.max(overlayH, readOnly.getHeight());
-            if (muteBar != null && muteBar.getVisibility() != View.GONE) overlayH = Math.max(overlayH, muteBar.getHeight());
-            if (joinBar != null && joinBar.getVisibility() != View.GONE) overlayH = Math.max(overlayH, joinBar.getHeight());
+            overlayH = Math.max(overlayH, overlayHeightWithMargin(selBar));
+            overlayH = Math.max(overlayH, overlayHeightWithMargin(readOnly));
+            overlayH = Math.max(overlayH, overlayHeightWithMargin(muteBar));
+            overlayH = Math.max(overlayH, overlayHeightWithMargin(joinBar));
             list.setPadding(list.getPaddingStart(), list.getPaddingTop(), list.getPaddingEnd(), overlayH + dp(12));
             list.setClipToPadding(false);
         }
