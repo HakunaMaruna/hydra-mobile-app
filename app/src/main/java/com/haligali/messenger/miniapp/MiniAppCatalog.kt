@@ -80,7 +80,8 @@ object MiniAppCatalog {
                         badges = jsonTags(o.optJSONArray("badges")),
                         screenshots = jsonTags(o.optJSONArray("screenshots"))
                     )
-                }
+                )
+            }
             if (out.isEmpty()) fallback() else out
         } catch (t: Throwable) {
             fallback()
