@@ -171,7 +171,7 @@
   - Ожидание: не-участник НЕ видит rich preview/приватные поля; участник видит.
   - Артефакт: `app/src/androidTest/.../PrivateBotPreviewAccessTest.kt` + мок/тестовый API контур.
 
-- [x] **3.3.0 (эмуляторный smoke, 2026-12-22).** VPS-эмулятор `hydra-light-1` (API 30 x86_64, 1 инстанс), APK `build-1713` (`app-hydra-beta-1713.apk`, ABI `arm64-v8a/armeabi-v7a/x86_64`): install ✅, cold launch `com.haligali.messenger.hydrabeta/...LoginActivity` ✅ (`TotalTime ~2.3s`), `FATAL/AndroidRuntime` в logcat нет, update-check видит `1713`. Эмулятор остановлен после проверки.
+- [x] **3.3.0 (эмуляторный smoke, 2026-12-22).** VPS-эмулятор `hydra-light-1` (API 30 x86_64, 1 инстанс), APK `build-1713` (`app-hydra-beta-1713.apk`, ABI `arm64-v8a/armeabi-v7a/x86_64`): install ✅, cold launch `LoginActivity` ✅, login тестовым аккаунтом `emu_smoke_1713@localhost` ✅ (ChatsActivity), открытие Favorites ✅, без `FATAL/AndroidRuntime/ANR` в logcat. Эмулятор остановлен после проверки.
   - **Блокер 3.3.1–3.3.3:** нужны авторизованный тестовый аккаунт + серверные данные (удалённая комната / бот-ссылка / приватный бот). Без кредов/данных сценарии не воспроизводимы безопасно; Espresso-тестов в репозитории нет.
 
 ### 3.4. Покрытие и метрики
