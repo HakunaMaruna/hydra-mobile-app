@@ -190,6 +190,12 @@
     <color name="chats_icon_muted">#77787C</color>
     <color name="chats_island_bg">#F2FFFFFF</color>
     <color name="chats_island_stroke">#DEDEE2</color>
+    <!-- Liquid glass island: translucent gradient, rim and top highlight. -->
+    <color name="chats_island_glass_top">#F0FFFFFF</color>
+    <color name="chats_island_glass_mid">#E0FFFFFF</color>
+    <color name="chats_island_glass_bottom">#D6FFFFFF</color>
+    <color name="chats_island_glass_stroke">#99D8D8DE</color>
+    <color name="chats_island_glass_highlight">#E6FFFFFF</color>
     <color name="chats_title_island_bg">#E3F3EA</color>
     <color name="chats_title_island_stroke">#A9D8BE</color>
     <color name="chats_island_tab_selected">@color/hg_primary_container</color>

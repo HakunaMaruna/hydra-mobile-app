@@ -8,7 +8,6 @@ import android.animation.PropertyValuesHolder;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.PorterDuff;
-import android.graphics.Typeface;
 import android.view.View;
 import android.view.animation.AccelerateDecelerateInterpolator;
 import android.widget.ImageView;
@@ -29,8 +28,8 @@ public final class BottomIsland {
 
     private static final int[] TABS = {R.id.tabWall, R.id.tabChats, R.id.tabBots, R.id.tabSettings};
     private static final int[] ICONS = {R.id.icWall, R.id.icChats, R.id.icBots, R.id.icSettings};
-    private static final int[] LABELS = {R.id.labelWall, R.id.labelChats, R.id.labelBots, R.id.labelSettings};
-    private static final int[] INDICATORS = {R.id.indWall, R.id.indChats, R.id.indBots, R.id.indSettings};
+    // Tabs are icon-only now; titles are kept for accessibility descriptions.
+    private static final int[] TITLES = {R.string.tab_wall, R.string.tab_chats, R.string.tab_bots, R.string.tab_settings};
 
     private BottomIsland() {}
 
@@ -111,7 +110,7 @@ public final class BottomIsland {
         if (v instanceof ImageView) ((ImageView) v).setImageResource(drawableId);
     }
 
-    /** Selected state: tint, bold label, small pill and a subtle pulse on the icon. */
+    /** Selected state: only the icon is tinted, with no pill behind it. */
     private static void applySelection(Activity a, View root, int selectedTab) {
         // Reference palette: teal-green active icon, muted gray idle icons.
         int active = ContextCompat.getColor(a, R.color.chats_accent);
@@ -121,8 +120,6 @@ public final class BottomIsland {
             boolean selected = i == selectedTab;
             View tab = root.findViewById(TABS[i]);
             ImageView icon = root.findViewById(ICONS[i]);
-            TextView label = root.findViewById(LABELS[i]);
-            View indicator = root.findViewById(INDICATORS[i]);
 
             if (tab != null) tab.setSelected(selected);
             if (icon != null) {
@@ -135,14 +132,6 @@ public final class BottomIsland {
                     icon.setAlpha(selected ? 1f : 0.8f);
                 }
             }
-            if (label != null) {
-                label.setTextColor(selected ? active : idle);
-                label.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
-                label.setAlpha(selected ? 1f : 0.8f);
-            }
-            // Active tab is expressed by the rounded capsule + accent icon; keep
-            // legacy underline indicators out of the reference layout.
-            if (indicator != null) indicator.setVisibility(View.GONE);
         }
         if (pulseAnim != null) {
             pulseAnim.cancel();
@@ -235,9 +224,8 @@ public final class BottomIsland {
         int totalUnread = com.haligali.messenger.data.ChatStore.totalUnread();
         for (int i = 0; i < TABS.length; i++) {
             View tab = root.findViewById(TABS[i]);
-            TextView label = root.findViewById(LABELS[i]);
-            if (tab == null || label == null) continue;
-            StringBuilder cd = new StringBuilder(label.getText());
+            if (tab == null) continue;
+            StringBuilder cd = new StringBuilder(a.getString(TITLES[i]));
             if (tab.isSelected()) cd.append(", ").append(a.getString(R.string.tab_selected));
             if (i == TAB_CHATS && totalUnread > 0) {
                 cd.append(", ").append(a.getString(R.string.unread_count, totalUnread));
