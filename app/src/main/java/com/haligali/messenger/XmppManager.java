@@ -7135,7 +7135,24 @@ public class XmppManager {
         String s = t.getMessage();
         if ("XEP-0077".equals(s)) return "XEP-0077";
         String name = t.getClass().getSimpleName();
-        return (s == null || s.isEmpty()) ? name : name + ": " + s;
+        String base = (s == null || s.isEmpty()) ? name : name + ": " + s;
+        // Include root cause and top frame for diagnosability (AssertionError often has no message).
+        try {
+            Throwable root = t;
+            while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+            if (root != t) {
+                String rs = root.getMessage();
+                base += " | cause=" + root.getClass().getSimpleName() + (rs == null || rs.isEmpty() ? "" : ": " + rs);
+            }
+            StackTraceElement[] st = t.getStackTrace();
+            if (st != null && st.length > 0) {
+                StackTraceElement top = st[0];
+                base += " @ " + top.getClassName() + "." + top.getMethodName() + ":" + top.getLineNumber();
+            }
+        } catch (Throwable ignored) {
+            // keep base description
+        }
+        return base;
     }
 
     @NonNull public List<XmppListener> listeners() { return listeners; }

@@ -157,7 +157,7 @@ public final class ConnectionManager {
                 xmpp.syncMam(connection);
             } catch (Throwable t) {
                 String msg = xmpp.describe(t);
-                com.haligali.messenger.util.DiagLog.e("XMPP", "login failed: " + msg);
+                com.haligali.messenger.util.DiagLog.e("XMPP", "login failed: " + msg, t);
                 xmpp.emitError(msg);
                 resultError = msg;
                 if (result != null) result.onResult(false, msg);
