@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hydra mini-apps — build and publish</title>
+<meta name="theme-color" content="#0b1020">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<style>
+.doc{max-width:980px;margin:0 auto;padding:48px 24px 88px}
+.doc h1{font-size:clamp(30px,5vw,48px);margin:0 0 10px;letter-spacing:-.03em}
+.doc .lead{margin:0 0 24px;text-align:left;max-width:none}
+.doc-card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:28px;margin:0 0 18px}
+.doc-card h2{margin:0 0 14px;font-size:24px;letter-spacing:-.02em}
+.doc-card h3{margin:22px 0 10px;font-size:17px}
+.doc-card p,.doc-card li,.doc-card td,.doc-card th{color:var(--muted);line-height:1.8}
+.doc-card ul,.doc-card ol{margin:10px 0 0 20px;padding:0}
+.doc-card code{background:#0f1624;border:1px solid var(--line);padding:1px 6px;border-radius:6px;font-size:.92em;color:var(--text)}
+.doc-card pre{background:#0f1624;border:1px solid var(--line);padding:16px;border-radius:12px;overflow:auto;color:#dbe4f0;line-height:1.7}
+.doc-card pre code{background:transparent;border:0;padding:0}
+.table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+.table th,.table td{border-bottom:1px solid var(--line);padding:10px 8px;vertical-align:top;text-align:left}
+.table th{color:var(--text);font-weight:700}
+.note{padding:14px 16px;border-radius:12px;background:#101826;border:1px solid #263248;color:#c8d5e6;margin:14px 0}
+.lang{display:inline-flex;gap:8px;margin:0 0 18px}
+.lang a{padding:8px 12px;border:1px solid var(--line);border-radius:10px;color:var(--muted);text-decoration:none;background:var(--surface)}
+.lang a.active{color:var(--text);border-color:#3a4a63}
+</style>
+</head>
+<body>
+<div class="bg-glow bg-glow-a"></div>
+<header class="nav">
+  <a class="brand" href="/" aria-label="Hydra">
+    <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" width="22" height="22" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L13.8 7.2L19 9L13.8 10.8L12 16L10.2 10.8L5 9L10.2 7.2L12 2Z" fill="currentColor"/></svg></span>
+    <span class="brand-name">Hydra</span>
+  </a>
+  <nav class="nav-links"><a href="/">Home</a><a href="/docs/en/">Docs</a><a href="/docs/ru/miniapps.html">Русский</a><a href="/privacy.html">Privacy</a><a href="/support.html">Support</a></nav>
+</header>
+<main class="doc">
+  <p class="eyebrow"><span class="dot"></span>Docs · Mini-apps</p>
+  <h1>Hydra mini-apps</h1>
+  <p class="lead">A mini-app is a web page (HTML/CSS/JS) that opens inside the Hydra app. It has a JS bridge, a widget on the main screen and a catalog entry.</p>
+  <p class="lang"><a href="/docs/ru/miniapps.html">Русский</a><a class="active" href="/docs/en/miniapps.html">English</a></p>
+
+  <section class="doc-card">
+    <h2 id="what">What a mini-app is</h2>
+    <ul>
+      <li>All Hydra mini-apps are web. There are no native mini-apps.</li>
+      <li>Opens inside Hydra (an overlay over the current screen), not in a separate window.</li>
+      <li>Can have a widget on the main screen.</li>
+      <li>Appears in the "Bots and apps" section.</li>
+      <li>Opens by deep link <code>hydra://app/&lt;id&gt;</code>.</li>
+    </ul>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="create">How to build a web mini-app</h2>
+    <ol>
+      <li><b>Make a web page</b> with HTML/CSS/JS. Host it over HTTPS, for example <code>https://hydrachat.online/miniapps/&lt;id&gt;/index.html</code>.</li>
+      <li><b>Connect the JS bridge</b> <code>window.Hydra</code> (see below). It gives the app the user, theme, storage and widget control.</li>
+      <li><b>Add a catalog entry</b>: <code>landing/miniapps/catalog.json</code> and <code>MiniAppCatalog.fallback()</code> (the built-in offline list).</li>
+      <li><b>Check it</b>: the app opens, the widget updates, ratings and reviews are sent.</li>
+    </ol>
+    <div class="note">Reference: "Weather" (<code>weather_app</code>) and "Currency" (<code>currency_app</code>). Their HTML lives in <code>landing/miniapps/weather</code> and <code>landing/miniapps/currency</code>.</div>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="manifest">Catalog fields (manifest)</h2>
+    <p>A catalog entry describes the app. <code>id</code> uses only lowercase Latin letters, digits and <code>_</code>, up to 64 characters.</p>
+    <table class="table">
+      <tr><th>Field</th><th>Purpose</th></tr>
+      <tr><td><code>id</code></td><td>Unique id, for example <code>weather_app</code>.</td></tr>
+      <tr><td><code>title</code> / <code>subtitle</code></td><td>Name and short description.</td></tr>
+      <tr><td><code>version</code></td><td>App version, for example <code>1.0</code>.</td></tr>
+      <tr><td><code>type</code></td><td>Always <code>web</code>.</td></tr>
+      <tr><td><code>url</code></td><td>HTTPS address of the app page.</td></tr>
+      <tr><td><code>permissions</code></td><td>For example <code>["network"]</code>.</td></tr>
+      <tr><td><code>featured</code></td><td><code>true</code> — show in the catalog.</td></tr>
+      <tr><td><code>icon</code> / <code>photo</code></td><td>Card icon and photo.</td></tr>
+      <tr><td><code>settings</code></td><td>Settings the app keeps, for example <code>["city"]</code>.</td></tr>
+    </table>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="bridge">JS bridge <code>window.Hydra</code></h2>
+    <p>The bridge is available on the page as <code>window.Hydra</code>. It is similar to the bridge of popular messengers.</p>
+    <table class="table">
+      <tr><th>Method</th><th>Purpose</th></tr>
+      <tr><td><code>getUserId()</code></td><td>User id.</td></tr>
+      <tr><td><code>getChatId()</code></td><td>Chat id when the app was opened from a chat.</td></tr>
+      <tr><td><code>hasPermission(name)</code></td><td>Check a permission from the manifest.</td></tr>
+      <tr><td><code>initData()</code></td><td>User data string for server requests.</td></tr>
+      <tr><td><code>initDataUnsafe()</code></td><td>The same as a JSON object.</td></tr>
+      <tr><td><code>themeParams()</code> / <code>colorScheme()</code></td><td>App colors and theme.</td></tr>
+      <tr><td><code>setWidgetData(json)</code></td><td>Send data to the main-screen widget.</td></tr>
+      <tr><td><code>getWidgetData()</code></td><td>Read the last widget data.</td></tr>
+      <tr><td><code>cloudStorageGet/Set/Remove</code></td><td>App cloud storage.</td></tr>
+      <tr><td><code>hapticImpact/Selection/Notification</code></td><td>Vibration.</td></tr>
+      <tr><td><code>mainButtonSetText/Show/Hide</code></td><td>Main button.</td></tr>
+      <tr><td><code>backButtonShow/Hide</code></td><td>Back button.</td></tr>
+      <tr><td><code>openLink(url)</code></td><td>Open an external HTTPS link.</td></tr>
+      <tr><td><code>rateApp(score)</code> / <code>reviewApp(text)</code></td><td>Rating and review.</td></tr>
+      <tr><td><code>close()</code></td><td>Close the app.</td></tr>
+      <tr><td><code>log(message)</code></td><td>Debug log.</td></tr>
+    </table>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="widget">Main-screen widget</h2>
+    <p>A widget is a small card in the row under the search bar. The app sends data with:</p>
+    <pre><code>Hydra.setWidgetData(JSON.stringify({ city: "Berlin", temp: "+3°", desc: "cloudy" }));</code></pre>
+    <ul>
+      <li>For currency: <code>{ "from": "USD", "to": "EUR", "rate": "0.92" }</code>.</li>
+      <li>The client updates the widget from this data.</li>
+      <li>The user adds a widget with the "+" button in the widget row.</li>
+      <li>Long-press opens edit mode: remove a widget with the cross.</li>
+      <li>The row can be hidden and shown with the eye icon.</li>
+    </ul>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="publish">Publishing</h2>
+    <ol>
+      <li>Host the page over HTTPS.</li>
+      <li>Add an entry to <code>landing/miniapps/catalog.json</code> (fields above).</li>
+      <li>Add the same entry to <code>MiniAppCatalog.fallback()</code>.</li>
+      <li>Set <code>featured: true</code> so the app shows in the catalog.</li>
+      <li>Check the page, the <code>hydra://app/&lt;id&gt;</code> link and the widget.</li>
+    </ol>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="api">Ratings and reviews API</h2>
+    <p>The Hydra server accepts ratings and reviews over HTTPS.</p>
+    <table class="table">
+      <tr><th>Method and path</th><th>Purpose</th></tr>
+      <tr><td><code>GET /api/public/miniapps/&lt;id&gt;/ratings</code></td><td>Average rating and the review list.</td></tr>
+      <tr><td><code>POST /api/public/miniapps/&lt;id&gt;/rating</code></td><td>A score 1..5 from the user.</td></tr>
+      <tr><td><code>POST /api/public/miniapps/&lt;id&gt;/review</code></td><td>A review, up to 500 characters.</td></tr>
+      <tr><td><code>POST /api/public/miniapps/verify</code></td><td>Verify the user data.</td></tr>
+    </table>
+    <h3>Example: rating</h3>
+    <pre><code>fetch("https://hydrachat.online/api/public/miniapps/my_app/rating", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ initData: Hydra.initData(), score: 5 })
+});</code></pre>
+    <h3>Example: review</h3>
+    <pre><code>fetch("https://hydrachat.online/api/public/miniapps/my_app/review", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ initData: Hydra.initData(), text: "Nice!" })
+});</code></pre>
+    <div class="note">User data travels in the <code>initData</code> string. The server verifies it and keeps one rating and one review per user.</div>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="example">Example: "Weather" and "Currency"</h2>
+    <ul>
+      <li><b>Weather</b> (<code>weather_app</code>): city, temperature, description, animation (clouds, rain, snow, fog, sun, storm) based on the weather code. Data from the open Open-Meteo API.</li>
+      <li><b>Currency</b> (<code>currency_app</code>): currency pair and rate. Data from the open Frankfurter API.</li>
+      <li>Both apps send data to the widget with <code>Hydra.setWidgetData</code>.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

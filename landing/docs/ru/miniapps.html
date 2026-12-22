@@ -19,6 +19,11 @@
 .doc-card p,.doc-card li,.doc-card td,.doc-card th{color:var(--muted);line-height:1.8}
 .doc-card ul,.doc-card ol{margin:10px 0 0 20px;padding:0}
 .doc-card code{background:#0f1624;border:1px solid var(--line);padding:1px 6px;border-radius:6px;font-size:.92em;color:var(--text)}
+.doc-card pre{background:#0f1624;border:1px solid var(--line);padding:16px;border-radius:12px;overflow:auto;color:#dbe4f0;line-height:1.7}
+.doc-card pre code{background:transparent;border:0;padding:0}
+.table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+.table th,.table td{border-bottom:1px solid var(--line);padding:10px 8px;vertical-align:top;text-align:left}
+.table th{color:var(--text);font-weight:700}
 .note{padding:14px 16px;border-radius:12px;background:#101826;border:1px solid #263248;color:#c8d5e6;margin:14px 0}
 .lang{display:inline-flex;gap:8px;margin:0 0 18px}
 .lang a{padding:8px 12px;border:1px solid var(--line);border-radius:10px;color:var(--muted);text-decoration:none;background:var(--surface)}
@@ -29,67 +34,135 @@
 <div class="bg-glow bg-glow-a"></div>
 <header class="nav">
   <a class="brand" href="/" aria-label="Hydra">
-    <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" width="22" height="22" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L13.8 7.2L19 9L13.8 10.8L10.2 7.2L12 2Z" fill="currentColor"/></svg></span>
+    <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" width="22" height="22" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L13.8 7.2L19 9L13.8 10.8L12 16L10.2 10.8L5 9L10.2 7.2L12 2Z" fill="currentColor"/></svg></span>
     <span class="brand-name">Hydra</span>
   </a>
-  <nav class="nav-links"><a href="/">На главную</a><a href="/docs/ru/">Документация</a><a href="/docs/en/bots.html">Docs (EN)</a><a href="/privacy.html">Конфиденциальность</a><a href="/support.html">Поддержка</a></nav>
+  <nav class="nav-links"><a href="/">На главную</a><a href="/docs/ru/">Документация</a><a href="/docs/en/miniapps.html">Docs (EN)</a><a href="/privacy.html">Конфиденциальность</a><a href="/support.html">Поддержка</a></nav>
 </header>
 <main class="doc">
   <p class="eyebrow"><span class="dot"></span>Документация · Мини-приложения</p>
   <h1>Мини-приложения Hydra</h1>
-  <p class="lead">Мини-приложение — нативный модуль приложения Hydra (Kotlin/Java), который открывается внутри чата или поверх экрана. Он имеет общий контракт <code>MiniApp</code>, виджет на главном экране и запись в каталоге.</p>
-  <p class="lang"><a class="active" href="/docs/ru/miniapps.html">Русский</a></p>
+  <p class="lead">Мини-приложение — это веб-страница (HTML/CSS/JS), которая открывается внутри приложения Hydra. У неё есть JS-мост, виджет на главном экране и запись в каталоге.</p>
+  <p class="lang"><a class="active" href="/docs/ru/miniapps.html">Русский</a><a href="/docs/en/miniapps.html">English</a></p>
 
   <section class="doc-card">
     <h2 id="what">Что такое мини-приложение</h2>
     <ul>
+      <li>Все мини-приложения Hydra — веб. Нативных мини-приложений нет.</li>
       <li>Открывается внутри приложения Hydra (overlay поверх текущего экрана), а не отдельным окном.</li>
-      <li>Имеет виджет на главном экране (тёмный полупрозрачный прямоугольник).</li>
-      <li>Показывается в разделе «Боты и приложения» с бейджем <code>app</code>.</li>
+      <li>Может иметь виджет на главном экране.</li>
+      <li>Показывается в разделе «Боты и приложения».</li>
       <li>Открывается по deep link <code>hydra://app/&lt;id&gt;</code>.</li>
     </ul>
   </section>
 
   <section class="doc-card">
-    <h2 id="create">Как создать мини-приложение</h2>
+    <h2 id="create">Как создать веб-мини-приложение</h2>
     <ol>
-      <li><b>Создайте класс</b>, реализующий интерфейс <code>MiniApp</code> (пакет <code>com.haligali.messenger.miniapp</code>). Обязательные поля: <code>id</code>, <code>title</code>, <code>subtitle</code>. Методы: <code>createView(activity)</code> и <code>createWidget(context)</code>.</li>
-      <li><b>Добавьте логику</b>: сохранение данных в <code>SharedPreferences</code>, сетевые запросы (если нужно разрешение <code>network</code>).</li>
-      <li><b>Зарегистрируйте</b> объект в <code>MiniAppRegistry.apps</code> (список встроенных мини-приложений).</li>
-      <li><b>Добавьте запись в каталог</b>: <code>landing/miniapps/catalog.json</code> и <code>MiniAppCatalog.fallback()</code>.</li>
+      <li><b>Сделайте веб-страницу</b> на HTML/CSS/JS. Разместите её по HTTPS, например <code>https://hydrachat.online/miniapps/&lt;id&gt;/index.html</code>.</li>
+      <li><b>Подключите JS-мост</b> <code>window.Hydra</code> (см. ниже). Через него приложение получает пользователя, тему, хранилище и управляет виджетом.</li>
+      <li><b>Добавьте запись в каталог</b>: <code>landing/miniapps/catalog.json</code> и <code>MiniAppCatalog.fallback()</code> (встроенный список на случай офлайна).</li>
+      <li><b>Проверьте</b>: приложение открывается, виджет обновляется, оценки и отзывы отправляются.</li>
     </ol>
-    <div class="note">Эталон: <code>WeatherMiniApp.kt</code> — мини-приложение «Погода» с Compose-экраном, сохранением города и виджетом.</div>
+    <div class="note">Эталон: «Погода» (<code>weather_app</code>) и «Курс валют» (<code>currency_app</code>). Их HTML лежит в <code>landing/miniapps/weather</code> и <code>landing/miniapps/currency</code>.</div>
   </section>
 
   <section class="doc-card">
-    <h2 id="publish">Как опубликовать мини-приложение</h2>
+    <h2 id="manifest">Поля каталога (манифест)</h2>
+    <p>Запись каталога описывает приложение. <code>id</code> — только строчные латинские буквы, цифры и <code>_</code>, до 64 символов.</p>
+    <table class="table">
+      <tr><th>Поле</th><th>Назначение</th></tr>
+      <tr><td><code>id</code></td><td>Уникальный идентификатор, например <code>weather_app</code>.</td></tr>
+      <tr><td><code>title</code> / <code>subtitle</code></td><td>Название и краткое описание.</td></tr>
+      <tr><td><code>version</code></td><td>Версия приложения, например <code>1.0</code>.</td></tr>
+      <tr><td><code>type</code></td><td>Всегда <code>web</code>.</td></tr>
+      <tr><td><code>url</code></td><td>HTTPS-адрес страницы приложения.</td></tr>
+      <tr><td><code>permissions</code></td><td>Например <code>["network"]</code>.</td></tr>
+      <tr><td><code>featured</code></td><td><code>true</code> — показывать в каталоге.</td></tr>
+      <tr><td><code>icon</code> / <code>photo</code></td><td>Значок и фото карточки.</td></tr>
+      <tr><td><code>settings</code></td><td>Какие настройки хранит приложение, например <code>["city"]</code>.</td></tr>
+    </table>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="bridge">JS-мост <code>window.Hydra</code></h2>
+    <p>Мост доступен на странице как объект <code>window.Hydra</code>. Он похож на мост популярных мессенджеров.</p>
+    <table class="table">
+      <tr><th>Метод</th><th>Назначение</th></tr>
+      <tr><td><code>getUserId()</code></td><td>Идентификатор пользователя.</td></tr>
+      <tr><td><code>getChatId()</code></td><td>Идентификатор чата, если приложение открыто из чата.</td></tr>
+      <tr><td><code>hasPermission(name)</code></td><td>Проверка разрешения из манифеста.</td></tr>
+      <tr><td><code>initData()</code></td><td>Строка с данными пользователя для запросов к серверу.</td></tr>
+      <tr><td><code>initDataUnsafe()</code></td><td>То же в виде JSON-объекта.</td></tr>
+      <tr><td><code>themeParams()</code> / <code>colorScheme()</code></td><td>Цвета и тема приложения.</td></tr>
+      <tr><td><code>setWidgetData(json)</code></td><td>Передать данные виджету на главном экране.</td></tr>
+      <tr><td><code>getWidgetData()</code></td><td>Прочитать последние данные виджета.</td></tr>
+      <tr><td><code>cloudStorageGet/Set/Remove</code></td><td>Облачное хранилище приложения.</td></tr>
+      <tr><td><code>hapticImpact/Selection/Notification</code></td><td>Вибрация.</td></tr>
+      <tr><td><code>mainButtonSetText/Show/Hide</code></td><td>Главная кнопка.</td></tr>
+      <tr><td><code>backButtonShow/Hide</code></td><td>Кнопка «назад».</td></tr>
+      <tr><td><code>openLink(url)</code></td><td>Открыть внешнюю HTTPS-ссылку.</td></tr>
+      <tr><td><code>rateApp(score)</code> / <code>reviewApp(text)</code></td><td>Оценка и отзыв.</td></tr>
+      <tr><td><code>close()</code></td><td>Закрыть приложение.</td></tr>
+      <tr><td><code>log(message)</code></td><td>Запись в лог для отладки.</td></tr>
+    </table>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="widget">Виджет на главном экране</h2>
+    <p>Виджет — небольшая карточка в ряду под поиском. Приложение передаёт данные вызовом:</p>
+    <pre><code>Hydra.setWidgetData(JSON.stringify({ city: "Москва", temp: "+3°", desc: "облачно" }));</code></pre>
     <ul>
-      <li>Добавьте запись в <code>landing/miniapps/catalog.json</code>: <code>id</code>, <code>title</code>, <code>subtitle</code>, <code>version</code>, <code>permissions</code>, <code>featured</code>, а также <code>icon</code>, <code>photo</code>, <code>ratingAvg</code>, <code>ratingCount</code>, <code>users</code>, <code>installs</code>, <code>settings</code>.</li>
-      <li>Добавьте ту же запись в <code>MiniAppCatalog.fallback()</code> (используется при офлайне).</li>
-      <li>Установите <code>featured: true</code>, чтобы приложение показывалось в каталоге.</li>
-      <li>Убедитесь, что запись с <code>id</code> мини-приложения есть в каталоге ботов (если нужно показывать в разделе «Боты и приложения»).</li>
+      <li>Для курса валют: <code>{ "from": "USD", "to": "RUB", "rate": "92.50" }</code>.</li>
+      <li>Клиент сам обновляет виджет по этим данным.</li>
+      <li>Пользователь добавляет виджет кнопкой «+» в ряду виджетов.</li>
+      <li>Долгое нажатие открывает режим редактирования: виджет убирается крестиком.</li>
+      <li>Ряд виджетов можно скрыть и показать значком «глаз».</li>
     </ul>
   </section>
 
   <section class="doc-card">
-    <h2 id="add-to-self">Кнопка «Добавить к себе»</h2>
-    <p>В каждом мини-приложении есть кнопка «Добавить к себе». Она вызывает <code>MiniAppWidgets.addWidget(activity, id)</code>, который сохраняет виджет на главном экране (ChatsActivity). Долгий тап по виджету включает режим редактирования: виджеты трясутся, появляется красный крестик для удаления.</p>
+    <h2 id="publish">Публикация</h2>
+    <ol>
+      <li>Разместите страницу по HTTPS.</li>
+      <li>Добавьте запись в <code>landing/miniapps/catalog.json</code> (поля выше).</li>
+      <li>Добавьте ту же запись в <code>MiniAppCatalog.fallback()</code>.</li>
+      <li>Установите <code>featured: true</code>, чтобы приложение было видно в каталоге.</li>
+      <li>Проверьте страницу, ссылку <code>hydra://app/&lt;id&gt;</code> и виджет.</li>
+    </ol>
   </section>
 
   <section class="doc-card">
-    <h2 id="tokens">Токены и backend</h2>
-    <p>У нативных мини-приложений своих токенов нет. Если мини-приложению нужен backend или бот, разработчик создаёт бота через Hydra BotFather и получает токен (пароль бота). Токен используется для подключения к серверу Hydra: адрес сервера, логин — адрес бота, пароль — токен.</p>
-    <p>Управление ботом и токенами — через команды BotFather: <code>/show</code>, <code>/token</code>, <code>/setname</code>, <code>/setdescription</code>, <code>/settags</code>, <code>/public</code>, <code>/revoke</code>.</p>
+    <h2 id="api">API оценок и отзывов</h2>
+    <p>Сервер Hydra принимает оценки и отзывы по HTTPS.</p>
+    <table class="table">
+      <tr><th>Метод и путь</th><th>Назначение</th></tr>
+      <tr><td><code>GET /api/public/miniapps/&lt;id&gt;/ratings</code></td><td>Средняя оценка и список отзывов.</td></tr>
+      <tr><td><code>POST /api/public/miniapps/&lt;id&gt;/rating</code></td><td>Оценка 1..5 от пользователя.</td></tr>
+      <tr><td><code>POST /api/public/miniapps/&lt;id&gt;/review</code></td><td>Отзыв, до 500 символов.</td></tr>
+      <tr><td><code>POST /api/public/miniapps/verify</code></td><td>Проверка данных пользователя.</td></tr>
+    </table>
+    <h3>Пример: оценка</h3>
+    <pre><code>fetch("https://hydrachat.online/api/public/miniapps/my_app/rating", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ initData: Hydra.initData(), score: 5 })
+});</code></pre>
+    <h3>Пример: отзыв</h3>
+    <pre><code>fetch("https://hydrachat.online/api/public/miniapps/my_app/review", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ initData: Hydra.initData(), text: "Удобно!" })
+});</code></pre>
+    <div class="note">Данные пользователя передаются в строке <code>initData</code>. Сервер проверяет её и хранит одну оценку и один отзыв на пользователя.</div>
   </section>
 
   <section class="doc-card">
-    <h2 id="example">Пример: мини-приложение «Погода»</h2>
+    <h2 id="example">Пример: «Погода» и «Курс валют»</h2>
     <ul>
-      <li><b>id:</b> <code>weather_app</code></li>
-      <li><b>Разрешения:</b> <code>network</code></li>
-      <li><b>Настройки:</b> город (сохраняется в SharedPreferences)</li>
-      <li><b>Виджет:</b> тёмный полупрозрачный прямоугольник с иконкой, температурой, городом и описанием</li>
-      <li><b>Экран:</b> Compose, поле ввода города, кнопки «Сохранить» и «Обновить погоду»</li>
+      <li><b>Погода</b> (<code>weather_app</code>): город, температура, описание, анимация (облака, дождь, снег, туман, солнце, гроза) по коду погоды. Данные — открытый API Open-Meteo.</li>
+      <li><b>Курс валют</b> (<code>currency_app</code>): пара валют и курс. Данные — открытый API Frankfurter.</li>
+      <li>Оба приложения передают данные виджету через <code>Hydra.setWidgetData</code>.</li>
     </ul>
   </section>
 </main>

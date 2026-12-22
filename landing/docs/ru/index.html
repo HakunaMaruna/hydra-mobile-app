@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Документация Hydra</title>
+  <meta name="theme-color" content="#0b1020">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+.doc{max-width:980px;margin:0 auto;padding:48px 24px 88px}
+.doc h1{font-size:clamp(30px,5vw,48px);margin:0 0 10px;letter-spacing:-.03em}
+.doc .lead{margin:0 0 24px;text-align:left;max-width:none}
+.doc-grid{display:grid;grid-template-columns:260px minmax(0,1fr);gap:24px;align-items:start}
+.toc{position:sticky;top:16px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px}
+.toc h3{margin:0 0 10px;font-size:14px;color:var(--text)}
+.toc a{display:block;color:var(--muted);text-decoration:none;padding:6px 0;font-size:14px;line-height:1.5}
+.toc a:hover{color:var(--text)}
+.doc-card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:28px;margin:0 0 18px}
+.doc-card h2{margin:0 0 14px;font-size:24px;letter-spacing:-.02em}
+.doc-card h3{margin:22px 0 10px;font-size:17px}
+.doc-card p,.doc-card li,.doc-card td,.doc-card th{color:var(--muted);line-height:1.8}
+.doc-card ul,.doc-card ol{margin:10px 0 0 20px;padding:0}
+.doc-card code{background:#0f1624;border:1px solid var(--line);padding:1px 6px;border-radius:6px;font-size:.92em;color:var(--text)}
+.doc-card pre{background:#0f1624;border:1px solid var(--line);padding:16px;border-radius:12px;overflow:auto;color:#dbe4f0;line-height:1.7}
+.doc-card pre code{background:transparent;border:0;padding:0}
+.note{padding:14px 16px;border-radius:12px;background:#101826;border:1px solid #263248;color:#c8d5e6;margin:14px 0}
+.warn{padding:14px 16px;border-radius:12px;background:#1a140d;border:1px solid #5a3d16;color:#f0d7a8;margin:14px 0}
+.table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+.table th,.table td{border-bottom:1px solid var(--line);padding:10px 8px;vertical-align:top;text-align:left}
+.table th{color:var(--text);font-weight:700}
+.lang{display:inline-flex;gap:8px;margin:0 0 18px}
+.lang a{padding:8px 12px;border:1px solid var(--line);border-radius:10px;color:var(--muted);text-decoration:none;background:var(--surface)}
+.lang a.active{color:var(--text);border-color:#3a4a63}
+@media(max-width:900px){.doc-grid{grid-template-columns:1fr}.toc{position:static}}
+</style>
+</head>
+<body>
+  <div class="bg-glow bg-glow-a"></div>
+  <header class="nav">
+    <a class="brand" href="/" aria-label="Hydra">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" width="22" height="22" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L13.8 7.2L19 9L13.8 10.8L12 16L10.2 10.8L5 9L10.2 7.2L12 2Z" fill="currentColor"/></svg></span>
+      <span class="brand-name">Hydra</span>
+    </a>
+    <nav class="nav-links"><a href="/">На главную</a><a href="/docs/ru/">Документация</a><a href="/docs/en/">Docs (EN)</a><a href="/privacy.html">Конфиденциальность</a><a href="/support.html">Поддержка</a></nav>
+  </header>
+  <main class="doc">
+    <p class="eyebrow"><span class="dot"></span>Документация</p>
+    <h1>Документация Hydra</h1>
+    <p class="lead">Понятное руководство по Hydra: аккаунт, чаты, шифрование, пространства, мини-приложения, боты и API.</p>
+    <div class="lang"><a class="active" href="/docs/ru/">Русский</a><a class="" href="/docs/en/">English</a></div>
+    <div class="doc-grid">
+      <aside class="toc"><h3>Содержание</h3>
+<a href="#start">Начало работы</a>
+<a href="#account">Аккаунт: регистрация и вход</a>
+<a href="#chats">Чаты и сообщения</a>
+<a href="#encryption">Шифрование</a>
+<a href="#profile">Профиль и настройки</a>
+<a href="#invites">Приглашения и ссылки</a>
+<a href="#spaces">Пространства</a>
+<a href="#miniapps">Мини-приложения и виджеты</a>
+<a href="#stickers">Стикеры</a>
+<a href="#store">Витрины и заказы</a>
+<a href="#bots-user">Боты для пользователей</a>
+<a href="/docs/ru/bots.html">Официальные боты</a>
+<a href="#create-bot">Создание бота</a>
+<a href="#bot-api">Боты для разработчиков</a>
+<a href="#miniapp-api">API мини-приложений</a>
+<a href="#security">Безопасность</a>
+<a href="/docs/ru/terms.html">Пользовательское соглашение</a>
+<a href="#faq">FAQ</a>
+</aside>
+      <div>
+<section class="doc-card" id="start">
+  <h2>Начало работы</h2>
+  <p>Hydra — защищённый мессенджер со сквозным шифрованием. Приложение доступно для Android (APK).</p>
+  <h3>Установка</h3>
+  <ol>
+    <li>Откройте <a href="https://hydrachat.online/">hydrachat.online</a> и нажмите <strong>Android APK</strong> (или скачайте релиз на GitHub).</li>
+    <li>Разрешите установку из выбранного источника, если Android попросит подтверждение.</li>
+    <li>Откройте Hydra и перейдите к регистрации или входу.</li>
+  </ol>
+  <div class="note">Для работы нужен интернет и доступ к серверу Hydra. Параметры подключения обычно уже заполнены в приложении.</div>
+</section>
+
+<section class="doc-card" id="account">
+  <h2>Аккаунт: регистрация и вход</h2>
+  <p>Hydra не требует номер телефона. Аккаунт — это имя пользователя и пароль. Номер телефона не нужен.</p>
+  <h3>Регистрация</h3>
+  <ol>
+    <li>На экране входа выберите регистрацию.</li>
+    <li>Укажите имя пользователя и пароль. Адрес сервера обычно уже заполнен.</li>
+    <li>Подтвердите регистрацию. Приложение создаст аккаунт, если сервер разрешает самостоятельную регистрацию.</li>
+  </ol>
+  <h3>Вход</h3>
+  <ol>
+    <li>Введите имя пользователя и пароль. Если приложение попросит адрес сервера, проверьте настройки подключения.</li>
+    <li>Нажмите вход. Приложение установит защищённое подключение и восстановит вашу сессию.</li>
+  </ol>
+  <div class="warn">Сохраните пароль. При утере пароля доступ к аккаунту может быть потерян.</div>
+  <table class="table">
+    <tr><th>Параметр</th><th>Значение по умолчанию</th></tr>
+    <tr><td>Адрес аккаунта</td><td>Имя пользователя в формате <code>имя@адрес-сервера</code></td></tr>
+  </table>
+  <p>Точные значения зависят от вашей сборки; ориентируйтесь на экран входа.</p>
+</section>
+
+<section class="doc-card" id="chats">
+  <h2>Чаты и сообщения</h2>
+  <h3>Личные чаты</h3>
+  <ul>
+    <li>Начните чат по имени контакта или через ссылку-приглашение.</li>
+    <li>Сообщения передаются через сервер Hydra. Поддерживаются текст и вложения в зависимости от версии приложения.</li>
+    <li>Статусы доставки и присутствия зависят от сети и активного подключения.</li>
+  </ul>
+  <h3>Группы и каналы</h3>
+  <p>В Hydra есть личные чаты, группы и каналы. Возможность создавать и настраивать их зависит от версии приложения и прав аккаунта.</p>
+</section>
+
+<section class="doc-card" id="encryption">
+  <h2>Шифрование</h2>
+  <p>Hydra использует end-to-end шифрование: сервер не должен видеть содержимое сообщений.</p>
+  <h3>OMEMO (основной режим)</h3>
+  <ul>
+    <li>OMEMO — основной режим сквозного шифрования.</li>
+    <li>Если один ключ когда-либо будет раскрыт, это не откроет давно отправленные сообщения. Также поддерживается несколько устройств.</li>
+    <li>Ключи обновляются автоматически при входе и при смене устройства.</li>
+  </ul>
+  <h3>Резервный режим (fallback)</h3>
+  <p>Если собеседник не поддерживает основной режим, приложение может использовать резервное шифрование. Сервер видит только зашифрованный текст.</p>
+  <div class="note">В демо-сборках политика доверия ключам может быть упрощена. Для максимальной приватности проверяйте отпечатки/устройства контакта, когда это доступно в интерфейсе.</div>
+</section>
+
+<section class="doc-card" id="profile">
+  <h2>Профиль и настройки</h2>
+  <ul>
+    <li><strong>Профиль:</strong> имя/аватар и данные аккаунта (зависит от версии).</li>
+    <li><strong>Подключение:</strong> адрес сервера и состояние соединения.</li>
+    <li><strong>Безопасность:</strong> настройки E2EE/устройств OMEMO (если доступны).</li>
+    <li><strong>Уведомления:</strong> настраиваются в приложении и в Android.</li>
+  </ul>
+</section>
+
+<section class="doc-card" id="invites">
+  <h2>Приглашения и ссылки</h2>
+  <p>Поддерживаются deep links <code>hydra://</code> (совместимость: <code>haligali://</code>).</p>
+  <table class="table">
+    <tr><th>Тип</th><th>Формат</th></tr>
+    <tr><td>Открыть приложение</td><td><code>hydra://</code></td></tr>
+    <tr><td>Стикерпак</td><td><code>hydra://stickerpack?d=&lt;base64-json&gt;</code></td></tr>
+  </table>
+  <p>Веб-ссылки для приглашений могут открывать <code>/link.html</code>, которая предлагает открыть/установить приложение.</p>
+</section>
+
+<section class="doc-card" id="spaces">
+  <h2>Пространства</h2>
+  <p>Пространство — это группа каналов и чатов с общим адресом и участниками. Оно помогает собрать связанные чаты в одном месте.</p>
+  <h3>Создание пространства</h3>
+  <ol>
+    <li>Откройте раздел «Пространства» в приложении.</li>
+    <li>Нажмите «Создать пространство».</li>
+    <li>Укажите название и короткий адрес. Адрес получает окончание <code>_space</code>.</li>
+    <li>Добавьте свои каналы и группы.</li>
+  </ol>
+  <h3>Роли и права</h3>
+  <ul>
+    <li><b>Владелец</b> — полные права: настройки, приглашения, роли, бан, передача владения и удаление.</li>
+    <li><b>Администратор</b> — меняет настройки и фотографию, управляет участниками, но не удаляет пространство.</li>
+    <li><b>Модератор</b> — создаёт и отзывает приглашения, одобряет заявки.</li>
+    <li><b>Участник</b> — видит пространство и его публичные чаты.</li>
+  </ul>
+  <h3>Ссылки и вступление</h3>
+  <ul>
+    <li>Открытая ссылка: <code>hydra://my_space/&lt;имя&gt;_space</code>.</li>
+    <li>Приватная ссылка: тот же адрес с параметром <code>?t=&lt;токен&gt;</code>. Токен можно отозвать.</li>
+    <li>Режим вступления: свободный или по заявке с одобрением.</li>
+    <li>Публичное пространство можно показать в каталоге; тогда его видят все.</li>
+  </ul>
+  <div class="note">Пространство не даёт доступ к закрытым чатам. Права на каждый чат и канал остаются у самого чата.</div>
+</section>
+
+<section class="doc-card" id="miniapps">
+  <h2>Мини-приложения и виджеты</h2>
+  <p>Мини-приложение — это веб-страница (HTML/JS), которая открывается внутри Hydra. Все мини-приложения в Hydra — веб. Нативных мини-приложений нет.</p>
+  <h3>Что умеет мини-приложение</h3>
+  <ul>
+    <li>Открывается поверх экрана приложения, а не отдельным окном.</li>
+    <li>Может показать виджет на главном экране.</li>
+    <li>Видно в разделе «Боты и приложения».</li>
+    <li>Открывается по ссылке <code>hydra://app/&lt;id&gt;</code>.</li>
+  </ul>
+  <h3>Виджеты</h3>
+  <ul>
+    <li>Виджет — небольшая карточка под поиском на главном экране.</li>
+    <li>Новые аккаунты получают виджеты «Погода» и «Курс валют».</li>
+    <li>Кнопка «+» добавляет виджет, значок «глаз» скрывает или показывает ряд.</li>
+    <li>Долгое нажатие включает режим редактирования: виджет можно убрать крестиком.</li>
+    <li>Данные виджета обновляются автоматически.</li>
+  </ul>
+  <p>Подробно: <a href="/docs/ru/miniapps.html">Мини-приложения — создание и публикация →</a></p>
+</section>
+
+<section class="doc-card" id="stickers">
+  <h2>Стикеры</h2>
+  <ol>
+    <li>Получите ссылку <code>hydra://stickerpack?d=...</code>.</li>
+    <li>Откройте её на устройстве с Hydra.</li>
+    <li>Подтвердите установку набора в превью.</li>
+  </ol>
+  <p>В ссылке закодированы название набора и его элементы. Просто откройте ссылку на устройстве с Hydra и подтвердите установку.</p>
+</section>
+
+<section class="doc-card" id="store">
+  <h2>Витрины и заказы</h2>
+  <p>Витрины магазинов доступны внутри мессенджера. Заказ отправляется продавцу как защищённое сообщение.</p>
+  <ul>
+    <li>Открытие карточки магазина/товара — в интерфейсе приложения.</li>
+    <li>Оформление заказа — через корзину/форму заказа.</li>
+    <li>Доступность зависит от сборки и конфигурации магазина.</li>
+  </ul>
+</section>
+
+<section class="doc-card" id="bots-user">
+  <h2>Боты для пользователей</h2>
+  <p>Боты выглядят как обычные собеседники. Обычно их имя заканчивается на <code>_bot</code>. С ними можно общаться как с контактом.</p>
+  <ul>
+    <li>Откройте чат с ботом по его имени.</li>
+    <li>Бот может отвечать текстом, кнопками, медиа — зависит от бота.</li>
+    <li>У официальных ботов могут быть название, описание и список команд.</li>
+  </ul>
+  <div class="note">Не передавайте боту секреты/пароли, если не доверяете владельцу бота.</div>
+</section>
+
+<section class="doc-card" id="create-bot">
+  <h2>Создание бота</h2>
+  <p>Для создания ботов используется отдельный служебный бот. Напишите ему, чтобы создать своего бота и получить секретный токен.</p>
+  <h3>Команды</h3>
+  <table class="table">
+    <tr><th>Команда</th><th>Описание</th></tr>
+    <tr><td><code>/newbot &lt;имя&gt;</code></td><td>Создать бота и получить токен. Имя: латиница/цифры/<code>_</code>, должно заканчиваться на <code>_bot</code>.</td></tr>
+    <tr><td><code>/mybots</code></td><td>Список ваших ботов.</td></tr>
+    <tr><td><code>/token &lt;имя&gt;</code></td><td>Перевыпустить токен (старый перестанет работать).</td></tr>
+    <tr><td><code>/setdescription &lt;имя&gt; &lt;текст&gt;</code></td><td>Описание (до 512 символов).</td></tr>
+    <tr><td><code>/setabouttext &lt;имя&gt; &lt;текст&gt;</code></td><td>Короткий текст «о себе» (до 120 символов).</td></tr>
+    <tr><td><code>/setcommands &lt;имя&gt;</code></td><td>Список команд: каждая строка <code>/command описание</code> (пусто — очистить).</td></tr>
+    <tr><td><code>/setname &lt;имя&gt; &lt;название&gt;</code></td><td>Отображаемое имя бота (до 64 символов).</td></tr>
+    <tr><td><code>/setphoto &lt;имя&gt; &lt;base64&gt;</code></td><td>Фото бота (JPEG/PNG, base64, до 64 КБ).</td></tr>
+    <tr><td><code>/revoke &lt;имя&gt;</code> / <code>/deletebot &lt;имя&gt;</code></td><td>Удалить бота (аккаунт и токен перестанут работать).</td></tr>
+    <tr><td><code>/help</code></td><td>Справка.</td></tr>
+  </table>
+  <h3>Пример</h3>
+  <pre><code>/newbot echo_bot</code></pre>
+  <p>Служебный бот создаст аккаунт бота и выдаст секретный токен. Токен работает как пароль бота.</p>
+  <div class="warn">Токен показывается один раз. Сохраните его сразу. Не публикуйте токен в чатах/репозиториях. При утечке — перевыпустите через <code>/token</code>.</div>
+</section>
+
+<section class="doc-card" id="bot-api">
+  <h2>Боты для разработчиков</h2>
+  <p>Программный интерфейс для ботов позволяет программе отправлять и получать сообщения от имени бота по обычным HTTPS-запросам.</p>
+  <h3>Базовый URL</h3>
+  <pre><code>https://&lt;адрес сервиса ботов&gt;/bot&lt;TOKEN&gt;/&lt;METHOD&gt;</code></pre>
+  <p><code>TOKEN</code> — секретный токен бота. Проверка выполняется по этому токену; не публикуйте его и не передавайте посторонним.</p>
+
+  <h3>Основные методы</h3>
+  <table class="table">
+    <tr><th>Метод</th><th>Назначение</th></tr>
+    <tr><td><code>getMe</code></td><td>Информация о боте.</td></tr>
+    <tr><td><code>sendMessage</code></td><td>Отправить текстовое сообщение. Параметры: <code>chat_id</code>, <code>text</code>, опционально <code>reply_markup</code> (inline keyboard).</td></tr>
+    <tr><td><code>sendPhoto</code> / <code>sendDocument</code></td><td>Отправка медиа (зашифрованная загрузка).</td></tr>
+    <tr><td><code>getUpdates</code></td><td>Получить входящие обновления (polling). Параметры: <code>offset</code>, <code>limit</code>.</td></tr>
+    <tr><td><code>setWebhook</code> / <code>deleteWebhook</code> / <code>getWebhookInfo</code></td><td>Настройка webhook для входящих обновлений.</td></tr>
+    <tr><td><code>answerCallbackQuery</code></td><td>Ответ на нажатие inline-кнопки.</td></tr>
+    <tr><td><code>deleteMessage</code> / <code>forwardMessage</code> / <code>editMessageText</code></td><td>Операции с сообщениями (доступность зависит от реализации/клиента).</td></tr>
+    <tr><td><code>getMyCommands</code> / <code>setMyCommands</code> / <code>deleteMyCommands</code></td><td>Команды бота.</td></tr>
+    <tr><td><code>sendChatAction</code></td><td>Сообщить, что пользователь печатает сообщение.</td></tr>
+  </table>
+
+  <h3>Пример: sendMessage</h3>
+  <pre><code>curl -X POST "https://&lt;адрес сервиса ботов&gt;/bot&lt;TOKEN&gt;/sendMessage" \
+  -H "Content-Type: application/json" \
+  -d '{"chat_id":"admin@localhost","text":"Привет из бота"}'</code></pre>
+
+  <h3>Пример ответа</h3>
+  <pre><code>{
+  "ok": true,
+  "result": {
+    "message_id": "...",
+    "from": {"id": "my_bot@localhost"},
+    "chat": {"id": "admin@localhost", "type": "private"},
+    "date": 1797080645,
+    "text": "Привет из бота"
+  }
+}</code></pre>
+
+  <h3>Входящие обновления</h3>
+  <p>Два режима:</p>
+  <ul>
+    <li><strong>Polling:</strong> вызывайте <code>getUpdates</code> и передавайте <code>offset</code>.</li>
+    <li><strong>Webhook:</strong> задайте URL через <code>setWebhook</code>. Шлюз отправит JSON update POST-запросом; при наличии secret добавит заголовок <code>X-Telegram-Bot-Api-Secret-Token</code>.</li>
+  </ul>
+  <p>Обычное входящее сообщение приходит как update типа <code>message</code> с полями <code>message_id</code>, <code>from.id</code>, <code>chat.id</code>, <code>text</code>, <code>date</code>.</p>
+
+  <h3>Inline-кнопки</h3>
+  <p>Передайте <code>reply_markup.inline_keyboard</code> (как в Telegram программный интерфейс ботов). Нажатие приходит как <code>callback_query</code> update.</p>
+  <pre><code>{
+  "chat_id": "admin@localhost",
+  "text": "Выберите действие",
+  "reply_markup": {
+    "inline_keyboard": [[
+      {"text": "Открыть", "callback_data": "open"},
+      {"text": "Помощь", "callback_data": "help"}
+    ]]
+  }
+}</code></pre>
+
+  <h3>Защита сообщений бота</h3>
+  <p>Бот и приложение автоматически обмениваются ключами и защищают сообщения так же, как обычные чаты. Если собеседник ещё не настроил защищённое соединение, бот может отправить обычное текстовое сообщение.</p>
+
+  <h3>Ограничения и безопасность</h3>
+  <ul>
+    <li>Токен даёт полный контроль над ботом — храните его как пароль.</li>
+    <li>Адрес для уведомлений проверяется, чтобы его нельзя было использовать для доступа к внутренним сервисам.</li>
+    <li>Лимит файла для media upload: 100 MB (на стороне шлюза).</li>
+    <li>Для продуктивной интеграции используйте HTTPS и проверяйте webhook secret.</li>
+  </ul>
+</section>
+
+<section class="doc-card" id="miniapp-api">
+  <h2>API мини-приложений</h2>
+  <p>Мини-приложение может отправлять оценку и отзыв на сервер Hydra. Запросы идут по HTTPS.</p>
+  <table class="table">
+    <tr><th>Метод и путь</th><th>Назначение</th></tr>
+    <tr><td><code>GET /api/public/miniapps/&lt;id&gt;/ratings</code></td><td>Средняя оценка и список отзывов.</td></tr>
+    <tr><td><code>POST /api/public/miniapps/&lt;id&gt;/rating</code></td><td>Поставить оценку 1..5.</td></tr>
+    <tr><td><code>POST /api/public/miniapps/&lt;id&gt;/review</code></td><td>Добавить отзыв (до 500 символов).</td></tr>
+    <tr><td><code>POST /api/public/miniapps/verify</code></td><td>Проверить данные пользователя.</td></tr>
+  </table>
+  <p>Тело запроса на оценку: <code>{"initData":"...","score":5}</code>. Тело запроса на отзыв: <code>{"initData":"...","text":"..."}</code>.</p>
+  <p>Данные пользователя передаются в строке <code>initData</code>. Мини-приложение получает её через <code>Hydra.initData()</code>.</p>
+</section>
+
+<section class="doc-card" id="security">
+  <h2>Безопасность</h2>
+  <ul>
+    <li>Используйте уникальный пароль аккаунта.</li>
+    <li>Не передавайте токены ботов и пароли третьим лицам.</li>
+    <li>Проверяйте, что скачиваете APK из официального источника Hydra/GitHub.</li>
+    <li>Для ботов: при компрометации токена перевыпустите его командой <code>/token &lt;имя&gt;</code> у служебного бота или в админ-панели.</li>
+    <li>Для админов: храните пароль панели в отдельном файле, доступном только администратору сервера, используйте защищённое соединение, журнал действий и оповещения.</li>
+  </ul>
+</section>
+
+<section class="doc-card" id="terms">
+  <h2>Пользовательское соглашение</h2>
+  <p>Правила использования Hydra, аккаунтов, ботов, каналов и сервисов.</p>
+  <p><a href="/docs/ru/terms.html">Открыть пользовательское соглашение →</a></p>
+</section>
+
+<section class="doc-card" id="faq">
+  <h2>FAQ</h2>
+  <h3>Нужен ли номер телефона?</h3>
+  <p>Нет. Нужны только имя пользователя и пароль.</p>
+  <h3>Что такое адрес аккаунта?</h3>
+  <p>Это имя пользователя вместе с адресом сервера, например <code>имя@адрес-сервера</code>. Обычно вводить его полностью не нужно: достаточно имени пользователя.</p>
+  <h3>Почему бот не отвечает?</h3>
+  <p>Проверьте токен, что программный интерфейс ботов доступен, что бот онлайн и что обработчик вашего бота запущен (для polling/webhook).</p>
+  <h3>Где помощь?</h3>
+  <p>Email: <a href="mailto:support@hydrachat.online">support@hydrachat.online</a>. Укажите модель устройства, версию Android, версию Hydra и описание проблемы.</p>
+</section>
+</div>
+    </div>
+  </main>
+  <footer class="footer">
+    <div class="footer-brand"><span class="brand-mark small" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" width="16" height="16" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L13.8 7.2L19 9L13.8 10.8L12 16L10.2 10.8L5 9L10.2 7.2L12 2Z" fill="currentColor"/></svg></span><span>Hydra</span></div>
+    <div class="footer-links"><a href="/privacy.html">Конфиденциальность</a><a href="/support.html">Поддержка</a><a href="/docs/ru/">Документация</a></div>
+    <div class="footer-copy">© 2026 Hydra</div>
+  </footer>
+</body>
+</html>
