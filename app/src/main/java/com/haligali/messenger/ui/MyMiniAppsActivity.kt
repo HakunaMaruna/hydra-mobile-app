@@ -25,6 +25,12 @@ class MyMiniAppsActivity : AppCompatActivity() {
         // Быстро показываем кэш/фолбэк и потом обновляем с сервера.
         render()
         MiniAppRegistry.refreshCatalogForce(this) { runOnUiThread { render() } }
+        BottomIsland.attach(this, BottomIsland.TAB_BOTS)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        try { BottomIsland.updateBadges(this) } catch (_: Throwable) {}
     }
 
     private fun render() {
