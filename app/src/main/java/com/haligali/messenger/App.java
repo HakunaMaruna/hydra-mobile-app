@@ -65,6 +65,10 @@ public class App extends Application {
         try { com.haligali.messenger.util.ScheduledSender.start(this); } catch (Throwable t) { DiagLog.w("APP", "ScheduledSender start failed: " + t); }
         try { com.haligali.messenger.util.ReminderScheduler.rescheduleAll(this); } catch (Throwable t) { DiagLog.w("APP", "Reminder reschedule failed: " + t); }
         try { com.haligali.messenger.util.PollStore.init(this); } catch (Throwable t) { DiagLog.w("APP", "PollStore init failed: " + t); }
-        try { XmppManager.get(this).restoreAutoDeleteTimers(); } catch (Throwable t) { DiagLog.w("APP", "auto-delete restore failed: " + t); }
+        // Не блокируем старт UI тяжёлой инициализацией.
+        final android.content.Context appCtx = this;
+        new Thread(() -> {
+            try { XmppManager.get(appCtx).restoreAutoDeleteTimers(); } catch (Throwable t) { DiagLog.w("APP", "auto-delete restore failed: " + t); }
+        }, "app-init").start();
     }
 }
