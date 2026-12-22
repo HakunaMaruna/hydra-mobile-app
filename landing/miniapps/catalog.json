@@ -8,7 +8,9 @@
       "type": "web",
       "url": "https://hydrachat.online/miniapps/weather/index.html",
       "fullscreen": true,
-      "permissions": ["network"],
+      "permissions": [
+        "network"
+      ],
       "featured": true,
       "icon": "weather",
       "photo": "",
@@ -16,7 +18,9 @@
       "ratingCount": 0,
       "users": 0,
       "installs": 0,
-      "settings": ["city"]
+      "settings": [
+        "city"
+      ]
     },
     {
       "id": "currency_app",
@@ -26,7 +30,9 @@
       "type": "web",
       "url": "https://hydrachat.online/miniapps/currency/index.html",
       "fullscreen": true,
-      "permissions": ["network"],
+      "permissions": [
+        "network"
+      ],
       "featured": true,
       "icon": "currency",
       "photo": "",
@@ -34,7 +40,33 @@
       "ratingCount": 0,
       "users": 0,
       "installs": 0,
-      "settings": ["from", "to"]
+      "settings": [
+        "from",
+        "to"
+      ]
+    },
+    {
+      "id": "xytor_vps",
+      "title": "VPS кабинет",
+      "subtitle": "Серверы, баланс, покупка",
+      "version": "1.0",
+      "type": "web",
+      "url": "https://vps.cluster.h2onetwork.pro/",
+      "fullscreen": true,
+      "permissions": [
+        "network"
+      ],
+      "featured": true,
+      "icon": "server",
+      "photo": "",
+      "ratingAvg": -1,
+      "ratingCount": 0,
+      "users": 0,
+      "installs": 0,
+      "settings": [],
+      "recommended": true,
+      "badge": "recommended",
+      "description": "Личный кабинет VPS: баланс, покупка и управление серверами. Рекомендовано Hydra."
     }
   ]
 }

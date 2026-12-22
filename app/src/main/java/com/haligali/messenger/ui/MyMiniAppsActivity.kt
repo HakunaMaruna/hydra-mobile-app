@@ -22,10 +22,12 @@ class MyMiniAppsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_my_mini_apps)
         findViewById<View>(R.id.back).setOnClickListener { finish() }
+        // Быстро показываем кэш/фолбэк и потом обновляем с сервера.
+        render()
+        MiniAppRegistry.refreshCatalogForce(this) { runOnUiThread { render() } }
+    }
 
-        // Быстро подтягиваем свежий каталог при открытии экрана.
-        MiniAppRegistry.refreshCatalogForce(this)
-
+    private fun render() {
         val list = findViewById<ListView>(R.id.list)
         val empty = findViewById<TextView>(R.id.empty)
         val emptySubtitle = findViewById<TextView>(R.id.empty_subtitle)

@@ -159,6 +159,24 @@ object MiniAppCatalog {
             users = 0,
             installs = 0,
             settings = listOf("from", "to")
+        ),
+        MiniAppManifest(
+            id = "xytor_vps",
+            title = "VPS кабинет",
+            subtitle = "Серверы, баланс, покупка",
+            type = "web",
+            url = "https://vps.cluster.h2onetwork.pro/",
+            fullscreen = true,
+            permissions = listOf("network"),
+            featured = true,
+            recommended = true,
+            icon = "server",
+            photo = "",
+            ratingAvg = -1.0,
+            ratingCount = 0,
+            users = 0,
+            installs = 0,
+            settings = emptyList()
         )
     )
 }
