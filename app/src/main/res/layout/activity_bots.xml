@@ -238,6 +238,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
+                android:layout_weight="1"
                 android:orientation="vertical">
 
                 <View
@@ -247,7 +248,7 @@
                     android:background="@color/hg_surface_3" />
 
                 <View
-                    android:layout_width="60%"
+                    android:layout_width="180dp"
                     android:layout_height="12dp"
                     android:layout_marginTop="6dp"
                     android:background="@color/hg_surface_3" />
@@ -259,7 +260,7 @@
                     android:background="@color/hg_surface_3" />
 
                 <View
-                    android:layout_width="34%"
+                    android:layout_width="100dp"
                     android:layout_height="34dp"
                     android:layout_marginTop="8dp"
                     android:background="@color/hg_primary_container" />
@@ -284,6 +285,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
+                android:layout_weight="1"
                 android:orientation="vertical">
 
                 <View
@@ -293,7 +295,7 @@
                     android:background="@color/hg_surface_3" />
 
                 <View
-                    android:layout_width="60%"
+                    android:layout_width="180dp"
                     android:layout_height="12dp"
                     android:layout_marginTop="6dp"
                     android:background="@color/hg_surface_3" />
@@ -305,7 +307,7 @@
                     android:background="@color/hg_surface_3" />
 
                 <View
-                    android:layout_width="34%"
+                    android:layout_width="100dp"
                     android:layout_height="34dp"
                     android:layout_marginTop="8dp"
                     android:background="@color/hg_primary_container" />
@@ -330,6 +332,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
+                android:layout_weight="1"
                 android:orientation="vertical">
 
                 <View
@@ -339,7 +342,7 @@
                     android:background="@color/hg_surface_3" />
 
                 <View
-                    android:layout_width="60%"
+                    android:layout_width="180dp"
                     android:layout_height="12dp"
                     android:layout_marginTop="6dp"
                     android:background="@color/hg_surface_3" />
@@ -351,7 +354,7 @@
                     android:background="@color/hg_surface_3" />
 
                 <View
-                    android:layout_width="34%"
+                    android:layout_width="100dp"
                     android:layout_height="34dp"
                     android:layout_marginTop="8dp"
                     android:background="@color/hg_primary_container" />
