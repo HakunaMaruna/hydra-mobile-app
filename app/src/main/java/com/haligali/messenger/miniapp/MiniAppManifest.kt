@@ -17,6 +17,8 @@ data class MiniAppManifest(
     val url: String = "",
     val permissions: List<String> = emptyList(),
     val featured: Boolean = false,
+    // Рекомендовано Hydra (бейдж в каталоге).
+    val recommended: Boolean = false,
     // Внешний вид: иконка/фото (URL или имя ресурса).
     val icon: String = "",
     val photo: String = "",

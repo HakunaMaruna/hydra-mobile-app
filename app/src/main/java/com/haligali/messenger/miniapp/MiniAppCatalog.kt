@@ -66,6 +66,7 @@ object MiniAppCatalog {
                         url = o.optString("url", ""),
                         permissions = perms,
                         featured = o.optBoolean("featured", false),
+                    recommended = o.optBoolean("recommended", false),
                         icon = o.optString("icon", ""),
                         photo = o.optString("photo", ""),
                         ratingAvg = if (o.isNull("ratingAvg")) -1.0 else o.optDouble("ratingAvg", -1.0),
