@@ -370,7 +370,10 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                     .setView(v)
                     .create();
             com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
-            if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            if (dlg.getWindow() != null) {
+                dlg.getWindow().setGravity(android.view.Gravity.BOTTOM);
+                dlg.getWindow().setDimAmount(0.5f);
+            }
             android.view.View dlClose = v.findViewById(R.id.menuClose);
             if (dlClose != null) dlClose.setOnClickListener(x -> dlg.dismiss());
 
@@ -437,7 +440,6 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                     recent.addView(row);
                 }
             }
-            dlg.show();
         } catch (Throwable t) {
             openDownloadsFallback();
         }

@@ -245,8 +245,8 @@ public class CommunityActivity extends AppCompatActivity {
                 .setView(content).create();
         com.haligali.messenger.ui.modal.AppDialogs.showStyled(dialog);
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(
-                    new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            dialog.getWindow().setGravity(android.view.Gravity.BOTTOM);
+            dialog.getWindow().setDimAmount(0.5f);
         }
         com.haligali.messenger.ui.modal.ModalUi.styleCard(content);
         com.haligali.messenger.ui.modal.ModalUi.addCloseButton(
@@ -350,7 +350,6 @@ public class CommunityActivity extends AppCompatActivity {
                 });
             }, "space-share").start();
         });
-        dialog.show();
     }
 
     private void showSettingsDialog() {
@@ -361,8 +360,8 @@ public class CommunityActivity extends AppCompatActivity {
                 .setView(content).create();
         com.haligali.messenger.ui.modal.AppDialogs.showStyled(dialog);
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(
-                    new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            dialog.getWindow().setGravity(android.view.Gravity.BOTTOM);
+            dialog.getWindow().setDimAmount(0.5f);
         }
         com.haligali.messenger.ui.modal.ModalUi.styleCard(content);
         com.haligali.messenger.ui.modal.ModalUi.addCloseButton(
@@ -706,7 +705,6 @@ public class CommunityActivity extends AppCompatActivity {
             int max = getResources().getDisplayMetrics().widthPixels - (int) (32 * getResources().getDisplayMetrics().density);
             dialog.getWindow().setLayout(Math.min(dp, max), android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
         }
-        dialog.show();
     }
 
     private void showSpaceSearchDialog() {
@@ -983,8 +981,8 @@ public class CommunityActivity extends AppCompatActivity {
                 .setView(content).create();
         com.haligali.messenger.ui.modal.AppDialogs.showStyled(dialog);
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(
-                    new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            dialog.getWindow().setGravity(android.view.Gravity.BOTTOM);
+            dialog.getWindow().setDimAmount(0.5f);
         }
         com.haligali.messenger.ui.modal.ModalUi.styleCard(content);
         com.haligali.messenger.ui.modal.ModalUi.addCloseButton(
@@ -1039,7 +1037,6 @@ public class CommunityActivity extends AppCompatActivity {
                 });
             }, "space-invite-create").start();
         });
-        dialog.show();
     }
 
     private void populateInvites(android.widget.LinearLayout container,

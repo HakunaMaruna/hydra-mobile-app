@@ -1093,8 +1093,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                     .create();
             com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
             if (dlg.getWindow() != null) {
-                dlg.getWindow().setBackgroundDrawable(
-                        new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+                dlg.getWindow().setGravity(android.view.Gravity.BOTTOM);
+                dlg.getWindow().setDimAmount(0.5f);
             }
             com.haligali.messenger.ui.modal.ModalUi.styleCard(content);
             android.widget.LinearLayout header = content.findViewById(R.id.pollHeader);
@@ -1144,7 +1144,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                             R.string.poll_send_failed, Toast.LENGTH_SHORT).show());
                 }, "send-poll").start();
             });
-            dlg.show();
         }
 
         private void addPollOptionRow(android.widget.LinearLayout box) {
@@ -2672,7 +2671,8 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
             final AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this).setView(v).create();
             com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
             if (dlg.getWindow() != null) {
-                dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+                dlg.getWindow().setGravity(android.view.Gravity.BOTTOM);
+                dlg.getWindow().setDimAmount(0.5f);
             }
             View close = v.findViewById(R.id.packChooserClose);
             if (close != null) close.setOnClickListener(x -> dlg.dismiss());
@@ -2684,7 +2684,6 @@ public class ChatKitChatActivity extends AppCompatActivity implements XmppManage
                 dlg.dismiss();
                 promptAddPackLink();
             });
-            dlg.show();
             if (dlg.getWindow() != null) {
                 int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.92f);
                 dlg.getWindow().setLayout(w, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
