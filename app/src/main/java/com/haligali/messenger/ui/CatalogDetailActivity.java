@@ -85,11 +85,10 @@ public class CatalogDetailActivity extends AppCompatActivity {
         // Мета-строка: тип · владелец · установки · оценка.
         TextView meta = findViewById(R.id.meta);
         StringBuilder mb = new StringBuilder();
-        mb.append(isMiniapp ? R.string.detail_type_miniapp : R.string.detail_type_bot);
+        mb.append(getString(isMiniapp ? R.string.detail_type_miniapp : R.string.detail_type_bot));
         if (!TextUtils.isEmpty(entry.owner)) mb.append(" · ").append(entry.owner);
         int installs = installsShown(entry);
-        if (installs > 0) mb.append(" · ").append(
-                getResources().getQuantityString(R.plurals.bots_stats_installs, installs, installs));
+        if (installs > 0) mb.append(" · ").append(getString(R.string.bots_stats_installs, installs));
         if (entry.ratingCount > 0 && entry.ratingAvg >= 0) {
             mb.append(" · ★ ").append(String.format("%.1f", entry.ratingAvg))
                     .append(" (").append(entry.ratingCount).append(")");
@@ -171,7 +170,7 @@ public class CatalogDetailActivity extends AppCompatActivity {
                             MiniAppRatingStore.addReviewAsync(this, entry.name, text, 0, ok -> {
                                 new Handler(Looper.getMainLooper()).post(() -> {
                                     Toast.makeText(CatalogDetailActivity.this,
-                                            ok ? R.string.review_added : "Ошибка отправки отзыва",
+                                            ok ? getString(R.string.review_added) : "Ошибка отправки отзыва",
                                             Toast.LENGTH_SHORT).show();
                                     // Обновим список: локально сразу, сервер — асинхронно.
                                     bindReviews(reviewsContainer, MiniAppRatingStore.getReviews(this, entry.name));
@@ -210,12 +209,13 @@ public class CatalogDetailActivity extends AppCompatActivity {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         TextView author = new TextView(this);
-        author.setText(TextUtils.isEmpty(r.userName) ? "Пользователь" : r.userName);
+        String userName = r.getUserName();
+        author.setText(TextUtils.isEmpty(userName) ? "Пользователь" : userName);
         author.setTextColor(getColor(R.color.text_primary));
         author.setTextSize(13f);
         author.setTypeface(null, android.graphics.Typeface.BOLD);
         TextView score = new TextView(this);
-        score.setText("  ★ " + r.rating);
+        score.setText("  ★ " + r.getRating());
         score.setTextColor(getColor(R.color.hg_primary));
         score.setTextSize(13f);
         header.addView(author);
@@ -223,7 +223,7 @@ public class CatalogDetailActivity extends AppCompatActivity {
         row.addView(header);
 
         TextView body = new TextView(this);
-        body.setText(r.text);
+        body.setText(r.getText());
         body.setTextColor(getColor(R.color.text_primary));
         body.setTextSize(14f);
         row.addView(body);
