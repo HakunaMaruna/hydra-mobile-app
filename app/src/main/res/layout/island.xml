@@ -18,7 +18,7 @@
             android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
             android:orientation="vertical" android:gravity="center"
             android:background="@drawable/bg_chats_island_tab" android:clipChildren="false"
-            android:focusable="true" android:selected="false"
+            android:focusable="true"
             android:contentDescription="@string/tab_wall">
             <ImageView android:id="@+id/icWall" android:layout_width="24dp" android:layout_height="24dp"
                 android:src="@drawable/ic_wallpaper" android:importantForAccessibility="no"/>
@@ -32,7 +32,7 @@
             android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
             android:orientation="vertical" android:gravity="center"
             android:background="@drawable/bg_chats_island_tab" android:clipChildren="false"
-            android:focusable="true" android:selected="false"
+            android:focusable="true"
             android:contentDescription="@string/tab_chats">
             <FrameLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:clipChildren="false">
                 <ImageView android:id="@+id/icChats" android:layout_width="24dp" android:layout_height="24dp"
@@ -61,7 +61,7 @@
             android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
             android:orientation="vertical" android:gravity="center"
             android:background="@drawable/bg_chats_island_tab" android:clipChildren="false"
-            android:focusable="true" android:selected="false"
+            android:focusable="true"
             android:contentDescription="@string/tab_bots">
             <ImageView android:id="@+id/icBots" android:layout_width="24dp" android:layout_height="24dp"
                 android:src="@drawable/ic_bot" android:importantForAccessibility="no"/>
@@ -75,7 +75,7 @@
             android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
             android:orientation="vertical" android:gravity="center"
             android:background="@drawable/bg_chats_island_tab" android:clipChildren="false"
-            android:focusable="true" android:selected="false"
+            android:focusable="true"
             android:contentDescription="@string/tab_settings">
             <ImageView android:id="@+id/icSettings" android:layout_width="24dp" android:layout_height="24dp"
                 android:src="@drawable/ic_settings" android:importantForAccessibility="no"/>
