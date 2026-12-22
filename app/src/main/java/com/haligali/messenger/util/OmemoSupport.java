@@ -110,9 +110,10 @@ public final class OmemoSupport {
         // там уже есть данные, чтобы не "сбросить" устройство на пустой каталог.
         java.util.List<File> candidates = new java.util.ArrayList<>();
         try {
-            File configured = org.jivesoftware.smackx.omemo.OmemoConfiguration
-                    .getFileBasedOmemoStoreDefaultPath();
-            if (configured != null) candidates.add(configured);
+            Object configured = org.jivesoftware.smackx.omemo.OmemoConfiguration.class
+                    .getMethod("getFileBasedOmemoStoreDefaultPath")
+                    .invoke(null);
+            if (configured instanceof File) candidates.add((File) configured);
         } catch (Throwable ignored) {}
         try {
             String home = System.getProperty("user.home");
@@ -167,8 +168,9 @@ public final class OmemoSupport {
             // по дефолтному пути. Повторная установка пути/бэкенда в одном процессе
             // может бросить IllegalStateException — это нормально при reconnect.
             try {
-                org.jivesoftware.smackx.omemo.OmemoConfiguration
-                        .setFileBasedOmemoStoreDefaultPath(dir);
+                org.jivesoftware.smackx.omemo.OmemoConfiguration.class
+                        .getMethod("setFileBasedOmemoStoreDefaultPath", File.class)
+                        .invoke(null, dir);
             } catch (Throwable t) {
                 DiagLog.w("Omemo", "setFileBasedOmemoStoreDefaultPath failed: " + t);
             }
