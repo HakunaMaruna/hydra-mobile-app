@@ -40,9 +40,18 @@ object MiniAppRegistry {
 
     /** Обновляет каталог в фоне (не блокирует UI): сначала кэш, затем сеть. */
     fun refreshCatalog(context: Context) {
+        refreshCatalog(context, force = false)
+    }
+
+    /** Форс-обновление каталога (при открытии каталога mini-app). */
+    fun refreshCatalogForce(context: Context) {
+        refreshCatalog(context, force = true)
+    }
+
+    private fun refreshCatalog(context: Context, force: Boolean) {
         Thread {
-            MiniAppCatalog.loadCached(context)?.let { manifests = it }
-            manifests = MiniAppCatalog.fetch(context)
+            MiniAppCatalog.loadCached(context, allowStale = true)?.let { manifests = it }
+            manifests = if (force) MiniAppCatalog.fetchForce(context) else MiniAppCatalog.fetch(context)
         }.start()
     }
 }

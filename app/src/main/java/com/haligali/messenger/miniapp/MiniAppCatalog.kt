@@ -12,14 +12,18 @@ object MiniAppCatalog {
     private const val PREFS = "miniapp_catalog"
     private const val KEY_JSON = "json"
     private const val KEY_TS = "ts"
-    private const val TTL_MS = 60 * 60 * 1000L // 1 час
+    private const val TTL_MS = 5 * 60 * 1000L // 5 минут (быстрое появление новых mini-app)
 
     /** Читает кэшированный каталог (если не устарел). */
     fun loadCached(context: android.content.Context): List<MiniAppManifest>? {
+        return loadCached(context, allowStale = false)
+    }
+
+    internal fun loadCached(context: android.content.Context, allowStale: Boolean): List<MiniAppManifest>? {
         val sp = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
         val json = sp.getString(KEY_JSON, null) ?: return null
         val ts = sp.getLong(KEY_TS, 0L)
-        if (System.currentTimeMillis() - ts > TTL_MS) return null
+        if (!allowStale && System.currentTimeMillis() - ts > TTL_MS) return null
         return parse(json)
     }
 
@@ -95,18 +99,28 @@ object MiniAppCatalog {
 
     /** Сетевой запрос с сохранением результата в кэш (с дедупом по TTL). */
     fun fetch(context: android.content.Context): List<MiniAppManifest> {
-        loadCached(context)?.let { return it }
+        return fetch(context, force = false)
+    }
+
+    /** Форс-обновление каталога (для открытия каталога/публикации новых приложений). */
+    fun fetchForce(context: android.content.Context): List<MiniAppManifest> {
+        return fetch(context, force = true)
+    }
+
+    private fun fetch(context: android.content.Context, force: Boolean): List<MiniAppManifest> {
+        if (!force) loadCached(context)?.let { return it }
         return try {
             val conn = java.net.URL(CATALOG_URL).openConnection() as java.net.HttpURLConnection
             conn.connectTimeout = 15000
             conn.readTimeout = 20000
             conn.setRequestProperty("Accept", "application/json")
-            if (conn.responseCode !in 200..299) return fallback()
+            conn.setRequestProperty("Cache-Control", "no-cache")
+            if (conn.responseCode !in 200..299) return loadCached(context, allowStale = true) ?: fallback()
             val text = conn.inputStream.bufferedReader().use { it.readText() }
             saveCached(context, text)
             parse(text)
         } catch (t: Throwable) {
-            loadCached(context) ?: fallback()
+            loadCached(context, allowStale = true) ?: fallback()
         }
     }
 

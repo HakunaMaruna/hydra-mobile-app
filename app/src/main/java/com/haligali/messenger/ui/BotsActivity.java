@@ -127,6 +127,7 @@ public class BotsActivity extends AppCompatActivity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        try { com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.refreshCatalogForce(this); } catch (Throwable ignored) {}
         setContentView(R.layout.activity_bots);
 
         search = findViewById(R.id.search);

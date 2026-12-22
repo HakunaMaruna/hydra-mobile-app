@@ -23,6 +23,9 @@ class MyMiniAppsActivity : AppCompatActivity() {
         setContentView(R.layout.activity_my_mini_apps)
         findViewById<View>(R.id.back).setOnClickListener { finish() }
 
+        // Быстро подтягиваем свежий каталог при открытии экрана.
+        MiniAppRegistry.refreshCatalogForce(this)
+
         val list = findViewById<ListView>(R.id.list)
         val empty = findViewById<TextView>(R.id.empty)
         val emptySubtitle = findViewById<TextView>(R.id.empty_subtitle)
