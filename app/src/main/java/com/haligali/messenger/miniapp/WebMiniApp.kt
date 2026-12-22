@@ -321,7 +321,8 @@ class WebMiniAppBridge(
     fun getUserId(): String? {
         if (!isTrustedOrigin()) return null
         return try {
-            com.haligali.messenger.XmppManager.get(context).ownBareJid()
+            val jid = com.haligali.messenger.XmppManager.get(context).ownBareJid()
+            if (jid.isNullOrBlank() || jid.startsWith("null@") || jid.startsWith("@")) null else jid
         } catch (t: Throwable) {
             null
         }
@@ -329,9 +330,12 @@ class WebMiniAppBridge(
 
     private fun isTrustedOrigin(): Boolean {
         val url = webView?.url ?: return false
-        val allowedHost = try { java.net.URL(app.manifest.url).host } catch (t: Throwable) { null }
-        val host = try { java.net.URL(url).host } catch (t: Throwable) { null }
-        return allowedHost != null && host == allowedHost
+        val host = try { java.net.URL(url).host?.lowercase() } catch (t: Throwable) { null } ?: return false
+        val allowedHost = try { java.net.URL(app.manifest.url).host?.lowercase() } catch (t: Throwable) { null }
+        if (allowedHost != null && host == allowedHost) return true
+        // Trusted Hydra mini-app domains
+        val trusted = listOf("hydrachat.online", "vps.cluster.h2onetwork.pro", "h2onetwork.pro")
+        return trusted.any { host == it || host.endsWith(".$it") }
     }
 
     @JavascriptInterface
