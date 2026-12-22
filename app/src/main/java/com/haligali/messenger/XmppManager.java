@@ -4964,13 +4964,22 @@ public class XmppManager {
                     outOmemo.silent = silent;
                     outOmemo.expiresAt = messageExpiry(peer, System.currentTimeMillis());
                     if (replyToId != null) { outOmemo.replyToId = replyToId; outOmemo.replyPreview = replyPreview; }
-                    if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, text, stanzaId, replyToId, peer, xmlSafe(replyPreview), outOmemo.expiresAt)) {
-                        com.haligali.messenger.data.ChatStore.addMessage(outOmemo);
+                    // Оптимистично показываем сообщение сразу, не ждём сеть/OMEMO.
+                    com.haligali.messenger.data.ChatStore.addMessage(outOmemo);
+                    boolean omemoSent = false;
+                    try {
+                        omemoSent = com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, text, stanzaId, replyToId, peer, xmlSafe(replyPreview), outOmemo.expiresAt);
+                    } catch (Throwable sendOmemoErr) {
+                        com.haligali.messenger.util.DiagLog.w("SEND", "OMEMO send exception, fallback: " + sendOmemoErr);
+                    }
+                    if (omemoSent) {
                         scheduleAutoDelete(peer, outOmemo.id, outOmemo.expiresAt);
                         com.haligali.messenger.util.DiagLog.i("SEND", "sent via OMEMO id=" + stanzaId);
                         announceKey(peer);
                         return true;
                     }
+                    // OMEMO не отправился — убираем оптимистичную запись и пойдём в fallback.
+                    try { com.haligali.messenger.data.ChatStore.deleteMessageLocal(peer, stanzaId); } catch (Throwable ignored) {}
                 }
             } catch (Throwable omemoErr) {
                 com.haligali.messenger.util.DiagLog.w("SEND", "OMEMO send failed, fallback: " + omemoErr);

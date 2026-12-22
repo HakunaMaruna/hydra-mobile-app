@@ -61,8 +61,8 @@ public class MessageSender {
             final Msg target = editingMsg;
             final String editedText = html;
             new Thread(() -> {
-                xmpp.sendChatState(peer, "active");
                 boolean ok = xmpp.editMessage(peer, target.id, editedText);
+                try { xmpp.sendChatState(peer, "active"); } catch (Throwable ignored) {}
                 ui.post(() -> cb.onSent(ok));
                 if (!ok) cb.onError(ctx.getString(R.string.err_no_connection));
             }, "send-edit").start();
@@ -70,8 +70,8 @@ public class MessageSender {
         }
 
         new Thread(() -> {
-            xmpp.sendChatState(peer, "active");
             boolean ok = xmpp.sendMessage(peer, finalHtml, reply[0], reply[1], silentPost);
+            try { xmpp.sendChatState(peer, "active"); } catch (Throwable ignored) {}
             if (ok) com.haligali.messenger.util.Metrics.messageSent();
             ui.post(() -> cb.onSent(ok));
             if (!ok) cb.onError(null); // reason shown by XmppManager.onError()
