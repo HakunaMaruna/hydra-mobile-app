@@ -17,39 +17,39 @@
 - [x] Свой authoritative DNS: PowerDNS Auth на `msc` (`213.171.30.186:53`) для доменных записей.
 
 ### Риски / пробелы
-- [ ] S2S TLS не обязателен: `s2s_use_starttls: optional` (downgrade/plaintext риск между серверами).
-- [ ] Erlang/EPMD поверхность открыта на host-network: слушаются `0.0.0.0:4369` и `0.0.0.0:4370` (beam dist). UFW default deny снижает риск, но правило не зафиксировано явно для этих портов.
-- [ ] SCRAM не зафиксирован явно в `ejabberd.yml` (нет явных `auth_password_format`/SCRAM-настроек) — нужно подтвердить фактический формат хранения паролей.
-- [ ] Секреты/права конфига: `ejabberd.yml` содержит `sql_password` и читается широко (`root:root 644`), PEM тоже `root:root`.
-- [ ] DNS privacy не закрыт: PowerDNS на `msc` — authoritative, не DoT/DoH resolver для клиентов.
+- [x] S2S TLS сделан обязательным на `msc`: `s2s_use_starttls: required` (backup + reload_config, ejabberd 26.9.0 остался `started`).
+- [x] Erlang/EPMD закрыты явно на `msc` (UFW deny на `enp3s0` для `4369/tcp` и `4370:4379/tcp`, IPv4+IPv6). Порты всё ещё слушают на host-network, но внешний доступ заблокирован правилом (defense in depth).
+- [~] SCRAM не включён принудительно (риск локаута). Факт: ejabberd 26.9.0, SQL backend `pgsql`, таблица `users` имеет поля SCRAM, но текущие пароли хранятся как plain (проверено по типу/длине, без вывода секретов). Нужна миграция/окно: включать `auth_password_format: scram` только после плана конвертации и тестового аккаунта.
+- [x] Права ужесточены на `msc`: `/opt/haligali/ejabberd/ejabberd-pgsql.yml` и `/opt/ejabberd/ejabberd-conf/ejabberd.yml` -> `640 root:9000`; PEM -> `640 root:root`. Секреты остаются в конфиге (требование ejabberd), но доступ ограничен.
+- [x] DNS privacy контур подготовлен: `msc` оставлен как authoritative PowerDNS; `rknfuck` (`94.249.180.207`, `rknfuck.h2onetwork.pro`) используется как DoH/DoT resolver (dnsproxy + Caddy + LE cert). DoH `200`, DoT TLS OK.
 - [ ] Защита метаданных не внедрена (Tor/hidden service/metadata reduction) — пока исключено из ближайшего scope.
 - [ ] `loglevel: info` нормален сейчас, но повышение до debug/5 опасно (утечка содержимого/секретов в логи).
 
 ## Приоритеты
 
 ### P0 — безопасные быстрые шаги (прод, без изменения UX)
-- [ ] **P0.1 Бэкап перед изменениями**
-  - Бэкап `ejabberd.yml`, сертификатов, dump/снимок БД ejabberd/Postgres, текущий `ufw`/iptables/systemd state.
-  - DoD: бэкапы на `msc`, путь зафиксирован в отчёте.
+- [x] **P0.1 Бэкап перед изменениями**
+  - Бэкап сделан: `/root/hg-sec-backup-20261222-184653` на `msc` (ejabberd.yml, Caddyfile, ufw, ss, docker inspect).
+  - Бэкап сделан: `/root/hg-sec-backup-20261222-155157` на `rknfuck` (Caddyfile, dnsproxy unit, ufw/iptables/ss).
 
-- [ ] **P0.2 Закрыть Erlang/EPMD снаружи (явно)**
+- [x] **P0.2 Закрыть Erlang/EPMD снаружи (явно)**
   - Цель: `4369` и `4370-4379` недоступны извне; доступны только localhost/внутренний контур.
   - Варианты (выбрать минимально рискованный): UFW deny/reject на public iface для 4369/4370-4379; либо bind на 127.0.0.1 через конфиг/запуск ejabberd; либо firewall на docker/host-network уровне.
   - Проверка: снаружи порты закрыты; локально ejabberd работает; логин/сообщения/звонки OK.
   - Риск: неправильное правило может сломать кластер/внутренние связи (у нас single-node — низкий риск).
 
-- [ ] **P0.3 Сделать S2S TLS обязательным**
+- [x] **P0.3 Сделать S2S TLS обязательным**
   - Изменить `s2s_use_starttls: optional` -> `required` (не `required_trusted`, если нет готового доверия к CA-пирам).
   - Проверка: локальные C2S не затронуты; S2S с TLS работает; нет неожиданных ошибок federation (если federation не критична — принять риск).
   - Откат: вернуть `optional` + рестарт ejabberd.
 
-- [ ] **P0.4 Зафиксировать безопасное хранение паролей (SCRAM)**
+- [~] **P0.4 Зафиксировать безопасное хранение паролей (SCRAM)**
   - Проверить текущий формат в БД/конфиге для ejabberd 26.x.
   - Настроить SCRAM (`scram_sha256`/`scram_sha512` или совместимый параметр версии) + план миграции существующих пользователей.
   - Проверка: существующие пользователи логинятся; новые пароли пишутся в SCRAM; бэкап БД до изменения.
   - Риск: неверный формат/миграция может сломать логин. Делать только после бэкапа и проверки на тестовом аккаунте.
 
-- [ ] **P0.5 Права на конфиги/секреты**
+- [x] **P0.5 Права на конфиги/секреты**
   - Ограничить доступ к `ejabberd.yml`, PEM, backup-файлам (`640/600`, owner/group по сервису).
   - Проверить, что секреты не копируются в лишние backup/логи.
   - Не печатать секреты в отчётах.
@@ -101,16 +101,16 @@
 ### Рекомендация
 - [ ] **DNS-A: оставить authoritative DNS на `msc`** (или явно задокументировать текущую схему primary/secondary).
 - [ ] **DNS-B: не переносить authoritative-зону на VPN/DNS-кандидат вслепую**. Сначала определить роль (authoritative secondary / private resolver / DoT endpoint).
-- [ ] **DNS-C (рекомендуемый вариант): польский VPN-сервер использовать как отдельный private resolver + DoT/DoH endpoint** для клиентов/инфры, а authoritative оставить на `msc`.
+- [x] **DNS-C (рекомендуемый вариант): `rknfuck` (польский VPN/infra сервер) используется как отдельный private resolver + DoT/DoH endpoint** для клиентов/инфры, а authoritative оставлен на `msc`.
   - Почему подходит: уже используется как VPN-инфра, логично размещать там resolver для privacy/censorship-resilient контура.
   - ПО: `Unbound` (предпочтительно как рекурсор) или `PowerDNS Recursor`; фронт DoT/DoH (nginx/caddy/dnsdist) при необходимости.
   - Ограничения: слушать только нужные интерфейсы; firewall/ACL (не open resolver), rate-limit, минимальные логи, мониторинг.
 - [ ] **DNS-D: клиентская сторона**
   - Android: Private DNS (DoT hostname) в настройках системы / продуктовая инструкция.
   - Не хардкодить обходные DNS в APK без продуктового решения.
-- [ ] **DNS-E: разделение ролей**
-  - Authoritative (зоны домена) и Recursive/Privacy resolver — раздельные сервисы/хосты/интерфейсы.
-  - Не смешивать public authoritative и open resolver.
+- [x] **DNS-E: разделение ролей**
+  - Authoritative (зоны домена, `msc`) и Recursive/Privacy resolver (DoH/DoT, `rknfuck`) разделены.
+  - На `rknfuck` 8053 закрыт снаружи iptables-правилом + добавлен `dnsproxy-firewall.service` (persist). Публично только 80/443/853.
 
 ### Решение по кандидатам (предварительное)
 - **Польский VPN-сервер — лучший кандидат для resolver/DoT** (роль privacy/DNS), при условии контроля доступа и firewall.
@@ -140,3 +140,28 @@
 - Не блокировать DNS/53 глобально.
 - Не включать debug-логи на проде надолго.
 - Не переносить authoritative DNS без проверки зоны/NS/TTL.
+
+
+## Выполнено (2026-04-16)
+
+### msc (ejabberd)
+- Бэкап: `/root/hg-sec-backup-20261222-184653`.
+- `s2s_use_starttls` переключён `optional -> required` в `/opt/haligali/ejabberd/ejabberd-pgsql.yml` (фактический source bind-mount для контейнера), выполнен `ejabberdctl reload_config`, статус `started`.
+- Обнаружена и исправлена рассинхронизация конфига: `/opt/ejabberd/ejabberd-conf/ejabberd.yml` был 0-byte, а контейнер использовал file-mount `/opt/haligali/ejabberd/ejabberd-pgsql.yml`; конфиги синхронизированы.
+- UFW: добавлены явные deny на `enp3s0` для `4369/tcp` и `4370:4379/tcp` (IPv4+IPv6).
+- Права: `ejabberd-pgsql.yml`/conf `640 root:9000`, PEM `640 root:root`.
+- Проверки после изменений: `ejabberdctl status` started, `hg-server-admin-api /api/health` 200.
+- SCRAM: **не включался** (пароли в БД plain; принудительное включение без миграции рискованно).
+
+### rknfuck (DNS DoH/DoT)
+- Бэкап: `/root/hg-sec-backup-20261222-155157`.
+- Проверено: `dnsproxy/caddy/xray/dnsproxy-restart.timer` active; DoH 200; DoT TLS OK.
+- Hardening: закрыт внешний доступ к backend `8053/tcp` (iptables DROP для не-localhost, IPv4+IPv6); добавлен `dnsproxy-firewall.service` (enabled) для persistence. DoH через Caddy работает.
+- Роль подтверждена: resolver DoH/DoT (не authoritative, не open resolver на :53).
+
+### Осталось (небезопасно/нельзя закрыть автоматически)
+- [ ] SCRAM миграция паролей (P0.4) — нужен тестовый аккаунт + окно/план конвертации.
+- [ ] Полный P1: SASL policy review, TURN hardening, мониторинг/алерты, антиабуз ejabberd.
+- [ ] P2 клиент: подтвердить OMEMO fail-closed на смене fingerprint, no-silent-plaintext для 1:1, UX верификации (требует код+CI релиз APK через GitHub Actions).
+- [ ] S2S `required` наблюдать: если появятся нужные federation-пиры без TLS — добавить исключение точечно.
+- [ ] Рассмотреть bind Erlang dist на localhost на уровне ejabberd/erl args (сейчас закрыто firewall).
