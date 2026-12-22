@@ -146,7 +146,7 @@ public class CatalogDetailActivity extends AppCompatActivity {
         // Отзывы: сначала локальный кэш, затем подтяжка с сервера.
         LinearLayout reviewsContainer = findViewById(R.id.reviewsContainer);
         bindReviews(reviewsContainer, MiniAppRatingStore.getReviews(this, entry.name));
-        MiniAppRatingStore.fetchReviews(this, entry.name, serverReviews -> {
+        MiniAppRatingStore.fetchReviewsAsync(this, entry.name, serverReviews -> {
             // Сервер — источник достоверных отзывов: перерисовываем весь список.
             new Handler(Looper.getMainLooper()).post(() ->
                     bindReviews(reviewsContainer, serverReviews));
@@ -165,14 +165,14 @@ public class CatalogDetailActivity extends AppCompatActivity {
                         String text = input.getText().toString().trim();
                         if (!text.isEmpty()) {
                             // Серверная запись с initData (идентификация пользователя).
-                            MiniAppRatingStore.addReview(this, entry.name, text, 0, ok -> {
+                            MiniAppRatingStore.addReviewAsync(this, entry.name, text, 0, ok -> {
                                 new Handler(Looper.getMainLooper()).post(() -> {
                                     Toast.makeText(CatalogDetailActivity.this,
                                             ok ? R.string.review_added : "Ошибка отправки отзыва",
                                             Toast.LENGTH_SHORT).show();
                                     // Обновим список: локально сразу, сервер — асинхронно.
                                     bindReviews(reviewsContainer, MiniAppRatingStore.getReviews(this, entry.name));
-                                    MiniAppRatingStore.fetchReviews(this, entry.name,
+                                    MiniAppRatingStore.fetchReviewsAsync(this, entry.name,
                                             sr -> new Handler(Looper.getMainLooper()).post(
                                                     () -> bindReviews(reviewsContainer, sr)));
                                 });

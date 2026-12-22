@@ -50,17 +50,20 @@ object MiniAppRatingStore {
 
     // ================= синхронно: локальный кэш =================
 
+    @JvmStatic
     fun getUserRating(context: Context, appId: String): Int {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getInt(KEY_RATING + appId, 0)
     }
 
+    @JvmStatic
     fun setUserRating(context: Context, appId: String, score: Int) {
         if (score !in 1..5) return
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putInt(KEY_RATING + appId, score).apply()
     }
 
+    @JvmStatic
     fun getReviews(context: Context, appId: String): List<Review> {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_REVIEWS + appId, "[]") ?: "[]"
@@ -82,13 +85,16 @@ object MiniAppRatingStore {
     }
 
     /** Обратная совместимость: тексты отзывов. */
+    @JvmStatic
     fun getReviewTexts(context: Context, appId: String): List<String> =
         getReviews(context, appId).map { it.text }
 
+    @JvmStatic
     fun addReview(context: Context, appId: String, text: String) {
         addReview(context, appId, text, 0)
     }
 
+    @JvmStatic
     fun addReview(context: Context, appId: String, text: String, score: Int) {
         val clean = text.trim()
         if (clean.isEmpty()) return
@@ -114,6 +120,7 @@ object MiniAppRatingStore {
             .edit().putString(KEY_REVIEWS + appId, arr.toString()).apply()
     }
 
+    @JvmStatic
     fun reviewCount(context: Context, appId: String): Int = getReviews(context, appId).size
 
     // ================= асинхронно: сервер =================
@@ -143,6 +150,7 @@ object MiniAppRatingStore {
     }
 
     /** Оценка текущего пользователя по элементу: сервер, при отказе — локальный кэш. */
+    @JvmStatic
     fun fetchUserRating(context: Context, appId: String, callback: (Int) -> Unit) {
         Thread {
             var score = 0
@@ -171,6 +179,7 @@ object MiniAppRatingStore {
     }
 
     /** Установить оценку: локально сразу (оптимистично) + POST на сервер. */
+    @JvmStatic
     fun setUserRating(context: Context, appId: String, score: Int, callback: (Boolean) -> Unit) {
         if (score !in 1..5) { handler.post { callback(false) }; return }
         setUserRating(context, appId, score)
@@ -193,6 +202,7 @@ object MiniAppRatingStore {
     }
 
     /** Отзывы элемента с сервера (первая страница); при отказе — локальный кэш. */
+    @JvmStatic
     fun fetchReviews(context: Context, appId: String, callback: (List<Review>) -> Unit) {
         Thread {
             var reviews = getReviews(context, appId)
@@ -227,6 +237,7 @@ object MiniAppRatingStore {
     }
 
     /** Добавить отзыв: локально сразу (оптимистично) + POST на сервер. */
+    @JvmStatic
     fun addReview(context: Context, appId: String, text: String, score: Int, callback: (Boolean) -> Unit) {
         if (text.trim().isEmpty()) { handler.post { callback(false) }; return }
         addReview(context, appId, text, score) // локально (оптимистично)
@@ -250,6 +261,34 @@ object MiniAppRatingStore {
         }.start()
     }
 
+
+    /** Java-friendly: POST отзыва на сервер без callback (fire-and-forget, локальный кэш обновлён). */
+    @JvmStatic
+    fun postReviewAsync(context: Context, appId: String, text: String, score: Int) {
+        addReview(context, appId, text, score) { _ -> }
+    }
+
+    /** Java-friendly: подтянуть отзывы и вызвать callback на главном потоке. */
+    @JvmStatic
+    fun fetchReviewsAsync(context: Context, appId: String, callback: ReviewsCallback) {
+        fetchReviews(context, appId) { list -> callback.onResult(list) }
+    }
+
+    /** Java-friendly: установить оценку и вызвать callback на главном потоке. */
+    @JvmStatic
+    fun setUserRatingAsync(context: Context, appId: String, score: Int, callback: BoolCallback) {
+        setUserRating(context, appId, score) { ok -> callback.onResult(ok) }
+    }
+
+    /** Java-friendly: добавить отзыв и вызвать callback на главном потоке. */
+    @JvmStatic
+    fun addReviewAsync(context: Context, appId: String, text: String, score: Int, callback: BoolCallback) {
+        addReview(context, appId, text, score) { ok -> callback.onResult(ok) }
+    }
+
+    fun interface ReviewsCallback { fun onResult(reviews: List<Review>) }
+    fun interface BoolCallback { fun onResult(ok: Boolean) }
+    fun interface IntCallback { fun onResult(value: Int) }
     private fun saveServerReviews(context: Context, appId: String, reviews: List<Review>) {
         try {
             val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
