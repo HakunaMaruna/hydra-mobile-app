@@ -1315,7 +1315,9 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                             target.setClipToOutline(true);
                             if (fallback != null) fallback.setVisibility(View.GONE);
                         });
-                    } catch (Throwable ignored) {}
+                    } catch (Throwable t) {
+                        DiagLog.w("BOTS", "miniapp logo load failed " + t);
+                    }
                 }, "miniapp-logo-load").start();
             } else {
                 avatarPhoto.setVisibility(View.GONE);
