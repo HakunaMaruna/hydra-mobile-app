@@ -947,7 +947,7 @@ public class BotsActivity extends AppCompatActivity {
             if (loadFailed) {
                 showStatus(getString(R.string.bots_load_failed));
             } else if (rows.size() <= 1) {
-                showStatus(getString(R.string.bots_not_found"));
+                showStatus(getString(R.string.bots_not_found));
             } else {
                 hideStatus();
             }
