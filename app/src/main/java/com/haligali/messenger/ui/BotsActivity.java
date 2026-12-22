@@ -1083,7 +1083,7 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         return pool;
     }
 
-    private static Comparator<BotEntry> rankTie(BotEntry a, BotEntry b) {
+    private static int rankTie(BotEntry a, BotEntry b) {
         if (a.installs != b.installs) return Integer.compare(b.installs, a.installs);
         return a.displayName.compareToIgnoreCase(b.displayName);
     }
@@ -1254,10 +1254,10 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
             }
 
             // CTA: "Добавить" → после установки "Открыть".
-            boolean inst = itemInstalled(b);
-            cta.setText(inst ? R.string.cta_open : R.string.cta_add);
+            boolean installed = itemInstalled(b);
+            cta.setText(installed ? R.string.cta_open : R.string.cta_add);
             cta.setOnClickListener(v2 -> {
-                if (inst) openItem(b); else addItem(b);
+                if (installed) openItem(b); else addItem(b);
             });
 
             Bitmap bmp = AvatarStore.load(BotsActivity.this, b.jid);

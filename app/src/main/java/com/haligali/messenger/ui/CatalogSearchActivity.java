@@ -50,7 +50,7 @@ public class CatalogSearchActivity extends AppCompatActivity {
         list.setAdapter(adapter);
         list.setOnItemClickListener((parent, view, position, id) -> {
             MiniAppManifest m = results.get(position);
-            MiniAppRegistry.INSTANCE.open(this, m.id);
+            MiniAppRegistry.INSTANCE.open(this, m.getId());
         });
 
         runSearch("");
@@ -63,10 +63,10 @@ public class CatalogSearchActivity extends AppCompatActivity {
         results.clear();
         for (MiniAppManifest m : all) {
             if (ql.isEmpty()
-                    || m.title.toLowerCase().contains(ql)
-                    || m.subtitle.toLowerCase().contains(ql)
-                    || containsAny(m.tags, ql)
-                    || m.category.toLowerCase().contains(ql)) {
+                    || (m.getTitle() != null && m.getTitle().toLowerCase().contains(ql))
+                    || (m.getSubtitle() != null && m.getSubtitle().toLowerCase().contains(ql))
+                    || containsAny(m.getTags(), ql)
+                    || (m.getCategory() != null && m.getCategory().toLowerCase().contains(ql))) {
                 results.add(m);
             }
         }
@@ -93,20 +93,21 @@ public class CatalogSearchActivity extends AppCompatActivity {
                     .inflate(R.layout.item_bot_catalog, parent, false);
             MiniAppManifest m = getItem(p);
             TextView name = cv.findViewById(R.id.name);
-            name.setText(m.title);
+            name.setText(m.getTitle());
             TextView desc = cv.findViewById(R.id.description);
-            desc.setText(TextUtils.isEmpty(m.subtitle) ? m.category : m.subtitle);
+            String subtitle = m.getSubtitle();
+            desc.setText(TextUtils.isEmpty(subtitle) ? m.getCategory() : subtitle);
             TextView stats = cv.findViewById(R.id.stats);
             stats.setText("");
             Button cta = cv.findViewById(R.id.botCta);
-            boolean installed = MiniAppRegistry.INSTANCE.isInstalled(CatalogSearchActivity.this, m.id);
+            boolean installed = MiniAppRegistry.INSTANCE.isInstalled(CatalogSearchActivity.this, m.getId());
             cta.setText(installed ? R.string.cta_open : R.string.cta_add);
             cta.setOnClickListener(v -> {
                 if (installed) {
-                    MiniAppRegistry.INSTANCE.open(CatalogSearchActivity.this, m.id);
+                    MiniAppRegistry.INSTANCE.open(CatalogSearchActivity.this, m.getId());
                 } else {
-                    MiniAppRegistry.INSTANCE.install(CatalogSearchActivity.this, m.id);
-                    MiniAppRegistry.INSTANCE.open(CatalogSearchActivity.this, m.id);
+                    MiniAppRegistry.INSTANCE.install(CatalogSearchActivity.this, m.getId());
+                    MiniAppRegistry.INSTANCE.open(CatalogSearchActivity.this, m.getId());
                     Toast.makeText(CatalogSearchActivity.this, R.string.bot_added, Toast.LENGTH_SHORT).show();
                 }
             });
