@@ -145,11 +145,18 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
                 }
             }
 
-            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorCode: Int) {
-                super.onReceivedHttpError(view, request, errorCode)
-                activity.runOnUiThread {
-                    progress.visibility = View.GONE
-                    errorView.visibility = View.VISIBLE
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                errorResponse: android.webkit.WebResourceResponse?
+            ) {
+                super.onReceivedHttpError(view, request, errorResponse)
+                // Показываем ошибку только для основного документа, не для subresource.
+                if (request?.isForMainFrame == true) {
+                    activity.runOnUiThread {
+                        progress.visibility = View.GONE
+                        errorView.visibility = View.VISIBLE
+                    }
                 }
             }
         }
