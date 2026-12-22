@@ -118,6 +118,7 @@ public class BotsActivity extends AppCompatActivity {
         public boolean system;
         public boolean featured;
         public String type = "bot";          // "bot" | "miniapp"
+        public String photoUrl = "";         // URL логотипа (для miniapp)
         public final List<String> badges = new ArrayList<>(); // ярлыки карточки
         // Fail-closed: private unless explicitly published (or a true
         // system bot — see systemBot()). A missing "public" key in some
@@ -456,6 +457,7 @@ public class BotsActivity extends AppCompatActivity {
                 String sub = m.getSubtitle() == null ? "" : m.getSubtitle();
                 BotEntry e = systemBot(id, title, sub, sub, rank--);
                 e.type = "miniapp";
+                e.photoUrl = m.getPhoto() == null ? "" : m.getPhoto();
                 e.category = m.getCategory();
                 e.tags.add("app");
                 e.badges.addAll(m.getBadges());
