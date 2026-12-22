@@ -5451,7 +5451,7 @@ public class XmppManager {
                 if (!omemoOk) {
                     com.haligali.messenger.util.DiagLog.w("MUC",
                             "OMEMO probe negative for " + peer
-                                    + (groupRoom ? ", group media falls back to plaintext" : ", trying media send anyway"));
+                                    + (groupRoom ? ", group media send will fail closed" : ", trying media send anyway"));
                 }
                 try {
                     if ((omemoOk || !groupRoom)

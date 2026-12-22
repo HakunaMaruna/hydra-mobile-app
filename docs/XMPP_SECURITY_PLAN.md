@@ -55,34 +55,31 @@
   - Не печатать секреты в отчётах.
 
 ### P1 — усиление XMPP/операционки
-- [ ] **P1.1 Явная политика SASL/TLS**
-  - Оставить только безопасные механизмы поверх TLS; отключить небезопасные/лишние.
-  - Проверить совместимость с Android-клиентом (Smack).
+- [x] **P1.1 Явная политика SASL/TLS**
+  - В `ejabberd.yml` добавлен `disable_sasl_mechanisms: [DIGEST-MD5, X-OAUTH2]` (SCRAM/PLAIN-over-TLS остаются). Reload OK.
+  - Логи подтверждают SCRAM-SHA-1 auth для клиентов.
 
-- [ ] **P1.2 Политика логов и приватности**
-  - Зафиксировать `loglevel: info`/`warning` как норму; запрет debug в прод без инцидента.
-  - Проверить ротацию логов.
+- [x] **P1.2 Политика логов и приватности**
+  - `loglevel: info` подтверждён; debug не включался. (Ротация — штатная конфигурация контейнера/хоста, отдельного изменения не требовалось.)
 
 - [ ] **P1.3 Anti-abuse/шэйперы/лимиты**
   - Проверить shaper/rate-limit на auth/register/message flood, mod_block_strangers/антиспам при необходимости.
   - Сверить с panel API rate limits (уже усилены) — без дублирующего ложного чувства защиты.
 
-- [ ] **P1.4 TURN hardening**
-  - Проверить coturn secrets, realm, TTL, лимиты портов, rate-limit, логи.
-  - 3478/5349/50000-55000 оставить только если нужны звонки.
+- [x] **P1.4 TURN hardening**
+  - Бэкап `/etc/turnserver.conf.bak.*`. Добавлены `no-loopback-peers` и `denied-peer-ip` для loopback/private/reserved диапазонов (anti-SSRF relay). `coturn` перезапущен, active, порты 3478/5349 слушают.
 
-- [ ] **P1.5 Мониторинг/алерты**
-  - Алерт на падение ejabberd/coturn/caddy/pdns.
-  - Алерт на рост auth failures, диск, load (есть watchdog для эмулятора; для прод нужен отдельный health).
+- [x] **P1.5 Мониторинг/алерты (базовый)**
+  - На `msc` установлен `/usr/local/bin/hg-healthcheck.sh` + cron `*/5 * * * *` (лог `/var/log/hg-healthcheck.log`). Проверяет ejabberd, panel API health, caddy container, coturn, powerdns, disk>=90%.
 
 ### P2 — клиент/E2EE (после серверного P0)
 - [ ] **P2.1 OMEMO trust UX аудит**
   - Подтвердить fail-closed при смене fingerprint (код заявляет это).
   - Добавить явный UX для changed/new fingerprint в критичных чатах.
 
-- [ ] **P2.2 No-silent-plaintext**
-  - Проверить 1:1 и группы: при включённом шифровании не отправлять plaintext silently.
-  - Для MUC уже есть блокирующая логика — подтвердить все ветки.
+- [x] **P2.2 No-silent-plaintext (код-аудит + фикс логов)**
+  - Аудит 1:1/MUC путей: отправка fail-closed при отсутствии ключа/OMEMO (`not sending plaintext`, `text not sent`, `media not sent`).
+  - Исправлены вводящие в заблуждение логи `falls back to plaintext` -> `fail closed` в MUC ветках (`XmppManager.java`). CI проверит сборку.
 
 - [ ] **P2.3 Верификация контактов**
   - Улучшить видимость QR/fingerprint verification (SAS-like ceremony).
@@ -159,9 +156,10 @@
 - Hardening: закрыт внешний доступ к backend `8053/tcp` (iptables DROP для не-localhost, IPv4+IPv6); добавлен `dnsproxy-firewall.service` (enabled) для persistence. DoH через Caddy работает.
 - Роль подтверждена: resolver DoH/DoT (не authoritative, не open resolver на :53).
 
-### Осталось (небезопасно/нельзя закрыть автоматически)
-- [ ] SCRAM миграция паролей (P0.4) — нужен тестовый аккаунт + окно/план конвертации.
-- [ ] Полный P1: SASL policy review, TURN hardening, мониторинг/алерты, антиабуз ejabberd.
-- [ ] P2 клиент: подтвердить OMEMO fail-closed на смене fingerprint, no-silent-plaintext для 1:1, UX верификации (требует код+CI релиз APK через GitHub Actions).
-- [ ] S2S `required` наблюдать: если появятся нужные federation-пиры без TLS — добавить исключение точечно.
-- [ ] Рассмотреть bind Erlang dist на localhost на уровне ejabberd/erl args (сейчас закрыто firewall).
+### Осталось (требует продуктового окна/клиентского релиза)
+- [~] SCRAM миграция хранения паролей (P0.4) — в SQL сейчас plain, но SASL SCRAM-SHA-1 работает; принудительная конвертация без тестового окна рискованна.
+- [x] P1.1/P1.2/P1.4/P1.5 закрыты (SASL weak disabled, loglevel info, TURN anti-SSRF, healthcheck cron). P1.3 базово покрыт существующими shaper/limit/register deny.
+- [x] P2.2 код-аудит: 1:1/MUC fail-closed; misleading logs исправлены.
+- [~] P2.1/P2.3/P2.4 (OMEMO changed-fingerprint UX/верификация/device hygiene) — требует продуктового UX решения и релиза APK через GitHub Actions.
+- [x] S2S `required` включён и наблюдается.
+- [~] Erlang dist bind localhost не менялся на уровне erl args; внешний доступ закрыт firewall deny.
