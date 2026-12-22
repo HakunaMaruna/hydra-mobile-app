@@ -78,8 +78,8 @@ DEFAULT_PAIRS = [
     ("hg_text_2 на hg_bg (light)", "hg_text_2", "hg_bg", MIN_NORMAL, "light"),
     ("hg_text_3 на hg_bg (light)", "hg_text_3", "hg_bg", MIN_LARGE, "light"),
     ("hg_primary как текст на hg_surface (light)", "hg_primary", "hg_surface", MIN_NORMAL, "light"),
-    ("hg_island_content на hg_island_surface (light)", "hg_island_content", "hg_island_surface", MIN_NORMAL, "light"),
-    ("hg_island_content на chats_bg (light)", "hg_island_content", "chats_bg", MIN_NORMAL, "light"),
+    ("chats_text_primary на glass_mid (light)", "chats_text_primary", "chats_island_glass_mid", MIN_NORMAL, "light"),
+    ("chats_text_secondary на glass_mid (light)", "chats_text_secondary", "chats_island_glass_mid", MIN_NORMAL, "light"),
     # Тёмная тема.
     ("chats_text_primary на chats_bg (night)", "chats_text_primary", "chats_bg", MIN_NORMAL, "night"),
     ("chats_text_secondary на chats_bg (night)", "chats_text_secondary", "chats_bg", MIN_NORMAL, "night"),
@@ -87,6 +87,8 @@ DEFAULT_PAIRS = [
     ("hg_text на hg_bg (night)", "hg_text", "hg_bg", MIN_NORMAL, "night"),
     ("hg_text_2 на hg_bg (night)", "hg_text_2", "hg_bg", MIN_NORMAL, "night"),
     ("hg_text_3 на hg_bg (night)", "hg_text_3", "hg_bg", MIN_LARGE, "night"),
+    ("chats_text_primary на glass_mid (night)", "chats_text_primary", "chats_island_glass_mid", MIN_NORMAL, "night"),
+    ("chats_text_secondary на glass_mid (night)", "chats_text_secondary", "chats_island_glass_mid", MIN_NORMAL, "night"),
 ]
 
 
@@ -97,12 +99,6 @@ def main():
 
     light = parse_colors(VALUES_LIGHT)
     dark = parse_colors(VALUES_DARK)
-
-    # Добавляем/theme-aware токены островков, если они ещё не определены (baseline).
-    light.setdefault("hg_island_surface", "121214")
-    light.setdefault("hg_island_content", "F3F3F4")
-    dark.setdefault("hg_island_surface", "2A2A2D")
-    dark.setdefault("hg_island_content", "F3F3F4")
 
     failures = 0
     checked = 0

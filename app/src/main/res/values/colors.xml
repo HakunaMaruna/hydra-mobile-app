@@ -190,18 +190,13 @@
     <color name="chats_icon_muted">#77787C</color>
     <color name="chats_island_bg">#F2FFFFFF</color>
     <color name="chats_island_stroke">#DEDEE2</color>
-    <!-- Liquid glass island: translucent gradient, rim and top highlight. -->
+    <!-- Liquid glass surfaces: translucent gradient and a light rim.
+         Used by the bottom island, header capsules and the action button. -->
     <color name="chats_island_glass_top">#F0FFFFFF</color>
     <color name="chats_island_glass_mid">#E0FFFFFF</color>
     <color name="chats_island_glass_bottom">#D6FFFFFF</color>
     <color name="chats_island_glass_stroke">#99D8D8DE</color>
-    <color name="chats_island_glass_highlight">#E6FFFFFF</color>
-    <color name="chats_title_island_bg">#E3F3EA</color>
-    <color name="chats_title_island_stroke">#A9D8BE</color>
-    <color name="chats_island_tab_selected">@color/hg_primary_container</color>
     <color name="chats_accent">#20A56A</color>
-    <color name="chats_compose_bg">#FFFFFF</color>
-    <color name="chats_compose_stroke">#DCDCE0</color>
     <color name="chats_compose_icon">#55565A</color>
     <!-- Channel screen action buttons (redesign style) -->
     <color name="chats_action_pressed_bg">#FFE7E7EB</color>
@@ -214,10 +209,4 @@
     <color name="chats_unread_bg">#FF6E6E6E</color>
     <color name="chats_unread_text">#FFFFFFFF</color>
 
-    <!-- Island / floating capsule surfaces (theme-aware, для bg_chat_header_island*,
-         bg_chat_title_island и dérivés). Контент на них — hg_island_content / muted. -->
-    <color name="hg_island_surface">#F2FFFFFF</color>
-    <color name="hg_island_stroke">#DEDEE2</color>
-    <color name="hg_island_content">#111113</color>
-    <color name="hg_island_content_muted">#6E6F73</color>
 </resources>
