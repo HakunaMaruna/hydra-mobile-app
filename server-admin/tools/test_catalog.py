@@ -1,0 +1,173 @@
+"""Tests for server-side catalog (hg_panel.catalog): stats, ratings, installs, comments, reports."""
+import json
+import os
+import tempfile
+import unittest
+
+from hg_panel import catalog
+
+
+class CatalogTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        d = self.tmp.name
+        landing = {
+            "apps": [
+                {"id": "weather_app", "title": "Погода", "subtitle": "Город",
+                 "description": "Прогноз", "category": "utilities",
+                 "tags": ["погода", "прогноз"], "screenshots": ["s1.png"],
+                 "is_featured": True, "is_recommended": False,
+                 "stats": {"installs": 980, "users": 780, "ratingAvg": 4.4,
+                           "ratingCount": 64, "commentsCount": 9}},
+                {"id": "currency_app", "title": "Курс валют", "subtitle": "Актуальный курс",
+                 "description": "Курсы", "category": "finance", "tags": ["курс"],
+                 "is_featured": False, "is_recommended": True,
+                 "stats": {"installs": 560, "users": 450, "ratingAvg": 4.1,
+                           "ratingCount": 28, "commentsCount": 4}},
+                {"id": "hidden_app", "title": "Скрытое", "subtitle": "",
+                 "description": "x", "category": "utilities", "tags": [],
+                 "stats": {}},
+            ]
+        }
+        self.landing_path = os.path.join(d, "landing.json")
+        with open(self.landing_path, "w", encoding="utf-8") as f:
+            json.dump(landing, f)
+
+        self._patches = {
+            "LANDING_CATALOG_JSON": self.landing_path,
+            "CATALOG_ITEMS_FILE": os.path.join(d, "items.json"),
+            "CATALOG_STATS_FILE": os.path.join(d, "stats.json"),
+            "CATALOG_RATINGS_FILE": os.path.join(d, "ratings.json"),
+            "CATALOG_COMMENTS_FILE": os.path.join(d, "comments.json"),
+            "CATALOG_USER_ITEMS_FILE": os.path.join(d, "user_items.json"),
+            "CATALOG_REPORTS_FILE": os.path.join(d, "reports.json"),
+            "CATALOG_CATEGORIES_FILE": os.path.join(d, "categories.json"),
+        }
+        self._saved = {}
+        for name, val in self._patches.items():
+            self._saved[name] = getattr(catalog, name)
+            setattr(catalog, name, val)
+        catalog._ITEMS_CACHE = None
+        self._saved_threshold = catalog.REPORT_HIDE_THRESHOLD
+        catalog.REPORT_HIDE_THRESHOLD = 2
+
+        items = catalog._load_items_locked()
+        items["hidden_app"]["status"] = "moderation"
+        catalog._save_json(catalog.CATALOG_ITEMS_FILE, items)
+
+    def tearDown(self):
+        for name, val in self._saved.items():
+            setattr(catalog, name, val)
+        catalog.REPORT_HIDE_THRESHOLD = self._saved_threshold
+        catalog._ITEMS_CACHE = None
+
+    def test_list_filters_search_sort_and_viewer(self):
+        res = catalog.catalog_list()
+        self.assertEqual(2, res["total"])
+        ids = [i["id"] for i in res["items"]]
+        self.assertEqual(["weather_app", "currency_app"], ids)
+
+        by_type = catalog.catalog_list(item_type="miniapp", category="utilities")
+        self.assertEqual(["weather_app"], [i["id"] for i in by_type["items"]])
+
+        found = catalog.catalog_list(q="прогноз")
+        self.assertEqual(["weather_app"], [i["id"] for i in found["items"]])
+
+        rec = catalog.catalog_list(recommended=True)
+        self.assertEqual(["currency_app"], [i["id"] for i in rec["items"]])
+
+        popular = catalog.catalog_list(sort="popular")
+        self.assertEqual("weather_app", popular["items"][0]["id"])
+        page = catalog.catalog_list(limit=1, offset=1)
+        self.assertEqual(2, page["total"])
+        self.assertEqual(1, len(page["items"]))
+
+        # viewer state: installed & my_rating
+        catalog.catalog_install("alice@localhost", "weather_app")
+        catalog.catalog_rating("weather_app", "alice@localhost", 5)
+        mine = catalog.catalog_list(installed_for="alice@localhost")
+        self.assertEqual(["weather_app"], [i["id"] for i in mine["items"]])
+        it = mine["items"][0]
+        self.assertTrue(it["viewer"]["installed"])
+        self.assertEqual(5, it["viewer"]["my_rating"])
+        self.assertEqual(64 + 1, it["stats"]["rating_count"])
+
+        # viewer_for (unfiltered feed): viewer state present without hiding other items
+        feed = catalog.catalog_list(viewer_for="alice@localhost")
+        self.assertEqual(2, feed["total"])
+        by_id = {i["id"]: i for i in feed["items"]}
+        self.assertTrue(by_id["weather_app"]["viewer"]["installed"])
+        self.assertEqual(5, by_id["weather_app"]["viewer"]["my_rating"])
+        self.assertFalse(by_id["currency_app"]["viewer"]["installed"])
+
+    def test_baseline_stats_preserved_after_install_and_uninstall(self):
+        before = catalog.catalog_get("weather_app")["stats"]
+        self.assertEqual(980, before["installs_count"])
+        self.assertEqual(64, before["rating_count"])
+
+        res, err = catalog.catalog_install("alice@localhost", "weather_app")
+        self.assertIsNone(err)
+        self.assertEqual(981, res["installs_count"])
+        # repeated install is unique
+        res2, _ = catalog.catalog_install("alice@localhost", "weather_app")
+        self.assertEqual(981, res2["installs_count"])
+        # second user increments once
+        res3, _ = catalog.catalog_install("bob@localhost", "weather_app")
+        self.assertEqual(982, res3["installs_count"])
+        # uninstall returns to previous active count
+        un, err = catalog.catalog_uninstall("alice@localhost", "weather_app")
+        self.assertIsNone(err)
+        self.assertFalse(un["installed"])
+        self.assertEqual(981, un["installs_count"])
+
+    def test_rating_upsert_and_distribution(self):
+        _, err = catalog.catalog_rating("weather_app", "alice@localhost", 5)
+        self.assertIsNone(err)
+        res, err = catalog.catalog_rating("weather_app", "alice@localhost", 1)
+        self.assertIsNone(err)
+        self.assertEqual(1, res["score"])
+        self.assertEqual(65, res["rating_count"])
+        detail = catalog.catalog_get("weather_app", user_id="alice@localhost")
+        self.assertEqual(1, detail["viewer"]["my_rating"])
+        self.assertEqual(1, detail["rating_distribution"]["1"])
+        self.assertEqual(0, detail["rating_distribution"]["5"])
+        self.assertEqual(9, detail["stats"]["comments_count"])
+
+    def test_comments_and_categories(self):
+        comment, err = catalog.catalog_add_comment("weather_app", "alice@localhost", "alice", "Отлично", 5)
+        self.assertIsNone(err)
+        self.assertEqual("published", comment["status"])
+        page, total = catalog.catalog_get_comments("weather_app", limit=10, offset=0)
+        self.assertEqual(1, total)
+        self.assertEqual("Отлично", page[0]["text"])
+        detail = catalog.catalog_get("weather_app")
+        self.assertEqual(10, detail["stats"]["comments_count"])
+        self.assertEqual(1, detail["comments_total"])
+
+        cats = catalog.catalog_categories()
+        by_id = {c["id"]: c["items_count"] for c in cats}
+        self.assertEqual(1, by_id["utilities"])
+        self.assertEqual(1, by_id["finance"])
+
+    def test_report_and_admin_reports_and_auto_hide(self):
+        catalog.catalog_report("weather_app", "alice@localhost", "spam")
+        res, err = catalog.catalog_report("weather_app", "bob@localhost", "fraud")
+        self.assertIsNone(err)
+        self.assertTrue(res["auto_hidden"])
+        self.assertEqual(2, res["open_reports"])
+        admin = catalog.catalog_admin_reports()
+        self.assertEqual(2, admin["total"])
+        self.assertEqual(2, admin["counts"]["open"])
+        self.assertIsNone(catalog.catalog_get("weather_app"))
+
+    def test_bad_inputs_are_rejected(self):
+        self.assertEqual((None, "bad_score"), catalog.catalog_rating("weather_app", "alice@localhost", 9))
+        self.assertEqual((None, "bad_user"), catalog.catalog_install("", "weather_app"))
+        self.assertEqual((None, "bad_item"), catalog.catalog_install("alice@localhost", "../x"))
+        self.assertEqual((None, "bad_reason"), catalog.catalog_report("weather_app", "alice@localhost", "x"))
+        self.assertEqual((None, "empty"), catalog.catalog_add_comment("weather_app", "alice@localhost", "a", "  "))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -68,6 +68,15 @@ hydra.h2onetwork.pro {
 		reverse_proxy 172.17.0.1:8787
 	}
 
+	# Xytor VPS mini-app backend (fallback для старого кеша каталога)
+	@vpsapi path /api/vps/*
+	handle @vpsapi {
+		reverse_proxy https://vps.cluster.h2onetwork.pro {
+			header_up Host vps.cluster.h2onetwork.pro
+		}
+	}
+
+
 	handle {
 		file_server
 	}
@@ -127,6 +136,21 @@ hydrachat.online {
 	handle @publicapi {
 		reverse_proxy 172.17.0.1:8787
 	}
+
+	# Новый API каталога (/api/v1/catalog*) тоже живёт в server-admin (8787).
+	@catalogapi path /api/v1/catalog /api/v1/catalog/*
+	handle @catalogapi {
+		reverse_proxy 172.17.0.1:8787
+	}
+
+	# Xytor VPS mini-app backend (fallback для старого кеша каталога)
+	@vpsapi path /api/vps/*
+	handle @vpsapi {
+		reverse_proxy https://vps.cluster.h2onetwork.pro {
+			header_up Host vps.cluster.h2onetwork.pro
+		}
+	}
+
 	handle {
 		file_server
 	}

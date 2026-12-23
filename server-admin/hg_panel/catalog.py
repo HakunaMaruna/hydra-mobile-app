@@ -1,0 +1,730 @@
+"""Server-side catalog of bots and mini-applications (P0 MVP).
+
+File-based JSON storage guarded by a threading lock, styled after
+``hg_panel/miniapps.py``. All data files live in ``CATALOG_DATA_DIR``
+(default ``/var/lib/hg-server-admin``) and are rewritten atomically
+(tmp file + ``os.replace`` + fsync).
+
+Models: catalog_item, catalog_item_stats, rating, comment, user_item,
+category, report. No secrets are read or stored here; behaviour is
+configured through environment variables only.
+
+Runtime counters (active unique user_items, per-user ratings, published
+comments) are layered on top of the seeded editorial baseline from the
+landing catalog so installing or rating one item does not collapse the
+pre-existing audience numbers.
+"""
+import json
+import os
+import re
+import threading
+import time
+
+CATALOG_DATA_DIR = os.environ.get("CATALOG_DATA_DIR", "/var/lib/hg-server-admin")
+LANDING_CATALOG_JSON = os.environ.get(
+    "LANDING_CATALOG_JSON",
+    "/opt/haligali-server-admin/landing/miniapps/catalog.json",
+)
+
+CATALOG_ITEMS_FILE = os.path.join(CATALOG_DATA_DIR, "catalog_items.json")
+CATALOG_STATS_FILE = os.path.join(CATALOG_DATA_DIR, "catalog_stats.json")
+CATALOG_RATINGS_FILE = os.path.join(CATALOG_DATA_DIR, "catalog_ratings.json")
+CATALOG_COMMENTS_FILE = os.path.join(CATALOG_DATA_DIR, "catalog_comments.json")
+CATALOG_USER_ITEMS_FILE = os.path.join(CATALOG_DATA_DIR, "catalog_user_items.json")
+CATALOG_REPORTS_FILE = os.path.join(CATALOG_DATA_DIR, "catalog_reports.json")
+CATALOG_CATEGORIES_FILE = os.path.join(CATALOG_DATA_DIR, "catalog_categories.json")
+
+_CATALOG_LOCK = threading.Lock()
+
+ITEM_ID_RE = re.compile(r"^[a-z0-9_]{1,64}$")
+USER_ID_RE = re.compile(r"^[a-z0-9._-]{1,64}(@[a-z0-9.-]{1,128})?$")
+REASONS = ("spam", "illegal", "fraud", "other")
+
+BAYESIAN_PRIOR = 3.5
+BAYESIAN_WEIGHT = 10
+REPORT_HIDE_THRESHOLD = max(1, int(os.environ.get("CATALOG_REPORT_HIDE_THRESHOLD", "3") or "3"))
+COMMENT_MAX_LEN = 500
+
+_DEFAULT_STATS = {
+    "installs_count": 0,
+    "users_count": 0,
+    "rating_avg": BAYESIAN_PRIOR,
+    "rating_count": 0,
+    "comments_count": 0,
+    "opens_count": 0,
+}
+
+_ITEMS_CACHE = None  # catalog_items dict, seeded once from landing catalog.json
+
+
+def _now():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def catalog_valid_user(user_id):
+    """Normalise and validate a user id (JID or localpart). Returns '' when invalid."""
+    user_id = str(user_id or "").strip().lower()
+    if not user_id or not USER_ID_RE.match(user_id):
+        return ""
+    return user_id
+
+
+def catalog_valid_item_id(item_id):
+    return bool(ITEM_ID_RE.match(str(item_id or "").strip()))
+
+
+def _valid_score(score):
+    try:
+        score = int(score)
+    except (TypeError, ValueError):
+        return None
+    return score if 1 <= score <= 5 else None
+
+
+def _load_json(path):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        return None
+    return data
+
+
+def _save_json(path, data):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp = "%s.tmp-%d" % (path, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, sort_keys=True)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def _badges_for(app):
+    badges = []
+    if bool(app.get("is_recommended") or app.get("recommended")):
+        badges.append("recommended")
+    if bool(app.get("is_featured") or app.get("featured")):
+        badges.append("featured")
+    return badges
+
+
+def _seed_items_from_landing():
+    """Build initial items from landing/miniapps/catalog.json (run once)."""
+    global _ITEMS_CACHE
+    if _ITEMS_CACHE is not None:
+        return _ITEMS_CACHE
+    _ITEMS_CACHE = {}
+    try:
+        with open(LANDING_CATALOG_JSON, "r", encoding="utf-8") as f:
+            landing = json.load(f)
+    except Exception:
+        return _ITEMS_CACHE
+    apps = landing.get("apps") if isinstance(landing, dict) else None
+    if not isinstance(apps, list):
+        return _ITEMS_CACHE
+    for idx, app in enumerate(apps):
+        if not isinstance(app, dict):
+            continue
+        item_id = str(app.get("id") or "item-%d" % idx).strip().lower()
+        if not catalog_valid_item_id(item_id):
+            item_id = "item-%d" % idx
+        _ITEMS_CACHE[item_id] = {
+            "id": item_id,
+            "type": "miniapp",
+            "title": str(app.get("title") or item_id),
+            "subtitle": str(app.get("subtitle") or ""),
+            "description": str(app.get("description") or ""),
+            "icon": str(app.get("icon") or ""),
+            "photo": str(app.get("photo") or ""),
+            "url": str(app.get("url") or ""),
+            "owner": str(app.get("owner") or "hydra"),
+            "status": "published",
+            "category": str(app.get("category") or ""),
+            "tags": [str(t).strip().lower() for t in (app.get("tags") or []) if str(t).strip()],
+            "is_recommended": bool(app.get("is_recommended") or app.get("recommended")),
+            "is_featured": bool(app.get("is_featured") or app.get("featured")),
+            "badges": _badges_for(app),
+            "screenshots": [str(s) for s in (app.get("screenshots") or []) if str(s).strip()],
+            "stats": app.get("stats") if isinstance(app.get("stats"), dict) else {},
+            "created_at": _now(),
+            "updated_at": _now(),
+        }
+    return _ITEMS_CACHE
+
+
+def _load_items_locked():
+    """Items store merged with landing-catalog seed (new items from catalog.json
+    appear on restart; already stored items keep their stored values but get the
+    editorial fields refreshed from the landing catalog when those change)."""
+    data = _load_json(CATALOG_ITEMS_FILE)
+    items = data if isinstance(data, dict) else {}
+    seed = _seed_items_from_landing()
+    changed = not isinstance(data, dict) or not data
+    for item_id, seeded in seed.items():
+        if item_id not in items:
+            items[item_id] = seeded
+            changed = True
+            continue
+        stored = items[item_id]
+        if not isinstance(stored, dict):
+            items[item_id] = seeded
+            changed = True
+            continue
+        # Refresh media/editorial payload (screenshots, badges, description, stats)
+        # while preserving moderation status and timestamps.
+        for field in ("screenshots", "badges", "is_recommended", "is_featured",
+                      "description", "subtitle", "title", "photo", "url", "category",
+                      "tags", "icon", "owner", "stats"):
+            if field in seeded and stored.get(field) != seeded.get(field):
+                # Never overwrite an already-populated screenshots list with an empty one.
+                if field == "screenshots" and stored.get("screenshots") and not seeded.get("screenshots"):
+                    continue
+                stored[field] = seeded[field]
+                changed = True
+    if changed:
+        _save_json(CATALOG_ITEMS_FILE, items)
+    return items
+
+
+def _base_counters(item):
+    """Editorial baseline stats stored on the item itself (never mutated by runtime)."""
+    s = item.get("stats") if isinstance(item.get("stats"), dict) else {}
+
+    def _num(keys, default):
+        for key in keys:
+            if key in s and s.get(key) is not None:
+                try:
+                    return float(s[key])
+                except (TypeError, ValueError):
+                    continue
+        return float(default)
+
+    rating_avg = _num(("ratingAvg", "rating_avg"), -1)
+    if not (1.0 <= rating_avg <= 5.0):
+        rating_avg = -1.0
+    return {
+        "installs": max(0, int(_num(("installs", "installs_count"), 0))),
+        "users": max(0, int(_num(("users", "users_count"), 0))),
+        "rating_avg": rating_avg,
+        "rating_count": max(0, int(_num(("ratingCount", "rating_count"), 0))),
+        "comments": max(0, int(_num(("commentsCount", "comments_count"), 0))),
+    }
+
+
+def _compute_stats(item, user_items, ratings, comments, prev=None):
+    """Consistent counters = seeded editorial baseline + live user activity."""
+    iid = item.get("id")
+    base = _base_counters(item)
+    active = 0
+    for uitems in (user_items or {}).values():
+        ui = uitems.get(iid) if isinstance(uitems, dict) else None
+        if isinstance(ui, dict) and not ui.get("removed_at"):
+            active += 1
+    item_ratings = ratings.get(iid) if isinstance(ratings, dict) else None
+    scores = [
+        int(v) for v in (item_ratings or {}).values()
+        if isinstance(v, (int, float)) and 1 <= int(v) <= 5
+    ] if isinstance(item_ratings, dict) else []
+    live_n = len(scores)
+    base_n = base["rating_count"]
+    total_count = base_n + live_n
+    total_sum = (base["rating_avg"] * base_n if base["rating_avg"] > 0 else 0.0) + sum(scores)
+    bayes = (BAYESIAN_WEIGHT * BAYESIAN_PRIOR + total_sum) / (BAYESIAN_WEIGHT + total_count)
+    item_comments = comments.get(iid) if isinstance(comments, dict) else None
+    live_comments = sum(
+        1 for c in (item_comments if isinstance(item_comments, list) else [])
+        if isinstance(c, dict) and c.get("status") == "published"
+    )
+    opens = 0
+    if isinstance(prev, dict):
+        try:
+            opens = max(0, int(prev.get("opens_count", 0) or 0))
+        except (TypeError, ValueError):
+            opens = 0
+    return {
+        "installs_count": base["installs"] + active,
+        "users_count": base["users"] + active,
+        "rating_avg": round(bayes, 2),
+        "rating_count": total_count,
+        "comments_count": base["comments"] + live_comments,
+        "opens_count": opens,
+        "updated_at": _now(),
+    }
+
+
+def _load_stats_locked(items):
+    """Read stats and recompute from source-of-truth data so counters never drift."""
+    data = _load_json(CATALOG_STATS_FILE)
+    stored = data if isinstance(data, dict) else {}
+    user_items = _load_json(CATALOG_USER_ITEMS_FILE) or {}
+    ratings = _load_json(CATALOG_RATINGS_FILE) or {}
+    comments = _load_json(CATALOG_COMMENTS_FILE) or {}
+    if not isinstance(user_items, dict):
+        user_items = {}
+    if not isinstance(ratings, dict):
+        ratings = {}
+    if not isinstance(comments, dict):
+        comments = {}
+    stats = {}
+    for item_id, item in items.items():
+        if not isinstance(item, dict):
+            continue
+        stats[item_id] = _compute_stats(
+            item, user_items, ratings, comments, prev=stored.get(item_id))
+    return stats
+
+
+def _recompute_stats_locked(stats, user_items, ratings, comments, item_id, item=None):
+    if item is None:
+        item = {"id": item_id}
+    st = _compute_stats(item, user_items or {}, ratings or {}, comments or {},
+                        prev=stats.get(item_id))
+    stats[item_id] = st
+    return st
+
+
+def _item_public(item, stats, user_items, ratings, uid=None):
+    st = stats.get(item["id"])
+    if not isinstance(st, dict):
+        st = _DEFAULT_STATS
+    viewer = {"installed": False, "my_rating": None, "can_install": True}
+    if uid:
+        ui = (user_items.get(uid) or {}).get(item["id"]) if isinstance(user_items.get(uid), dict) else None
+        viewer["installed"] = bool(ui and not ui.get("removed_at"))
+        item_ratings = ratings.get(item["id"]) if isinstance(ratings, dict) else None
+        if isinstance(item_ratings, dict) and uid in item_ratings:
+            try:
+                viewer["my_rating"] = int(item_ratings[uid])
+            except (TypeError, ValueError):
+                viewer["my_rating"] = None
+        viewer["can_install"] = not viewer["installed"]
+    return {
+        "id": item["id"],
+        "type": item.get("type", "miniapp"),
+        "title": item.get("title", ""),
+        "subtitle": item.get("subtitle", ""),
+        "description": item.get("description", ""),
+        "icon": item.get("icon", ""),
+        "photo": item.get("photo", ""),
+        "url": item.get("url", ""),
+        "screenshots": [str(x) for x in (item.get("screenshots") or []) if str(x).strip()][:8],
+        "owner": item.get("owner", ""),
+        "status": item.get("status", "published"),
+        "category": item.get("category", ""),
+        "tags": item.get("tags") or [],
+        "is_recommended": bool(item.get("is_recommended")),
+        "is_featured": bool(item.get("is_featured")),
+        "badges": item.get("badges") or [],
+        "stats": {
+            "installs_count": int(st.get("installs_count", 0)),
+            "users_count": int(st.get("users_count", 0)),
+            "rating_avg": float(st.get("rating_avg", BAYESIAN_PRIOR)),
+            "rating_count": int(st.get("rating_count", 0)),
+            "comments_count": int(st.get("comments_count", 0)),
+        },
+        "viewer": viewer,
+    }
+
+
+def _search_tokens(q):
+    return [t for t in re.split(r"\s+", str(q or "").strip().lower()) if t]
+
+
+def _item_matches_tokens(item, tokens):
+    if not tokens:
+        return True
+    haystack = " ".join([
+        str(item.get("title", "")), str(item.get("subtitle", "")),
+        str(item.get("description", "")), str(item.get("category", "")),
+        str(item.get("owner", "")),
+        " ".join(str(t) for t in (item.get("tags") or [])),
+    ]).lower()
+    return all(t.lstrip("#") in haystack for t in tokens)
+
+
+def catalog_list(item_type=None, category=None, q=None, sort="default",
+                 limit=20, offset=0, installed_for=None, recommended=None,
+                 viewer_for=None):
+    """Публичная лента каталога с фильтрами, поиском и сортировкой."""
+    limit = max(1, min(int(limit or 20), 100))
+    offset = max(0, int(offset or 0))
+    uid = catalog_valid_user(installed_for)
+    viewer_uid = catalog_valid_user(viewer_for) or uid
+    tokens = _search_tokens(q)
+    want_recommended = None
+    if isinstance(recommended, str):
+        want_recommended = recommended.lower() == "true"
+    elif recommended is not None:
+        want_recommended = bool(recommended)
+    with _CATALOG_LOCK:
+        items = _load_items_locked()
+        stats = _load_stats_locked(items)
+        ratings = _load_json(CATALOG_RATINGS_FILE) or {}
+        if not isinstance(ratings, dict):
+            ratings = {}
+        user_items = _load_json(CATALOG_USER_ITEMS_FILE) or {}
+        if not isinstance(user_items, dict):
+            user_items = {}
+        filtered = []
+        for item in items.values():
+            if item.get("status") != "published":
+                continue
+            if item_type and item.get("type") != item_type:
+                continue
+            if category and str(item.get("category", "")).lower() != str(category).lower():
+                continue
+            if want_recommended is not None and bool(item.get("is_recommended")) != want_recommended:
+                continue
+            if uid:
+                ui = (user_items.get(uid) or {}).get(item.get("id"))
+                if not (isinstance(ui, dict) and not ui.get("removed_at")):
+                    continue
+            if not _item_matches_tokens(item, tokens):
+                continue
+            filtered.append(item)
+
+        def _st(it):
+            return stats.get(it.get("id")) or {}
+
+        def _trend_score(it):
+            st = _st(it)
+            installs = int(st.get("installs_count", 0) or 0)
+            rating_cnt = int(st.get("rating_count", 0) or 0)
+            rating_avg = float(st.get("rating_avg", BAYESIAN_PRIOR) or BAYESIAN_PRIOR)
+            comments = int(st.get("comments_count", 0) or 0)
+            return installs * 2 + rating_cnt * rating_avg + comments * 3
+
+        if sort == "popular":
+            filtered.sort(
+                key=lambda i: (-int(_st(i).get("installs_count", 0)),
+                               -float(_st(i).get("rating_avg", 0))))
+        elif sort == "trending":
+            filtered.sort(key=lambda i: (-_trend_score(i), str(i.get("created_at", ""))))
+        elif sort == "new":
+            filtered.sort(key=lambda i: str(i.get("created_at", "")), reverse=True)
+        elif sort == "rating":
+            filtered.sort(
+                key=lambda i: (-float(_st(i).get("rating_avg", 0)),
+                               -int(_st(i).get("rating_count", 0))))
+        else:  # default: featured first, then recommended, then newest
+            filtered.sort(key=lambda i: str(i.get("created_at", "")), reverse=True)
+            filtered.sort(key=lambda i: (0 if i.get("is_featured") else 1,
+                                         0 if i.get("is_recommended") else 1))
+        total = len(filtered)
+        page = filtered[offset:offset + limit]
+        out = [_item_public(i, stats, user_items, ratings, uid=viewer_uid) for i in page]
+    return {"items": out, "total": total, "limit": limit, "offset": offset}
+
+
+def catalog_get(item_id, user_id=None):
+    """Деталка элемента: карточка + статистика + скриншоты + отзывы + распределение оценок."""
+    if not catalog_valid_item_id(item_id):
+        return None
+    uid = catalog_valid_user(user_id)
+    with _CATALOG_LOCK:
+        items = _load_items_locked()
+        item = items.get(item_id)
+        if not item or item.get("status") != "published":
+            return None
+        stats = _load_stats_locked(items)
+        ratings = _load_json(CATALOG_RATINGS_FILE) or {}
+        comments = _load_json(CATALOG_COMMENTS_FILE) or {}
+        user_items = _load_json(CATALOG_USER_ITEMS_FILE) or {}
+        if not isinstance(ratings, dict):
+            ratings = {}
+        if not isinstance(comments, dict):
+            comments = {}
+        if not isinstance(user_items, dict):
+            user_items = {}
+        item_ratings = ratings.get(item_id)
+        dist = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
+        if isinstance(item_ratings, dict):
+            for v in item_ratings.values():
+                if isinstance(v, (int, float)) and 1 <= int(v) <= 5:
+                    dist[int(v)] = dist.get(int(v), 0) + 1
+        item_comments = comments.get(item_id)
+        pub = [
+            c for c in (item_comments if isinstance(item_comments, list) else [])
+            if isinstance(c, dict) and c.get("status") == "published"
+        ]
+        pub.sort(key=lambda c: str(c.get("created_at", "")), reverse=True)
+        public_item = _item_public(item, stats, user_items, ratings, uid=uid)
+    return {
+        "item": public_item,
+        "stats": public_item["stats"],
+        "viewer": public_item["viewer"],
+        "screenshots": public_item["screenshots"],
+        "comments": pub[:50],
+        "comments_total": len(pub),
+        "rating_distribution": {str(k): v for k, v in dist.items()},
+    }
+
+
+def catalog_install(user_id, item_id):
+    """Добавить элемент пользователю (user_item upsert). Учёт установок уникален."""
+    uid = catalog_valid_user(user_id)
+    if not uid:
+        return None, "bad_user"
+    if not catalog_valid_item_id(item_id):
+        return None, "bad_item"
+    with _CATALOG_LOCK:
+        items = _load_items_locked()
+        item = items.get(item_id)
+        if not item:
+            return None, "not_found"
+        user_items = _load_json(CATALOG_USER_ITEMS_FILE) or {}
+        if not isinstance(user_items, dict):
+            user_items = {}
+        per_user = user_items.get(uid)
+        if not isinstance(per_user, dict):
+            per_user = {}
+        ui = per_user.get(item_id)
+        now = _now()
+        if not (isinstance(ui, dict) and not ui.get("removed_at")):
+            per_user[item_id] = {"added_at": now, "removed_at": None}
+            user_items[uid] = per_user
+            _save_json(CATALOG_USER_ITEMS_FILE, user_items)
+        stats = _load_stats_locked(items)
+        ratings = _load_json(CATALOG_RATINGS_FILE) or {}
+        comments = _load_json(CATALOG_COMMENTS_FILE) or {}
+        st = _recompute_stats_locked(stats, user_items, ratings, comments, item_id, item)
+        _save_json(CATALOG_STATS_FILE, stats)
+    return {"installed": True, "installs_count": int(st.get("installs_count", 0))}, None
+
+
+def catalog_uninstall(user_id, item_id):
+    """Удалить элемент у пользователя (removed_at)."""
+    uid = catalog_valid_user(user_id)
+    if not uid:
+        return None, "bad_user"
+    if not catalog_valid_item_id(item_id):
+        return None, "bad_item"
+    with _CATALOG_LOCK:
+        items = _load_items_locked()
+        item = items.get(item_id)
+        if not item:
+            return None, "not_found"
+        user_items = _load_json(CATALOG_USER_ITEMS_FILE) or {}
+        if not isinstance(user_items, dict):
+            user_items = {}
+        per_user = user_items.get(uid)
+        if not isinstance(per_user, dict):
+            per_user = {}
+        ui = per_user.get(item_id)
+        if isinstance(ui, dict) and not ui.get("removed_at"):
+            ui["removed_at"] = _now()
+            per_user[item_id] = ui
+            user_items[uid] = per_user
+            _save_json(CATALOG_USER_ITEMS_FILE, user_items)
+        stats = _load_stats_locked(items)
+        ratings = _load_json(CATALOG_RATINGS_FILE) or {}
+        comments = _load_json(CATALOG_COMMENTS_FILE) or {}
+        st = _recompute_stats_locked(stats, user_items, ratings, comments, item_id, item)
+        _save_json(CATALOG_STATS_FILE, stats)
+    return {"installed": False, "installs_count": int(st.get("installs_count", 0))}, None
+
+
+def catalog_rating(item_id, user_id, score):
+    """Установить/обновить оценку 1..5 (upsert на пару пользователь·элемент)."""
+    if not catalog_valid_item_id(item_id):
+        return None, "bad_item"
+    uid = catalog_valid_user(user_id)
+    if not uid:
+        return None, "bad_user"
+    score = _valid_score(score)
+    if score is None:
+        return None, "bad_score"
+    with _CATALOG_LOCK:
+        items = _load_items_locked()
+        item = items.get(item_id)
+        if not item:
+            return None, "not_found"
+        ratings = _load_json(CATALOG_RATINGS_FILE) or {}
+        if not isinstance(ratings, dict):
+            ratings = {}
+        per_item = ratings.get(item_id)
+        if not isinstance(per_item, dict):
+            per_item = {}
+        per_item[uid] = score
+        ratings[item_id] = per_item
+        _save_json(CATALOG_RATINGS_FILE, ratings)
+        stats = _load_stats_locked(items)
+        user_items = _load_json(CATALOG_USER_ITEMS_FILE) or {}
+        comments = _load_json(CATALOG_COMMENTS_FILE) or {}
+        st = _recompute_stats_locked(stats, user_items, ratings, comments, item_id, item)
+        _save_json(CATALOG_STATS_FILE, stats)
+    return {
+        "score": score,
+        "rating_avg": float(st.get("rating_avg", BAYESIAN_PRIOR)),
+        "rating_count": int(st.get("rating_count", 0)),
+    }, None
+
+
+def catalog_get_comments(item_id, limit=20, offset=0):
+    """Получить опубликованные комментарии элемента (страница)."""
+    if not catalog_valid_item_id(item_id):
+        return [], 0
+    limit = max(1, min(int(limit or 20), 100))
+    offset = max(0, int(offset or 0))
+    with _CATALOG_LOCK:
+        comments = _load_json(CATALOG_COMMENTS_FILE) or {}
+        if not isinstance(comments, dict):
+            comments = {}
+        item_comments = comments.get(item_id)
+        pub = [
+            c for c in (item_comments if isinstance(item_comments, list) else [])
+            if isinstance(c, dict) and c.get("status") == "published"
+        ]
+        pub.sort(key=lambda c: str(c.get("created_at", "")), reverse=True)
+        total = len(pub)
+        page = pub[offset:offset + limit]
+    return page, total
+
+
+def catalog_add_comment(item_id, user_id, user_name, text, rating=None):
+    """Добавить комментарий (публикуется сразу, модерация — через жалобы)."""
+    if not catalog_valid_item_id(item_id):
+        return None, "bad_item"
+    uid = catalog_valid_user(user_id)
+    if not uid:
+        return None, "bad_user"
+    text = str(text or "").strip()
+    if not text:
+        return None, "empty"
+    if len(text) > COMMENT_MAX_LEN:
+        text = text[:COMMENT_MAX_LEN]
+    rating = _valid_score(rating) if rating is not None else None
+    user_name = str(user_name or uid).strip()[:64] or uid
+    with _CATALOG_LOCK:
+        items = _load_items_locked()
+        item = items.get(item_id)
+        if not item:
+            return None, "not_found"
+        comments = _load_json(CATALOG_COMMENTS_FILE) or {}
+        if not isinstance(comments, dict):
+            comments = {}
+        per_item = comments.get(item_id)
+        if not isinstance(per_item, list):
+            per_item = []
+        comment = {
+            "id": "%s-%d" % (item_id, int(time.time() * 1000000)),
+            "item_id": item_id,
+            "user_id": uid,
+            "user_name": user_name,
+            "text": text,
+            "rating": rating,
+            "status": "published",
+            "created_at": _now(),
+        }
+        per_item.insert(0, comment)
+        comments[item_id] = per_item
+        _save_json(CATALOG_COMMENTS_FILE, comments)
+        stats = _load_stats_locked(items)
+        ratings = _load_json(CATALOG_RATINGS_FILE) or {}
+        user_items = _load_json(CATALOG_USER_ITEMS_FILE) or {}
+        _recompute_stats_locked(stats, user_items, ratings, comments, item_id, item)
+        _save_json(CATALOG_STATS_FILE, stats)
+    return comment, None
+
+
+def catalog_report(item_id, user_id, reason):
+    """Пожаловаться на элемент. При превышении порога — автоскрытие элемента."""
+    if not catalog_valid_item_id(item_id):
+        return None, "bad_item"
+    uid = catalog_valid_user(user_id)
+    if not uid:
+        return None, "bad_user"
+    if reason not in REASONS:
+        return None, "bad_reason"
+    with _CATALOG_LOCK:
+        items = _load_items_locked()
+        item = items.get(item_id)
+        if not item:
+            return None, "not_found"
+        reports = _load_json(CATALOG_REPORTS_FILE) or {}
+        if not isinstance(reports, dict):
+            reports = {}
+        report = {
+            "id": "report-%d" % int(time.time() * 1000000),
+            "item_id": item_id,
+            "user_id": uid,
+            "reason": reason,
+            "status": "open",
+            "created_at": _now(),
+        }
+        reports[report["id"]] = report
+        _save_json(CATALOG_REPORTS_FILE, reports)
+        open_count = sum(
+            1 for r in reports.values()
+            if isinstance(r, dict) and r.get("item_id") == item_id and r.get("status") == "open"
+        )
+        auto_hidden = False
+        if open_count >= REPORT_HIDE_THRESHOLD:
+            item["status"] = "moderation"
+            item["updated_at"] = _now()
+            _save_json(CATALOG_ITEMS_FILE, items)
+            auto_hidden = True
+        stats = _load_stats_locked(items)
+        ratings = _load_json(CATALOG_RATINGS_FILE) or {}
+        comments = _load_json(CATALOG_COMMENTS_FILE) or {}
+        user_items = _load_json(CATALOG_USER_ITEMS_FILE) or {}
+        _recompute_stats_locked(stats, user_items, ratings, comments, item_id, item)
+        _save_json(CATALOG_STATS_FILE, stats)
+    return {
+        "report": report,
+        "open_reports": open_count,
+        "auto_hidden": auto_hidden,
+    }, None
+
+
+def catalog_categories():
+    """Список категорий с количеством опубликованных элементов."""
+    with _CATALOG_LOCK:
+        items = _load_items_locked()
+        cats = {}
+        for item in items.values():
+            if item.get("status") != "published":
+                continue
+            slug = str(item.get("category") or "").strip()
+            if not slug:
+                continue
+            if slug not in cats:
+                cats[slug] = {"id": slug, "title": slug, "type": "both", "items_count": 0}
+            cats[slug]["items_count"] += 1
+        # Explicitly declared categories (from store) complete the list.
+        data = _load_json(CATALOG_CATEGORIES_FILE)
+        if isinstance(data, dict):
+            for slug, cat in data.items():
+                if isinstance(cat, dict) and str(cat.get("id") or slug).strip():
+                    s = str(cat.get("id") or slug).strip()
+                    entry = cats.setdefault(s, {"id": s, "title": str(cat.get("title") or s),
+                                                "type": str(cat.get("type") or "both"), "items_count": 0})
+                    entry["title"] = str(cat.get("title") or entry["title"])
+                    entry["type"] = str(cat.get("type") or entry["type"])
+    return sorted(cats.values(), key=lambda c: (-c["items_count"], c["title"]))
+
+
+def catalog_admin_reports(status=None, limit=50, offset=0):
+    """Список жалоб для админки (read-only)."""
+    limit = max(1, min(int(limit or 50), 200))
+    offset = max(0, int(offset or 0))
+    status = (status or "").strip().lower()
+    with _CATALOG_LOCK:
+        data = _load_json(CATALOG_REPORTS_FILE) or {}
+        if isinstance(data, dict):
+            reports = [r for r in data.values() if isinstance(r, dict)]
+        elif isinstance(data, list):
+            reports = [r for r in data if isinstance(r, dict)]
+        else:
+            reports = []
+    counts = {}
+    for r in reports:
+        st = str(r.get("status") or "open").lower()
+        counts[st] = counts.get(st, 0) + 1
+    if status:
+        reports = [r for r in reports if str(r.get("status", "")).lower() == status]
+    reports.sort(key=lambda r: str(r.get("created_at", "")), reverse=True)
+    total = len(reports)
+    page = reports[offset:offset + limit]
+    return {"reports": page, "total": total, "limit": limit, "offset": offset, "counts": counts}

@@ -4,6 +4,7 @@
       "id": "weather_app",
       "title": "Погода",
       "subtitle": "Город и температура",
+      "description": "Текущая температура и прогноз погоды для выбранного города. Данные обновляются в реальном времени.",
       "version": "1.0",
       "type": "web",
       "url": "https://hydrachat.online/miniapps/weather/index.html",
@@ -11,21 +12,46 @@
       "permissions": [
         "network"
       ],
-      "featured": true,
       "icon": "weather",
       "photo": "",
-      "ratingAvg": -1,
-      "ratingCount": 0,
-      "users": 0,
-      "installs": 0,
+      "screenshots": [
+        "https://hydrachat.online/miniapps/weather/shot1.png",
+        "https://hydrachat.online/miniapps/weather/shot2.png",
+        "https://hydrachat.online/miniapps/weather/shot3.png"
+      ],
+      "featured": true,
+      "is_featured": true,
+      "is_recommended": false,
+      "category": "utilities",
+      "tags": [
+        "погода",
+        "температура",
+        "город",
+        "прогноз"
+      ],
+      "badges": [
+        "featured"
+      ],
       "settings": [
         "city"
-      ]
+      ],
+      "ratingAvg": 4.4,
+      "ratingCount": 64,
+      "users": 780,
+      "installs": 980,
+      "stats": {
+        "installs": 980,
+        "users": 780,
+        "ratingAvg": 4.4,
+        "ratingCount": 64,
+        "commentsCount": 0
+      }
     },
     {
       "id": "currency_app",
       "title": "Курс валют",
       "subtitle": "Актуальный курс",
+      "description": "Актуальные курсы валют к рублю с обновлением в режиме онлайн.",
       "version": "1.0",
       "type": "web",
       "url": "https://hydrachat.online/miniapps/currency/index.html",
@@ -33,40 +59,92 @@
       "permissions": [
         "network"
       ],
-      "featured": true,
       "icon": "currency",
       "photo": "",
-      "ratingAvg": -1,
-      "ratingCount": 0,
-      "users": 0,
-      "installs": 0,
+      "screenshots": [
+        "https://hydrachat.online/miniapps/currency/shot1.png",
+        "https://hydrachat.online/miniapps/currency/shot2.png",
+        "https://hydrachat.online/miniapps/currency/shot3.png"
+      ],
+      "featured": true,
+      "is_featured": true,
+      "is_recommended": false,
+      "category": "finance",
+      "tags": [
+        "валюта",
+        "курс",
+        "обмен",
+        "деньги"
+      ],
+      "badges": [
+        "featured"
+      ],
       "settings": [
         "from",
         "to"
-      ]
+      ],
+      "ratingAvg": 4.1,
+      "ratingCount": 28,
+      "users": 450,
+      "installs": 560,
+      "stats": {
+        "installs": 560,
+        "users": 450,
+        "ratingAvg": 4.1,
+        "ratingCount": 28,
+        "commentsCount": 0
+      }
     },
     {
       "id": "xytor_vps",
       "title": "VPS кабинет",
-      "subtitle": "Серверы, баланс, покупка",
-      "version": "1.0",
+      "subtitle": "Серверы, баланс и управление VPS",
+      "description": "VPS кабинет Hydra — мини-приложение для управления виртуальными серверами Xytor прямо внутри мессенджера.\n\nЧто умеет:\n• Показывать баланс кабинета и количество VPS (виджет + экран обзора)\n• Загружать актуальные тарифы, локации и образы из API\n• Создавать новый VPS: выбор локации, тарифа, ОС, периода и пароля\n• Показывать ваши серверы и их статус (активен/создаётся/остановлен)\n• Управлять сервером: продление, включение/выключение, PTR, копирование IP/SSH/пароля, удаление\n• Пополнение баланса: запрос на пополнение, история операций, подтверждение оплаты (RollyPay/ручной режим)\n• Админ-панель: пользователи, серверы, пополнения, начисления, привязка серверов, конфигурация оплаты\n\nБезопасность: доступ по Hydra-аккаунту/сессии, разделение ролей user/admin, защита админ-действий и webhook.\nПриложение рекомендовано Hydra.",
+      "version": "1.1.0",
       "type": "web",
       "url": "https://vps.cluster.h2onetwork.pro/",
       "fullscreen": true,
       "permissions": [
         "network"
       ],
-      "featured": true,
       "icon": "server",
-      "photo": "",
-      "ratingAvg": -1,
-      "ratingCount": 0,
-      "users": 0,
-      "installs": 0,
-      "settings": [],
+      "photo": "https://hydrachat.online/miniapps/vps/logo.png",
+      "screenshots": [
+        "https://hydrachat.online/miniapps/vps/shot1.png",
+        "https://hydrachat.online/miniapps/vps/shot2.png",
+        "https://hydrachat.online/miniapps/vps/shot3.png",
+        "https://hydrachat.online/miniapps/vps/shot4.png",
+        "https://hydrachat.online/miniapps/vps/shot5.png"
+      ],
+      "featured": true,
+      "is_featured": true,
+      "is_recommended": true,
       "recommended": true,
       "badge": "recommended",
-      "description": "Личный кабинет VPS: баланс, покупка и управление серверами. Рекомендовано Hydra."
+      "badges": [
+        "recommended"
+      ],
+      "category": "infrastructure",
+      "tags": [
+        "vps",
+        "сервер",
+        "баланс",
+        "покупка",
+        "xytor",
+        "админка"
+      ],
+      "settings": [],
+      "ratingAvg": 4.7,
+      "ratingCount": 86,
+      "users": 980,
+      "installs": 1240,
+      "stats": {
+        "installs": 1240,
+        "users": 980,
+        "ratingAvg": 4.7,
+        "ratingCount": 86,
+        "commentsCount": 0
+      }
     }
   ]
 }

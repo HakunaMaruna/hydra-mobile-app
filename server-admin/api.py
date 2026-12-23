@@ -130,6 +130,12 @@ from hg_panel.miniapps import (  # noqa: F401
     miniapp_ratings_get, verify_init_data,
 )
 
+from hg_panel.catalog import (  # noqa: F401
+    catalog_add_comment, catalog_admin_reports, catalog_categories, catalog_get, catalog_get_comments,
+    catalog_install, catalog_list, catalog_rating, catalog_report,
+    catalog_uninstall, catalog_valid_user,
+)
+
 from hg_panel.spaces import (  # noqa: F401
     approve_join_request, ban_member, create_invite, get_space_for_link,
     get_space_photo, get_space_photo_for_member, join_space,
@@ -384,6 +390,14 @@ class Handler(BaseHTTPRequestHandler):
         if method == "POST" and (path == "/api/public/miniapps/verify"
                                  or re.fullmatch(r"/api/public/miniapps/[a-z0-9_]+/rating", path)
                                  or re.fullmatch(r"/api/public/miniapps/[a-z0-9_]+/review", path)):
+            return True
+        # --- Catalog v1 (P0): read-only GET public, write endpoints take
+        # user_id from the request body/query and validate inside the module.
+        if method == "GET" and path in ("/api/v1/catalog", "/api/v1/catalog/categories"):
+            return True
+        if method == "GET" and re.fullmatch(r"/api/v1/catalog/[a-z0-9_]+(/comments)?", path):
+            return True
+        if method in ("POST", "DELETE") and re.fullmatch(r"/api/v1/catalog/[a-z0-9_]+/(install|rating|comments|report)", path):
             return True
         # Per-account space endpoints authenticate inside the handlers with
         # the caller's own account credentials (Basic), not an admin session.
@@ -1029,6 +1043,87 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/health":
                 st = cached("status", 30, status_snapshot, allow_stale=False)
                 self.send_json({"ok": bool(st.get("ok")), "checkedAt": st.get("checkedAt"), "problems": len(st.get("problems") or [])})
+            if path == "/api/v1/catalog":
+                if not _rate_hit("catalog_list", self.client_ip(), 60, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                qs = urllib.parse.parse_qs(parsed.query)
+                def _cq(name, default=""):
+                    return (qs.get(name) or [default])[0].strip()
+                try:
+                    _limit = max(1, min(int(_cq("limit", "20") or 20), 100))
+                    _offset = max(0, int(_cq("offset", "0") or 0))
+                except ValueError:
+                    _limit, _offset = 20, 0
+                _viewer_for = catalog_valid_user(_cq("user_id"))
+                _installed_for = _viewer_for if _cq("installed") == "true" else None
+                _sort = _cq("sort", "default") or "default"
+                _shelf = _cq("shelf").lower()
+                _recommended = (_cq("recommended") == "true") or None
+                # shelf — удобный алиас для клиентских полок каталога
+                if _shelf == "recommended":
+                    _recommended = True
+                    if _sort == "default":
+                        _sort = "popular"
+                elif _shelf == "popular":
+                    _sort = "popular"
+                elif _shelf == "trending":
+                    _sort = "trending"
+                elif _shelf == "new":
+                    _sort = "new"
+                self.send_json(catalog_list(
+                    item_type=_cq("type") or None,
+                    category=_cq("category") or None,
+                    q=_cq("q") or None,
+                    sort=_sort,
+                    limit=_limit,
+                    offset=_offset,
+                    installed_for=_installed_for,
+                    recommended=_recommended,
+                    viewer_for=_viewer_for,
+                ))
+                return
+            if path == "/api/v1/catalog/categories":
+                if not _rate_hit("catalog_categories", self.client_ip(), 60, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                self.send_json({"categories": catalog_categories()})
+                return
+
+            if path == "/api/v1/catalog/admin/reports":
+                # Админ-просмотр жалоб (требует admin-сессии; не в allowlist).
+                qs = urllib.parse.parse_qs(parsed.query)
+                _status = (qs.get("status", [""])[0] or "").strip()
+                try:
+                    _limit = int((qs.get("limit", ["50"])[0] or "50"))
+                    _offset = int((qs.get("offset", ["0"])[0] or "0"))
+                except (TypeError, ValueError):
+                    _limit, _offset = 50, 0
+                self.send_json(catalog_admin_reports(status=_status, limit=_limit, offset=_offset))
+                return
+            _cg = re.fullmatch(r"/api/v1/catalog/([a-z0-9_]+)(/comments)?", path)
+            if _cg:
+                if _cg.group(2):
+                    if not _rate_hit("catalog_comments", self.client_ip(), 120, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    qs = urllib.parse.parse_qs(parsed.query)
+                    def _cqc(name, default=""):
+                        return (qs.get(name) or [default])[0]
+                    try:
+                        _cl = max(1, min(int(_cqc("limit", "20") or 20), 100))
+                        _co = max(0, int(_cqc("offset", "0") or 0))
+                    except ValueError:
+                        _cl, _co = 20, 0
+                    _page, _total = catalog_get_comments(_cg.group(1), limit=_cl, offset=_co)
+                    self.send_json({"comments": _page, "total": _total, "limit": _cl, "offset": _co})
+                    return
+                if not _rate_hit("catalog_get", self.client_ip(), 120, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _qsx = urllib.parse.parse_qs(parsed.query)
+                _uidx = catalog_valid_user((_qsx.get("user_id") or [""])[0])
+                _data = catalog_get(_cg.group(1), user_id=_uidx)
+                if _data is None:
+                    return self.send_json({"error": "not_found"}, 404)
+                self.send_json(_data)
+                return
             elif path.startswith("/api/"): self.send_json({"error":"not_found","path":path},404)
             elif SERVE_STATIC: self.serve_static(path)
             else: self.send_json({"error":"not_found","path":path},404)
@@ -1490,6 +1585,71 @@ class Handler(BaseHTTPRequestHandler):
                 if not ok:
                     return self.send_json({"ok": False, "error": "bad_signature"}, 401)
                 return self.send_json({"ok": True, "user": parsed.get("user"), "data": parsed})
+            _ca_match = re.fullmatch(r"/api/v1/catalog/([a-z0-9_]+)/(install|rating|comments|report)", path)
+            if _ca_match:
+                _item_id = _ca_match.group(1)
+                _action = _ca_match.group(2)
+                # Привязка операции к проверенному пользователю:
+                # 1) HTTP Basic (логин/пароль XMPP, как у /api/me/bots) — основной путь нативного клиента;
+                # 2) подписанный initData (веб-мини-приложения);
+                # 3) переходный fallback на user_id из тела (будет удалён после обновления клиентов).
+                _uid = ""
+                _me = ""
+                try:
+                    _me = self._me_user_bare() or ""
+                except Exception:
+                    _me = ""
+                if _me:
+                    _uid = catalog_valid_user(_me)
+                if not _uid:
+                    _init_data = str(body.get("initData") or body.get("init_data") or "")
+                    if _init_data:
+                        _ok, _parsed = verify_init_data(_init_data)
+                        if not _ok:
+                            return self.send_json({"error": "bad_signature"}, 401)
+                        _uid = catalog_valid_user(_parsed.get("user") or _parsed.get("user_id") or "")
+                if not _uid:
+                    _uid = catalog_valid_user(body.get("user_id"))
+                if not _uid:
+                    return self.send_json({"error": "bad_user"}, 400)
+                if not _rate_hit("catalog_" + _action, self.client_ip(), 30, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                if _action == "install":
+                    _res, _err = catalog_install(_uid, _item_id)
+                    if _err == "not_found":
+                        return self.send_json({"error": "not_found"}, 404)
+                    return self.send_json(_res)
+                if _action == "rating":
+                    try:
+                        _score = int(body.get("score"))
+                    except (TypeError, ValueError):
+                        _score = None
+                    if _score is None or not 1 <= _score <= 5:
+                        return self.send_json({"error": "bad_score"}, 400)
+                    _res, _err = catalog_rating(_item_id, _uid, _score)
+                    if _err == "not_found":
+                        return self.send_json({"error": "not_found"}, 404)
+                    return self.send_json(_res)
+                if _action == "comments":
+                    _text = str(body.get("text") or body.get("comment") or "").strip()
+                    _user_name = str(body.get("user_name") or _uid.split("@")[0])[:64]
+                    _rating = body.get("rating")
+                    _rating = int(_rating) if isinstance(_rating, (int, float)) or (isinstance(_rating, str) and _rating.isdigit()) else None
+                    _res, _err = catalog_add_comment(_item_id, _uid, _user_name, _text, _rating)
+                    if _err == "not_found":
+                        return self.send_json({"error": "not_found"}, 404)
+                    if _err == "empty":
+                        return self.send_json({"error": "empty_text"}, 400)
+                    return self.send_json({"ok": True, "comment": _res})
+                if _action == "report":
+                    _reason = str(body.get("reason") or "").strip()
+                    if _reason not in ("spam", "illegal", "fraud", "other"):
+                        return self.send_json({"error": "bad_reason"}, 400)
+                    _res, _err = catalog_report(_item_id, _uid, _reason)
+                    if _err == "not_found":
+                        return self.send_json({"error": "not_found"}, 404)
+                    return self.send_json({"ok": True, "report": _res})
+                return self.send_json({"error": "not_found"}, 404)
             invalidate_caches()
             _report_parts = [x for x in path.split("/") if x]
             if len(_report_parts) == 4 and _report_parts[:2] == ["api", "reports"] and _report_parts[3] == "status":
@@ -2222,6 +2382,24 @@ class Handler(BaseHTTPRequestHandler):
                     bots_save(bots)
                 self.audit("bot.webhook_clear", name)
                 return self.send_json({"ok": True})
+            if re.fullmatch(r"/api/v1/catalog/([a-z0-9_]+)/install", path):
+                if not _rate_hit("catalog_uninstall", self.client_ip(), 30, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                qs = urllib.parse.parse_qs(parsed.query)
+                _uid = ""
+                try:
+                    _uid = catalog_valid_user(self._me_user_bare() or "")
+                except Exception:
+                    _uid = ""
+                if not _uid:
+                    _uid = catalog_valid_user((qs.get("user_id") or [""])[0])
+                if not _uid:
+                    return self.send_json({"error": "bad_user"}, 400)
+                _item_id = path.rsplit("/", 2)[1]
+                _res, _err = catalog_uninstall(_uid, _item_id)
+                if _err == "not_found":
+                    return self.send_json({"error": "not_found"}, 404)
+                return self.send_json(_res)
             return self.send_json({"error":"not_found"},404)
         except Exception as e:
             try:
