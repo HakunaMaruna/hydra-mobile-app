@@ -42,5 +42,27 @@ public final class ThemePrefs {
         AppCompatDelegate.setDefaultNightMode(isNoir(ctx)
                 ? AppCompatDelegate.MODE_NIGHT_YES
                 : AppCompatDelegate.MODE_NIGHT_NO);
+        // Night mode rewrites the configuration, so re-assert the font scale after it.
+        applyFontScale(ctx);
+    }
+
+    /**
+     * Applies the persisted font scale to the whole app, not just the message text.
+     * Writing {@code Configuration.fontScale} on the app resources scales every sp
+     * value (chat list, headers, settings) exactly like the system "display size"
+     * setting; activities created afterwards pick it up automatically.
+     */
+    public static void applyFontScale(@NonNull Context ctx) {
+        try {
+            float scale = getFontScale(ctx);
+            android.content.res.Configuration cfg =
+                    new android.content.res.Configuration(ctx.getResources().getConfiguration());
+            if (Math.abs(cfg.fontScale - scale) < 0.001f) return;
+            cfg.fontScale = scale;
+            ctx.getResources().updateConfiguration(cfg, ctx.getResources().getDisplayMetrics());
+        } catch (RuntimeException ignored) {
+            // A failed scale application must never crash the app (e.g. a frozen
+            // Resources object on newer Android releases).
+        }
     }
 }

@@ -1202,8 +1202,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // Text and controls follow the bubble role instead of being hard-coded.
         int bubbleText = ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out_text : R.color.hg_text);
         h.body.setTextColor(bubbleText);
-        h.body.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,
-                15f * com.haligali.messenger.util.ThemePrefs.getFontScale(ctx));
+        // The user font scale is applied app-wide through ThemePrefs.applyFontScale
+        // (Configuration.fontScale), so the base message size is fixed here to avoid
+        // scaling the message text twice.
+        h.body.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f);
         h.fileName.setTextColor(bubbleText);
         h.voiceDuration.setTextColor(bubbleText);
         h.voiceSpeed.setTextColor(Color.WHITE);
@@ -1315,8 +1317,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // view to re-measure and no way for the stripe to detach.
             h.replyBlock.setBackgroundResource(out ? R.drawable.bg_reply_quote_out : R.drawable.bg_reply_quote_in);
             if (h.replyAuthor != null) {
-                h.replyAuthor.setTextColor(out ? 0xFFFFFFFF
-                        : ContextCompat.getColor(ctx, R.color.hg_primary));
+                // Both are the quoted author name inside a bubble: dark brand text on the
+                // green outgoing plate, and a readable green (not the raw accent) on the
+                // white incoming one.
+                h.replyAuthor.setTextColor(ContextCompat.getColor(ctx,
+                        out ? R.color.hg_bubble_out_text : R.color.hg_primary_text));
             }
             if (h.replyPreview != null) {
                 h.replyPreview.setTextColor(ContextCompat.getColor(ctx,
@@ -2316,6 +2321,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 m.outgoing ? R.color.hg_meta_on_primary : R.color.hg_text_2);
         int accent = ContextCompat.getColor(ctx, R.color.hg_primary);
         int dividerColor = ContextCompat.getColor(ctx, R.color.hg_tick_on_primary_dim);
+        // Readable green for poll text/links on the bubble surface: the brand accent
+        // itself is too light on the pale outgoing bubble and on the white incoming one.
+        int linkColor = ContextCompat.getColor(ctx,
+                m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_primary_text);
 
         TextView qv = new TextView(ctx);
         qv.setText(q);
@@ -2366,10 +2375,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             check.setTextSize(11f);
             check.setTypeface(null, android.graphics.Typeface.BOLD);
             check.setGravity(android.view.Gravity.CENTER);
-            check.setTextColor(Color.WHITE);
+            check.setTextColor(ContextCompat.getColor(ctx, R.color.hg_on_primary));
             android.graphics.drawable.GradientDrawable box = new android.graphics.drawable.GradientDrawable();
             box.setCornerRadius(dp(h, 6));
-            box.setStroke(Math.max(1, dp(h, 1)), chosen ? accent : ContextCompat.getColor(ctx, R.color.hg_poll_stroke));
+            box.setStroke(Math.max(1, dp(h, 1)), chosen ? accent : dividerColor);
             box.setColor(chosen ? accent : Color.TRANSPARENT);
             check.setBackground(box);
             android.widget.LinearLayout.LayoutParams checkLp = new android.widget.LinearLayout.LayoutParams(dp(h, 20), dp(h, 20));
@@ -2392,7 +2401,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             tally.setText(hasVoted || total > 0 ? (pct + "%") : "");
             tally.setTextSize(12f);
             tally.setTypeface(null, android.graphics.Typeface.BOLD);
-            tally.setTextColor(chosen ? ContextCompat.getColor(ctx, R.color.hg_poll_tally_selected) : secondColor);
+            tally.setTextColor(chosen ? linkColor : secondColor);
             tally.setGravity(android.view.Gravity.END);
             top.addView(tally, new android.widget.LinearLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -2415,8 +2424,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 android.graphics.drawable.LayerDrawable ld = (android.graphics.drawable.LayerDrawable) prog;
                 android.graphics.drawable.Drawable bg = ld.findDrawableByLayerId(android.R.id.background);
                 android.graphics.drawable.Drawable pr = ld.findDrawableByLayerId(android.R.id.progress);
-                if (bg != null) bg.setTint(ContextCompat.getColor(ctx, R.color.hg_poll_icon_bg));
-                if (pr != null) pr.setTint(chosen ? accent : ContextCompat.getColor(ctx, R.color.hg_poll_icon_stroke));
+                if (bg != null) bg.setTint((secondColor & 0x00FFFFFF) | 0x33000000);
+                if (pr != null) pr.setTint(chosen ? linkColor : dividerColor);
             }
             android.widget.LinearLayout.LayoutParams barLp = new android.widget.LinearLayout.LayoutParams(
                     0, dp(h, 4), 1f);
@@ -2476,7 +2485,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         action.setTextSize(13f);
         action.setTypeface(null, android.graphics.Typeface.BOLD);
-        action.setTextColor(accent);
+        action.setTextColor(linkColor);
         action.setPadding(dp(h, 10), dp(h, 6), dp(h, 10), dp(h, 6));
         action.setBackgroundResource(R.drawable.tab_ripple);
         final boolean multiChoice = multi;
@@ -2505,7 +2514,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             btn.setText(label);
             btn.setTextSize(13f);
             btn.setTypeface(null, android.graphics.Typeface.BOLD);
-            btn.setTextColor(ContextCompat.getColor(ctx, R.color.hg_bubble_out_text));
+            btn.setTextColor(ContextCompat.getColor(ctx,
+                    m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_text));
             btn.setPadding(dp(h, 12), dp(h, 6), dp(h, 12), dp(h, 6));
             btn.setBackgroundResource(R.drawable.bg_chip_stroke);
             btn.setOnClickListener(v -> {
@@ -5489,7 +5499,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             chip.setPadding(dp(h, 6), dp(h, 2), dp(h, 6), dp(h, 2));
             boolean own = emoji.equals(mine);
             chip.setBackgroundResource(own ? R.drawable.bg_reaction_chip_on : R.drawable.bg_reaction_chip);
-            chip.setTextColor(own ? android.graphics.Color.WHITE
+            chip.setTextColor(own ? ContextCompat.getColor(ctx, R.color.hg_on_primary)
                     : ContextCompat.getColor(ctx, R.color.hg_text));
             android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
                     android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -5509,25 +5519,29 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private void setMeta(H h, TextView tv, String time, Msg m) {
         Context ctx = h.itemView.getContext();
+        // Three different surfaces can carry the meta line: the outgoing bubble (now a
+        // light green plate), the incoming bubble, and the dark scrim over a photo.
+        // The photo scrim is dark in both themes, so it keeps its own light-on-dark
+        // tones instead of following the bubble ones.
         boolean onImage = tv.getId() == R.id.imageMeta;
         String marks = "";
         int color = ContextCompat.getColor(ctx, R.color.hg_text_3);
         if (m.status >= 2) { // read
             marks = " ✓✓";
-            color = ContextCompat.getColor(ctx,
-                    (m.outgoing || onImage) ? R.color.hg_tick_read_on_primary : R.color.hg_tick_read);
+            color = ContextCompat.getColor(ctx, onImage ? R.color.hg_on_media_read
+                    : (m.outgoing ? R.color.hg_tick_read_on_primary : R.color.hg_tick_read));
         } else if (m.status == 1) { // delivered
             marks = " ✓✓";
-            color = ContextCompat.getColor(ctx,
-                    (m.outgoing || onImage) ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3);
+            color = ContextCompat.getColor(ctx, onImage ? R.color.hg_on_media_dim
+                    : (m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3));
         } else if (m.status < 0) { // failed
             marks = "  !";
-            color = ContextCompat.getColor(ctx,
-                    (m.outgoing || onImage) ? R.color.hg_tick_error_on_primary : R.color.hg_danger);
+            color = ContextCompat.getColor(ctx, onImage ? R.color.hg_on_media_error
+                    : (m.outgoing ? R.color.hg_tick_error_on_primary : R.color.hg_danger));
         } else { // sent
             marks = " ✓";
-            color = ContextCompat.getColor(ctx,
-                    (m.outgoing || onImage) ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3);
+            color = ContextCompat.getColor(ctx, onImage ? R.color.hg_on_media_dim
+                    : (m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3));
         }
         String shown = time + (m.edited ? " • " + ctx.getString(R.string.msg_edited) : "") + marks;
         int reposts = com.haligali.messenger.data.ChatStore.repostCountOf(m);
