@@ -825,10 +825,11 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
 
     private void addItem(BotEntry b) {
         if ("miniapp".equalsIgnoreCase(b.type)) {
+            // «Добавить» только устанавливает элемент: карточка меняет CTA на «Открыть»,
+            // а запуск остаётся отдельным действием (клик по строке / кнопка «Запустить»).
             MiniAppRegistry.INSTANCE.install(this, b.name);
             // Уникальная установка на сервере (stats.installs_count / viewer.installed).
             CatalogApi.INSTANCE.install(this, b.name, (ok, body) -> { });
-            MiniAppRegistry.INSTANCE.open(this, b.name);
             Toast.makeText(this, R.string.detail_installed_ok, Toast.LENGTH_SHORT).show();
         } else {
             boolean now = BotFavorites.toggle(this, b.name);
@@ -879,7 +880,13 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
             rb.setText(categoryLabel(c));
             if (rb.isChecked()) selectedCat[0] = rb;
             rb.setTag(c);
+            rb.setOnCheckedChangeListener((button, checked) -> {
+                if (checked) selectedCat[0] = (RadioButton) button;
+            });
         }
+        rcAll.setOnCheckedChangeListener((button, checked) -> {
+            if (checked) selectedCat[0] = rcAll;
+        });
         root.addView(rgCategory);
 
         // --- Рейтинг от ---
@@ -1474,7 +1481,7 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         if (b == null) return;
         com.haligali.messenger.miniapp.MiniApp app =
                 com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.byId(b.name);
-        if (app != null) {
+        if (app != null || "miniapp".equalsIgnoreCase(b.type)) {
             // Нажатие по мини-приложению открывает детальную страницу.
             Intent i = new Intent(BotsActivity.this, CatalogDetailActivity.class);
             i.putExtra(CatalogDetailActivity.EXTRA_ENTRY, b);

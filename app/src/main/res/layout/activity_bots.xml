@@ -107,11 +107,11 @@
 
                 <ImageButton
                     android:id="@+id/clear"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:src="@drawable/ic_close"
+                    android:padding="12dp"
                     android:visibility="gone"
                     android:contentDescription="@string/clear" />
 
@@ -195,7 +195,9 @@
                     <TextView
                         android:id="@+id/shelf_all"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
+                        android:layout_height="48dp"
+                        android:minHeight="48dp"
+                        android:gravity="center_vertical"
                         android:layout_marginEnd="8dp"
                         android:background="@drawable/bg_shelf_chip"
                         android:fontFamily="@font/rubik"
@@ -211,7 +213,9 @@
                     <TextView
                         android:id="@+id/shelf_recommended"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
+                        android:layout_height="48dp"
+                        android:minHeight="48dp"
+                        android:gravity="center_vertical"
                         android:layout_marginEnd="8dp"
                         android:background="@drawable/bg_shelf_chip"
                         android:fontFamily="@font/rubik"
@@ -227,7 +231,9 @@
                     <TextView
                         android:id="@+id/shelf_popular"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
+                        android:layout_height="48dp"
+                        android:minHeight="48dp"
+                        android:gravity="center_vertical"
                         android:layout_marginEnd="8dp"
                         android:background="@drawable/bg_shelf_chip"
                         android:fontFamily="@font/rubik"
@@ -243,7 +249,9 @@
                     <TextView
                         android:id="@+id/shelf_trending"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
+                        android:layout_height="48dp"
+                        android:minHeight="48dp"
+                        android:gravity="center_vertical"
                         android:layout_marginEnd="8dp"
                         android:background="@drawable/bg_shelf_chip"
                         android:fontFamily="@font/rubik"
@@ -259,7 +267,9 @@
                     <TextView
                         android:id="@+id/shelf_new"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
+                        android:layout_height="48dp"
+                        android:minHeight="48dp"
+                        android:gravity="center_vertical"
                         android:layout_marginEnd="8dp"
                         android:background="@drawable/bg_shelf_chip"
                         android:fontFamily="@font/rubik"
