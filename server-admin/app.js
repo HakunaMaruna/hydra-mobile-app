@@ -782,11 +782,12 @@
     if(!$content) return;
     renderLoading('Модерация');
     const tab = moderationState.tab;
-    const tabs = [['queue','Очередь'],['items','Элементы'],['appeals','Апелляции'],['log','Журнал']];
+    const tabs = [['queue','Очередь'],['items','Элементы'],['appeals','Апелляции'],['metrics','Метрики'],['log','Журнал']];
     let body = '';
     try {
       if(tab==='items') body = await moderationItemsHtml();
       else if(tab==='appeals') body = await moderationAppealsHtml();
+      else if(tab==='metrics') body = await moderationMetricsHtml();
       else if(tab==='log') body = await moderationLogHtml();
       else body = await moderationQueueHtml();
     } catch(e){ pageError('Модерация', e); return; }
@@ -905,6 +906,61 @@
         <thead><tr><th>Дата</th><th>Элемент</th><th>Автор</th><th>Текст</th><th>Статус</th><th class="right">Действия</th></tr></thead>
         <tbody>${body}</tbody></table></div>
       <div class="tableFooter"><span class="muted">Открытые: ${counts.open||0} · Всего: ${(d&&d.total)||0}</span></div>`;
+  }
+
+  function fmtDurationSec(sec){
+    if(sec===null || sec===undefined || sec==='') return '—';
+    sec = Number(sec);
+    if(!isFinite(sec) || sec < 0) return '—';
+    if(sec < 60) return Math.round(sec) + ' с';
+    const m = Math.floor(sec/60);
+    if(m < 60) return m + ' мин';
+    const h = Math.floor(m/60); const rm = m%60;
+    if(h < 48) return h + ' ч ' + rm + ' мин';
+    const d = Math.floor(h/24); const rh = h%24;
+    return d + ' д ' + rh + ' ч';
+  }
+
+  async function moderationMetricsHtml(){
+    const m = await apiFetch('/api/v1/catalog/admin/metrics');
+    const s = m.submissions || {}; const byS = s.by_status || {};
+    const it = m.items || {}; const byI = it.by_status || {};
+    const ap = m.appeals || {}; const byA = ap.by_status || {};
+    const cm = m.comments || {}; const byC = cm.by_status || {};
+    const rate = (s.reject_rate_pct===null || s.reject_rate_pct===undefined) ? '—' : (s.reject_rate_pct + '%');
+    const cards = `
+      <div class="cards" style="padding:12px 12px 0">
+        ${card('Заявок всего', s.total||0, 'черновики: '+(byS.draft||0)+' · на модерации: '+(byS.pending||0))}
+        ${card('Одобрено / отклонено', (s.approved||0)+' / '+(s.rejected||0), 'доля отказов: '+rate)}
+        ${card('Среднее время ревью', fmtDurationSec(s.avg_review_sec), 'медиана: '+fmtDurationSec(s.median_review_sec))}
+        ${card('Очередь сейчас', m.queue_pending||0, 'заявки: '+(byS.pending||0)+' · отзывы: '+(byC.pending||0)+' · апелляции: '+(byA.open||0))}
+      </div>`;
+    const statusRows = (obj, map) => Object.keys(map).map(k=>`<tr><td>${esc(map[k])}</td><td class="mono">${esc(String((obj||{})[k]||0))}</td></tr>`).join('') || '<tr><td colspan="2" class="empty">нет данных</td></tr>';
+    const subMap = {pending:'На модерации',approved:'Одобрено',rejected:'Отклонено',withdrawn:'Отозвано',draft:'Черновик'};
+    const itemMap = {published:'Опубликовано',pending:'На модерации',draft:'Черновик',rejected:'Отклонено',hidden:'Скрыто',moderation:'На проверке'};
+    const appealMap = {open:'Открыта',accepted:'Принята',declined:'Отклонена'};
+    const commentMap = {pending:'На модерации',published:'Опубликовано',rejected:'Отклонено'};
+    const recent = (m.recent||[]).length ? (m.recent||[]).map(e=>`<tr>
+        <td class="muted">${esc(fmtDateTime(e.ts))}</td>
+        <td class="mono">${esc(e.actor||'—')}</td>
+        <td>${esc(e.action||'')}</td>
+        <td class="mono muted">${esc(e.item_id||'—')}</td>
+        <td style="max-width:340px">${esc(e.note||'')}</td>
+      </tr>`).join('') : '<tr><td colspan="5" class="empty">Пока нет действий</td></tr>';
+    return `${cards}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;padding:12px">
+        <div class="panel" style="padding:0"><div class="panelHead"><h3>Заявки</h3></div><div class="tableWrap"><table><thead><tr><th>Статус</th><th>Кол-во</th></tr></thead><tbody>${statusRows(byS,subMap)}</tbody></table></div></div>
+        <div class="panel" style="padding:0"><div class="panelHead"><h3>Элементы каталога</h3></div><div class="tableWrap"><table><thead><tr><th>Статус</th><th>Кол-во</th></tr></thead><tbody>${statusRows(byI,itemMap)}</tbody></table></div></div>
+        <div class="panel" style="padding:0"><div class="panelHead"><h3>Апелляции</h3></div><div class="tableWrap"><table><thead><tr><th>Статус</th><th>Кол-во</th></tr></thead><tbody>${statusRows(byA,appealMap)}</tbody></table></div></div>
+        <div class="panel" style="padding:0"><div class="panelHead"><h3>Отзывы</h3></div><div class="tableWrap"><table><thead><tr><th>Статус</th><th>Кол-во</th></tr></thead><tbody>${statusRows(byC,commentMap)}</tbody></table></div></div>
+      </div>
+      <div class="panel" style="margin:0 12px 12px;padding:0">
+        <div class="panelHead"><h3>Последние действия модерации</h3></div>
+        <div class="tableWrap"><table>
+          <thead><tr><th>Время</th><th>Кто</th><th>Действие</th><th>Элемент</th><th>Комментарий</th></tr></thead>
+          <tbody>${recent}</tbody>
+        </table></div>
+      </div>`;
   }
 
   async function moderationLogHtml(){
