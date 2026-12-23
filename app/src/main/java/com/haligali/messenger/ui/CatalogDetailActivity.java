@@ -262,7 +262,9 @@ public class CatalogDetailActivity extends AppCompatActivity {
                     android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
                     if (bmp == null) return;
                     new Handler(Looper.getMainLooper()).post(() -> iv.setImageBitmap(bmp));
-                } catch (Throwable ignored) {}
+                } catch (Exception e) {
+                    com.haligali.messenger.util.DiagLog.d("catalog", "screenshot load failed: " + e.getMessage());
+                }
             }, "catalog-shot").start();
         }
     }
