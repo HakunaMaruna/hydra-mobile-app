@@ -1708,10 +1708,28 @@ public class ChatsActivity extends AppCompatActivity implements XmppManager.Xmpp
                 String user = arg.split("@")[0].toLowerCase(java.util.Locale.ROOT)
                         .replaceAll("[^a-z0-9._-]", "");
                 if (user.isEmpty()) return;
-                Intent i = new Intent(this, chatActivityClass());
-                i.putExtra(ChatActivity.EXTRA_PEER, user + "@localhost");
-                i.putExtra(ChatActivity.EXTRA_TITLE, XmppManager.displayName(user + "@localhost"));
-                startActivity(i);
+                final String jid = user + "@localhost";
+                final String title = XmppManager.displayName(jid);
+                new Thread(() -> {
+                    boolean exists;
+                    try {
+                        exists = XmppManager.get(ChatsActivity.this).userExists(jid);
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("DEEPLINK", "user exists check failed: " + t);
+                        exists = false;
+                    }
+                    if (!exists) {
+                        runOnUiThread(() -> Toast.makeText(ChatsActivity.this,
+                                "Пользователь не найден", Toast.LENGTH_SHORT).show());
+                        return;
+                    }
+                    runOnUiThread(() -> {
+                        Intent i = new Intent(ChatsActivity.this, chatActivityClass());
+                        i.putExtra(ChatActivity.EXTRA_PEER, jid);
+                        i.putExtra(ChatActivity.EXTRA_TITLE, title);
+                        startActivity(i);
+                    });
+                }, "deeplink-user").start();
             } else if ("share".equals(section)) {
                 String text = uri.getQueryParameter("text");
                 if (text != null && !text.isEmpty()) {
