@@ -117,7 +117,7 @@
     <Button
         android:id="@+id/botCta"
         android:layout_width="wrap_content"
-        android:layout_height="36dp"
+        android:layout_height="48dp"
         android:minWidth="0dp"
         android:background="@drawable/bg_btn_primary"
         android:text="@string/cta_add"

@@ -27,6 +27,17 @@
             android:textSize="18sp"
             android:textStyle="bold" />
 
+        <ImageButton
+            android:id="@+id/btnRefresh"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="4dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_refresh"
+            android:contentDescription="@string/bots_refresh"
+            android:padding="12dp"
+            android:tint="@color/text_primary" />
+
         <TextView
             android:id="@+id/myMiniApps"
             android:layout_width="wrap_content"
@@ -104,13 +115,13 @@
                 <TextView
                     android:id="@+id/btnFilters"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="8dp"
+                    android:layout_height="48dp"
+                    android:layout_marginEnd="2dp"
                     android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:minWidth="48dp"
                     android:paddingStart="10dp"
                     android:paddingEnd="10dp"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="4dp"
                     android:text="@string/filter_title"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp" />

@@ -29,6 +29,7 @@ import android.widget.Toast;
 
 import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
+import com.haligali.messenger.miniapp.CatalogApi;
 import com.haligali.messenger.miniapp.MiniAppCatalog;
 import com.haligali.messenger.miniapp.MiniAppManifest;
 import com.haligali.messenger.miniapp.MiniAppRegistry;
@@ -84,7 +85,7 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
 
     private EditText search;
     private View clearBtn;
-    private View btnFilters;
+    private TextView btnFilters;
     private HorizontalScrollView shelvesScroll;
     private LinearLayout shelvesBar;
     private ProgressBar progress;
@@ -125,6 +126,7 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         public boolean featured;
         public String type = "bot";          // "bot" | "miniapp"
         public String photoUrl = "";         // URL логотипа (для miniapp)
+        public String url = "";              // веб-адрес mini-app (для «Поделиться»)
         public final List<String> badges = new ArrayList<>(); // ярлыки карточки
         public final List<String> screenshots = new ArrayList<>(); // скриншоты для детальной страницы
         // Fail-closed: private unless explicitly published (or a true
@@ -209,6 +211,8 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         View myMiniApps = findViewById(R.id.myMiniApps);
         if (myMiniApps != null) myMiniApps.setOnClickListener(v ->
                 startActivity(new Intent(this, MyMiniAppsActivity.class)));
+        View btnRefresh = findViewById(R.id.btnRefresh);
+        if (btnRefresh != null) btnRefresh.setOnClickListener(v -> refreshCatalog());
         if (btnFilters != null) btnFilters.setOnClickListener(v -> openFilters());
 
         // Вкладки: "Приложения" / "Боты".
@@ -259,16 +263,19 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
             }
             @Override public void afterTextChanged(android.text.Editable s) {}
         });
-        retry.setOnClickListener(v -> {
-            retry.setVisibility(View.GONE);
-            hideStatus();
-            skeleton.setVisibility(View.VISIBLE);
-            progress.setVisibility(View.VISIBLE);
-            loadFailed = false;
-            loadCatalog();
-        });
+        retry.setOnClickListener(v -> refreshCatalog());
+        updateFilterButton();
         BottomIsland.attach(this, BottomIsland.TAB_BOTS);
-        skeleton.setVisibility(View.VISIBLE);
+        refreshCatalog();
+    }
+
+    /** Ручное обновление ленты (кнопка в шапке / «Повторить»): skeleton + перезагрузка. */
+    private void refreshCatalog() {
+        if (retry != null) retry.setVisibility(View.GONE);
+        hideStatus();
+        if (skeleton != null) skeleton.setVisibility(View.VISIBLE);
+        if (progress != null) progress.setVisibility(View.VISIBLE);
+        loadFailed = false;
         loadCatalog();
     }
 
@@ -355,8 +362,16 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                     RequestGate.PANEL.release();
                 }
             }
-            final boolean failed = res == null || res.isEmpty();
-            final List<BotEntry> result = failed ? fallbackBots() : res;
+            List<CatalogApi.CatalogItem> serverCatalog = null;
+            try {
+                serverCatalog = CatalogApi.INSTANCE.fetchAllSync(BotsActivity.this, 100);
+            } catch (Throwable t) {
+                DiagLog.w("BOTS", "server catalog fetch failed: " + t);
+            }
+            final boolean serverOk = serverCatalog != null && !serverCatalog.isEmpty();
+            final boolean failed = (res == null || res.isEmpty()) && !serverOk;
+            final List<BotEntry> result = (res == null || res.isEmpty()) ? fallbackBots() : res;
+            if (serverOk) mergeServerCatalog(result, serverCatalog);
             if (!failed) ensureSystemBots(result);
             mergeMyBots(result);
             try { BotFavorites.fetchFromServer(BotsActivity.this); }
@@ -401,6 +416,65 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         } catch (Throwable t) {
             DiagLog.w("BOTS", "me bots merge failed: " + t);
         }
+    }
+
+    /** Слияние серверного каталога `/api/v1/catalog` (полные описания, скриншоты,
+     *  рейтинги, отзывы, состояние viewer) с локальным фолбэком mini-app. */
+    private static void mergeServerCatalog(List<BotEntry> result, List<CatalogApi.CatalogItem> serverItems) {
+        if (result == null || serverItems == null) return;
+        for (CatalogApi.CatalogItem it : serverItems) {
+            if (it == null || it.id == null || it.id.trim().isEmpty()) continue;
+            String id = normName(it.id);
+            java.util.Iterator<BotEntry> iter = result.iterator();
+            while (iter.hasNext()) {
+                BotEntry cur = iter.next();
+                if (cur != null && "miniapp".equalsIgnoreCase(cur.type) && normName(cur.name).equals(id)) {
+                    iter.remove();
+                }
+            }
+            result.add(fromCatalogItem(it));
+        }
+    }
+
+    static BotEntry fromCatalogItem(CatalogApi.CatalogItem it) {
+        BotEntry e = new BotEntry();
+        e.name = normName(it.id);
+        e.jid = e.name + "@localhost";
+        e.displayName = it.title == null || it.title.trim().isEmpty() ? e.name : it.title.trim();
+        e.type = "bot".equalsIgnoreCase(it.type) ? "bot" : "miniapp";
+        e.owner = it.owner == null ? "" : it.owner;
+        e.system = false;
+        e.pub = true;
+        e.featured = it.isFeatured || it.isRecommended || it.badges.contains("recommended");
+        e.photoUrl = it.photo == null ? "" : it.photo;
+        e.url = it.url == null ? "" : it.url;
+        e.category = it.category == null ? "" : it.category;
+        e.subtitle = it.subtitle == null ? "" : it.subtitle;
+        e.description = it.description == null || it.description.trim().isEmpty()
+                ? e.subtitle : it.description;
+        e.about = e.description;
+        e.badges.addAll(it.badges);
+        if (it.isRecommended && !e.badges.contains("recommended")) e.badges.add("recommended");
+        e.tags.addAll(it.tags);
+        e.screenshots.addAll(it.screenshots);
+        e.installs = it.installsCount;
+        e.installsCount = it.installsCount;
+        e.users = it.usersCount;
+        e.ratingAvg = it.ratingCount > 0 ? it.ratingAvg : -1;
+        e.ratingCount = it.ratingCount;
+        e.commentsCount = it.commentsCount;
+        e.installed = it.installed;
+        e.myRating = it.myRating > 0 ? it.myRating : -1;
+        return e;
+    }
+
+    /** Слияние серверного каталога и запасного списка mini-app. */
+    private static boolean alreadyHasMiniapp(List<BotEntry> result, String id) {
+        for (BotEntry e : result) {
+            if (e != null && "miniapp".equalsIgnoreCase(e.type)
+                    && normName(e.name).equals(normName(id))) return true;
+        }
+        return false;
     }
 
     private String fetchTextAuthed(String url) throws Exception {
@@ -469,9 +543,13 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                 BotEntry e = systemBot(id, title, sub, sub, rank--);
                 e.type = "miniapp";
                 e.photoUrl = m.getPhoto() == null ? "" : m.getPhoto();
+                e.url = m.getUrl() == null ? "" : m.getUrl();
                 e.category = m.getCategory();
                 e.tags.add("app");
+                e.tags.addAll(m.getTags());
                 e.badges.addAll(m.getBadges());
+                if (m.getRecommended() && !e.badges.contains("recommended")) e.badges.add("recommended");
+                e.screenshots.addAll(m.getScreenshots());
                 e.description = sub;
                 e.installs = m.getInstalls();
                 e.installsCount = m.getInstalls();
@@ -748,8 +826,10 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
     private void addItem(BotEntry b) {
         if ("miniapp".equalsIgnoreCase(b.type)) {
             MiniAppRegistry.INSTANCE.install(this, b.name);
+            // Уникальная установка на сервере (stats.installs_count / viewer.installed).
+            CatalogApi.INSTANCE.install(this, b.name, (ok, body) -> { });
             MiniAppRegistry.INSTANCE.open(this, b.name);
-            Toast.makeText(this, R.string.bot_added, Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.detail_installed_ok, Toast.LENGTH_SHORT).show();
         } else {
             boolean now = BotFavorites.toggle(this, b.name);
             Toast.makeText(this, now ? R.string.bot_added_to_mine
@@ -760,165 +840,114 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         applyFilter(search.getText() == null ? "" : search.getText().toString());
     }
 
-    /** Диалог фильтров: тип, категория, рейтинг от, сортировка, только рекомендуемые/установленные. */
+    /** Диалог фильтров: тип, категория, рейтинг от, сортировка, только рекомендуемые/установленные.
+     *  Все группы — вертикальные внутри ScrollView, поэтому помещаются на любом экране. */
     private void openFilters() {
         final String query = search.getText() == null ? "" : search.getText().toString();
+        final float density = getResources().getDisplayMetrics().density;
+        int pad = (int) (18 * density);
+
+        ScrollView scroll = new ScrollView(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        final float density = getResources().getDisplayMetrics().density;
-        int pad = (int) (16 * density);
-        root.setPadding(pad, pad, pad, pad);
+        root.setPadding(pad, pad / 2, pad, pad / 2);
 
-        TextView label = new TextView(this);
-        label.setText(R.string.filter_type);
-        label.setTextSize(13);
-        label.setTextColor(getColor(R.color.text_secondary));
-        root.addView(label);
-
+        // --- Тип ---
+        root.addView(sectionLabel(getString(R.string.filter_type)));
         RadioGroup rgType = new RadioGroup(this);
-        rgType.setOrientation(RadioGroup.HORIZONTAL);
-        RadioButton rbAll = new RadioButton(this);
-        rbAll.setText(R.string.filter_type_all);
-        RadioButton rbBot = new RadioButton(this);
-        rbBot.setText(R.string.filter_type_bot);
-        RadioButton rbApp = new RadioButton(this);
-        rbApp.setText(R.string.filter_type_miniapp);
-        rgType.addView(rbAll);
-        rgType.addView(rbBot);
-        rgType.addView(rbApp);
-        rbAll.setId(View.generateViewId());
-        rbBot.setId(View.generateViewId());
-        rbApp.setId(View.generateViewId());
-        if ("bot".equals(filterType)) rbBot.setChecked(true);
-        else if ("miniapp".equals(filterType)) rbApp.setChecked(true);
-        else rbAll.setChecked(true);
+        rgType.setOrientation(RadioGroup.VERTICAL);
+        RadioButton rbAll = filterRadio(rgType, R.string.filter_type_all, "all".equals(filterTypeKey()));
+        RadioButton rbBot = filterRadio(rgType, R.string.filter_type_bot, "bot".equals(filterType));
+        RadioButton rbApp = filterRadio(rgType, R.string.filter_type_miniapp, "miniapp".equals(filterType));
+        if (!rbAll.isChecked() && !rbBot.isChecked() && !rbApp.isChecked()) rbAll.setChecked(true);
         root.addView(rgType);
 
-        TextView catLabel = new TextView(this);
-        catLabel.setText(R.string.filter_category);
-        catLabel.setTextSize(13);
-        catLabel.setTextColor(getColor(R.color.text_secondary));
-        LinearLayout.LayoutParams lpCat = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpCat.setMargins(0, (int) (8 * density), 0, 0);
-        catLabel.setLayoutParams(lpCat);
-        root.addView(catLabel);
+        // --- Категория (реальный выбор из категорий ленты, без свободного ввода) ---
+        root.addView(sectionLabel(getString(R.string.filter_category)));
+        RadioGroup rgCategory = new RadioGroup(this);
+        rgCategory.setOrientation(RadioGroup.VERTICAL);
+        RadioButton rcAll = filterRadio(rgCategory, R.string.filter_category_all,
+                filterCategory == null || filterCategory.isEmpty());
+        java.util.TreeSet<String> cats = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (BotEntry b : all) {
+            if (b != null && b.category != null && !b.category.trim().isEmpty()) cats.add(b.category.trim());
+        }
+        if (filterCategory != null && !filterCategory.trim().isEmpty()) cats.add(filterCategory.trim());
+        final RadioButton[] selectedCat = { rcAll };
+        for (String c : cats) {
+            RadioButton rb = filterRadio(rgCategory, 0, c.equalsIgnoreCase(filterCategory));
+            rb.setText(categoryLabel(c));
+            if (rb.isChecked()) selectedCat[0] = rb;
+            rb.setTag(c);
+        }
+        root.addView(rgCategory);
 
-        EditText etCategory = new EditText(this);
-        etCategory.setHint(R.string.filter_category);
-        etCategory.setText(filterCategory);
-        etCategory.setSingleLine(true);
-        LinearLayout.LayoutParams lpEdit = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpEdit.setMargins(0, (int) (4 * density), 0, (int) (12 * density));
-        etCategory.setLayoutParams(lpEdit);
-        root.addView(etCategory);
-
-        TextView rateLabel = new TextView(this);
-        rateLabel.setText(R.string.filter_rating_min);
-        rateLabel.setTextSize(13);
-        rateLabel.setTextColor(getColor(R.color.text_secondary));
-        LinearLayout.LayoutParams lpRateLab = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpRateLab.setMargins(0, (int) (8 * density), 0, 0);
-        rateLabel.setLayoutParams(lpRateLab);
-        root.addView(rateLabel);
-
+        // --- Рейтинг от ---
+        root.addView(sectionLabel(getString(R.string.filter_rating_min)));
         RadioGroup rgRating = new RadioGroup(this);
-        rgRating.setOrientation(RadioGroup.HORIZONTAL);
-        RadioButton rrAny = new RadioButton(this);
-        rrAny.setText(R.string.filter_type_all);
+        rgRating.setOrientation(RadioGroup.VERTICAL);
+        RadioButton rrAny = filterRadio(rgRating, R.string.filter_type_all, filterRatingMin <= 0);
         RadioButton[] rrStars = new RadioButton[5];
-        rgRating.addView(rrAny);
-        rrAny.setId(View.generateViewId());
-        for (int s = 1; s <= 5; s++) {
-            rrStars[s - 1] = new RadioButton(this);
-            rrStars[s - 1].setText(getString(R.string.bots_rating, String.valueOf(s)));
-            rrStars[s - 1].setId(View.generateViewId());
-            rgRating.addView(rrStars[s - 1]);
+        for (int star = 1; star <= 5; star++) {
+            rrStars[star - 1] = filterRadio(rgRating, 0,
+                    Math.abs(filterRatingMin - star) < 0.01);
+            rrStars[star - 1].setText(getString(R.string.bots_rating, star + ""));
         }
         root.addView(rgRating);
-        if (filterRatingMin <= 0) rrAny.setChecked(true);
-        else rrStars[(int) Math.min(filterRatingMin, 5) - 1].setChecked(true);
 
-        TextView sortLabel = new TextView(this);
-        sortLabel.setText(R.string.filter_sort);
-        sortLabel.setTextSize(13);
-        sortLabel.setTextColor(getColor(R.color.text_secondary));
-        LinearLayout.LayoutParams lpSortLab = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpSortLab.setMargins(0, (int) (12 * density), 0, 0);
-        sortLabel.setLayoutParams(lpSortLab);
-        root.addView(sortLabel);
-
+        // --- Сортировка ---
+        root.addView(sectionLabel(getString(R.string.filter_sort)));
         RadioGroup rgSort = new RadioGroup(this);
-        rgSort.setOrientation(RadioGroup.HORIZONTAL);
-        RadioButton rsDefault = new RadioButton(this);
-        rsDefault.setText(R.string.sort_default);
-        RadioButton rsPopular = new RadioButton(this);
-        rsPopular.setText(R.string.sort_popular);
-        RadioButton rsRating = new RadioButton(this);
-        rsRating.setText(R.string.sort_rating);
-        RadioButton rsNew = new RadioButton(this);
-        rsNew.setText(R.string.sort_new);
-        rgSort.addView(rsDefault);
-        rgSort.addView(rsPopular);
-        rgSort.addView(rsRating);
-        rgSort.addView(rsNew);
-        rsDefault.setId(View.generateViewId());
-        rsPopular.setId(View.generateViewId());
-        rsRating.setId(View.generateViewId());
-        rsNew.setId(View.generateViewId());
-        switch (filterSort) {
-            case SORT_POPULAR: rsPopular.setChecked(true); break;
-            case SORT_RATING: rsRating.setChecked(true); break;
-            case SORT_NEW: rsNew.setChecked(true); break;
-            default: rsDefault.setChecked(true); break;
-        }
+        rgSort.setOrientation(RadioGroup.VERTICAL);
+        RadioButton rsDefault = filterRadio(rgSort, R.string.sort_default, filterSort == SORT_DEFAULT);
+        RadioButton rsPopular = filterRadio(rgSort, R.string.sort_popular, filterSort == SORT_POPULAR);
+        RadioButton rsRating = filterRadio(rgSort, R.string.sort_rating, filterSort == SORT_RATING);
+        RadioButton rsNew = filterRadio(rgSort, R.string.sort_new, filterSort == SORT_NEW);
         root.addView(rgSort);
 
-        CheckBoxWrap cbRec = new CheckBoxWrap(this);
-        cbRec.box.setText(R.string.filter_recommended);
-        cbRec.box.setChecked(filterRecommendedOnly);
-        root.addView(cbRec.box);
+        android.widget.CheckBox cbRec = new android.widget.CheckBox(this);
+        cbRec.setText(R.string.filter_recommended);
+        cbRec.setChecked(filterRecommendedOnly);
+        cbRec.setTextColor(getColor(R.color.text_primary));
+        cbRec.setMinHeight((int) (48 * density));
+        root.addView(cbRec);
 
-        CheckBoxWrap cbInst = new CheckBoxWrap(this);
-        cbInst.box.setText(R.string.filter_installed);
-        cbInst.box.setChecked(filterInstalledOnly);
-        root.addView(cbInst.box);
+        android.widget.CheckBox cbInst = new android.widget.CheckBox(this);
+        cbInst.setText(R.string.filter_installed);
+        cbInst.setChecked(filterInstalledOnly);
+        cbInst.setTextColor(getColor(R.color.text_primary));
+        cbInst.setMinHeight((int) (48 * density));
+        root.addView(cbInst);
+
+        scroll.addView(root);
 
         new AlertDialog.Builder(this)
                 .setTitle(R.string.filter_title)
-                .setView(root)
+                .setView(scroll)
                 .setPositiveButton(R.string.filter_apply, (d, w) -> {
-                    int typeId = rgType.getCheckedRadioButtonId();
-                    // Тип управляется вкладками; фильтр типа синхронизируем с вкладкой.
-                    if (typeId == rbBot.getId()) {
+                    if (rbBot.isChecked()) {
                         currentTab = TAB_BOTS;
                         filterType = "bot";
-                    } else if (typeId == rbApp.getId()) {
+                    } else if (rbApp.isChecked()) {
                         currentTab = TAB_APPS;
                         filterType = "miniapp";
                     } else {
-                        // "Все" — оставляем текущую вкладку, тип берём из неё.
+                        // «Все» — показываем элементы выбранной вкладки.
                         filterType = "";
                     }
                     refreshTabs();
-                    filterCategory = etCategory.getText() == null ? "" : etCategory.getText().toString().trim();
-                    int rateId = rgRating.getCheckedRadioButtonId();
+                    filterCategory = selectedCat[0].getTag() == null ? "" : String.valueOf(selectedCat[0].getTag());
                     filterRatingMin = -1;
-                    if (rateId != rrAny.getId()) {
-                        for (int s = 1; s <= 5; s++) {
-                            if (rateId == rrStars[s - 1].getId()) { filterRatingMin = s; break; }
-                        }
+                    for (int star = 1; star <= 5; star++) {
+                        if (rrStars[star - 1].isChecked()) { filterRatingMin = star; break; }
                     }
-                    int sortId = rgSort.getCheckedRadioButtonId();
                     filterSort = SORT_DEFAULT;
-                    if (sortId == rsPopular.getId()) filterSort = SORT_POPULAR;
-                    else if (sortId == rsRating.getId()) filterSort = SORT_RATING;
-                    else if (sortId == rsNew.getId()) filterSort = SORT_NEW;
-                    filterRecommendedOnly = cbRec.box.isChecked();
-                    filterInstalledOnly = cbInst.box.isChecked();
+                    if (rsPopular.isChecked()) filterSort = SORT_POPULAR;
+                    else if (rsRating.isChecked()) filterSort = SORT_RATING;
+                    else if (rsNew.isChecked()) filterSort = SORT_NEW;
+                    filterRecommendedOnly = cbRec.isChecked();
+                    filterInstalledOnly = cbInst.isChecked();
+                    updateFilterButton();
                     applyFilter(query);
                 })
                 .setNegativeButton(R.string.filter_reset, (d, w) -> {
@@ -928,16 +957,53 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                     filterSort = SORT_DEFAULT;
                     filterRecommendedOnly = false;
                     filterInstalledOnly = false;
+                    updateFilterButton();
                     applyFilter(query);
                 })
                 .show();
     }
 
-    // Вспомогательная обёртка, чтобы не импортировать android.widget.CheckBox по отдельности.
-    private static final class CheckBoxWrap {
-        final android.widget.CheckBox box;
-        CheckBoxWrap(Context ctx) { box = new android.widget.CheckBox(ctx); }
+    private String filterTypeKey() {
+        return filterType == null ? "" : filterType;
     }
+
+    private TextView sectionLabel(String text) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(13);
+        tv.setPadding(0, (int) (10 * getResources().getDisplayMetrics().density), 0, 0);
+        tv.setTextColor(getColor(R.color.text_secondary));
+        tv.setTypeface(null, android.graphics.Typeface.BOLD);
+        return tv;
+    }
+
+    private RadioButton filterRadio(RadioGroup group, int textRes, boolean checked) {
+        RadioButton rb = new RadioButton(this);
+        rb.setId(View.generateViewId());
+        if (textRes != 0) rb.setText(textRes);
+        rb.setChecked(checked);
+        rb.setTextColor(getColor(R.color.text_primary));
+        rb.setTextSize(15);
+        rb.setMinHeight((int) (48 * getResources().getDisplayMetrics().density));
+        group.addView(rb);
+        return rb;
+    }
+
+    private void updateFilterButton() {
+        if (btnFilters == null) return;
+        int count = 0;
+        if (filterType != null && !filterType.isEmpty()) count++;
+        if (filterCategory != null && !filterCategory.isEmpty()) count++;
+        if (filterRatingMin > 0) count++;
+        if (filterSort != SORT_DEFAULT) count++;
+        if (filterRecommendedOnly) count++;
+        if (filterInstalledOnly) count++;
+        btnFilters.setText(count > 0
+                ? getString(R.string.filter_title_count, count)
+                : getString(R.string.filter_title));
+        btnFilters.setSelected(count > 0);
+    }
+
 
     private void applyFilter(String q) {
         String own = null;
@@ -981,7 +1047,7 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
             if (loadFailed) {
                 showStatus(getString(R.string.bots_load_failed));
             } else if (rows.size() <= 1) {
-                showStatus(getString(R.string.bots_not_found));
+                showStatus(getString(R.string.bots_no_results) + "\n" + getString(R.string.bots_try_other));
             } else {
                 hideStatus();
             }
@@ -1062,7 +1128,11 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                 rows.addAll(sec.catalog);
             }
             if (rows.isEmpty()) {
-                showStatus(all.isEmpty() ? getString(R.string.bots_empty) : getString(R.string.bots_not_found));
+                if (all.isEmpty()) {
+                    showStatus(getString(R.string.catalog_empty_title) + "\n" + getString(R.string.catalog_empty_subtitle));
+                } else {
+                    showStatus(getString(R.string.bots_no_results) + "\n" + getString(R.string.bots_try_other));
+                }
             } else if (loadFailed) {
                 showStatus(getString(R.string.bots_load_failed));
             } else {
@@ -1211,7 +1281,7 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         String title = b.displayName == null || b.displayName.isEmpty() ? b.name : b.displayName;
         String at = Usernames.atName(b.jid);
         if (at.isEmpty()) at = "@" + b.name;
-        name.setText(title + "  " + at);
+        name.setText(title);
         String d = b.description != null && !b.description.trim().isEmpty() ? b.description.trim()
                 : (b.about != null ? b.about.trim() : "");
         desc.setText(d.isEmpty() ? at : d);
@@ -1223,43 +1293,51 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                 badges.setVisibility(View.VISIBLE);
                 final float density = getResources().getDisplayMetrics().density;
                 int margin = (int) (6 * density);
+                int shown = 0;
                 for (String key : b.badges) {
-                    TextView chip = new TextView(BotsActivity.this);
+                    if (key == null || key.trim().isEmpty()) continue;
                     String label = ("trend".equals(key) && b.trendRank > 0)
                             ? getString(R.string.badge_trend_rank, b.trendRank)
                             : badgeLabel(key);
+                    if (label == null || label.isEmpty() || label.equals(key) && !knownBadge(key)) continue;
+                    boolean accent = "recommended".equals(key) || "featured".equals(key);
+                    TextView chip = new TextView(BotsActivity.this);
                     chip.setText(label);
-                    chip.setBackgroundResource(R.drawable.bg_shelf_chip);
+                    chip.setBackgroundResource(accent ? R.drawable.bg_badge_soft : R.drawable.bg_badge_neutral);
                     chip.setTextSize(11f);
-                    chip.setTextColor(getColor(R.color.text_primary));
+                    chip.setTextColor(getColor(accent ? R.color.hg_primary_text : R.color.text_secondary));
                     chip.setSingleLine(true);
                     chip.setIncludeFontPadding(false);
-                    chip.setPadding((int) (8 * density), (int) (2 * density),
-                            (int) (8 * density), (int) (2 * density));
+                    chip.setPadding((int) (8 * density), (int) (3 * density),
+                            (int) (8 * density), (int) (3 * density));
                     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                     lp.setMargins(0, 0, margin, 0);
                     chip.setLayoutParams(lp);
                     badges.addView(chip);
+                    if (++shown >= 3) break;
                 }
+                if (shown == 0) badges.setVisibility(View.GONE);
             } else {
                 badges.setVisibility(View.GONE);
             }
         }
 
-        // Evidence only: installs when someone uses the bot, stars when
-        // someone rated it (Bayesian avg from the server). Zero stats
-        // render as nothing — never "0 польз. · 0 сообщ." or an index.
+        // Метрики: категория · рейтинг · установки · отзывы.
+        // Нулевые значения не показываем — никаких «★ 0.0 (0)» и пустых счётчиков.
         java.util.List<String> statsParts = new java.util.ArrayList<>();
+        String cat = categoryLabel(b.category);
+        if (!cat.isEmpty()) statsParts.add(cat);
         if (b.ratingCount > 0 && b.ratingAvg >= 0) {
             statsParts.add(getString(R.string.bots_rating, formatRating(b.ratingAvg)) + " (" + b.ratingCount + ")");
         }
         int inst = installsShown(b);
         if (inst > 0) {
-            statsParts.add(getString(R.string.bots_stats_installs, inst));
+            statsParts.add(getResources().getQuantityString(R.plurals.catalog_installs_count, inst, inst));
         }
         if (b.commentsCount > 0) {
-            statsParts.add(getString(R.string.bots_stats_comments, b.commentsCount));
+            statsParts.add(getResources().getQuantityString(R.plurals.catalog_comments_count,
+                    b.commentsCount, b.commentsCount));
         }
         stats.setText(android.text.TextUtils.join(" · ", statsParts));
         stats.setVisibility(statsParts.isEmpty() ? View.GONE : View.VISIBLE);
@@ -1288,16 +1366,35 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
             }
         }
 
-        // CTA: показываем только "Добавить"; "Открыть" убрано из каталога.
+        // CTA:
+        //  mini-app: «Добавить» → после установки «Открыть»;
+        //  бот: «Добавить» → после добавления в избранное «Добавлено» (клик открывает чат).
         boolean installedNow = itemInstalled(b);
+        boolean isApp = "miniapp".equalsIgnoreCase(b.type);
         if (cta != null) {
-            if (installedNow) {
-                cta.setVisibility(View.GONE);
-                cta.setOnClickListener(null);
+            cta.setVisibility(View.VISIBLE);
+            if (isApp) {
+                cta.setBackgroundResource(R.drawable.bg_btn_primary);
+                cta.setTextColor(getColor(R.color.hg_on_primary_container));
+                if (installedNow) {
+                    cta.setText(R.string.cta_open);
+                    cta.setOnClickListener(v2 -> openItem(b));
+                } else {
+                    cta.setText(R.string.cta_add);
+                    cta.setOnClickListener(v2 -> addItem(b));
+                }
             } else {
-                cta.setVisibility(View.VISIBLE);
-                cta.setText(R.string.cta_add);
-                cta.setOnClickListener(v2 -> addItem(b));
+                if (installedNow) {
+                    cta.setText(R.string.cta_added);
+                    cta.setBackgroundResource(R.drawable.bg_btn_outline);
+                    cta.setTextColor(getColor(R.color.hg_primary));
+                    cta.setOnClickListener(v2 -> openItem(b));
+                } else {
+                    cta.setText(R.string.cta_add);
+                    cta.setBackgroundResource(R.drawable.bg_btn_primary);
+                    cta.setTextColor(getColor(R.color.hg_on_primary_container));
+                    cta.setOnClickListener(v2 -> addItem(b));
+                }
             }
         }
 
@@ -1410,6 +1507,36 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
             case "trend": return getString(R.string.badge_trend);
             case "featured": return getString(R.string.badge_featured);
             default: return key;
+        }
+    }
+
+    private static boolean knownBadge(String key) {
+        if (key == null) return false;
+        switch (key) {
+            case "recommended":
+            case "popular":
+            case "new":
+            case "trend":
+            case "featured":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private String categoryLabel(String raw) {
+        if (raw == null) return "";
+        String c = raw.trim();
+        if (c.isEmpty()) return "";
+        switch (c.toLowerCase(Locale.ROOT)) {
+            case "utilities": return getString(R.string.category_utilities);
+            case "finance": return getString(R.string.category_finance);
+            case "infrastructure": return getString(R.string.category_infrastructure);
+            case "entertainment": return getString(R.string.category_entertainment);
+            case "productivity": return getString(R.string.category_productivity);
+            case "education": return getString(R.string.category_education);
+            case "games": return getString(R.string.category_games);
+            default: return c;
         }
     }
 

@@ -80,7 +80,7 @@ object MiniAppRatingStore {
                     o.optString("created_at", "")
                 ))
             }
-        } catch (_: Throwable) {}
+        } catch (_: Exception) {}
         return out
     }
 
@@ -129,12 +129,14 @@ object MiniAppRatingStore {
         return try {
             val jid = com.haligali.messenger.XmppManager.get(context.applicationContext).ownBareJid()
             if (jid.isNullOrBlank() || jid.startsWith("null@") || jid.startsWith("@")) "" else jid
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             ""
         }
     }
 
     private fun initData(context: Context): String {
+        // Legacy helper kept for callers that still expect a query string; catalog
+        // endpoints authenticate the native client with HTTP Basic instead.
         val userId = ownUserId(context)
         val authDate = (System.currentTimeMillis() / 1000).toString()
         val queryId = UUID.randomUUID().toString()
@@ -149,16 +151,39 @@ object MiniAppRatingStore {
         }
     }
 
+    /** HTTP Basic (XMPP-логин/пароль) для серверных каталоговых эндпоинтов. */
+    private fun authHeader(context: Context): String? {
+        return try {
+            val xm = com.haligali.messenger.XmppManager.get(context.applicationContext)
+            val user = xm.ownLocalpart()?.trim()?.lowercase() ?: ""
+            val pw = xm.savedPassword() ?: ""
+            if (user.isEmpty() || pw.isEmpty()) null
+            else "Basic " + android.util.Base64.encodeToString(
+                "$user:$pw".toByteArray(StandardCharsets.UTF_8), android.util.Base64.NO_WRAP)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun open(url: String, context: Context): HttpURLConnection {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 8000
+        conn.readTimeout = 12000
+        conn.setRequestProperty("Accept", "application/json")
+        conn.setRequestProperty("User-Agent", "Hydra-Catalog/1.0")
+        authHeader(context)?.let { conn.setRequestProperty("Authorization", it) }
+        return conn
+    }
+
     /** Оценка текущего пользователя по элементу: сервер, при отказе — локальный кэш. */
     @JvmStatic
     fun fetchUserRating(context: Context, appId: String, callback: (Int) -> Unit) {
         Thread {
             var score = 0
             try {
-                val url = URL("$BASE_URL/api/v1/catalog/$appId/rating?initData=${URLEncoder.encode(initData(context), "UTF-8")}")
-                val conn = url.openConnection() as HttpURLConnection
-                conn.connectTimeout = 8000
-                conn.readTimeout = 12000
+                val uid = ownUserId(context)
+                val q = if (uid.isNotEmpty()) "?user_id=${URLEncoder.encode(uid, "UTF-8")}" else ""
+                val conn = open("$BASE_URL/api/v1/catalog/$appId$q", context)
                 if (conn.responseCode in 200..299) {
                     val text = conn.inputStream.bufferedReader().use { it.readText() }
                     val o = JSONObject(text)
@@ -172,7 +197,7 @@ object MiniAppRatingStore {
                     }.coerceIn(0, 5)
                     if (score in 1..5) setUserRating(context, appId, score)
                 }
-            } catch (_: Throwable) {}
+            } catch (_: Exception) {}
             if (score == 0) score = getUserRating(context, appId)
             handler.post { callback(score) }
         }.start()
@@ -186,17 +211,16 @@ object MiniAppRatingStore {
         Thread {
             var ok = false
             try {
-                val url = URL("$BASE_URL/api/v1/catalog/$appId/rating")
-                val conn = url.openConnection() as HttpURLConnection
-                conn.connectTimeout = 10000
-                conn.readTimeout = 15000
+                val conn = open("$BASE_URL/api/v1/catalog/$appId/rating", context)
                 conn.requestMethod = "POST"
                 conn.setRequestProperty("Content-Type", "application/json")
                 conn.doOutput = true
-                val body = JSONObject().put("score", score).put("initData", initData(context))
+                val body = JSONObject().put("score", score)
+                val uid = ownUserId(context)
+                if (uid.isNotEmpty()) body.put("user_id", uid)
                 conn.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
                 ok = conn.responseCode in 200..299
-            } catch (_: Throwable) {}
+            } catch (_: Exception) {}
             handler.post { callback(ok) }
         }.start()
     }
@@ -207,10 +231,7 @@ object MiniAppRatingStore {
         Thread {
             var reviews = getReviews(context, appId)
             try {
-                val url = URL("$BASE_URL/api/v1/catalog/$appId/comments?initData=${URLEncoder.encode(initData(context), "UTF-8")}")
-                val conn = url.openConnection() as HttpURLConnection
-                conn.connectTimeout = 8000
-                conn.readTimeout = 12000
+                val conn = open("$BASE_URL/api/v1/catalog/$appId/comments?limit=50", context)
                 if (conn.responseCode in 200..299) {
                     val text = conn.inputStream.bufferedReader().use { it.readText() }
                     val o = JSONObject(text)
@@ -231,7 +252,7 @@ object MiniAppRatingStore {
                         saveServerReviews(context, appId, out)
                     }
                 }
-            } catch (_: Throwable) {}
+            } catch (_: Exception) {}
             handler.post { callback(reviews) }
         }.start()
     }
@@ -244,19 +265,17 @@ object MiniAppRatingStore {
         Thread {
             var ok = false
             try {
-                val url = URL("$BASE_URL/api/v1/catalog/$appId/comments")
-                val conn = url.openConnection() as HttpURLConnection
-                conn.connectTimeout = 10000
-                conn.readTimeout = 15000
+                val conn = open("$BASE_URL/api/v1/catalog/$appId/comments", context)
                 conn.requestMethod = "POST"
                 conn.setRequestProperty("Content-Type", "application/json")
                 conn.doOutput = true
                 val body = JSONObject().put("text", text)
                 if (score in 1..5) body.put("rating", score)
-                body.put("initData", initData(context))
+                val uid = ownUserId(context)
+                if (uid.isNotEmpty()) body.put("user_id", uid)
                 conn.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
                 ok = conn.responseCode in 200..299
-            } catch (_: Throwable) {}
+            } catch (_: Exception) {}
             handler.post { callback(ok) }
         }.start()
     }
@@ -304,6 +323,6 @@ object MiniAppRatingStore {
             }
             sp.edit().putString(KEY_SRV_REVIEWS + appId, arr.toString())
                 .putLong(KEY_SRV_REVIEWS_TS + appId, System.currentTimeMillis()).apply()
-        } catch (_: Throwable) {}
+        } catch (_: Exception) {}
     }
 }
