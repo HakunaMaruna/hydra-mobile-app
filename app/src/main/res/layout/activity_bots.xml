@@ -154,7 +154,7 @@
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
                 android:text="@string/filter_type_all"
-                android:textColor="@color/hg_cat_bg"
+                android:textColor="@color/hg_cat_on_link"
                 android:textAppearance="@style/TextAppearance.HG.Label" />
 
             <TextView

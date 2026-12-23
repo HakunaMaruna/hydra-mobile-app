@@ -128,7 +128,7 @@
                     android:paddingStart="22dp"
                     android:paddingEnd="22dp"
                     android:text="@string/my_mini_apps_open_catalog"
-                    android:textColor="@color/hg_cat_bg"
+                    android:textColor="@color/hg_cat_on_link"
                     android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
