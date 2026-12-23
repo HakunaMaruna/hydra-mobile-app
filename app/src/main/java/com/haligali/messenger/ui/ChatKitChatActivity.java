@@ -73,6 +73,8 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
     /** Reactive store subscription (2.2.3); closed in onPause/onStop. */
     private AutoCloseable storeObserver;
     private MessageAdapter adapter;
+    /** Last applied per-chat bubble colour preset (P2-4); -1 = not applied yet. */
+    private int lastChatColorPreset = -1;
     private RecyclerView list;
     private EditText input;
     private RichTextPanel richPanel;
@@ -4679,6 +4681,14 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             View chatWallpaper = findViewById(R.id.chatWallpaper);
             com.haligali.messenger.util.WallpaperStore.apply(this, peer, wallpaperTarget,
                     (android.widget.ImageView) chatWallpaper);
+            // P2-4: re-bind bubbles when the per-chat colour preset changed in settings.
+            if (adapter != null) {
+                int colorPreset = com.haligali.messenger.util.ChatColorStore.getPreset(this, peer);
+                if (colorPreset != lastChatColorPreset) {
+                    lastChatColorPreset = colorPreset;
+                    adapter.notifyDataSetChanged();
+                }
+            }
             try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
             applyChannelPermissions();
             updateRoomSecurityBanner();

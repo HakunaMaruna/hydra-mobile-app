@@ -9,7 +9,7 @@
         <ImageButton android:id="@+id/back" android:layout_width="48dp" android:layout_height="48dp"
             android:src="@drawable/ic_back" android:background="@drawable/bg_chat_header_island_circle" android:contentDescription="@string/back" android:padding="13dp" android:tint="@color/chats_text_primary" android:scaleType="centerInside" android:elevation="6dp"/>
         <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="Обои чатов" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.H1" android:layout_marginStart="8dp"/>
+            android:text="@string/wallpaper_chats_title" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.H1" android:layout_marginStart="8dp"/>
     </LinearLayout>
 
     <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
@@ -18,7 +18,7 @@
             android:paddingTop="16dp" android:paddingBottom="24dp">
 
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="Встроенные" android:textColor="@color/hg_primary_text"
+                android:text="@string/wallpaper_builtin" android:textColor="@color/hg_primary_text"
                 android:textAppearance="@style/TextAppearance.HG.Label" android:textAllCaps="true"/>
 
             <LinearLayout android:id="@+id/presetGrid"
@@ -26,9 +26,24 @@
                 android:layout_marginTop="12dp"
                 android:orientation="vertical"/>
 
+            <LinearLayout android:id="@+id/colorSection"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:visibility="gone">
+
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/chat_color_title" android:textColor="@color/hg_primary_text"
+                    android:textAppearance="@style/TextAppearance.HG.Label" android:textAllCaps="true"/>
+
+                <LinearLayout android:id="@+id/colorGrid"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="vertical"/>
+            </LinearLayout>
+
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
-                android:text="Предпросмотр" android:textColor="@color/hg_primary_text"
+                android:text="@string/wallpaper_preview" android:textColor="@color/hg_primary_text"
                 android:textAppearance="@style/TextAppearance.HG.Label" android:textAllCaps="true"/>
 
             <FrameLayout android:id="@+id/previewFrame"
@@ -41,34 +56,34 @@
                     android:orientation="vertical" android:gravity="bottom|start" android:padding="12dp">
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:background="@drawable/bg_pinned_card" android:padding="8dp"
-                        android:text="Привет! Это пример сообщения." android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
+                        android:text="@string/wallpaper_preview_message" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
                 </LinearLayout>
             </FrameLayout>
 
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
-                android:text="Своё фото" android:textColor="@color/hg_primary_text"
+                android:text="@string/wallpaper_custom" android:textColor="@color/hg_primary_text"
                 android:textAppearance="@style/TextAppearance.HG.Label" android:textAllCaps="true"/>
 
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"
-                android:text="Выберите изображение из галереи. Файл будет скопирован во внутреннее хранилище приложения."/>
+                android:text="@string/wallpaper_custom_hint"/>
 
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="horizontal" android:layout_marginTop="12dp">
                 <TextView android:id="@+id/pickWallpaper" android:layout_width="0dp" android:layout_height="40dp"
-                    android:layout_weight="1" android:gravity="center" android:text="Выбрать из галереи"
+                    android:layout_weight="1" android:gravity="center" android:text="@string/wallpaper_set_from_gallery"
                     android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.BodyStrong"
                     android:background="@drawable/bg_send_pill"/>
                 <TextView android:id="@+id/resetWallpaper" android:layout_width="0dp" android:layout_height="40dp"
                     android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="center"
-                    android:text="Сбросить" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
+                    android:text="@string/wallpaper_reset" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
                     android:background="@drawable/bg_btn_secondary"/>
             </LinearLayout>
 
             <TextView android:id="@+id/saveWallpaper" android:layout_width="match_parent" android:layout_height="44dp"
                 android:layout_marginTop="16dp" android:gravity="center"
-                android:text="Сохранить" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.BodyStrong"
+                android:text="@string/wallpaper_save" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.BodyStrong"
                 android:background="@drawable/bg_send_pill"/>
         </LinearLayout>
     </ScrollView>

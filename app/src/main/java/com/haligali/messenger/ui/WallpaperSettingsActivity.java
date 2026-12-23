@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.haligali.messenger.R;
+import com.haligali.messenger.util.ChatColorStore;
 import com.haligali.messenger.util.WallpaperStore;
 import com.haligali.messenger.util.Str;
 
@@ -30,6 +31,9 @@ public class WallpaperSettingsActivity extends BaseActivity {
     private boolean draftCustom = false;
     private Uri draftUri = null;
     private String committedCustomPath = null;
+    /** Per-chat outgoing bubble colour preset (P2-4); only edited for a chat. */
+    private int draftColorPreset = ChatColorStore.PRESET_DEFAULT;
+    private LinearLayout colorGrid;
 
     private final ActivityResultLauncher<String> pickImage =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
@@ -125,6 +129,17 @@ public class WallpaperSettingsActivity extends BaseActivity {
             if (row != null) row.addView(tile);
         }
 
+        // Per-chat message colour: only meaningful when editing a single chat.
+        colorGrid = findViewById(R.id.colorGrid);
+        View colorSection = findViewById(R.id.colorSection);
+        if (peer != null) {
+            if (colorSection != null) colorSection.setVisibility(View.VISIBLE);
+            draftColorPreset = ChatColorStore.getPreset(this, peer);
+            rebuildColorGrid();
+        } else if (colorSection != null) {
+            colorSection.setVisibility(View.GONE);
+        }
+
         View pick = findViewById(R.id.pickWallpaper);
         if (pick != null) pick.setOnClickListener(v -> pickImage.launch("image/*"));
         View reset = findViewById(R.id.resetWallpaper);
@@ -138,6 +153,67 @@ public class WallpaperSettingsActivity extends BaseActivity {
         if (save != null) save.setOnClickListener(v -> saveDraft());
 
         refreshPreview();
+    }
+
+    /** Builds the 3x2 grid of per-chat bubble colour swatches. */
+    private void rebuildColorGrid() {
+        if (colorGrid == null) return;
+        colorGrid.removeAllViews();
+        int columns = 3;
+        LinearLayout row = null;
+        for (int i = 0; i < ChatColorStore.PRESET_COUNT; i++) {
+            if (i % columns == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setWeightSum(columns);
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                if (i > 0) rlp.topMargin = dp(8);
+                row.setLayoutParams(rlp);
+                colorGrid.addView(row);
+            }
+            final int preset = i;
+            LinearLayout tile = new LinearLayout(this);
+            tile.setOrientation(LinearLayout.VERTICAL);
+            tile.setPadding(dp(4), dp(4), dp(4), dp(4));
+            tile.setBackground(swatchTileBg(preset == draftColorPreset));
+            tile.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            View swatch = new View(this);
+            swatch.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
+            swatch.setBackground(ChatColorStore.swatch(this, preset));
+            tile.addView(swatch);
+
+            TextView label = new TextView(this);
+            label.setText(ChatColorStore.label(preset));
+            label.setTextSize(12f);
+            label.setMaxLines(1);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            label.setGravity(android.view.Gravity.CENTER);
+            label.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_secondary));
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            llp.topMargin = dp(4);
+            label.setLayoutParams(llp);
+            tile.addView(label);
+
+            tile.setOnClickListener(v -> {
+                draftColorPreset = preset;
+                rebuildColorGrid();
+            });
+            if (row != null) row.addView(tile);
+        }
+    }
+
+    /** Selected swatch gets a brand outline, the rest a subtle token stroke. */
+    private android.graphics.drawable.Drawable swatchTileBg(boolean selected) {
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setCornerRadius(dp(12));
+        g.setColor(android.graphics.Color.TRANSPARENT);
+        g.setStroke(dp(selected ? 2 : 1), androidx.core.content.ContextCompat.getColor(this,
+                selected ? R.color.hg_primary : R.color.hg_outline));
+        return g;
     }
 
     private void refreshPreview() {
@@ -179,7 +255,10 @@ public class WallpaperSettingsActivity extends BaseActivity {
         } else {
             WallpaperStore.setPreset(this, peer, draftPreset);
         }
-        Toast.makeText(this, ok ? Str.get(R.string.wallpaper_saved) : Str.get(R.string.wallpaper_save_failed), Toast.LENGTH_SHORT).show();
+        if (peer != null) ChatColorStore.setPreset(this, peer, draftColorPreset);
+        int msg = ok ? (peer != null ? R.string.chat_style_saved : R.string.wallpaper_saved)
+                : R.string.wallpaper_save_failed;
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
         if (ok) finish();
     }
 

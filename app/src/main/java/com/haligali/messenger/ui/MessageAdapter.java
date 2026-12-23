@@ -109,6 +109,38 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private String threadPostId;
     public void setThreadPostId(@NonNull String postId) { this.threadPostId = postId; }
 
+    /**
+     * P2-4: bubble fill colour. Outgoing bubbles may carry a per-chat
+     * gradient preset; everything else follows the theme tokens.
+     */
+    static int bubbleColor(Context ctx, @Nullable Msg m, boolean out, boolean end) {
+        if (out && m != null) {
+            Integer custom = com.haligali.messenger.util.ChatColorStore.fillColor(ctx, m.peer, end);
+            if (custom != null) return custom;
+        }
+        return ContextCompat.getColor(ctx, out
+                ? (end ? R.color.hg_bubble_out_end : R.color.hg_bubble_out)
+                : (end ? R.color.hg_bubble_in_end : R.color.hg_bubble_in));
+    }
+
+    /** Text colour inside a bubble: white on a custom outgoing colour, else theme token. */
+    static int bubbleTextColor(Context ctx, @Nullable Msg m, boolean out, int defaultColorRes) {
+        if (out && m != null) {
+            Integer custom = com.haligali.messenger.util.ChatColorStore.textColor(ctx, m.peer);
+            if (custom != null) return custom;
+        }
+        return ContextCompat.getColor(ctx, defaultColorRes);
+    }
+
+    /** Meta/text-on-bubble colour: dimmed white on a custom outgoing colour. */
+    static int bubbleMetaColor(Context ctx, @Nullable Msg m, boolean out, int defaultColorRes) {
+        if (out && m != null) {
+            Integer custom = com.haligali.messenger.util.ChatColorStore.metaColor(ctx, m.peer);
+            if (custom != null) return custom;
+        }
+        return ContextCompat.getColor(ctx, defaultColorRes);
+    }
+
     /** Whether the quote block above this message should be drawn. */
     private boolean showsQuote(Msg m) {
         if (m == null) return false;
@@ -1120,8 +1152,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         lp.height = LinearLayout.LayoutParams.WRAP_CONTENT;
         h.bubble.setLayoutParams(lp);
         h.bubble.setBackground(new BubbleDrawable(ctx, out,
-                ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out : R.color.hg_bubble_in),
-                ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out_end : R.color.hg_bubble_in_end)));
+                bubbleColor(ctx, m, out, false),
+                bubbleColor(ctx, m, out, true)));
         h.bubble.setClipToOutline(true);
         h.bubble.setElevation(dp(h, 2));
         h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
@@ -1200,7 +1232,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
 
         // Text and controls follow the bubble role instead of being hard-coded.
-        int bubbleText = ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out_text : R.color.hg_text);
+        int bubbleText = bubbleTextColor(ctx, m, out, out ? R.color.hg_bubble_out_text : R.color.hg_text);
         h.body.setTextColor(bubbleText);
         // The user font scale is applied app-wide through ThemePrefs.applyFontScale
         // (Configuration.fontScale), so the base message size is fixed here to avoid
@@ -1209,8 +1241,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.fileName.setTextColor(bubbleText);
         h.voiceDuration.setTextColor(bubbleText);
         h.voiceSpeed.setTextColor(Color.WHITE);
-        h.meta.setTextColor(ContextCompat.getColor(ctx,
-                out ? R.color.hg_meta_on_primary : R.color.hg_text_2));
+        h.meta.setTextColor(bubbleMetaColor(ctx, m, out, out ? R.color.hg_meta_on_primary : R.color.hg_text_2));
         h.voicePlay.setBackgroundResource(R.drawable.bg_voice_btn);
 
         // reset
@@ -1320,12 +1351,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 // Both are the quoted author name inside a bubble: dark brand text on the
                 // green outgoing plate, and a readable green (not the raw accent) on the
                 // white incoming one.
-                h.replyAuthor.setTextColor(ContextCompat.getColor(ctx,
-                        out ? R.color.hg_bubble_out_text : R.color.hg_primary_text));
+                h.replyAuthor.setTextColor(bubbleTextColor(ctx, m, out, out ? R.color.hg_bubble_out_text : R.color.hg_primary_text));
             }
             if (h.replyPreview != null) {
-                h.replyPreview.setTextColor(ContextCompat.getColor(ctx,
-                        out ? R.color.hg_meta_on_primary : R.color.hg_text_2));
+                h.replyPreview.setTextColor(bubbleMetaColor(ctx, m, out, out ? R.color.hg_meta_on_primary : R.color.hg_text_2));
             }
             String author = null;
             final String qTarget = quoteTargetId(m);
@@ -2315,16 +2344,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         bubbleLpPoll.width = (int) (h.itemView.getResources().getDisplayMetrics().widthPixels * (wallMode ? 0.84f : 0.74f));
         h.bubble.setLayoutParams(bubbleLpPoll);
         Context ctx = h.itemView.getContext();
-        int mainColor = ContextCompat.getColor(ctx,
-                m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_text);
-        int secondColor = ContextCompat.getColor(ctx,
-                m.outgoing ? R.color.hg_meta_on_primary : R.color.hg_text_2);
+        int mainColor = bubbleTextColor(ctx, m, m.outgoing, m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_text);
+        int secondColor = bubbleMetaColor(ctx, m, m.outgoing, m.outgoing ? R.color.hg_meta_on_primary : R.color.hg_text_2);
         int accent = ContextCompat.getColor(ctx, R.color.hg_primary);
-        int dividerColor = ContextCompat.getColor(ctx, R.color.hg_tick_on_primary_dim);
+        int dividerColor = bubbleMetaColor(ctx, m, m.outgoing, R.color.hg_tick_on_primary_dim);
         // Readable green for poll text/links on the bubble surface: the brand accent
         // itself is too light on the pale outgoing bubble and on the white incoming one.
-        int linkColor = ContextCompat.getColor(ctx,
-                m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_primary_text);
+        int linkColor = bubbleTextColor(ctx, m, m.outgoing, m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_primary_text);
 
         TextView qv = new TextView(ctx);
         qv.setText(q);
@@ -2514,8 +2540,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             btn.setText(label);
             btn.setTextSize(13f);
             btn.setTypeface(null, android.graphics.Typeface.BOLD);
-            btn.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_text));
+            btn.setTextColor(bubbleTextColor(ctx, m, m.outgoing, m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_text));
             btn.setPadding(dp(h, 12), dp(h, 6), dp(h, 12), dp(h, 6));
             btn.setBackgroundResource(R.drawable.bg_chip_stroke);
             btn.setOnClickListener(v -> {
@@ -2862,13 +2887,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         if (h.entityTitle != null) {
             h.entityTitle.setText(title);
-            h.entityTitle.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
+            h.entityTitle.setTextColor(bubbleTextColor(ctx, m, m.outgoing, m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
         }
         if (h.entityDesc != null) {
             h.entityDesc.setText(desc);
-            h.entityDesc.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+            h.entityDesc.setTextColor(bubbleMetaColor(ctx, m, m.outgoing, m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
         }
         android.graphics.Bitmap bmp = null;
         try { bmp = com.haligali.messenger.util.AvatarStore.load(ctx, ent.jid); } catch (Throwable ignored) {}
@@ -3053,19 +3076,16 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.linkPreview.setBackgroundResource(m.outgoing
                 ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
         if (h.linkTitle != null) {
-            h.linkTitle.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
+            h.linkTitle.setTextColor(bubbleTextColor(ctx, m, m.outgoing, m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
             h.linkTitle.setText(R.string.sticker_pack_label);
         }
         if (h.linkDesc != null) {
-            h.linkDesc.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+            h.linkDesc.setTextColor(bubbleMetaColor(ctx, m, m.outgoing, m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
             h.linkDesc.setVisibility(View.VISIBLE);
             h.linkDesc.setText(R.string.sticker_pack_loading);
         }
         if (h.linkDomain != null) {
-            h.linkDomain.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_primary_text));
+            h.linkDomain.setTextColor(bubbleMetaColor(ctx, m, m.outgoing, m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_primary_text));
             h.linkDomain.setText("hydra://stickerpack");
         }
         if (h.linkImage != null) {
@@ -3113,12 +3133,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.bubble.setLayoutParams(bubbleLpLink);
         h.linkPreview.setBackgroundResource(m.outgoing
                 ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
-        if (h.linkTitle != null) h.linkTitle.setTextColor(ContextCompat.getColor(ctx,
-                m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
-        if (h.linkDesc != null) h.linkDesc.setTextColor(ContextCompat.getColor(ctx,
-                m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
-        if (h.linkDomain != null) h.linkDomain.setTextColor(ContextCompat.getColor(ctx,
-                m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_primary_text));
+        if (h.linkTitle != null) h.linkTitle.setTextColor(bubbleTextColor(ctx, m, m.outgoing, m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
+        if (h.linkDesc != null) h.linkDesc.setTextColor(bubbleMetaColor(ctx, m, m.outgoing, m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+        if (h.linkDomain != null) h.linkDomain.setTextColor(bubbleMetaColor(ctx, m, m.outgoing, m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_primary_text));
         boolean installed = false;
         try {
             for (com.haligali.messenger.util.StickerStore.Pack p :
@@ -3218,20 +3235,17 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.linkTitle != null) {
             h.linkTitle.setVisibility(View.VISIBLE);
             h.linkTitle.setText("@" + ent.name);
-            h.linkTitle.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
+            h.linkTitle.setTextColor(bubbleTextColor(ctx, m, m.outgoing, m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
         }
         if (h.linkDesc != null) {
             h.linkDesc.setVisibility(View.VISIBLE);
             h.linkDesc.setText(ctx.getString(R.string.entity_app));
-            h.linkDesc.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+            h.linkDesc.setTextColor(bubbleMetaColor(ctx, m, m.outgoing, m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
         }
         if (h.linkDomain != null) {
             h.linkDomain.setVisibility(View.VISIBLE);
             h.linkDomain.setText(ent.link);
-            h.linkDomain.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_primary_text));
+            h.linkDomain.setTextColor(bubbleMetaColor(ctx, m, m.outgoing, m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_primary_text));
         }
         if (h.linkImage != null) {
             h.linkImage.setImageDrawable(null);
@@ -3262,20 +3276,17 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.linkTitle != null) {
             h.linkTitle.setVisibility(View.VISIBLE);
             h.linkTitle.setText("@" + ent.name);
-            h.linkTitle.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
+            h.linkTitle.setTextColor(bubbleTextColor(ctx, m, m.outgoing, m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
         }
         if (h.linkDesc != null) {
             h.linkDesc.setVisibility(View.VISIBLE);
             h.linkDesc.setText(ctx.getString(R.string.entity_emoji));
-            h.linkDesc.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
+            h.linkDesc.setTextColor(bubbleMetaColor(ctx, m, m.outgoing, m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
         }
         if (h.linkDomain != null) {
             h.linkDomain.setVisibility(View.VISIBLE);
             h.linkDomain.setText(ent.link);
-            h.linkDomain.setTextColor(ContextCompat.getColor(ctx,
-                    m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_primary_text));
+            h.linkDomain.setTextColor(bubbleMetaColor(ctx, m, m.outgoing, m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_primary_text));
         }
         if (h.linkImage != null) {
             h.linkImage.setImageDrawable(null);
@@ -3540,8 +3551,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             // follows that photo; the caption plate stretches to the same width.
             Context lctx = h.itemView.getContext();
             h.bubble.setBackground(new BubbleDrawable(lctx, m.outgoing,
-                    ContextCompat.getColor(lctx, m.outgoing ? R.color.hg_bubble_out : R.color.hg_bubble_in),
-                    ContextCompat.getColor(lctx, m.outgoing ? R.color.hg_bubble_out_end : R.color.hg_bubble_in_end)));
+                    bubbleColor(lctx, m, m.outgoing, false),
+                    bubbleColor(lctx, m, m.outgoing, true)));
             h.bubble.setClipToOutline(true);
             h.bubble.setElevation(dp(h, 2));
             h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
@@ -3609,8 +3620,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (quotedPhotoOnly) {
                 android.content.Context pctx = h.itemView.getContext();
                 h.bubble.setBackground(new BubbleDrawable(pctx, m.outgoing,
-                        ContextCompat.getColor(pctx, m.outgoing ? R.color.hg_bubble_out : R.color.hg_bubble_in),
-                        ContextCompat.getColor(pctx, m.outgoing ? R.color.hg_bubble_out_end : R.color.hg_bubble_in_end)));
+                        bubbleColor(pctx, m, m.outgoing, false),
+                        bubbleColor(pctx, m, m.outgoing, true)));
                 h.bubble.setClipToOutline(true);
                 h.bubble.setElevation(dp(h, 2));
                 h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
@@ -4065,8 +4076,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (hasCaption) {
             Context lctx = h.itemView.getContext();
             h.bubble.setBackground(new BubbleDrawable(lctx, m.outgoing,
-                    ContextCompat.getColor(lctx, m.outgoing ? R.color.hg_bubble_out : R.color.hg_bubble_in),
-                    ContextCompat.getColor(lctx, m.outgoing ? R.color.hg_bubble_out_end : R.color.hg_bubble_in_end)));
+                    bubbleColor(lctx, m, m.outgoing, false),
+                    bubbleColor(lctx, m, m.outgoing, true)));
             h.bubble.setClipToOutline(true);
             h.bubble.setElevation(dp(h, 2));
             h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
@@ -4657,7 +4668,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // Time/ticks sit on their own line inside the bubble under the player.
         setChildMarginsDp(h, h.metaRow, 0, 0, 0, 0);
         if (h.meta != null) h.meta.setPadding(dp(h, 12), 0, dp(h, 12), dp(h, 8));
-        h.meta.setTextColor(ContextCompat.getColor(h.itemView.getContext(),
+        h.meta.setTextColor(bubbleMetaColor(h.itemView.getContext(), m, m.outgoing,
                 m.outgoing ? R.color.hg_meta_on_primary : R.color.hg_text_2));
         h.voiceRow.setVisibility(View.VISIBLE);
         h.voiceSpeed.setVisibility(View.VISIBLE);
@@ -5526,23 +5537,31 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // The photo scrim is dark in both themes, so it keeps its own light-on-dark
         // tones instead of following the bubble ones.
         boolean onImage = tv.getId() == R.id.imageMeta;
+        // On a custom-coloured outgoing bubble the ticks switch to white tones;
+        // the photo scrim keeps its own light-on-dark tokens.
+        boolean customBubble = m.outgoing && !onImage
+                && com.haligali.messenger.util.ChatColorStore.hasCustom(ctx, m.peer);
         String marks = "";
         int color = ContextCompat.getColor(ctx, R.color.hg_text_3);
         if (m.status >= 2) { // read
             marks = " ✓✓";
-            color = ContextCompat.getColor(ctx, onImage ? R.color.hg_on_media_read
+            color = customBubble ? 0xFFFFFFFF
+                    : ContextCompat.getColor(ctx, onImage ? R.color.hg_on_media_read
                     : (m.outgoing ? R.color.hg_tick_read_on_primary : R.color.hg_tick_read));
         } else if (m.status == 1) { // delivered
             marks = " ✓✓";
-            color = ContextCompat.getColor(ctx, onImage ? R.color.hg_on_media_dim
+            color = customBubble ? 0xCCFFFFFF
+                    : ContextCompat.getColor(ctx, onImage ? R.color.hg_on_media_dim
                     : (m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3));
         } else if (m.status < 0) { // failed
             marks = "  !";
-            color = ContextCompat.getColor(ctx, onImage ? R.color.hg_on_media_error
+            color = customBubble ? 0xFFFFD6D6
+                    : ContextCompat.getColor(ctx, onImage ? R.color.hg_on_media_error
                     : (m.outgoing ? R.color.hg_tick_error_on_primary : R.color.hg_danger));
         } else { // sent
             marks = " ✓";
-            color = ContextCompat.getColor(ctx, onImage ? R.color.hg_on_media_dim
+            color = customBubble ? 0xCCFFFFFF
+                    : ContextCompat.getColor(ctx, onImage ? R.color.hg_on_media_dim
                     : (m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_text_3));
         }
         String shown = time + (m.edited ? " • " + ctx.getString(R.string.msg_edited) : "") + marks;
