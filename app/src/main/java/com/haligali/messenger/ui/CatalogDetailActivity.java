@@ -724,15 +724,31 @@ public class CatalogDetailActivity extends BaseActivity {
     }
 
     private void shareItem() {
-        String name = displayName();
-        String desc = !TextUtils.isEmpty(entry.description) ? entry.description.trim()
-                : (!TextUtils.isEmpty(entry.subtitle) ? entry.subtitle.trim() : "");
-        String text = getString(R.string.detail_share_text, name, desc);
-        if (!TextUtils.isEmpty(entry.url)) text += "\n" + entry.url;
-        Intent share = new Intent(Intent.ACTION_SEND);
-        share.setType("text/plain");
-        share.putExtra(Intent.EXTRA_TEXT, text);
-        startActivity(Intent.createChooser(share, getString(R.string.detail_share)));
+        try {
+            if (entry == null) return;
+            String name = displayName();
+            if (name == null) name = "";
+            String desc = !TextUtils.isEmpty(entry.description) ? entry.description.trim()
+                    : (!TextUtils.isEmpty(entry.subtitle) ? entry.subtitle.trim() : "");
+            // Не передаём пользовательский контент как format-args: '%' в имени/описании
+            // ломает getString-форматирование и роняет экран.
+            String text = name;
+            if (!desc.isEmpty()) text += " — " + desc;
+            text += " (Hydra)";
+            String url = entry.url == null ? "" : entry.url.trim();
+            if (!url.isEmpty()) text += "\n" + url;
+            Intent share = new Intent(Intent.ACTION_SEND);
+            share.setType("text/plain");
+            share.putExtra(Intent.EXTRA_TEXT, text);
+            Intent chooser = Intent.createChooser(share, getString(R.string.detail_share));
+            // Флаг на случай вызова из нестандартного контекста.
+            if (!(this instanceof android.app.Activity)) {
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            startActivity(chooser);
+        } catch (Throwable t) {
+            DiagLog.w("CATALOG", "share miniapp link failed: " + t);
+        }
     }
 
     // ---------------- formatting helpers ----------------
