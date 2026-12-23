@@ -38,9 +38,9 @@
 ## Статусы
 | ID | Тема | Статус |
 |----|------|--------|
-| T1 | W1 клиентская часть | todo |
-| T2 | W2 сервер + ejabberd | todo |
-| T3 | W3 модерация/статусы/тесты | todo |
-| T4 | W4 эталоны (Telegram/ejabberd) | todo |
-| Синтез | план `docs/botfather-publish-moderation-plan.md` | todo |
-| Cross-review | R1..R4 (A→B→C→D→A) | todo |
+| T1 | W1 клиентская часть | done |
+| T2 | W2 сервер + ejabberd | done |
+| T3 | W3 модерация/статусы/тесты | done |
+| T4 | W4 эталоны (Telegram/ejabberd) | done |
+| Синтез | план `docs/botfather-publish-moderation-plan.md` | done |
+| Cross-review | R1..R4 (A→B→C→D→A) | done (все OK) |
