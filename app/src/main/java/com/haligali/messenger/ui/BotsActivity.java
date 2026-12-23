@@ -15,16 +15,15 @@ import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ListView;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -92,11 +91,11 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
     private Button retry;
     private TextView status;
     private View skeleton;
-    private ListView list;
+    private ScrollView catalogScroll;
+    private LinearLayout listContainer;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final List<BotEntry> all = new ArrayList<>();
     private final List<Object> rows = new ArrayList<>();
-    private BotAdapter adapter;
     private boolean loadFailed;
     private boolean initialLoad = true;
     private Set<String> favCache = new HashSet<>();
@@ -204,10 +203,8 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         retry = findViewById(R.id.retry);
         status = findViewById(R.id.status);
         skeleton = findViewById(R.id.skeleton);
-        list = findViewById(R.id.list);
-
-        adapter = new BotAdapter();
-        list.setAdapter(adapter);
+        catalogScroll = findViewById(R.id.catalogScroll);
+        listContainer = findViewById(R.id.list);
         findViewById(R.id.back).setOnClickListener(v -> BottomIsland.finishWithTransition(this));
         View myMiniApps = findViewById(R.id.myMiniApps);
         if (myMiniApps != null) myMiniApps.setOnClickListener(v ->
@@ -223,6 +220,7 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
             currentTab = next;
             refreshTabs();
             applyFilter(search.getText() == null ? "" : search.getText().toString());
+            scrollToTop();
         };
         if (tabApps != null) tabApps.setOnClickListener(tabClick);
         if (tabBots != null) tabBots.setOnClickListener(tabClick);
@@ -244,6 +242,7 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                 currentShelf = mode;
                 refreshShelfChips();
                 applyFilter(search.getText() == null ? "" : search.getText().toString());
+                scrollToTop();
             });
         }
         refreshShelfChips();
@@ -268,40 +267,6 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
             loadFailed = false;
             loadCatalog();
         });
-        list.setOnItemClickListener((parent, view, position, id) -> {
-            if (position < 0 || position >= rows.size()) return;
-            Object row = rows.get(position);
-            if (row instanceof BotEntry) {
-                BotEntry b = (BotEntry) row;
-                com.haligali.messenger.miniapp.MiniApp app =
-                        com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.byId(b.name);
-                if (app != null) {
-                    // Нажатие по мини-приложению открывает детальную страницу.
-                    Intent i = new Intent(BotsActivity.this, CatalogDetailActivity.class);
-                    i.putExtra(CatalogDetailActivity.EXTRA_ENTRY, b);
-                    startActivity(i);
-                    return;
-                }
-                startActivity(b.profileIntent(this));
-            }
-        });
-        list.setOnItemLongClickListener((parent, view, position, id) -> {
-            if (position < 0 || position >= rows.size()) return false;
-            Object row = rows.get(position);
-            if (!(row instanceof BotEntry)) return false;
-            BotEntry b = (BotEntry) row;
-            if (b.isMine(ownCache)) return false;
-            boolean nowFav = com.haligali.messenger.util.BotFavorites.toggle(this, b.name);
-            Toast.makeText(this, nowFav ? R.string.bot_added_to_mine
-                    : R.string.bot_removed_from_mine, Toast.LENGTH_SHORT).show();
-            final boolean f = nowFav;
-            final String n = b.name;
-            new Thread(() -> com.haligali.messenger.util.BotFavorites.setOnServer(this, n, f),
-                    "bot-fav-sync").start();
-            applyFilter(search.getText() == null ? "" : search.getText().toString());
-            return true;
-        });
-
         BottomIsland.attach(this, BottomIsland.TAB_BOTS);
         skeleton.setVisibility(View.VISIBLE);
         loadCatalog();
@@ -323,14 +288,21 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         TextView bots = findViewById(R.id.tab_bots);
         if (apps != null) {
             boolean active = currentTab == TAB_APPS;
-            apps.setTextColor(active ? getColor(R.color.hg_primary) : getColor(R.color.text_secondary));
-            apps.setBackgroundResource(active ? R.drawable.bg_shelf_chip_active : android.R.color.transparent);
+            apps.setTextColor(active ? getColor(R.color.white) : getColor(R.color.text_secondary));
+            apps.setBackgroundResource(active ? R.drawable.bg_catalog_tab_active : android.R.color.transparent);
         }
         if (bots != null) {
             boolean active = currentTab == TAB_BOTS;
-            bots.setTextColor(active ? getColor(R.color.hg_primary) : getColor(R.color.text_secondary));
-            bots.setBackgroundResource(active ? R.drawable.bg_shelf_chip_active : android.R.color.transparent);
+            bots.setTextColor(active ? getColor(R.color.white) : getColor(R.color.text_secondary));
+            bots.setBackgroundResource(active ? R.drawable.bg_catalog_tab_active : android.R.color.transparent);
         }
+    }
+
+    private void scrollToTop() {
+        if (catalogScroll == null) return;
+        catalogScroll.post(() -> {
+            if (catalogScroll != null) catalogScroll.scrollTo(0, 0);
+        });
     }
 
     private void refreshShelfChips() {
@@ -1097,7 +1069,7 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                 hideStatus();
             }
         }
-        if (adapter != null) adapter.notifyDataSetChanged();
+        renderRows();
     }
 
     /** Сортировка пула для полки. */
@@ -1211,201 +1183,223 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         }
     }
 
-    private class BotAdapter extends BaseAdapter {
-        @Override public int getCount() { return rows.size(); }
-        @Override public Object getItem(int position) { return rows.get(position); }
-        @Override public long getItemId(int position) { return position; }
-        @Override public int getViewTypeCount() { return 2; }
-        @Override public int getItemViewType(int position) {
-            return rows.get(position) instanceof String ? TYPE_HEADER : TYPE_BOT;
-        }
-
-        @Override public View getView(int position, View convertView, ViewGroup parent) {
-            Object row = rows.get(position);
+    private void renderRows() {
+        if (listContainer == null) return;
+        listContainer.removeAllViews();
+        LayoutInflater inflater = LayoutInflater.from(this);
+        for (Object row : rows) {
             if (row instanceof String) {
-                View v = convertView;
-                if (v == null || v.getId() != R.id.sectionTitle) {
-                    v = LayoutInflater.from(BotsActivity.this).inflate(R.layout.item_bot_section, parent, false);
-                }
-                ((TextView) v).setText((String) row);
-                return v;
+                View header = inflater.inflate(R.layout.item_bot_section, listContainer, false);
+                ((TextView) header).setText((String) row);
+                listContainer.addView(header);
+            } else if (row instanceof BotEntry) {
+                listContainer.addView(bindBotRow(inflater, (BotEntry) row));
             }
-            BotEntry b = (BotEntry) row;
-            View v = convertView;
-            if (v == null || v.findViewById(R.id.name) == null) {
-                v = LayoutInflater.from(BotsActivity.this).inflate(R.layout.item_bot_catalog, parent, false);
-            }
-            TextView avatar = v.findViewById(R.id.avatar);
-            ImageView avatarPhoto = v.findViewById(R.id.avatarPhoto);
-            TextView name = v.findViewById(R.id.name);
-            TextView desc = v.findViewById(R.id.description);
-            TextView stats = v.findViewById(R.id.stats);
-            LinearLayout badges = v.findViewById(R.id.badges);
-            Button cta = v.findViewById(R.id.botCta);
-
-            String title = b.displayName == null || b.displayName.isEmpty() ? b.name : b.displayName;
-            String at = Usernames.atName(b.jid);
-            if (at.isEmpty()) at = "@" + b.name;
-            name.setText(title + "  " + at);
-            String d = b.description != null && !b.description.trim().isEmpty() ? b.description.trim()
-                    : (b.about != null ? b.about.trim() : "");
-            desc.setText(d.isEmpty() ? at : d);
-
-            // Ярлыки полки (Рекомендуемое, Популярное, Новое, Тренд и т.п.).
-            if (badges != null) {
-                badges.removeAllViews();
-                if (b.badges != null && !b.badges.isEmpty()) {
-                    badges.setVisibility(View.VISIBLE);
-                    final float density = getResources().getDisplayMetrics().density;
-                    int margin = (int) (6 * density);
-                    for (String key : b.badges) {
-                        TextView chip = new TextView(BotsActivity.this);
-                        String label = ("trend".equals(key) && b.trendRank > 0)
-                                ? getString(R.string.badge_trend_rank, b.trendRank)
-                                : badgeLabel(key);
-                        chip.setText(label);
-                        chip.setBackgroundResource(R.drawable.bg_shelf_chip);
-                        chip.setTextSize(11f);
-                        chip.setTextColor(getColor(R.color.text_primary));
-                        chip.setSingleLine(true);
-                        chip.setIncludeFontPadding(false);
-                        chip.setPadding((int) (8 * density), (int) (2 * density),
-                                (int) (8 * density), (int) (2 * density));
-                        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                        lp.setMargins(0, 0, margin, 0);
-                        chip.setLayoutParams(lp);
-                        badges.addView(chip);
-                    }
-                } else {
-                    badges.setVisibility(View.GONE);
-                }
-            }
-
-            // Evidence only: installs when someone uses the bot, stars when
-            // someone rated it (Bayesian avg from the server). Zero stats
-            // render as nothing — never "0 польз. · 0 сообщ." or an index.
-            java.util.List<String> statsParts = new java.util.ArrayList<>();
-            if (b.ratingCount > 0 && b.ratingAvg >= 0) {
-                statsParts.add(getString(R.string.bots_rating, formatRating(b.ratingAvg)) + " (" + b.ratingCount + ")");
-            }
-            int inst = installsShown(b);
-            if (inst > 0) {
-                statsParts.add(getString(R.string.bots_stats_installs, inst));
-            }
-            if (b.commentsCount > 0) {
-                statsParts.add(getString(R.string.bots_stats_comments, b.commentsCount));
-            }
-            stats.setText(android.text.TextUtils.join(" · ", statsParts));
-            stats.setVisibility(statsParts.isEmpty() ? View.GONE : View.VISIBLE);
-            // Тип элемента: бейдж "бот" / "мини-приложение".
-            TextView typeBadge = v.findViewById(R.id.botBadge);
-            if (typeBadge != null) {
-                if ("miniapp".equalsIgnoreCase(b.type)) {
-                    typeBadge.setText(R.string.tag_miniapp);
-                    typeBadge.setBackgroundResource(R.drawable.tag_miniapp);
-                } else {
-                    typeBadge.setText(R.string.tag_bot);
-                    typeBadge.setBackgroundResource(R.drawable.tag_bot);
-                }
-            }
-            TextView stateBadge = v.findViewById(R.id.botStateBadge);
-            if (stateBadge != null) {
-                String state = null;
-                if (b.isMine(ownCache)) state = getString(R.string.bot_badge_mine);
-                else if (favCache.contains(normName(b.name))) state = getString(R.string.bot_badge_fav);
-                else if (chatCache.contains(normJid(b.jid))) state = getString(R.string.bot_badge_chats);
-                if (state == null) {
-                    stateBadge.setVisibility(View.GONE);
-                } else {
-                    stateBadge.setText(state);
-                    stateBadge.setVisibility(View.VISIBLE);
-                }
-            }
-
-            // CTA: показываем только "Добавить"; "Открыть" убрано из каталога.
-            boolean installedNow = itemInstalled(b);
-            if (cta != null) {
-                if (installedNow) {
-                    cta.setVisibility(View.GONE);
-                    cta.setOnClickListener(null);
-                } else {
-                    cta.setVisibility(View.VISIBLE);
-                    cta.setText(R.string.cta_add);
-                    cta.setOnClickListener(v2 -> addItem(b));
-                }
-            }
-
-            Bitmap bmp = AvatarStore.load(BotsActivity.this, b.jid);
-            int sysAvatar = systemBotAvatarRes(b.name);
-            if (bmp != null) {
-                avatarPhoto.setImageBitmap(bmp);
-                avatarPhoto.setVisibility(View.VISIBLE);
-                if (avatar != null) avatar.setVisibility(View.GONE);
-                avatarPhoto.setClipToOutline(true);
-            } else if (sysAvatar != 0 && avatarPhoto != null) {
-                avatarPhoto.setImageResource(sysAvatar);
-                avatarPhoto.setVisibility(View.VISIBLE);
-                avatarPhoto.setClipToOutline(true);
-                if (avatar != null) avatar.setVisibility(View.GONE);
-            } else if (b.photoUrl != null && (b.photoUrl.startsWith("http://") || b.photoUrl.startsWith("https://"))) {
-                // Загружаем логотип mini-app по URL и кешируем как avatar.
-                avatarPhoto.setVisibility(View.GONE);
-                if (avatar != null) {
-                    avatar.setVisibility(View.VISIBLE);
-                    String letter = title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.getDefault());
-                    avatar.setText(letter);
-                }
-                final String photoUrl = b.photoUrl;
-                final String jidKey = b.jid;
-                final ImageView target = avatarPhoto;
-                final TextView fallback = avatar;
-                target.setTag(photoUrl);
-                new Thread(() -> {
-                    try {
-                        java.net.URL url = new java.net.URL(photoUrl);
-                        java.net.HttpURLConnection c = (java.net.HttpURLConnection) url.openConnection();
-                        c.setConnectTimeout(7000);
-                        c.setReadTimeout(10000);
-                        c.setRequestProperty("Accept", "image/png,image/*;q=0.8,*/*;q=0.5");
-                        c.connect();
-                        if (c.getResponseCode() != 200) return;
-                        byte[] bytes;
-                        try (java.io.InputStream in = c.getInputStream(); java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream()) {
-                            byte[] buf = new byte[8192];
-                            int n; int total = 0;
-                            while ((n = in.read(buf)) > 0) {
-                                bos.write(buf, 0, n);
-                                total += n;
-                                if (total > 1024 * 1024) return; // защита от больших файлов
-                            }
-                            bytes = bos.toByteArray();
-                        }
-                        Bitmap decoded = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-                        if (decoded == null) return;
-                        AvatarStore.save(BotsActivity.this, jidKey, bytes);
-                        runOnUiThread(() -> {
-                            if (!photoUrl.equals(target.getTag())) return;
-                            target.setImageBitmap(decoded);
-                            target.setVisibility(View.VISIBLE);
-                            target.setClipToOutline(true);
-                            if (fallback != null) fallback.setVisibility(View.GONE);
-                        });
-                    } catch (Throwable t) {
-                        DiagLog.w("BOTS", "miniapp logo load failed " + t);
-                    }
-                }, "miniapp-logo-load").start();
-            } else {
-                avatarPhoto.setVisibility(View.GONE);
-                if (avatar != null) {
-                    avatar.setVisibility(View.VISIBLE);
-                    String letter = title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.getDefault());
-                    avatar.setText("botfather".equals(b.name) ? "🤖" : letter);
-                }
-            }
-            return v;
         }
     }
+
+    private View bindBotRow(LayoutInflater inflater, BotEntry b) {
+        View v = inflater.inflate(R.layout.item_bot_catalog, listContainer, false);
+        TextView avatar = v.findViewById(R.id.avatar);
+        ImageView avatarPhoto = v.findViewById(R.id.avatarPhoto);
+        TextView name = v.findViewById(R.id.name);
+        TextView desc = v.findViewById(R.id.description);
+        TextView stats = v.findViewById(R.id.stats);
+        LinearLayout badges = v.findViewById(R.id.badges);
+        Button cta = v.findViewById(R.id.botCta);
+
+        String title = b.displayName == null || b.displayName.isEmpty() ? b.name : b.displayName;
+        String at = Usernames.atName(b.jid);
+        if (at.isEmpty()) at = "@" + b.name;
+        name.setText(title + "  " + at);
+        String d = b.description != null && !b.description.trim().isEmpty() ? b.description.trim()
+                : (b.about != null ? b.about.trim() : "");
+        desc.setText(d.isEmpty() ? at : d);
+
+        // Ярлыки полки (Рекомендуемое, Популярное, Новое, Тренд и т.п.).
+        if (badges != null) {
+            badges.removeAllViews();
+            if (b.badges != null && !b.badges.isEmpty()) {
+                badges.setVisibility(View.VISIBLE);
+                final float density = getResources().getDisplayMetrics().density;
+                int margin = (int) (6 * density);
+                for (String key : b.badges) {
+                    TextView chip = new TextView(BotsActivity.this);
+                    String label = ("trend".equals(key) && b.trendRank > 0)
+                            ? getString(R.string.badge_trend_rank, b.trendRank)
+                            : badgeLabel(key);
+                    chip.setText(label);
+                    chip.setBackgroundResource(R.drawable.bg_shelf_chip);
+                    chip.setTextSize(11f);
+                    chip.setTextColor(getColor(R.color.text_primary));
+                    chip.setSingleLine(true);
+                    chip.setIncludeFontPadding(false);
+                    chip.setPadding((int) (8 * density), (int) (2 * density),
+                            (int) (8 * density), (int) (2 * density));
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    lp.setMargins(0, 0, margin, 0);
+                    chip.setLayoutParams(lp);
+                    badges.addView(chip);
+                }
+            } else {
+                badges.setVisibility(View.GONE);
+            }
+        }
+
+        // Evidence only: installs when someone uses the bot, stars when
+        // someone rated it (Bayesian avg from the server). Zero stats
+        // render as nothing — never "0 польз. · 0 сообщ." or an index.
+        java.util.List<String> statsParts = new java.util.ArrayList<>();
+        if (b.ratingCount > 0 && b.ratingAvg >= 0) {
+            statsParts.add(getString(R.string.bots_rating, formatRating(b.ratingAvg)) + " (" + b.ratingCount + ")");
+        }
+        int inst = installsShown(b);
+        if (inst > 0) {
+            statsParts.add(getString(R.string.bots_stats_installs, inst));
+        }
+        if (b.commentsCount > 0) {
+            statsParts.add(getString(R.string.bots_stats_comments, b.commentsCount));
+        }
+        stats.setText(android.text.TextUtils.join(" · ", statsParts));
+        stats.setVisibility(statsParts.isEmpty() ? View.GONE : View.VISIBLE);
+        // Тип элемента: бейдж "бот" / "мини-приложение".
+        TextView typeBadge = v.findViewById(R.id.botBadge);
+        if (typeBadge != null) {
+            if ("miniapp".equalsIgnoreCase(b.type)) {
+                typeBadge.setText(R.string.tag_miniapp);
+                typeBadge.setBackgroundResource(R.drawable.tag_miniapp);
+            } else {
+                typeBadge.setText(R.string.tag_bot);
+                typeBadge.setBackgroundResource(R.drawable.tag_bot);
+            }
+        }
+        TextView stateBadge = v.findViewById(R.id.botStateBadge);
+        if (stateBadge != null) {
+            String state = null;
+            if (b.isMine(ownCache)) state = getString(R.string.bot_badge_mine);
+            else if (favCache.contains(normName(b.name))) state = getString(R.string.bot_badge_fav);
+            else if (chatCache.contains(normJid(b.jid))) state = getString(R.string.bot_badge_chats);
+            if (state == null) {
+                stateBadge.setVisibility(View.GONE);
+            } else {
+                stateBadge.setText(state);
+                stateBadge.setVisibility(View.VISIBLE);
+            }
+        }
+
+        // CTA: показываем только "Добавить"; "Открыть" убрано из каталога.
+        boolean installedNow = itemInstalled(b);
+        if (cta != null) {
+            if (installedNow) {
+                cta.setVisibility(View.GONE);
+                cta.setOnClickListener(null);
+            } else {
+                cta.setVisibility(View.VISIBLE);
+                cta.setText(R.string.cta_add);
+                cta.setOnClickListener(v2 -> addItem(b));
+            }
+        }
+
+        Bitmap bmp = AvatarStore.load(BotsActivity.this, b.jid);
+        int sysAvatar = systemBotAvatarRes(b.name);
+        if (bmp != null) {
+            avatarPhoto.setImageBitmap(bmp);
+            avatarPhoto.setVisibility(View.VISIBLE);
+            if (avatar != null) avatar.setVisibility(View.GONE);
+            avatarPhoto.setClipToOutline(true);
+        } else if (sysAvatar != 0 && avatarPhoto != null) {
+            avatarPhoto.setImageResource(sysAvatar);
+            avatarPhoto.setVisibility(View.VISIBLE);
+            avatarPhoto.setClipToOutline(true);
+            if (avatar != null) avatar.setVisibility(View.GONE);
+        } else if (b.photoUrl != null && (b.photoUrl.startsWith("http://") || b.photoUrl.startsWith("https://"))) {
+            // Загружаем логотип mini-app по URL и кешируем как avatar.
+            avatarPhoto.setVisibility(View.GONE);
+            if (avatar != null) {
+                avatar.setVisibility(View.VISIBLE);
+                String letter = title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.getDefault());
+                avatar.setText(letter);
+            }
+            final String photoUrl = b.photoUrl;
+            final String jidKey = b.jid;
+            final ImageView target = avatarPhoto;
+            final TextView fallback = avatar;
+            target.setTag(photoUrl);
+            new Thread(() -> {
+                try {
+                    java.net.URL url = new java.net.URL(photoUrl);
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) url.openConnection();
+                    c.setConnectTimeout(7000);
+                    c.setReadTimeout(10000);
+                    c.setRequestProperty("Accept", "image/png,image/*;q=0.8,*/*;q=0.5");
+                    c.connect();
+                    if (c.getResponseCode() != 200) return;
+                    byte[] bytes;
+                    try (java.io.InputStream in = c.getInputStream(); java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream()) {
+                        byte[] buf = new byte[8192];
+                        int n; int total = 0;
+                        while ((n = in.read(buf)) > 0) {
+                            bos.write(buf, 0, n);
+                            total += n;
+                            if (total > 1024 * 1024) return; // защита от больших файлов
+                        }
+                        bytes = bos.toByteArray();
+                    }
+                    Bitmap decoded = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                    if (decoded == null) return;
+                    AvatarStore.save(BotsActivity.this, jidKey, bytes);
+                    runOnUiThread(() -> {
+                        if (!photoUrl.equals(target.getTag())) return;
+                        target.setImageBitmap(decoded);
+                        target.setVisibility(View.VISIBLE);
+                        target.setClipToOutline(true);
+                        if (fallback != null) fallback.setVisibility(View.GONE);
+                    });
+                } catch (Throwable t) {
+                    DiagLog.w("BOTS", "miniapp logo load failed " + t);
+                }
+            }, "miniapp-logo-load").start();
+        } else {
+            avatarPhoto.setVisibility(View.GONE);
+            if (avatar != null) {
+                avatar.setVisibility(View.VISIBLE);
+                String letter = title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.getDefault());
+                avatar.setText("botfather".equals(b.name) ? "🤖" : letter);
+            }
+        }
+        v.setOnClickListener(view -> onRowClick(b));
+        v.setOnLongClickListener(view -> onRowLongClick(b));
+        return v;
+    }
+
+    private void onRowClick(BotEntry b) {
+        if (b == null) return;
+        com.haligali.messenger.miniapp.MiniApp app =
+                com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.byId(b.name);
+        if (app != null) {
+            // Нажатие по мини-приложению открывает детальную страницу.
+            Intent i = new Intent(BotsActivity.this, CatalogDetailActivity.class);
+            i.putExtra(CatalogDetailActivity.EXTRA_ENTRY, b);
+            startActivity(i);
+            return;
+        }
+        startActivity(b.profileIntent(this));
+    }
+
+    private boolean onRowLongClick(BotEntry b) {
+        if (b == null || b.isMine(ownCache)) return false;
+        boolean nowFav = com.haligali.messenger.util.BotFavorites.toggle(this, b.name);
+        Toast.makeText(this, nowFav ? R.string.bot_added_to_mine
+                : R.string.bot_removed_from_mine, Toast.LENGTH_SHORT).show();
+        final boolean f = nowFav;
+        final String n = b.name;
+        new Thread(() -> com.haligali.messenger.util.BotFavorites.setOnServer(this, n, f),
+                "bot-fav-sync").start();
+        applyFilter(search.getText() == null ? "" : search.getText().toString());
+        return true;
+    }
+
 
     private String badgeLabel(String key) {
         if (key == null) return "";
