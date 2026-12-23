@@ -34,7 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-public class ChannelCatalogActivity extends AppCompatActivity {
+public class ChannelCatalogActivity extends BaseActivity {
 
     private EditText search;
     private View clearBtn;

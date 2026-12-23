@@ -30,7 +30,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-public class ChatActivity extends AppCompatActivity implements XmppManager.XmppListener {
+public class ChatActivity extends BaseActivity implements XmppManager.XmppListener {
 
     public static final String EXTRA_PEER = "peer";
     public static final String EXTRA_TITLE = "title";

@@ -37,7 +37,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-public class ForwardPickerActivity extends AppCompatActivity {
+public class ForwardPickerActivity extends BaseActivity {
     public static final String EXTRA_PEER = "peer";
     public static final String EXTRA_ID = "id";
     public static final String EXTRA_TEXT = "text";

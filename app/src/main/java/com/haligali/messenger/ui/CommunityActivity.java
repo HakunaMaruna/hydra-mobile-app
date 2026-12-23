@@ -33,7 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** One space: its chats, drawn exactly like the chats tab, plus add/remove. */
-public class CommunityActivity extends AppCompatActivity {
+public class CommunityActivity extends BaseActivity {
 
     private static final String EXTRA_ID = "communityId";
 

@@ -23,7 +23,7 @@ import java.util.List;
  * local cache immediately, refreshes it from the server in the background,
  * and unblocks through XmppManager (server IQ + optimistic cache update).
  */
-public class BlockedUsersActivity extends AppCompatActivity {
+public class BlockedUsersActivity extends BaseActivity {
 
     private List<String> items = new ArrayList<>();
     private BlockAdapter adapter;

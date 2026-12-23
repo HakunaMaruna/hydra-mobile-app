@@ -29,7 +29,7 @@ import java.util.List;
  * group chat, a channel, or a shop; a shop publishes a storefront. Storefront/
  * cart/order details are NOT built yet — this screen is the shop list entry.
  */
-public class ShopsActivity extends AppCompatActivity {
+public class ShopsActivity extends BaseActivity {
 
     private ShopAdapter adapter;
 

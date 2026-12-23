@@ -22,7 +22,7 @@ import org.json.JSONObject;
 
 import java.util.List;
 
-public class CartActivity extends AppCompatActivity {
+public class CartActivity extends BaseActivity {
 
     private CartAdapter adapter;
     private TextView total, empty;

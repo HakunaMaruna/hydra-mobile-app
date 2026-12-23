@@ -51,7 +51,7 @@ import java.util.Set;
  * The composer is the shared chat composer (composer_bar): emoji, Aa
  * formatting toggle, attach menu and voice recording behave like in chats.
  */
-public class ChannelCommentsActivity extends AppCompatActivity {
+public class ChannelCommentsActivity extends BaseActivity {
     public static final String EXTRA_CHANNEL = "channelJid";
     public static final String EXTRA_POST_ID = "postId";
     public static final String EXTRA_POST_PREVIEW = "postPreview";

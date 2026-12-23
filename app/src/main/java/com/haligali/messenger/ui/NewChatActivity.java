@@ -26,7 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-public class NewChatActivity extends AppCompatActivity {
+public class NewChatActivity extends BaseActivity {
 
     private static final long DEBOUNCE_MS = 400L;
 

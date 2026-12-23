@@ -24,7 +24,7 @@ import com.haligali.messenger.util.UpdateManager;
 import com.haligali.messenger.util.UpdatePrefs;
 import com.haligali.messenger.util.UpdateRelease;
 
-public class SettingsActivity extends AppCompatActivity {
+public class SettingsActivity extends BaseActivity {
 
     private TextView logsInfo;
     private TextView updateInfo;

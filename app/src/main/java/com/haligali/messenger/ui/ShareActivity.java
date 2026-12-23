@@ -25,7 +25,7 @@ import com.haligali.messenger.util.AvatarStore;
 import java.util.ArrayList;
 import java.util.List;
 
-public class ShareActivity extends AppCompatActivity {
+public class ShareActivity extends BaseActivity {
 
     private static final int TYPE_FAVORITE = 0;
     private static final int TYPE_CHAT = 1;

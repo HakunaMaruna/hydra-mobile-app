@@ -32,7 +32,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-public class ChatsActivity extends AppCompatActivity implements XmppManager.XmppListener {
+public class ChatsActivity extends BaseActivity implements XmppManager.XmppListener {
 
     private ListView list;
     private TextView empty, me;

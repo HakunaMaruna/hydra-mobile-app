@@ -30,7 +30,7 @@ import java.util.List;
  * photo in their profile or their sender header in a group/comment.
  * Swipe or tap edges to page; tap the photo to close.
  */
-public class ProfilePhotoViewerActivity extends AppCompatActivity {
+public class ProfilePhotoViewerActivity extends BaseActivity {
     public static final String EXTRA_JID = "jid";
     public static final String EXTRA_TITLE = "title";
 

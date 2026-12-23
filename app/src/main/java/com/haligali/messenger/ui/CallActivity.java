@@ -36,7 +36,7 @@ import java.util.Locale;
  * round buttons over a dark gradient. Two button sets swap by state:
  * answer/decline while ringing, mic/speaker/hang-up otherwise.
  */
-public class CallActivity extends AppCompatActivity {
+public class CallActivity extends BaseActivity {
 
     private CallManager calls;
     private TextView name;

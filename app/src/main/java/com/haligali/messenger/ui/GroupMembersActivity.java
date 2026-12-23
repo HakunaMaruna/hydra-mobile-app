@@ -38,7 +38,7 @@ import java.util.Set;
  * recycling) — unlike the old modal that rendered every friend inline.
  * Tapping the round arrow forwards the selection to {@link NewGroupActivity}.
  */
-public class GroupMembersActivity extends AppCompatActivity {
+public class GroupMembersActivity extends BaseActivity {
 
     private static final int REQ_CREATE = 77;
 

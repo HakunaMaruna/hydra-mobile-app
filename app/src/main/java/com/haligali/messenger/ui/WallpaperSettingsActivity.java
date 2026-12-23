@@ -17,7 +17,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.haligali.messenger.R;
 import com.haligali.messenger.util.WallpaperStore;
 
-public class WallpaperSettingsActivity extends AppCompatActivity {
+public class WallpaperSettingsActivity extends BaseActivity {
     public static final String EXTRA_PEER = "peer";
 
     private String peer;

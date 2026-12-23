@@ -37,7 +37,7 @@ import java.util.UUID
  * Данные берём из локального реестра установок (`MiniAppRegistry`) и манифеста
  * каталога; ничего не хардкодим — если метаданных нет, соответствующий блок скрыт.
  */
-class MyMiniAppsActivity : AppCompatActivity() {
+class MyMiniAppsActivity : BaseActivity() {
 
     private lateinit var list: LinearLayout
     private lateinit var emptyState: View

@@ -45,7 +45,7 @@ import java.util.Locale;
  * свежие данные из {@code GET /api/v1/catalog/{id}} (статистика, скриншоты,
  * отзывы, распределение оценок) и привязывает действия к серверу.
  */
-public class CatalogDetailActivity extends AppCompatActivity {
+public class CatalogDetailActivity extends BaseActivity {
     public static final String EXTRA_ENTRY = "catalog_entry";
 
     private static final String[] REPORT_REASONS = { "spam", "illegal", "fraud", "other" };

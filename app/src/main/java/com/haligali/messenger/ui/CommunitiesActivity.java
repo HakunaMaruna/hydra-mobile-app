@@ -31,7 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Spaces: named groups of channels and chats, kept on this device. */
-public class CommunitiesActivity extends AppCompatActivity {
+public class CommunitiesActivity extends BaseActivity {
 
     private final List<CommunityStore.Community> items = new ArrayList<>();
     private ListView list;

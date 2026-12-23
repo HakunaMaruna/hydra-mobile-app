@@ -47,10 +47,33 @@ public final class ThemePrefs {
     }
 
     /**
+     * Returns a context whose resources carry the user font scale, so every {@code sp}
+     * inside it (titles, list rows, settings labels) is scaled — not only message text.
+     *
+     * <p>Activities must call this from {@code attachBaseContext}: AppCompat rebuilds the
+     * activity configuration from the system config (which keeps its own {@code fontScale}),
+     * so mutating the {@link android.app.Application} resources alone is ignored for UI.</p>
+     */
+    @NonNull
+    public static Context wrapForFontScale(@NonNull Context base) {
+        try {
+            float scale = getFontScale(base);
+            android.content.res.Configuration cur = base.getResources().getConfiguration();
+            if (Math.abs(cur.fontScale - scale) < 0.001f) return base;
+            android.content.res.Configuration cfg = new android.content.res.Configuration(cur);
+            cfg.fontScale = scale;
+            return base.createConfigurationContext(cfg);
+        } catch (RuntimeException e) {
+            // A broken scale application must never crash an activity's startup.
+            return base;
+        }
+    }
+
+    /**
      * Applies the persisted font scale to the whole app, not just the message text.
      * Writing {@code Configuration.fontScale} on the app resources scales every sp
-     * value (chat list, headers, settings) exactly like the system "display size"
-     * setting; activities created afterwards pick it up automatically.
+     * value for contexts derived from the application (widgets, notifications); UI
+     * activities are scaled via {@link #wrapForFontScale(Context)}.
      */
     public static void applyFontScale(@NonNull Context ctx) {
         try {

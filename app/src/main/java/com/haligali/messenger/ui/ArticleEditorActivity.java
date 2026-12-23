@@ -53,7 +53,7 @@ import java.util.Map;
  * like lists. The title stays a native field above the page. On send the page
  * returns plain HTML in the app's small safe subset.
  */
-public class ArticleEditorActivity extends AppCompatActivity {
+public class ArticleEditorActivity extends BaseActivity {
 
     public static final String EXTRA_PEER = "peer";
     public static final String EXTRA_CHANNEL = "channel";

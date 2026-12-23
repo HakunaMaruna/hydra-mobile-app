@@ -37,7 +37,7 @@ import java.util.Set;
  * with round checkboxes, then press "Add to space". Replaces the old modal
  * list, which could not scroll or search well.
  */
-public class CommunityAddChatsActivity extends AppCompatActivity {
+public class CommunityAddChatsActivity extends BaseActivity {
 
     private static final String EXTRA_ID = "communityId";
     private static final String STATE_SELECTED = "selectedChats";

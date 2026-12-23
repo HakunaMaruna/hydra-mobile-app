@@ -20,7 +20,7 @@ import com.haligali.messenger.util.ThemePrefs;
  *   <li>Runtime dark theme toggle, named <b>Noir</b>.</li>
  * </ul>
  */
-public class HomeActivity extends AppCompatActivity {
+public class HomeActivity extends BaseActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {

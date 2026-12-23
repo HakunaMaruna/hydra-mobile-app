@@ -50,7 +50,7 @@ import java.util.Locale;
  * The entered login survives mode switches; validation errors are cleared.
  * This activity is also the launcher entry (auto-login for saved accounts).
  */
-public class LoginActivity extends AppCompatActivity {
+public class LoginActivity extends BaseActivity {
 
     public static final String EXTRA_MODE = "authMode";
     public static final int MODE_LOGIN = 0;

@@ -29,7 +29,7 @@ import java.util.List;
  * Replies to one message in a separate thread: the list shows only messages
  * whose reply target is the root, and the composer sends with that target.
  */
-public class ThreadActivity extends AppCompatActivity {
+public class ThreadActivity extends BaseActivity {
 
     private static final String EXTRA_PEER = "peer";
     private static final String EXTRA_ROOT_ID = "rootId";

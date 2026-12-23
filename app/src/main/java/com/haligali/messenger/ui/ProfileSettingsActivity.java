@@ -28,7 +28,7 @@ import com.haligali.messenger.util.Usernames;
  * SettingsActivity behind the bottom island — the two screens must not
  * mix account/profile concerns with device/app concerns.
  */
-public class ProfileSettingsActivity extends AppCompatActivity {
+public class ProfileSettingsActivity extends BaseActivity {
 
     private ImageView photoPreview;
     private TextView photoState;
