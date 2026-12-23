@@ -3,6 +3,7 @@ package com.haligali.messenger.util
 import android.content.Context
 import org.jivesoftware.smackx.omemo.OmemoManager
 import org.jivesoftware.smackx.omemo.internal.OmemoDevice
+import com.haligali.messenger.R
 import com.haligali.messenger.util.Str;
 
 /**

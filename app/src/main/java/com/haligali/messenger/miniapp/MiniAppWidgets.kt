@@ -550,7 +550,7 @@ object MiniAppWidgets {
     private fun showAddDialog(activity: Activity) {
         val available = MiniAppRegistry.manifests.filter { !visibleIds.contains(it.id) }
         if (available.isEmpty()) {
-            Toast.makeText(activity, getString(R.string.miniapp_widgets_all_added), Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, activity.getString(R.string.miniapp_widgets_all_added), Toast.LENGTH_SHORT).show()
             return
         }
         val names = available.map { it.title }.toTypedArray()

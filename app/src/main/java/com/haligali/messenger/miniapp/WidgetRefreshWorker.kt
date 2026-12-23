@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import org.json.JSONObject
+import com.haligali.messenger.R
 import java.net.URL
 
 class WidgetRefreshWorker(
