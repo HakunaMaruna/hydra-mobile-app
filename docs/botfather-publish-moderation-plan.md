@@ -456,7 +456,8 @@ Mini app не может напрямую говорить по XMPP, поэто
   панели (`ADMIN_ALERT_BOT_TOKEN` / `ADMIN_ALERT_BOT_NAME`). Гейт `CATALOG_MOD_NOTIFY=0` для
   отключения; при отсутствии токена/ошибке — тихий no-op, исход модерации не меняется.
 - **Тесты:** `server-admin/tools/test_moderation_metrics.py` (метрики + notify: env-gate,
-  no-token, успешная отправка, no-raise). CI подхватывает автоматически (`test_*.py`).
+  no-token, успешная отправка, no-raise). Тест добавлен в явный список шага
+  «Run panel unit tests» в `.github/workflows/server-admin.yml` (PR #8).
 
 ### ⏳ Дальше (опционально)
 - Расширенные уведомления автору от имени отдельного BotFather-бота (когда у BotFather появится
