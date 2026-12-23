@@ -765,3 +765,122 @@ def resolve_appeal(actor, appeal_id, decision, note=""):
     _log(actor, "appeal_resolve", item_id=appeal.get("item_id", ""),
          appeal_id=appeal["id"], note=note)
     return appeal, None
+
+# --- Metrics (P4.2) ----------------------------------------------------------
+
+def _parse_ts(value):
+    """ISO8601 UTC ('...Z') -> epoch seconds (float) или None."""
+    s = str(value or "").strip()
+    if not s:
+        return None
+    # Надёжный разбор без зависимости от tz локали: считаем как UTC.
+    try:
+        base = s.rstrip("Z")
+        if "." in base:
+            base = base.split(".", 1)[0]
+        parts = base.replace("T", "-").replace(":", "-").split("-")
+        if len(parts) >= 6:
+            y, mo, d, hh, mm, ss = [int(x) for x in parts[:6]]
+            import calendar
+            return float(calendar.timegm((y, mo, d, hh, mm, ss, 0, 0, 0)))
+    except Exception:
+        return None
+    return None
+
+
+def moderation_metrics():
+    """Сводные метрики модерации (read-only) для дашборда/вкладки «Метрики».
+
+    Считается по сторам каталога: submissions/appeals/items/comments +
+    moderation_log. Не меняет состояние.
+    """
+    with catalog._CATALOG_LOCK:
+        subs = list(_load_map(SUBMISSIONS_FILE).values())
+        appeals = list(_load_map(APPEALS_FILE).values())
+        items = list(catalog._load_items_locked().values())
+        comments_raw = catalog._load_json(catalog.CATALOG_COMMENTS_FILE) or {}
+        log_entries = _load_list(MODERATION_LOG_FILE)
+
+    # Заявки (submissions)
+    sub_counts = {k: 0 for k in ("draft", "pending", "approved", "rejected", "withdrawn")}
+    review_secs = []
+    decided = 0
+    for s in subs:
+        st = str(s.get("status") or "").lower()
+        if st in sub_counts:
+            sub_counts[st] += 1
+        if st in ("approved", "rejected"):
+            decided += 1
+            a = _parse_ts(s.get("submitted_at"))
+            b = _parse_ts(s.get("decided_at"))
+            if a is not None and b is not None and b >= a:
+                review_secs.append(b - a)
+    avg_review_sec = int(sum(review_secs) / len(review_secs)) if review_secs else None
+    # median
+    med_review_sec = None
+    if review_secs:
+        rs = sorted(review_secs)
+        mid = len(rs) // 2
+        med_review_sec = int(rs[mid] if len(rs) % 2 else (rs[mid - 1] + rs[mid]) / 2)
+
+    approved_n = sub_counts.get("approved", 0)
+    rejected_n = sub_counts.get("rejected", 0)
+    decided_n = approved_n + rejected_n
+    reject_rate = round((rejected_n / decided_n) * 100, 1) if decided_n else None
+
+    # Элементы каталога
+    item_counts = {}
+    for it in items:
+        st = str(it.get("status") or "draft").lower()
+        item_counts[st] = item_counts.get(st, 0) + 1
+
+    # Апелляции
+    appeal_counts = {"open": 0, "accepted": 0, "declined": 0}
+    for ap in appeals:
+        st = str(ap.get("status") or "open").lower()
+        if st in appeal_counts:
+            appeal_counts[st] += 1
+
+    # Комментарии (все item_id)
+    comment_counts = {"pending": 0, "published": 0, "rejected": 0}
+    if isinstance(comments_raw, dict):
+        for per in comments_raw.values():
+            for c in (per if isinstance(per, list) else []):
+                if isinstance(c, dict):
+                    st = str(c.get("status") or "").lower()
+                    if st in comment_counts:
+                        comment_counts[st] += 1
+
+    # Последние действия
+    recent = []
+    try:
+        entries_sorted = sorted(log_entries, key=lambda e: str(e.get("ts", "")), reverse=True)
+        for e in entries_sorted[:10]:
+            recent.append({
+                "ts": e.get("ts", ""),
+                "actor": e.get("actor", ""),
+                "action": e.get("action", ""),
+                "item_id": e.get("item_id", ""),
+                "note": str(e.get("note") or "")[:120],
+            })
+    except Exception:
+        recent = []
+
+    return {
+        "submissions": {
+            "total": len(subs),
+            "by_status": sub_counts,
+            "decided": decided_n,
+            "approved": approved_n,
+            "rejected": rejected_n,
+            "reject_rate_pct": reject_rate,
+            "avg_review_sec": avg_review_sec,
+            "median_review_sec": med_review_sec,
+        },
+        "items": {"total": len(items), "by_status": item_counts},
+        "appeals": {"total": len(appeals), "by_status": appeal_counts},
+        "comments": {"total": sum(comment_counts.values()), "by_status": comment_counts},
+        "queue_pending": sub_counts.get("pending", 0) + comment_counts.get("pending", 0) + appeal_counts.get("open", 0),
+        "recent": recent,
+    }
+

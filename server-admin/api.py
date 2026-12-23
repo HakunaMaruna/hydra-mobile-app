@@ -215,6 +215,80 @@ def _invite_token_ok(token):
     t = (token or "").strip().lower()
     return t if (_INVITE_TOKEN_RE.match(t) or _INVITE_HASH_RE.match(t)) else ""
 
+
+def _catalog_item_title(item_id):
+    """Название элемента каталога для уведомлений (best-effort, любой статус)."""
+    try:
+        from hg_panel import catalog as _cat
+        with _cat._CATALOG_LOCK:
+            items = _cat._load_items_locked()
+            it = (items or {}).get(str(item_id or ""))
+            return str((it or {}).get("title") or "")
+    except Exception:
+        return ""
+
+def _catalog_mod_notify(owner, action, item_id="", item_title="", note=""):
+    """P4.1: уведомление владельцу о решении модерации (best-effort).
+
+    Канал: Bot API gateway (ADMIN_ALERT_BOT_API) от имени бота, токен которого
+    настроен для панели (ADMIN_ALERT_BOT_TOKEN / ADMIN_ALERT_BOT_NAME).
+    Ничего не делает, если уведомления выключены или бот не настроен.
+    Никогда не бросает исключение и не влияет на исход модерации.
+    """
+    try:
+        enabled = os.environ.get("CATALOG_MOD_NOTIFY", "1").strip().lower()
+        if enabled in ("0", "false", "no", "off"):
+            return False
+        owner = str(owner or "").strip()
+        if not owner:
+            return False
+        # lazy import: alerts уже загружен, но берём модуль для актуальных значений.
+        from hg_panel import alerts as _alerts
+        token = _alerts._alert_bot_token()
+        api = (_alerts.ALERT_BOT_API or "http://172.17.0.1:8789").strip().rstrip("/")
+        if not token or not api:
+            return False
+        title = str(item_title or item_id or "приложение").strip()
+        note = str(note or "").strip()
+        if action == "approved":
+            text = "✅ Ваше приложение «" + title + "» одобрено и опубликовано в каталоге."
+        elif action == "rejected":
+            text = "❌ Ваше приложение «" + title + "» отклонено модератором."
+            if note:
+                text += "\nПричина: " + note
+            text += "\n\nВы можете исправить описание и отправить заявку повторно."
+        elif action == "appeal_accepted":
+            text = "✅ Ваша апелляция по «" + title + "» принята. Заявка возвращена на модерацию."
+            if note:
+                text += "\nКомментарий: " + note
+        elif action == "appeal_declined":
+            text = "❌ Ваша апелляция по «" + title + "» отклонена."
+            if note:
+                text += "\nКомментарий: " + note
+        elif action == "hidden":
+            text = "⚠️ Ваше приложение «" + title + "» скрыто модератором."
+            if note:
+                text += "\nПричина: " + note
+        else:
+            return False
+        payload = json.dumps({"chat_id": owner, "text": text}, ensure_ascii=False).encode("utf-8")
+        req = urllib.request.Request(
+            api + "/bot" + token + "/sendMessage",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            resp.read(256)
+        return True
+    except Exception as e:
+        try:
+            print(json.dumps({"time": int(time.time() * 1000), "catalog_notify_error": str(e)[:200]}, ensure_ascii=False), flush=True)
+        except Exception:
+            pass
+        return False
+
+
 def _miniapp_error_code(code):
     """HTTP-статус для кода ошибки конвейера модерации (hg_panel.submissions).
 
@@ -1269,6 +1343,10 @@ class Handler(BaseHTTPRequestHandler):
                     offset=_offset,
                 ))
 
+            if path == "/api/v1/catalog/admin/metrics":
+                # P4.2: сводные метрики модерации (read-only).
+                return self.send_json(submissions.moderation_metrics())
+
             # --- BotFather mini app (P3): owner-scoped GET. Подписанный
             # initData приходит в query (см. _miniapp_uid).
             if (path in ("/api/v1/botfather/bots", "/api/v1/botfather/apps")
@@ -2018,6 +2096,17 @@ class Handler(BaseHTTPRequestHandler):
                 self.audit("catalog.submission_" + ("approve" if _mod_s_app else "reject"),
                            _sid, details=("note=" + _note[:120]) if _note else "")
                 invalidate_caches()
+                # P4.1: уведомление владельцу (best-effort, не ломает модерацию).
+                try:
+                    _catalog_mod_notify(
+                        str((_res or {}).get("owner") or ""),
+                        "approved" if _mod_s_app else "rejected",
+                        item_id=str((_res or {}).get("item_id") or ""),
+                        item_title=_catalog_item_title(str((_res or {}).get("item_id") or "")),
+                        note=_note,
+                    )
+                except Exception:
+                    pass
                 return self.send_json({"ok": True, "submission": _res})
             if _mod_i_status:
                 _iid = _mod_i_status.group(1)
@@ -2028,6 +2117,18 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": _err}, _miniapp_error_code(_err))
                 self.audit("catalog.item_status", _iid, details="status=" + _status)
                 invalidate_caches()
+                # P4.1: уведомляем владельца о скрытии (важное решение модерации).
+                if _status == "hidden":
+                    try:
+                        _catalog_mod_notify(
+                            str((_item or {}).get("owner") or ""),
+                            "hidden",
+                            item_id=_iid,
+                            item_title=str((_item or {}).get("title") or ""),
+                            note=_note,
+                        )
+                    except Exception:
+                        pass
                 return self.send_json({"ok": True, "item": _item})
             if _mod_i_feature:
                 _iid = _mod_i_feature.group(1)
@@ -2049,6 +2150,17 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": _err}, _miniapp_error_code(_err))
                 self.audit("catalog.appeal_resolve", _aid, details="decision=" + _decision)
                 invalidate_caches()
+                # P4.1: уведомление владельцу о решении по апелляции.
+                try:
+                    _catalog_mod_notify(
+                        str((_res or {}).get("owner") or ""),
+                        "appeal_accepted" if _decision == "accepted" else "appeal_declined",
+                        item_id=str((_res or {}).get("item_id") or ""),
+                        item_title=_catalog_item_title(str((_res or {}).get("item_id") or "")),
+                        note=_note,
+                    )
+                except Exception:
+                    pass
                 return self.send_json({"ok": True, "appeal": _res})
 
             invalidate_caches()
