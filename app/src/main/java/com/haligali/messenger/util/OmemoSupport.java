@@ -917,32 +917,38 @@ public final class OmemoSupport {
     }
 
     /**
-     * Record the sender device fingerprint after a decrypt and enforce the
-     * fail-closed trust policy for incoming messages: a first-seen device or an
-     * unchanged fingerprint is accepted, while a changed fingerprint on a known
-     * device is rejected (returns false) until the user confirms the new key.
-     * Missing trust data also fails closed so a message is never delivered
-     * without a recorded identity.
+     * Record the sender device fingerprint after a decrypt and apply the trust
+     * policy for incoming messages. A first-seen device or an unchanged
+     * fingerprint is accepted. A changed fingerprint on a known device is
+     * recorded (so the UI can show its key-change banner) but the message is
+     * still delivered: it decrypted, so it really was produced by the key it
+     * claims. Dropping it here used to lose every later message from that
+     * device with no trace, which is exactly the "peer's messages never
+     * arrive" bug. Outgoing encryption stays fail-closed in the trust
+     * callback until the user confirms the new fingerprint.
      */
     public boolean verifySender(@Nullable OmemoMessage.Received received) {
+        if (received == null) return false;
         try {
             Context c = appCtx;
-            if (c == null || received == null) return false;
             OmemoDevice d = received.getSenderDevice();
             OmemoFingerprint fp = received.getSendersFingerprint();
-            if (d == null || fp == null) return false;
-            String state = OmemoTrustStore.observe(c, d.getJid().toString(),
-                    d.getDeviceId(), fp.toString());
-            if (OmemoTrustStore.STATE_CHANGED.equals(state)) {
-                DiagLog.w("Omemo", "dropping message from changed identity peer=" + d.getJid()
-                        + " device=" + d.getDeviceId());
-                return false;
+            if (c != null && d != null && fp != null) {
+                String state = OmemoTrustStore.observe(c, d.getJid().toString(),
+                        d.getDeviceId(), fp.toString());
+                if (OmemoTrustStore.STATE_CHANGED.equals(state)) {
+                    DiagLog.w("Omemo", "delivering message from changed identity, "
+                            + "key-change banner shown peer=" + d.getJid()
+                            + " device=" + d.getDeviceId());
+                }
             }
-            return true;
         } catch (Throwable t) {
-            DiagLog.w("Omemo", "sender trust check failed, dropping message: " + t);
-            return false;
+            // Trust data is a UX signal, not an authentication gate: the stanza
+            // already decrypted, so never turn a bookkeeping failure into a
+            // silently lost message.
+            DiagLog.w("Omemo", "sender identity check failed, delivering anyway: " + t);
         }
+        return true;
     }
 
     /**
