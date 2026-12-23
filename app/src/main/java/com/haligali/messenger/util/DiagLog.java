@@ -87,10 +87,31 @@ public final class DiagLog {
                 try {
                     StringWriter sw = new StringWriter();
                     throwable.printStackTrace(new PrintWriter(sw));
-                    e("CRASH", "thread=" + thread.getName() + "\n" + sw);
+                    String msg = "thread=" + thread.getName() + "\n" + sw;
+                    e("CRASH", msg);
+                    // Дублируем в отдельный файл и fsync: при внезапной смерти процесса
+                    // буфер обычного лога может не успеть попасть на диск.
+                    writeCrashFileLocked(msg);
                 } catch (Throwable ignored) {}
                 if (previous != null) previous.uncaughtException(thread, throwable);
             });
+        } catch (Throwable ignored) {}
+    }
+
+    /** Отдельный crash-файл (перезаписывается последним крэшем) для надёжной диагностики. */
+    private static void writeCrashFileLocked(@NonNull String message) {
+        try {
+            File dir = logFile != null ? logFile.getParentFile() : null;
+            if (dir == null) return;
+            File crash = new File(dir, "crash_last.txt");
+            java.io.FileOutputStream fos = new java.io.FileOutputStream(crash, false);
+            try {
+                String payload = TS.format(new Date()) + " E/CRASH: " + message + "\n";
+                fos.write(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                fos.getFD().sync();
+            } finally {
+                fos.close();
+            }
         } catch (Throwable ignored) {}
     }
 
@@ -165,9 +186,11 @@ public final class DiagLog {
         synchronized (LOCK) {
             if (logFile == null) return "(лог пуст)";
             File old = new File(logFile.getParentFile(), "hydra.old.log");
-            if (!logFile.exists() && !old.exists()) return "(лог пуст)";
+            File crash = new File(logFile.getParentFile(), "crash_last.txt");
+            if (!logFile.exists() && !old.exists() && !crash.exists()) return "(лог пуст)";
             StringBuilder sb = new StringBuilder();
-            for (File f : new File[]{old, logFile}) {
+            // crash_last.txt первым: последний крэш важнее обычного хвоста.
+            for (File f : new File[]{crash, old, logFile}) {
                 if (f == null || !f.exists()) continue;
                 try (BufferedReader r = new BufferedReader(new FileReader(f))) {
                     String line;
