@@ -89,10 +89,11 @@
         <HorizontalScrollView android:id="@+id/miniAppWidgets"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:scrollbars="none" android:paddingStart="16dp" android:paddingEnd="16dp"
+            android:clipChildren="false" android:clipToPadding="false"
             android:layout_marginBottom="8dp">
             <LinearLayout android:id="@+id/miniAppWidgetsRow"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:orientation="horizontal" />
+                android:orientation="horizontal" android:clipChildren="false" android:clipToPadding="false" />
         </HorizontalScrollView>
 
         <!-- Chat type filters: all, direct, groups, channels. -->

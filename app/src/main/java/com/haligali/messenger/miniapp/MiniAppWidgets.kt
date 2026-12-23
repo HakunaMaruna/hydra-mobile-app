@@ -118,6 +118,7 @@ object MiniAppWidgets {
             val widget = app.createWidget(activity)
 
             val container = FrameLayout(activity)
+            container.tag = id
             val widthPx = dp(activity, WIDGET_WIDTH_DP)
             val heightPx = dp(activity, WIDGET_HEIGHT_DP)
             val marginPx = dp(activity, WIDGET_MARGIN_DP)
@@ -142,9 +143,14 @@ object MiniAppWidgets {
                 if (editMode) exitEditMode() else app.open(activity)
             }
             touch.setOnLongClickListener {
+                // Удерживаем жест за собой: после long-press сразу можно тянуть виджет,
+                // не давая HorizontalScrollView перехватить движение как скролл.
+                it.parent?.requestDisallowInterceptTouchEvent(true)
                 enterEditMode()
                 true
             }
+            // Зажатие+перетаскивание в режиме правки меняет порядок виджетов.
+            attachDragHandler(activity, row, container, touch)
             container.addView(touch)
 
             // Красный крестик удаления: тонкий, в круге, в правом верхнем углу.
@@ -317,6 +323,7 @@ object MiniAppWidgets {
     }
 
     private fun enterEditMode() {
+        if (editMode) return // уже в режиме правки: не плодим повторные аниматоры тряски
         editMode = true
         containers.forEach { c ->
             val close = findClose(c)
@@ -333,6 +340,167 @@ object MiniAppWidgets {
             close?.visibility = android.view.View.GONE
             c.rotation = 0f
         }
+    }
+
+    /**
+     * Перетаскивание виджета в режиме правки (влево/вправо) с перестановкой.
+     *
+     * Модель — индексно-слотовая: решение о перестановке считается из смещения пальца
+     * и ширины ячейки, а не из View.left (который между кадрами устаревает).
+     * Пока палец ведёт виджет, соседи плавно сдвигаются, освобождая целевую ячейку.
+     * В обычном режиме обработчик не перехватывает жесты — работают click/longClick.
+     */
+    private fun attachDragHandler(
+        activity: Activity,
+        row: LinearLayout,
+        container: FrameLayout,
+        touch: android.view.View
+    ) {
+        val touchSlop = android.view.ViewConfiguration.get(activity).scaledTouchSlop
+        var downRawX = 0f
+        var dragging = false
+        var startIndex = 0
+        var targetIndex = 0
+
+        touch.setOnTouchListener { v, ev ->
+            if (!editMode) return@setOnTouchListener false
+            when (ev.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downRawX = ev.rawX
+                    dragging = false
+                    startIndex = row.indexOfChild(container).coerceAtLeast(0)
+                    targetIndex = startIndex
+                    // В режиме правки тянем виджет, а не скроллим ряд.
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                    false // короткий тап без движения должен дойти до click
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dx = ev.rawX - downRawX
+                    if (!dragging && kotlin.math.abs(dx) > touchSlop) {
+                        dragging = true
+                        // Начали перетаскивание: поднимаем виджет и гасим его тряску.
+                        stopShakeFor(container)
+                        container.animate().cancel()
+                        container.scaleX = 1.06f
+                        container.scaleY = 1.06f
+                        container.alpha = 0.94f
+                        container.elevation = dp(activity, 10).toFloat()
+                        container.translationZ = dp(activity, 10).toFloat()
+                        v.parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                    if (dragging) {
+                        container.translationX = dx
+                        val slot = slotWidthPx(activity, container)
+                        val count = widgetChildren(row).size
+                        val target = (startIndex + Math.round(dx / slot))
+                            .coerceIn(0, (count - 1).coerceAtLeast(0))
+                        if (target != targetIndex) {
+                            targetIndex = target
+                            // Лёгкий тактильный отклик на смену позиции.
+                            container.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                            reflowNeighbours(row, container, startIndex, targetIndex, slot)
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    if (dragging) {
+                        commitDrag(activity, row, startIndex, targetIndex)
+                        dragging = false
+                        v.isPressed = false // не даём click сработать после перетаскивания
+                        true
+                    } else {
+                        false
+                    }
+                }
+                else -> false
+            }
+        }
+    }
+
+    /** Шаг между ячейками виджета (ширина карточки + правый отступ), в пикселях. */
+    private fun slotWidthPx(activity: Activity, container: FrameLayout): Float {
+        val lp = container.layoutParams as? LinearLayout.LayoutParams
+        val w = if (container.width > 0) container.width else dp(activity, WIDGET_WIDTH_DP)
+        val m = lp?.rightMargin ?: dp(activity, WIDGET_MARGIN_DP)
+        return (w + m).toFloat().coerceAtLeast(1f)
+    }
+
+    /** Виджеты в ряду: у контейнеров виджетов tag = String id, служебные кнопки — без tag. */
+    private fun widgetChildren(row: LinearLayout): List<FrameLayout> {
+        val out = ArrayList<FrameLayout>()
+        for (i in 0 until row.childCount) {
+            val c = row.getChildAt(i)
+            if (c is FrameLayout && c.tag is String) out.add(c)
+        }
+        return out
+    }
+
+    /**
+     * Сдвигает соседей между текущей и целевой ячейкой, освобождая место под
+     * перетаскиваемый виджет: ровно на одну ячейку с короткой плавной анимацией.
+     */
+    private fun reflowNeighbours(row: LinearLayout, dragged: FrameLayout, from: Int, to: Int, slot: Float) {
+        widgetChildren(row).forEachIndexed { k, w ->
+            if (w === dragged) return@forEachIndexed
+            val tx = when {
+                to > from && k in (from + 1)..to -> -slot
+                to < from && k in to until from -> slot
+                else -> 0f
+            }
+            w.animate().cancel()
+            w.animate().translationX(tx)
+                .setDuration(150)
+                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                .start()
+        }
+    }
+
+    /** Фиксирует виджет на новой позиции, сохраняет порядок и возвращает тряску. */
+    private fun commitDrag(activity: Activity, row: LinearLayout, from: Int, to: Int) {
+        val widgets = widgetChildren(row)
+        val present = widgets.mapNotNull { it.tag as? String }
+        // Обычный случай: у всех виджетов есть стабильный id — переставляем и сохраняем.
+        if (present.size == widgets.size && present.size > 1) {
+            val byId = HashMap<String, FrameLayout>()
+            widgets.forEach { w -> (w.tag as? String)?.let { byId[it] = w } }
+            // Виджеты идут первыми; служебные кнопки («скрыть»/«+») остаются в конце.
+            widgets.forEach { row.removeView(it) }
+            WidgetLayoutLogic.move(present, from, to).forEachIndexed { i, id ->
+                byId[id]?.let { row.addView(it, i) }
+            }
+            val order = widgetChildren(row).mapNotNull { it.tag as? String }
+            // Порядок храним по стабильным id; неизвестные (нет в каталоге) — в конце.
+            val missing = visibleIds.filter { it !in order }
+            visibleIds.clear()
+            visibleIds.addAll(order)
+            visibleIds.addAll(missing)
+            saveVisible(activity)
+            containers.clear()
+            containers.addAll(widgetChildren(row))
+        }
+        // Возврат к «покойному» виду: без подъёма и смещения.
+        widgetChildren(row).forEach { w ->
+            w.animate().cancel()
+            w.translationX = 0f
+            w.scaleX = 1f
+            w.scaleY = 1f
+            w.alpha = 1f
+            w.elevation = 0f
+            w.translationZ = 0f
+        }
+        // В режиме правки заново включаем тряску, без дублей аниматоров.
+        if (editMode) {
+            stopShake()
+            containers.forEach { startShake(it) }
+        }
+    }
+
+    private fun stopShakeFor(view: android.view.View) {
+        val toRemove = animators.filter { it.target === view }
+        toRemove.forEach { it.cancel(); view.rotation = 0f; animators.remove(it) }
     }
 
     private fun startShake(view: android.view.View) {

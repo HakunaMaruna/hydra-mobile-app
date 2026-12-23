@@ -212,9 +212,11 @@ public final class BottomIsland {
         View v = root.findViewById(id);
         if (!(v instanceof TextView)) return;
         TextView tv = (TextView) v;
-        if (count > 0) {
+        // Формат счётчика (в т.ч. «99+») — в чистой логике, покрытой юнит-тестами.
+        String label = com.haligali.messenger.miniapp.WidgetLayoutLogic.INSTANCE.badgeLabel(count);
+        if (label != null) {
             tv.setVisibility(View.VISIBLE);
-            tv.setText(count > 99 ? "99+" : String.valueOf(count));
+            tv.setText(label);
         } else {
             tv.setVisibility(View.GONE);
         }
