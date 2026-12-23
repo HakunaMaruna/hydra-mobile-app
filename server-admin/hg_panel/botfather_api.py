@@ -36,20 +36,22 @@ PUBLIC_BASE = os.environ.get("MINIAPP_PUBLIC_BASE", "https://hydrachat.online")
 
 BOT_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,25}_bot$")
 
-# Запрещённые имена. Первая часть совпадает с RESERVED в
-# server/botfather/botfather.py (там список без суффикса ``_bot`` и потому
-# фактически недостижим — имя обязано им заканчиваться), вторая часть —
-# системные ``_bot``-аккаунты, которые нельзя занимать пользователю.
-RESERVED = frozenset({
-    "admin", "administrator", "alice", "bob", "botfather", "support", "system",
-    "root", "xmpp", "server", "official", "help", "test", "null", "webmaster",
-    "postmaster", "hydra", "haligali", "hali", "gali", "moderator", "mod",
-    "owner", "api", "users", "user", "channels", "channel", "groups", "group",
-    "chat", "chats", "search", "catalog", "settings", "profile", "news",
-    "info", "about", "login", "register", "home", "welcome", "security",
-    "abuse", "service", "staff", "team", "mail", "press", "office",
-    # системные боты
-    "tokenbot", "botfather_bot", "support_bot", "hgmonitor_bot",
+# Запрещённые имена. Основа списка должна совпадать с _RESERVED_STEMS в
+# server/botfather/botfather.py (там же производятся <основа>_bot и системные
+# боты; паритет проверяет tools/test_botname_rules_parity.py).
+_RESERVED_STEMS = frozenset({
+    "admin", "administrator", "alice", "bob", "botfather", "support",
+    "system", "root", "xmpp", "server", "official", "help", "test", "null",
+    "webmaster", "postmaster", "hydra", "haligali", "hali", "gali",
+    "moderator", "mod", "owner", "api", "users", "user", "channels",
+    "channel", "groups", "group", "chat", "chats", "search", "catalog",
+    "settings", "profile", "news", "info", "about", "login", "register",
+    "home", "welcome", "security", "abuse", "service", "staff", "team",
+    "mail", "press", "office", "tokenbot",
+})
+RESERVED = _RESERVED_STEMS | frozenset(s + "_bot" for s in _RESERVED_STEMS) | frozenset({
+    # системные боты, у которых нет одноимённого аккаунта-основы
+    "hgmonitor_bot",
 })
 
 DESCRIPTION_MAX = 512

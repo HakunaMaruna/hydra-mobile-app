@@ -5,10 +5,12 @@ on:
     branches: [ main, feature/ejabberd-admin ]
     paths:
       - 'server-admin/**'
+      - 'server/botfather/botfather.py'
       - '.github/workflows/server-admin.yml'
   pull_request:
     paths:
       - 'server-admin/**'
+      - 'server/botfather/botfather.py'
       - '.github/workflows/server-admin.yml'
   workflow_dispatch:
 
@@ -48,7 +50,8 @@ jobs:
           export PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.
           for t in test_catalog.py test_submissions.py test_moderation_api.py \
                    test_moderation_metrics.py test_public_bot_privacy.py \
-                   test_botfather_api.py test_botfather_routes.py; do
+                   test_botfather_api.py test_botfather_routes.py \
+                   test_botname_rules_parity.py; do
             echo "== tools/$t"
             python3 "tools/$t"
           done

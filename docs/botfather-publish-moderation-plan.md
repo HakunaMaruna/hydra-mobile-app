@@ -466,4 +466,18 @@ Mini app не может напрямую говорить по XMPP, поэто
 **Технические долги:** монолит `server-admin/api.py`; два параллельных каталога
 (`hg_panel/miniapps.py` vs `catalog.py`); файловый стор без транзакций (Postgres — отдельная задача).
 
+### 🔧 Долг закрыт: паритет правил имён BotFather (XMPP ↔ mini app)
+- В `server/botfather/botfather.py` `RESERVED` хранил основы без `_bot` (`botfather`,
+  `support`, `admin`, …), а `name_problem`/`_create_bot` проверяют имя, обязанное
+  заканчиваться на `_bot` → список был недостижим: `botfather_bot`, `support_bot`,
+  `hgmonitor_bot`, `admin_bot`, `tokenbot_bot` проходили проверку.
+- Теперь оба модуля (`server/botfather/botfather.py` и `server-admin/hg_panel/botfather_api.py`)
+  строят `RESERVED` из `_RESERVED_STEMS` + производных `<основа>_bot` + системные боты
+  (`hgmonitor_bot`). `name_problem` в XMPP-боте проверяет `RESERVED` до формы имени и
+  отвечает «Это имя занято системой, выберите другое.»
+- Паритет закреплён тестом `server-admin/tools/test_botname_rules_parity.py` (равенство
+  `RESERVED` в обе стороны, одинаковый вердикт по кандидатам, равенство квот) и регрессией
+  в `server/botfather/test_botfather_dialog.py`; тест добавлен в CI (`server-admin.yml`,
+  триггер также на `server/botfather/botfather.py`).
+
 

@@ -101,6 +101,31 @@ class DialogTest(unittest.TestCase):
         self.assertIn("длинное", bf.name_problem("a" * 30 + "_bot"))
         self.assertIn("пусто", bf.name_problem("  "))
 
+    def test_reserved_names_are_rejected(self):
+        # Регрессия: раньше список содержал только основы (botfather, support),
+        # а имя обязано заканчиваться на _bot — поэтому проверка была мертва.
+        for name in ("botfather_bot", "support_bot", "hgmonitor_bot",
+                     "admin_bot", "tokenbot_bot", "@BotFather_Bot"):
+            reason = bf.name_problem(name)
+            self.assertIn("занято системой", reason, name)
+            self.assertEqual("", bf.name_problem("echo_bot"), "echo_bot должен быть допустим")
+
+    def test_reserved_name_not_created(self):
+        self.b.say("/newbot")
+        out = self.b.say("botfather_bot")
+        self.assertIn("занято системой", out)
+        self.assertNotIn("botfather_bot", self.fake_users)
+        self.assertEqual(bf.pending_get(USER)["flow"], "newbot")
+        out = self.b.say("/newbot support_bot")
+        self.assertIn("занято системой", out)
+        self.assertNotIn("support_bot", self.fake_users)
+
+    def test_reserved_is_reachable_for_suffixed_names(self):
+        # Каждое имя с суффиксом _bot не должно считаться допустимым, если
+        # его основа зарезервирована.
+        for stem in ("admin", "support", "botfather", "tokenbot"):
+            self.assertIn("занято системой", bf.name_problem(stem + "_bot"), stem)
+
     # --- /newbot guided ----------------------------------------------------
     def test_newbot_asks_name_then_creates(self):
         out = self.b.say("/newbot")
