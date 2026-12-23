@@ -39,17 +39,24 @@ import com.haligali.messenger.ui.ChatsActivity;
  * unread count for the launcher badge.</p>
  */
 public final class Notifier {
-    // v3: carries the app's own bundled sound (res/raw/hydra_notify). A fresh
-    // channel id is required because Android never re-applies sound/importance
-    // to an already-created channel — the old v2 froze whatever the system
-    // default sound (possibly none) was at first creation.
-    private static final String CHANNEL = "hg_messages_v3";
+    // v4: carries the app's own bundled sound (res/raw/hydra_notify), referenced
+    // by its stable NAME (…/raw/hydra_notify), not by a numeric resource id.
+    // A numeric id (…/<R.raw.hydra_notify>) is baked into the channel at creation
+    // and is NOT stable across APK rebuilds: adding/removing any resource shifts
+    // the ids, so after an app update the frozen channel pointed at a different
+    // (or missing) resource and rang nothing. The name form resolves on every
+    // play, so the bundled sound survives updates.
+    // A fresh channel id is also required because Android never re-applies
+    // sound/importance to an already-created channel — the old ids froze
+    // whatever the sound was at first creation.
+    private static final String CHANNEL = "hg_messages_v4";
     /** Silent channel used by chats whose mute toggle is on. */
     private static final String CHANNEL_SILENT = "hg_messages_silent";
     /** Message reminders ("in an hour", "tomorrow 9:00"). */
     private static final String CHANNEL_REMINDERS = "hg_reminders_v1";
     private static final String LEGACY_CHANNEL = "hg_messages";
-    private static final String PREV_CHANNEL = "hg_messages_v2";
+    private static final String PREV_CHANNEL_V2 = "hg_messages_v2";
+    private static final String PREV_CHANNEL_V3 = "hg_messages_v3";
     private static final String GROUP = "hg_messages_group";
     private static final int SUMMARY_ID = 1000;
     private static final int ID_BASE = 2000;
@@ -68,10 +75,15 @@ public final class Notifier {
         try {
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
-            // Older builds used a default-importance channel; remove it so users
-            // get the new heads-up channel with sound/vibration/badge.
-            try { nm.deleteNotificationChannel(LEGACY_CHANNEL); } catch (Throwable ignored) {}
-            try { nm.deleteNotificationChannel(PREV_CHANNEL); } catch (Throwable ignored) {}
+            // Remove superseded channels so the new heads-up channel with
+            // sound/vibration/badge is created fresh. v3 stored the sound as a
+            // numeric resource id, which goes stale on update, so it is dropped
+            // too and v4 (name-based) takes over with a working sound.
+            try {
+                nm.deleteNotificationChannel(LEGACY_CHANNEL);
+                nm.deleteNotificationChannel(PREV_CHANNEL_V2);
+                nm.deleteNotificationChannel(PREV_CHANNEL_V3);
+            } catch (Throwable ignored) {}
             NotificationChannel ch = new NotificationChannel(CHANNEL,
                     ctx.getString(R.string.notify_channel_messages),
                     NotificationManager.IMPORTANCE_HIGH);
@@ -85,7 +97,12 @@ public final class Notifier {
                     .setUsage(AudioAttributes.USAGE_NOTIFICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build();
-            Uri soundUri = Uri.parse("android.resource://" + ctx.getPackageName() + "/" + R.raw.hydra_notify);
+            // Stable, update-proof form: package + "raw/<name>". The name is
+            // derived from the resource id so a rename can never drift out of
+            // sync, and a numeric id is never baked into the channel (it would
+            // break the moment resource ids shift in a new build).
+            String resName = ctx.getResources().getResourceEntryName(R.raw.hydra_notify);
+            Uri soundUri = Uri.parse("android.resource://" + ctx.getPackageName() + "/raw/" + resName);
             ch.setSound(soundUri, attrs);
             nm.createNotificationChannel(ch);
             try {
