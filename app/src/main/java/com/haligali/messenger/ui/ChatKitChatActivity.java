@@ -4342,6 +4342,15 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 openChannelSettings(false);
                 return;
             }
+            // Боты — в профиль бота, а не в обычный профиль пользователя.
+            if (com.haligali.messenger.util.Usernames.isBot(peer)) {
+                android.content.Intent i = new android.content.Intent(this, BotProfileActivity.class);
+                i.putExtra(BotProfileActivity.EXTRA_JID, peer);
+                i.putExtra(BotProfileActivity.EXTRA_NAME, com.haligali.messenger.util.Usernames.localpart(peer));
+                i.putExtra(BotProfileActivity.EXTRA_DISPLAY_NAME, titleBase);
+                startActivity(i);
+                return;
+            }
             android.content.Intent i = new android.content.Intent(this, ProfileActivity.class);
             i.putExtra(ProfileActivity.EXTRA_JID, peer);
             i.putExtra(ProfileActivity.EXTRA_TITLE, titleBase);

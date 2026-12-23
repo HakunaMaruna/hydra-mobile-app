@@ -168,7 +168,9 @@ public class ContactsActivity extends BaseActivity {
             final String title = (titleRaw == null || titleRaw.trim().isEmpty()) ? jid : titleRaw;
             avatar.setText(title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.getDefault()));
             name.setText(title);
-            jidView.setText(jid);
+            // Показываем @name, а не сырой JID (внутренний домен не должен светиться).
+            String at = com.haligali.messenger.util.Usernames.atName(jid);
+            jidView.setText(at.isEmpty() ? title : at);
 
             boolean friend = FriendsStore.isFriend(ContactsActivity.this, jid);
             boolean outgoing = FriendsStore.hasOutgoing(ContactsActivity.this, jid);
