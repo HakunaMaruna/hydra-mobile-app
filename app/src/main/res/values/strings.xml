@@ -37,7 +37,7 @@
     <string name="bots_stats_comments">комм. %1$d</string>
     <string name="bots_rating">★ %1$s</string>
     <string name="bot_installs_label">Установок: %1$d</string>
-    <string name="tag_miniapp">Мини-приложение</string>
+    <string name="tag_miniapp">App</string>
     <string name="cta_add">Добавить</string>
     <string name="cta_open">Открыть</string>
     <string name="retry">Повторить</string>
@@ -71,7 +71,7 @@
     <string name="detail_share">Поделиться</string>
     <string name="detail_report">Пожаловаться</string>
     <string name="detail_type_bot">Бот</string>
-    <string name="detail_type_miniapp">Мини-приложение</string>
+    <string name="detail_type_miniapp">App</string>
     <string name="screen_catalog_detail">Карточка приложения</string>
     <string name="bots_no_results">Ничего не найдено</string>
     <string name="bots_try_other">Попробуйте другой запрос или категорию</string>

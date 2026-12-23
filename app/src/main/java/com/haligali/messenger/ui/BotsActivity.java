@@ -255,11 +255,11 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                 com.haligali.messenger.miniapp.MiniApp app =
                         com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.byId(b.name);
                 if (app != null) {
-                    // Карточка мини-приложения — открываем детальный экран;
-                    // кнопка CTA в карточке отвечает за «Добавить/Открыть».
-                    Intent i = new Intent(BotsActivity.this, CatalogDetailActivity.class);
-                    i.putExtra(CatalogDetailActivity.EXTRA_ENTRY, b);
-                    startActivity(i);
+                    // По нажатию на мини-приложение — сразу открываем его.
+                    if (!com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.isInstalled(this, b.name)) {
+                        com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.install(this, b.name);
+                    }
+                    com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.open(this, b.name);
                     return;
                 }
                 startActivity(b.profileIntent(this));
@@ -1253,12 +1253,18 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                 }
             }
 
-            // CTA: "Добавить" → после установки "Открыть".
-            boolean installed = itemInstalled(b);
-            cta.setText(installed ? R.string.cta_open : R.string.cta_add);
-            cta.setOnClickListener(v2 -> {
-                if (installed) openItem(b); else addItem(b);
-            });
+            // CTA: показываем только "Добавить"; "Открыть" убрано из каталога.
+            boolean inst = itemInstalled(b);
+            if (cta != null) {
+                if (inst) {
+                    cta.setVisibility(View.GONE);
+                    cta.setOnClickListener(null);
+                } else {
+                    cta.setVisibility(View.VISIBLE);
+                    cta.setText(R.string.cta_add);
+                    cta.setOnClickListener(v2 -> addItem(b));
+                }
+            }
 
             Bitmap bmp = AvatarStore.load(BotsActivity.this, b.jid);
             int sysAvatar = systemBotAvatarRes(b.name);
