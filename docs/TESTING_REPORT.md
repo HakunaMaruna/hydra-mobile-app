@@ -37,6 +37,24 @@
 ### Server-admin
 - Пакет `server-admin/tools/test_*.py` (6 файлов) покрывает public rooms/KPI/room-events contract/admin API и др. (запуск: `cd server-admin && PYTHONPATH=. python3 -m unittest discover -s tools -p 'test_*.py'`).
 
+## 2026-12-23 — Главный экран (вкладка «Чаты»): reorder виджетов + бейдж непрочитанных
+
+Проверка на эмуляторе `hydra-light-1` (API 30 x86_64, 1080×1920, density 420), APK из GitHub Actions (run 1792, артефакт `hydra-apks-1792`), аккаунт `emu_smoke_1713@localhost`, темы Noir и светлая.
+
+### Бейдж непрочитанных на иконке «Чаты»
+- Подложка — акцент темы `hg_primary`, текст — `hg_on_primary`; форма pill (radius 10dp), `minWidth/minHeight 20dp`.
+- Попиксельно с скриншотов: Noir `#5ED98A` / текст `#0C1A12` (контраст ≈10:1); светлая `#20A56A` / текст `#07130D` (контраст ≈6:1).
+- Кейс «99+» (>99): капсула ≈35×20 dp; при `fontScale 130%` — ≈38×20 dp, текст «99+» не обрезается и не разъезжается.
+- Mention-бейдж и другие бейджи не затронуты.
+
+### Виджеты мини-приложений: reorder + сохранение
+- Long-press → режим правки (крестики удаления) + тактильный отклик; drag по горизонтали меняет порядок, соседи плавно сдвигаются (index-based модель).
+- Свайп в обычном режиме = скролл (edit-mode не включается); тап по виджету открывает мини-приложение.
+- Проверка на устройстве (`/tmp/opencode/verify_widgets2.py`): `prefs=None/UI=weather,currency` → long-press+drag → `prefs=currency,weather` (pixel diff ≈14.7k) → холодный старт → `UI=currency,weather` (совпал с prefs). `FATAL/AndroidRuntime/StackOverflow/ANR` = 0.
+
+### Исправлен сопутствующий баг (scoped-fix)
+- `XmppManager.ownBareJid()` до завершения логина возвращал `"null@domain"` (поле `username` ещё `null`) → per-user `SharedPreferences` (порядок виджетов) на холодном старте читались из файла `miniapp_widgets_null.xml`, и сохранённый порядок игнорировался. Теперь fallback берёт сохранённый аккаунт из `haligali_prefs`. Подтверждено на устройстве (выше).
+
 ## Ограничения / что не подтверждено
 
 - Процент покрытия (line/branch) **не измерялся** в этом проходе и не заявляется.
