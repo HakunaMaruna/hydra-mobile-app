@@ -16,6 +16,7 @@ public final class ThemePrefs {
     private static final String KEY_THEME_MODE = "theme_mode";
 
     public static final String MODE_DARK = "dark";
+    public static final String MODE_AMOLED = "amoled";
     public static final String MODE_LIGHT = "light";
     public static final String MODE_SYSTEM = "system";
 
@@ -25,7 +26,7 @@ public final class ThemePrefs {
     public static String getMode(@NonNull Context ctx) {
         SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String mode = p.getString(KEY_THEME_MODE, null);
-        if (MODE_DARK.equals(mode) || MODE_LIGHT.equals(mode) || MODE_SYSTEM.equals(mode)) return mode;
+        if (MODE_DARK.equals(mode) || MODE_AMOLED.equals(mode) || MODE_LIGHT.equals(mode) || MODE_SYSTEM.equals(mode)) return mode;
         // Migration: legacy noir boolean (default dark = product default).
         boolean noir = p.getBoolean(KEY_NOIR, true);
         return noir ? MODE_DARK : MODE_LIGHT;
@@ -34,11 +35,15 @@ public final class ThemePrefs {
     public static boolean isDark(@NonNull Context ctx) {
         String mode = getMode(ctx);
         if (MODE_LIGHT.equals(mode)) return false;
-        if (MODE_DARK.equals(mode)) return true;
+        if (MODE_DARK.equals(mode) || MODE_AMOLED.equals(mode)) return true;
         // system
         int night = ctx.getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
         return night == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    public static boolean isAmoled(@NonNull Context ctx) {
+        return MODE_AMOLED.equals(getMode(ctx));
     }
 
     /** Legacy compat: "noir" means dark mode is active/selected as dark. */
@@ -50,7 +55,7 @@ public final class ThemePrefs {
         SharedPreferences.Editor e = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
         e.putString(KEY_THEME_MODE, mode);
         // keep legacy key in sync for any old code path/read
-        e.putBoolean(KEY_NOIR, MODE_DARK.equals(mode));
+        e.putBoolean(KEY_NOIR, MODE_DARK.equals(mode) || MODE_AMOLED.equals(mode));
         e.apply();
         apply(ctx);
     }

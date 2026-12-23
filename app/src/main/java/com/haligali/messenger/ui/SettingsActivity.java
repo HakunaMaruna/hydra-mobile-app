@@ -542,16 +542,18 @@ public class SettingsActivity extends BaseActivity {
             if (value == null) return;
             String mode = ThemePrefs.getMode(this);
             int res = R.string.settings_theme_dark;
-            if (ThemePrefs.MODE_LIGHT.equals(mode)) res = R.string.settings_theme_light;
+            if (ThemePrefs.MODE_AMOLED.equals(mode)) res = R.string.settings_theme_amoled;
+            else if (ThemePrefs.MODE_LIGHT.equals(mode)) res = R.string.settings_theme_light;
             else if (ThemePrefs.MODE_SYSTEM.equals(mode)) res = R.string.settings_theme_system;
             value.setText(res);
         };
         refresh.run();
         if (row == null) return;
         row.setOnClickListener(v -> {
-            String[] modes = {ThemePrefs.MODE_DARK, ThemePrefs.MODE_LIGHT, ThemePrefs.MODE_SYSTEM};
+            String[] modes = {ThemePrefs.MODE_DARK, ThemePrefs.MODE_AMOLED, ThemePrefs.MODE_LIGHT, ThemePrefs.MODE_SYSTEM};
             CharSequence[] labels = {
                     getString(R.string.settings_theme_dark),
+                    getString(R.string.settings_theme_amoled),
                     getString(R.string.settings_theme_light),
                     getString(R.string.settings_theme_system)
             };

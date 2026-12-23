@@ -477,4 +477,5 @@
     <string name="settings_theme_dialog_title">Appearance</string>
     <string name="cd_qr_code">QR code</string>
     <string name="cd_selected">Selected</string>
+    <string name="settings_theme_amoled">AMOLED (black)</string>
 </resources>
