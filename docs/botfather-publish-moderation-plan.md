@@ -444,8 +444,23 @@ Mini app не может напрямую говорить по XMPP, поэто
   `tools/test_*.py` (`server-admin.yml`) и валидация мини-приложения (`pr-gate.yml`).
 - Контракт заморожен в `.opencode/team/P3_CONTRACT.md`.
 
-### ⏳ Дальше
-- **P4** — метрики/уведомления модерации.
+### ✅ P4 — Метрики и уведомления модерации (сделано)
+- **P4.2 Метрики:** `hg_panel/submissions.py` — `moderation_metrics()` (read-only): счётчики
+  заявок/элементов/апелляций/отзывов по статусам, среднее и медианное время ревью
+  (`decided_at - submitted_at`), доля отказов, последние действия. Роут
+  `GET /api/v1/catalog/admin/metrics` (admin-сессия, не allowlist). Вкладка «Метрики» в SPA
+  модерации (`server-admin/app.js`): карточки + таблицы по статусам + последние действия.
+- **P4.1 Уведомления:** `_catalog_mod_notify()` в `api.py` — best-effort уведомление владельцу
+  о решении (`approved/rejected/hidden/appeal_accepted/appeal_declined`) через Bot API gateway
+  (`ADMIN_ALERT_BOT_API`, `/bot<TOKEN>/sendMessage`), токен берётся из настроенного алерт-бота
+  панели (`ADMIN_ALERT_BOT_TOKEN` / `ADMIN_ALERT_BOT_NAME`). Гейт `CATALOG_MOD_NOTIFY=0` для
+  отключения; при отсутствии токена/ошибке — тихий no-op, исход модерации не меняется.
+- **Тесты:** `server-admin/tools/test_moderation_metrics.py` (метрики + notify: env-gate,
+  no-token, успешная отправка, no-raise). CI подхватывает автоматически (`test_*.py`).
+
+### ⏳ Дальше (опционально)
+- Расширенные уведомления автору от имени отдельного BotFather-бота (когда у BotFather появится
+  выделенный токен/канал доставки) и отдельный экран метрик на общем дашборде (сейчас — вкладка в модерации).
 
 **Технические долги:** монолит `server-admin/api.py`; два параллельных каталога
 (`hg_panel/miniapps.py` vs `catalog.py`); файловый стор без транзакций (Postgres — отдельная задача).
