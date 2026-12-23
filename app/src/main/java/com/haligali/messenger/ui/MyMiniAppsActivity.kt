@@ -218,8 +218,9 @@ class MyMiniAppsActivity : AppCompatActivity() {
      * Фото приложения в квадратной иконке карточки — тот же источник, что в каталоге.
      *
      * Сначала берём готовое фото из кэша `AvatarStore` (ключ `"<id>@localhost"` —
-     * именно так кэширует каталог), иначе грузим по URL из манифеста (`photo`,
-     * а если пусто — `icon`, когда это ссылка). Пока картинки нет — буква-фолбэк.
+     * именно так кэширует каталог), иначе грузим по URL из манифеста
+     * (`photo`, иначе первый скриншот, иначе `icon`-ссылка). Пока картинки нет —
+     * буква-фолбэк.
      */
     private fun bindAppPhoto(v: View, app: MiniApp, m: MiniAppManifest?, title: String) {
         val photo = v.findViewById<ImageView>(R.id.avatarPhoto)
@@ -239,8 +240,8 @@ class MyMiniAppsActivity : AppCompatActivity() {
             return
         }
 
-        // 2) Ссылка на фото из манифеста (photo, иначе icon, если это URL).
-        val url = m?.photo?.trim().orEmpty().ifBlank { m?.icon?.trim().orEmpty() }
+        // 2) Ссылка на картинку из манифеста (photo → первый скриншот → icon-URL).
+        val url = appPhotoUrl(m)
         if (!url.startsWith("http://") && !url.startsWith("https://")) {
             photo.visibility = View.GONE
             letter.visibility = View.VISIBLE
@@ -292,6 +293,24 @@ class MyMiniAppsActivity : AppCompatActivity() {
                 // Сеть недоступна — остаётся буква-фолбэк.
             }
         }.start()
+    }
+
+    /**
+     * Ссылка на картинку приложения (та же логика, что в каталоге).
+     *
+     * Порядок: явное `photo` → первый скриншот (у многих приложений логотипа нет,
+     * но есть скриншоты) → `icon`, если это http-ссылка. Пустая строка — нет картинки.
+     */
+    private fun appPhotoUrl(m: MiniAppManifest?): String {
+        val photo = m?.photo?.trim().orEmpty()
+        if (photo.startsWith("http://") || photo.startsWith("https://")) return photo
+        val shot = m?.screenshots?.firstOrNull {
+            it.trim().startsWith("http://") || it.trim().startsWith("https://")
+        }?.trim().orEmpty()
+        if (shot.isNotEmpty()) return shot
+        val icon = m?.icon?.trim().orEmpty()
+        if (icon.startsWith("http://") || icon.startsWith("https://")) return icon
+        return ""
     }
 
     /** Пилюля категории внизу карточки (тот же вид, что в каталоге). */

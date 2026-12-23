@@ -520,6 +520,15 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                 BotEntry e = systemBot(id, title, sub, sub, rank--);
                 e.type = "miniapp";
                 e.photoUrl = m.getPhoto() == null ? "" : m.getPhoto();
+                // Фолбэк: если логотипа (photo) нет, берём первый скриншот —
+                // у части приложений картинка есть только в скриншотах.
+                if (e.photoUrl.trim().isEmpty()
+                        && m.getScreenshots() != null && !m.getScreenshots().isEmpty()) {
+                    String shot = m.getScreenshots().get(0);
+                    if (shot != null && (shot.startsWith("http://") || shot.startsWith("https://"))) {
+                        e.photoUrl = shot.trim();
+                    }
+                }
                 e.url = m.getUrl() == null ? "" : m.getUrl();
                 e.category = m.getCategory();
                 e.tags.add("app");
