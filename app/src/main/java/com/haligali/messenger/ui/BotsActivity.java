@@ -65,17 +65,12 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
     private static final int TYPE_HEADER = 0;
     private static final int TYPE_BOT = 1;
 
-    // Полки над лентой.
-    private static final int SHELF_ALL = 0;
-    private static final int SHELF_RECOMMENDED = 1;
-    private static final int SHELF_POPULAR = 2;
-    private static final int SHELF_NEW = 3;
-    private static final int SHELF_TRENDING = 4;
-
-    // Вкладки каталога.
-    private static final int TAB_APPS = 0;
-    private static final int TAB_BOTS = 1;
-    private int currentTab = TAB_APPS;
+    // Чипсы-фильтры каталога (заменили прежние вкладки и «полки»).
+    private static final int CHIP_ALL = 0;
+    private static final int CHIP_BOTS = 1;
+    private static final int CHIP_APPS = 2;
+    private static final int CHIP_MINE = 3;
+    private int currentChip = CHIP_ALL;
 
     // Режимы сортировки основной ленты.
     private static final int SORT_DEFAULT = 0;
@@ -85,9 +80,8 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
 
     private EditText search;
     private View clearBtn;
-    private TextView btnFilters;
-    private HorizontalScrollView shelvesScroll;
-    private LinearLayout shelvesBar;
+    private View btnFilters;
+    private TextView chipAll, chipBots, chipApps, chipMine;
     private ProgressBar progress;
     private Button retry;
     private TextView status;
@@ -100,13 +94,9 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
     private boolean loadFailed;
     private boolean initialLoad = true;
     private Set<String> favCache = new HashSet<>();
-    private Set<String> chatCache = new HashSet<>();
     private String ownCache = null;
 
-    // Активная полка.
-    private int currentShelf = SHELF_ALL;
-    // Фильтры (диалог "Фильтры").
-    private String filterType = "";          // "", "bot", "miniapp"
+    // Фильтры (диалог "Фильтры"): чипсы задают тип, диалог — остальное.
     private String filterCategory = "";      // пусто = все категории
     private double filterRatingMin = -1;     // -1 = без ограничения
     private int filterSort = SORT_DEFAULT;   // режим сортировки ленты
@@ -125,6 +115,7 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         public boolean system;
         public boolean featured;
         public String type = "bot";          // "bot" | "miniapp"
+        public String version = "";          // версия из манифеста/каталога (бейдж карточки)
         public String photoUrl = "";         // URL логотипа (для miniapp)
         public String url = "";              // веб-адрес mini-app (для «Поделиться»)
         public final List<String> badges = new ArrayList<>(); // ярлыки карточки
@@ -199,57 +190,44 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         search = findViewById(R.id.search);
         clearBtn = findViewById(R.id.clear);
         btnFilters = findViewById(R.id.btnFilters);
-        shelvesScroll = findViewById(R.id.shelvesScroll);
-        shelvesBar = findViewById(R.id.shelvesBar);
         progress = findViewById(R.id.progress);
         retry = findViewById(R.id.retry);
         status = findViewById(R.id.status);
         skeleton = findViewById(R.id.skeleton);
         catalogScroll = findViewById(R.id.catalogScroll);
         listContainer = findViewById(R.id.list);
+        chipAll = findViewById(R.id.chip_all);
+        chipBots = findViewById(R.id.chip_bots);
+        chipApps = findViewById(R.id.chip_apps);
+        chipMine = findViewById(R.id.chip_mine);
         findViewById(R.id.back).setOnClickListener(v -> BottomIsland.finishWithTransition(this));
-        View myMiniApps = findViewById(R.id.myMiniApps);
-        if (myMiniApps != null) myMiniApps.setOnClickListener(v ->
-                startActivity(new Intent(this, MyMiniAppsActivity.class)));
-        View btnRefresh = findViewById(R.id.btnRefresh);
-        if (btnRefresh != null) btnRefresh.setOnClickListener(v -> refreshCatalog());
+
+        // Лупа в шапке — быстрый вход в поиск: фокус + клавиатура.
+        View btnSearch = findViewById(R.id.btnSearch);
+        if (btnSearch != null) btnSearch.setOnClickListener(v -> {
+            if (search == null) return;
+            search.requestFocus();
+            try {
+                android.view.inputmethod.InputMethodManager imm =
+                        (android.view.inputmethod.InputMethodManager)
+                                getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(search, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+            } catch (Throwable ignored) {}
+        });
+        View btnMenu = findViewById(R.id.btnMenu);
+        if (btnMenu != null) btnMenu.setOnClickListener(this::showHeaderMenu);
         if (btnFilters != null) btnFilters.setOnClickListener(v -> openFilters());
 
-        // Вкладки: "Приложения" / "Боты".
-        View tabApps = findViewById(R.id.tab_apps);
-        View tabBots = findViewById(R.id.tab_bots);
-        View.OnClickListener tabClick = v -> {
-            int next = (v != null && v.getId() == R.id.tab_bots) ? TAB_BOTS : TAB_APPS;
-            if (currentTab == next) return;
-            currentTab = next;
-            refreshTabs();
-            applyFilter(search.getText() == null ? "" : search.getText().toString());
-            scrollToTop();
-        };
-        if (tabApps != null) tabApps.setOnClickListener(tabClick);
-        if (tabBots != null) tabBots.setOnClickListener(tabClick);
-        refreshTabs();
-
-        // Полки: "Рекомендуемое" / "Популярное" / "Набирающие популярность" / "Новое" (+ вся лента).
-        int[] shelfIds = {
-                R.id.shelf_all, R.id.shelf_recommended, R.id.shelf_popular, R.id.shelf_trending, R.id.shelf_new
-        };
-        int[] shelfModes = {
-                SHELF_ALL, SHELF_RECOMMENDED, SHELF_POPULAR, SHELF_TRENDING, SHELF_NEW
-        };
-        for (int i = 0; i < shelfIds.length; i++) {
-            View chip = findViewById(shelfIds[i]);
+        // Чипсы-фильтры: Все / Боты / Мини-приложения / Мои.
+        int[] chipIds = { R.id.chip_all, R.id.chip_bots, R.id.chip_apps, R.id.chip_mine };
+        int[] chipModes = { CHIP_ALL, CHIP_BOTS, CHIP_APPS, CHIP_MINE };
+        for (int i = 0; i < chipIds.length; i++) {
+            View chip = findViewById(chipIds[i]);
             if (chip == null) continue;
-            final int mode = shelfModes[i];
-            chip.setOnClickListener(v -> {
-                if (currentShelf == mode) return;
-                currentShelf = mode;
-                refreshShelfChips();
-                applyFilter(search.getText() == null ? "" : search.getText().toString());
-                scrollToTop();
-            });
+            final int mode = chipModes[i];
+            chip.setOnClickListener(v -> selectChip(mode));
         }
-        refreshShelfChips();
+        refreshChips();
 
         if (clearBtn != null) clearBtn.setOnClickListener(v -> {
             search.setText("");
@@ -267,6 +245,46 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         updateFilterButton();
         BottomIsland.attach(this, BottomIsland.TAB_BOTS);
         refreshCatalog();
+    }
+
+    /** Переключение чипса-фильтра: обновляет вид чипсов и пересобирает ленту. */
+    private void selectChip(int mode) {
+        if (currentChip == mode) return;
+        currentChip = mode;
+        refreshChips();
+        applyFilter(search.getText() == null ? "" : search.getText().toString());
+        scrollToTop();
+    }
+
+    /** Активный чип — голубая капсула с тёмным текстом, остальные — приглушённые. */
+    private void refreshChips() {
+        TextView[] chips = { chipAll, chipBots, chipApps, chipMine };
+        int[] modes = { CHIP_ALL, CHIP_BOTS, CHIP_APPS, CHIP_MINE };
+        for (int i = 0; i < chips.length; i++) {
+            TextView c = chips[i];
+            if (c == null) continue;
+            boolean active = currentChip == modes[i];
+            c.setBackgroundResource(active ? R.drawable.bg_cat_chip_active : R.drawable.bg_cat_chip);
+            c.setTextColor(active ? getColor(R.color.hg_cat_bg) : getColor(R.color.hg_cat_text_muted));
+            c.setTypeface(null, active ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        }
+    }
+
+    /** Меню шапки (три точки): обновление каталога и переход к моим приложениям. */
+    private void showHeaderMenu(View anchor) {
+        androidx.appcompat.widget.PopupMenu pm =
+                new androidx.appcompat.widget.PopupMenu(this, anchor);
+        pm.getMenu().add(0, 1, 0, R.string.bots_refresh);
+        pm.getMenu().add(0, 2, 1, R.string.my_apps_title);
+        pm.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == 1) { refreshCatalog(); return true; }
+            if (item.getItemId() == 2) {
+                startActivity(new Intent(this, MyMiniAppsActivity.class));
+                return true;
+            }
+            return false;
+        });
+        pm.show();
     }
 
     /** Ручное обновление ленты (кнопка в шапке / «Повторить»): skeleton + перезагрузка. */
@@ -290,52 +308,11 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         clearBtn.setVisibility((s != null && s.length() > 0) ? View.VISIBLE : View.GONE);
     }
 
-    private void refreshTabs() {
-        TextView apps = findViewById(R.id.tab_apps);
-        TextView bots = findViewById(R.id.tab_bots);
-        if (apps != null) {
-            boolean active = currentTab == TAB_APPS;
-            apps.setTextColor(active ? getColor(R.color.white) : getColor(R.color.text_secondary));
-            apps.setBackgroundResource(active ? R.drawable.bg_catalog_tab_active : android.R.color.transparent);
-        }
-        if (bots != null) {
-            boolean active = currentTab == TAB_BOTS;
-            bots.setTextColor(active ? getColor(R.color.white) : getColor(R.color.text_secondary));
-            bots.setBackgroundResource(active ? R.drawable.bg_catalog_tab_active : android.R.color.transparent);
-        }
-    }
-
     private void scrollToTop() {
         if (catalogScroll == null) return;
         catalogScroll.post(() -> {
             if (catalogScroll != null) catalogScroll.scrollTo(0, 0);
         });
-    }
-
-    private void refreshShelfChips() {
-        int[] ids = { R.id.shelf_all, R.id.shelf_recommended, R.id.shelf_popular, R.id.shelf_trending, R.id.shelf_new };
-        for (int id : ids) {
-            TextView chip = findViewById(id);
-            if (chip == null) continue;
-            boolean active;
-            if (id == R.id.shelf_all) active = currentShelf == SHELF_ALL;
-            else if (id == R.id.shelf_recommended) active = currentShelf == SHELF_RECOMMENDED;
-            else if (id == R.id.shelf_popular) active = currentShelf == SHELF_POPULAR;
-            else if (id == R.id.shelf_trending) active = currentShelf == SHELF_TRENDING;
-            else active = currentShelf == SHELF_NEW;
-            chip.setTextColor(active ? getColor(R.color.hg_primary) : getColor(R.color.text_secondary));
-            chip.setBackgroundResource(active ? R.drawable.bg_shelf_chip_active : R.drawable.bg_shelf_chip);
-        }
-    }
-
-    private String shelfTitle() {
-        int res;
-        if (currentShelf == SHELF_RECOMMENDED) res = R.string.shelf_recommended;
-        else if (currentShelf == SHELF_POPULAR) res = R.string.shelf_popular;
-        else if (currentShelf == SHELF_TRENDING) res = R.string.shelf_trending;
-        else if (currentShelf == SHELF_NEW) res = R.string.shelf_new;
-        else res = R.string.shelf_all;
-        return getString(R.string.shelf_title, getString(res));
     }
 
     private void loadCatalog() {
@@ -559,6 +536,7 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                 e.commentsCount = 0;
                 e.featured = m.getFeatured() || m.getRecommended();
                 e.installed = MiniAppRegistry.INSTANCE.isInstalled(this, id);
+                e.version = m.getVersion() == null ? "" : m.getVersion();
                 out.add(e);
             }
         } catch (Throwable t) {
@@ -586,6 +564,7 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                     b.users = m.getUsers();
                     b.ratingAvg = m.getRatingAvg();
                     b.ratingCount = m.getRatingCount();
+                    b.version = m.getVersion() == null ? "" : m.getVersion();
                     break;
                 }
             }
@@ -762,30 +741,18 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         return s;
     }
 
-    /** Распространяется ли элемент на выбранную полку. */
-    private boolean shelfMatch(BotEntry b) {
-        if (b == null) return false;
-        switch (currentShelf) {
-            case SHELF_RECOMMENDED:
-                // Полка и фильтр «Рекомендуемые» — только явно рекомендованные
-                // (is_recommended / бейдж "recommended"). «Редакция» (featured)
-                // остаётся отдельным бейджем и не должна подмешиваться сюда.
-                return b.badges.contains("recommended");
-            case SHELF_POPULAR:
-            case SHELF_TRENDING:
-            case SHELF_NEW:
-                return true; // полка задаёт сортировку всего пула
+    /** Тип элемента по активному чипсу: всё / боты / мини-приложения / установленные. */
+    private boolean typeMatch(BotEntry b) {
+        switch (currentChip) {
+            case CHIP_BOTS:
+                return "bot".equalsIgnoreCase(b.type);
+            case CHIP_APPS:
+                return "miniapp".equalsIgnoreCase(b.type);
+            case CHIP_MINE:
+                return itemInstalled(b);
             default:
                 return true;
         }
-    }
-
-    private boolean typeMatch(BotEntry b) {
-        // Вкладка каталога задаёт базовый тип.
-        String want = (filterType != null && !filterType.isEmpty())
-                ? filterType
-                : (currentTab == TAB_BOTS ? "bot" : "miniapp");
-        return want.equalsIgnoreCase(b.type);
     }
 
     private boolean categoryMatch(BotEntry b) {
@@ -844,7 +811,34 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         applyFilter(search.getText() == null ? "" : search.getText().toString());
     }
 
-    /** Диалог фильтров: тип, категория, рейтинг от, сортировка, только рекомендуемые/установленные.
+    /** Подтверждение удаления с карточки: «Удалить»/«Отмена», без мгновенного сноса. */
+    private void confirmRemove(BotEntry b) {
+        if (b == null) return;
+        boolean isApp = "miniapp".equalsIgnoreCase(b.type);
+        String title = b.displayName == null || b.displayName.isEmpty() ? b.name : b.displayName;
+        new AlertDialog.Builder(this)
+                .setTitle(isApp ? R.string.catalog_delete_app_title : R.string.catalog_delete_bot_title)
+                .setMessage(getString(isApp ? R.string.catalog_delete_app_message
+                        : R.string.catalog_delete_bot_message, title))
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.remove, (d, w) -> {
+                    if (isApp) {
+                        MiniAppRegistry.INSTANCE.uninstall(this, b.name);
+                        CatalogApi.INSTANCE.uninstall(this, b.name, (ok, body) -> { });
+                        Toast.makeText(this, R.string.catalog_app_deleted, Toast.LENGTH_SHORT).show();
+                    } else {
+                        if (BotFavorites.isFavorite(this, b.name)) BotFavorites.toggle(this, b.name);
+                        final String n = b.name;
+                        new Thread(() -> BotFavorites.setOnServer(this, n, false), "bot-fav-sync").start();
+                        Toast.makeText(this, R.string.catalog_bot_removed, Toast.LENGTH_SHORT).show();
+                    }
+                    b.installed = false;
+                    applyFilter(search.getText() == null ? "" : search.getText().toString());
+                })
+                .show();
+    }
+
+    /** Диалог фильтров: категория, рейтинг от, сортировка, только рекомендуемые/установленные.
      *  Все группы — вертикальные внутри ScrollView, поэтому помещаются на любом экране. */
     private void openFilters() {
         final String query = search.getText() == null ? "" : search.getText().toString();
@@ -858,15 +852,8 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         // Glass sheet for the filter dialog: translucent surface + hairline rim.
         root.setBackgroundResource(R.drawable.bg_glass_sheet);
 
-        // --- Тип ---
-        root.addView(sectionLabel(getString(R.string.filter_type)));
-        RadioGroup rgType = new RadioGroup(this);
-        rgType.setOrientation(RadioGroup.VERTICAL);
-        RadioButton rbAll = filterRadio(rgType, R.string.filter_type_all, "all".equals(filterTypeKey()));
-        RadioButton rbBot = filterRadio(rgType, R.string.filter_type_bot, "bot".equals(filterType));
-        RadioButton rbApp = filterRadio(rgType, R.string.filter_type_miniapp, "miniapp".equals(filterType));
-        if (!rbAll.isChecked() && !rbBot.isChecked() && !rbApp.isChecked()) rbAll.setChecked(true);
-        root.addView(rgType);
+        // Тип элемента задают чипсы над лентой — в диалоге только уточнения.
+        root.addView(sectionLabel(getString(R.string.filter_title)));
 
         // --- Категория (реальный выбор из категорий ленты, без свободного ввода) ---
         root.addView(sectionLabel(getString(R.string.filter_category)));
@@ -937,17 +924,6 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                 .setTitle(R.string.filter_title)
                 .setView(scroll)
                 .setPositiveButton(R.string.filter_apply, (d, w) -> {
-                    if (rbBot.isChecked()) {
-                        currentTab = TAB_BOTS;
-                        filterType = "bot";
-                    } else if (rbApp.isChecked()) {
-                        currentTab = TAB_APPS;
-                        filterType = "miniapp";
-                    } else {
-                        // «Все» — показываем элементы выбранной вкладки.
-                        filterType = "";
-                    }
-                    refreshTabs();
                     filterCategory = selectedCat[0].getTag() == null ? "" : String.valueOf(selectedCat[0].getTag());
                     filterRatingMin = -1;
                     for (int star = 1; star <= 5; star++) {
@@ -963,7 +939,6 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                     applyFilter(query);
                 })
                 .setNegativeButton(R.string.filter_reset, (d, w) -> {
-                    filterType = "";
                     filterCategory = "";
                     filterRatingMin = -1;
                     filterSort = SORT_DEFAULT;
@@ -973,10 +948,6 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                     applyFilter(query);
                 })
                 .show();
-    }
-
-    private String filterTypeKey() {
-        return filterType == null ? "" : filterType;
     }
 
     private TextView sectionLabel(String text) {
@@ -1004,16 +975,18 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
     private void updateFilterButton() {
         if (btnFilters == null) return;
         int count = 0;
-        if (filterType != null && !filterType.isEmpty()) count++;
         if (filterCategory != null && !filterCategory.isEmpty()) count++;
         if (filterRatingMin > 0) count++;
         if (filterSort != SORT_DEFAULT) count++;
         if (filterRecommendedOnly) count++;
         if (filterInstalledOnly) count++;
-        btnFilters.setText(count > 0
-                ? getString(R.string.filter_title_count, count)
-                : getString(R.string.filter_title));
-        btnFilters.setSelected(count > 0);
+        boolean active = count > 0;
+        btnFilters.setSelected(active);
+        // Иконка фильтра голубеет, когда есть активные условия — иначе приглушена.
+        if (btnFilters instanceof android.widget.ImageView) {
+            ((android.widget.ImageView) btnFilters).setColorFilter(
+                    getColor(active ? R.color.hg_cat_link : R.color.hg_cat_text_muted));
+        }
     }
 
 
@@ -1026,7 +999,6 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         final java.util.Map<BotEntry, Integer> matchScores = new java.util.HashMap<>();
         for (BotEntry b : all) {
             if (b == null) continue;
-            if (!shelfMatch(b)) continue;
             if (!typeMatch(b)) continue;
             if (!categoryMatch(b)) continue;
             if (!ratingMatch(b)) continue;
@@ -1038,178 +1010,90 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                 matchScores.put(b, s);
             }
         }
-        Set<String> favs = com.haligali.messenger.util.BotFavorites.load(this);
-        Set<String> chatting = new HashSet<>();
-        try {
-            for (com.haligali.messenger.model.Conversation cv
-                    : com.haligali.messenger.data.ChatStore.conversations()) {
-                if (cv != null && cv.peer != null && Usernames.isBot(cv.peer)) {
-                    chatting.add(normJid(cv.peer));
-                }
-            }
-        } catch (Throwable ignored) {}
-        favCache = favs;
-        chatCache = chatting;
+        favCache = com.haligali.messenger.util.BotFavorites.load(this);
+
+        // Сортировка: релевантность запроса → выбранный режим → внутренний ранг.
+        final Comparator<BotEntry> baseRank = sortComparator();
+        final Comparator<BotEntry> byMatch = query.trim().isEmpty() ? baseRank : (a, b) -> {
+            int sa = matchScores.getOrDefault(a, 0);
+            int sb = matchScores.getOrDefault(b, 0);
+            if (sa != sb) return Integer.compare(sb, sa);
+            return baseRank.compare(a, b);
+        };
+        filtered.sort(byMatch);
+
+        // Две секции формата etra: «Установленные», затем «Все боты и приложения».
+        List<BotEntry> installed = new ArrayList<>();
+        List<BotEntry> rest = new ArrayList<>();
+        for (BotEntry b : filtered) {
+            if (itemInstalled(b)) installed.add(b); else rest.add(b);
+        }
 
         rows.clear();
-        boolean shelfMode = currentShelf != SHELF_ALL;
-        if (shelfMode) {
-            rows.add(shelfTitle());
-            rows.addAll(sortShelf(filtered, matchScores, query));
-            if (loadFailed) {
-                showStatus(getString(R.string.bots_load_failed));
-            } else if (rows.size() <= 1) {
-                showStatus(getString(R.string.bots_no_results) + "\n" + getString(R.string.bots_try_other));
-            } else {
-                hideStatus();
-            }
-        } else {
-            Sections sec = partition(filtered, own, favs, chatting);
-            // Internal rank only (never displayed): log-installs + Bayesian
-            // rating (server avg already shrunk toward the 3.5 prior; bots
-            // without votes sit at the prior). Featured bots pin to the top
-            // of their section, visibly badged elsewhere — not a silent boost.
-            final Comparator<BotEntry> byDefault = (a, b) -> {
-                if (a.featured != b.featured) return a.featured ? -1 : 1;
-                double ra = rankOf(a), rb = rankOf(b);
-                if (ra != rb) return Double.compare(rb, ra);
-                if (installsShown(a) != installsShown(b)) return Integer.compare(installsShown(b), installsShown(a));
-                if (a.ratingCount != b.ratingCount) return Integer.compare(b.ratingCount, a.ratingCount);
-                return a.displayName.compareToIgnoreCase(b.displayName);
-            };
-            Comparator<BotEntry> byInstalls = (a, b) -> {
-                if (installsShown(a) != installsShown(b)) return Integer.compare(installsShown(b), installsShown(a));
-                return byDefault.compare(a, b);
-            };
-            Comparator<BotEntry> byRating = (a, b) -> {
-                double ra = (a.ratingCount > 0 && a.ratingAvg >= 0) ? a.ratingAvg : -1;
-                double rb = (b.ratingCount > 0 && b.ratingAvg >= 0) ? b.ratingAvg : -1;
-                if (ra != rb) return Double.compare(rb, ra);
-                if (a.ratingCount != b.ratingCount) return Integer.compare(b.ratingCount, a.ratingCount);
-                return byDefault.compare(a, b);
-            };
-            Comparator<BotEntry> byNew = (a, b) -> {
-                int c = b.created.compareToIgnoreCase(a.created);
-                if (c != 0) return c;
-                return byDefault.compare(a, b);
-            };
-            final Comparator<BotEntry> baseRank;
-            switch (filterSort) {
-                case SORT_POPULAR: baseRank = byInstalls; break;
-                case SORT_RATING: baseRank = byRating; break;
-                case SORT_NEW: baseRank = byNew; break;
-                default: baseRank = byDefault; break;
-            }
-            // With an active query, relevance comes first; the internal rank
-            // stays the tiebreak. Empty query keeps the sort order untouched.
-            final Comparator<BotEntry> byMatch = query.trim().isEmpty() ? baseRank : (a, b) -> {
-                int sa = matchScores.getOrDefault(a, 0);
-                int sb2 = matchScores.getOrDefault(b, 0);
-                if (sa != sb2) return Integer.compare(sb2, sa);
-                return baseRank.compare(a, b);
-            };
-            sec.created.sort(byMatch);
-            sec.shelf.sort((a, b) -> {
-                boolean fa = favs.contains(normName(a.name));
-                boolean fb = favs.contains(normName(b.name));
-                if (fa != fb) return fa ? -1 : 1;
-                return byMatch.compare(a, b);
-            });
-            sec.system.sort((a, b) -> {
-                int ra = systemBotRank(a.name);
-                int rb = systemBotRank(b.name);
-                if (ra != rb) return Integer.compare(ra, rb);
-                return byMatch.compare(a, b);
-            });
-            sec.catalog.sort(byMatch);
-
-            if (!sec.created.isEmpty()) {
-                rows.add(getString(R.string.bots_created_section));
-                rows.addAll(sec.created);
-            }
-            if (!sec.shelf.isEmpty()) {
-                rows.add(getString(R.string.bots_my_section));
-                rows.addAll(sec.shelf);
-            }
-            if (!sec.system.isEmpty()) {
-                rows.add(getString(R.string.bots_system_section));
-                rows.addAll(sec.system);
-            }
-            if (!sec.catalog.isEmpty()) {
-                rows.add(getString(R.string.bots_global_section));
-                rows.addAll(sec.catalog);
-            }
-            if (rows.isEmpty()) {
-                if (all.isEmpty()) {
-                    showStatus(getString(R.string.catalog_empty_title) + "\n" + getString(R.string.catalog_empty_subtitle));
-                } else {
-                    showStatus(getString(R.string.bots_no_results) + "\n" + getString(R.string.bots_try_other));
-                }
+        if (!installed.isEmpty()) {
+            rows.add(getString(R.string.catalog_section_installed));
+            rows.addAll(installed);
+        }
+        if (!rest.isEmpty()) {
+            rows.add(getString(R.string.catalog_section_all));
+            rows.addAll(rest);
+        }
+        if (rows.isEmpty()) {
+            if (all.isEmpty()) {
+                showStatus(getString(R.string.catalog_empty_title) + "\n" + getString(R.string.catalog_empty_subtitle));
             } else if (loadFailed) {
                 showStatus(getString(R.string.bots_load_failed));
             } else {
-                hideStatus();
+                showStatus(getString(R.string.bots_no_results) + "\n" + getString(R.string.bots_try_other));
             }
+        } else if (loadFailed) {
+            showStatus(getString(R.string.bots_load_failed));
+        } else {
+            hideStatus();
         }
         renderRows();
     }
 
-    /** Сортировка пула для полки. */
-    private List<BotEntry> sortShelf(List<BotEntry> pool,
-                                     final java.util.Map<BotEntry, Integer> matchScores, String query) {
-        String q = query == null ? "" : query;
-        Comparator<BotEntry> base;
-        switch (currentShelf) {
-            case SHELF_POPULAR:
-                base = (a, b) -> {
-                    if (installsShown(a) != installsShown(b)) return Integer.compare(installsShown(b), installsShown(a));
-                    return rankTie(a, b);
-                };
-                break;
-            case SHELF_TRENDING:
-                base = (a, b) -> {
-                    int ta = a.trendRank > 0 ? a.trendRank : Integer.MAX_VALUE;
-                    int tb = b.trendRank > 0 ? b.trendRank : Integer.MAX_VALUE;
-                    if (ta != tb) return Integer.compare(ta, tb);
-                    int scoreA = installsShown(a) * 2 + a.commentsCount * 3 + a.ratingCount;
-                    int scoreB = installsShown(b) * 2 + b.commentsCount * 3 + b.ratingCount;
-                    if (scoreA != scoreB) return Integer.compare(scoreB, scoreA);
-                    return rankTie(a, b);
-                };
-                break;
-            case SHELF_NEW:
-                base = (a, b) -> {
-                    int c = b.created.compareToIgnoreCase(a.created);
-                    if (c != 0) return c;
-                    return rankTie(a, b);
-                };
-                break;
-            default: // SHELF_RECOMMENDED
-                base = (a, b) -> {
-                    if (a.featured != b.featured) return a.featured ? -1 : 1;
-                    double ra = rankOf(a), rb = rankOf(b);
-                    if (ra != rb) return Double.compare(rb, ra);
-                    return rankTie(a, b);
-                };
-                break;
+    /** Компаратор ленты по выбранному в диалоге режиму сортировки.
+     *  Внутренний ранг (не показывается): log-установки + байесовский рейтинг.
+     *  Рекомендованные/редакционные закрепляются сверху своей секции. */
+    private Comparator<BotEntry> sortComparator() {
+        final Comparator<BotEntry> byDefault = (a, b) -> {
+            // Сервисные боты (BotFather и т.п.) — всегда сверху своей секции.
+            if (a.system != b.system) return a.system ? -1 : 1;
+            if (a.system && b.system) {
+                int r = Integer.compare(systemBotRank(a.name), systemBotRank(b.name));
+                if (r != 0) return r;
+            }
+            if (a.featured != b.featured) return a.featured ? -1 : 1;
+            double ra = rankOf(a), rb = rankOf(b);
+            if (ra != rb) return Double.compare(rb, ra);
+            if (installsShown(a) != installsShown(b)) return Integer.compare(installsShown(b), installsShown(a));
+            if (a.ratingCount != b.ratingCount) return Integer.compare(b.ratingCount, a.ratingCount);
+            return a.displayName.compareToIgnoreCase(b.displayName);
+        };
+        Comparator<BotEntry> byInstalls = (a, b) -> {
+            if (installsShown(a) != installsShown(b)) return Integer.compare(installsShown(b), installsShown(a));
+            return byDefault.compare(a, b);
+        };
+        Comparator<BotEntry> byRating = (a, b) -> {
+            double ra = (a.ratingCount > 0 && a.ratingAvg >= 0) ? a.ratingAvg : -1;
+            double rb = (b.ratingCount > 0 && b.ratingAvg >= 0) ? b.ratingAvg : -1;
+            if (ra != rb) return Double.compare(rb, ra);
+            if (a.ratingCount != b.ratingCount) return Integer.compare(b.ratingCount, a.ratingCount);
+            return byDefault.compare(a, b);
+        };
+        Comparator<BotEntry> byNew = (a, b) -> {
+            int c = b.created.compareToIgnoreCase(a.created);
+            if (c != 0) return c;
+            return byDefault.compare(a, b);
+        };
+        switch (filterSort) {
+            case SORT_POPULAR: return byInstalls;
+            case SORT_RATING: return byRating;
+            case SORT_NEW: return byNew;
+            default: return byDefault;
         }
-        if (!q.trim().isEmpty()) {
-            final Comparator<BotEntry> baseRank = base;
-            pool.sort((a, b) -> {
-                int sa = matchScores.getOrDefault(a, 0);
-                int sb2 = matchScores.getOrDefault(b, 0);
-                if (sa != sb2) return Integer.compare(sb2, sa);
-                return baseRank.compare(a, b);
-            });
-        } else {
-            pool.sort(base);
-        }
-        return pool;
-    }
-
-    private static int rankTie(BotEntry a, BotEntry b) {
-        if (a.installs != b.installs) return Integer.compare(b.installs, a.installs);
-        return a.displayName.compareToIgnoreCase(b.displayName);
     }
 
     private static boolean matches(BotEntry b, String query) {
@@ -1290,25 +1174,43 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         TextView stats = v.findViewById(R.id.stats);
         LinearLayout catPills = v.findViewById(R.id.catPills);
         ImageView actionIcon = v.findViewById(R.id.actionIcon);
+        ImageView deleteIcon = v.findViewById(R.id.deleteIcon);
+        TextView versionBadge = v.findViewById(R.id.versionBadge);
+        TextView newBadge = v.findViewById(R.id.newBadge);
 
         String title = b.displayName == null || b.displayName.isEmpty() ? b.name : b.displayName;
         String at = Usernames.atName(b.jid);
         if (at.isEmpty()) at = "@" + b.name;
         name.setText(title);
+
+        // Бейдж версии и «НОВЫЙ» — только когда данные реально есть.
+        if (versionBadge != null) {
+            boolean hasVer = b.version != null && !b.version.trim().isEmpty();
+            versionBadge.setText(hasVer ? b.version.trim() : "");
+            versionBadge.setVisibility(hasVer ? View.VISIBLE : View.GONE);
+        }
+        if (newBadge != null) {
+            boolean isNew = b.badges != null && b.badges.contains("new");
+            newBadge.setVisibility(isNew ? View.VISIBLE : View.GONE);
+        }
+
         String d = b.description != null && !b.description.trim().isEmpty() ? b.description.trim()
                 : (b.about != null ? b.about.trim() : "");
-        desc.setText(d.isEmpty() ? at : d);
+        if (desc != null) {
+            desc.setText(d);
+            desc.setVisibility(d.isEmpty() ? View.GONE : View.VISIBLE);
+        }
         // Ссылка/юзернейм в стиле эталона: синий, мелким.
         if (linkLabel != null) linkLabel.setText(at);
 
-        // Компактная мета-строка под описанием: рейтинг и установки (без категории).
+        // Компактная мета-строка: «★ 4.3 · 980 уст.» (скрыта, если данных нет).
         java.util.List<String> metaParts = new java.util.ArrayList<>();
         if (b.ratingCount > 0 && b.ratingAvg >= 0) {
-            metaParts.add(getString(R.string.bots_rating, formatRating(b.ratingAvg)) + " (" + b.ratingCount + ")");
+            metaParts.add(getString(R.string.bots_rating, formatRating(b.ratingAvg)));
         }
         int inst = installsShown(b);
         if (inst > 0) {
-            metaParts.add(getResources().getQuantityString(R.plurals.catalog_installs_count, inst, inst));
+            metaParts.add(getString(R.string.catalog_installs_short, inst));
         }
         if (stats != null) {
             stats.setText(android.text.TextUtils.join(" · ", metaParts));
@@ -1339,14 +1241,31 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
             }
         }
 
-        // Действие справа: красная корзина для установленных, иначе иконка скачивания.
+        // Правая колонка: запуск/скачивание + красная корзина у установленных.
+        final boolean installedNow = itemInstalled(b);
         if (actionIcon != null) {
-            boolean installedNow = itemInstalled(b);
-            actionIcon.setImageResource(installedNow ? R.drawable.ic_trash : R.drawable.ic_download);
-            actionIcon.setColorFilter(installedNow
-                    ? getColor(R.color.hg_cat_delete)
-                    : getColor(R.color.hg_cat_link));
+            actionIcon.setImageResource(installedNow ? R.drawable.ic_play : R.drawable.ic_download);
+            actionIcon.setColorFilter(getColor(R.color.hg_cat_link));
+            actionIcon.setContentDescription(getString(installedNow ? R.string.cta_run : R.string.cta_install));
             actionIcon.setVisibility(View.VISIBLE);
+            actionIcon.setOnClickListener(view -> {
+                if (installedNow) {
+                    openItem(b);
+                } else {
+                    addItem(b);
+                }
+            });
+        }
+        if (deleteIcon != null) {
+            boolean removable = installedNow && !b.isMine(ownCache);
+            if (removable) {
+                deleteIcon.setVisibility(View.VISIBLE);
+                deleteIcon.setColorFilter(getColor(R.color.hg_cat_delete));
+                deleteIcon.setOnClickListener(view -> confirmRemove(b));
+            } else {
+                deleteIcon.setVisibility(View.GONE);
+                deleteIcon.setOnClickListener(null);
+            }
         }
 
         Bitmap bmp = AvatarStore.load(BotsActivity.this, b.jid);

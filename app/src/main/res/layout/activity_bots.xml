@@ -1,64 +1,211 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Каталог «Боты и приложения» (формат etra).
+  Экран сознательно тёмный в обеих темах: все цвета берутся из @color/hg_cat_*
+  (values/catalog_dark.xml), а не из темы — так карточки выглядят одинаково.
+  Структура: шапка → отдельная строка поиска → чипсы-фильтры → прокручиваемая
+  лента с секциями → нижняя панель-остров.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:background="@color/hg_bg">
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/hg_cat_bg">
 
+    <!-- Шапка: назад, заголовок, поиск, меню. Ripple-фон без «пузыря». -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:gravity="center_vertical" android:minHeight="64dp" android:background="@android:color/transparent" android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="8dp" android:paddingBottom="8dp">
+        android:gravity="center_vertical"
+        android:minHeight="56dp"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp">
 
         <ImageButton
             android:id="@+id/back"
             android:layout_width="48dp"
             android:layout_height="48dp"
-            android:background="@drawable/bg_chat_header_island_circle"
+            android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_back"
-            android:contentDescription="@string/back" android:padding="13dp" android:tint="@color/chats_text_primary" android:scaleType="centerInside" android:elevation="6dp" />
+            android:contentDescription="@string/back"
+            android:padding="12dp"
+            android:tint="@color/hg_cat_text"
+            android:scaleType="centerInside" />
 
         <TextView
             android:id="@+id/botsTitle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1" android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:layout_marginStart="6dp"
             android:text="@string/bots_title"
-            android:textColor="@color/text_primary"
-            android:textSize="17sp"
+            android:textColor="@color/hg_cat_text"
+            android:textSize="18sp"
             android:textStyle="bold"
             android:maxLines="1"
             android:ellipsize="end" />
 
         <ImageButton
-            android:id="@+id/btnRefresh"
+            android:id="@+id/btnSearch"
             android:layout_width="48dp"
             android:layout_height="48dp"
-            android:layout_marginEnd="4dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_refresh"
-            android:contentDescription="@string/bots_refresh"
+            android:src="@drawable/ic_search"
+            android:contentDescription="@string/menu_search"
             android:padding="12dp"
-            android:tint="@color/text_primary" />
+            android:tint="@color/hg_cat_text" />
 
-        <TextView
-            android:id="@+id/myMiniApps"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minWidth="48dp"
-            android:minHeight="48dp"
-            android:padding="8dp"
-            android:gravity="center"
-            android:clickable="true"
-            android:focusable="true"
-            android:contentDescription="@string/bots_my_apps"
-            android:text="@string/bots_my_apps_short"
-            android:textColor="@color/text_primary"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+        <ImageButton
+            android:id="@+id/btnMenu"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_more_vert"
+            android:contentDescription="@string/bots_menu"
+            android:padding="12dp"
+            android:tint="@color/hg_cat_text" />
     </LinearLayout>
 
-    <!-- Вся лента каталога (поиск, вкладки, полки и карточки) в одном ScrollView:
-         страница прокручивается целиком, а не только маленький список. -->
+    <!-- Отдельная строка поиска: слева лупа, справа маленькая иконка фильтра. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="46dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
+        android:layout_marginBottom="10dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/bg_cat_search">
+
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_marginStart="12dp"
+            android:src="@drawable/ic_search"
+            android:tint="@color/hg_cat_text_muted"
+            android:importantForAccessibility="no" />
+
+        <EditText
+            android:id="@+id/search"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="4dp"
+            android:background="@android:color/transparent"
+            android:hint="@string/bots_search_hint"
+            android:inputType="text"
+            android:singleLine="true"
+            android:textColor="@color/hg_cat_text"
+            android:textColorHint="@color/hg_cat_text_muted"
+            android:textSize="14sp"
+            android:importantForAutofill="no" />
+
+        <ImageButton
+            android:id="@+id/clear"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_close"
+            android:tint="@color/hg_cat_text_muted"
+            android:padding="10dp"
+            android:visibility="gone"
+            android:contentDescription="@string/clear" />
+
+        <ImageButton
+            android:id="@+id/btnFilters"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="3dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_filter"
+            android:tint="@color/hg_cat_text_muted"
+            android:padding="10dp"
+            android:contentDescription="@string/filter_title" />
+    </LinearLayout>
+
+    <!-- Чипсы-фильтры: Все / Боты / Мини-приложения / Мои. -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="6dp"
+        android:scrollbars="none"
+        android:overScrollMode="never">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp">
+
+            <TextView
+                android:id="@+id/chip_all"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_cat_chip_active"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minWidth="56dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="@string/filter_type_all"
+                android:textColor="@color/hg_cat_bg"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/chip_bots"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_cat_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="@string/catalog_tab_bots"
+                android:textColor="@color/hg_cat_text_muted"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/chip_apps"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_cat_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="@string/filter_type_miniapp"
+                android:textColor="@color/hg_cat_text_muted"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/chip_mine"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_cat_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="@string/bots_my_apps_short"
+                android:textColor="@color/hg_cat_text_muted"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <!-- Лента каталога: страница прокручивается целиком. -->
     <ScrollView
         android:id="@+id/catalogScroll"
         android:layout_width="match_parent"
@@ -73,216 +220,6 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingBottom="12dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:layout_marginStart="12dp"
-                android:layout_marginEnd="12dp"
-                android:layout_marginBottom="10dp"
-                android:background="@drawable/bg_glass_search">
-
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:layout_marginStart="12dp"
-                    android:src="@drawable/ic_search"
-                    android:contentDescription="@string/menu_search" />
-
-                <EditText
-                    android:id="@+id/search"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:layout_marginStart="8dp"
-                    android:layout_marginEnd="8dp"
-                    android:background="@android:color/transparent"
-                    android:hint="@string/bots_search_hint"
-                    android:inputType="text"
-                    android:singleLine="true"
-                    android:textColor="@color/text_primary"
-                    android:textColorHint="@color/text_secondary" />
-
-                <ImageButton
-                    android:id="@+id/clear"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:src="@drawable/ic_close"
-                    android:padding="12dp"
-                    android:visibility="gone"
-                    android:contentDescription="@string/clear" />
-
-                <TextView
-                    android:id="@+id/btnFilters"
-                    android:layout_width="wrap_content"
-                    android:layout_height="48dp"
-                    android:layout_marginEnd="2dp"
-                    android:background="@drawable/bg_chip"
-                    android:gravity="center"
-                    android:minWidth="48dp"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
-                    android:text="@string/filter_title"
-                    android:textColor="@color/text_primary"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <!-- Вкладки каталога: Приложения / Боты.
-                 Отдельный от поиска сегментированный стиль: активная — зелёная
-                 капсула с белым текстом, неактивная — без фона. -->
-            <LinearLayout
-                android:id="@+id/catalogTabs"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:layout_marginEnd="12dp"
-                android:layout_marginBottom="4dp"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/tab_apps"
-                    android:layout_width="0dp"
-                    android:layout_height="48dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_catalog_tab_active"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:text="@string/catalog_tab_apps"
-                    android:textColor="@color/white"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <View
-                    android:layout_width="10dp"
-                    android:layout_height="1dp" />
-
-                <TextView
-                    android:id="@+id/tab_bots"
-                    android:layout_width="0dp"
-                    android:layout_height="48dp"
-                    android:layout_weight="1"
-                    android:background="@android:color/transparent"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:text="@string/catalog_tab_bots"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <!-- Горизонтальные полки: "Рекомендуемое" / "Популярное" / "Набирающие популярность" / "Новое". -->
-            <HorizontalScrollView
-                android:id="@+id/shelvesScroll"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:scrollbars="none">
-
-                <LinearLayout
-                    android:id="@+id/shelvesBar"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="12dp"
-                    android:paddingTop="6dp"
-                    android:paddingBottom="6dp">
-
-                    <TextView
-                        android:id="@+id/shelf_all"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:minHeight="48dp"
-                        android:gravity="center_vertical"
-                        android:layout_marginEnd="8dp"
-                        android:background="@drawable/bg_shelf_chip"
-                        android:fontFamily="@font/rubik"
-                        android:includeFontPadding="false"
-                        android:paddingStart="14dp"
-                        android:paddingEnd="14dp"
-                        android:paddingTop="7dp"
-                        android:paddingBottom="7dp"
-                        android:text="@string/shelf_all"
-                        android:textColor="@color/text_primary"
-                        android:textSize="13sp" />
-
-                    <TextView
-                        android:id="@+id/shelf_recommended"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:minHeight="48dp"
-                        android:gravity="center_vertical"
-                        android:layout_marginEnd="8dp"
-                        android:background="@drawable/bg_shelf_chip"
-                        android:fontFamily="@font/rubik"
-                        android:includeFontPadding="false"
-                        android:paddingStart="14dp"
-                        android:paddingEnd="14dp"
-                        android:paddingTop="7dp"
-                        android:paddingBottom="7dp"
-                        android:text="@string/shelf_recommended"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="13sp" />
-
-                    <TextView
-                        android:id="@+id/shelf_popular"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:minHeight="48dp"
-                        android:gravity="center_vertical"
-                        android:layout_marginEnd="8dp"
-                        android:background="@drawable/bg_shelf_chip"
-                        android:fontFamily="@font/rubik"
-                        android:includeFontPadding="false"
-                        android:paddingStart="14dp"
-                        android:paddingEnd="14dp"
-                        android:paddingTop="7dp"
-                        android:paddingBottom="7dp"
-                        android:text="@string/shelf_popular"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="13sp" />
-
-                    <TextView
-                        android:id="@+id/shelf_trending"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:minHeight="48dp"
-                        android:gravity="center_vertical"
-                        android:layout_marginEnd="8dp"
-                        android:background="@drawable/bg_shelf_chip"
-                        android:fontFamily="@font/rubik"
-                        android:includeFontPadding="false"
-                        android:paddingStart="14dp"
-                        android:paddingEnd="14dp"
-                        android:paddingTop="7dp"
-                        android:paddingBottom="7dp"
-                        android:text="@string/shelf_trending"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="13sp" />
-
-                    <TextView
-                        android:id="@+id/shelf_new"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:minHeight="48dp"
-                        android:gravity="center_vertical"
-                        android:layout_marginEnd="8dp"
-                        android:background="@drawable/bg_shelf_chip"
-                        android:fontFamily="@font/rubik"
-                        android:includeFontPadding="false"
-                        android:paddingStart="14dp"
-                        android:paddingEnd="14dp"
-                        android:paddingTop="7dp"
-                        android:paddingBottom="7dp"
-                        android:text="@string/shelf_new"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="13sp" />
-                </LinearLayout>
-            </HorizontalScrollView>
 
             <ProgressBar
                 android:id="@+id/progress"
@@ -299,7 +236,7 @@
                 android:layout_height="wrap_content"
                 android:gravity="center"
                 android:padding="16dp"
-                android:textColor="@color/text_secondary"
+                android:textColor="@color/hg_cat_text_muted"
                 android:visibility="gone" />
 
             <Button
@@ -310,7 +247,7 @@
                 android:text="@string/retry"
                 android:visibility="gone" />
 
-            <!-- Скелетон карточек во время начальной загрузки. -->
+            <!-- Скелетон карточек во время начальной загрузки (тёмные блоки). -->
             <LinearLayout
                 android:id="@+id/skeleton"
                 android:layout_width="match_parent"
@@ -321,16 +258,18 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginEnd="12dp"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="8dp"
                     android:orientation="horizontal"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="12dp"
-                    android:paddingTop="10dp"
-                    android:paddingBottom="10dp">
+                    android:padding="12dp"
+                    android:background="@drawable/bg_card_dark">
 
                     <View
                         android:layout_width="52dp"
                         android:layout_height="52dp"
-                        android:background="@drawable/bg_soft_circle" />
+                        android:background="@drawable/bg_icon_square_dark" />
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -340,44 +279,44 @@
                         android:orientation="vertical">
 
                         <View
-                            android:layout_width="match_parent"
+                            android:layout_width="160dp"
                             android:layout_height="14dp"
-                            android:layout_marginTop="2dp"
-                            android:background="@color/hg_surface_3" />
+                            android:background="@drawable/bg_skeleton_line" />
 
                         <View
-                            android:layout_width="180dp"
+                            android:layout_width="match_parent"
                             android:layout_height="12dp"
-                            android:layout_marginTop="6dp"
-                            android:background="@color/hg_surface_3" />
-
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="14dp"
-                            android:layout_marginTop="10dp"
-                            android:background="@color/hg_surface_3" />
-
-                        <View
-                            android:layout_width="100dp"
-                            android:layout_height="34dp"
                             android:layout_marginTop="8dp"
-                            android:background="@color/hg_primary_container" />
+                            android:background="@drawable/bg_skeleton_line" />
+
+                        <View
+                            android:layout_width="120dp"
+                            android:layout_height="12dp"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/bg_skeleton_line" />
+
+                        <View
+                            android:layout_width="88dp"
+                            android:layout_height="20dp"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_skeleton_line" />
                     </LinearLayout>
                 </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginEnd="12dp"
+                    android:layout_marginBottom="8dp"
                     android:orientation="horizontal"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="12dp"
-                    android:paddingTop="10dp"
-                    android:paddingBottom="10dp">
+                    android:padding="12dp"
+                    android:background="@drawable/bg_card_dark">
 
                     <View
                         android:layout_width="52dp"
                         android:layout_height="52dp"
-                        android:background="@drawable/bg_soft_circle" />
+                        android:background="@drawable/bg_icon_square_dark" />
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -387,44 +326,44 @@
                         android:orientation="vertical">
 
                         <View
-                            android:layout_width="match_parent"
+                            android:layout_width="140dp"
                             android:layout_height="14dp"
-                            android:layout_marginTop="2dp"
-                            android:background="@color/hg_surface_3" />
+                            android:background="@drawable/bg_skeleton_line" />
 
                         <View
-                            android:layout_width="180dp"
+                            android:layout_width="match_parent"
                             android:layout_height="12dp"
-                            android:layout_marginTop="6dp"
-                            android:background="@color/hg_surface_3" />
-
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="14dp"
-                            android:layout_marginTop="10dp"
-                            android:background="@color/hg_surface_3" />
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/bg_skeleton_line" />
 
                         <View
                             android:layout_width="100dp"
-                            android:layout_height="34dp"
+                            android:layout_height="12dp"
                             android:layout_marginTop="8dp"
-                            android:background="@color/hg_primary_container" />
+                            android:background="@drawable/bg_skeleton_line" />
+
+                        <View
+                            android:layout_width="88dp"
+                            android:layout_height="20dp"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_skeleton_line" />
                     </LinearLayout>
                 </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginEnd="12dp"
+                    android:layout_marginBottom="8dp"
                     android:orientation="horizontal"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="12dp"
-                    android:paddingTop="10dp"
-                    android:paddingBottom="10dp">
+                    android:padding="12dp"
+                    android:background="@drawable/bg_card_dark">
 
                     <View
                         android:layout_width="52dp"
                         android:layout_height="52dp"
-                        android:background="@drawable/bg_soft_circle" />
+                        android:background="@drawable/bg_icon_square_dark" />
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -434,28 +373,27 @@
                         android:orientation="vertical">
 
                         <View
-                            android:layout_width="match_parent"
-                            android:layout_height="14dp"
-                            android:layout_marginTop="2dp"
-                            android:background="@color/hg_surface_3" />
-
-                        <View
                             android:layout_width="180dp"
-                            android:layout_height="12dp"
-                            android:layout_marginTop="6dp"
-                            android:background="@color/hg_surface_3" />
+                            android:layout_height="14dp"
+                            android:background="@drawable/bg_skeleton_line" />
 
                         <View
                             android:layout_width="match_parent"
-                            android:layout_height="14dp"
-                            android:layout_marginTop="10dp"
-                            android:background="@color/hg_surface_3" />
+                            android:layout_height="12dp"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/bg_skeleton_line" />
 
                         <View
-                            android:layout_width="100dp"
-                            android:layout_height="34dp"
+                            android:layout_width="120dp"
+                            android:layout_height="12dp"
                             android:layout_marginTop="8dp"
-                            android:background="@color/hg_primary_container" />
+                            android:background="@drawable/bg_skeleton_line" />
+
+                        <View
+                            android:layout_width="88dp"
+                            android:layout_height="20dp"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_skeleton_line" />
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
@@ -469,6 +407,6 @@
         </LinearLayout>
     </ScrollView>
 
-    <include layout="@layout/island"/>
+    <include layout="@layout/island" />
 
 </LinearLayout>

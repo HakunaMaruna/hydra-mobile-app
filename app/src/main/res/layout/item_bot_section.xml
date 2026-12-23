@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Заголовок секции каталога («Установленные» / «Все боты и приложения»).
+  Мелкий приглушённый лейбл: не спорит с карточками, но держит структуру списка.
+-->
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/sectionTitle"
     android:layout_width="match_parent"
@@ -7,7 +11,8 @@
     android:paddingEnd="16dp"
     android:paddingTop="16dp"
     android:paddingBottom="6dp"
-    android:textColor="@color/hg_primary_text"
-    android:textSize="13sp"
+    android:textColor="@color/hg_cat_text_muted"
+    android:textSize="12sp"
     android:textStyle="bold"
+    android:letterSpacing="0.04"
     android:textAllCaps="true" />

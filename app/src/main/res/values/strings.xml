@@ -7,6 +7,8 @@
     <string name="tab_settings">Настройки</string>
     <string name="tab_bots">Боты и приложения</string>
     <string name="bots_title">Боты и приложения</string>
+    <string name="my_apps_title">Мои приложения</string>
+    <string name="bots_menu">Меню</string>
     <string name="bots_my_section">Мои боты</string>
     <string name="bots_my_apps">Мои приложения</string>
     <string name="bots_my_apps_short">Мои</string>
@@ -14,6 +16,19 @@
     <string name="bots_global_section">Каталог</string>
     <string name="bots_created_section">Созданы мной</string>
     <string name="bots_system_section">Сервисные</string>
+
+    <!-- Каталог «Боты и приложения» (формат etra): секции, бейджи, действия карточки. -->
+    <string name="catalog_section_installed">Установленные</string>
+    <string name="catalog_section_all">Все боты и приложения</string>
+    <string name="catalog_badge_new">НОВЫЙ</string>
+    <!-- Короткая мета: «980 уст.» рядом с рейтингом в серой строке. -->
+    <string name="catalog_installs_short">%1$d уст.</string>
+    <string name="catalog_delete_app_title">Удалить приложение?</string>
+    <string name="catalog_delete_app_message">«%1$s» будет удалено с устройства.</string>
+    <string name="catalog_delete_bot_title">Убрать из «Установленные»?</string>
+    <string name="catalog_delete_bot_message">«%1$s» исчезнет из списка установленных.</string>
+    <string name="catalog_app_deleted">Приложение удалено</string>
+    <string name="catalog_bot_removed">Убрано из «Установленные»</string>
     <string name="bot_badge_mine">Мой</string>
     <string name="bot_badge_chats">В чатах</string>
     <string name="bot_badge_fav">★ Избранное</string>
@@ -43,6 +58,7 @@
     <string name="cta_add">Добавить</string>
     <string name="cta_open">Открыть</string>
     <string name="cta_run">Запустить</string>
+    <string name="cta_install">Установить</string>
     <string name="cta_add_to_mine">Добавить к себе</string>
     <string name="cta_added">Добавлено</string>
     <string name="cta_added_to_mine_short">Добавлено к себе</string>

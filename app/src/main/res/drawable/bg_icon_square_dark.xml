@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Square avatar/icon container on catalog cards: rounded 12dp. -->
+<!-- Квадратная иконка приложения на карточке: скругление 14dp (не круг). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="@color/hg_cat_card"/>
-    <corners android:radius="12dp"/>
+    <solid android:color="@color/hg_cat_field"/>
+    <corners android:radius="14dp"/>
 </shape>
