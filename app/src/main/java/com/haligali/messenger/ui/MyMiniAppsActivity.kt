@@ -1,6 +1,8 @@
 package com.haligali.messenger.ui
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -15,6 +17,8 @@ import com.haligali.messenger.miniapp.MiniApp
 import com.haligali.messenger.miniapp.MiniAppManifest
 import com.haligali.messenger.miniapp.MiniAppRegistry
 import com.haligali.messenger.miniapp.MiniAppWidgets
+import com.haligali.messenger.util.AvatarStore
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -168,9 +172,9 @@ class MyMiniAppsActivity : AppCompatActivity() {
             pills.visibility = View.GONE
         }
 
-        // Квадратная иконка-буква (в каталоге так же, пока нет фото). 52dp, не круг.
-        v.findViewById<TextView>(R.id.avatar).text =
-            title.take(1).uppercase(Locale.getDefault())
+        // Фото/логотип приложения — как в каталоге: сначала кэш AvatarStore,
+        // затем загрузка по URL (photo) и буква-фолбэк, если картинки нет.
+        bindAppPhoto(v, app, m, title)
 
         // Иконка запуска.
         val action = v.findViewById<ImageView>(R.id.actionIcon)
@@ -208,6 +212,86 @@ class MyMiniAppsActivity : AppCompatActivity() {
         // Тап по карточке — открыть приложение.
         v.setOnClickListener { open(app) }
         return v
+    }
+
+    /**
+     * Фото приложения в квадратной иконке карточки — тот же источник, что в каталоге.
+     *
+     * Сначала берём готовое фото из кэша `AvatarStore` (ключ `"<id>@localhost"` —
+     * именно так кэширует каталог), иначе грузим по URL из манифеста (`photo`,
+     * а если пусто — `icon`, когда это ссылка). Пока картинки нет — буква-фолбэк.
+     */
+    private fun bindAppPhoto(v: View, app: MiniApp, m: MiniAppManifest?, title: String) {
+        val photo = v.findViewById<ImageView>(R.id.avatarPhoto)
+        val letter = v.findViewById<TextView>(R.id.avatar)
+        letter.text = title.take(1).uppercase(Locale.getDefault())
+
+        // Ключ кэша как у каталога: мини-приложения хранят аватар по "<name>@localhost".
+        val cacheKey = app.id + "@localhost"
+
+        // 1) Готовый кэш — показываем сразу, без сети.
+        val cached: Bitmap? = AvatarStore.load(this, cacheKey)
+        if (cached != null) {
+            photo.setImageBitmap(cached)
+            photo.visibility = View.VISIBLE
+            photo.clipToOutline = true
+            letter.visibility = View.GONE
+            return
+        }
+
+        // 2) Ссылка на фото из манифеста (photo, иначе icon, если это URL).
+        val url = m?.photo?.trim().orEmpty().ifBlank { m?.icon?.trim().orEmpty() }
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            photo.visibility = View.GONE
+            letter.visibility = View.VISIBLE
+            return
+        }
+
+        // 3) Загружаем картинку в фоне и кэшируем — как в каталоге (bindBotRow).
+        photo.visibility = View.GONE
+        letter.visibility = View.VISIBLE
+        photo.tag = url
+        Thread {
+            try {
+                val conn = URL(url).openConnection() as HttpURLConnection
+                try {
+                    conn.connectTimeout = 7000
+                    conn.readTimeout = 10000
+                    conn.connect()
+                    if (conn.responseCode == 200) {
+                        val bytes: ByteArray = conn.inputStream.use { input ->
+                            val out = ByteArrayOutputStream()
+                            val buf = ByteArray(8192)
+                            var total = 0
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n <= 0) break
+                                out.write(buf, 0, n)
+                                total += n
+                                if (total > 1024 * 1024) break // защита от больших файлов
+                            }
+                            out.toByteArray()
+                        }
+                        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        if (bmp != null) {
+                            // Кэшируем как каталог: при следующем открытии картинка сразу из кэша.
+                            AvatarStore.save(this, cacheKey, bytes)
+                            runOnUiThread {
+                                if (photo.tag != url) return@runOnUiThread
+                                photo.setImageBitmap(bmp)
+                                photo.visibility = View.VISIBLE
+                                photo.clipToOutline = true
+                                letter.visibility = View.GONE
+                            }
+                        }
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (_: Throwable) {
+                // Сеть недоступна — остаётся буква-фолбэк.
+            }
+        }.start()
     }
 
     /** Пилюля категории внизу карточки (тот же вид, что в каталоге). */

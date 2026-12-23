@@ -88,6 +88,8 @@
 - `MyMiniAppsActivity.kt`: рендерит `MiniAppRegistry.installedApps` карточками
   `item_bot_catalog`; метаданные (версия, категория, `★ рейтинг`, установки, бейдж
   «НОВЫЙ») берутся из `MiniAppRegistry.manifest(id)`; нет данных — блок скрыт.
+- Фото/логотип приложения — как в каталоге: кэш `AvatarStore` (ключ `"<id>@localhost"`)
+  и загрузка по URL из манифеста (`photo`, иначе `icon`); иначе — буква-фолбэк.
 - Действия в карточке: тап/иконка запуска → `MiniAppRegistry.open`; **иконка виджета**
   → `MiniAppWidgets.addWidget/removeWidget`; красная корзина → подтверждение
   и `MiniAppRegistry.uninstall` + `CatalogApi.uninstall`.
@@ -99,8 +101,8 @@
 `isWidgetVisible` / `addWidget` / `removeWidget`. Раньше это была текстовая кнопка
 «Добавить/Удалить виджет»; теперь — компактная иконка в карточке:
 
-- `ic_widget_add` — сетка 2×2 со свободным слотом (плюс), цвет `hg_cat_text_muted`;
-- `ic_widget_on` — заполненная сетка 2×2, цвет `hg_cat_link` (виджет уже на главном).
+- `ic_widget_add` — плитка главного экрана с плюсом, цвет `hg_cat_text_muted`;
+- `ic_widget_on` — та же плитка с галочкой, цвет `hg_cat_link` (виджет уже на главном).
 - Слот `widgetIcon` добавлен в `item_bot_catalog.xml` и **по умолчанию `gone`**,
   поэтому каталог его не показывает — включён только на экране «Мои приложения».
 - При удалении приложения из «Моих» его виджет снимается тихо
