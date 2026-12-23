@@ -43,6 +43,8 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
     private final SimpleDateFormat dayFmt = new SimpleDateFormat("d MMM", Locale.getDefault());
     private final SimpleDateFormat shortDateFmt = new SimpleDateFormat("dd.MM.yy", Locale.getDefault());
     private String searchQuery = "";
+    /** Debounces search re-renders so typing doesn't block the UI thread on every keystroke. */
+    private final Runnable refreshSearch = this::refresh;
     /** Chat list type filter: all, direct, group or channel. */
     private String typeFilter = "all";
     /** Signature of the rendered list, so presence/typing ticks don't rebuild it. */
@@ -155,7 +157,10 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                 @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
                 @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
                     searchQuery = s == null ? "" : s.toString().trim().toLowerCase(Locale.getDefault());
-                    refresh();
+                    // Debounce: don't re-render the whole chat list on every keystroke while
+                    // XMPP sync is writing the store — that blocked the UI thread (ANR).
+                    ui.removeCallbacks(refreshSearch);
+                    ui.postDelayed(refreshSearch, 250);
                 }
                 @Override public void afterTextChanged(android.text.Editable s) {}
             });
@@ -791,6 +796,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
 
     @Override protected void onDestroy() {
         super.onDestroy();
+        closeStoreObserver();
     }
 
     public void onStoreChanged() { ui.post(this::refresh); }
@@ -1775,6 +1781,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
     }
 
     private void closeStoreObserver() {
+        ui.removeCallbacks(refreshSearch);
         if (storeObserver != null) {
             try { storeObserver.close(); } catch (Throwable ignored) {}
             storeObserver = null;
