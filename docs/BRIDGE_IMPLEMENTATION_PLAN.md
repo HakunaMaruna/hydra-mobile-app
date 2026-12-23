@@ -5,7 +5,9 @@
 
 ## 0. Важное уточнение по источникам
 
-Архитектура моста описана на основе общих знаний о протоколах и паттернах мостов (в т.ч. mautrix/telegram как референсный паттерн provisioning-бота + puppet-ботов + БД сопоставления). **Прямой доступ к репозиторию https://github.com/mautrix/telegram в этом сеансе не был произведён.** Перед стартом реализации рекомендуется изучить этот репозиторий самостоятельно и сверить детали (формат сессий, команды provisioning-бота, способы double puppeting).
+Архитектура моста описана на основе изучения кода `mautrix/telegram` (`/tmp/mautrix-telegram`, bridgev2, Go) и текущей кодовой базы Hydra. **Код mautrix не копируется** (Go/Matrix ≠ Python/XMPP): адаптируются паттерны (login-flow, store/pts, ids, inbound/outbound handlers, commands).
+
+Актуальное исследование «нужен ли мост» и bot-based план: `docs/BRIDGE_BOT_RESEARCH_AND_PLAN.md` (основной документ для решения Go/No-Go и MVP через бота).
 
 ---
 
@@ -19,6 +21,8 @@
 | Android-клиент (Java) | UI подключения в настройках, отображение комнат моста как обычных чатов, отправка/приём сообщений через XMPP |
 
 **Клиент не хранит долгосрочные токены внешних мессенджеров.** Все секреты — на сервере в зашифрованном BLOB.
+
+> **Bot-based (уточнение):** control plane для пользователя — XMPP-бот `bridgebot@localhost` в Hydra (диалог/кнопки, как BotFather). Он управляет серверным `hydra-bridge`. Для Telegram personal-аккаунта всё равно нужна MTProto-сессия (phone+code+2FA) — Bot API бота недостаточен для чтения личных чатов. Детали: `docs/BRIDGE_BOT_RESEARCH_AND_PLAN.md`.
 
 ---
 
