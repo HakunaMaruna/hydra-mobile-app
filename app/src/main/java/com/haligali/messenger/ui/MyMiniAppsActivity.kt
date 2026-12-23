@@ -2,30 +2,54 @@ package com.haligali.messenger.ui
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
-import android.widget.BaseAdapter
-import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.haligali.messenger.R
+import com.haligali.messenger.miniapp.CatalogApi
 import com.haligali.messenger.miniapp.MiniApp
+import com.haligali.messenger.miniapp.MiniAppManifest
 import com.haligali.messenger.miniapp.MiniAppRegistry
 import com.haligali.messenger.miniapp.MiniAppWidgets
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Locale
 import java.util.UUID
 
+/**
+ * Экран «Мои приложения» в оформлении каталога «Боты и приложения».
+ *
+ * Показывает только установленные приложения — теми же карточками, что и каталог
+ * (`item_bot_catalog`), поэтому вид и действия совпадают:
+ *  - карточка открывает приложение (тап по строке или иконка запуска);
+ *  - иконка виджета выносит приложение на главный экран (или убирает с него);
+ *  - красная корзина удаляет приложение (с подтверждением).
+ *
+ * Данные берём из локального реестра установок (`MiniAppRegistry`) и манифеста
+ * каталога; ничего не хардкодим — если метаданных нет, соответствующий блок скрыт.
+ */
 class MyMiniAppsActivity : AppCompatActivity() {
+
+    private lateinit var list: LinearLayout
+    private lateinit var emptyState: View
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_my_mini_apps)
+
+        list = findViewById(R.id.list)
+        emptyState = findViewById(R.id.emptyState)
+
         findViewById<View>(R.id.back).setOnClickListener { finish() }
+        findViewById<View>(R.id.btnMenu).setOnClickListener { showHeaderMenu(it) }
+        // Пустой экран ведёт в каталог, где приложения можно добавить.
+        findViewById<View>(R.id.emptyAction).setOnClickListener { openCatalog() }
+
         // Быстро показываем кэш/фолбэк и потом обновляем с сервера.
         render()
         MiniAppRegistry.refreshCatalogForce(this) { runOnUiThread { render() } }
@@ -42,102 +66,194 @@ class MyMiniAppsActivity : AppCompatActivity() {
         syncInstalledWithServer()
     }
 
+    /** Меню шапки: обновить каталог и перейти в каталог. */
+    private fun showHeaderMenu(anchor: View) {
+        val pm = androidx.appcompat.widget.PopupMenu(this, anchor)
+        pm.menu.add(0, 1, 0, R.string.bots_refresh)
+        pm.menu.add(0, 2, 1, R.string.my_mini_apps_open_catalog)
+        pm.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> { MiniAppRegistry.refreshCatalogForce(this) { runOnUiThread { render() } }; true }
+                2 -> { openCatalog(); true }
+                else -> false
+            }
+        }
+        pm.show()
+    }
+
+    private fun openCatalog() {
+        startActivity(Intent(this, BotsActivity::class.java))
+        finish()
+    }
+
+    /** Пересобирает ленту установленных приложений карточками каталога. */
     private fun render() {
-        val list = findViewById<ListView>(R.id.list)
-        val empty = findViewById<TextView>(R.id.empty)
-        val emptySubtitle = findViewById<TextView>(R.id.empty_subtitle)
         val apps = MiniAppRegistry.installedApps(this)
+        list.removeAllViews()
 
         if (apps.isEmpty()) {
             list.visibility = View.GONE
-            empty.visibility = View.VISIBLE
-            emptySubtitle.visibility = View.VISIBLE
+            emptyState.visibility = View.VISIBLE
+            return
+        }
+        list.visibility = View.VISIBLE
+        emptyState.visibility = View.GONE
+
+        val inflater = LayoutInflater.from(this)
+        // Заголовок секции — тот же item_bot_section, что и в каталоге
+        // (без счётчика: порядок и вид совпадают с лентой «Боты и приложения»).
+        val header = inflater.inflate(R.layout.item_bot_section, list, false) as TextView
+        header.text = getString(R.string.catalog_section_installed)
+        list.addView(header)
+
+        for (app in apps) list.addView(bindRow(inflater, app))
+    }
+
+    /** Карточка установленного приложения — те же поля, что и в каталоге. */
+    private fun bindRow(inflater: LayoutInflater, app: MiniApp): View {
+        val v = inflater.inflate(R.layout.item_bot_catalog, list, false)
+        val m: MiniAppManifest? = MiniAppRegistry.manifest(app.id)
+        val title = app.title.ifBlank { m?.title ?: app.id }
+
+        v.findViewById<TextView>(R.id.name).text = title
+
+        // Бейдж версии: показываем, только если версия реально задана.
+        val versionBadge = v.findViewById<TextView>(R.id.versionBadge)
+        val version = m?.version?.trim().orEmpty()
+        if (version.isNotEmpty()) {
+            versionBadge.text = version
+            versionBadge.visibility = View.VISIBLE
         } else {
-            list.visibility = View.VISIBLE
-            empty.visibility = View.GONE
-            emptySubtitle.visibility = View.GONE
-            list.adapter = object : BaseAdapter() {
-                override fun getCount() = apps.size
-                override fun getItem(position: Int) = apps[position]
-                override fun getItemId(position: Int) = position.toLong()
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
-                    val app = apps[position]
-                    val row = LinearLayout(this@MyMiniAppsActivity)
-                    row.orientation = LinearLayout.VERTICAL
-                    val pad = (12 * resources.displayMetrics.density).toInt()
-                    row.setPadding(pad, pad, pad, pad)
-                    row.setBackgroundResource(R.drawable.bg_glass_dialog)
+            versionBadge.visibility = View.GONE
+        }
 
-                    val header = LinearLayout(this@MyMiniAppsActivity)
-                    header.orientation = LinearLayout.HORIZONTAL
-                    header.gravity = android.view.Gravity.CENTER_VERTICAL
+        // Бейдж «НОВЫЙ» — только при реальном флаге каталога.
+        val newBadge = v.findViewById<TextView>(R.id.newBadge)
+        newBadge.visibility = if (m?.badges?.contains("new") == true) View.VISIBLE else View.GONE
 
-                    val avatar = TextView(this@MyMiniAppsActivity)
-                    avatar.text = app.title.take(1).uppercase()
-                    avatar.setTextColor(0xFFFFFFFF.toInt())
-                    avatar.gravity = android.view.Gravity.CENTER
-                    avatar.textSize = 16f
-                    avatar.setTypeface(null, android.graphics.Typeface.BOLD)
-                    val avatarLp = LinearLayout.LayoutParams(48, 48)
-                    avatarLp.setMargins(0, 0, 16, 0)
-                    avatar.layoutParams = avatarLp
-                    avatar.background = getDrawable(R.drawable.avatar_bg)
-                    header.addView(avatar)
+        // Описание: подзаголовок приложения (1–2 строки, с «…»).
+        val desc = app.subtitle.ifBlank { m?.subtitle.orEmpty() }
+        val descView = v.findViewById<TextView>(R.id.description)
+        descView.text = desc
+        descView.visibility = if (desc.isNotBlank()) View.VISIBLE else View.GONE
 
-                    val title = TextView(this@MyMiniAppsActivity)
-                    title.text = app.title
-                    title.textSize = 16f
-                    title.setTypeface(null, android.graphics.Typeface.BOLD)
-                    title.setTextColor(getColor(R.color.text_primary))
-                    header.addView(title)
+        // Юзернейм голубым — как в каталоге (@<id>).
+        v.findViewById<TextView>(R.id.linkLabel).text = "@" + app.id
 
-                    row.addView(header)
+        // Серая мета «★ 4.3 · 980 уст.» — скрываем без данных.
+        val meta = mutableListOf<String>()
+        if (m != null && m.ratingCount > 0 && m.ratingAvg >= 0) {
+            meta.add(getString(R.string.bots_rating, String.format(Locale.ROOT, "%.1f", m.ratingAvg)))
+        }
+        val installs = m?.let { if (it.installs > 0) it.installs else it.users } ?: 0
+        if (installs > 0) meta.add(getString(R.string.catalog_installs_short, installs))
+        val stats = v.findViewById<TextView>(R.id.stats)
+        stats.text = meta.joinToString(" · ")
+        stats.visibility = if (meta.isEmpty()) View.GONE else View.VISIBLE
 
-                    val subtitle = TextView(this@MyMiniAppsActivity)
-                    subtitle.text = app.subtitle
-                    subtitle.textSize = 13f
-                    subtitle.setTextColor(getColor(R.color.text_secondary))
-                    subtitle.setPadding(0, 8, 0, 12)
-                    row.addView(subtitle)
+        // Плашка категории (цветная, приглушённая) — как в каталоге.
+        val pills = v.findViewById<LinearLayout>(R.id.catPills)
+        val cat = m?.category.orEmpty()
+        if (cat.isNotBlank()) {
+            pills.addView(categoryPill(categoryLabel(cat)))
+            pills.visibility = View.VISIBLE
+        } else {
+            pills.visibility = View.GONE
+        }
 
-                    val actions = LinearLayout(this@MyMiniAppsActivity)
-                    actions.orientation = LinearLayout.HORIZONTAL
+        // Квадратная иконка-буква (в каталоге так же, пока нет фото). 52dp, не круг.
+        v.findViewById<TextView>(R.id.avatar).text =
+            title.take(1).uppercase(Locale.getDefault())
 
-                    val open = Button(this@MyMiniAppsActivity)
-                    open.text = getString(R.string.my_mini_apps_open)
-                    open.setBackgroundResource(R.drawable.bg_modal_button_primary)
-                    open.setTextColor(getColor(R.color.hg_primary_text))
-                    open.setPadding(24, 12, 24, 12)
-                    open.setOnClickListener { app.open(this@MyMiniAppsActivity) }
-                    actions.addView(open)
+        // Иконка запуска.
+        val action = v.findViewById<ImageView>(R.id.actionIcon)
+        action.setImageResource(R.drawable.ic_play)
+        action.setColorFilter(getColor(R.color.hg_cat_link))
+        action.contentDescription = getString(R.string.cta_run)
+        action.setOnClickListener { open(app) }
 
-                    val widget = Button(this@MyMiniAppsActivity)
-                    val visible = MiniAppWidgets.isWidgetVisible(this@MyMiniAppsActivity, app.id)
-                    widget.text = if (visible) getString(R.string.miniapp_widgets_remove) else getString(R.string.miniapp_widgets_add)
-                    widget.setBackgroundResource(R.drawable.bg_modal_button)
-                    widget.setTextColor(getColor(R.color.text_primary))
-                    widget.setPadding(24, 12, 24, 12)
-                    val lp = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    )
-                    lp.setMargins(12, 0, 0, 0)
-                    widget.layoutParams = lp
-                    widget.setOnClickListener {
-                        if (MiniAppWidgets.isWidgetVisible(this@MyMiniAppsActivity, app.id)) {
-                            MiniAppWidgets.removeWidget(this@MyMiniAppsActivity, app.id)
-                            Toast.makeText(this@MyMiniAppsActivity, getString(R.string.miniapp_widget_removed), Toast.LENGTH_SHORT).show()
-                        } else {
-                            MiniAppWidgets.addWidget(this@MyMiniAppsActivity, app.id)
-                        }
-                        notifyDataSetChanged()
-                    }
-                    actions.addView(widget)
-                    row.addView(actions)
-
-                    return row
-                }
+        // Виджет на главный экран: плюс/сетка (активно — голубым).
+        val widgetIcon = v.findViewById<ImageView>(R.id.widgetIcon)
+        val onHome = MiniAppWidgets.isWidgetVisible(this, app.id)
+        widgetIcon.setImageResource(if (onHome) R.drawable.ic_widget_on else R.drawable.ic_widget_add)
+        widgetIcon.setColorFilter(getColor(if (onHome) R.color.hg_cat_link else R.color.hg_cat_text_muted))
+        widgetIcon.contentDescription =
+            getString(if (onHome) R.string.miniapp_widgets_remove else R.string.miniapp_widgets_add)
+        widgetIcon.setOnClickListener {
+            if (MiniAppWidgets.isWidgetVisible(this, app.id)) {
+                MiniAppWidgets.removeWidget(this, app.id)
+            } else {
+                MiniAppWidgets.addWidget(this, app.id)
             }
+            render()
+        }
+
+        // Красная корзина: удалить приложение (с подтверждением).
+        val delete = v.findViewById<ImageView>(R.id.deleteIcon)
+        delete.visibility = View.VISIBLE
+        delete.setColorFilter(getColor(R.color.hg_cat_delete))
+        delete.contentDescription = getString(R.string.remove)
+        delete.setOnClickListener { confirmRemove(app, title) }
+
+        // Тап по карточке — открыть приложение.
+        v.setOnClickListener { open(app) }
+        return v
+    }
+
+    /** Пилюля категории внизу карточки (тот же вид, что в каталоге). */
+    private fun categoryPill(label: String): TextView {
+        val pill = TextView(this)
+        pill.text = label
+        pill.background = getDrawable(R.drawable.bg_pill_cat_dark)
+        pill.setTextColor(getColor(R.color.hg_cat_text_muted))
+        pill.textSize = 11f
+        pill.isSingleLine = true
+        pill.includeFontPadding = false
+        val pad = (6 * resources.displayMetrics.density).toInt()
+        pill.setPadding(pad, pad, pad, pad)
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.setMargins(0, 0, pad, 0)
+        pill.layoutParams = lp
+        return pill
+    }
+
+    private fun open(app: MiniApp) {
+        MiniAppRegistry.open(this, app.id)
+    }
+
+    /** Подтверждение удаления: убираем локально и на сервере, затем перерисовываем. */
+    private fun confirmRemove(app: MiniApp, title: String) {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.catalog_delete_app_title)
+            .setMessage(getString(R.string.catalog_delete_app_message, title))
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.remove) { _, _ ->
+                MiniAppRegistry.uninstall(this, app.id)
+                CatalogApi.uninstall(this, app.id) { _, _ -> }
+                // Удалённое приложение не должно оставаться виджетом на главном экране.
+                MiniAppWidgets.removeWidgetQuietly(this, app.id)
+                Toast.makeText(this, R.string.catalog_app_deleted, Toast.LENGTH_SHORT).show()
+                render()
+            }
+            .show()
+    }
+
+    /** Человекочитаемое имя категории (как в каталоге). */
+    private fun categoryLabel(raw: String): String {
+        val c = raw.trim()
+        if (c.isEmpty()) return ""
+        return when (c.lowercase(Locale.ROOT)) {
+            "utilities" -> getString(R.string.category_utilities)
+            "finance" -> getString(R.string.category_finance)
+            "infrastructure" -> getString(R.string.category_infrastructure)
+            "entertainment" -> getString(R.string.category_entertainment)
+            "productivity" -> getString(R.string.category_productivity)
+            "education" -> getString(R.string.category_education)
+            "games" -> getString(R.string.category_games)
+            else -> c
         }
     }
 
@@ -152,7 +268,7 @@ class MyMiniAppsActivity : AppCompatActivity() {
                 val initData = if (userId.isNotEmpty()) {
                     "auth_date=${System.currentTimeMillis() / 1000}&chat=&query_id=${UUID.randomUUID()}&user=${URLEncoder.encode(userId, "UTF-8")}"
                 } else ""
-                val url = java.net.URL(
+                val url = URL(
                     "https://hydrachat.online/api/v1/catalog?installed=true" +
                         (if (initData.isNotEmpty()) "&initData=" + URLEncoder.encode(initData, "UTF-8") else "")
                 )

@@ -272,6 +272,16 @@ object MiniAppWidgets {
         Toast.makeText(activity, activity.getString(R.string.miniapp_widget_removed), Toast.LENGTH_SHORT).show()
     }
 
+    /**
+     * Убирает виджет с главного экрана без тоста. Нужен там, где своё сообщение
+     * уже показано (например, при удалении приложения: «Приложение удалено»),
+     * чтобы не было двух всплывающих подсказок подряд.
+     */
+    fun removeWidgetQuietly(activity: Activity, id: String) {
+        loadVisible(activity)
+        if (visibleIds.remove(id)) saveVisible(activity)
+    }
+
     /** Добавляет виджет мини-приложения на главный экран («добавить к себе»). */
     fun addWidget(activity: Activity, id: String) {
         loadVisible(activity)

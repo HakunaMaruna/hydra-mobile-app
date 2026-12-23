@@ -160,6 +160,21 @@
             android:scaleType="centerInside"
             android:src="@drawable/ic_download" />
 
+        <!--
+          Виджет на главный экран (только экран «Мои приложения»): плюс/сетка.
+          В каталоге не используется — остаётся скрытым.
+        -->
+        <ImageView
+            android:id="@+id/widgetIcon"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:contentDescription="@string/miniapp_widgets_add"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="9dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_widget_add"
+            android:visibility="gone" />
+
         <ImageView
             android:id="@+id/deleteIcon"
             android:layout_width="40dp"

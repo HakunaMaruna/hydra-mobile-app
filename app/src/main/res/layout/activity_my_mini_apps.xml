@@ -1,41 +1,140 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Экран «Мои приложения» в оформлении каталога (формат etra).
+  Экран сознательно тёмный в обеих темах: все цвета берутся из @color/hg_cat_*
+  (values/catalog_dark.xml), а не из темы — так карточки совпадают с каталогом.
+  Структура: шапка → прокручиваемая лента (те же item_bot_catalog, что и в каталоге)
+  → пустое состояние → нижняя панель-остров.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:background="@color/hg_bg">
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/hg_cat_bg">
 
+    <!-- Шапка: назад, заголовок, меню (обновить каталог / открыть каталог). -->
     <LinearLayout
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="horizontal" android:gravity="center_vertical"
-        android:minHeight="64dp" android:paddingStart="12dp" android:paddingEnd="12dp"
-        android:paddingTop="8dp" android:paddingBottom="8dp">
-        <ImageButton android:id="@+id/back"
-            android:layout_width="48dp" android:layout_height="48dp"
-            android:background="@drawable/bg_chat_header_island_circle"
-            android:src="@drawable/ic_back" android:padding="13dp"
-            android:tint="@color/chats_text_primary" android:scaleType="centerInside"
-            android:contentDescription="@string/back" />
-        <TextView android:id="@+id/title"
-            android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:layout_marginStart="8dp"
-            android:text="@string/bots_my_apps" android:textColor="@color/text_primary"
-            android:textSize="18sp" android:textStyle="bold" />
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:minHeight="56dp"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp">
+
+        <ImageButton
+            android:id="@+id/back"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_back"
+            android:contentDescription="@string/back"
+            android:padding="12dp"
+            android:tint="@color/hg_cat_text"
+            android:scaleType="centerInside" />
+
+        <TextView
+            android:id="@+id/title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="6dp"
+            android:text="@string/my_apps_title"
+            android:textColor="@color/hg_cat_text"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <ImageButton
+            android:id="@+id/btnMenu"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_more_vert"
+            android:contentDescription="@string/bots_menu"
+            android:padding="12dp"
+            android:tint="@color/hg_cat_text" />
     </LinearLayout>
 
-    <ListView android:id="@+id/list"
-        android:layout_width="match_parent" android:layout_height="0dp"
-        android:layout_weight="1" android:divider="@null" android:dividerHeight="0dp" />
+    <ScrollView
+        android:id="@+id/scroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:overScrollMode="ifContentScrolls"
+        android:scrollbars="none">
 
-    <TextView android:id="@+id/empty"
-        android:layout_width="match_parent" android:layout_height="0dp"
-        android:layout_weight="1" android:gravity="center" android:visibility="gone"
-        android:text="@string/my_mini_apps_empty" android:textColor="@color/text_primary"
-        android:textSize="18sp" android:textStyle="bold" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingBottom="12dp">
 
-    <TextView android:id="@+id/empty_subtitle"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:gravity="center" android:visibility="gone"
-        android:text="@string/my_mini_apps_empty_subtitle" android:textColor="@color/text_secondary"
-        android:textSize="14sp" android:layout_marginTop="4dp" />
+            <!--
+              Секция и карточки заполняются в render() ровно как в каталоге:
+              сначала inflate заголовка (@layout/item_bot_section), затем карточки
+              (@layout/item_bot_catalog) — один и тот же список, единый вид.
+            -->
+            <LinearLayout
+                android:id="@+id/list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
 
-    <include layout="@layout/island"/>
+            <!-- Пустое состояние: подсказка + переход в каталог. -->
+            <LinearLayout
+                android:id="@+id/emptyState"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:paddingStart="32dp"
+                android:paddingEnd="32dp"
+                android:paddingTop="72dp"
+                android:paddingBottom="32dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="@string/my_mini_apps_empty"
+                    android:textColor="@color/hg_cat_text"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/emptySubtitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:text="@string/my_mini_apps_empty_subtitle"
+                    android:textColor="@color/hg_cat_text_muted"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/emptyAction"
+                    android:layout_width="wrap_content"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="20dp"
+                    android:background="@drawable/bg_cat_chip_active"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingStart="22dp"
+                    android:paddingEnd="22dp"
+                    android:text="@string/my_mini_apps_open_catalog"
+                    android:textColor="@color/hg_cat_bg"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+    <include layout="@layout/island" />
 </LinearLayout>
