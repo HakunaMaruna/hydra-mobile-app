@@ -37,7 +37,7 @@
                         android:layout_gravity="center"
                         android:background="@drawable/avatar_bg" android:outlineProvider="background" android:clipToOutline="true"
                         android:scaleType="centerCrop" android:visibility="gone"
-                        android:importantForAccessibility="no"/>
+                        android:importantForAccessibility="no" android:contentDescription="@null"/>
                     <TextView android:id="@+id/changePhoto" android:layout_width="94dp" android:layout_height="94dp"
                         android:layout_gravity="center" android:gravity="center" android:text="@string/channel_photo_change"
                         android:textColor="@color/hg_on_primary" android:textAppearance="@style/TextAppearance.HG.BodySmall"

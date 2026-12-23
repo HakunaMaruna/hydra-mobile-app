@@ -85,7 +85,7 @@
             android:layout_marginStart="12dp"
             android:src="@drawable/ic_search"
             android:tint="@color/hg_cat_text_muted"
-            android:importantForAccessibility="no" />
+            android:importantForAccessibility="no"  android:contentDescription="@null"/>
 
         <EditText
             android:id="@+id/search"

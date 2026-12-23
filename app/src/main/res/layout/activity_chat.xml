@@ -18,7 +18,7 @@
                 android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Title"
                 android:singleLine="true" android:ellipsize="end"/>
             <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
-                <ImageView android:layout_width="12dp" android:layout_height="12dp" android:src="@drawable/ic_lock"/>
+                <ImageView android:layout_width="12dp" android:layout_height="12dp" android:src="@drawable/ic_lock" android:contentDescription="@null"/>
                 <TextView android:id="@+id/secStatus" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginStart="4dp" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Caption"/>
             </LinearLayout>

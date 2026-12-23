@@ -29,7 +29,7 @@
             android:background="@drawable/avatar_bg"
             android:outlineProvider="background"
             android:clipToOutline="true"
-            android:visibility="gone" />
+            android:visibility="gone"  android:contentDescription="@null"/>
     </FrameLayout>
 
     <LinearLayout

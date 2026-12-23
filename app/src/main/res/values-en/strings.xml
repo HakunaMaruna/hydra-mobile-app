@@ -475,4 +475,6 @@
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_system">System default</string>
     <string name="settings_theme_dialog_title">Appearance</string>
+    <string name="cd_qr_code">QR code</string>
+    <string name="cd_selected">Selected</string>
 </resources>

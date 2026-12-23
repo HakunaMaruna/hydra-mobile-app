@@ -34,7 +34,7 @@
                     android:layout_gravity="center"
                     android:background="@drawable/avatar_bg" android:outlineProvider="background" android:clipToOutline="true"
                     android:scaleType="centerCrop" android:visibility="gone"
-                    android:importantForAccessibility="no"/>
+                    android:importantForAccessibility="no" android:contentDescription="@null"/>
                 <ImageView android:id="@+id/avatarEditBadge" android:layout_width="30dp" android:layout_height="30dp"
                     android:layout_gravity="bottom|end" android:layout_margin="2dp"
                     android:src="@drawable/ic_camera" android:background="@drawable/avatar_bg"

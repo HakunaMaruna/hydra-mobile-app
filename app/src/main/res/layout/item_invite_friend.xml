@@ -50,5 +50,5 @@
         android:src="@drawable/ic_check_circle_off"
         android:layout_marginStart="6dp"
         android:clickable="false" android:focusable="false"
-        android:importantForAccessibility="no"/>
+        android:importantForAccessibility="no" android:contentDescription="@null"/>
 </LinearLayout>

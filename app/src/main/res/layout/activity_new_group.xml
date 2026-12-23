@@ -62,7 +62,7 @@
             android:outlineProvider="background"
             android:clipToOutline="true"
             android:visibility="gone"
-            android:importantForAccessibility="no" />
+            android:importantForAccessibility="no"  android:contentDescription="@null"/>
     </FrameLayout>
 
     <EditText

@@ -26,7 +26,7 @@
         android:src="@drawable/ic_chats"
         android:tint="@color/text_tertiary"
         android:alpha="0.7"
-        android:importantForAccessibility="no"/>
+        android:importantForAccessibility="no" android:contentDescription="@null"/>
 
     <TextView
         android:id="@+id/emptyStateTitle"

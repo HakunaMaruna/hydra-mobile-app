@@ -23,5 +23,5 @@
         android:minWidth="20dp" android:gravity="center" android:layout_marginEnd="8dp"
         android:textColor="@color/white" android:textAppearance="@style/TextAppearance.HG.CaptionStrong"
         android:background="@drawable/bg_unread_badge" android:visibility="gone"/>
-    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_arrow_right"/>
+    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_arrow_right" android:contentDescription="@null"/>
 </LinearLayout>

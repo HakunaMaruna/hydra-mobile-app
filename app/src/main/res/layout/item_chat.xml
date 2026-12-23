@@ -40,7 +40,7 @@
                 android:clipToOutline="true"
                 android:scaleType="centerCrop"
                 android:visibility="gone"
-                android:importantForAccessibility="no"/>
+                android:importantForAccessibility="no" android:contentDescription="@null"/>
 
             <!-- Small presence dot: green online, amber away, hidden offline. -->
             <ImageView
@@ -50,7 +50,7 @@
                 android:layout_gravity="bottom|end"
                 android:src="@drawable/status_online"
                 android:visibility="gone"
-                android:importantForAccessibility="no"/>
+                android:importantForAccessibility="no" android:contentDescription="@null"/>
         </FrameLayout>
 
         <LinearLayout

@@ -15,7 +15,7 @@
         android:layout_height="22dp"
         android:importantForAccessibility="no"
         android:scaleType="fitCenter"
-        android:tint="@color/hg_menu_icon"/>
+        android:tint="@color/hg_menu_icon" android:contentDescription="@null"/>
 
     <TextView
         android:id="@+id/chatMenuLabel"

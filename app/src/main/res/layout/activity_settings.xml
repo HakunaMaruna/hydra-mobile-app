@@ -27,7 +27,7 @@
                     android:src="@drawable/ic_users" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                 <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                     android:text="@string/settings_my_profile" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
-                <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary"/>
+                <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary" android:contentDescription="@null"/>
             </LinearLayout>
 
             <!-- Group: Appearance -->
@@ -49,7 +49,7 @@
                         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_theme" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
                         <TextView android:id="@+id/themeModeValue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/settings_theme_dark" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
                     </LinearLayout>
-                    <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary"/>
+                    <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary" android:contentDescription="@null"/>
                 </LinearLayout>
 
                 <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" android:layout_marginStart="50dp" android:layout_marginEnd="14dp"/>
@@ -65,7 +65,7 @@
                         <TextView android:id="@+id/wallpaperInfo" android:layout_width="wrap_content" android:layout_height="wrap_content"
                             android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall" android:text="@string/settings_wallpaper_default"/>
                     </LinearLayout>
-                    <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary"/>
+                    <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary" android:contentDescription="@null"/>
                 </LinearLayout>
 
                 <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" android:layout_marginStart="50dp" android:layout_marginEnd="14dp"/>
@@ -82,7 +82,7 @@
                             android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"
                             android:text="@string/settings_omemo_devices_hint"/>
                     </LinearLayout>
-                    <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary"/>
+                    <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary" android:contentDescription="@null"/>
                 </LinearLayout>
             </LinearLayout>
 
@@ -190,7 +190,7 @@
                         android:src="@drawable/ic_trash" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                         android:text="@string/settings_clear_media_cache" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
-                    <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary"/>
+                    <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary" android:contentDescription="@null"/>
                 </LinearLayout>
 
                 <LinearLayout android:id="@+id/clearLocalCache" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
@@ -201,7 +201,7 @@
                         android:src="@drawable/ic_trash" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                         android:text="@string/settings_clear_local_cache" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
-                    <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary"/>
+                    <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary" android:contentDescription="@null"/>
                 </LinearLayout>
 
             </LinearLayout>
@@ -226,7 +226,7 @@
                         <TextView android:id="@+id/updateInfo" android:layout_width="wrap_content" android:layout_height="wrap_content"
                             android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall" android:text="@string/settings_check_updates_hint"/>
                     </LinearLayout>
-                    <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary"/>
+                    <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary" android:contentDescription="@null"/>
                 </LinearLayout>
 
                 <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" android:layout_marginStart="50dp" android:layout_marginEnd="14dp"/>
@@ -292,7 +292,7 @@
                             android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"
                             android:text="@string/settings_logs_hint"/>
                     </LinearLayout>
-                    <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary"/>
+                    <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary" android:contentDescription="@null"/>
                 </LinearLayout>
 
             </LinearLayout>

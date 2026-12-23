@@ -13,5 +13,5 @@
         <TextView android:id="@+id/stock" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="2dp" android:textColor="@color/online_green" android:textAppearance="@style/TextAppearance.HG.Caption"/>
     </LinearLayout>
-    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_arrow_right"/>
+    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_arrow_right" android:contentDescription="@null"/>
 </LinearLayout>

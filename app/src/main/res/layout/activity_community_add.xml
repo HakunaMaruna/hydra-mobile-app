@@ -68,7 +68,7 @@
             android:layout_height="20dp"
             android:layout_marginStart="12dp"
             android:src="@drawable/ic_search"
-            android:importantForAccessibility="no"/>
+            android:importantForAccessibility="no" android:contentDescription="@null"/>
 
         <EditText
             android:id="@+id/search"

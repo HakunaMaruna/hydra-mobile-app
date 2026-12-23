@@ -35,7 +35,7 @@
                 android:background="@drawable/bg_call_avatar"
                 android:outlineProvider="background" android:clipToOutline="true"
                 android:scaleType="centerCrop" android:visibility="gone"
-                android:importantForAccessibility="no"/>
+                android:importantForAccessibility="no" android:contentDescription="@null"/>
         </FrameLayout>
 
         <TextView android:id="@+id/callName"

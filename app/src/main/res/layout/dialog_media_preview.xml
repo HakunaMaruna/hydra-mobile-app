@@ -79,7 +79,7 @@
                 android:padding="17dp"
                 android:scaleType="centerInside"
                 android:visibility="gone"
-                android:importantForAccessibility="no"/>
+                android:importantForAccessibility="no" android:contentDescription="@null"/>
         </FrameLayout>
 
         <TextView

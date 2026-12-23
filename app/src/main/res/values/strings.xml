@@ -1597,4 +1597,6 @@
     <string name="my_mini_apps_my_publications">Мои публикации</string>
     <string name="botfather_menu_create_bot">Создать бота</string>
     <string name="botfather_menu_publish_app">Опубликовать приложение</string>
+    <string name="cd_qr_code">QR-код</string>
+    <string name="cd_selected">Выбрано</string>
 </resources>

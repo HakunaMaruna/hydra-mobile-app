@@ -22,7 +22,7 @@
         android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
         android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
         <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_image"
-        android:tint="@color/text_secondary"/>
+        android:tint="@color/text_secondary" android:contentDescription="@null"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/attach_photo"
             android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
@@ -32,7 +32,7 @@
         android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
         android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
         <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_camera"
-        android:tint="@color/text_secondary"/>
+        android:tint="@color/text_secondary" android:contentDescription="@null"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/attach_camera"
             android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
@@ -42,7 +42,7 @@
         android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
         android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
         <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_video"
-        android:tint="@color/text_secondary"/>
+        android:tint="@color/text_secondary" android:contentDescription="@null"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/attach_video_file"
             android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
@@ -52,7 +52,7 @@
         android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
         android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
         <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_mic"
-        android:tint="@color/text_secondary"/>
+        android:tint="@color/text_secondary" android:contentDescription="@null"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/attach_audio"
             android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
@@ -62,7 +62,7 @@
         android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
         android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
         <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_attach"
-        android:tint="@color/text_secondary"/>
+        android:tint="@color/text_secondary" android:contentDescription="@null"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/attach_file"
             android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
@@ -73,7 +73,7 @@
         android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
         android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
         <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon" android:src="@drawable/ic_check_circle_on"
-        android:tint="@color/text_secondary"/>
+        android:tint="@color/text_secondary" android:contentDescription="@null"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/attach_poll"
             android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
@@ -87,7 +87,7 @@
         android:visibility="gone">
         <ImageView android:layout_width="22dp" android:layout_height="22dp"
             android:src="@drawable/ic_compose" android:tint="@color/text_secondary"
-            android:importantForAccessibility="no"/>
+            android:importantForAccessibility="no" android:contentDescription="@null"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="14dp" android:text="@string/attach_article"
             android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>

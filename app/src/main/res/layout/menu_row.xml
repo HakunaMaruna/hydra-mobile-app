@@ -5,7 +5,7 @@
     android:background="@drawable/tab_ripple"
     android:paddingStart="14dp" android:paddingEnd="14dp">
     <ImageView android:id="@+id/menuRowIcon" android:layout_width="26dp" android:layout_height="26dp"
-        android:importantForAccessibility="no"/>
+        android:importantForAccessibility="no" android:contentDescription="@null"/>
     <TextView android:id="@+id/menuRowText" android:layout_width="0dp" android:layout_height="wrap_content"
         android:layout_weight="1" android:layout_marginStart="16dp" android:singleLine="true"
         android:ellipsize="end"

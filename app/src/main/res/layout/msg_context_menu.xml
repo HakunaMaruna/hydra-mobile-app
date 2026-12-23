@@ -118,7 +118,7 @@
                         android:layout_height="22dp"
                         android:src="@drawable/ic_reply"
                         android:tint="@color/hg_msg_sheet_icon"
-                        android:importantForAccessibility="no"/>
+                        android:importantForAccessibility="no" android:contentDescription="@null"/>
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -149,7 +149,7 @@
                         android:layout_height="22dp"
                         android:src="@drawable/ic_copy"
                         android:tint="@color/hg_msg_sheet_icon"
-                        android:importantForAccessibility="no"/>
+                        android:importantForAccessibility="no" android:contentDescription="@null"/>
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -180,7 +180,7 @@
                         android:layout_height="22dp"
                         android:src="@drawable/ic_forward"
                         android:tint="@color/hg_msg_sheet_icon"
-                        android:importantForAccessibility="no"/>
+                        android:importantForAccessibility="no" android:contentDescription="@null"/>
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -211,7 +211,7 @@
                         android:layout_height="22dp"
                         android:src="@drawable/ic_pin"
                         android:tint="@color/hg_msg_sheet_icon"
-                        android:importantForAccessibility="no"/>
+                        android:importantForAccessibility="no" android:contentDescription="@null"/>
                     <TextView
                         android:id="@+id/textPin"
                         android:layout_width="0dp"
@@ -243,7 +243,7 @@
                         android:layout_height="22dp"
                         android:src="@drawable/ic_star"
                         android:tint="@color/hg_msg_sheet_icon"
-                        android:importantForAccessibility="no"/>
+                        android:importantForAccessibility="no" android:contentDescription="@null"/>
                     <TextView
                         android:id="@+id/textFavorite"
                         android:layout_width="0dp"
@@ -275,7 +275,7 @@
                         android:layout_height="22dp"
                         android:src="@drawable/ic_clock"
                         android:tint="@color/hg_msg_sheet_icon"
-                        android:importantForAccessibility="no"/>
+                        android:importantForAccessibility="no" android:contentDescription="@null"/>
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -306,7 +306,7 @@
                         android:layout_height="22dp"
                         android:src="@drawable/ic_check_circle_off"
                         android:tint="@color/hg_msg_sheet_icon"
-                        android:importantForAccessibility="no"/>
+                        android:importantForAccessibility="no" android:contentDescription="@null"/>
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -337,7 +337,7 @@
                         android:layout_height="22dp"
                         android:src="@drawable/ic_jump_first"
                         android:tint="@color/hg_msg_sheet_icon"
-                        android:importantForAccessibility="no"/>
+                        android:importantForAccessibility="no" android:contentDescription="@null"/>
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -368,7 +368,7 @@
                         android:layout_height="22dp"
                         android:src="@drawable/ic_edit"
                         android:tint="@color/hg_msg_sheet_icon"
-                        android:importantForAccessibility="no"/>
+                        android:importantForAccessibility="no" android:contentDescription="@null"/>
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -399,7 +399,7 @@
                         android:layout_height="22dp"
                         android:src="@drawable/ic_trash"
                         android:tint="@color/hg_msg_sheet_danger"
-                        android:importantForAccessibility="no"/>
+                        android:importantForAccessibility="no" android:contentDescription="@null"/>
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"

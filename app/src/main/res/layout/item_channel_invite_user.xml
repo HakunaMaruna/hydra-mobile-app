@@ -36,5 +36,5 @@
         android:layout_marginStart="8dp"
         android:layout_marginEnd="12dp"
         android:src="@drawable/ic_check_circle_off"
-        android:importantForAccessibility="no"/>
+        android:importantForAccessibility="no" android:contentDescription="@null"/>
 </LinearLayout>

@@ -34,7 +34,7 @@
             android:clipToOutline="true"
             android:scaleType="centerCrop"
             android:visibility="gone"
-            android:importantForAccessibility="no"/>
+            android:importantForAccessibility="no" android:contentDescription="@null"/>
     </FrameLayout>
 
     <LinearLayout
@@ -69,5 +69,5 @@
         android:layout_height="26dp"
         android:layout_marginStart="8dp"
         android:src="@drawable/ic_check_circle_off"
-        android:importantForAccessibility="no"/>
+        android:importantForAccessibility="no" android:contentDescription="@string/cd_selected"/>
 </LinearLayout>
