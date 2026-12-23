@@ -31,4 +31,6 @@
 ## Проверка
 
 - XML всех новых файлов промоутнут (валидный aapt-ресурс после сборки в CI).
-- Скриншоты до/после — в `docs/screenshots/catalog/` (добавить `catalog-glass-search.png`, `catalog-glass-filter-dialog.png`).
+- Скриншоты до/после (build-1768 → build-1771, эмулятор `hydra-light-1`):
+  - `docs/screenshots/catalog/glass-search-before.png` / `glass-search-after.png` — поисковая строка ленты каталога.
+  - `docs/screenshots/catalog/glass-filters-before.png` / `glass-filters-after.png` — диалог фильтров.
