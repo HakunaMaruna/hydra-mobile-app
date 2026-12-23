@@ -16,6 +16,7 @@
 
 - `bg_glass_sheet` — стеклянная карточка для диалогов (радиус 20dp, solid `hg_glass_surface`, stroke `hg_glass_stroke`).
 - `bg_glass_search` — стеклянная версия `bg_input` (радиус `@dimen/hg_radius_sheet`), для поисковой строки ленты каталога.
+- `bg_glass_dialog` — стеклянная версия unified modal card (`bg_app_modal` / `bg_dialog_card`), радиус 20dp; применена заменой ссылок во всех layout'ах (21 файл) и в коде (`ModalUi`, `AppDialogs`, `StickerPreview`, `MyMiniAppsActivity`, `PopupKit`, `styles.xml`).
 
 ## Где применено
 
