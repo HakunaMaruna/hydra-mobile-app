@@ -31,3 +31,4 @@
 
 - XML всех новых/изменённых layout и drawable промоутнены.
 - Сборка/тесты — GitHub Actions (run после коммита).
+- Скриншот экрана с новыми карточками: `docs/screenshots/catalog/catalog-extera-card.png`.
