@@ -34,6 +34,46 @@ class BridgeDbTests(unittest.TestCase):
         self.db.set_account_status(aid, "disabled")
         self.assertEqual(self.db.get_account(aid)["status"], "disabled")
 
+    def test_deterministic_room_jid_mapping(self):
+        self.assertEqual(
+            self.db.deterministic_room_jid("telegram", "user", "12345"),
+            "hydra-tg-u12345@conference.localhost",
+        )
+        self.assertEqual(
+            self.db.deterministic_room_jid("telegram", "channel", "777"),
+            "hydra-tg-ch777@conference.localhost",
+        )
+        self.assertEqual(
+            self.db.deterministic_room_jid("telegram", "supergroup", "9000"),
+            "hydra-tg-s9000@conference.localhost",
+        )
+
+    def test_room_mapping_and_dedup(self):
+        aid = self.db.create_account("alice@localhost", "telegram", status="active")
+        rid = self.db.upsert_room_mapping(aid, "123", "hydra-tg-u123@conference.localhost",
+                                          external_chat_type="user", title="Alice TG", import_enabled=1)
+        self.assertTrue(rid > 0)
+        room = self.db.get_room_mapping(aid, "123")
+        self.assertEqual(room["room_jid"], "hydra-tg-u123@conference.localhost")
+        # dedup
+        self.assertTrue(self.db.record_message(aid, "123", "m1", "in", xmpp_id="x1"))
+        self.assertFalse(self.db.record_message(aid, "123", "m1", "in", xmpp_id="x1-dup"))
+        self.assertTrue(self.db.record_message(aid, "123", "m1", "out", xmpp_id="x2"))
+        self.assertTrue(self.db.has_message(aid, "123", "m1", "in"))
+        self.assertFalse(self.db.has_message(aid, "123", "m2", "in"))
+
+    def test_dialog_cache(self):
+        aid = self.db.create_account("alice@localhost", "telegram", status="active")
+        n = self.db.upsert_dialog_cache(aid, [
+            {"id": "u1", "type": "user", "title": "A", "last_msg_ts": 10},
+            {"id": "c2", "type": "chat", "title": "B", "last_msg_ts": 20},
+        ])
+        self.assertEqual(n, 2)
+        dialogs = self.db.list_dialog_cache(aid)
+        self.assertEqual(len(dialogs), 2)
+        self.assertEqual(dialogs[0]["external_chat_id"], "c2")
+        self.assertTrue(self.db.set_dialog_import_enabled(aid, "u1", False))
+
 
 class BridgeCryptoTests(unittest.TestCase):
     def test_encrypt_decrypt_roundtrip(self):

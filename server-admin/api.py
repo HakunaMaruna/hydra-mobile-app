@@ -145,6 +145,9 @@ from hg_panel import submissions  # noqa: F401
 # подпись initData. Модуль целиком, чтобы тесты патчили hg_panel.botfather_api.
 from hg_panel import botfather_api  # noqa: F401
 
+# T3: Bridge mini-app proxy (owner-authenticated /api/me/bridge/*).
+from hg_panel import bridge as bridge_api  # noqa: F401
+
 from hg_panel.spaces import (  # noqa: F401
     approve_join_request, ban_member, create_invite, get_space_for_link,
     get_space_photo, get_space_photo_for_member, join_space,
@@ -546,6 +549,14 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if path == "/api/me/rooms/tags" and method == "POST":
             return True
+        # Bridge mini-app endpoints: owner-authenticated via Basic XMPP creds
+        # inside handlers (same as other /api/me/*). No admin session required.
+        if path == "/api/me/bridge/accounts" and method == "GET":
+            return True
+        if path == "/api/me/bridge/telegram/dialogs" and method == "GET":
+            return True
+        if path.startswith("/api/me/bridge/telegram/") and method == "POST":
+            return True
         _token, sess = self._auth_session()
         if not sess:
             self._reject_unauthorized()
@@ -723,6 +734,24 @@ class Handler(BaseHTTPRequestHandler):
                 if _err:
                     return self.send_json({"error": _err}, 404)
                 return self.send_image(_raw, _mime, "private, max-age=3600")
+            if path == "/api/me/bridge/accounts":
+                if not _rate_hit("me_bridge", self.client_ip(), 60, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _data, _code = bridge_api.get_accounts(_me)
+                return self.send_json(_data, _code)
+            if path == "/api/me/bridge/telegram/dialogs":
+                if not _rate_hit("me_bridge", self.client_ip(), 60, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _qs = urllib.parse.parse_qs(parsed.query)
+                _limit = (_qs.get("limit") or [""])[0]
+                _data, _code = bridge_api.telegram_dialogs(_me, limit=_limit)
+                return self.send_json(_data, _code)
             if path == "/api/dashboard": self.send_json(cached("snapshot", 10, snapshot))
             elif path == "/api/dashboard/history":
                 qs = urllib.parse.parse_qs(parsed.query)
@@ -1646,6 +1675,33 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Set-Cookie", self._set_session_cookie("", 0)); self.end_headers(); self.wfile.write(body); return
             if not self._check_auth("POST", path):
                 return
+            if path.startswith("/api/me/bridge/telegram/"):
+                if not _rate_hit("me_bridge_post", self.client_ip(), 30, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                if path == "/api/me/bridge/telegram/start":
+                    _data, _code = bridge_api.telegram_start(_me, body if isinstance(body, dict) else {})
+                    return self.send_json(_data, _code)
+                if path == "/api/me/bridge/telegram/code":
+                    _code_value = "" if not isinstance(body, dict) else str(body.get("code") or "")
+                    _data, _code = bridge_api.telegram_code(_me, _code_value)
+                    return self.send_json(_data, _code)
+                if path == "/api/me/bridge/telegram/password":
+                    _pw = "" if not isinstance(body, dict) else str(body.get("password") or "")
+                    _data, _code = bridge_api.telegram_password(_me, _pw)
+                    return self.send_json(_data, _code)
+                if path == "/api/me/bridge/telegram/select":
+                    _data, _code = bridge_api.telegram_select(_me, body if isinstance(body, dict) else {})
+                    return self.send_json(_data, _code)
+                if path == "/api/me/bridge/telegram/sync":
+                    _data, _code = bridge_api.telegram_sync(_me, body if isinstance(body, dict) else {})
+                    return self.send_json(_data, _code)
+                if path == "/api/me/bridge/telegram/disconnect":
+                    _data, _code = bridge_api.telegram_disconnect(_me, body if isinstance(body, dict) else {})
+                    return self.send_json(_data, _code)
+                return self.send_json({"error": "not_found", "path": path}, 404)
             if path.startswith("/api/me/spaces/") and not _rate_hit(
                     "me_spaces_action", self.client_ip(), 60, 60):
                 return self.send_json({"error": "rate_limited"}, 429)

@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """Hydra BridgeBot: control plane for external messenger bridges.
 
-MVP skeleton: no real Telegram MTProto sync yet.
-Commands are handled over XMPP (same server, loopback), with optional
-HGKEY1/HGENC1 encryption like other Hydra bots.
+MVP: Telegram connect flow via local hydra-bridge HTTP API.
+Commands over XMPP (loopback), with optional HGKEY1/HGENC1 encryption.
 
 Commands:
   /start, /help
   /connect telegram
   /status
-  /cancel
+  /chats
+  /import all|<id,id,...>
+  /sync
   /disconnect [telegram]
+  /cancel
 """
 from __future__ import annotations
 
@@ -19,9 +21,10 @@ import base64
 import hashlib
 import json
 import os
-import ssl
 import threading
 import time
+import urllib.parse
+import urllib.request
 from typing import Any
 
 import slixmpp
@@ -34,6 +37,7 @@ from bridge_db import (
     get_login_state,
     init_db,
     list_accounts,
+    set_account_status,
     status_summary,
     upsert_login_state,
 )
@@ -46,16 +50,21 @@ PORT = int(os.environ.get("HG_XMPP_PORT", "5222"))
 DOMAIN = os.environ.get("HG_XMPP_DOMAIN", "localhost")
 JID = os.environ.get("HG_BRIDGE_BOT_JID", f"bridgebot@{DOMAIN}")
 ALLOWED = {x.strip().lower() for x in os.environ.get("BRIDGE_ALLOWED_JIDS", "").split(",") if x.strip()}
+BRIDGE_PORT = int(os.environ.get("HG_BRIDGE_PORT", "8790"))
+BRIDGE_API = os.environ.get("HG_BRIDGE_API", f"http://127.0.0.1:{BRIDGE_PORT}")
 
 HELP = (
-    "BridgeBot (MVP skeleton)\n\n"
+    "BridgeBot (MVP)\n\n"
     "Команды:\n"
-    "/connect telegram — начать подключение Telegram (пока каркас, без реального MTProto)\n"
-    "/status — статус подключений\n"
-    "/disconnect [telegram] — отключить мост (skeleton: помечает аккаунты disabled)\n"
+    "/connect telegram — подключить Telegram (номер → код → 2FA)\n"
+    "/status — статус аккаунта/синхронизации\n"
+    "/chats — список чатов Telegram (после подключения)\n"
+    "/import all|<id,id,...> — выбрать чаты для синка\n"
+    "/sync — синхронизировать выбранные чаты\n"
+    "/disconnect [telegram] — отключить мост и сессию\n"
     "/cancel — отменить текущий шаг\n"
     "/help — помощь\n\n"
-    "Важно: мостовые комнаты будут без сквозного E2EE. Сессии хранятся на сервере в зашифрованном виде."
+    "Важно: комнаты моста работают без сквозного E2EE. Сессия Telegram хранится на сервере в зашифрованном виде."
 )
 
 
@@ -81,13 +90,13 @@ def load_json(path: str, default: Any) -> Any:
 
 def save_json(path: str, data: Any) -> None:
     tmp = path + ".tmp"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
     os.replace(tmp, path)
 
 
 def load_creds() -> tuple[str, str]:
-    # creds.txt format: jid<TAB>password or jid:password (first line)
     with open(CREDS_FILE, "r", encoding="utf-8") as f:
         line = f.read().strip().splitlines()[0].strip()
     if "\t" in line:
@@ -97,6 +106,58 @@ def load_creds() -> tuple[str, str]:
     else:
         raise RuntimeError("Invalid creds.txt format")
     return jid.strip(), pwd.strip()
+
+
+def api_request(method: str, path: str, payload: dict | None = None) -> dict[str, Any]:
+    url = BRIDGE_API.rstrip("/") + path
+    data = None
+    headers = {"Accept": "application/json"}
+    if payload is not None:
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method.upper())
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            return json.loads(raw) if raw else {"ok": True}
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", errors="replace")
+        try:
+            body = json.loads(raw)
+        except Exception:
+            body = {"ok": False, "error": raw or str(e)}
+        body.setdefault("ok", False)
+        body.setdefault("status", e.code)
+        return body
+    except Exception as e:
+        return {"ok": False, "error": f"bridge_api_unavailable: {e}"}
+
+
+def fmt_status(owner: str) -> str:
+    data = api_request("GET", "/status?" + urllib.parse.urlencode({"owner_jid": owner, "provider": "telegram"}))
+    if not data.get("ok"):
+        return f"Не удалось получить статус: {data.get('error','unknown')}"
+    st = data.get("status") or status_summary(owner)
+    accounts = data.get("accounts") or list_accounts(owner)
+    login = get_login_state(owner, "telegram")
+    lines = [
+        "Статус моста:",
+        f"Владелец: {owner}",
+        f"Аккаунтов: {st.get('total_accounts', len(accounts))}",
+    ]
+    if login:
+        lines.append(f"Шаг подключения Telegram: {login.get('step')}")
+    else:
+        lines.append("Активного шага подключения нет")
+    if accounts:
+        lines.append("Аккаунты:")
+        for a in accounts[:10]:
+            name = a.get("external_name") or a.get("external_user_id") or ""
+            lines.append(f"- #{a.get('id')} {a.get('provider')} status={a.get('status')} {name}".strip())
+    else:
+        lines.append("Аккаунты: пока нет")
+    lines.append("\nВажно: комнаты моста без сквозного E2EE.")
+    return "\n".join(lines)
 
 
 class BridgeBot(slixmpp.ClientXMPP):
@@ -123,7 +184,6 @@ class BridgeBot(slixmpp.ClientXMPP):
             )
             entry.setdefault("peers", {})
             allkeys[jid] = entry
-            os.makedirs(os.path.dirname(KEYS_FILE), exist_ok=True)
             save_json(KEYS_FILE, allkeys)
         self.peers = entry.get("peers", {}) or {}
         self.pub_b64 = b64e(
@@ -183,7 +243,6 @@ class BridgeBot(slixmpp.ClientXMPP):
     def send_text(self, bare: str, text: str) -> None:
         body = self.encrypt_for(bare, text)
         if body is None:
-            # No secure session yet: send key + plain help hint.
             self.send_message(mto=bare, mbody="HGKEY1:" + self.pub_b64, mtype="chat")
             self.send_message(mto=bare, mbody=text, mtype="chat")
             return
@@ -192,55 +251,121 @@ class BridgeBot(slixmpp.ClientXMPP):
     def handle_cmd(self, bare: str, text: str) -> str:
         t = (text or "").strip()
         low = t.lower()
+
         if low in ("/start", "/help", "start", "help"):
             return HELP
+
         if low in ("/cancel", "cancel"):
+            api_request("POST", "/link/cancel", {"owner_jid": bare, "provider": "telegram"})
             clear_login_state(bare, "telegram")
             return "Ок, текущий шаг подключения отменён."
+
         if low.startswith("/connect"):
             parts = t.split()
             provider = parts[1].lower() if len(parts) > 1 else "telegram"
             if provider != "telegram":
-                return "Пока поддерживается только Telegram (MVP). Для Matrix/WhatsApp — позже."
+                return "Пока поддерживается только Telegram (MVP)."
+            # put local state into awaiting_phone; real call happens when user sends number
             upsert_login_state(bare, "telegram", "awaiting_phone", ttl_sec=600)
             return (
-                "Подключение Telegram (MVP skeleton).\n\n"
-                "Сейчас это каркас: реальный MTProto login (номер→код→2FA) будет подключён на следующем этапе.\n"
-                "Уже готово: бот, БД, state machine, /status, /disconnect.\n\n"
-                "Следующий этап: ввод номера телефона и авторизация через мост."
+                "Подключение Telegram.\n"
+                "Отправьте номер телефона в международном формате (например +79991234567).\n"
+                "Отправка номера означает согласие на подключение личного аккаунта (MTProto). Комнаты моста без E2EE.\n"
+                "Для отмены: /cancel"
             )
+
         if low.startswith("/disconnect"):
             parts = t.split()
             provider = parts[1].lower() if len(parts) > 1 else "telegram"
-            changed = 0
+            resp = api_request("POST", "/disconnect", {"owner_jid": bare, "provider": provider})
+            # also local state cleanup
+            clear_login_state(bare, provider)
             for acc in list_accounts(bare):
                 if provider and acc.get("provider") != provider:
                     continue
                 set_account_status(int(acc["id"]), "disabled")
-                changed += 1
-            clear_login_state(bare, provider)
-            return f"Отключение принято ({provider}). Аккаунтов помечено disabled: {changed}. Реальный logout/wipe сессии будет на этапе data-plane."
+            if resp.get("ok"):
+                return f"Мост {provider} отключён. Сессия будет удалена на стороне сервиса."
+            return f"Запрос на отключение отправлен, но сервис ответил ошибкой: {resp.get('error','unknown')}"
+
         if low in ("/status", "status"):
-            st = status_summary(bare)
-            accounts = list_accounts(bare)
-            login = get_login_state(bare, "telegram")
-            lines = [
-                "Статус моста (skeleton):",
-                f"Владелец: {bare}",
-                f"Аккаунтов: {st['total_accounts']}",
-            ]
-            if login:
-                lines.append(f"Telegram login state: {login.get('step')} (до {time.strftime('%H:%M:%S UTC', time.gmtime(int(login['expires_at'])))})")
-            else:
-                lines.append("Telegram login state: нет активного подключения")
-            if accounts:
-                lines.append("Аккаунты:")
-                for a in accounts[:10]:
-                    lines.append(f"- #{a['id']} {a['provider']} status={a['status']} {a.get('external_name') or a.get('external_user_id') or ''}".strip())
-            else:
-                lines.append("Аккаунты: пока нет")
-            lines.append("\nМини-приложение как точка входа будет оформлено на этапе UI (иконки Telegram/наши, скриншоты, описание).")
+            return fmt_status(bare)
+
+        if low in ("/chats", "/dialogs", "/list", "chats", "list"):
+            resp = api_request("GET", "/dialogs?" + urllib.parse.urlencode({"owner_jid": bare, "provider": "telegram", "refresh": "1"}))
+            if not resp.get("ok"):
+                return f"Не удалось получить чаты: {resp.get('error','unknown')}. Сначала подключите аккаунт (/connect telegram)."
+            dialogs = resp.get("dialogs") or []
+            if not dialogs:
+                return "Чаты не найдены. Попробуйте /sync позже."
+            lines = ["Чаты Telegram (первые 30):"]
+            for d in dialogs[:30]:
+                mark = "☑" if d.get("import_enabled") else "☐"
+                title = d.get("title") or d.get("name") or d.get("id")
+                lines.append(f"{mark} {d.get('id')} — {title}")
+            lines.append("\nВыбрать чаты: /import all или /import 123,456")
             return "\n".join(lines)
+
+        if low.startswith("/import") or low.startswith("/select"):
+            parts = t.replace(",", " ").split()
+            if len(parts) < 2:
+                return "Формат: /import all или /import 123,456"
+            arg = parts[1].strip().lower()
+            if arg == "all":
+                # ask service to enable all by sending special flag
+                resp = api_request("POST", "/dialogs/select", {"owner_jid": bare, "provider": "telegram", "all": True, "enabled": True})
+            else:
+                ids = [p for p in parts[1:] if p]
+                resp = api_request("POST", "/dialogs/select", {"owner_jid": bare, "provider": "telegram", "chat_ids": ids, "enabled": True})
+            if resp.get("ok"):
+                return "Выбор чатов сохранён. Запустите /sync."
+            return f"Не удалось сохранить выбор: {resp.get('error','unknown')}"
+
+        if low in ("/sync", "sync"):
+            resp = api_request("POST", "/sync", {"owner_jid": bare, "provider": "telegram"})
+            if resp.get("ok"):
+                count = resp.get("rooms_created", resp.get("mapped", resp.get("count", 0)))
+                return f"Синхронизация запущена/выполнена (MVP). Обработано: {count}."
+            return f"Ошибка синхронизации: {resp.get('error','unknown')}"
+
+        if low.startswith("/remove_chat") or low.startswith("/pause_chat") or low.startswith("/resume_chat"):
+            return "Эта команда будет подключена на следующем этапе (per-chat управление). Сейчас используйте /chats и /import."
+
+        # State-driven plain text input
+        login = get_login_state(bare, "telegram")
+        step = (login or {}).get("step")
+        if step == "awaiting_phone":
+            phone = t
+            resp = api_request("POST", "/link/start", {"owner_jid": bare, "provider": "telegram", "phone": phone})
+            if resp.get("ok"):
+                upsert_login_state(bare, "telegram", "awaiting_code", ttl_sec=600)
+                return "Код отправлен Telegram. Введите код из сообщения/SMS. (/cancel для отмены)"
+            # keep state for retry on transient error
+            err = resp.get("error", "unknown")
+            return f"Не удалось начать подключение: {err}. Проверьте номер и попробуйте ещё раз."
+        if step == "awaiting_code":
+            code = t.replace(" ", "")
+            code_hash = (login or {}).get("temp_json_enc") and None  # not used; service keeps by owner
+            resp = api_request("POST", "/link/code", {"owner_jid": bare, "provider": "telegram", "code": code})
+            if resp.get("ok"):
+                if resp.get("step") == "awaiting_password" or resp.get("need_password"):
+                    upsert_login_state(bare, "telegram", "awaiting_password", ttl_sec=600)
+                    return "Нужен пароль 2FA Telegram. Введите пароль (сообщение будет обработано как пароль)."
+                clear_login_state(bare, "telegram")
+                return "Telegram подключён (MVP). Теперь используйте /chats затем /import all и /sync."
+            err = resp.get("error", "unknown")
+            if "password" in str(err).lower() or resp.get("need_password"):
+                upsert_login_state(bare, "telegram", "awaiting_password", ttl_sec=600)
+                return "Нужен пароль 2FA Telegram. Введите пароль."
+            return f"Код не принят: {err}. Попробуйте ещё раз или /cancel."
+        if step == "awaiting_password":
+            password = t
+            resp = api_request("POST", "/link/password", {"owner_jid": bare, "provider": "telegram", "password": password})
+            if resp.get("ok"):
+                clear_login_state(bare, "telegram")
+                return "Telegram подключён (MVP). Теперь используйте /chats затем /import all и /sync."
+            return f"Пароль не принят: {resp.get('error','unknown')}. Попробуйте ещё раз или /cancel."
+
         return "Не понял команду. Напишите /help."
 
     async def on_message(self, msg):
@@ -256,7 +381,6 @@ class BridgeBot(slixmpp.ClientXMPP):
         if not body:
             return
 
-        # Key exchange
         if body.startswith("HGKEY1:"):
             peer_pub = body[len("HGKEY1:"):].strip()
             if peer_pub:
@@ -267,9 +391,8 @@ class BridgeBot(slixmpp.ClientXMPP):
                 except Exception as e:
                     log("bad peer key", bare, repr(e))
                     return
-            # reply with our key if peer doesn't have it
             self.send_message(mto=bare, mbody="HGKEY1:" + self.pub_b64, mtype="chat")
-            # don't return; some clients send key as standalone
+            # continue only if message contains more than key
 
         text = body
         if body.startswith("HGENC1:"):

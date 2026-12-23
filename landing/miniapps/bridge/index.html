@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="color-scheme" content="dark">
+  <title>Мосты — Hydra</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="page">
+    <header class="hero card">
+      <div class="hero-top">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">
+            <img src="./icon.svg" alt="" width="56" height="56">
+          </div>
+          <div class="brand-text">
+            <p class="eyebrow">Мини-приложение Hydra</p>
+            <h1 class="title">Мосты</h1>
+            <p class="subtitle">Подключайте Telegram и управляйте чатами прямо в Hydra</p>
+          </div>
+        </div>
+        <div class="status-badge" id="statusBadge" data-tone="neutral">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="statusBadgeText">Не подключено</span>
+        </div>
+      </div>
+      <div class="hero-note">
+        <span class="hero-note-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-5"/></svg>
+        </span>
+        <p>Подключение выполняется через сервер Hydra. Мини-приложение не хранит пароль, код или сессию Telegram.</p>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="card" aria-labelledby="connectTitle">
+        <div class="card-head">
+          <div>
+            <p class="card-kicker">Telegram</p>
+            <h2 class="card-title" id="connectTitle">Подключение аккаунта</h2>
+            <p class="card-sub">Войдите по номеру телефона. Код и 2FA передаются только на сервер моста.</p>
+          </div>
+          <div class="provider-mark" aria-hidden="true" title="Telegram">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M21.8 4.6c.3-1.2-.9-2.2-2-1.8L2.7 9.5c-1.4.5-1.3 2.5.1 2.9l4.4 1.4 1.7 5.2c.4 1.3 2.1 1.6 3 .6l2.4-2.6 4.5 3.3c1.1.8 2.6.2 2.9-1.1l2.1-14.6zM9.3 13.2l8.7-5.4-7.1 6.7-.3 3.1-1.3-4.4z"/></svg>
+          </div>
+        </div>
+
+        <div class="status-panel" id="statusPanel">
+          <div class="status-row">
+            <span class="status-row-label">Статус</span>
+            <span class="status-row-value" id="statusText">Не подключено</span>
+          </div>
+          <p class="status-desc" id="statusDesc">Нажмите «Подключить Telegram», чтобы начать. В демо-режиме можно проверить интерфейс без сервера.</p>
+          <div class="status-meta" id="statusMeta">
+            <span class="meta-pill" id="metaMode">Режим: проверка…</span>
+            <span class="meta-pill" id="metaAccount">Аккаунт: не подключён</span>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <label class="field" for="phoneInput">
+            <span class="field-label">Номер телефона</span>
+            <input id="phoneInput" class="input" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 900 123-45-67">
+            <span class="field-hint">В международном формате, например +7…</span>
+          </label>
+
+          <div class="field-row">
+            <label class="field field-grow" for="codeInput">
+              <span class="field-label">Код из Telegram</span>
+              <input id="codeInput" class="input" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="12345">
+            </label>
+            <button type="button" class="btn btn-secondary btn-inline" id="sendCodeBtn">Получить код</button>
+          </div>
+
+          <label class="field" for="passwordInput">
+            <span class="field-label">Пароль 2FA (если включён)</span>
+            <div class="input-wrap">
+              <input id="passwordInput" class="input" type="password" autocomplete="current-password" placeholder="Введите пароль двухфакторной защиты">
+              <button type="button" class="input-action" id="togglePasswordBtn" aria-label="Показать пароль" aria-pressed="false">Показать</button>
+            </div>
+            <span class="field-hint">Нужен только если в Telegram включена двухфакторная защита.</span>
+          </label>
+        </div>
+
+        <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
+
+        <div class="actions">
+          <button type="button" class="btn btn-primary" id="connectBtn">
+            <span class="btn-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M21.8 4.6c.3-1.2-.9-2.2-2-1.8L2.7 9.5c-1.4.5-1.3 2.5.1 2.9l4.4 1.4 1.7 5.2c.4 1.3 2.1 1.6 3 .6l2.4-2.6 4.5 3.3c1.1.8 2.6.2 2.9-1.1l2.1-14.6zM9.3 13.2l8.7-5.4-7.1 6.7-.3 3.1-1.3-4.4z"/></svg>
+            </span>
+            Подключить Telegram
+          </button>
+          <button type="button" class="btn btn-secondary" id="confirmCodeBtn">Подтвердить код</button>
+          <button type="button" class="btn btn-danger" id="disconnectBtn">Отключить</button>
+        </div>
+
+        <div class="warning-box" role="note">
+          <span class="warning-icon" aria-hidden="true">!</span>
+          <div>
+            <p class="warning-title">Важно о безопасности</p>
+            <p class="warning-text">Комнаты моста работают <strong>без сквозного E2EE</strong>. Сообщения из Telegram передаются через сервер моста Hydra. Подключайте аккаунт только если вам это подходит.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="chatsTitle">
+        <div class="card-head card-head-row">
+          <div>
+            <p class="card-kicker">Синхронизация</p>
+            <h2 class="card-title" id="chatsTitle">Чаты Telegram</h2>
+            <p class="card-sub">Выберите чаты, которые появятся в Hydra. Настройки можно изменить позже.</p>
+          </div>
+          <div class="counter-pill" id="selectedCounter">0 из 0</div>
+        </div>
+
+        <div class="toolbar">
+          <label class="search-wrap" for="chatSearch">
+            <span class="search-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="M16.2 16.2L21 21"/></svg>
+            </span>
+            <input id="chatSearch" class="input input-search" type="search" placeholder="Поиск по чатам" autocomplete="off">
+          </label>
+          <div class="toolbar-actions">
+            <button type="button" class="btn btn-ghost btn-small" id="selectAllBtn">Выбрать все</button>
+            <button type="button" class="btn btn-ghost btn-small" id="clearAllBtn">Снять выбор</button>
+          </div>
+        </div>
+
+        <div class="chat-list" id="chatList" aria-label="Список чатов Telegram">
+          <!-- Рендерится из app.js -->
+        </div>
+
+        <div class="sync-bar">
+          <div class="sync-info">
+            <p class="sync-title" id="syncStatus">Синхронизация ещё не запускалась</p>
+            <p class="sync-sub" id="syncSub">После подключения выберите чаты и нажмите «Синхронизировать».</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="syncBtn">Синхронизировать</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p><span class="footer-brand">Hydra</span> · Мосты · Telegram</p>
+      <p class="footer-muted">Демо-режим работает без backend: данные сохраняются только в этом браузере.</p>
+    </footer>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
