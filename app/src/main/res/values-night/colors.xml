@@ -17,7 +17,6 @@
     <color name="hg_text">#F3F3F4</color>
     <color name="hg_text_2">#A7A8AC</color>
     <color name="hg_text_3">#85868A</color>
-    <color name="hg_text_disabled">#5A5B5F</color>
 
     <!-- Brand / actions -->
     <color name="hg_primary">#5ED98A</color>
@@ -31,22 +30,17 @@
 
     <!-- Semantic accents -->
     <color name="hg_accent">#5ED98A</color>
-    <color name="hg_shop">#FFB35C</color>
-    <color name="hg_shop_container">#3A2A17</color>
     <color name="hg_danger">#FF6B78</color>
     <color name="hg_danger_text">#FF8A94</color>
     <color name="hg_danger_container">#3D1B20</color>
-    <color name="hg_tag_group">#A78BFA</color>
     <color name="hg_tag_chat_text">#5CB8FF</color>
     <color name="hg_tag_chat_bg">#1F3FA9FF</color>
     <color name="hg_tag_chat_stroke">#663FA9FF</color>
     <color name="hg_tag_bot_text">#C2A6FF</color>
     <color name="hg_tag_bot_bg">#1F9B6CFF</color>
     <color name="hg_tag_bot_stroke">#669B6CFF</color>
-    <color name="hg_tag_channel">#5ED98A</color>
     <color name="hg_chat_badge_public_text">#9CA3AF</color>
     <color name="hg_chat_badge_public_stroke">#599CA3AF</color>
-    <color name="hg_chat_badge_private_text">#F87171</color>
     <color name="hg_chat_badge_private_stroke">#CCEF4444</color>
 
     <!-- Chat bubbles (Noir/dark theme).
@@ -61,7 +55,6 @@
     <color name="hg_quote_out_stroke">#BDEFD0</color>
     <color name="hg_bubble_out_text">#BDEFD0</color>
     <color name="hg_meta_on_primary">#8FC7A8</color>
-    <color name="hg_tick_on_primary">#BDEFD0</color>
     <color name="hg_tick_on_primary_dim">#8FC7A8</color>
     <color name="hg_tick_error_on_primary">#FFB4AB</color>
     <color name="hg_tick_read">#34D399</color>
@@ -70,7 +63,6 @@
     <color name="hg_wave_in_unplayed">#667FB79A</color>
     <color name="hg_wave_out_played">#BDEFD0</color>
     <color name="hg_wave_out_unplayed">#B38FC7A8</color>
-    <color name="hg_voice_out_circle">#33BDEFD0</color>
 
     <!-- Inline bot-keyboard chip rendered inside a bubble (follows the theme). -->
     <color name="hg_chip_bg">#1FFFFFFF</color>
@@ -83,14 +75,9 @@
     <!-- Presence -->
     <color name="hg_status_online">#5ED98A</color>
     <color name="hg_status_away">#FFB35C</color>
-    <color name="hg_status_offline">#5A5B5F</color>
 
     <!-- Media / progress -->
     <color name="hg_image_scrim">#66000000</color>
-    <color name="hg_progress_bg">#88000000</color>
-    <color name="hg_progress_track">#30FFFFFF</color>
-    <color name="hg_progress_track_stroke">#80FFFFFF</color>
-    <color name="hg_progress_face">#A0FFFFFF</color>
 
     <color name="hg_transparent">#00000000</color>
 
@@ -104,14 +91,12 @@
     <color name="chats_text_primary">#F3F3F4</color>
     <color name="chats_text_secondary">#A7A8AC</color>
     <color name="chats_text_muted">#85868A</color>
-    <color name="chats_divider">#1F1F21</color>
     <color name="chats_avatar_bg">#232326</color>
     <color name="chats_avatar_stroke">#2E2E32</color>
     <color name="chats_search_bg">#171719</color>
     <color name="chats_search_stroke">#232326</color>
     <color name="chats_device_bg">#17171A</color>
     <color name="chats_device_stroke">#2A2A2D</color>
-    <color name="chats_device_active">@color/hg_primary_container</color>
     <color name="chats_icon_active">#FFFFFF</color>
     <color name="chats_icon_muted">#919296</color>
     <color name="chats_island_bg">#F21B1B1E</color>
@@ -130,9 +115,6 @@
     <color name="chats_action_selected_bg">#FF1C2A22</color>
     <color name="chats_action_selected_stroke">#FF2F5B43</color>
     <color name="chats_action_icon_bg">#FF1B2A21</color>
-    <color name="chats_accent_pressed">#FF49C476</color>
-    <color name="chats_on_accent">#FF0C1A12</color>
-    <color name="chats_unread_bg">#FF3A3A3A</color>
     <color name="chats_unread_text">#FFFFFFFF</color>
 
     <!-- Multi-select rows and bottom actions on dark theme. -->

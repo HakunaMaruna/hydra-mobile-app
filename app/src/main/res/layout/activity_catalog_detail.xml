@@ -285,7 +285,7 @@
                     android:background="@drawable/bg_btn_outline"
                     android:text="@string/cta_add_to_mine"
                     android:textColor="@color/hg_primary"
-                    android:textSize="14sp"
+                    android:textAppearance="@style/TextAppearance.HG.BodyStrong"
                     android:textStyle="bold"
                     android:textAllCaps="false"
                     android:paddingStart="12dp"

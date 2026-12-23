@@ -9,8 +9,7 @@
         android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">
         <TextView android:id="@+id/menuTitle" android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:paddingTop="8dp" android:paddingBottom="8dp"
-            android:text="@string/chat_menu_title" android:textColor="@color/text_primary"
-            android:textSize="@dimen/hg_text_body" android:textStyle="bold"/>
+            android:text="@string/chat_menu_title" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body" android:textStyle="bold"/>
         <ImageButton android:id="@+id/menuClose" android:layout_width="40dp"
             android:layout_height="40dp" android:src="@drawable/ic_close"
             android:background="?attr/selectableItemBackgroundBorderless"
@@ -29,7 +28,7 @@
             android:src="@drawable/ic_pin"/>
         <TextView android:id="@+id/textPin" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/chat_pin"
-            android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/actionArchive" android:layout_width="match_parent"
@@ -39,7 +38,7 @@
             android:src="@drawable/ic_archive"/>
         <TextView android:id="@+id/textArchive" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/chat_archive"
-            android:textColor="@color/text_primary" android:textSize="@dimen/hg_text_body"/>
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/actionDelete" android:layout_width="match_parent"
@@ -49,6 +48,6 @@
             android:tint="@color/hg_danger_text"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/chat_delete"
-            android:textColor="@color/hg_danger_text" android:textSize="@dimen/hg_text_body"/>
+            android:textColor="@color/hg_danger_text" android:textAppearance="@style/TextAppearance.HG.Body"/>
     </LinearLayout>
 </LinearLayout>

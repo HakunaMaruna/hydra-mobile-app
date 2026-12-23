@@ -100,7 +100,7 @@
             android:singleLine="true"
             android:textColor="@color/hg_cat_text"
             android:textColorHint="@color/hg_cat_text_muted"
-            android:textSize="14sp"
+            android:textAppearance="@style/TextAppearance.HG.Body"
             android:importantForAutofill="no" />
 
         <ImageButton

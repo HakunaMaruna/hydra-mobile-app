@@ -9,7 +9,7 @@
         android:gravity="center_vertical">
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:text="@string/poll_title"
-            android:textColor="@color/text_primary" android:textSize="17sp"
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.H2"
             android:textStyle="bold"/>
     </LinearLayout>
 
@@ -30,12 +30,12 @@
     <TextView android:id="@+id/pollAddOption" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:paddingTop="10dp" android:paddingBottom="10dp"
         android:text="@string/poll_add_option" android:textColor="@color/hg_primary_text"
-        android:textSize="14sp" android:textStyle="bold"
+        android:textAppearance="@style/TextAppearance.HG.BodyStrong" android:textStyle="bold"
         android:background="?android:attr/selectableItemBackground"/>
 
     <CheckBox android:id="@+id/pollMulti" android:layout_width="wrap_content"
         android:layout_height="wrap_content" android:text="@string/poll_multi"
-        android:textColor="@color/text_primary" android:textSize="14sp"
+        android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
         android:buttonTint="@color/hg_primary"/>
 
     <TextView android:id="@+id/pollPublish" android:layout_width="match_parent"

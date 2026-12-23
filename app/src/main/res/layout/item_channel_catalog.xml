@@ -107,5 +107,5 @@
         android:singleLine="true"
         android:text="@string/channel_join"
         android:textColor="@color/chats_text_primary"
-        android:textSize="14sp" />
+        android:textAppearance="@style/TextAppearance.HG.Body" />
 </LinearLayout>

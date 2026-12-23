@@ -78,7 +78,7 @@
             android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="@string/article_h2" android:text="H2"/><TextView android:id="@+id/tbBold" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
             android:textAppearance="@style/TextAppearance.HG.BodyStrong" android:textColor="@color/text_primary"
             android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Жирный" android:text="B"/><TextView android:id="@+id/tbItalic" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
-            android:textSize="15sp" android:textColor="@color/text_primary"
+            android:textAppearance="@style/TextAppearance.HG.Body" android:textColor="@color/text_primary"
             android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:textStyle="italic" android:contentDescription="Курсив" android:text="I"/><TextView android:id="@+id/tbUnderline" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
             android:textAppearance="@style/TextAppearance.HG.Body" android:textColor="@color/text_primary"
             android:background="?attr/selectableItemBackgroundBorderless" android:focusable="false" android:contentDescription="Подчёркнутый" android:text="U"/><TextView android:id="@+id/tbStrike" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:minWidth="40dp" android:layout_marginEnd="2dp" android:gravity="center"
@@ -199,7 +199,7 @@
                 android:contentDescription="@string/article_buttons">
                 <TextView android:layout_width="26dp" android:layout_height="26dp"
                     android:gravity="center"
-                    android:text="▢" android:textSize="20sp"
+                    android:text="▢" android:textAppearance="@style/TextAppearance.HG.H1"
                     android:textColor="@color/text_primary"
                     android:clickable="false" android:focusable="false"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"

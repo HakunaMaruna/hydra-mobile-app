@@ -47,7 +47,7 @@
                     android:layout_height="wrap_content" android:layout_gravity="center_horizontal"
                     android:layout_marginTop="10dp" android:padding="8dp"
                     android:text="@string/room_photo_remove" android:textColor="@color/hg_primary_text"
-                    android:textSize="14sp" android:clickable="true" android:focusable="true"
+                    android:textAppearance="@style/TextAppearance.HG.Body" android:clickable="true" android:focusable="true"
                     android:background="?attr/selectableItemBackgroundBorderless" android:visibility="gone"/>
                 <!-- Name field: pencil enables editing, then Save appears. -->
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -56,7 +56,7 @@
                     android:paddingTop="4dp" android:paddingBottom="4dp">
                     <EditText android:id="@+id/channelName" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                         android:background="@null" android:padding="6dp"
-                        android:textColor="@color/text_primary" android:textSize="20sp" android:textStyle="bold"
+                        android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.H2" android:textStyle="bold"
                         android:hint="@string/channel_name_hint" android:textColorHint="@color/text_secondary"
                         android:inputType="text" android:maxLines="1" android:enabled="false"/>
                     <ImageButton android:id="@+id/editNameBtn" android:layout_width="40dp" android:layout_height="40dp"

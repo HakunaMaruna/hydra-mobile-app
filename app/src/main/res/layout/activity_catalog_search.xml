@@ -44,7 +44,7 @@
             android:padding="10dp"
             android:text="Искать"
             android:textColor="@color/hg_primary"
-            android:textSize="14sp"
+            android:textAppearance="@style/TextAppearance.HG.BodyStrong"
             android:textStyle="bold" />
     </LinearLayout>
 

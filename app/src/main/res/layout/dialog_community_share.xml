@@ -9,7 +9,7 @@
         android:gravity="center_vertical">
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:text="@string/community_share_title"
-            android:textColor="@color/text_primary" android:textSize="17sp"
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.H2"
             android:textStyle="bold"/>
     </LinearLayout>
 
@@ -43,6 +43,6 @@
     <TextView android:id="@+id/communityShareRotate" android:layout_width="match_parent"
         android:layout_height="44dp" android:layout_marginTop="4dp" android:gravity="center"
         android:text="@string/community_rotate_invite" android:textColor="@color/text_secondary"
-        android:textSize="14sp" android:clickable="true" android:focusable="true"
+        android:textAppearance="@style/TextAppearance.HG.Body" android:clickable="true" android:focusable="true"
         android:visibility="gone"/>
 </LinearLayout>

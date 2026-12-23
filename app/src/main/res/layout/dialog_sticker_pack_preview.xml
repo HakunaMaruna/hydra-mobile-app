@@ -14,7 +14,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="@color/text_primary"
-            android:textSize="20sp"
+            android:textAppearance="@style/TextAppearance.HG.H2"
             android:textStyle="bold"/>
         <ImageButton android:id="@+id/packPreviewClose" android:layout_width="36dp"
             android:layout_height="36dp" android:src="@drawable/ic_close"

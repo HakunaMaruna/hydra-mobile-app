@@ -20,7 +20,7 @@
                 <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.H1"/>
                 <TextView android:id="@+id/price" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp" android:textColor="@color/hg_primary_text" android:textSize="20sp" android:textStyle="bold"/>
+                    android:layout_marginTop="8dp" android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.H2" android:textStyle="bold"/>
                 <TextView android:id="@+id/stock" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginTop="4dp" android:textColor="@color/online_green" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
                 <TextView android:id="@+id/desc" android:layout_width="match_parent" android:layout_height="wrap_content"

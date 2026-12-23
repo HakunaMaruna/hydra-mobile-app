@@ -11,7 +11,7 @@
         android:layout_height="wrap_content"
         android:text="Устройства OMEMO"
         android:textStyle="bold"
-        android:textSize="20sp" />
+        android:textAppearance="@style/TextAppearance.HG.H2" />
 
     <TextView
         android:id="@+id/omemoCurrentDevice"

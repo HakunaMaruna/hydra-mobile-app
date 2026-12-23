@@ -75,8 +75,7 @@
                     android:layout_height="wrap_content"
                     android:maxWidth="190dp"
                     android:textColor="@color/chats_text_primary"
-                    android:textAppearance="@style/TextAppearance.HG.Title"
-                    android:textSize="17sp"
+                    android:textAppearance="@style/TextAppearance.HG.TitleLarge"
                     android:singleLine="true"
                     android:ellipsize="end"/>
 

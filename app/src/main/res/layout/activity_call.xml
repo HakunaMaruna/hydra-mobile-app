@@ -20,7 +20,7 @@
         <TextView android:id="@+id/callKind"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="28dp" android:text="@string/call_kind_voice"
-            android:textColor="@color/hg_on_dark_subtle" android:textSize="14sp"
+            android:textColor="@color/hg_on_dark_subtle" android:textAppearance="@style/TextAppearance.HG.Body"
             android:letterSpacing="0.04"/>
 
         <FrameLayout android:layout_width="132dp" android:layout_height="132dp"
@@ -42,7 +42,7 @@
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="20dp" android:maxLines="2"
             android:gravity="center" android:ellipsize="end"
-            android:textColor="@color/white" android:textSize="26sp"
+            android:textColor="@color/white" android:textAppearance="@style/TextAppearance.HG.H1"
             android:textStyle="bold"/>
 
         <TextView android:id="@+id/callStatus"

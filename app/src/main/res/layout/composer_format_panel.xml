@@ -74,7 +74,7 @@
                 android:gravity="center"
                 android:text="@string/format_italic_glyph"
                 android:textColor="@color/fmt_button_text"
-                android:textSize="15sp"
+                android:textAppearance="@style/TextAppearance.HG.Body"
                 android:textStyle="italic"
                 android:background="@drawable/bg_fmt_button"
                 android:focusable="false"

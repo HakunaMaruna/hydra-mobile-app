@@ -193,7 +193,7 @@
                 android:background="@drawable/bg_chats_action_pill"
                 android:fontFamily="@font/inter_semibold"
                 android:text="@string/join_channel_btn"
-                android:textColor="@color/chats_text_primary" android:textSize="14sp"
+                android:textColor="@color/chats_text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
                 android:singleLine="true"
                 android:clickable="true" android:focusable="true"/>
         </LinearLayout>
@@ -347,7 +347,7 @@
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/inter_semibold"
                         android:textColor="@color/chats_text_primary"
-                        android:textSize="17sp"
+                        android:textAppearance="@style/TextAppearance.HG.TitleLarge"
                         android:singleLine="true"
                         android:ellipsize="end"
                         android:gravity="center_vertical|start"

@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="@color/hg_bubble_out"/>
-    <corners
-        android:topLeftRadius="@dimen/hg_radius_bubble"
-        android:topRightRadius="@dimen/hg_radius_bubble"
-        android:bottomRightRadius="@dimen/hg_radius_bubble_tail"
-        android:bottomLeftRadius="@dimen/hg_radius_bubble"/>
-</shape>

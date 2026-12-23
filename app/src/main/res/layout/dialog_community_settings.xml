@@ -9,7 +9,7 @@
         android:gravity="center_vertical">
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:text="@string/community_settings"
-            android:textColor="@color/text_primary" android:textSize="17sp"
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.H2"
             android:textStyle="bold"/>
     </LinearLayout>
 
@@ -68,7 +68,7 @@
                     android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp"
                     android:minHeight="48dp" android:gravity="top" android:inputType="textMultiLine|textCapSentences"
                     android:hint="@string/community_description_hint" android:textColor="@color/text_primary"
-                    android:textColorHint="@color/text_secondary" android:textSize="14sp"
+                    android:textColorHint="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Body"
                     android:maxLength="500" android:maxLines="4"/>
 
                 <EditText android:id="@+id/communitySettingsPinnedPost" android:layout_width="match_parent"
@@ -77,7 +77,7 @@
                     android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp"
                     android:minHeight="48dp" android:gravity="top" android:inputType="textMultiLine|textCapSentences"
                     android:hint="@string/community_pinned_post_hint" android:textColor="@color/text_primary"
-                    android:textColorHint="@color/text_secondary" android:textSize="14sp"
+                    android:textColorHint="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Body"
                     android:maxLength="300" android:maxLines="3"/>
             </LinearLayout>
 
@@ -194,19 +194,19 @@
                 <TextView android:id="@+id/communitySettingsShare" android:layout_width="match_parent"
                     android:layout_height="44dp" android:gravity="center"
                     android:text="@string/community_manage_link" android:textColor="@color/text_primary"
-                    android:textSize="14sp" android:clickable="true" android:focusable="true"
+                    android:textAppearance="@style/TextAppearance.HG.Body" android:clickable="true" android:focusable="true"
                     android:drawableStart="@drawable/ic_link" android:drawablePadding="12dp"
                     android:drawableEnd="@drawable/ic_arrow_right"/>
                 <TextView android:id="@+id/communitySettingsQr" android:layout_width="match_parent"
                     android:layout_height="44dp" android:gravity="center"
                     android:text="@string/community_qr_show" android:textColor="@color/text_primary"
-                    android:textSize="14sp" android:clickable="true" android:focusable="true"
+                    android:textAppearance="@style/TextAppearance.HG.Body" android:clickable="true" android:focusable="true"
                     android:drawableStart="@drawable/ic_qr" android:drawablePadding="12dp"
                     android:drawableEnd="@drawable/ic_arrow_right"/>
                 <TextView android:id="@+id/communitySettingsInviteNick" android:layout_width="match_parent"
                     android:layout_height="44dp" android:gravity="center"
                     android:text="@string/community_invite_by_nick" android:textColor="@color/text_primary"
-                    android:textSize="14sp" android:clickable="true" android:focusable="true"
+                    android:textAppearance="@style/TextAppearance.HG.Body" android:clickable="true" android:focusable="true"
                     android:drawableStart="@drawable/ic_send" android:drawablePadding="12dp"
                     android:drawableEnd="@drawable/ic_arrow_right"/>
             </LinearLayout>
@@ -222,13 +222,13 @@
                 <TextView android:id="@+id/communitySettingsMedia" android:layout_width="match_parent"
                     android:layout_height="44dp" android:gravity="center"
                     android:text="@string/community_media_gallery" android:textColor="@color/text_primary"
-                    android:textSize="14sp" android:clickable="true" android:focusable="true"
+                    android:textAppearance="@style/TextAppearance.HG.Body" android:clickable="true" android:focusable="true"
                     android:drawableStart="@drawable/ic_image" android:drawablePadding="12dp"
                     android:drawableEnd="@drawable/ic_arrow_right"/>
                 <TextView android:id="@+id/communitySettingsStats" android:layout_width="match_parent"
                     android:layout_height="44dp" android:gravity="center"
                     android:text="@string/community_stats" android:textColor="@color/text_primary"
-                    android:textSize="14sp" android:clickable="true" android:focusable="true"
+                    android:textAppearance="@style/TextAppearance.HG.Body" android:clickable="true" android:focusable="true"
                     android:drawableStart="@drawable/ic_history" android:drawablePadding="12dp"
                     android:drawableEnd="@drawable/ic_arrow_right"/>
             </LinearLayout>
@@ -249,7 +249,7 @@
                 android:paddingTop="8dp" android:paddingBottom="8dp">
                 <TextView android:id="@+id/communitySettingsRemove" android:layout_width="match_parent"
                     android:layout_height="44dp" android:gravity="center"
-                    android:textColor="@color/hg_danger_text" android:textSize="14sp"
+                    android:textColor="@color/hg_danger_text" android:textAppearance="@style/TextAppearance.HG.Body"
                     android:clickable="true" android:focusable="true"
                     android:drawableStart="@drawable/ic_logout" android:drawablePadding="12dp"/>
             </LinearLayout>

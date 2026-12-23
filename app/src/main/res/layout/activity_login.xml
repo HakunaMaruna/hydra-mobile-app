@@ -112,7 +112,7 @@
                     android:button="@drawable/bg_terms_checkbox" android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/auth_terms_caption"/>
                 <TextView android:id="@+id/termsLabel" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:layout_marginStart="4dp" android:textColor="@color/text_primary" android:textSize="14sp"
+                    android:layout_marginStart="4dp" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
                     android:lineSpacingMultiplier="1.2"/>
             </LinearLayout>
 

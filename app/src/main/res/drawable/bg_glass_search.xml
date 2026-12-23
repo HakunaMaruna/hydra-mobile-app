@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Glass variant of bg_input (search container): same radius, translucent surface. -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="@color/hg_glass_surface"/>
-    <stroke android:width="1dp" android:color="@color/hg_glass_stroke"/>
-    <corners android:radius="@dimen/hg_radius_sheet"/>
-</shape>

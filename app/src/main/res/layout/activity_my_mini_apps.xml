@@ -103,7 +103,7 @@
                     android:gravity="center"
                     android:text="@string/my_mini_apps_empty"
                     android:textColor="@color/hg_cat_text"
-                    android:textSize="17sp"
+                    android:textAppearance="@style/TextAppearance.HG.H2"
                     android:textStyle="bold" />
 
                 <TextView
@@ -129,7 +129,7 @@
                     android:paddingEnd="22dp"
                     android:text="@string/my_mini_apps_open_catalog"
                     android:textColor="@color/hg_cat_on_link"
-                    android:textSize="14sp"
+                    android:textAppearance="@style/TextAppearance.HG.BodyStrong"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>

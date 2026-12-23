@@ -17,7 +17,7 @@
         <TextView android:id="@+id/membersTitle" android:layout_width="0dp"
             android:layout_height="wrap_content" android:layout_weight="1"
             android:layout_marginStart="8dp" android:text="@string/community_members_title"
-            android:textColor="@color/text_primary" android:textSize="19sp"
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.H2"
             android:textStyle="bold" android:singleLine="true" android:ellipsize="end"/>
     </LinearLayout>
 

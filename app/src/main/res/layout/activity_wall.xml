@@ -41,7 +41,7 @@
         <TextView android:id="@+id/wallOpenCatalog"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="16dp" android:text="@string/wall_open_catalog"
-            android:textColor="@color/hg_primary_text" android:textSize="19sp"
+            android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.H2"
             android:fontFamily="@font/inter_semibold"
             android:paddingStart="12dp" android:paddingEnd="12dp"
             android:paddingTop="6dp" android:paddingBottom="6dp"
@@ -71,7 +71,7 @@
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:layout_marginStart="8dp"
             android:text="@string/tab_wall" android:textColor="@color/chats_text_primary"
-            android:textSize="20sp" android:fontFamily="@font/rubik"/>
+            android:textAppearance="@style/TextAppearance.HG.H1" android:fontFamily="@font/rubik"/>
         <LinearLayout android:id="@+id/wallHeaderActions"
             android:layout_width="wrap_content" android:layout_height="48dp"
             android:layout_marginStart="8dp"

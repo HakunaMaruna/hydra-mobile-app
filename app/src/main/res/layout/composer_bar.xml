@@ -55,7 +55,7 @@
             android:text="@string/bot_start"
             android:textAllCaps="false"
             android:textColor="@color/text_primary"
-            android:textSize="14sp"
+            android:textAppearance="@style/TextAppearance.HG.BodyStrong"
             android:textStyle="bold"
             android:paddingStart="18dp"
             android:paddingEnd="18dp"/>

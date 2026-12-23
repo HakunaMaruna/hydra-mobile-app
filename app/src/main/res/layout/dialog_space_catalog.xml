@@ -9,7 +9,7 @@
         android:gravity="center_vertical">
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:text="@string/community_catalog_title"
-            android:textColor="@color/text_primary" android:textSize="17sp"
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.H2"
             android:textStyle="bold"/>
     </LinearLayout>
 
@@ -22,13 +22,13 @@
             android:paddingEnd="14dp" android:minHeight="44dp" android:singleLine="true"
             android:imeOptions="actionSearch" android:inputType="text"
             android:hint="@string/community_catalog_hint" android:textColor="@color/text_primary"
-            android:textColorHint="@color/text_secondary" android:textSize="14sp"/>
+            android:textColorHint="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Body"/>
         <TextView android:id="@+id/catalogSearchButton" android:layout_width="wrap_content"
             android:layout_height="44dp" android:layout_marginStart="8dp" android:gravity="center"
             android:paddingStart="12dp" android:paddingEnd="12dp"
             android:background="@drawable/bg_select_pill"
             android:text="@string/community_catalog_search" android:textColor="@color/hg_primary_text"
-            android:textSize="14sp" android:textStyle="bold"
+            android:textAppearance="@style/TextAppearance.HG.BodyStrong" android:textStyle="bold"
             android:clickable="true" android:focusable="true"/>
     </LinearLayout>
 
@@ -39,7 +39,7 @@
     <TextView android:id="@+id/catalogStatus" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:padding="16dp" android:gravity="center"
         android:text="@string/community_catalog_empty" android:textColor="@color/text_secondary"
-        android:textSize="14sp" android:visibility="gone"/>
+        android:textAppearance="@style/TextAppearance.HG.Body" android:visibility="gone"/>
 
     <ListView android:id="@+id/catalogList" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:layout_marginTop="8dp"

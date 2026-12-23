@@ -367,7 +367,7 @@
                     android:layout_weight="1" android:layout_marginStart="10dp"
                     android:orientation="vertical">
                     <TextView android:id="@+id/entityTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
+                        android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.BodyStrong" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
                     <TextView android:id="@+id/entityDesc" android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Caption" android:maxLines="2" android:ellipsize="end"/>
@@ -423,7 +423,7 @@
             android:paddingStart="@dimen/hg_bubble_padding_h"
             android:paddingEnd="@dimen/hg_bubble_padding_h"
             android:paddingTop="0dp" android:paddingBottom="2dp"
-            android:textColor="@color/text_secondary" android:textSize="13sp"
+            android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"
             android:textStyle="italic" android:visibility="gone"/>
 
         <!-- Time, ticks and the encryption lock: green locked, red open. -->
@@ -541,7 +541,7 @@
         <TextView android:id="@+id/articleTitle"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:textColor="@color/hg_text" android:textSize="21sp"
+            android:textColor="@color/hg_text" android:textAppearance="@style/TextAppearance.HG.H1"
             android:fontFamily="@font/rubik"
             android:maxLines="3" android:ellipsize="end"
             android:lineSpacingExtra="2dp"/>

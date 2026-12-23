@@ -21,6 +21,13 @@
         <item name="android:textSize">16sp</item>
         <item name="android:textStyle">bold</item>
     </style>
+    <!-- TitleLarge: имя чата в списке. Точечный +1sp над Title — по решению
+         fix(ui) 7ed40156 (16sp -> 17sp), вынесен в ступень шкалы вместо
+         литерала textSize поверх textAppearance. -->
+    <style name="TextAppearance.HG.TitleLarge" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
     <style name="TextAppearance.HG.Body" parent="TextAppearance.AppCompat">
         <item name="android:textSize">15sp</item>
     </style>

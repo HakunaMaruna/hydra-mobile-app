@@ -20,7 +20,7 @@
         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:layout_marginStart="8dp"
             android:text="@string/qr_scan_title" android:textColor="@color/text_primary"
-            android:textSize="20sp" android:textStyle="bold"/>
+            android:textAppearance="@style/TextAppearance.HG.H2" android:textStyle="bold"/>
         <ImageButton android:id="@+id/scanTorch" android:layout_width="48dp" android:layout_height="48dp"
             android:src="@drawable/ic_flashlight" android:background="@drawable/bg_chat_header_island_circle"
             android:padding="13dp" android:tint="@color/chats_text_primary"

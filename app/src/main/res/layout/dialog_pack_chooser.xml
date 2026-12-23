@@ -17,7 +17,7 @@
             android:layout_weight="1"
             android:text="@string/emoji_and_stickers"
             android:textColor="@color/text_primary"
-            android:textSize="19sp"
+            android:textAppearance="@style/TextAppearance.HG.H2"
             android:textStyle="bold"/>
         <ImageButton
             android:id="@+id/packChooserClose"

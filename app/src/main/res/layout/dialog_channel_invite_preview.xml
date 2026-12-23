@@ -59,7 +59,7 @@
             <TextView android:id="@+id/previewName"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:textColor="@color/hg_invite_text" android:textSize="20sp"
+                android:textColor="@color/hg_invite_text" android:textAppearance="@style/TextAppearance.HG.H1"
                 android:fontFamily="@font/rubik"
                 android:maxLines="2" android:ellipsize="end"/>
 

@@ -10,7 +10,7 @@
             android:contentDescription="@null" android:padding="13dp" android:tint="@color/chats_text_primary" android:scaleType="centerInside" android:elevation="6dp"/>
         <TextView android:id="@+id/membersTitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="@string/room_members_title" android:textColor="@color/text_primary"
-            android:textSize="19sp" android:textStyle="bold" android:layout_marginStart="8dp"/>
+            android:textAppearance="@style/TextAppearance.HG.H2" android:textStyle="bold" android:layout_marginStart="8dp"/>
     </LinearLayout>
 
     <EditText android:id="@+id/memberSearch" android:layout_width="match_parent" android:layout_height="wrap_content"

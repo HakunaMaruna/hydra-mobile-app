@@ -18,7 +18,6 @@
     <color name="hg_text">#111113</color>
     <color name="hg_text_2">#5F6064</color>
     <color name="hg_text_3">#6E6F73</color>
-    <color name="hg_text_disabled">#9A9B9F</color>
 
     <!-- Brand / actions — brand green accent (см. P0/P1 дизайн-токены) -->
     <color name="hg_primary">#20A56A</color>
@@ -33,23 +32,17 @@
     <!-- Semantic accents -->
     <color name="hg_accent">#20A56A</color>
     <color name="hg_success">#2ECC71</color>
-    <color name="hg_shop">#FF9F43</color>
-    <color name="hg_shop_container">#FFF1E0</color>
     <color name="hg_danger">#FF4757</color>
-    <color name="hg_danger_action">#FF4D4D</color>
     <color name="hg_danger_text">#C92F3D</color>
     <color name="hg_danger_container">#FFE8EA</color>
-    <color name="hg_tag_group">#845EF7</color>
     <color name="hg_tag_chat_text">#1668C7</color>
     <color name="hg_tag_chat_bg">#1A2F8FEF</color>
     <color name="hg_tag_chat_stroke">#662F8FEF</color>
     <color name="hg_tag_bot_text">#6D3FD1</color>
     <color name="hg_tag_bot_bg">#1A7C4DDB</color>
     <color name="hg_tag_bot_stroke">#667C4DDB</color>
-    <color name="hg_tag_channel">#20A56A</color>
     <color name="hg_chat_badge_public_text">#9CA3AF</color>
     <color name="hg_chat_badge_public_stroke">#599CA3AF</color>
-    <color name="hg_chat_badge_private_text">#F87171</color>
     <color name="hg_chat_badge_private_stroke">#CCEF4444</color>
 
     <!-- Chat bubbles (light theme).
@@ -67,7 +60,6 @@
     <color name="hg_quote_out_stroke">#178554</color>
     <color name="hg_bubble_out_text">#0E2B1D</color>
     <color name="hg_meta_on_primary">#3F6B58</color>
-    <color name="hg_tick_on_primary">#0E2B1D</color>
     <color name="hg_tick_on_primary_dim">#3F6B58</color>
     <color name="hg_tick_error_on_primary">#B3261E</color>
     <color name="hg_tick_read">#34D399</color>
@@ -78,7 +70,6 @@
     <color name="hg_wave_in_unplayed">#667FB79A</color>
     <color name="hg_wave_out_played">#FFFFFF</color>
     <color name="hg_wave_out_unplayed">#B3FFFFFF</color>
-    <color name="hg_voice_out_circle">#33FFFFFF</color>
 
     <!-- Inline bot-keyboard chip rendered inside a bubble (follows the theme). -->
     <color name="hg_chip_bg">#0F111113</color>
@@ -141,21 +132,12 @@
     <!-- Presence -->
     <color name="hg_status_online">#20A56A</color>
     <color name="hg_status_away">#FF9F43</color>
-    <color name="hg_status_offline">#9A9B9F</color>
 
     <!-- Media / progress -->
     <color name="hg_image_scrim">#66000000</color>
-    <color name="hg_progress_bg">#88000000</color>
-    <color name="hg_progress_track">#30FFFFFF</color>
-    <color name="hg_progress_track_stroke">#80FFFFFF</color>
-    <color name="hg_progress_face">#A0FFFFFF</color>
 
     <!-- Polls -->
     <color name="hg_poll_row_selected">#2420A56A</color>
-    <color name="hg_poll_stroke">#78FFFFFF</color>
-    <color name="hg_poll_tally_selected">#8EE6B8</color>
-    <color name="hg_poll_icon_bg">#28FFFFFF</color>
-    <color name="hg_poll_icon_stroke">#A0FFFFFF</color>
 
     <!-- Wallpapers -->
     <color name="hg_wallpaper_dusk_start">#1E1B2E</color>
@@ -175,48 +157,31 @@
 
     <!-- Legacy aliases (Messenger UI Kit names) -->
     <color name="messenger_blue">@color/hg_primary</color>
-    <color name="messenger_blue_alt">@color/hg_primary</color>
     <color name="messenger_blue_dark">@color/hg_primary_pressed</color>
     <color name="white">#FFFFFF</color>
-    <color name="black">#000000</color>
-    <color name="incoming_bubble">@color/hg_bubble_in</color>
-    <color name="incoming_bubble_dark">@color/hg_surface_2</color>
     <color name="text_primary">@color/hg_text</color>
     <color name="text_secondary">@color/hg_text_2</color>
     <color name="text_tertiary">@color/hg_text_3</color>
     <color name="divider">@color/hg_outline</color>
-    <color name="input_bg">@color/hg_surface_2</color>
     <color name="screen_bg">@color/hg_bg</color>
     <color name="online_green">@color/hg_accent</color>
     <color name="danger_red">@color/hg_danger</color>
-    <color name="hg_scrim">#66000000</color>
     <color name="card_bg">@color/hg_surface</color>
-    <color name="shop_accent">@color/hg_shop</color>
     <color name="surface">@color/hg_surface</color>
-    <color name="tag_chat">@color/hg_primary</color>
-    <color name="tag_shop">@color/hg_shop</color>
-    <color name="tag_group">@color/hg_tag_group</color>
-    <color name="tag_channel">@color/hg_tag_channel</color>
     <color name="tag_bot">#2F6B54</color>
     <color name="hg_tag_miniapp_bg">#2F6FED</color>
-    <color name="status_bar">@color/hg_bg</color>
-    <color name="island_surface">@color/hg_surface</color>
-    <color name="bubble_outgoing">@color/hg_bubble_out</color>
-    <color name="bubble_incoming">@color/hg_bubble_in</color>
 
     <!-- Chats list (reference dark-neutral redesign) -->
     <color name="chats_bg">#F7F7F8</color>
     <color name="chats_text_primary">#111113</color>
     <color name="chats_text_secondary">#6E6F73</color>
     <color name="chats_text_muted">#6E6F73</color>
-    <color name="chats_divider">#E6E6E8</color>
     <color name="chats_avatar_bg">#ECECEE</color>
     <color name="chats_avatar_stroke">#DADADD</color>
     <color name="chats_search_bg">#EFEFF1</color>
     <color name="chats_search_stroke">#E0E0E3</color>
     <color name="chats_device_bg">#EFEFF1</color>
     <color name="chats_device_stroke">#DCDCE0</color>
-    <color name="chats_device_active">@color/hg_primary_container</color>
     <color name="chats_icon_active">#171719</color>
     <color name="chats_icon_muted">#77787C</color>
     <color name="chats_island_bg">#F2FFFFFF</color>
@@ -235,9 +200,6 @@
     <color name="chats_action_selected_bg">#FFE8F6EE</color>
     <color name="chats_action_selected_stroke">#FF9BD6B6</color>
     <color name="chats_action_icon_bg">#FFE3F3EA</color>
-    <color name="chats_accent_pressed">#FF178554</color>
-    <color name="chats_on_accent">#FF07130D</color>
-    <color name="chats_unread_bg">#FF6E6E6E</color>
     <color name="chats_unread_text">#FFFFFFFF</color>
 
 </resources>

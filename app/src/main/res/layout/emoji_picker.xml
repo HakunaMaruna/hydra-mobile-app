@@ -92,7 +92,7 @@
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:gravity="center" android:paddingStart="16dp" android:paddingEnd="16dp"
                 android:text="@string/picker_video_hint"
-                android:textColor="@color/text_secondary" android:textSize="14sp"/>
+                android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Body"/>
             <Button android:id="@+id/videoPickBtn" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:layout_marginTop="14dp"
                 android:background="@drawable/bg_modal_button_primary"
@@ -100,13 +100,13 @@
                 android:paddingTop="10dp" android:paddingBottom="10dp"
                 android:text="@string/picker_video_choose"
                 android:textAllCaps="false" android:textColor="@color/hg_primary_text"
-                android:textSize="14sp" android:textStyle="bold"/>
+                android:textAppearance="@style/TextAppearance.HG.BodyStrong" android:textStyle="bold"/>
         </LinearLayout>
 
         <TextView android:id="@+id/pickerEmpty" android:layout_width="match_parent"
             android:layout_height="match_parent" android:gravity="center"
             android:text="@string/picker_nothing_found"
-            android:textColor="@color/text_secondary" android:textSize="14sp"
+            android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Body"
             android:visibility="gone"/>
     </FrameLayout>
 
@@ -121,15 +121,15 @@
             <TextView android:id="@+id/tabEmoji" android:layout_width="0dp"
                 android:layout_height="match_parent" android:layout_weight="1"
                 android:ellipsize="end" android:gravity="center" android:maxLines="1"
-                android:text="@string/emoji" android:textSize="14sp"/>
+                android:text="@string/emoji" android:textAppearance="@style/TextAppearance.HG.Body"/>
             <TextView android:id="@+id/tabStickers" android:layout_width="0dp"
                 android:layout_height="match_parent" android:layout_weight="1"
                 android:ellipsize="end" android:gravity="center" android:maxLines="1"
-                android:text="@string/stickers" android:textSize="14sp"/>
+                android:text="@string/stickers" android:textAppearance="@style/TextAppearance.HG.Body"/>
             <TextView android:id="@+id/tabVideoStickers" android:layout_width="0dp"
                 android:layout_height="match_parent" android:layout_weight="1"
                 android:ellipsize="end" android:gravity="center" android:maxLines="1"
-                android:text="@string/video_stickers" android:textSize="14sp"/>
+                android:text="@string/video_stickers" android:textAppearance="@style/TextAppearance.HG.Body"/>
         </LinearLayout>
     </LinearLayout>
 

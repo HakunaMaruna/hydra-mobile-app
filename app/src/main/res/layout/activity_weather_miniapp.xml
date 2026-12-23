@@ -65,7 +65,7 @@
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="Обновите погоду"
                 android:textColor="@color/text_secondary"
-                android:textSize="18sp"
+                android:textAppearance="@style/TextAppearance.HG.BodyLarge"
                 android:layout_marginTop="8dp" />
 
             <TextView
@@ -73,7 +73,7 @@
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text=""
                 android:textColor="@color/text_secondary"
-                android:textSize="14sp"
+                android:textAppearance="@style/TextAppearance.HG.Body"
                 android:layout_marginTop="4dp" />
 
             <TextView
