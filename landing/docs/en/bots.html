@@ -91,6 +91,74 @@
     </ul>
     <p>Your own bot can be hidden from the catalog ("Hide from catalog" in the profile), transferred to another account ("Transfer bot"), and tagged for catalog search (<code>/settags</code> in the BotFather chat).</p>
     </section>
+
+  <section class="doc-card">
+    <h2 id="botapi">Bot API: control a bot over HTTPS</h2>
+    <p>Bot API is the easy way to make a bot work without your own connection server. Your code sends an HTTPS request; the Hydra gateway holds the bot connection and delivers messages.</p>
+    <p>Request address: <code>https://xmpp.h2onetwork.pro/bot&lt;TOKEN&gt;/&lt;method&gt;</code>. The token is in the path, so keep it out of logs and public repositories.</p>
+    <pre><code># Check the token
+curl https://xmpp.h2onetwork.pro/bot&lt;TOKEN&gt;/getMe
+
+# Answer
+{"ok":true,"result":{"id":"echo_bot@...","is_bot":true,"first_name":"echo_bot","username":"echo_bot"}}</code></pre>
+    <p>Send parameters as JSON, as a form or as a query string. You may write <code>chat_id</code> short (user name only): the gateway adds the domain.</p>
+    <table class="table">
+      <tr><th>Method</th><th>Parameters</th><th>What it does</th></tr>
+      <tr><td><code>getMe</code></td><td>—</td><td>Bot data: <code>id</code>, <code>username</code>, description.</td></tr>
+      <tr><td><code>sendMessage</code></td><td><code>chat_id</code>, <code>text</code>, <code>reply_markup</code></td><td>Send text. <code>reply_markup.inline_keyboard</code> adds buttons under the message.</td></tr>
+      <tr><td><code>sendPhoto</code></td><td><code>chat_id</code>, <code>photo</code> (file) or <code>photo_url</code>, <code>caption</code>, <code>mime</code></td><td>Send an image as a file or by link.</td></tr>
+      <tr><td><code>sendDocument</code></td><td><code>chat_id</code>, <code>document</code> or <code>document_url</code>, <code>filename</code>, <code>caption</code></td><td>Send a file.</td></tr>
+      <tr><td><code>deleteMessage</code></td><td><code>chat_id</code>, <code>message_id</code></td><td>Delete a bot message.</td></tr>
+      <tr><td><code>forwardMessage</code></td><td><code>chat_id</code>, <code>from_chat_id</code>, <code>message_id</code></td><td>Forward a message.</td></tr>
+      <tr><td><code>answerCallbackQuery</code></td><td><code>callback_query_id</code>, <code>text</code></td><td>Answer a button press. Presses arrive as <code>callback_query</code> updates.</td></tr>
+      <tr><td><code>sendChatAction</code></td><td><code>chat_id</code>, <code>action</code></td><td>Show "typing".</td></tr>
+      <tr><td><code>getUpdates</code></td><td><code>offset</code>, <code>limit</code>, <code>timeout</code> (up to 30 s)</td><td>Fetch new updates by polling.</td></tr>
+      <tr><td><code>setWebhook</code> / <code>deleteWebhook</code> / <code>getWebhookInfo</code></td><td><code>url</code>, <code>secret_token</code></td><td>Turn update delivery to your address on and off.</td></tr>
+      <tr><td><code>getMyCommands</code> / <code>setMyCommands</code> / <code>deleteMyCommands</code></td><td>list of <code>command</code> + <code>description</code></td><td>Bot command menu: up to 100 commands, name up to 32 characters, description up to 256.</td></tr>
+    </table>
+    <h3>Polling or webhook</h3>
+    <p>Pick one scheme. Polling is simpler for a check: call <code>getUpdates</code> with the last <code>offset</code>. A webhook is better for real work: the gateway sends each update to your address.</p>
+    <pre><code># Webhook with a secret
+curl -X POST https://xmpp.h2onetwork.pro/bot&lt;TOKEN&gt;/setWebhook \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com/hook", "secret_token": "my_secret_1"}'</code></pre>
+    <p>While a webhook is set, <code>getUpdates</code> answers with error 409. The webhook address must be reachable from the internet over HTTPS: the gateway rejects local and service addresses.</p>
+    <h3>Example: a message with buttons</h3>
+    <pre><code>import requests
+
+TOKEN = "BOT_TOKEN"
+base = f"https://xmpp.h2onetwork.pro/bot{TOKEN}/"
+
+requests.post(base + "sendMessage", json={
+    "chat_id": "@alice",
+    "text": "Choose an action",
+    "reply_markup": {
+        "inline_keyboard": [[
+            {"text": "Weather", "callback_data": "weather"},
+            {"text": "Rate", "callback_data": "rate"},
+        ]]
+    }
+})</code></pre>
+    <h3>Answers and errors</h3>
+    <ul>
+      <li>Success: <code>{"ok": true, "result": ...}</code>. Error: <code>{"ok": false, "description": "..."}</code>.</li>
+      <li><code>401</code> — wrong token. Get the current one in BotFather (<code>/show</code>).</li>
+      <li><code>429</code> — too many requests. Wait and retry.</li>
+      <li><code>503</code> — the bot is still connecting. Retry in a second.</li>
+    </ul>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="bot-check">Bot check</h2>
+    <ol>
+      <li><code>getMe</code> returns your bot name.</li>
+      <li>A message from the bot arrives in the chat on the phone.</li>
+      <li>The user answer shows in <code>getUpdates</code> or on your webhook.</li>
+      <li>A button under a message works: the press arrives as <code>callback_query</code>.</li>
+      <li>Commands show in the chat menu (after <code>setMyCommands</code>).</li>
+      <li>An image and a file open in the chat.</li>
+    </ol>
+  </section>
 </main>
 </body>
 </html>

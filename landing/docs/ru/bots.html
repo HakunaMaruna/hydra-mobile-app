@@ -107,6 +107,74 @@
   </section>
 
   <section class="doc-card">
+    <h2 id="botapi">Bot API: управление ботом по HTTPS</h2>
+    <p>Bot API — простой путь оживить бота без своего сервера подключений. Ваш код отправляет HTTPS-запрос, шлюз Hydra сам держит соединение бота и доставляет сообщения.</p>
+    <p>Адрес запроса: <code>https://xmpp.h2onetwork.pro/bot&lt;ТОКЕН&gt;/&lt;метод&gt;</code>. Токен стоит в пути, поэтому не пишите его в логи и в открытые репозитории.</p>
+    <pre><code># Проверка токена
+curl https://xmpp.h2onetwork.pro/bot&lt;ТОКЕН&gt;/getMe
+
+# Ответ
+{"ok":true,"result":{"id":"echo_bot@...","is_bot":true,"first_name":"echo_bot","username":"echo_bot"}}</code></pre>
+    <p>Параметры передаются как JSON, как форма или как строка запроса. <code>chat_id</code> можно писать кратко (только имя пользователя) — домен шлюз добавит сам.</p>
+    <table class="table">
+      <tr><th>Метод</th><th>Параметры</th><th>Что делает</th></tr>
+      <tr><td><code>getMe</code></td><td>—</td><td>Данные бота: <code>id</code>, <code>username</code>, описание.</td></tr>
+      <tr><td><code>sendMessage</code></td><td><code>chat_id</code>, <code>text</code>, <code>reply_markup</code></td><td>Отправить текст. В <code>reply_markup.inline_keyboard</code> — кнопки под сообщением.</td></tr>
+      <tr><td><code>sendPhoto</code></td><td><code>chat_id</code>, <code>photo</code> (файл) или <code>photo_url</code>, <code>caption</code>, <code>mime</code></td><td>Отправить картинку файлом или по ссылке.</td></tr>
+      <tr><td><code>sendDocument</code></td><td><code>chat_id</code>, <code>document</code> или <code>document_url</code>, <code>filename</code>, <code>caption</code></td><td>Отправить файл.</td></tr>
+      <tr><td><code>deleteMessage</code></td><td><code>chat_id</code>, <code>message_id</code></td><td>Удалить сообщение бота.</td></tr>
+      <tr><td><code>forwardMessage</code></td><td><code>chat_id</code>, <code>from_chat_id</code>, <code>message_id</code></td><td>Переслать сообщение.</td></tr>
+      <tr><td><code>answerCallbackQuery</code></td><td><code>callback_query_id</code>, <code>text</code></td><td>Ответ на нажатие кнопки. Нажатия приходят как обновления <code>callback_query</code>.</td></tr>
+      <tr><td><code>sendChatAction</code></td><td><code>chat_id</code>, <code>action</code></td><td>Показать «печатает».</td></tr>
+      <tr><td><code>getUpdates</code></td><td><code>offset</code>, <code>limit</code>, <code>timeout</code> (до 30 с)</td><td>Забрать новые обновления опросом.</td></tr>
+      <tr><td><code>setWebhook</code> / <code>deleteWebhook</code> / <code>getWebhookInfo</code></td><td><code>url</code>, <code>secret_token</code></td><td>Включить и выключить доставку обновлений на ваш адрес.</td></tr>
+      <tr><td><code>getMyCommands</code> / <code>setMyCommands</code> / <code>deleteMyCommands</code></td><td>список <code>command</code> + <code>description</code></td><td>Меню команд бота: до 100 команд, имя до 32 символов, описание до 256.</td></tr>
+    </table>
+    <h3>Опрос или вебхук</h3>
+    <p>Выберите одну схему. Опрос проще для проверки: вызывайте <code>getUpdates</code> с последним <code>offset</code>. Вебхук удобнее для работы: шлюз сам отправляет каждое обновление на ваш адрес.</p>
+    <pre><code># Вебхук с секретом
+curl -X POST https://xmpp.h2onetwork.pro/bot&lt;ТОКЕН&gt;/setWebhook \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com/hook", "secret_token": "my_secret_1"}'</code></pre>
+    <p>Пока вебхук включён, <code>getUpdates</code> отвечает ошибкой 409. Адрес вебхука должен быть доступен из интернета по HTTPS: шлюз отклонит локальные и служебные адреса.</p>
+    <h3>Пример: сообщение с кнопками</h3>
+    <pre><code>import requests
+
+TOKEN = "ТОКЕН_БОТА"
+base = f"https://xmpp.h2onetwork.pro/bot{TOKEN}/"
+
+requests.post(base + "sendMessage", json={
+    "chat_id": "@alice",
+    "text": "Выберите действие",
+    "reply_markup": {
+        "inline_keyboard": [[
+            {"text": "Погода", "callback_data": "weather"},
+            {"text": "Курс", "callback_data": "rate"},
+        ]]
+    }
+})</code></pre>
+    <h3>Ответы и ошибки</h3>
+    <ul>
+      <li>Успех: <code>{"ok": true, "result": ...}</code>. Ошибка: <code>{"ok": false, "description": "..."}</code>.</li>
+      <li><code>401</code> — неверный токен. Возьмите актуальный в BotFather (<code>/show</code>).</li>
+      <li><code>429</code> — слишком много запросов. Сделайте паузу и повторите.</li>
+      <li><code>503</code> — бот ещё подключается. Повторите запрос через секунду.</li>
+    </ul>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="bot-check">Проверка бота</h2>
+    <ol>
+      <li><code>getMe</code> возвращает имя вашего бота.</li>
+      <li>Сообщение от бота приходит в чат на телефоне.</li>
+      <li>Ответ пользователя виден в <code>getUpdates</code> или на вашем вебхуке.</li>
+      <li>Кнопка под сообщением работает: нажатие приходит как <code>callback_query</code>.</li>
+      <li>Команды видны в меню чата (после <code>setMyCommands</code>).</li>
+      <li>Картинка и файл открываются в чате.</li>
+    </ol>
+  </section>
+
+  <section class="doc-card">
     <h2 id="tokens">Токены доступа: коротко о безопасности</h2>
     <ul>
       <li>Токен выпускается один раз и показывается только в момент выдачи.</li>

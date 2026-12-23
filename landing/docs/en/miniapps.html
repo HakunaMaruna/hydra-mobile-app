@@ -42,83 +42,141 @@
 <main class="doc">
   <p class="eyebrow"><span class="dot"></span>Docs · Mini-apps</p>
   <h1>Hydra mini-apps</h1>
-  <p class="lead">A mini-app is a web page (HTML/CSS/JS) that opens inside the Hydra app. It has a JS bridge, a widget on the main screen and a catalog entry.</p>
+  <p class="lead">A mini-app is a web page (HTML/CSS/JS) that opens inside the Hydra app. It has a JS bridge, a widget on the main screen and a catalog entry. This page shows how to make the page, connect the bridge, send data to the widget, add the catalog entry and check the result.</p>
   <p class="lang"><a href="/docs/ru/miniapps.html">Русский</a><a class="active" href="/docs/en/miniapps.html">English</a></p>
 
   <section class="doc-card">
     <h2 id="what">What a mini-app is</h2>
     <ul>
-      <li>All Hydra mini-apps are web. There are no native mini-apps.</li>
-      <li>Opens inside Hydra (an overlay over the current screen), not in a separate window.</li>
-      <li>Can have a widget on the main screen.</li>
-      <li>Appears in the "Bots and apps" section.</li>
-      <li>Opens by deep link <code>hydra://app/&lt;id&gt;</code>.</li>
+      <li>All Hydra mini-apps are web pages (HTML/CSS/JS). There are no native mini-apps.</li>
+      <li>The page opens inside Hydra over the current screen. With <code>fullscreen: false</code> it opens as a bottom sheet.</li>
+      <li>The app draws the header: back, title, "+" and "×", then a rating row with a "Rate" button. The header is shared, you do not change it.</li>
+      <li>The page runs in a separate browser window inside the app. Links may go only to the same domain as <code>url</code>; HTTP content in an HTTPS page is blocked.</li>
+      <li>If the page fails to load, the app shows an error text and a "Retry" button.</li>
+      <li>The app can have a widget on the main screen (see "Widget").</li>
+      <li>The entry appears in "Bots and apps". It opens by link <code>hydra://app/&lt;id&gt;</code>.</li>
     </ul>
   </section>
 
   <section class="doc-card">
     <h2 id="create">How to build a web mini-app</h2>
     <ol>
-      <li><b>Make a web page</b> with HTML/CSS/JS. Host it over HTTPS, for example <code>https://hydrachat.online/miniapps/&lt;id&gt;/index.html</code>.</li>
-      <li><b>Connect the JS bridge</b> <code>window.Hydra</code> (see below). It gives the app the user, theme, storage and widget control.</li>
+      <li><b>Make a web page</b> with HTML/CSS/JS. Host it over HTTPS, for example <code>https://hydrachat.online/miniapps/&lt;id&gt;/index.html</code>. The first screen must work at 360 px width and in the dark theme.</li>
+      <li><b>Pick the <code>id</code>.</b> Lowercase Latin letters, digits and <code>_</code>, up to 64 characters. Do not change <code>id</code> after release: it is used in links, ratings and saved widgets.</li>
+      <li><b>Connect the JS bridge</b> <code>window.Hydra</code> (see below). The bridge may be missing on old devices — check <code>window.Hydra</code> and keep a fallback path.</li>
       <li><b>Add a catalog entry</b>: <code>landing/miniapps/catalog.json</code> and <code>MiniAppCatalog.fallback()</code> (the built-in offline list).</li>
-      <li><b>Check it</b>: the app opens, the widget updates, ratings and reviews are sent.</li>
+      <li><b>Check it with the list</b> in "Check before release".</li>
     </ol>
-    <div class="note">Reference: "Weather" (<code>weather_app</code>) and "Currency" (<code>currency_app</code>). Their HTML lives in <code>landing/miniapps/weather</code> and <code>landing/miniapps/currency</code>.</div>
+    <div class="note">Reference: "Weather" (<code>weather_app</code>) and "Currency" (<code>currency_app</code>). Their HTML lives in <code>landing/miniapps/weather</code> and <code>landing/miniapps/currency</code>. The easiest start is a copy of one of these folders.</div>
+    <p>The app loads the catalog from <code>https://hydrachat.online/miniapps/catalog.json</code> and keeps it in cache for 5 minutes. It refreshes when you open "Bots and apps". Without a network it uses the last copy, then the built-in list.</p>
   </section>
 
   <section class="doc-card">
     <h2 id="manifest">Catalog fields (manifest)</h2>
-    <p>A catalog entry describes the app. <code>id</code> uses only lowercase Latin letters, digits and <code>_</code>, up to 64 characters.</p>
+    <p>A catalog entry describes the app. These are all the fields the app reads.</p>
     <table class="table">
-      <tr><th>Field</th><th>Purpose</th></tr>
-      <tr><td><code>id</code></td><td>Unique id, for example <code>weather_app</code>.</td></tr>
-      <tr><td><code>title</code> / <code>subtitle</code></td><td>Name and short description.</td></tr>
-      <tr><td><code>version</code></td><td>App version, for example <code>1.0</code>.</td></tr>
-      <tr><td><code>type</code></td><td>Always <code>web</code>.</td></tr>
-      <tr><td><code>url</code></td><td>HTTPS address of the app page.</td></tr>
-      <tr><td><code>permissions</code></td><td>For example <code>["network"]</code>.</td></tr>
-      <tr><td><code>featured</code></td><td><code>true</code> — show in the catalog.</td></tr>
-      <tr><td><code>icon</code> / <code>photo</code></td><td>Card icon and photo.</td></tr>
-      <tr><td><code>settings</code></td><td>Settings the app keeps, for example <code>["city"]</code>.</td></tr>
+      <tr><th>Field</th><th>Type</th><th>Purpose</th></tr>
+      <tr><td><code>id</code></td><td>string</td><td>Unique id, for example <code>weather_app</code>.</td></tr>
+      <tr><td><code>title</code> / <code>subtitle</code></td><td>string</td><td>Name and short description. Shown in the catalog, the header and the widget.</td></tr>
+      <tr><td><code>version</code></td><td>string</td><td>App version, for example <code>1.0</code>. Informational.</td></tr>
+      <tr><td><code>type</code></td><td>string</td><td>Always <code>web</code>.</td></tr>
+      <tr><td><code>url</code></td><td>string</td><td>HTTPS address of the page. Its domain becomes the only domain the app may open.</td></tr>
+      <tr><td><code>permissions</code></td><td>list</td><td>Data the app needs: <code>network</code>, <code>storage</code>, <code>chat</code>. Checked by <code>Hydra.hasPermission()</code>.</td></tr>
+      <tr><td><code>featured</code></td><td>bool</td><td><code>true</code> — show in the catalog.</td></tr>
+      <tr><td><code>recommended</code></td><td>bool</td><td><code>true</code> — "Recommended by Hydra" badge.</td></tr>
+      <tr><td><code>icon</code> / <code>photo</code></td><td>string</td><td>Card icon and photo.</td></tr>
+      <tr><td><code>settings</code></td><td>list</td><td>Settings the app keeps, for example <code>["city"]</code>.</td></tr>
+      <tr><td><code>fullscreen</code></td><td>bool</td><td><code>true</code> — full screen (default), <code>false</code> — bottom sheet.</td></tr>
+      <tr><td><code>ratingAvg</code>, <code>ratingCount</code>, <code>users</code>, <code>installs</code></td><td>number</td><td>Leave empty: ratings come from the server, users and installs from the catalog.</td></tr>
+      <tr><td><code>description</code>, <code>badge</code></td><td>string</td><td>Optional card fields. <code>badge</code> mirrors <code>recommended</code>.</td></tr>
     </table>
+    <h3>Example entry</h3>
+    <pre><code>{
+  "id": "my_app",
+  "title": "My app",
+  "subtitle": "Short description",
+  "version": "1.0",
+  "type": "web",
+  "url": "https://hydrachat.online/miniapps/my_app/index.html",
+  "permissions": ["network"],
+  "featured": true,
+  "icon": "weather",
+  "photo": "",
+  "settings": ["city"],
+  "fullscreen": true
+}</code></pre>
   </section>
 
   <section class="doc-card">
     <h2 id="bridge">JS bridge <code>window.Hydra</code></h2>
-    <p>The bridge is available on the page as <code>window.Hydra</code>. It is similar to the bridge of popular messengers.</p>
+    <p>The bridge is available on the page as <code>window.Hydra</code>. Methods return a string, a number or a boolean. Some return a JSON string — call <code>JSON.parse</code> on it.</p>
     <table class="table">
-      <tr><th>Method</th><th>Purpose</th></tr>
-      <tr><td><code>getUserId()</code></td><td>User id.</td></tr>
-      <tr><td><code>getChatId()</code></td><td>Chat id when the app was opened from a chat.</td></tr>
-      <tr><td><code>hasPermission(name)</code></td><td>Check a permission from the manifest.</td></tr>
-      <tr><td><code>initData()</code></td><td>User data string for server requests.</td></tr>
-      <tr><td><code>initDataUnsafe()</code></td><td>The same as a JSON object.</td></tr>
-      <tr><td><code>themeParams()</code> / <code>colorScheme()</code></td><td>App colors and theme.</td></tr>
-      <tr><td><code>setWidgetData(json)</code></td><td>Send data to the main-screen widget.</td></tr>
-      <tr><td><code>getWidgetData()</code></td><td>Read the last widget data.</td></tr>
-      <tr><td><code>cloudStorageGet/Set/Remove</code></td><td>App cloud storage.</td></tr>
-      <tr><td><code>hapticImpact/Selection/Notification</code></td><td>Vibration.</td></tr>
-      <tr><td><code>mainButtonSetText/Show/Hide</code></td><td>Main button.</td></tr>
-      <tr><td><code>backButtonShow/Hide</code></td><td>Back button.</td></tr>
-      <tr><td><code>openLink(url)</code></td><td>Open an external HTTPS link.</td></tr>
-      <tr><td><code>rateApp(score)</code> / <code>reviewApp(text)</code></td><td>Rating and review.</td></tr>
+      <tr><th>Method</th><th>What it does</th></tr>
+      <tr><td><code>getUserId()</code></td><td>User id as a string, or <code>null</code>.</td></tr>
+      <tr><td><code>getChatId()</code></td><td>Chat id. Currently always <code>null</code>: the app does not pass a chat yet.</td></tr>
+      <tr><td><code>hasPermission(name)</code></td><td><code>true</code> if the manifest lists the permission. Names: <code>network</code>, <code>storage</code>, <code>chat</code>.</td></tr>
+      <tr><td><code>initData()</code></td><td>Parameter string for server requests: <code>user</code>, <code>chat</code>, <code>auth_date</code>, <code>query_id</code>. The server accepts it as is.</td></tr>
+      <tr><td><code>initDataUnsafe()</code></td><td>The same data as one JSON string.</td></tr>
+      <tr><td><code>themeParams()</code></td><td>JSON string with colors: <code>bg_color</code>, <code>text_color</code>, <code>hint_color</code>, <code>link_color</code>, <code>button_color</code>, <code>button_text_color</code>, <code>secondary_bg_color</code>.</td></tr>
+      <tr><td><code>colorScheme()</code></td><td>The string <code>dark</code>. The theme is always dark now.</td></tr>
+      <tr><td><code>setWidgetData(json)</code></td><td>Save data for the main-screen widget. Takes a JSON string.</td></tr>
+      <tr><td><code>getWidgetData()</code></td><td>Read the last saved widget data.</td></tr>
+      <tr><td><code>cloudStorageGet(key)</code></td><td>Read a value by key, or <code>null</code>.</td></tr>
+      <tr><td><code>cloudStorageSet(key, value)</code></td><td>Save a value. Returns <code>true</code> on success.</td></tr>
+      <tr><td><code>cloudStorageRemove(key)</code></td><td>Remove a key. Returns <code>true</code> on success.</td></tr>
+      <tr><td><code>hapticImpact(style)</code>, <code>hapticSelection()</code>, <code>hapticNotification(type)</code></td><td>Short vibration. Parameters are accepted for compatibility and do not change the strength.</td></tr>
+      <tr><td><code>mainButtonSetText/Show/Hide</code></td><td>Stubs: no native bottom button yet. Draw your own button on the page.</td></tr>
+      <tr><td><code>backButtonShow/Hide</code></td><td>Stubs: the header always has a back button.</td></tr>
+      <tr><td><code>openLink(url)</code></td><td>Open an external link. Works only for <code>https</code>.</td></tr>
+      <tr><td><code>rateApp(score)</code></td><td>Send a score 1..5. Returns <code>true</code> if the server accepted it.</td></tr>
+      <tr><td><code>reviewApp(text)</code></td><td>Send a review (up to 500 characters). Returns <code>true</code> if the server accepted it.</td></tr>
       <tr><td><code>close()</code></td><td>Close the app.</td></tr>
-      <tr><td><code>log(message)</code></td><td>Debug log.</td></tr>
+      <tr><td><code>log(message)</code></td><td>Write to the app log for debugging.</td></tr>
     </table>
+    <h3>Example: user, theme, storage</h3>
+    <pre><code>const H = window.Hydra;
+
+if (H) {
+  const user = H.getUserId();
+  const colors = JSON.parse(H.themeParams());
+  document.body.style.background = colors.bg_color;
+
+  const saved = H.cloudStorageGet("last_city");
+  if (saved) showCity(saved);
+}
+
+function saveCity(city) {
+  if (window.Hydra) window.Hydra.cloudStorageSet("last_city", city);
+}</code></pre>
+    <div class="note">Storage from <code>cloudStorage*</code> lives on the device and belongs to this app, not to the server. If data must follow the user across devices, keep it on your own server.</div>
+    <p>The bridge works only for the domains <code>hydrachat.online</code>, <code>h2onetwork.pro</code> and the address from the manifest. Other pages get <code>null</code> or <code>false</code>.</p>
   </section>
 
   <section class="doc-card">
     <h2 id="widget">Main-screen widget</h2>
-    <p>A widget is a small card in the row under the search bar. The app sends data with:</p>
-    <pre><code>Hydra.setWidgetData(JSON.stringify({ city: "Berlin", temp: "+3°", desc: "cloudy" }));</code></pre>
+    <p>A widget is a small card in the row under the search bar on the chats screen. The card shows two lines: a name and a value. The app sends data with <code>Hydra.setWidgetData</code>:</p>
+    <pre><code>// Weather
+Hydra.setWidgetData(JSON.stringify({
+  city: "Berlin", temp: "+3°", desc: "cloudy", code: 3
+}));
+
+// Currency
+Hydra.setWidgetData(JSON.stringify({
+  from: "USD", to: "EUR", rate: "1 USD = 0.92 EUR"
+}));</code></pre>
+    <h3>How it works</h3>
     <ul>
-      <li>For currency: <code>{ "from": "USD", "to": "EUR", "rate": "0.92" }</code>.</li>
-      <li>The client updates the widget from this data.</li>
-      <li>The user adds a widget with the "+" button in the widget row.</li>
-      <li>Long-press opens edit mode: remove a widget with the cross.</li>
-      <li>The row can be hidden and shown with the eye icon.</li>
+      <li>The call stores the JSON in app settings under <code>miniapp_widget_&lt;id&gt;</code>. The value stays on the device and survives a restart.</li>
+      <li>The row shows two cards at once; the rest scroll sideways. A card is 96×64 dp with a 14 dp radius.</li>
+      <li>The user adds a widget with "+" in the row or "+" in the mini-app header. The list comes from catalog entries.</li>
+      <li>A long press turns on edit mode: cards shake and a red cross removes a card.</li>
+      <li>The row can be hidden and shown with the eye icon. The choice is kept for each account.</li>
+      <li>While the chats screen is open, the client refreshes the widget from saved data every 5 minutes. A background job runs every 15 minutes and fetches fresh data only for "Weather" and "Currency".</li>
+      <li>For other apps the page refreshes the data itself: keep it open or call <code>setWidgetData</code> when you can.</li>
     </ul>
+    <h3>If you need your own fields</h3>
+    <p>The ready widget draws only <code>city/temp/desc/code</code> and <code>from/to/rate</code>. For other data the drawing code lives in the client (<code>WebMiniApp.createWidget</code> and <code>applyWidgetData</code>), so it must be added and a new app version must be released. In the request state: the app <code>id</code>, the fields you send and what the two card lines must show.</p>
+    <div class="note">A widget is a shop window, not a data screen. Keep values short: name up to 16 characters, value up to 20. Long text is cut with an ellipsis.</div>
   </section>
 
   <section class="doc-card">
@@ -126,10 +184,41 @@
     <ol>
       <li>Host the page over HTTPS.</li>
       <li>Add an entry to <code>landing/miniapps/catalog.json</code> (fields above).</li>
-      <li>Add the same entry to <code>MiniAppCatalog.fallback()</code>.</li>
-      <li>Set <code>featured: true</code> so the app shows in the catalog.</li>
-      <li>Check the page, the <code>hydra://app/&lt;id&gt;</code> link and the widget.</li>
+      <li>Add the same entry to <code>MiniAppCatalog.fallback()</code>, so the app works without a network.</li>
+      <li>Set <code>featured: true</code> so the entry shows in the catalog.</li>
+      <li>Publish the catalog on the site: <code>/miniapps/catalog.json</code> is served from <code>hydrachat.online</code>.</li>
+      <li>Open "Bots and apps" on the phone — the app reads the catalog again. Cache lives 5 minutes.</li>
     </ol>
+    <div class="note">To remove an app from the catalog, set <code>featured: false</code>. Widgets already added by users stay until the user removes them.</div>
+
+  <section class="doc-card">
+    <h2 id="check">Check before release</h2>
+    <ol>
+      <li>The page opens over HTTPS with no console errors.</li>
+      <li>The first screen fits 360 px width, nothing is cut.</li>
+      <li><code>window.Hydra</code> exists; <code>Hydra.getUserId()</code> returns a value after sign-in.</li>
+      <li>Back and "×" close the app, "+" adds the widget.</li>
+      <li>The widget appears on the chats screen and shows the two lines.</li>
+      <li>A long press turns on edit mode, the cross removes the card.</li>
+      <li>Rating and review are sent: <code>Hydra.rateApp(5)</code> returns <code>true</code>.</li>
+      <li>The link <code>hydra://app/&lt;id&gt;</code> opens the app.</li>
+      <li>Offline and on a network error the "Retry" button is visible.</li>
+    </ol>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="errors">When something is wrong</h2>
+    <table class="table">
+      <tr><th>What you see</th><th>Cause and fix</th></tr>
+      <tr><td>White screen, no error</td><td>A script failed before drawing. Open the page in the phone browser and read the console.</td></tr>
+      <tr><td>"Could not load"</td><td>No answer from the server or a wrong <code>url</code>. Check the address in a browser and the certificate date.</td></tr>
+      <tr><td>In-app links do not open</td><td>The link goes to another domain. Only the domain from <code>url</code> is allowed.</td></tr>
+      <tr><td>Some images or scripts do not load</td><td>They use HTTP. An HTTPS page blocks such content — use HTTPS.</td></tr>
+      <tr><td>The app is not in the catalog</td><td>No <code>featured: true</code>, bad JSON, or the catalog is still cached (up to 5 minutes).</td></tr>
+      <tr><td>The widget is empty</td><td><code>setWidgetData</code> was not called, or the fields are not the ones the client draws.</td></tr>
+      <tr><td><code>Hydra.hasPermission</code> returns <code>false</code></td><td>The permission is missing from the manifest <code>permissions</code>.</td></tr>
+    </table>
+  </section>
   </section>
 
   <section class="doc-card">
