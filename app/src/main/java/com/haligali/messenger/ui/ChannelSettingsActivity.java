@@ -869,7 +869,7 @@ public class ChannelSettingsActivity extends BaseActivity {
         android.content.res.ColorStateList track = new android.content.res.ColorStateList(
                 new int[][]{{android.R.attr.state_checked}, {}},
                 new int[]{sw.getContext().getColor(R.color.hg_primary),
-                        sw.getContext().getColor(R.color.hg_outline)});
+                        com.haligali.messenger.util.ThemeColors.outline(sw.getContext())});
         sw.setTrackTintList(track);
         sw.setThumbTintList(android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE));
     }

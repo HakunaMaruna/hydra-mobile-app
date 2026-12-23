@@ -203,7 +203,7 @@ public final class WallpaperStore {
         int imageRes = imageResForPreset(preset);
         if (imageRes != 0) {
             Drawable d = ContextCompat.getDrawable(ctx, imageRes);
-            return d != null ? d : new ColorDrawable(ContextCompat.getColor(ctx, R.color.screen_bg));
+            return d != null ? d : new ColorDrawable(com.haligali.messenger.util.ThemeColors.bg(ctx));
         }
         switch (preset) {
             case PRESET_NOIR:
@@ -231,7 +231,7 @@ public final class WallpaperStore {
             case PRESET_DEFAULT:
             default: {
                 Drawable d = ContextCompat.getDrawable(ctx, R.drawable.wallpaper_default);
-                return d != null ? d : new ColorDrawable(ContextCompat.getColor(ctx, R.color.screen_bg));
+                return d != null ? d : new ColorDrawable(com.haligali.messenger.util.ThemeColors.bg(ctx));
             }
         }
     }

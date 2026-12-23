@@ -275,7 +275,7 @@ public class CommunityMembersActivity extends BaseActivity {
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
             divLp.setMarginStart(dp(68));
             divider.setLayoutParams(divLp);
-            divider.setBackgroundColor(getColor(R.color.hg_surface_3));
+            divider.setBackgroundColor(com.haligali.messenger.util.ThemeColors.surface3(divider.getContext()));
             row.addView(divider);
             return new Holder(row, name, mark, avatar, avatarPhoto);
         }

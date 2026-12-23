@@ -263,7 +263,7 @@ public class NewChatActivity extends BaseActivity {
                 tv.setTextColor(getResources().getColor(R.color.text_secondary));
                 tv.setTextSize(13f);
                 tv.setPadding(dp(12), dp(12), dp(12), dp(4));
-                tv.setBackgroundColor(getResources().getColor(R.color.hg_bg));
+                tv.setBackgroundColor(com.haligali.messenger.util.ThemeColors.bg(tv.getContext()));
                 return tv;
             }
             View v = convertView;

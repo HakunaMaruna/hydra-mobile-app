@@ -494,7 +494,7 @@
             android:layout_marginStart="@dimen/hg_bubble_padding_h"
             android:layout_marginEnd="@dimen/hg_bubble_padding_h"
             android:layout_marginTop="4dp"
-            android:background="@color/hg_outline" android:visibility="gone"/>
+            android:background="?attr/hgColorOutline" android:visibility="gone"/>
         <LinearLayout android:id="@+id/commentActionRow"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical"
@@ -605,7 +605,7 @@
         <View android:id="@+id/articleCommentDivider"
             android:layout_width="match_parent" android:layout_height="1dp"
             android:layout_marginTop="6dp"
-            android:background="@color/hg_outline" android:visibility="gone"/>
+            android:background="?attr/hgColorOutline" android:visibility="gone"/>
         <LinearLayout android:id="@+id/articleCommentActionRow"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical"

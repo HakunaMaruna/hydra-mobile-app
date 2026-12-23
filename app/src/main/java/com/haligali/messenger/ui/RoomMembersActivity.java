@@ -377,7 +377,7 @@ public class RoomMembersActivity extends BaseActivity {
                 // Section strip: a surface bar with a muted label and a
                 // member count, so administrators/participants/banned read
                 // as separate blocks instead of one continuous text list.
-                tv.setBackgroundColor(getColor(R.color.hg_surface_2));
+                tv.setBackgroundColor(com.haligali.messenger.util.ThemeColors.surface2(tv.getContext()));
                 tv.setTextColor(getColor(R.color.text_secondary));
                 tv.setTextSize(13);
                 tv.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -426,7 +426,7 @@ public class RoomMembersActivity extends BaseActivity {
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
             divLp.setMarginStart(dp(68));
             divider.setLayoutParams(divLp);
-            divider.setBackgroundColor(getColor(R.color.hg_surface_3));
+            divider.setBackgroundColor(com.haligali.messenger.util.ThemeColors.surface3(divider.getContext()));
             row.addView(divider);
             return new Holder(row, name, mark, avatar);
         }

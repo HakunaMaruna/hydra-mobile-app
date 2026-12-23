@@ -33,7 +33,7 @@
         android:layout_marginTop="10dp"
         android:max="100"
         android:progress="0"
-        android:progressBackgroundTint="@color/hg_surface_3"
+        android:progressBackgroundTint="?attr/hgColorSurface3"
         android:progressTint="@color/hg_primary"
         android:progressTintMode="src_in"/>
 

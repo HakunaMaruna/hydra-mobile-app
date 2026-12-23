@@ -211,8 +211,9 @@ public class WallpaperSettingsActivity extends BaseActivity {
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
         g.setCornerRadius(dp(12));
         g.setColor(android.graphics.Color.TRANSPARENT);
-        g.setStroke(dp(selected ? 2 : 1), androidx.core.content.ContextCompat.getColor(this,
-                selected ? R.color.hg_primary : R.color.hg_outline));
+        g.setStroke(dp(selected ? 2 : 1), selected
+                ? androidx.core.content.ContextCompat.getColor(this, R.color.hg_primary)
+                : com.haligali.messenger.util.ThemeColors.outline(this));
         return g;
     }
 

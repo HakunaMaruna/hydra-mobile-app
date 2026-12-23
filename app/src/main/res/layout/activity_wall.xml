@@ -2,7 +2,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/wallRoot"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@color/screen_bg"
+    android:background="?attr/hgColorBg"
     android:clipChildren="false" android:clipToPadding="false">
 
     <!-- Edge-to-edge feed: starts at y=0 under the status bar and runs to the

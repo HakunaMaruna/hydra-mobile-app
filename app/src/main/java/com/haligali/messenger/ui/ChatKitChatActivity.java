@@ -5659,8 +5659,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                             sel ? R.color.hg_on_primary : R.color.hg_primary_text));
                     android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
                     bg.setCornerRadius(dp(14));
-                    bg.setColor(ContextCompat.getColor(ChatKitChatActivity.this,
-                            sel ? R.color.hg_primary : R.color.hg_surface_2));
+                    bg.setColor((sel ? ContextCompat.getColor(ChatKitChatActivity.this, R.color.hg_primary) : com.haligali.messenger.util.ThemeColors.surface2(ChatKitChatActivity.this)));
                     tv.setBackground(bg);
                 }
                 // Author chip repaint.
@@ -5671,8 +5670,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 {
                     android.graphics.drawable.GradientDrawable abg = new android.graphics.drawable.GradientDrawable();
                     abg.setCornerRadius(dp(14));
-                    abg.setColor(ContextCompat.getColor(ChatKitChatActivity.this,
-                            authorOn ? R.color.hg_primary : R.color.hg_surface_2));
+                    abg.setColor((authorOn ? ContextCompat.getColor(ChatKitChatActivity.this, R.color.hg_primary) : com.haligali.messenger.util.ThemeColors.surface2(ChatKitChatActivity.this)));
                     authorChip.setBackground(abg);
                 }
                 for (int k = 0; k < dKeys.length; k++) {
@@ -5683,8 +5681,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                             sel ? R.color.hg_on_primary : R.color.hg_primary_text));
                     android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
                     bg.setCornerRadius(dp(14));
-                    bg.setColor(ContextCompat.getColor(ChatKitChatActivity.this,
-                            sel ? R.color.hg_primary : R.color.hg_surface_2));
+                    bg.setColor((sel ? ContextCompat.getColor(ChatKitChatActivity.this, R.color.hg_primary) : com.haligali.messenger.util.ThemeColors.surface2(ChatKitChatActivity.this)));
                     tv.setBackground(bg);
                 }
                 String q = queryField.getText() == null ? ""

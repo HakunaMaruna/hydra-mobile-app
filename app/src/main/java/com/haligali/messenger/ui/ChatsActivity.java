@@ -189,7 +189,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
     /** Reference header: avatar profile button, title and favorites/downloads shortcuts. */
     private void setupChatsTopBar() {
         try {
-            int canvas = androidx.core.content.ContextCompat.getColor(this, R.color.chats_bg);
+            int canvas = com.haligali.messenger.util.ThemeColors.chatsBg(this);
             getWindow().setStatusBarColor(canvas);
             getWindow().setNavigationBarColor(canvas);
         } catch (Throwable ignored) {}
@@ -834,7 +834,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
             tv.setTextColor(getResources().getColor(sel ? R.color.hg_on_primary : R.color.hg_primary_text));
             android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
             bg.setCornerRadius(dp(16));
-            bg.setColor(getResources().getColor(sel ? R.color.hg_primary : R.color.hg_surface_2));
+            bg.setColor(sel ? getResources().getColor(R.color.hg_primary) : com.haligali.messenger.util.ThemeColors.surface2(this));
             // Обернуть заливку в ripple: нажатие подсвечивается, но форма/цвет чипа сохраняются.
             android.content.res.ColorStateList rippleColor =
                     android.content.res.ColorStateList.valueOf(getResources().getColor(R.color.hg_ripple));

@@ -114,7 +114,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
      * gradient preset; everything else follows the theme tokens.
      */
     static int bubbleColor(Context ctx, @Nullable Msg m, boolean out, boolean end) {
-        if (out && m != null) {
+        // Deleted-for-all bubbles keep the neutral "deleted" plate, never the chat colour.
+        if (out && m != null && !m.deletedForAll) {
             Integer custom = com.haligali.messenger.util.ChatColorStore.fillColor(ctx, m.peer, end);
             if (custom != null) return custom;
         }
@@ -125,7 +126,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     /** Text colour inside a bubble: white on a custom outgoing colour, else theme token. */
     static int bubbleTextColor(Context ctx, @Nullable Msg m, boolean out, int defaultColorRes) {
-        if (out && m != null) {
+        if (out && m != null && !m.deletedForAll) {
             Integer custom = com.haligali.messenger.util.ChatColorStore.textColor(ctx, m.peer);
             if (custom != null) return custom;
         }
@@ -134,7 +135,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     /** Meta/text-on-bubble colour: dimmed white on a custom outgoing colour. */
     static int bubbleMetaColor(Context ctx, @Nullable Msg m, boolean out, int defaultColorRes) {
-        if (out && m != null) {
+        if (out && m != null && !m.deletedForAll) {
             Integer custom = com.haligali.messenger.util.ChatColorStore.metaColor(ctx, m.peer);
             if (custom != null) return custom;
         }
@@ -1176,8 +1177,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         if (m.deletedForAll) {
             h.bubble.setBackground(new BubbleDrawable(ctx, out,
-                    ContextCompat.getColor(ctx, R.color.hg_surface_2),
-                    ContextCompat.getColor(ctx, R.color.hg_surface_2)));
+                    com.haligali.messenger.util.ThemeColors.surface2(ctx),
+                    com.haligali.messenger.util.ThemeColors.surface2(ctx)));
             h.bubble.setClipToOutline(true);
             h.bubble.setElevation(dp(h, 2));
             h.bubble.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
@@ -5539,7 +5540,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         boolean onImage = tv.getId() == R.id.imageMeta;
         // On a custom-coloured outgoing bubble the ticks switch to white tones;
         // the photo scrim keeps its own light-on-dark tokens.
-        boolean customBubble = m.outgoing && !onImage
+        boolean customBubble = m.outgoing && !onImage && !m.deletedForAll
                 && com.haligali.messenger.util.ChatColorStore.hasCustom(ctx, m.peer);
         String marks = "";
         int color = ContextCompat.getColor(ctx, R.color.hg_text_3);

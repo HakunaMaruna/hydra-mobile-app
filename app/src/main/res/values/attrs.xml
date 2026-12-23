@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      P2-4: theme-level surface colours. Layouts/drawables reference these
+      through ?attr/hgColor* so the AMOLED overlay (ThemeOverlay.HG.Amoled)
+      can repaint surfaces to pure black/charcoal without duplicating every
+      screen for a third theme variant.
+    -->
+    <attr name="hgColorBg" format="color"/>
+    <attr name="hgColorSurface" format="color"/>
+    <attr name="hgColorSurface2" format="color"/>
+    <attr name="hgColorSurface3" format="color"/>
+    <attr name="hgColorOutline" format="color"/>
+    <attr name="hgColorChatsBg" format="color"/>
+</resources>

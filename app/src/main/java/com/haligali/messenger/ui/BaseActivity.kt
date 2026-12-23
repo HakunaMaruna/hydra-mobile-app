@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
+import com.haligali.messenger.R
 import com.haligali.messenger.util.ThemePrefs
 
 /**
@@ -20,6 +21,22 @@ open class BaseActivity : AppCompatActivity() {
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(ThemePrefs.wrapForFontScale(newBase))
+    }
+
+    /**
+     * P2-4: AMOLED применяется как theme overlay до инфлейта layout'ов, поэтому
+     * `?attr/hgColor*` в разметке и drawable сразу получают чёрные поверхности
+     * (без ручной перекраски каждого экрана). Текст/акценты остаются из night-темы.
+     */
+    override fun onApplyThemeResource(theme: android.content.res.Resources.Theme, resid: Int, first: Boolean) {
+        super.onApplyThemeResource(theme, resid, first)
+        if (ThemePrefs.isAmoled(this)) {
+            try {
+                theme.applyStyle(R.style.ThemeOverlay_HG_Amoled, true)
+            } catch (_: Throwable) {
+                // Fallback: applyAmoledBlack() in onCreate still paints the window.
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

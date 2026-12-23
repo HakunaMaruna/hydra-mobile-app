@@ -80,7 +80,7 @@ object MiniAppWidgets {
             if (topOverlay != null) {
                 topOverlay.setBackgroundColor(
                     if (hidden) android.graphics.Color.TRANSPARENT
-                    else activity.getColor(com.haligali.messenger.R.color.chats_bg)
+                    else com.haligali.messenger.util.ThemeColors.chatsBg(activity)
                 )
             }
         } catch (t: Throwable) {}

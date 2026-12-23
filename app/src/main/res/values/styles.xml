@@ -74,6 +74,12 @@
         <item name="colorPrimaryDark">@color/hg_primary_pressed</item>
         <item name="colorAccent">@color/hg_primary</item>
         <item name="android:windowBackground">@color/hg_bg</item>
+        <item name="hgColorBg">@color/hg_bg</item>
+        <item name="hgColorSurface">@color/hg_surface</item>
+        <item name="hgColorSurface2">@color/hg_surface_2</item>
+        <item name="hgColorSurface3">@color/hg_surface_3</item>
+        <item name="hgColorOutline">@color/hg_outline</item>
+        <item name="hgColorChatsBg">@color/chats_bg</item>
         <item name="android:statusBarColor">@color/hg_bg</item>
         <item name="android:navigationBarColor">@color/hg_bg</item>
         <item name="android:windowLightStatusBar">true</item>
@@ -90,6 +96,12 @@
         <item name="colorPrimaryDark">@color/hg_primary_pressed</item>
         <item name="colorAccent">@color/hg_primary</item>
         <item name="android:windowBackground">@color/hg_bg</item>
+        <item name="hgColorBg">@color/hg_bg</item>
+        <item name="hgColorSurface">@color/hg_surface</item>
+        <item name="hgColorSurface2">@color/hg_surface_2</item>
+        <item name="hgColorSurface3">@color/hg_surface_3</item>
+        <item name="hgColorOutline">@color/hg_outline</item>
+        <item name="hgColorChatsBg">@color/chats_bg</item>
         <item name="android:statusBarColor">@color/hg_bg</item>
         <item name="android:navigationBarColor">@color/hg_bg</item>
         <!-- Light theme: dark status/navigation icons, otherwise they were invisible
@@ -115,5 +127,24 @@
              that bring their own card set a transparent window explicitly. -->
         <item name="android:windowBackground">@drawable/bg_glass_dialog</item>
         <item name="colorAccent">@color/hg_primary</item>
+    </style>
+
+    <!--
+      P2-4: AMOLED overlay applied at runtime by BaseActivity when the user
+      picked the "AMOLED (black)" theme preset. Pure black background and
+      near-black surfaces; text/primary tokens stay from the night theme.
+    -->
+    <style name="ThemeOverlay.HG.Amoled" parent="">
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="hgColorBg">#000000</item>
+        <item name="hgColorSurface">#0A0A0B</item>
+        <item name="hgColorSurface2">#111113</item>
+        <item name="hgColorSurface3">#17171A</item>
+        <item name="hgColorOutline">#222226</item>
+        <item name="hgColorChatsBg">#000000</item>
     </style>
 </resources>

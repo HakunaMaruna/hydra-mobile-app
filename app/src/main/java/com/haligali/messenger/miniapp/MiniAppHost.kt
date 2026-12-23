@@ -21,7 +21,7 @@ object MiniAppHost {
         // Для bottomSheet фон контейнера оставляем прозрачным, чтобы был виден dim/экран сверху.
         container.setBackgroundColor(
             if (bottomSheet) android.graphics.Color.TRANSPARENT
-            else activity.getColor(com.haligali.messenger.R.color.chats_bg)
+            else com.haligali.messenger.util.ThemeColors.chatsBg(activity)
         )
 
         val column = LinearLayout(activity)
@@ -41,7 +41,7 @@ object MiniAppHost {
         }
         column.layoutParams = colLp
         // Фон контента мини-приложения — непрозрачный, чтобы элементы не накладывались на экран под ним.
-        column.setBackgroundColor(activity.getColor(com.haligali.messenger.R.color.chats_bg))
+        column.setBackgroundColor(com.haligali.messenger.util.ThemeColors.chatsBg(activity))
 
         // Шапка в стиле чата: «островки»-капсулы для кнопок/заголовка.
         val header = LinearLayout(activity)
@@ -51,7 +51,7 @@ object MiniAppHost {
         val headerPadV = dp(activity, 8)
         header.setPadding(headerPadH, headerPadV, headerPadH, headerPadV)
         // Непрозрачный фон шапки фиксирует вертикальный поток (без наложения на экран под оверлеем).
-        header.setBackgroundColor(activity.getColor(com.haligali.messenger.R.color.chats_bg))
+        header.setBackgroundColor(com.haligali.messenger.util.ThemeColors.chatsBg(activity))
 
         // Учитываем системный статус-бар/safe-area, иначе шапка уезжает под иконки.
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(header) { v, insets ->
@@ -137,7 +137,7 @@ object MiniAppHost {
         ratingRow.orientation = LinearLayout.HORIZONTAL
         ratingRow.gravity = android.view.Gravity.CENTER_VERTICAL
         ratingRow.setPadding(dp(activity, 12), dp(activity, 4), dp(activity, 12), dp(activity, 8))
-        ratingRow.setBackgroundColor(activity.getColor(com.haligali.messenger.R.color.chats_bg))
+        ratingRow.setBackgroundColor(com.haligali.messenger.util.ThemeColors.chatsBg(activity))
 
         val ratingText = TextView(activity)
         ratingText.setTextColor(activity.getColor(com.haligali.messenger.R.color.chats_text_secondary))
@@ -223,7 +223,7 @@ object MiniAppHost {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         )
         // Фон контентной области, чтобы карточка мини-приложения не просвечивала.
-        contentFrame.setBackgroundColor(activity.getColor(com.haligali.messenger.R.color.chats_bg))
+        contentFrame.setBackgroundColor(com.haligali.messenger.util.ThemeColors.chatsBg(activity))
 
         val webView = app.createView(activity)
         contentFrame.addView(webView)
@@ -250,7 +250,7 @@ object MiniAppHost {
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT
         )
-        errorView.setBackgroundColor(activity.getColor(com.haligali.messenger.R.color.chats_bg))
+        errorView.setBackgroundColor(com.haligali.messenger.util.ThemeColors.chatsBg(activity))
         errorView.visibility = View.GONE
 
         val errorText = android.widget.TextView(activity)

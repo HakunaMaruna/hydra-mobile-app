@@ -2,7 +2,7 @@
 <!-- Full screen invitation screen: search, multi-select, one fixed action bar. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:background="@color/screen_bg">
+    android:orientation="vertical" android:background="?attr/hgColorBg">
 
     <LinearLayout android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -67,7 +67,7 @@
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical"
-        android:background="@color/card_bg"
+        android:background="?attr/hgColorSurface"
         android:paddingStart="12dp" android:paddingEnd="12dp"
         android:paddingTop="10dp" android:paddingBottom="10dp">
         <TextView android:id="@+id/btnCancel"

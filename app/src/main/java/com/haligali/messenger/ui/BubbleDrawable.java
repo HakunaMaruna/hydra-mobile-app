@@ -34,7 +34,7 @@ public final class BubbleDrawable extends Drawable {
     private Rect boundsPx = new Rect();
 
     public BubbleDrawable(android.content.Context ctx, boolean outgoing, int startColor, int endColor) {
-        this(ctx, outgoing, startColor, endColor, ContextCompat.getColor(ctx, R.color.hg_outline));
+        this(ctx, outgoing, startColor, endColor, com.haligali.messenger.util.ThemeColors.outline(ctx));
     }
 
     public BubbleDrawable(android.content.Context ctx, boolean outgoing, int startColor, int endColor, int strokeColor) {

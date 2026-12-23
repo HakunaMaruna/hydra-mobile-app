@@ -180,7 +180,7 @@ public class ArticleEditorActivity extends BaseActivity {
         settings.setBuiltInZoomControls(false);
         settings.setTextZoom(100);
 
-        bodyView.setBackgroundColor(ContextCompat.getColor(this, R.color.screen_bg));
+        bodyView.setBackgroundColor(com.haligali.messenger.util.ThemeColors.bg(this));
         bodyView.setVerticalScrollBarEnabled(false);
         bodyView.addJavascriptInterface(new Bridge(), "AndroidEditor");
         bodyView.setWebChromeClient(new WebChromeClient() {
@@ -259,13 +259,13 @@ public class ArticleEditorActivity extends BaseActivity {
     /** Colours of the article page, so it matches the screen in light and dark mode. */
     private String themeJson() {
         int accent = ContextCompat.getColor(this, R.color.hg_primary);
-        int surface = ColorUtils.blendARGB(ContextCompat.getColor(this, R.color.screen_bg),
+        int surface = ColorUtils.blendARGB(com.haligali.messenger.util.ThemeColors.bg(this),
                 ContextCompat.getColor(this, R.color.text_primary), 0.06f);
         try {
             JSONObject json = new JSONObject();
-            json.put("bg", hex(ContextCompat.getColor(this, R.color.screen_bg)));
+            json.put("bg", hex(com.haligali.messenger.util.ThemeColors.bg(this)));
             json.put("surface", hex(surface));
-            json.put("field", hex(ContextCompat.getColor(this, R.color.hg_surface_2)));
+            json.put("field", hex(com.haligali.messenger.util.ThemeColors.surface2(this)));
             json.put("fg", hex(ContextCompat.getColor(this, R.color.text_primary)));
             json.put("muted", hex(ContextCompat.getColor(this, R.color.text_secondary)));
             json.put("accent", hex(accent));

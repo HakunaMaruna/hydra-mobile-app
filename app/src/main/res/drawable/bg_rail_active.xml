@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Active pack-rail chip: quiet filled circle (Telegram reference). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-    <solid android:color="@color/hg_surface_3"/>
+    <solid android:color="?attr/hgColorSurface3"/>
 </shape>

@@ -41,7 +41,7 @@ public class NeonBorderDrawable extends Drawable {
         radius = ctx.getResources().getDimension(R.dimen.hg_radius_island);
         strokeWidth = dp(ctx, 1.5f);
         fill.setStyle(Paint.Style.FILL);
-        fill.setColor(ContextCompat.getColor(ctx, R.color.hg_surface));
+        fill.setColor(com.haligali.messenger.util.ThemeColors.surface(ctx));
 
         int a = ContextCompat.getColor(ctx, R.color.hg_neon_a);
         int b = ContextCompat.getColor(ctx, R.color.hg_neon_b);

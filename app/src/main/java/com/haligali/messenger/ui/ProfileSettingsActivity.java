@@ -107,7 +107,7 @@ public class ProfileSettingsActivity extends BaseActivity {
     private void styleSwitch(SwitchCompat sw) {
         if (sw == null) return;
         int on = ContextCompat.getColor(this, R.color.hg_primary);
-        int off = ContextCompat.getColor(this, R.color.hg_outline);
+        int off = com.haligali.messenger.util.ThemeColors.outline(this);
         int[][] states = {{android.R.attr.state_checked}, {}};
         sw.setTrackTintList(new ColorStateList(states, new int[]{on, off}));
         int white = 0xFFFFFFFF;

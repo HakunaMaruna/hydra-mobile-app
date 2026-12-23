@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Rounded search capsule / create pill (theme-aware surface). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="@color/hg_surface_2"/>
+    <solid android:color="?attr/hgColorSurface2"/>
     <corners android:radius="21dp"/>
 </shape>

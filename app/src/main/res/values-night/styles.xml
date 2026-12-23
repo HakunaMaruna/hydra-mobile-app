@@ -5,6 +5,12 @@
         <item name="colorPrimaryDark">@color/hg_primary_pressed</item>
         <item name="colorAccent">@color/hg_primary</item>
         <item name="android:windowBackground">@color/hg_bg</item>
+        <item name="hgColorBg">@color/hg_bg</item>
+        <item name="hgColorSurface">@color/hg_surface</item>
+        <item name="hgColorSurface2">@color/hg_surface_2</item>
+        <item name="hgColorSurface3">@color/hg_surface_3</item>
+        <item name="hgColorOutline">@color/hg_outline</item>
+        <item name="hgColorChatsBg">@color/chats_bg</item>
         <item name="android:statusBarColor">@color/hg_bg</item>
         <item name="android:navigationBarColor">@color/hg_bg</item>
         <item name="android:windowLightStatusBar">false</item>
@@ -19,6 +25,12 @@
         <item name="colorPrimaryDark">@color/hg_primary_pressed</item>
         <item name="colorAccent">@color/hg_primary</item>
         <item name="android:windowBackground">@color/hg_bg</item>
+        <item name="hgColorBg">@color/hg_bg</item>
+        <item name="hgColorSurface">@color/hg_surface</item>
+        <item name="hgColorSurface2">@color/hg_surface_2</item>
+        <item name="hgColorSurface3">@color/hg_surface_3</item>
+        <item name="hgColorOutline">@color/hg_outline</item>
+        <item name="hgColorChatsBg">@color/chats_bg</item>
         <item name="android:statusBarColor">@color/hg_bg</item>
         <item name="android:navigationBarColor">@color/hg_bg</item>
         <item name="android:windowLightStatusBar">false</item>
