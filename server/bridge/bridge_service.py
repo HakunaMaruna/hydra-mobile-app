@@ -152,6 +152,47 @@ def _map_dialogs_to_rooms(acc: dict[str, Any], dialogs: list[dict[str, Any]]) ->
     return mappings
 
 
+
+def _try_ensure_space_and_rooms(owner_jid: str, account: dict, mappings: list[dict]) -> dict:
+    """Best-effort: create private Hydra space and MUC rooms. Never raises."""
+    result = {"space": None, "rooms_created": 0, "errors": []}
+    try:
+        sys.path.insert(0, "/opt/haligali-server-admin")
+        from hg_panel.spaces import upsert_space, list_spaces_for
+        # find existing tg space for owner
+        existing = None
+        for sp in list_spaces_for(owner_jid) or []:
+            slug = str(sp.get("slug") or "")
+            if slug.startswith("tg_") and sp.get("owner") == owner_jid:
+                existing = sp
+                break
+        if not existing:
+            slug = f"tg_{str(account.get('id') or '0')}_space"
+            sp, err, _invite = upsert_space(owner_jid, {
+                "slug": slug,
+                "name": "Telegram",
+                "description": "Импортированные чаты Telegram (мост). Комнаты без E2EE.",
+                "visibility": "private",
+                "joinMode": "approval",
+                "listed": False,
+            })
+            existing = sp if not err else {"slug": slug, "error": err}
+        result["space"] = existing
+    except Exception as e:
+        result["errors"].append(f"space:{e}")
+    try:
+        from bridge_xmpp import ensure_muc_room
+        for m in mappings[:100]:
+            if not m.get("import_enabled", True):
+                continue
+            r = ensure_muc_room(m["room_jid"], owner_jid, m.get("title") or "")
+            if r.get("ok"):
+                result["rooms_created"] += 1
+            else:
+                result["errors"].append(f"room:{m.get('room_jid')}:{r.get('error') or r.get('out','')[:120]}")
+    except Exception as e:
+        result["errors"].append(f"rooms:{e}")
+    return result
 class Handler(BaseHTTPRequestHandler):
     server_version = "hydra-bridge/0.2"
 
@@ -345,10 +386,13 @@ class Handler(BaseHTTPRequestHandler):
                 acc = get_account_for_owner(owner, provider)
                 if not acc:
                     return _json(self, 404, {"ok": False, "error": "account_not_found"})
+                enabled = bool(data.get("enabled", True))
                 chat_ids = data.get("chat_ids") or []
+                if data.get("all"):
+                    dialogs = list_dialog_cache(int(acc["id"]), limit=500)
+                    chat_ids = [str(d["chat_id"]) for d in dialogs]
                 if not isinstance(chat_ids, list) or not chat_ids:
                     return _json(self, 400, {"ok": False, "error": "chat_ids_required"})
-                enabled = bool(data.get("enabled", True))
                 updated = 0
                 for cid in chat_ids:
                     cid_s = str(cid).strip()
@@ -372,6 +416,7 @@ class Handler(BaseHTTPRequestHandler):
                 dialogs = _run(client.list_dialogs(limit=int(data.get("limit") or 50)))
                 upsert_dialog_cache(int(acc["id"]), dialogs)
                 mappings = _map_dialogs_to_rooms(acc, dialogs)
+                side = _try_ensure_space_and_rooms(owner, acc, mappings)
                 # Dedup/message mapping is used by real inbound/outbound workers later;
                 # expose a hook surface via status/mappings for now.
                 return _json(self, 200, {
@@ -381,7 +426,10 @@ class Handler(BaseHTTPRequestHandler):
                     "dialogs_count": len(dialogs),
                     "mappings_count": len(mappings),
                     "mappings": mappings,
-                    "note": "MVP sync: dialogs cached + deterministic room mappings created. Real XMPP message relay is a next-stage hook.",
+                    "space": side.get("space"),
+                    "rooms_created": side.get("rooms_created", 0),
+                    "side_errors": side.get("errors", []),
+                    "note": "MVP sync: dialogs cached + room mappings created; space/rooms best-effort. Real XMPP message relay is next-stage hook.",
                 })
 
             if parsed.path == "/disconnect":
