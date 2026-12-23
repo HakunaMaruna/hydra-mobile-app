@@ -32,7 +32,7 @@ public final class ThemeColors {
                     return ContextCompat.getColor(ctx, tv.resourceId);
                 }
             }
-        } catch (Throwable ignored) {
+        } catch (RuntimeException ignored) {
             // Fall through to the token colour below.
         }
         return ContextCompat.getColor(ctx, fallbackColorRes);
