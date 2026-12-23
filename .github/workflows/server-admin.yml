@@ -47,7 +47,8 @@ jobs:
           cd server-admin
           export PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.
           for t in test_catalog.py test_submissions.py test_moderation_api.py \
-                   test_public_bot_privacy.py test_botfather_api.py test_botfather_routes.py; do
+                   test_moderation_metrics.py test_public_bot_privacy.py \
+                   test_botfather_api.py test_botfather_routes.py; do
             echo "== tools/$t"
             python3 "tools/$t"
           done
