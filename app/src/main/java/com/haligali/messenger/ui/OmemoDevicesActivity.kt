@@ -47,7 +47,7 @@ class OmemoDevicesActivity : BaseActivity() {
     /** Загружает список устройств в фоне, чтобы не блокировать UI. */
     private fun loadDevices() {
         val support = supportOrNull()
-        currentView.text = "Загрузка устройств OMEMO..."
+        currentView.text = getString(R.string.omemo_loading)
         Thread {
             val list = try {
                 OmemoDeviceRepository.listOwnDevices(applicationContext, support)
@@ -62,12 +62,12 @@ class OmemoDevicesActivity : BaseActivity() {
                 adapter.addAll(list.map { formatDevice(it) })
                 adapter.notifyDataSetChanged()
                 currentView.text = if (current != null) {
-                    "Текущее устройство: #${current.deviceId}\nFingerprint: ${current.fingerprint.ifBlank { "—" }}"
+                    getString(R.string.omemo_current_device, current.deviceId, current.fingerprint.ifBlank { "—" })
                 } else {
-                    "Текущее устройство: не инициализировано (проверьте подключение/OMEMO)"
+                    getString(R.string.omemo_current_not_init)
                 }
                 if (list.isEmpty()) {
-                    Toast.makeText(this, "Список устройств пуст или OMEMO не готов", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.omemo_list_empty), Toast.LENGTH_SHORT).show()
                 }
             }
         }.start()
@@ -77,11 +77,11 @@ class OmemoDevicesActivity : BaseActivity() {
     private fun deleteSelected() {
         val target = devices.firstOrNull { it.deviceId == selectedDeviceId }
         if (target == null) {
-            Toast.makeText(this, "Выберите устройство", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.omemo_select_device), Toast.LENGTH_SHORT).show()
             return
         }
         if (target.isCurrent) {
-            Toast.makeText(this, "Нельзя удалить текущее устройство", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.omemo_cannot_delete_current), Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -90,10 +90,10 @@ class OmemoDevicesActivity : BaseActivity() {
             val result = OmemoDeviceRepository.removeOwnDevice(support, target.deviceId)
             runOnUiThread {
                 result.onSuccess {
-                    Toast.makeText(this, "Устройство #${target.deviceId} удалено (список обновляется)", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.omemo_deleted, target.deviceId), Toast.LENGTH_SHORT).show()
                     loadDevices()
                 }.onFailure {
-                    Toast.makeText(this, "Не удалось удалить: ${it.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, getString(R.string.omemo_delete_failed, it.message), Toast.LENGTH_LONG).show()
                 }
             }
         }.start()
@@ -106,7 +106,7 @@ class OmemoDevicesActivity : BaseActivity() {
     }
 
     private fun formatDevice(d: OmemoDeviceRepository.DeviceUi): String {
-        val mark = if (d.isCurrent) " (это устройство)" else ""
+        val mark = if (d.isCurrent) getString(R.string.omemo_this_device) else ""
         val fp = if (d.fingerprint.isBlank()) "fingerprint: —" else "fingerprint: ${d.fingerprint}"
         return "#${d.deviceId}$mark\n$fp\nstate: ${d.state}"
     }

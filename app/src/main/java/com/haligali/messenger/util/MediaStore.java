@@ -557,14 +557,14 @@ public final class MediaStore {
 
     @NonNull public static String displayLabel(@Nullable com.haligali.messenger.model.Msg m) {
         if (m == null || m.mediaKind == null) return m == null ? "" : m.text;
-        if (isSticker(m)) return "Стикер";
+        if (isSticker(m)) return Str.get(R.string.att_sticker);
         switch (m.mediaKind) {
-            case KIND_VOICE: return "🎤 Голосовое сообщение";
-            case KIND_IMAGE: return "📷 Фото";
-            case KIND_VIDEO: return "🎬 Видео";
-            case KIND_AUDIO: return "🎵 Аудио";
-            case KIND_FILE: return "📎 " + (m.fileName == null ? "Файл" : m.fileName);
-            default: return "📎 Вложение";
+            case KIND_VOICE: return "🎤 " + Str.get(R.string.att_voice);
+            case KIND_IMAGE: return "📷 " + Str.get(R.string.att_photo);
+            case KIND_VIDEO: return "🎬 " + Str.get(R.string.att_video);
+            case KIND_AUDIO: return "🎵 " + Str.get(R.string.att_audio);
+            case KIND_FILE: return "📎 " + (m.fileName == null ? Str.get(R.string.att_file) : m.fileName);
+            default: return "📎 " + Str.get(R.string.att_attachment);
         }
     }
 

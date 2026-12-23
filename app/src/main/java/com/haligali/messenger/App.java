@@ -6,12 +6,14 @@ import android.app.Application;
 
 import com.haligali.messenger.util.DiagLog;
 import com.haligali.messenger.util.ThemePrefs;
+import com.haligali.messenger.util.Str;
 
 public class App extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
         DiagLog.init(this); // on-device diagnostic log (Settings -> Diagnostics)
+        com.haligali.messenger.util.Str.init(this); // строки для статических утилит без Context
         com.haligali.messenger.util.Notifier.init(this); // incoming message notifications
         ThemePrefs.apply(this); // apply persisted "Noir" dark theme
         // FCM: ручная инициализация Firebase только для поддерживаемого flavor/package.

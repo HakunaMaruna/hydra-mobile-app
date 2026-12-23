@@ -25,6 +25,7 @@ import com.haligali.messenger.util.FriendsStore;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import com.haligali.messenger.util.Str;
 
 public class NewChatActivity extends BaseActivity {
 
@@ -128,7 +129,7 @@ public class NewChatActivity extends BaseActivity {
         if (!filteredFriends.isEmpty()) {
             Row sec = new Row();
             sec.type = Row.TYPE_SECTION;
-            sec.title = "Друзья";
+            sec.title = Str.get(R.string.newchat_friends);
             rows.add(sec);
             for (String jid : filteredFriends) {
                 Row r = new Row();
@@ -142,7 +143,7 @@ public class NewChatActivity extends BaseActivity {
 
         if (lower.isEmpty()) {
             if (friends.isEmpty()) {
-                showStatus("Список друзей пуст. Воспользуйтесь поиском выше.");
+                showStatus(Str.get(R.string.newchat_friends_empty));
             } else {
                 hideStatus();
             }
@@ -171,14 +172,14 @@ public class NewChatActivity extends BaseActivity {
                 if (!filteredGlobal.isEmpty()) {
                     Row sec = new Row();
                     sec.type = Row.TYPE_SECTION;
-                    sec.title = "Глобальный поиск";
+                    sec.title = Str.get(R.string.newchat_global_search);
                     rows.add(sec);
                     for (String jid : filteredGlobal) {
                         Row r = new Row();
                         r.type = Row.TYPE_GLOBAL;
                         r.jid = jid;
                         r.title = XmppManager.displayName(jid);
-                        r.subtitle = "Пользователь сервера";
+                        r.subtitle = Str.get(R.string.newchat_user_subtitle);
                         rows.add(r);
                     }
                 }
@@ -191,9 +192,9 @@ public class NewChatActivity extends BaseActivity {
                     direct.type = Row.TYPE_FRIEND;
                     direct.jid = addr;
                     direct.title = com.haligali.messenger.XmppManager.displayName(addr);
-                    direct.subtitle = "Открыть чат";
+                    direct.subtitle = Str.get(R.string.newchat_open_chat);
                     rows.add(direct);
-                    showStatus("Пользователь не найден в поиске, но можно открыть чат по адресу");
+                    showStatus(Str.get(R.string.newchat_not_found_hint));
                 } else {
                     hideStatus();
                 }
@@ -217,7 +218,7 @@ public class NewChatActivity extends BaseActivity {
             boolean exists = XmppManager.get(this).userExists(normalized);
             ui.post(() -> {
                 if (!exists) {
-                    Toast.makeText(this, "Пользователь не найден", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, Str.get(R.string.err_user_not_found), Toast.LENGTH_SHORT).show();
                     return;
                 }
                 com.haligali.messenger.util.DeletedChatsStore.forget(this, normalized);
@@ -243,9 +244,9 @@ public class NewChatActivity extends BaseActivity {
     }
 
     private String statusLabel(String st) {
-        if (ChatStore.STATUS_ONLINE.equals(st)) return "в сети";
-        if (ChatStore.STATUS_AWAY.equals(st)) return "отошёл";
-        return "не в сети";
+        if (ChatStore.STATUS_ONLINE.equals(st)) return Str.get(R.string.status_online);
+        if (ChatStore.STATUS_AWAY.equals(st)) return Str.get(R.string.status_away);
+        return Str.get(R.string.status_offline);
     }
 
     private class RowAdapter extends BaseAdapter {

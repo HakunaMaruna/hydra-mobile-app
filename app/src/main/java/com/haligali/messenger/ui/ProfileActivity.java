@@ -13,6 +13,7 @@ import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.data.ChatStore;
 import com.haligali.messenger.util.AvatarStore;
+import com.haligali.messenger.util.Str;
 
 public class ProfileActivity extends BaseActivity {
     public static final String EXTRA_JID = "jid";
@@ -318,9 +319,9 @@ public class ProfileActivity extends BaseActivity {
     }
 
     private String statusLabel(String st) {
-        if (ChatStore.STATUS_ONLINE.equals(st)) return "в сети";
-        if (ChatStore.STATUS_AWAY.equals(st)) return "отошёл";
-        return "не в сети";
+        if (ChatStore.STATUS_ONLINE.equals(st)) return Str.get(R.string.status_online);
+        if (ChatStore.STATUS_AWAY.equals(st)) return Str.get(R.string.status_away);
+        return Str.get(R.string.status_offline);
     }
 
     private static String formatFingerprint(String fp) {

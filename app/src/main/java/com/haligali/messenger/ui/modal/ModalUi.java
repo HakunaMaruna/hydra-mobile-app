@@ -20,6 +20,7 @@ import com.haligali.messenger.ui.PopupKit;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import com.haligali.messenger.util.Str;
 
 /** Shared styling/positioning helpers for unified modals and popup menus. */
 public final class ModalUi {
@@ -62,7 +63,7 @@ public final class ModalUi {
         btn.setPadding(pad, pad, pad, pad);
         int size = dp(context, 40);
         btn.setLayoutParams(new android.widget.LinearLayout.LayoutParams(size, size));
-        btn.setContentDescription("Закрыть");
+        btn.setContentDescription(Str.get(R.string.cd_close));
         btn.setOnClickListener(v -> {
             if (onClose != null) onClose.run();
         });

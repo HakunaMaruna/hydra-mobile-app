@@ -3,6 +3,7 @@ package com.haligali.messenger.util
 import android.content.Context
 import org.jivesoftware.smackx.omemo.OmemoManager
 import org.jivesoftware.smackx.omemo.internal.OmemoDevice
+import com.haligali.messenger.util.Str;
 
 /**
  * Чтение/обслуживание OMEMO-устройств текущего аккаунта.
@@ -82,12 +83,12 @@ object OmemoDeviceRepository {
      * удалять запрещено.
      */
     fun removeOwnDevice(support: OmemoSupport?, deviceId: Int): kotlin.Result<Unit> {
-        val m = managerOrNull(support) ?: return kotlin.Result.failure(IllegalStateException("OMEMO не инициализирован"))
+        val m = managerOrNull(support) ?: return kotlin.Result.failure(IllegalStateException(com.haligali.messenger.util.Str.get(R.string.omemo_err_not_init)))
         val ownJid = runCatching { m.ownJid }.getOrNull()
-            ?: return kotlin.Result.failure(IllegalStateException("Нет OMEMO JID"))
+            ?: return kotlin.Result.failure(IllegalStateException(com.haligali.messenger.util.Str.get(R.string.omemo_err_no_jid)))
         val ownId = runCatching { m.deviceId }.getOrNull() ?: -1
-        if (deviceId <= 0) return kotlin.Result.failure(IllegalArgumentException("Некорректный deviceId"))
-        if (deviceId == ownId) return kotlin.Result.failure(IllegalArgumentException("Нельзя удалить текущее устройство"))
+        if (deviceId <= 0) return kotlin.Result.failure(IllegalArgumentException(com.haligali.messenger.util.Str.get(R.string.omemo_err_bad_device_id)))
+        if (deviceId == ownId) return kotlin.Result.failure(IllegalArgumentException(com.haligali.messenger.util.Str.get(R.string.omemo_cannot_delete_current)))
 
         return runCatching {
             // Пытаемся удалить устройство из собственного devicelist.
@@ -128,16 +129,16 @@ object OmemoDeviceRepository {
             if (!removedFromList) {
                 // Не маскируем: локальная чистка могла пройти, но devicelist мог не обновиться.
                 // Вызывающий код покажет ошибку/предупреждение.
-                throw IllegalStateException("Не удалось обновить OMEMO device list на сервере (API недоступен)")
+                throw IllegalStateException(com.haligali.messenger.util.Str.get(R.string.omemo_err_update_failed))
             }
         }
     }
 
     /** Обновить собственный device list с сервера. */
     fun refreshOwnDevices(support: OmemoSupport?): kotlin.Result<Unit> {
-        val m = managerOrNull(support) ?: return kotlin.Result.failure(IllegalStateException("OMEMO не инициализирован"))
+        val m = managerOrNull(support) ?: return kotlin.Result.failure(IllegalStateException(com.haligali.messenger.util.Str.get(R.string.omemo_err_not_init)))
         return runCatching {
-            val own = m.ownJid ?: error("Нет OMEMO JID")
+            val own = m.ownJid ?: error(com.haligali.messenger.util.Str.get(R.string.omemo_err_no_jid))
             m.requestDeviceListUpdateFor(own)
         }
     }

@@ -44,6 +44,7 @@ import org.json.JSONObject;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import com.haligali.messenger.util.Str;
 
 /**
  * Full-screen article editor for channel posts.
@@ -583,7 +584,7 @@ public class ArticleEditorActivity extends BaseActivity {
         root.addView(label(getString(R.string.article_button_layout)));
         root.addView(layoutSpinner);
 
-        final String[] colorNames = {"Синий", "Зелёный", "Тёмный", "Красный", "Белый"};
+        final String[] colorNames = {Str.get(R.string.editor_color_blue), Str.get(R.string.editor_color_green), Str.get(R.string.editor_color_dark), Str.get(R.string.editor_color_red), Str.get(R.string.editor_color_white)};
         final String[] colorValues = {"#5A6270", "#2E9B5F", "#1C2230", "#E35D5D", "#FFFFFF"};
 
         final EditText[] texts = new EditText[3];
@@ -597,7 +598,7 @@ public class ArticleEditorActivity extends BaseActivity {
             block.setPadding(0, pad / 2, 0, 0);
             root.addView(block);
             blocks[i] = block;
-            block.addView(label("Кнопка " + (i + 1)));
+            block.addView(label(Str.get(R.string.editor_button_label, i + 1)));
 
             EditText t = new EditText(this);
             t.setHint(getString(R.string.article_button_text));
@@ -650,7 +651,7 @@ public class ArticleEditorActivity extends BaseActivity {
                             if (link.isEmpty()) link = "https://";
                             String safeLink = com.haligali.messenger.util.SafeUrl.normalizeExternal(link);
                             if (safeLink == null) {
-                                Toast.makeText(this, "Некорректная ссылка", Toast.LENGTH_SHORT).show();
+                                Toast.makeText(this, Str.get(R.string.article_invalid_link), Toast.LENGTH_SHORT).show();
                                 return;
                             }
                             int cIdx = colors[i].getSelectedItemPosition();
@@ -667,7 +668,7 @@ public class ArticleEditorActivity extends BaseActivity {
                         }
                         jsCall("window.__insertButtons(" + JSONObject.quote(layout) + "," + JSONObject.quote(arr.toString()) + ")");
                     } catch (Throwable t) {
-                        Toast.makeText(this, "Ошибка", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, Str.get(R.string.err_generic), Toast.LENGTH_SHORT).show();
                     }
                 })
                 .setNegativeButton(android.R.string.cancel, null)

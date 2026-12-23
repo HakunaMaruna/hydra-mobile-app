@@ -237,7 +237,7 @@ public final class WallpaperStore {
     }
 
     @NonNull public static String[] presetLabels() {
-        return new String[]{"По умолчанию", "Тёмный", "Светлый", "Закат", "Море", "Изумруд"};
+        return new String[]{Str.get(R.string.wallpaper_preset_default), Str.get(R.string.wallpaper_preset_dark), Str.get(R.string.wallpaper_preset_light), Str.get(R.string.wallpaper_preset_sunset), Str.get(R.string.wallpaper_preset_sea), Str.get(R.string.wallpaper_preset_emerald)};
     }
 
     private static Bitmap decodeSampled(String path, int reqW, int reqH) {

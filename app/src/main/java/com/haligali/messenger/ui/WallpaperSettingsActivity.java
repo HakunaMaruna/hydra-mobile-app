@@ -16,6 +16,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.haligali.messenger.R;
 import com.haligali.messenger.util.WallpaperStore;
+import com.haligali.messenger.util.Str;
 
 public class WallpaperSettingsActivity extends BaseActivity {
     public static final String EXTRA_PEER = "peer";
@@ -45,7 +46,7 @@ public class WallpaperSettingsActivity extends BaseActivity {
         peer = getIntent().getStringExtra(EXTRA_PEER);
 
         TextView title = findViewById(R.id.title);
-        if (title != null) title.setText(peer == null ? "Обои чатов" : "Обои чата");
+        if (title != null) title.setText(peer == null ? Str.get(R.string.wallpaper_chats_title) : Str.get(R.string.wallpaper_chat_title));
 
         View back = findViewById(R.id.back);
         if (back != null) back.setOnClickListener(v -> finish());
@@ -178,7 +179,7 @@ public class WallpaperSettingsActivity extends BaseActivity {
         } else {
             WallpaperStore.setPreset(this, peer, draftPreset);
         }
-        Toast.makeText(this, ok ? "Обои сохранены" : "Не удалось сохранить обои", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, ok ? Str.get(R.string.wallpaper_saved) : Str.get(R.string.wallpaper_save_failed), Toast.LENGTH_SHORT).show();
         if (ok) finish();
     }
 

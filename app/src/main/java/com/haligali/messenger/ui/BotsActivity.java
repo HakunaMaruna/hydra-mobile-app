@@ -55,6 +55,7 @@ import java.util.List;
 import java.util.Base64;
 import java.util.Locale;
 import java.util.Set;
+import com.haligali.messenger.util.Str;
 
 /** Bots island tab: my bots first, then the global catalog (BotFather pinned). */
 public class BotsActivity extends BaseActivity {
@@ -557,11 +558,11 @@ public class BotsActivity extends BaseActivity {
             }
         } catch (Throwable t) {
             // fallback: хотя бы валюту
-            BotEntry currency = systemBot("currency_app", "Курс валют",
-                    "Актуальный курс валют", "Мини-приложение: курс валют", 26);
+            BotEntry currency = systemBot("currency_app", Str.get(R.string.mini_app_currency_title),
+                    Str.get(R.string.mini_app_currency_subtitle), Str.get(R.string.mini_app_currency_desc), 26);
             currency.type = "miniapp";
             currency.tags.add("app");
-            currency.description = "Мини-приложение: актуальный курс валют";
+            currency.description = Str.get(R.string.mini_app_currency_desc2);
             fillMiniAppStats(currency, "currency_app");
             out.add(currency);
         }

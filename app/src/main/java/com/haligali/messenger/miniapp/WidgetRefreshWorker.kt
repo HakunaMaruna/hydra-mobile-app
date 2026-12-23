@@ -27,7 +27,7 @@ class WidgetRefreshWorker(
         val city = sp.getString("data", null)?.let {
             try { org.json.JSONObject(it).optString("city", "") } catch (t: Throwable) { "" }
         } ?: ""
-        val q = if (city.isBlank()) "Москва" else city
+        val q = if (city.isBlank()) ctx.getString(R.string.weather_default_city) else city
         val g = URL("https://geocoding-api.open-meteo.com/v1/search?name=" + java.net.URLEncoder.encode(q, "UTF-8") + "&count=1&language=ru&format=json").readText()
         val gj = JSONObject(g)
         val r = gj.optJSONArray("results")?.optJSONObject(0) ?: return
@@ -40,31 +40,31 @@ class WidgetRefreshWorker(
         data.put("city", r.optString("name", q))
         data.put("temp", temp)
         data.put("code", code)
-        data.put("desc", weatherDesc(code))
+        data.put("desc", weatherDesc(ctx, code))
         sp.edit().putString("data", data.toString()).apply()
     }
 
     /** Короткое русское описание по коду Open-Meteo (для виджета). */
-    private fun weatherDesc(code: Int): String = when (code) {
-        0 -> "Ясно"
-        1 -> "Преимущественно ясно"
-        2 -> "Переменная облачность"
-        3 -> "Пасмурно"
-        45, 48 -> "Туман"
-        51, 53, 55 -> "Морось"
-        56, 57 -> "Ледяная морось"
-        61 -> "Небольшой дождь"
-        63 -> "Дождь"
-        65 -> "Сильный дождь"
-        66, 67 -> "Ледяной дождь"
-        71 -> "Небольшой снег"
-        73 -> "Снег"
-        75 -> "Сильный снег"
-        77 -> "Снежная крупа"
-        80, 81, 82 -> "Ливень"
-        85, 86 -> "Снегопад"
-        95 -> "Гроза"
-        96, 99 -> "Гроза с градом"
+    private fun weatherDesc(ctx: Context, code: Int): String = when (code) {
+        0 -> ctx.getString(R.string.weather_clear)
+        1 -> ctx.getString(R.string.weather_mostly_clear)
+        2 -> ctx.getString(R.string.weather_partly_cloudy)
+        3 -> ctx.getString(R.string.weather_overcast)
+        45, 48 -> ctx.getString(R.string.weather_fog)
+        51, 53, 55 -> ctx.getString(R.string.weather_drizzle)
+        56, 57 -> ctx.getString(R.string.weather_freezing_drizzle)
+        61 -> ctx.getString(R.string.weather_slight_rain)
+        63 -> ctx.getString(R.string.weather_rain)
+        65 -> ctx.getString(R.string.weather_heavy_rain)
+        66, 67 -> ctx.getString(R.string.weather_freezing_rain)
+        71 -> ctx.getString(R.string.weather_slight_snow)
+        73 -> ctx.getString(R.string.weather_snow)
+        75 -> ctx.getString(R.string.weather_heavy_snow)
+        77 -> ctx.getString(R.string.weather_snow_grains)
+        80, 81, 82 -> ctx.getString(R.string.weather_showers)
+        85, 86 -> ctx.getString(R.string.weather_snow_showers)
+        95 -> ctx.getString(R.string.weather_thunder)
+        96, 99 -> ctx.getString(R.string.weather_thunder_hail)
         else -> ""
     }
 

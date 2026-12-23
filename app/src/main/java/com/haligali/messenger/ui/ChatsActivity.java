@@ -31,6 +31,7 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import com.haligali.messenger.util.Str;
 
 public class ChatsActivity extends BaseActivity implements XmppManager.XmppListener {
 
@@ -311,7 +312,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         input.requestFocus();
       } catch (Throwable t) {
         android.util.Log.e("HG", "promptCreateFolder", t);
-        Toast.makeText(this, "Ошибка", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, Str.get(R.string.err_generic), Toast.LENGTH_SHORT).show();
       }
     }
 
@@ -534,7 +535,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
             });
         } catch (Throwable t) {
             android.util.Log.e("HG", "showNewChatMenu", t);
-            Toast.makeText(this, "Ошибка меню", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, Str.get(R.string.err_menu), Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -568,7 +569,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                 boolean exists = XmppManager.get(this).userExists(jid);
                 ui.post(() -> {
                     if (!exists) {
-                        Toast.makeText(this, "Пользователь не найден", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, Str.get(R.string.err_user_not_found), Toast.LENGTH_SHORT).show();
                         return;
                     }
                     ChatStore.ensureThread(jid, title);
@@ -584,7 +585,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         input.requestFocus();
       } catch (Throwable t) {
         android.util.Log.e("HG", "showNewChatDialog", t);
-        Toast.makeText(this, "Ошибка", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, Str.get(R.string.err_generic), Toast.LENGTH_SHORT).show();
       }
     }
 
@@ -714,7 +715,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                 }
                 ui.post(() -> {
                     if (roomJid == null || roomJid.isEmpty()) {
-                        Toast.makeText(this, groupSel[0] ? "Не удалось создать группу" : "Не удалось создать канал", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, groupSel[0] ? Str.get(R.string.err_group_create) : Str.get(R.string.err_channel_create), Toast.LENGTH_SHORT).show();
                         return;
                     }
                     com.haligali.messenger.model.ChatType createdType = groupSel[0]
@@ -736,7 +737,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         input.requestFocus();
       } catch (Throwable t) {
         android.util.Log.e("HG", "showNewChannelDialog", t);
-        Toast.makeText(this, "Ошибка", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, Str.get(R.string.err_generic), Toast.LENGTH_SHORT).show();
       }
     }
 
@@ -1744,7 +1745,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                     }
                     if (!exists) {
                         runOnUiThread(() -> Toast.makeText(ChatsActivity.this,
-                                "Пользователь не найден", Toast.LENGTH_SHORT).show());
+                                Str.get(R.string.err_user_not_found), Toast.LENGTH_SHORT).show());
                         return;
                     }
                     runOnUiThread(() -> {

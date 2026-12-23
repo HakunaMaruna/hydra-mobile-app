@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import com.haligali.messenger.util.Str;
 
 /**
  * XMPP connection management: connect/login/register, reconnection watchdog,
@@ -139,7 +140,7 @@ public final class ConnectionManager {
                         host, port, xmpp.domain, xmpp.username, xmpp.resource, password);
                 xmpp.emitConnected(xmpp.ownBareJid());
                 if (!secureSaved) {
-                    xmpp.emitError("Не удалось сохранить данные входа в защищённом хранилище — пароль не сохранён");
+                    xmpp.emitError(Str.get(R.string.login_save_failed));
                 }
                 // Unblock the UI immediately. OMEMO's manager.initialize() performs a
                 // synchronous PEP publish and can block for tens of seconds; waiting for
@@ -208,7 +209,7 @@ public final class ConnectionManager {
                         host, port, xmpp.domain, xmpp.username, xmpp.resource, password);
                 xmpp.emitConnected(xmpp.ownBareJid());
                 if (!secureSaved) {
-                    xmpp.emitError("Не удалось сохранить данные входа в защищённом хранилище — пароль не сохранён");
+                    xmpp.emitError(Str.get(R.string.login_save_failed));
                 }
                 ok = true;
                 if (result != null) result.onResult(true, null);

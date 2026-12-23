@@ -23,6 +23,7 @@ import com.haligali.messenger.util.WallpaperStore;
 import com.haligali.messenger.util.UpdateManager;
 import com.haligali.messenger.util.UpdatePrefs;
 import com.haligali.messenger.util.UpdateRelease;
+import com.haligali.messenger.util.Str;
 
 public class SettingsActivity extends BaseActivity {
 
@@ -118,7 +119,7 @@ public class SettingsActivity extends BaseActivity {
         if (appVersion != null) {
             try {
                 android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
-                appVersion.setText("Версия " + pi.versionName + " (сборка " + pi.versionCode + ")");
+                appVersion.setText(Str.get(R.string.settings_version, pi.versionName, pi.versionCode));
             } catch (Throwable ignored) {}
         }
 
@@ -133,12 +134,12 @@ public class SettingsActivity extends BaseActivity {
         View clearMedia = findViewById(R.id.clearMediaCache);
         if (clearMedia != null) clearMedia.setOnClickListener(v -> {
             com.haligali.messenger.util.HgCache.clearMediaCache(this); updateCacheInfo();
-            Toast.makeText(this, "Кэш медиа очищен", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, Str.get(R.string.settings_media_cache_cleared), Toast.LENGTH_SHORT).show();
         });
         View clearLocal = findViewById(R.id.clearLocalCache);
         if (clearLocal != null) clearLocal.setOnClickListener(v -> {
             com.haligali.messenger.util.HgCache.clearLocalCache(this); updateCacheInfo();
-            Toast.makeText(this, "Локальный кэш очищен", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, Str.get(R.string.settings_local_cache_cleared), Toast.LENGTH_SHORT).show();
         });
 
         View wallpaperRow = findViewById(R.id.wallpaperRow);
@@ -469,7 +470,7 @@ public class SettingsActivity extends BaseActivity {
     }
 
     private void showLogsDialog() {
-        String[] items = new String[]{getString(R.string.logs_menu_send), getString(R.string.logs_menu_save), getString(R.string.logs_menu_clear), "Отправить метрики (панель)"};
+        String[] items = new String[]{getString(R.string.logs_menu_send), getString(R.string.logs_menu_save), getString(R.string.logs_menu_clear), Str.get(R.string.settings_metrics_send)};
         com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setTitle(R.string.settings_logs)
                 .setItems(items, (d, which) -> {
@@ -495,13 +496,13 @@ public class SettingsActivity extends BaseActivity {
     }
 
     private void sendMetricsToPanel() {
-        Toast.makeText(this, "Отправка метрик…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, Str.get(R.string.settings_metrics_sending), Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             boolean ok = com.haligali.messenger.util.MetricsReporter.flush(
                     getApplicationContext(),
                     com.haligali.messenger.util.MetricsReporter.DEFAULT_ENDPOINT);
             runOnUiThread(() -> Toast.makeText(this,
-                    ok ? "Метрики отправлены" : "Не удалось отправить метрики (endpoint ещё не развёрнут?)",
+                    ok ? Str.get(R.string.settings_metrics_sent) : Str.get(R.string.settings_metrics_failed),
                     Toast.LENGTH_LONG).show());
         }, "metrics-flush").start();
     }
@@ -526,11 +527,10 @@ public class SettingsActivity extends BaseActivity {
         // segments: total-free used vs free on device + cached splits; simpler HG palette
         long[] vals = new long[]{ u.photos, u.media, Math.max(0, u.other - u.media - u.photos), Math.max(0, u.used - cached), Math.max(0, u.total - u.used) };
         int[] cols = new int[]{0xFFFF7AB6, 0xFF6C8CFF, 0xFFFFB454, 0xFFB083FF, 0xFF4FD1C5};
-        String center = fmtBytes(cached) + "\nкэш";
+        String center = Str.get(R.string.settings_cache_line, fmtBytes(cached));
         if (donut != null) donut.setData(vals, cols, center, Math.max(1, u.total));
         if (info != null) {
-            info.setText("Всего " + fmtBytes(u.total) + " • Занято " + fmtBytes(u.used)
-                    + " • Кэш " + fmtBytes(cached) + "/" + com.haligali.messenger.util.HgCache.getCacheSizeGb(this) + " ГБ"
+            info.setText(Str.get(R.string.settings_storage_summary, fmtBytes(u.total), fmtBytes(u.used), fmtBytes(cached), com.haligali.messenger.util.HgCache.getCacheSizeGb(this))
                     + " • hydrachat " + fmtBytes(u.downloads));
         }
     }
@@ -576,10 +576,10 @@ public class SettingsActivity extends BaseActivity {
     }
 
     private static String fmtBytes(long b) {
-        if (b >= 1024L*1024L*1024L) return String.format(java.util.Locale.US, "%.1f ГБ", b / (1024.0*1024*1024));
-        if (b >= 1024L*1024L) return String.format(java.util.Locale.US, "%.1f МБ", b / (1024.0*1024));
-        if (b >= 1024L) return String.format(java.util.Locale.US, "%.0f КБ", b / 1024.0);
-        return b + " Б";
+        if (b >= 1024L*1024L*1024L) return String.format(java.util.Locale.US, Str.get(R.string.unit_gb), b / (1024.0*1024*1024));
+        if (b >= 1024L*1024L) return String.format(java.util.Locale.US, Str.get(R.string.unit_mb), b / (1024.0*1024));
+        if (b >= 1024L) return String.format(java.util.Locale.US, Str.get(R.string.unit_kb), b / 1024.0);
+        return b + " " + Str.get(R.string.unit_bytes).trim();
     }
 
     private void updateLogsInfo() {
@@ -598,7 +598,7 @@ public class SettingsActivity extends BaseActivity {
         TextView wi = findViewById(R.id.wallpaperInfo);
         if (wi != null) {
             int p = WallpaperStore.effectivePreset(this, null);
-            if (p == WallpaperStore.CUSTOM) wi.setText("Своё фото");
+            if (p == WallpaperStore.CUSTOM) wi.setText(Str.get(R.string.wallpaper_custom));
             else {
                 String[] labels = WallpaperStore.presetLabels();
                 wi.setText(labels[Math.max(0, Math.min(p, labels.length - 1))]);

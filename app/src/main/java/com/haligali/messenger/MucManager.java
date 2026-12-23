@@ -39,6 +39,7 @@ import static com.haligali.messenger.XmppManager.REACT_PREFIX;
 import static com.haligali.messenger.XmppManager.REPOST_PREFIX;
 import static com.haligali.messenger.XmppManager.VIEW_PREFIX;
 import static com.haligali.messenger.XmppManager.VOTE_PREFIX;
+import com.haligali.messenger.util.Str;
 
 /**
  * MUC (XEP-0045) room management: joining, leaving, membership tracking,

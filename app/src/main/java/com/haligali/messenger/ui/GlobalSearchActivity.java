@@ -31,10 +31,13 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import com.haligali.messenger.util.Str;
 
 public class GlobalSearchActivity extends BaseActivity {
 
-    private static final String[] TABS = {"Чаты", "Каналы", "Приложения", "Люди", "Пространства", "Сообщения"};
+    private String[] tabs() {
+        return new String[]{Str.get(R.string.search_tab_chats), Str.get(R.string.search_tab_channels), Str.get(R.string.search_tab_apps), Str.get(R.string.search_tab_people), Str.get(R.string.search_tab_spaces), Str.get(R.string.search_tab_messages)};
+    }
 
     private EditText search;
     private View clearBtn;
@@ -86,10 +89,10 @@ public class GlobalSearchActivity extends BaseActivity {
         list.setAdapter(adapter);
 
         android.widget.LinearLayout tabsLayout = findViewById(R.id.tabs);
-        for (int i = 0; i < TABS.length; i++) {
+        for (int i = 0; i < tabs().length; i++) {
             final int idx = i;
             TextView tv = new TextView(this);
-            tv.setText(TABS[i]);
+            tv.setText(tabs()[i]);
             tv.setPadding(dp(14), dp(8), dp(14), dp(8));
             tv.setTextSize(14);
             tv.setBackgroundResource(R.drawable.bg_tab_ripple);
@@ -421,7 +424,7 @@ public class GlobalSearchActivity extends BaseActivity {
                 com.haligali.messenger.model.Channel ch = (com.haligali.messenger.model.Channel) o;
                 String title = ch.name == null || ch.name.isEmpty() ? ch.jid : ch.name;
                 bindChatLike(h, ch.jid, title);
-                h.subtitle.setText(ch.subscriberCount >= 0 ? ch.subscriberCount + " подписчиков" : "");
+                h.subtitle.setText(ch.subscriberCount >= 0 ? Str.get(R.string.search_subscribers, ch.subscriberCount) : "");
                 h.itemView.setOnClickListener(v -> openChannel(ch));
             } else if (o instanceof BotRow) {
                 BotRow b = (BotRow) o;

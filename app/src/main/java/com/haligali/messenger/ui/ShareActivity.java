@@ -24,6 +24,7 @@ import com.haligali.messenger.util.AvatarStore;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.haligali.messenger.util.Str;
 
 public class ShareActivity extends BaseActivity {
 
@@ -83,7 +84,7 @@ public class ShareActivity extends BaseActivity {
             Item f = new Item();
             f.type = TYPE_FAVORITE;
             f.peer = favConv.peer;
-            f.title = "Избранное";
+            f.title = Str.get(R.string.share_favorites);
             f.conv = favConv;
             items.add(f);
         }
@@ -100,7 +101,7 @@ public class ShareActivity extends BaseActivity {
         if (!channels.isEmpty()) {
             Item header = new Item();
             header.type = TYPE_HEADER;
-            header.title = "Каналы";
+            header.title = Str.get(R.string.share_channels);
             items.add(header);
             for (Conversation c : channels) {
                 Item it = new Item();
@@ -118,7 +119,7 @@ public class ShareActivity extends BaseActivity {
         input.setHint("alice@localhost");
         input.setSingleLine(true);
         androidx.appcompat.app.AlertDialog.Builder builder = com.haligali.messenger.ui.modal.AppDialogs.builder(this);
-        builder.setTitle("Новый чат");
+        builder.setTitle(Str.get(R.string.share_new_chat));
         builder.setView(input);
         builder.setPositiveButton(android.R.string.ok, (d, w) -> {
             String peer = input.getText() == null ? "" : input.getText().toString().trim();

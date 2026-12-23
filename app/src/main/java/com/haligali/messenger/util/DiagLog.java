@@ -184,10 +184,10 @@ public final class DiagLog {
      */
     @NonNull public static String readTail(int maxChars) {
         synchronized (LOCK) {
-            if (logFile == null) return "(лог пуст)";
+            if (logFile == null) return Str.get(R.string.diag_log_empty);
             File old = new File(logFile.getParentFile(), "hydra.old.log");
             File crash = new File(logFile.getParentFile(), "crash_last.txt");
-            if (!logFile.exists() && !old.exists() && !crash.exists()) return "(лог пуст)";
+            if (!logFile.exists() && !old.exists() && !crash.exists()) return Str.get(R.string.diag_log_empty);
             StringBuilder sb = new StringBuilder();
             // crash_last.txt первым: последний крэш важнее обычного хвоста.
             for (File f : new File[]{crash, old, logFile}) {
@@ -198,11 +198,11 @@ public final class DiagLog {
                         sb.append(line).append('\n');
                     }
                 } catch (Throwable t) {
-                    return "(не удалось прочитать лог: " + t + ")";
+                    return Str.get(R.string.diag_log_unreadable, t);
                 }
             }
             if (sb.length() > maxChars) {
-                return "...(обрезано)...\n" + sb.substring(sb.length() - maxChars);
+                return Str.get(R.string.diag_log_truncated) + "\n" + sb.substring(sb.length() - maxChars);
             }
             return sb.toString();
         }

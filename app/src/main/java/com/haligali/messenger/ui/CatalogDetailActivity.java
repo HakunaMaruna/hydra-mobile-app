@@ -38,6 +38,7 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import com.haligali.messenger.util.Str;
 
 /**
  * Детальная карточка элемента каталога (бот или мини-приложение).
@@ -611,7 +612,7 @@ public class CatalogDetailActivity extends BaseActivity {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
 
-        String userName = TextUtils.isEmpty(r.userName) ? "Пользователь" : r.userName;
+        String userName = TextUtils.isEmpty(r.userName) ? Str.get(R.string.user_placeholder) : r.userName;
         TextView author = new TextView(this);
         author.setText(userName);
         author.setTextColor(getColor(R.color.text_primary));

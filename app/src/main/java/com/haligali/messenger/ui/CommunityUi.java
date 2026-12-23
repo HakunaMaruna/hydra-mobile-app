@@ -29,6 +29,7 @@ import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
+import com.haligali.messenger.util.Str;
 
 /**
  * Shared drawing for spaces: their photo file, the space rows and the chat
@@ -112,7 +113,7 @@ public final class CommunityUi {
         if (preview != null) {
             String base = row.getContext().getString(R.string.community_count, cm.peers.size());
             if (cm.joinRequests != null && !cm.joinRequests.isEmpty()) {
-                base = base + " · " + cm.joinRequests.size() + " заявок";
+                base = base + " · " + Str.get(R.string.community_join_requests, cm.joinRequests.size());
             }
             preview.setText(base);
         }
@@ -312,7 +313,7 @@ public final class CommunityUi {
         yesterday.add(Calendar.DAY_OF_YEAR, -1);
         if (yesterday.get(Calendar.YEAR) == then.get(Calendar.YEAR)
                 && yesterday.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)) {
-            return "вчера";
+            return Str.get(R.string.community_yesterday);
         }
         if (now.get(Calendar.YEAR) == then.get(Calendar.YEAR)) {
             return new SimpleDateFormat("d MMM", Locale.getDefault()).format(new Date(ts));
