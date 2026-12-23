@@ -665,6 +665,8 @@ public class CatalogDetailActivity extends AppCompatActivity {
         input.setPadding(dp(16), dp(12), dp(16), dp(12));
 
         FrameLayout wrap = new FrameLayout(this);
+        // Glass sheet for the review dialog: translucent surface + hairline rim.
+        wrap.setBackgroundResource(R.drawable.bg_glass_sheet);
         wrap.setPadding(dp(8), dp(8), dp(8), dp(0));
         wrap.addView(input, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));

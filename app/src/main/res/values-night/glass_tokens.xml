@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Glassmorphism tokens for the dark theme (base hues from values-night/colors.xml).
+      Only alpha is changed: surface alpha 0.72, stroke alpha 0.5, muted text alpha 0.8.
+    -->
+    <color name="hg_glass_surface">#B81B1B1E</color>
+    <color name="hg_glass_stroke">#8028282B</color>
+    <color name="hg_glass_muted">#CCA7A8AC</color>
+</resources>

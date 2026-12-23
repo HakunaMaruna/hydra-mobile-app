@@ -855,6 +855,8 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, pad / 2, pad, pad / 2);
+        // Glass sheet for the filter dialog: translucent surface + hairline rim.
+        root.setBackgroundResource(R.drawable.bg_glass_sheet);
 
         // --- Тип ---
         root.addView(sectionLabel(getString(R.string.filter_type)));

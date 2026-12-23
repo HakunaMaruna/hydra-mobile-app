@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Glassmorphism tokens for Hydra catalog UI.
+      Only alpha is changed: the base hues are reused from the palette
+      (hg_surface #FFFFFF, hg_outline #DEDEE2, hg_text_2 #6E6F73).
+      Values: surface alpha 0.72, stroke alpha 0.5, muted text alpha 0.8.
+    -->
+    <color name="hg_glass_surface">#B8FFFFFF</color>
+    <color name="hg_glass_stroke">#80DEDEE2</color>
+    <color name="hg_glass_muted">#CC6E6F73</color>
+</resources>
