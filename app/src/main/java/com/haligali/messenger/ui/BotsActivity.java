@@ -1254,9 +1254,9 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
             }
 
             // CTA: показываем только "Добавить"; "Открыть" убрано из каталога.
-            boolean inst = itemInstalled(b);
+            boolean installedNow = itemInstalled(b);
             if (cta != null) {
-                if (inst) {
+                if (installedNow) {
                     cta.setVisibility(View.GONE);
                     cta.setOnClickListener(null);
                 } else {
