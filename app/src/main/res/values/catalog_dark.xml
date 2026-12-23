@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Dark palette for the catalog screen (extera-style). Only the catalog
+      surface colors are defined here; brand/accent colors stay in the
+      existing palette.
+    -->
+    <color name="hg_cat_bg">#121212</color>
+    <color name="hg_cat_card">#1E1E24</color>
+    <color name="hg_cat_text">#FFFFFF</color>
+    <color name="hg_cat_text_muted">#9AA0A6</color>
+    <color name="hg_cat_link">#4FC3F7</color>
+    <color name="hg_cat_delete">#FF6B6B</color>
+</resources>

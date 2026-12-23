@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Category pill on catalog cards: muted dark surface, rounded 10dp. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#2A2A2E"/>
+    <corners android:radius="10dp"/>
+</shape>

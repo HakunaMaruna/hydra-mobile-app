@@ -1286,9 +1286,10 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         ImageView avatarPhoto = v.findViewById(R.id.avatarPhoto);
         TextView name = v.findViewById(R.id.name);
         TextView desc = v.findViewById(R.id.description);
+        TextView linkLabel = v.findViewById(R.id.linkLabel);
         TextView stats = v.findViewById(R.id.stats);
-        LinearLayout badges = v.findViewById(R.id.badges);
-        Button cta = v.findViewById(R.id.botCta);
+        LinearLayout catPills = v.findViewById(R.id.catPills);
+        ImageView actionIcon = v.findViewById(R.id.actionIcon);
 
         String title = b.displayName == null || b.displayName.isEmpty() ? b.name : b.displayName;
         String at = Usernames.atName(b.jid);
@@ -1297,117 +1298,55 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         String d = b.description != null && !b.description.trim().isEmpty() ? b.description.trim()
                 : (b.about != null ? b.about.trim() : "");
         desc.setText(d.isEmpty() ? at : d);
+        // Ссылка/юзернейм в стиле эталона: синий, мелким.
+        if (linkLabel != null) linkLabel.setText(at);
 
-        // Ярлыки полки (Рекомендуемое, Популярное, Новое, Тренд и т.п.).
-        if (badges != null) {
-            badges.removeAllViews();
-            if (b.badges != null && !b.badges.isEmpty()) {
-                badges.setVisibility(View.VISIBLE);
-                final float density = getResources().getDisplayMetrics().density;
-                int margin = (int) (6 * density);
-                int shown = 0;
-                for (String key : b.badges) {
-                    if (key == null || key.trim().isEmpty()) continue;
-                    String label = ("trend".equals(key) && b.trendRank > 0)
-                            ? getString(R.string.badge_trend_rank, b.trendRank)
-                            : badgeLabel(key);
-                    if (label == null || label.isEmpty() || label.equals(key) && !knownBadge(key)) continue;
-                    boolean accent = "recommended".equals(key) || "featured".equals(key);
-                    TextView chip = new TextView(BotsActivity.this);
-                    chip.setText(label);
-                    chip.setBackgroundResource(accent ? R.drawable.bg_badge_soft : R.drawable.bg_badge_neutral);
-                    chip.setTextSize(11f);
-                    chip.setTextColor(getColor(accent ? R.color.hg_primary_text : R.color.text_secondary));
-                    chip.setSingleLine(true);
-                    chip.setIncludeFontPadding(false);
-                    chip.setPadding((int) (8 * density), (int) (3 * density),
-                            (int) (8 * density), (int) (3 * density));
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    lp.setMargins(0, 0, margin, 0);
-                    chip.setLayoutParams(lp);
-                    badges.addView(chip);
-                    if (++shown >= 3) break;
-                }
-                if (shown == 0) badges.setVisibility(View.GONE);
-            } else {
-                badges.setVisibility(View.GONE);
-            }
-        }
-
-        // Метрики: категория · рейтинг · установки · отзывы.
-        // Нулевые значения не показываем — никаких «★ 0.0 (0)» и пустых счётчиков.
-        java.util.List<String> statsParts = new java.util.ArrayList<>();
-        String cat = categoryLabel(b.category);
-        if (!cat.isEmpty()) statsParts.add(cat);
+        // Компактная мета-строка под описанием: рейтинг и установки (без категории).
+        java.util.List<String> metaParts = new java.util.ArrayList<>();
         if (b.ratingCount > 0 && b.ratingAvg >= 0) {
-            statsParts.add(getString(R.string.bots_rating, formatRating(b.ratingAvg)) + " (" + b.ratingCount + ")");
+            metaParts.add(getString(R.string.bots_rating, formatRating(b.ratingAvg)) + " (" + b.ratingCount + ")");
         }
         int inst = installsShown(b);
         if (inst > 0) {
-            statsParts.add(getResources().getQuantityString(R.plurals.catalog_installs_count, inst, inst));
+            metaParts.add(getResources().getQuantityString(R.plurals.catalog_installs_count, inst, inst));
         }
-        if (b.commentsCount > 0) {
-            statsParts.add(getResources().getQuantityString(R.plurals.catalog_comments_count,
-                    b.commentsCount, b.commentsCount));
+        if (stats != null) {
+            stats.setText(android.text.TextUtils.join(" · ", metaParts));
+            stats.setVisibility(metaParts.isEmpty() ? View.GONE : View.VISIBLE);
         }
-        stats.setText(android.text.TextUtils.join(" · ", statsParts));
-        stats.setVisibility(statsParts.isEmpty() ? View.GONE : View.VISIBLE);
-        // Тип элемента: бейдж "бот" / "мини-приложение".
-        TextView typeBadge = v.findViewById(R.id.botBadge);
-        if (typeBadge != null) {
-            if ("miniapp".equalsIgnoreCase(b.type)) {
-                typeBadge.setText(R.string.tag_miniapp);
-                typeBadge.setBackgroundResource(R.drawable.tag_miniapp);
+
+        // Плашки-категории внизу карточки.
+        if (catPills != null) {
+            catPills.removeAllViews();
+            if (b.category != null && !b.category.trim().isEmpty()) {
+                TextView pill = new TextView(BotsActivity.this);
+                pill.setText(categoryLabel(b.category));
+                pill.setBackgroundResource(R.drawable.bg_pill_cat_dark);
+                pill.setTextColor(getColor(R.color.hg_cat_text_muted));
+                pill.setTextSize(11f);
+                pill.setSingleLine(true);
+                pill.setIncludeFontPadding(false);
+                int pad = (int) (6 * getResources().getDisplayMetrics().density);
+                pill.setPadding(pad, pad, pad, pad);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.setMargins(0, 0, pad, 0);
+                pill.setLayoutParams(lp);
+                catPills.addView(pill);
+                catPills.setVisibility(View.VISIBLE);
             } else {
-                typeBadge.setText(R.string.tag_bot);
-                typeBadge.setBackgroundResource(R.drawable.tag_bot);
-            }
-        }
-        TextView stateBadge = v.findViewById(R.id.botStateBadge);
-        if (stateBadge != null) {
-            String state = null;
-            if (b.isMine(ownCache)) state = getString(R.string.bot_badge_mine);
-            else if (favCache.contains(normName(b.name))) state = getString(R.string.bot_badge_fav);
-            else if (chatCache.contains(normJid(b.jid))) state = getString(R.string.bot_badge_chats);
-            if (state == null) {
-                stateBadge.setVisibility(View.GONE);
-            } else {
-                stateBadge.setText(state);
-                stateBadge.setVisibility(View.VISIBLE);
+                catPills.setVisibility(View.GONE);
             }
         }
 
-        // CTA:
-        //  mini-app: «Добавить» → после установки «Открыть»;
-        //  бот: «Добавить» → после добавления в избранное «Добавлено» (клик открывает чат).
-        boolean installedNow = itemInstalled(b);
-        boolean isApp = "miniapp".equalsIgnoreCase(b.type);
-        if (cta != null) {
-            cta.setVisibility(View.VISIBLE);
-            if (isApp) {
-                cta.setBackgroundResource(R.drawable.bg_btn_primary);
-                cta.setTextColor(getColor(R.color.hg_on_primary_container));
-                if (installedNow) {
-                    cta.setText(R.string.cta_open);
-                    cta.setOnClickListener(v2 -> openItem(b));
-                } else {
-                    cta.setText(R.string.cta_add);
-                    cta.setOnClickListener(v2 -> addItem(b));
-                }
-            } else {
-                if (installedNow) {
-                    cta.setText(R.string.cta_added);
-                    cta.setBackgroundResource(R.drawable.bg_btn_outline);
-                    cta.setTextColor(getColor(R.color.hg_primary));
-                    cta.setOnClickListener(v2 -> openItem(b));
-                } else {
-                    cta.setText(R.string.cta_add);
-                    cta.setBackgroundResource(R.drawable.bg_btn_primary);
-                    cta.setTextColor(getColor(R.color.hg_on_primary_container));
-                    cta.setOnClickListener(v2 -> addItem(b));
-                }
-            }
+        // Действие справа: красная корзина для установленных, иначе иконка скачивания.
+        if (actionIcon != null) {
+            boolean installedNow = itemInstalled(b);
+            actionIcon.setImageResource(installedNow ? R.drawable.ic_trash : R.drawable.ic_download);
+            actionIcon.setColorFilter(installedNow
+                    ? getColor(R.color.hg_cat_delete)
+                    : getColor(R.color.hg_cat_link));
+            actionIcon.setVisibility(View.VISIBLE);
         }
 
         Bitmap bmp = AvatarStore.load(BotsActivity.this, b.jid);

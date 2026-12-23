@@ -7,6 +7,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -99,18 +100,15 @@ public class CatalogSearchActivity extends AppCompatActivity {
             desc.setText(TextUtils.isEmpty(subtitle) ? m.getCategory() : subtitle);
             TextView stats = cv.findViewById(R.id.stats);
             stats.setText("");
-            Button cta = cv.findViewById(R.id.botCta);
+            ImageView actionIcon = cv.findViewById(R.id.actionIcon);
             boolean installed = MiniAppRegistry.INSTANCE.isInstalled(CatalogSearchActivity.this, m.getId());
-            cta.setText(installed ? R.string.cta_open : R.string.cta_add);
-            cta.setOnClickListener(v -> {
-                if (installed) {
-                    MiniAppRegistry.INSTANCE.open(CatalogSearchActivity.this, m.getId());
-                } else {
-                    MiniAppRegistry.INSTANCE.install(CatalogSearchActivity.this, m.getId());
-                    MiniAppRegistry.INSTANCE.open(CatalogSearchActivity.this, m.getId());
-                    Toast.makeText(CatalogSearchActivity.this, R.string.bot_added, Toast.LENGTH_SHORT).show();
-                }
-            });
+            if (actionIcon != null) {
+                actionIcon.setImageResource(installed ? R.drawable.ic_trash : R.drawable.ic_download);
+                actionIcon.setColorFilter(installed
+                        ? cv.getResources().getColor(R.color.hg_cat_delete)
+                        : cv.getResources().getColor(R.color.hg_cat_link));
+                actionIcon.setVisibility(View.VISIBLE);
+            }
             return cv;
         }
     }

@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Catalog card (extera-style): horizontal, dark card surface, rounded 18dp.
+     Left: square avatar/icon. Center: title, version badge, description,
+     link/username, compact meta. Bottom: category pills. Right: action icon
+     (trash for installed, download for catalog items). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -8,18 +12,19 @@
     android:paddingEnd="12dp"
     android:paddingTop="10dp"
     android:paddingBottom="10dp"
-    android:background="?attr/selectableItemBackground">
+    android:background="@drawable/bg_card_dark">
 
     <FrameLayout
         android:layout_width="52dp"
-        android:layout_height="52dp">
+        android:layout_height="52dp"
+        android:background="@drawable/bg_icon_square_dark">
 
         <TextView
             android:id="@+id/avatar"
             android:layout_width="52dp"
             android:layout_height="52dp"
             android:gravity="center"
-            android:textColor="@color/white"
+            android:textColor="@color/hg_cat_text"
             android:textStyle="bold"
             android:textSize="20sp"
             android:background="@drawable/avatar_bg" />
@@ -53,79 +58,63 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:textColor="@color/text_primary"
+                android:textColor="@color/hg_cat_text"
                 android:textSize="16sp"
                 android:textStyle="bold"
-                android:maxLines="2"
+                android:maxLines="1"
                 android:ellipsize="end" />
 
             <TextView
-                android:id="@+id/botBadge"
+                android:id="@+id/versionBadge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
-                android:background="@drawable/tag_bot"
-                android:fontFamily="@font/rubik"
-                android:includeFontPadding="false"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
-                android:paddingTop="2dp"
-                android:paddingBottom="2dp"
-                android:singleLine="true"
-                android:text="@string/tag_bot"
-                android:textColor="@color/white"
+                android:visibility="gone"
+                android:textColor="@color/hg_cat_text_muted"
                 android:textSize="12sp" />
         </LinearLayout>
-
-        <!-- Ярлыки полки: "Рекомендуемое", "Популярное", "Новое", "Тренд" и т.п. -->
-        <LinearLayout
-            android:id="@+id/badges"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:orientation="horizontal"
-            android:visibility="gone" />
 
         <TextView
             android:id="@+id/description"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:textColor="@color/text_secondary"
+            android:textColor="@color/hg_cat_text_muted"
             android:textSize="13sp"
             android:maxLines="2"
             android:ellipsize="end" />
 
         <TextView
+            android:id="@+id/linkLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textColor="@color/hg_cat_link"
+            android:textSize="12sp" />
+
+        <TextView
             android:id="@+id/stats"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:textColor="@color/text_secondary"
-            android:textSize="13sp" />
-
-        <TextView
-            android:id="@+id/botStateBadge"
-            android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="4dp" android:background="@drawable/tag_bot"
-            android:fontFamily="@font/rubik" android:includeFontPadding="false"
-            android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="2dp" android:paddingBottom="2dp"
-            android:singleLine="true" android:textSize="12sp" android:visibility="gone"/>
+            android:layout_marginTop="2dp"
+            android:textColor="@color/hg_cat_text_muted"
+            android:textSize="12sp" />
     </LinearLayout>
 
-    <!-- CTA: "Добавить" → после установки "Открыть". -->
-    <Button
-        android:id="@+id/botCta"
+    <LinearLayout
+        android:id="@+id/catPills"
         android:layout_width="wrap_content"
-        android:layout_height="48dp"
-        android:minWidth="0dp"
-        android:background="@drawable/bg_btn_primary"
-        android:text="@string/cta_add"
-        android:textAllCaps="false"
-        android:textColor="@color/hg_on_primary_container"
-        android:textSize="13sp"
-        android:textStyle="bold"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp" />
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:orientation="horizontal"
+        android:visibility="gone" />
 
+    <ImageView
+        android:id="@+id/actionIcon"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:contentDescription=""
+        android:scaleType="centerInside"
+        android:visibility="gone"
+        android:src="@drawable/ic_download" />
 </LinearLayout>
