@@ -137,7 +137,21 @@ class CatalogTest(unittest.TestCase):
     def test_comments_and_categories(self):
         comment, err = catalog.catalog_add_comment("weather_app", "alice@localhost", "alice", "Отлично", 5)
         self.assertIsNone(err)
-        self.assertEqual("published", comment["status"])
+        # Пре-модерация: новый комментарий создаётся pending и публично не виден.
+        self.assertEqual("pending", comment["status"])
+        page, total = catalog.catalog_get_comments("weather_app", limit=10, offset=0)
+        self.assertEqual(0, total)
+        self.assertEqual([], page)
+        detail = catalog.catalog_get("weather_app")
+        self.assertEqual(9, detail["stats"]["comments_count"])
+        self.assertEqual(0, detail["comments_total"])
+
+        # После одобрения комментарий появляется в публичной ленте и в счётчике.
+        moderated = catalog.catalog_list_comments(status="pending")
+        self.assertEqual(1, moderated["total"])
+        approved, err = catalog.catalog_set_comment_status(comment["id"], "published", reviewer="admin")
+        self.assertIsNone(err)
+        self.assertEqual("published", approved["status"])
         page, total = catalog.catalog_get_comments("weather_app", limit=10, offset=0)
         self.assertEqual(1, total)
         self.assertEqual("Отлично", page[0]["text"])
