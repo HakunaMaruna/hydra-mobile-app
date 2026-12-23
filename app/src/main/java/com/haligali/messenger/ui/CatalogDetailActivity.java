@@ -112,26 +112,45 @@ public class CatalogDetailActivity extends AppCompatActivity {
         String desc = !TextUtils.isEmpty(entry.description) ? entry.description :
                 (!TextUtils.isEmpty(entry.about) ? entry.about : "");
         description.setText(TextUtils.isEmpty(desc) ? getString(R.string.bot_stats_empty) : desc);
+        bindScreenshots(entry);
 
-        // CTA: Добавить / Открыть.
+        // CTA: "Запустить" + "Добавить к себе" (для мини-приложений).
         Button cta = findViewById(R.id.cta);
-        boolean installed = isMiniapp ? MiniAppRegistry.INSTANCE.isInstalled(this, entry.name) : entry.installed;
-        cta.setText(installed ? R.string.cta_open : R.string.cta_add);
-        cta.setOnClickListener(v -> {
-            if (isMiniapp) {
-                if (installed) {
-                    MiniAppRegistry.INSTANCE.open(this, entry.name);
-                } else {
-                    MiniAppRegistry.INSTANCE.install(this, entry.name);
-                    MiniAppRegistry.INSTANCE.open(this, entry.name);
-                    Toast.makeText(this, R.string.bot_added, Toast.LENGTH_SHORT).show();
-                }
-            } else {
+        Button btnAdd = findViewById(R.id.btnAdd);
+        final boolean[] installed = { isMiniapp ? MiniAppRegistry.INSTANCE.isInstalled(this, entry.name) : entry.installed };
+
+        if (isMiniapp) {
+            cta.setText(R.string.cta_run);
+            cta.setOnClickListener(v -> {
+                // Запуск работает и без предварительного добавления.
+                MiniAppRegistry.INSTANCE.open(this, entry.name);
+            });
+            if (btnAdd != null) {
+                btnAdd.setVisibility(View.VISIBLE);
+                btnAdd.setText(installed[0] ? R.string.cta_added_to_mine : R.string.cta_add_to_mine);
+                btnAdd.setEnabled(!installed[0]);
+                btnAdd.setAlpha(installed[0] ? 0.6f : 1f);
+                btnAdd.setOnClickListener(v -> {
+                    if (!installed[0]) {
+                        MiniAppRegistry.INSTANCE.install(this, entry.name);
+                        installed[0] = true;
+                        btnAdd.setText(R.string.cta_added_to_mine);
+                        btnAdd.setEnabled(false);
+                        btnAdd.setAlpha(0.6f);
+                        Toast.makeText(this, R.string.bot_added_to_mine, Toast.LENGTH_SHORT).show();
+                    }
+                });
+            }
+        } else {
+            // Для бота: основное действие — открыть чат.
+            cta.setText(installed[0] ? R.string.cta_open : R.string.cta_add);
+            cta.setOnClickListener(v -> {
                 Intent i = new Intent(this, ChatKitChatActivity.class);
                 i.putExtra(ChatKitChatActivity.EXTRA_PEER, entry.jid);
                 startActivity(i);
-            }
-        });
+            });
+            if (btnAdd != null) btnAdd.setVisibility(View.GONE);
+        }
 
         // Поделиться.
         findViewById(R.id.btnShare).setOnClickListener(v -> {
@@ -199,6 +218,61 @@ public class CatalogDetailActivity extends AppCompatActivity {
         for (MiniAppRatingStore.Review r : reviews) {
             container.addView(reviewRow(r));
         }
+    }
+
+    private void bindScreenshots(BotsActivity.BotEntry entry) {
+        View label = findViewById(R.id.screenshotsLabel);
+        View scroll = findViewById(R.id.screenshotsScroll);
+        LinearLayout row = findViewById(R.id.screenshotsRow);
+        if (label == null || scroll == null || row == null) return;
+        row.removeAllViews();
+        java.util.List<String> shots = (entry == null) ? null : entry.screenshots;
+        if (shots == null || shots.isEmpty()) {
+            label.setVisibility(View.GONE);
+            scroll.setVisibility(View.GONE);
+            return;
+        }
+        label.setVisibility(View.VISIBLE);
+        scroll.setVisibility(View.VISIBLE);
+        final float d = getResources().getDisplayMetrics().density;
+        int w = (int) (180 * d);
+        int h = (int) (320 * d);
+        int m = (int) (8 * d);
+        for (String url : shots) {
+            if (url == null || url.trim().isEmpty()) continue;
+            android.widget.ImageView iv = new android.widget.ImageView(this);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, h);
+            lp.setMargins(0, 0, m, 0);
+            iv.setLayoutParams(lp);
+            iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            iv.setBackgroundResource(R.drawable.bg_glass_pill);
+            iv.setClipToOutline(true);
+            row.addView(iv);
+            final String u = url.trim();
+            new Thread(() -> {
+                try {
+                    java.net.URL imgUrl = new java.net.URL(u);
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) imgUrl.openConnection();
+                    c.setConnectTimeout(7000);
+                    c.setReadTimeout(10000);
+                    c.connect();
+                    int code = c.getResponseCode();
+                    if (code < 200 || code >= 300) return;
+                    byte[] bytes = readAllBytes(c.getInputStream());
+                    android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                    if (bmp == null) return;
+                    new Handler(Looper.getMainLooper()).post(() -> iv.setImageBitmap(bmp));
+                } catch (Throwable ignored) {}
+            }, "catalog-shot").start();
+        }
+    }
+
+    private static byte[] readAllBytes(java.io.InputStream is) throws java.io.IOException {
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = is.read(buf)) >= 0) bos.write(buf, 0, n);
+        return bos.toByteArray();
     }
 
     private View reviewRow(MiniAppRatingStore.Review r) {

@@ -99,7 +99,44 @@
             android:textSize="13sp" />
     </LinearLayout>
 
-    <!-- Горизонтальные полки над лентой: "Вся лента" / "Рекомендуемое" / "Популярное" / "Новое". -->
+    <!-- Вкладки каталога: Боты / Приложения -->
+    <LinearLayout
+        android:id="@+id/catalogTabs"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_input"
+        android:orientation="horizontal"
+        android:padding="3dp">
+
+        <TextView
+            android:id="@+id/tab_apps"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_shelf_chip_active"
+            android:gravity="center"
+            android:text="@string/catalog_tab_apps"
+            android:textColor="@color/hg_primary"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tab_bots"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            android:gravity="center"
+            android:text="@string/catalog_tab_bots"
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Горизонтальные полки: "Рекомендуемое" / "Популярное" / "Набирающие популярность" / "Новое". -->
     <HorizontalScrollView
         android:id="@+id/shelvesScroll"
         android:layout_width="match_parent"
@@ -164,6 +201,23 @@
                 android:paddingTop="6dp"
                 android:paddingBottom="6dp"
                 android:text="@string/shelf_popular"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/shelf_trending"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_shelf_chip"
+                android:fontFamily="@font/rubik"
+                android:includeFontPadding="false"
+                android:minWidth="72dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:text="@string/shelf_trending"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
 

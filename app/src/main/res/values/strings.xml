@@ -40,11 +40,17 @@
     <string name="tag_miniapp">App</string>
     <string name="cta_add">Добавить</string>
     <string name="cta_open">Открыть</string>
+    <string name="cta_run">Запустить</string>
+    <string name="cta_add_to_mine">Добавить к себе</string>
+    <string name="cta_added_to_mine">В моих приложениях</string>
     <string name="retry">Повторить</string>
     <string name="shelf_all">Вся лента</string>
     <string name="shelf_recommended">Рекомендуемое</string>
     <string name="shelf_popular">Популярное</string>
+    <string name="shelf_trending">Набирающие популярность</string>
     <string name="shelf_new">Новое</string>
+    <string name="catalog_tab_bots">Боты</string>
+    <string name="catalog_tab_apps">Приложения</string>
     <string name="shelf_title">Полка «%1$s»</string>
     <string name="filter_title">Фильтры</string>
     <string name="filter_type">Тип</string>
@@ -63,6 +69,8 @@
     <string name="filter_apply">Применить</string>
     <string name="filter_reset">Сброс</string>
     <string name="detail_rating">Рейтинг</string>
+    <string name="detail_description">Описание</string>
+    <string name="detail_screenshots">Скриншоты</string>
     <string name="detail_installs">Установок</string>
     <string name="detail_comments">Комментариев</string>
     <string name="detail_no_reviews">Пока нет отзывов</string>

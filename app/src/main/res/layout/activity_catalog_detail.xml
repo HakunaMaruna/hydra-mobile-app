@@ -31,7 +31,7 @@
             android:textColor="@color/text_primary"
             android:textSize="18sp"
             android:textStyle="bold"
-            android:singleLine="true"
+            android:maxLines="2"
             android:ellipsize="end" />
     </LinearLayout>
 
@@ -143,7 +143,7 @@
                 android:id="@+id/descLabel"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/detail_rating"
+                android:text="@string/detail_description"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp"
                 android:textStyle="bold" />
@@ -157,6 +157,32 @@
                 android:textSize="15sp"
                 android:lineSpacingExtra="4sp" />
 
+            <TextView
+                android:id="@+id/screenshotsLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="@string/detail_screenshots"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <HorizontalScrollView
+                android:id="@+id/screenshotsScroll"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:scrollbars="none"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/screenshotsRow"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
@@ -169,49 +195,67 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
-                android:gravity="center">
+                android:gravity="start">
 
                 <Button
                     android:id="@+id/cta"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minWidth="110dp"
+                    android:layout_height="40dp"
+                    android:minWidth="0dp"
                     android:background="@drawable/bg_btn_primary"
                     android:textColor="@color/hg_on_primary_container"
                     android:textSize="14sp"
                     android:textStyle="bold"
-                    android:paddingStart="20dp"
-                    android:paddingEnd="20dp"
-                    android:paddingTop="10dp"
-                    android:paddingBottom="10dp" />
+                    android:textAllCaps="false"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp" />
+
+                <Button
+                    android:id="@+id/btnAdd"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="10dp"
+                    android:minWidth="0dp"
+                    android:background="@drawable/bg_btn_outline"
+                    android:text="@string/cta_add_to_mine"
+                    android:textColor="@color/hg_primary"
+                    android:textSize="14sp"
+                    android:textAllCaps="false"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal"
+                android:gravity="start">
 
                 <Button
                     android:id="@+id/btnShare"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
+                    android:layout_height="36dp"
                     android:background="@drawable/bg_btn_outline"
                     android:text="@string/detail_share"
                     android:textColor="@color/hg_primary"
                     android:textSize="13sp"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
-                    android:paddingTop="10dp"
-                    android:paddingBottom="10dp" />
+                    android:textAllCaps="false"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp" />
 
                 <Button
                     android:id="@+id/btnReport"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_height="36dp"
                     android:layout_marginStart="8dp"
                     android:background="@drawable/bg_btn_outline"
                     android:text="@string/detail_report"
                     android:textColor="@color/hg_primary"
                     android:textSize="13sp"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
-                    android:paddingTop="10dp"
-                    android:paddingBottom="10dp" />
+                    android:textAllCaps="false"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp" />
             </LinearLayout>
 
             <!-- Отзывы -->

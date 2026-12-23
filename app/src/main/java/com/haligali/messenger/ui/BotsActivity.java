@@ -70,6 +70,12 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
     private static final int SHELF_RECOMMENDED = 1;
     private static final int SHELF_POPULAR = 2;
     private static final int SHELF_NEW = 3;
+    private static final int SHELF_TRENDING = 4;
+
+    // Вкладки каталога.
+    private static final int TAB_APPS = 0;
+    private static final int TAB_BOTS = 1;
+    private int currentTab = TAB_APPS;
 
     // Режимы сортировки основной ленты.
     private static final int SORT_DEFAULT = 0;
@@ -121,6 +127,7 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         public String type = "bot";          // "bot" | "miniapp"
         public String photoUrl = "";         // URL логотипа (для miniapp)
         public final List<String> badges = new ArrayList<>(); // ярлыки карточки
+        public final List<String> screenshots = new ArrayList<>(); // скриншоты для детальной страницы
         // Fail-closed: private unless explicitly published (or a true
         // system bot — see systemBot()). A missing "public" key in some
         // snapshot must never surface a bot to everyone.
@@ -207,22 +214,36 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                 startActivity(new Intent(this, MyMiniAppsActivity.class)));
         if (btnFilters != null) btnFilters.setOnClickListener(v -> openFilters());
 
-        // Полки: "Вся лента" / "Рекомендуемое" / "Популярное" / "Новое".
+        // Вкладки: "Приложения" / "Боты".
+        View tabApps = findViewById(R.id.tab_apps);
+        View tabBots = findViewById(R.id.tab_bots);
+        View.OnClickListener tabClick = v -> {
+            int next = (v != null && v.getId() == R.id.tab_bots) ? TAB_BOTS : TAB_APPS;
+            if (currentTab == next) return;
+            currentTab = next;
+            refreshTabs();
+            applyFilter(search.getText() == null ? "" : search.getText().toString());
+        };
+        if (tabApps != null) tabApps.setOnClickListener(tabClick);
+        if (tabBots != null) tabBots.setOnClickListener(tabClick);
+        refreshTabs();
+
+        // Полки: "Рекомендуемое" / "Популярное" / "Набирающие популярность" / "Новое" (+ вся лента).
         int[] shelfIds = {
-                R.id.shelf_all, R.id.shelf_recommended, R.id.shelf_popular, R.id.shelf_new
+                R.id.shelf_all, R.id.shelf_recommended, R.id.shelf_popular, R.id.shelf_trending, R.id.shelf_new
         };
         int[] shelfModes = {
-                SHELF_ALL, SHELF_RECOMMENDED, SHELF_POPULAR, SHELF_NEW
+                SHELF_ALL, SHELF_RECOMMENDED, SHELF_POPULAR, SHELF_TRENDING, SHELF_NEW
         };
         for (int i = 0; i < shelfIds.length; i++) {
             View chip = findViewById(shelfIds[i]);
+            if (chip == null) continue;
             final int mode = shelfModes[i];
             chip.setOnClickListener(v -> {
                 if (currentShelf == mode) return;
                 currentShelf = mode;
                 refreshShelfChips();
                 applyFilter(search.getText() == null ? "" : search.getText().toString());
-                shelvesScroll.postDelayed(() -> shelvesScroll.fullScroll(HorizontalScrollView.FOCUS_LEFT), 80L);
             });
         }
         refreshShelfChips();
@@ -255,11 +276,10 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                 com.haligali.messenger.miniapp.MiniApp app =
                         com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.byId(b.name);
                 if (app != null) {
-                    // По нажатию на мини-приложение — сразу открываем его.
-                    if (!com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.isInstalled(this, b.name)) {
-                        com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.install(this, b.name);
-                    }
-                    com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.open(this, b.name);
+                    // Нажатие по мини-приложению открывает детальную страницу.
+                    Intent i = new Intent(BotsActivity.this, CatalogDetailActivity.class);
+                    i.putExtra(CatalogDetailActivity.EXTRA_ENTRY, b);
+                    startActivity(i);
                     return;
                 }
                 startActivity(b.profileIntent(this));
@@ -298,14 +318,31 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         clearBtn.setVisibility((s != null && s.length() > 0) ? View.VISIBLE : View.GONE);
     }
 
+    private void refreshTabs() {
+        TextView apps = findViewById(R.id.tab_apps);
+        TextView bots = findViewById(R.id.tab_bots);
+        if (apps != null) {
+            boolean active = currentTab == TAB_APPS;
+            apps.setTextColor(active ? getColor(R.color.hg_primary) : getColor(R.color.text_secondary));
+            apps.setBackgroundResource(active ? R.drawable.bg_shelf_chip_active : android.R.color.transparent);
+        }
+        if (bots != null) {
+            boolean active = currentTab == TAB_BOTS;
+            bots.setTextColor(active ? getColor(R.color.hg_primary) : getColor(R.color.text_secondary));
+            bots.setBackgroundResource(active ? R.drawable.bg_shelf_chip_active : android.R.color.transparent);
+        }
+    }
+
     private void refreshShelfChips() {
-        int[] ids = { R.id.shelf_all, R.id.shelf_recommended, R.id.shelf_popular, R.id.shelf_new };
+        int[] ids = { R.id.shelf_all, R.id.shelf_recommended, R.id.shelf_popular, R.id.shelf_trending, R.id.shelf_new };
         for (int id : ids) {
             TextView chip = findViewById(id);
+            if (chip == null) continue;
             boolean active;
             if (id == R.id.shelf_all) active = currentShelf == SHELF_ALL;
             else if (id == R.id.shelf_recommended) active = currentShelf == SHELF_RECOMMENDED;
             else if (id == R.id.shelf_popular) active = currentShelf == SHELF_POPULAR;
+            else if (id == R.id.shelf_trending) active = currentShelf == SHELF_TRENDING;
             else active = currentShelf == SHELF_NEW;
             chip.setTextColor(active ? getColor(R.color.hg_primary) : getColor(R.color.text_secondary));
             chip.setBackgroundResource(active ? R.drawable.bg_shelf_chip_active : R.drawable.bg_shelf_chip);
@@ -316,6 +353,7 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         int res;
         if (currentShelf == SHELF_RECOMMENDED) res = R.string.shelf_recommended;
         else if (currentShelf == SHELF_POPULAR) res = R.string.shelf_popular;
+        else if (currentShelf == SHELF_TRENDING) res = R.string.shelf_trending;
         else if (currentShelf == SHELF_NEW) res = R.string.shelf_new;
         else res = R.string.shelf_all;
         return getString(R.string.shelf_title, getString(res));
@@ -600,6 +638,13 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                     if (!tag.isEmpty() && !b.badges.contains(tag)) b.badges.add(tag);
                 }
             }
+            JSONArray shotsArr = o.optJSONArray("screenshots");
+            if (shotsArr != null) {
+                for (int t = 0; t < shotsArr.length(); t++) {
+                    String url = shotsArr.optString(t, "").trim();
+                    if (!url.isEmpty()) b.screenshots.add(url);
+                }
+            }
             JSONObject stats = o.optJSONObject("stats");
             if (stats != null) {
                 b.users = stats.optInt("users", 0);
@@ -674,16 +719,20 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
             case SHELF_RECOMMENDED:
                 return b.featured || b.badges.contains("recommended") || b.badges.contains("featured");
             case SHELF_POPULAR:
+            case SHELF_TRENDING:
             case SHELF_NEW:
-                return true; // рейтинговая полка — весь отфильтрованный пул в нужном порядке
+                return true; // полка задаёт сортировку всего пула
             default:
                 return true;
         }
     }
 
     private boolean typeMatch(BotEntry b) {
-        if (filterType == null || filterType.isEmpty()) return true;
-        return filterType.equalsIgnoreCase(b.type);
+        // Вкладка каталога задаёт базовый тип.
+        String want = (filterType != null && !filterType.isEmpty())
+                ? filterType
+                : (currentTab == TAB_BOTS ? "bot" : "miniapp");
+        return want.equalsIgnoreCase(b.type);
     }
 
     private boolean categoryMatch(BotEntry b) {
@@ -871,8 +920,18 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
                 .setView(root)
                 .setPositiveButton(R.string.filter_apply, (d, w) -> {
                     int typeId = rgType.getCheckedRadioButtonId();
-                    filterType = typeId == rbBot.getId() ? "bot"
-                            : (typeId == rbApp.getId() ? "miniapp" : "");
+                    // Тип управляется вкладками; фильтр типа синхронизируем с вкладкой.
+                    if (typeId == rbBot.getId()) {
+                        currentTab = TAB_BOTS;
+                        filterType = "bot";
+                    } else if (typeId == rbApp.getId()) {
+                        currentTab = TAB_APPS;
+                        filterType = "miniapp";
+                    } else {
+                        // "Все" — оставляем текущую вкладку, тип берём из неё.
+                        filterType = "";
+                    }
+                    refreshTabs();
                     filterCategory = etCategory.getText() == null ? "" : etCategory.getText().toString().trim();
                     int rateId = rgRating.getCheckedRadioButtonId();
                     filterRatingMin = -1;
@@ -1050,6 +1109,17 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
             case SHELF_POPULAR:
                 base = (a, b) -> {
                     if (installsShown(a) != installsShown(b)) return Integer.compare(installsShown(b), installsShown(a));
+                    return rankTie(a, b);
+                };
+                break;
+            case SHELF_TRENDING:
+                base = (a, b) -> {
+                    int ta = a.trendRank > 0 ? a.trendRank : Integer.MAX_VALUE;
+                    int tb = b.trendRank > 0 ? b.trendRank : Integer.MAX_VALUE;
+                    if (ta != tb) return Integer.compare(ta, tb);
+                    int scoreA = installsShown(a) * 2 + a.commentsCount * 3 + a.ratingCount;
+                    int scoreB = installsShown(b) * 2 + b.commentsCount * 3 + b.ratingCount;
+                    if (scoreA != scoreB) return Integer.compare(scoreB, scoreA);
                     return rankTie(a, b);
                 };
                 break;
