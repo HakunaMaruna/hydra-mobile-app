@@ -29,13 +29,13 @@
         android:textColor="@color/text_primary"
         android:textColorHint="@color/text_secondary"
         android:background="@drawable/bg_field"
-        android:padding="14dp" android:textSize="15sp"
+        android:padding="14dp" android:textAppearance="@style/TextAppearance.HG.Body"
         android:singleLine="true" android:autofillHints=""/>
 
     <TextView android:id="@+id/requestsEmpty" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:gravity="center"
         android:padding="32dp" android:text="@string/community_requests_empty"
-        android:textColor="@color/text_secondary" android:textSize="15sp"
+        android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Body"
         android:visibility="gone"/>
 
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/requestsRv"

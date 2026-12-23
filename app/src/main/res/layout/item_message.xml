@@ -12,7 +12,7 @@
         android:background="@drawable/bg_date_chip"
         android:paddingStart="12dp" android:paddingEnd="12dp"
         android:paddingTop="4dp" android:paddingBottom="4dp"
-        android:textColor="@color/text_secondary" android:textSize="13sp"
+        android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"
         android:visibility="gone"/>
 
     <LinearLayout
@@ -53,7 +53,7 @@
                 android:maxWidth="240dp"
                 android:maxLines="1" android:ellipsize="end"
                 android:gravity="start|center_vertical" android:textAlignment="viewStart"
-                android:textColor="@color/hg_primary_text" android:textSize="13sp" android:textStyle="bold"/>
+                android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.Label"/>
         </LinearLayout>
 
         <!-- Quote card. The 3dp accent stripe is drawn by the plate background
@@ -77,11 +77,11 @@
                 android:layout_weight="1"
                 android:layout_marginStart="0dp" android:orientation="vertical">
                 <TextView android:id="@+id/replyAuthor" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:textColor="@color/hg_primary_text" android:textSize="13sp" android:textStyle="bold"
+                    android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.Label"
                     android:maxLines="1" android:ellipsize="end" android:visibility="gone"/>
                 <TextView android:id="@+id/replyPreview" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:maxLines="4" android:ellipsize="end"
-                    android:textColor="@color/text_secondary" android:textSize="13sp"
+                    android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"
                     android:lineSpacingExtra="1dp"/>
             </LinearLayout>
         </LinearLayout>
@@ -135,7 +135,7 @@
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:paddingStart="4dp" android:paddingEnd="4dp" android:paddingTop="2dp" android:paddingBottom="2dp"
                     android:background="@android:color/transparent"
-                    android:textColor="@color/hg_on_media_text" android:textSize="12sp"
+                    android:textColor="@color/hg_on_media_text" android:textAppearance="@style/TextAppearance.HG.Caption"
                     android:fontFeatureSettings="tnum"/>
             </LinearLayout>
 
@@ -150,8 +150,7 @@
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"
                 android:textColor="@android:color/white"
-                android:textSize="12sp"
-                android:textStyle="bold"
+                android:textAppearance="@style/TextAppearance.HG.CaptionStrong"
                 android:fontFeatureSettings="tnum"
                 android:background="@drawable/bg_video_duration"
                 android:visibility="gone"
@@ -203,8 +202,7 @@
                 android:singleLine="true"
                 android:ellipsize="end"
                 android:textColor="@color/hg_on_media_text"
-                android:textSize="13sp"
-                android:textStyle="bold"
+                android:textAppearance="@style/TextAppearance.HG.Label"
                 android:visibility="gone"/>
 
             <LinearLayout
@@ -246,8 +244,7 @@
                     android:paddingBottom="4dp"
                     android:text="1×"
                     android:textColor="@color/hg_on_media_text"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
+                    android:textAppearance="@style/TextAppearance.HG.CaptionStrong"
                     android:singleLine="true"
                     android:visibility="gone" />
 
@@ -271,7 +268,7 @@
                 android:layout_marginTop="2dp"
                 android:fontFamily="monospace"
                 android:textColor="@color/hg_on_media_dim"
-                android:textSize="12sp"
+                android:textAppearance="@style/TextAppearance.HG.Caption"
                 android:text="0:00 / 0:00" />
         </LinearLayout>
         <LinearLayout
@@ -288,7 +285,7 @@
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:maxWidth="252dp"
-                android:textColor="@color/text_primary" android:textSize="15sp"
+                android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
                 android:maxLines="2" android:ellipsize="end"/>
                             <ImageView
                     android:id="@+id/fileAction"
@@ -313,7 +310,7 @@
             android:id="@+id/body"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:maxWidth="@dimen/hg_bubble_max_width"
-            android:textColor="@color/text_primary" android:textSize="15sp"
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
             android:lineSpacingExtra="2dp"
             android:paddingStart="@dimen/hg_bubble_padding_h"
             android:paddingEnd="@dimen/hg_bubble_padding_h"
@@ -360,7 +357,7 @@
                 <FrameLayout android:layout_width="44dp" android:layout_height="44dp">
                     <TextView android:id="@+id/entityAvatar" android:layout_width="44dp" android:layout_height="44dp"
                         android:background="@drawable/avatar_bg" android:gravity="center"
-                        android:textColor="@color/white" android:textStyle="bold" android:textSize="16sp"/>
+                        android:textColor="@color/white" android:textAppearance="@style/TextAppearance.HG.Title"/>
                     <ImageView android:id="@+id/entityPhoto" android:layout_width="44dp" android:layout_height="44dp"
                         android:background="@drawable/avatar_bg" android:outlineProvider="background"
                         android:scaleType="centerCrop" android:clipToOutline="true" android:visibility="gone"
@@ -373,7 +370,7 @@
                         android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
                     <TextView android:id="@+id/entityDesc" android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:textColor="@color/text_secondary" android:textSize="12sp" android:maxLines="2" android:ellipsize="end"/>
+                        android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Caption" android:maxLines="2" android:ellipsize="end"/>
                 </LinearLayout>
             </LinearLayout>
             <LinearLayout android:id="@+id/linkTextBlock" android:layout_width="match_parent"
@@ -381,13 +378,13 @@
                 android:paddingStart="10dp" android:paddingEnd="10dp"
                 android:paddingTop="8dp" android:paddingBottom="8dp">
                 <TextView android:id="@+id/linkTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" android:maxLines="2" android:ellipsize="end"/>
+                    android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Label" android:maxLines="2" android:ellipsize="end"/>
                 <TextView android:id="@+id/linkDesc" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:textColor="@color/text_secondary" android:textSize="12sp" android:maxLines="2" android:ellipsize="end"/>
+                    android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Caption" android:maxLines="2" android:ellipsize="end"/>
                 <TextView android:id="@+id/linkDomain" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:textColor="@color/hg_primary_text" android:textSize="11sp" android:textStyle="bold"/>
+                    android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.Micro"/>
             </LinearLayout>
             <!-- Private space link: blurred preview with a lock badge instead of
                  title/description/photo, so no private metadata is exposed. -->
@@ -414,8 +411,7 @@
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
                         android:text="@string/community_private_preview"
-                        android:textColor="@color/white" android:textSize="13sp"
-                        android:textStyle="bold" android:maxLines="1"/>
+                        android:textColor="@color/white" android:textAppearance="@style/TextAppearance.HG.Label" android:maxLines="1"/>
                 </LinearLayout>
             </FrameLayout>
         </LinearLayout>
@@ -461,7 +457,7 @@
                 android:paddingBottom="@dimen/hg_bubble_padding_v"
                 android:paddingTop="2dp"
                 android:fontFeatureSettings="tnum"
-                android:textColor="@color/text_secondary" android:textSize="12sp" />
+                android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Caption" />
         </LinearLayout>
 
         <!-- 10.2.2: явная кнопка повтора для неудачной отправки/расшифровки -->
@@ -475,8 +471,7 @@
             android:paddingTop="2dp"
             android:text="@string/retry"
             android:textColor="@color/hg_primary_text"
-            android:textSize="13sp"
-            android:textStyle="bold"
+            android:textAppearance="@style/TextAppearance.HG.Label"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true"
@@ -514,7 +509,7 @@
                 android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:layout_marginStart="10dp"
                 android:text="@string/channel_comment_action"
-                android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
+                android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.Body"/>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
         </LinearLayout>
@@ -540,7 +535,7 @@
                 android:importantForAccessibility="no"/>
             <TextView android:id="@+id/articleSource"
                 android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                android:textColor="@color/hg_primary_text" android:textSize="13sp"
+                android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.BodySmall"
                 android:maxLines="1" android:ellipsize="end"/>
         </LinearLayout>
         <TextView android:id="@+id/articleTitle"
@@ -564,15 +559,14 @@
         <TextView android:id="@+id/articleBody"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:textColor="@color/hg_text" android:textSize="15sp"
+            android:textColor="@color/hg_text" android:textAppearance="@style/TextAppearance.HG.Body"
             android:lineSpacingExtra="5dp"
             android:breakStrategy="balanced" android:hyphenationFrequency="normal"/>
         <TextView android:id="@+id/articleMore"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:text="@string/article_read_more"
-            android:textColor="@color/hg_primary_text" android:textSize="15sp"
-            android:textStyle="bold"
+            android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.BodyStrong"
             android:background="?attr/selectableItemBackground"
             android:paddingTop="4dp" android:paddingBottom="4dp"
             android:paddingEnd="8dp"/>
@@ -596,7 +590,7 @@
             <TextView android:id="@+id/articleMeta"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:fontFeatureSettings="tnum"
-                android:textColor="@color/text_secondary" android:textSize="12sp"/>
+                android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Caption"/>
         </LinearLayout>
 
         <!-- Reactions inside the card, under the post content (Telegram model).
@@ -624,7 +618,7 @@
                 android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:layout_marginStart="10dp"
                 android:text="@string/channel_comment_action"
-                android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
+                android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.Body"/>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
         </LinearLayout>

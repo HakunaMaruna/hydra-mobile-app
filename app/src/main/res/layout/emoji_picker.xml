@@ -38,7 +38,7 @@
                 android:hint="@string/picker_search_hint" android:singleLine="true"
                 android:imeOptions="actionSearch" android:autofillHints=""
                 android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
-                android:textSize="15sp"/>
+                android:textAppearance="@style/TextAppearance.HG.Body"/>
         </LinearLayout>
 
         <TextView android:id="@+id/pickerFilterHeart" android:layout_width="34dp"
@@ -71,13 +71,12 @@
         <TextView android:id="@+id/pickerSectionTitle"
             android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:ellipsize="end" android:maxLines="1"
-            android:textColor="@color/text_secondary" android:textSize="15sp"
-            android:textStyle="bold"/>
+            android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
         <TextView android:id="@+id/pickerSectionClear"
             android:layout_width="40dp" android:layout_height="match_parent"
             android:contentDescription="@string/picker_clear_recent"
             android:gravity="center" android:text="✕"
-            android:textColor="@color/text_secondary" android:textSize="15sp"
+            android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Body"
             android:visibility="gone"/>
     </LinearLayout>
 
@@ -149,7 +148,7 @@
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginStart="6dp" android:maxLines="1"
                 android:text="@string/picker_create" android:textColor="@color/text_primary"
-                android:textSize="13sp" android:textStyle="bold"/>
+                android:textAppearance="@style/TextAppearance.HG.Label"/>
         </LinearLayout>
 
         <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>

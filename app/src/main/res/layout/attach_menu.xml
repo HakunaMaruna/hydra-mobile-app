@@ -10,7 +10,7 @@
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:paddingTop="8dp" android:paddingBottom="8dp"
             android:text="@string/attach" android:textColor="@color/text_primary"
-            android:textSize="15sp" android:textStyle="bold"/>
+            android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
         <ImageButton android:id="@+id/menuClose" android:layout_width="36dp"
             android:layout_height="36dp" android:src="@drawable/ic_close"
             android:background="?attr/selectableItemBackgroundBorderless"
@@ -25,7 +25,7 @@
         android:tint="@color/text_secondary"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/attach_photo"
-            android:textColor="@color/text_primary" android:textSize="15sp"/>
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/actCamera" android:layout_width="match_parent"
@@ -35,7 +35,7 @@
         android:tint="@color/text_secondary"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/attach_camera"
-            android:textColor="@color/text_primary" android:textSize="15sp"/>
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/actVideo" android:layout_width="match_parent"
@@ -45,7 +45,7 @@
         android:tint="@color/text_secondary"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/attach_video_file"
-            android:textColor="@color/text_primary" android:textSize="15sp"/>
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/actAudio" android:layout_width="match_parent"
@@ -55,7 +55,7 @@
         android:tint="@color/text_secondary"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/attach_audio"
-            android:textColor="@color/text_primary" android:textSize="15sp"/>
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/actFile" android:layout_width="match_parent"
@@ -65,7 +65,7 @@
         android:tint="@color/text_secondary"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/attach_file"
-            android:textColor="@color/text_primary" android:textSize="15sp"/>
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
     </LinearLayout>
 
     <!-- Опрос: голосование в любом чате. -->
@@ -76,7 +76,7 @@
         android:tint="@color/text_secondary"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/attach_poll"
-            android:textColor="@color/text_primary" android:textSize="15sp"/>
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
     </LinearLayout>
 
     <!-- Channels only: the long article editor. Existing compose icon, tinted
@@ -90,6 +90,6 @@
             android:importantForAccessibility="no"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="14dp" android:text="@string/attach_article"
-            android:textColor="@color/text_primary" android:textSize="15sp"/>
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
     </LinearLayout>
 </LinearLayout>

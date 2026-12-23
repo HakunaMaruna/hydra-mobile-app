@@ -17,14 +17,14 @@
 
     <TextView android:id="@+id/blockedHint" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="4dp" android:paddingBottom="8dp"
-        android:text="@string/privacy_blocked_hint" android:textColor="@color/text_secondary" android:textSize="13sp"/>
+        android:text="@string/privacy_blocked_hint" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
 
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
         <ListView android:id="@+id/blockedList" android:layout_width="match_parent" android:layout_height="match_parent"
             android:divider="@null" android:paddingStart="8dp" android:paddingEnd="8dp"/>
         <TextView android:id="@+id/blockedEmpty" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_gravity="center" android:gravity="center" android:padding="24dp"
-            android:text="@string/privacy_blocked_empty" android:textColor="@color/text_secondary" android:textSize="15sp"
+            android:text="@string/privacy_blocked_empty" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Body"
             android:visibility="gone"/>
     </FrameLayout>
 </LinearLayout>

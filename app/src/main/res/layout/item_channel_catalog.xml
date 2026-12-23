@@ -52,7 +52,7 @@
             android:paddingBottom="2dp"
             android:singleLine="true"
             android:textColor="@color/hg_chat_badge_public_text"
-            android:textSize="12sp"
+            android:textAppearance="@style/TextAppearance.HG.Caption"
             android:visibility="gone" />
 
         <LinearLayout
@@ -67,8 +67,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:textColor="@color/text_primary"
-                android:textSize="16sp"
-                android:textStyle="bold"
+                android:textAppearance="@style/TextAppearance.HG.Title"
                 android:maxLines="1"
                 android:ellipsize="end" />
         </LinearLayout>
@@ -79,7 +78,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:textColor="@color/text_secondary"
-            android:textSize="13sp"
+            android:textAppearance="@style/TextAppearance.HG.BodySmall"
             android:maxLines="3"
             android:ellipsize="end" />
 
@@ -89,7 +88,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:textColor="@color/text_secondary"
-            android:textSize="13sp" />
+            android:textAppearance="@style/TextAppearance.HG.BodySmall" />
     </LinearLayout>
 
     <TextView

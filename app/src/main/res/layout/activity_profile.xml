@@ -45,16 +45,16 @@
 
             <TextView android:id="@+id/name" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="16dp" android:textColor="@color/text_primary"
-                android:textSize="22sp" android:textStyle="bold"/>
+                android:textAppearance="@style/TextAppearance.HG.H1"/>
             <TextView android:id="@+id/jid" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginTop="4dp" android:textColor="@color/text_secondary" android:textSize="15sp"/>
+                android:layout_marginTop="4dp" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Body"/>
             <TextView android:id="@+id/roleBadge" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" android:background="@drawable/tag_moderator"
                 android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="3dp" android:paddingBottom="3dp"
-                android:text="@string/tag_moderator" android:textColor="@color/white" android:textSize="13sp" android:textStyle="bold"
+                android:text="@string/tag_moderator" android:textColor="@color/white" android:textAppearance="@style/TextAppearance.HG.Label"
                 android:visibility="gone"/>
             <TextView android:id="@+id/status" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginTop="8dp" android:textColor="@color/hg_primary_text" android:textSize="15sp"/>
+                android:layout_marginTop="8dp" android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.Body"/>
 
             <LinearLayout android:id="@+id/fingerprintCard" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="24dp" android:orientation="vertical"
@@ -65,60 +65,60 @@
                         android:src="@drawable/ic_lock" android:contentDescription="@string/encryption"/>
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                         android:layout_marginStart="10dp" android:text="@string/encryption_title"
-                        android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold"/>
+                        android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
                     <TextView android:id="@+id/fingerprintCopy" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:text="@string/copy" android:textColor="@color/hg_primary_text"
-                        android:textSize="13sp" android:textStyle="bold" android:padding="6dp"/>
+                        android:textAppearance="@style/TextAppearance.HG.Label" android:padding="6dp"/>
                 </LinearLayout>
                 <TextView android:id="@+id/fingerprintStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="6dp" android:text="@string/encryption_ok"
-                    android:textColor="@color/hg_accent" android:textSize="13sp"/>
+                    android:textColor="@color/hg_accent" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
                 <TextView android:id="@+id/fingerprint" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="10dp" android:textColor="@color/text_secondary"
-                    android:textSize="13sp" android:lineSpacingExtra="4dp"
+                    android:textAppearance="@style/TextAppearance.HG.BodySmall" android:lineSpacingExtra="4dp"
                     android:fontFamily="monospace" android:textIsSelectable="true"/>
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="8dp" android:text="@string/encryption_hint"
-                    android:textColor="@color/text_secondary" android:textSize="13sp"/>
+                    android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
             </LinearLayout>
 
             <TextView android:id="@+id/addFriend" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="16dp" android:gravity="center"
                 android:background="@drawable/bg_input" android:text="@string/add_friend"
-                android:textColor="@color/hg_primary_text" android:textSize="15sp" android:textStyle="bold"
+                android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.BodyStrong"
                 android:visibility="gone"
                 android:paddingStart="16dp" android:paddingEnd="16dp"/>
 
             <TextView android:id="@+id/openChat" android:layout_width="match_parent" android:layout_height="52dp"
                 android:layout_marginTop="24dp" android:gravity="center"
                 android:background="@drawable/bg_button" android:text="@string/profile_open_chat"
-                android:textColor="@color/text_primary" android:textSize="16sp" android:textStyle="bold"
+                android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Title"
                 android:paddingStart="16dp" android:paddingEnd="16dp"/>
 
             <TextView android:id="@+id/blockButton" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="12dp" android:gravity="center"
                 android:background="@drawable/bg_btn_secondary" android:text="@string/block_user"
-                android:textColor="@color/hg_danger_text" android:textSize="15sp"
+                android:textColor="@color/hg_danger_text" android:textAppearance="@style/TextAppearance.HG.Body"
                 android:paddingStart="16dp" android:paddingEnd="16dp"
                 android:visibility="gone"/>
 
             <TextView android:id="@+id/reportButton" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="12dp" android:gravity="center"
                 android:background="@drawable/bg_btn_secondary" android:text="@string/msg_report"
-                android:textColor="@color/hg_danger_text" android:textSize="15sp"
+                android:textColor="@color/hg_danger_text" android:textAppearance="@style/TextAppearance.HG.Body"
                 android:paddingStart="16dp" android:paddingEnd="16dp"/>
 
             <TextView android:id="@+id/phoneBook" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="16dp" android:gravity="center"
                 android:background="@drawable/bg_input" android:text="@string/contacts_title"
-                android:textColor="@color/hg_primary_text" android:textSize="15sp" android:textStyle="bold"
+                android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.BodyStrong"
                 android:visibility="gone"
                 android:paddingStart="16dp" android:paddingEnd="16dp"/>
 
             <TextView android:id="@+id/qrButton" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="16dp" android:gravity="center"
                 android:background="@drawable/bg_input" android:text="@string/profile_qr"
-                android:textColor="@color/hg_primary_text" android:textSize="15sp" android:textStyle="bold"
+                android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.BodyStrong"
                 android:paddingStart="16dp" android:paddingEnd="16dp"/>
         </LinearLayout>
     </ScrollView>

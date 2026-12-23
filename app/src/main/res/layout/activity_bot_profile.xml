@@ -10,10 +10,10 @@
             android:src="@drawable/ic_back" android:background="@drawable/bg_chat_header_island_circle"
             android:contentDescription="@string/back" android:padding="13dp" android:tint="@color/chats_text_primary" android:scaleType="centerInside" android:elevation="6dp"/>
         <TextView android:id="@+id/profileTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:textColor="@color/text_primary" android:textSize="18sp" android:textStyle="bold"
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.H2"
             android:maxLines="1" android:ellipsize="end" android:layout_marginStart="8dp"/>
         <TextView android:id="@+id/botHelpBtn" android:layout_width="48dp" android:layout_height="48dp"
-            android:gravity="center" android:text="?" android:textSize="22sp" android:textStyle="bold"
+            android:gravity="center" android:text="?" android:textAppearance="@style/TextAppearance.HG.H1"
             android:textColor="@color/chats_text_primary" android:visibility="gone"
             android:background="@drawable/bg_chat_header_island_circle"
             android:elevation="6dp"
@@ -40,8 +40,7 @@
                 </FrameLayout>
                 <TextView android:id="@+id/changePhoto" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_gravity="center_horizontal" android:layout_marginTop="10dp" android:padding="8dp"
-                    android:text="@string/bot_change_photo" android:textColor="@color/hg_primary_text"
-                    android:textStyle="bold" android:textSize="15sp"
+                    android:text="@string/bot_change_photo" android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.BodyStrong"
                     android:background="?attr/selectableItemBackgroundBorderless" android:visibility="gone"/>
                 <LinearLayout android:id="@+id/botAddressPill" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_gravity="center_horizontal" android:layout_marginTop="10dp"
@@ -53,19 +52,19 @@
                         android:src="@drawable/ic_bot" android:contentDescription="@null"/>
                     <TextView android:id="@+id/botUsername" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginStart="7dp"
-                        android:textColor="@color/hg_primary_text" android:textSize="15sp" android:textStyle="bold"/>
+                        android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
                     <ImageView android:layout_width="15dp" android:layout_height="15dp" android:layout_marginStart="8dp"
                         android:src="@drawable/ic_copy" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                 </LinearLayout>
                 <TextView android:id="@+id/botExternalText" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_gravity="center_horizontal" android:layout_marginTop="8dp" android:padding="6dp"
-                    android:textColor="@color/hg_primary_text" android:textSize="13sp"
+                    android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.BodySmall"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:clickable="true" android:focusable="true"
                     android:maxLines="1" android:ellipsize="middle"/>
                 <TextView android:id="@+id/botTagsText" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_gravity="center_horizontal" android:layout_marginTop="6dp"
-                    android:textColor="@color/text_secondary" android:textSize="12sp"
+                    android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Caption"
                     android:visibility="gone"/>
             </LinearLayout>
 
@@ -74,44 +73,44 @@
                 android:background="@drawable/bg_card" android:padding="16dp">
 
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/bot_display_name" android:textColor="@color/text_secondary" android:textSize="13sp" android:textStyle="bold"/>
+                    android:text="@string/bot_display_name" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Label"/>
                 <EditText android:id="@+id/botNameField" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="6dp" android:background="@drawable/bg_input" android:padding="10dp"
-                    android:textColor="@color/text_primary" android:textSize="15sp" android:inputType="text" android:maxLines="1"/>
+                    android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body" android:inputType="text" android:maxLines="1"/>
 
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp" android:text="@string/bot_description_label" android:textColor="@color/text_secondary" android:textSize="13sp" android:textStyle="bold"/>
+                    android:layout_marginTop="14dp" android:text="@string/bot_description_label" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Label"/>
                 <EditText android:id="@+id/botDescriptionField" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="6dp" android:background="@drawable/bg_input" android:padding="10dp"
-                    android:textColor="@color/text_primary" android:textSize="15sp" android:gravity="top"
+                    android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body" android:gravity="top"
                     android:inputType="textCapSentences|textMultiLine" android:maxLines="4" android:minLines="2"/>
 
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp" android:text="@string/bot_about_label" android:textColor="@color/text_secondary" android:textSize="13sp" android:textStyle="bold"/>
+                    android:layout_marginTop="14dp" android:text="@string/bot_about_label" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Label"/>
                 <EditText android:id="@+id/botAboutField" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="6dp" android:background="@drawable/bg_input" android:padding="10dp"
-                    android:textColor="@color/text_primary" android:textSize="15sp" android:gravity="top"
+                    android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body" android:gravity="top"
                     android:inputType="textCapSentences|textMultiLine" android:maxLines="2"/>
 
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp" android:text="@string/bot_commands_label" android:textColor="@color/text_secondary" android:textSize="13sp" android:textStyle="bold"/>
+                    android:layout_marginTop="14dp" android:text="@string/bot_commands_label" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Label"/>
                 <EditText android:id="@+id/botCommandsField" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="6dp" android:background="@drawable/bg_input" android:padding="10dp"
                     android:gravity="top" android:hint="@string/bot_commands_hint"
-                    android:textColorHint="@color/text_secondary" android:textColor="@color/text_primary" android:textSize="15sp"
+                    android:textColorHint="@color/text_secondary" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
                     android:inputType="textCapSentences|textMultiLine" android:maxLines="6" android:minLines="2"/>
 
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp" android:text="@string/bot_tags_label" android:textColor="@color/text_secondary" android:textSize="13sp" android:textStyle="bold"/>
+                    android:layout_marginTop="14dp" android:text="@string/bot_tags_label" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Label"/>
                 <EditText android:id="@+id/botTagsField" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="6dp" android:background="@drawable/bg_input" android:padding="10dp"
                     android:hint="@string/bot_tags_hint"
-                    android:textColorHint="@color/text_secondary" android:textColor="@color/text_primary" android:textSize="15sp"
+                    android:textColorHint="@color/text_secondary" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
                     android:inputType="text" android:maxLines="2"/>
 
                 <Button android:id="@+id/botSaveButton" android:layout_width="match_parent" android:layout_height="44dp"
                     android:layout_marginTop="16dp" android:text="@string/bot_save_bot" android:textAllCaps="false"
-                    android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold"
+                    android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.BodyStrong"
                     android:background="@drawable/bg_btn_secondary" android:visibility="gone"/>
             </LinearLayout>
 
@@ -119,14 +118,14 @@
                 android:layout_marginTop="12dp" android:orientation="vertical"
                 android:background="@drawable/bg_card" android:padding="16dp">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/bot_stats_label" android:textColor="@color/text_secondary" android:textSize="13sp" android:textStyle="bold"/>
+                    android:text="@string/bot_stats_label" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Label"/>
                 <TextView android:id="@+id/botStatsText" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                    android:layout_marginTop="8dp" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
                 <TextView android:id="@+id/botRatingText" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp" android:textColor="@color/text_secondary" android:textSize="13sp"/>
+                    android:layout_marginTop="6dp" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
                 <TextView android:id="@+id/botRateTitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginTop="14dp" android:text="@string/bot_rate_title" android:textColor="@color/text_secondary"
-                    android:textSize="13sp" android:textStyle="bold"/>
+                    android:textAppearance="@style/TextAppearance.HG.Label"/>
                 <LinearLayout android:id="@+id/ratingRow" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginTop="6dp" android:orientation="horizontal">
                     <TextView android:id="@+id/rate1" android:layout_width="44dp" android:layout_height="44dp" android:gravity="center" android:text="★" android:textSize="26sp" android:textColor="@color/text_tertiary" android:background="?attr/selectableItemBackgroundBorderless"/>
@@ -139,27 +138,27 @@
 
             <Button android:id="@+id/botOpenChatButton" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="16dp" android:text="@string/bot_open_chat" android:textAllCaps="false"
-                android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold"
+                android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.BodyStrong"
                 android:background="@drawable/bg_btn_secondary"/>
             <Button android:id="@+id/botFavButton" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="10dp" android:text="@string/bot_fav_add" android:textAllCaps="false"
-                android:textColor="@color/text_primary" android:textSize="15sp"
+                android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
                 android:background="@drawable/bg_btn_secondary" android:visibility="gone"/>
             <Button android:id="@+id/botPublicButton" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="10dp" android:text="@string/bot_public_hide" android:textAllCaps="false"
-                android:textColor="@color/text_primary" android:textSize="15sp"
+                android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
                 android:background="@drawable/bg_btn_secondary" android:visibility="gone"/>
             <Button android:id="@+id/botTransferButton" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="10dp" android:text="@string/bot_transfer" android:textAllCaps="false"
-                android:textColor="@color/text_primary" android:textSize="15sp"
+                android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
                 android:background="@drawable/bg_btn_secondary" android:visibility="gone"/>
             <Button android:id="@+id/botTokenButton" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="10dp" android:text="@string/bot_new_token" android:textAllCaps="false"
-                android:textColor="@color/text_primary" android:textSize="15sp"
+                android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
                 android:background="@drawable/bg_btn_secondary" android:visibility="gone"/>
             <Button android:id="@+id/botDeleteButton" android:layout_width="match_parent" android:layout_height="48dp"
                 android:layout_marginTop="10dp" android:text="@string/bot_delete_bot" android:textAllCaps="false"
-                android:textColor="@color/hg_danger_text" android:textSize="15sp"
+                android:textColor="@color/hg_danger_text" android:textAppearance="@style/TextAppearance.HG.Body"
                 android:background="@drawable/bg_btn_secondary" android:visibility="gone"/>
         </LinearLayout>
     </ScrollView>

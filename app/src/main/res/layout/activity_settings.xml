@@ -10,7 +10,7 @@
         <ImageButton android:id="@+id/back" android:layout_width="48dp" android:layout_height="48dp"
             android:src="@drawable/ic_back" android:background="@drawable/bg_chat_header_island_circle" android:contentDescription="@string/back" android:padding="13dp" android:tint="@color/chats_text_primary" android:scaleType="centerInside" android:elevation="6dp"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/tab_settings"
-            android:textColor="@color/text_primary" android:textSize="22sp" android:textStyle="bold" android:layout_marginStart="8dp"/>
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.H1" android:layout_marginStart="8dp"/>
     </LinearLayout>
 
     <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
@@ -26,7 +26,7 @@
                 <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
                     android:src="@drawable/ic_users" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                 <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:text="@string/settings_my_profile" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                    android:text="@string/settings_my_profile" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
                 <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary"/>
             </LinearLayout>
 
@@ -34,7 +34,7 @@
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:text="@string/settings_group_design" android:textColor="@color/hg_primary_text"
-                android:textSize="13sp" android:textStyle="bold"/>
+                android:textAppearance="@style/TextAppearance.HG.Label"/>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="vertical" android:background="@drawable/bg_settings_card"
                 android:layout_marginTop="8dp">
@@ -45,8 +45,8 @@
                     <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
                         android:src="@drawable/ic_moon" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/noir_theme" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/noir_theme_hint" android:textColor="@color/text_secondary" android:textSize="13sp"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/noir_theme" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/noir_theme_hint" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
                     </LinearLayout>
                     <androidx.appcompat.widget.SwitchCompat android:id="@+id/noirSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
                 </LinearLayout>
@@ -60,9 +60,9 @@
                     <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
                         android:src="@drawable/ic_image" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_wallpaper" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_wallpaper" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
                         <TextView android:id="@+id/wallpaperInfo" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textSize="13sp" android:text="@string/settings_wallpaper_default"/>
+                            android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall" android:text="@string/settings_wallpaper_default"/>
                     </LinearLayout>
                     <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary"/>
                 </LinearLayout>
@@ -76,9 +76,9 @@
                     <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
                         android:src="@drawable/ic_lock" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_omemo_devices" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_omemo_devices" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
                         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textSize="13sp"
+                            android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"
                             android:text="@string/settings_omemo_devices_hint"/>
                     </LinearLayout>
                     <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary"/>
@@ -89,7 +89,7 @@
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:text="@string/settings_group_media" android:textColor="@color/hg_primary_text"
-                android:textSize="13sp" android:textStyle="bold"/>
+                android:textAppearance="@style/TextAppearance.HG.Label"/>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="vertical" android:background="@drawable/bg_settings_card"
                 android:layout_marginTop="8dp">
@@ -100,8 +100,8 @@
                     <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
                         android:src="@drawable/ic_play" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_autoplay" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/settings_autoplay_hint" android:textColor="@color/text_secondary" android:textSize="13sp"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_autoplay" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/settings_autoplay_hint" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
                     </LinearLayout>
                     <androidx.appcompat.widget.SwitchCompat android:id="@+id/autoplaySwitch" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
                 </LinearLayout>
@@ -114,8 +114,8 @@
                     <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
                         android:src="@drawable/ic_volume_on" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_sound" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/settings_sound_hint" android:textColor="@color/text_secondary" android:textSize="13sp"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_sound" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/settings_sound_hint" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
                     </LinearLayout>
                     <androidx.appcompat.widget.SwitchCompat android:id="@+id/soundSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
                 </LinearLayout>
@@ -125,12 +125,12 @@
                 <LinearLayout android:id="@+id/fontScaleRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
                     android:orientation="horizontal" android:gravity="center_vertical"
                     android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp">
-                    <TextView android:layout_width="24dp" android:layout_height="wrap_content" android:layout_marginEnd="12dp" android:gravity="center_horizontal" android:text="@string/settings_font_scale_glyph" android:textColor="@color/text_secondary" android:textSize="18sp" android:textStyle="bold"/>
+                    <TextView android:layout_width="24dp" android:layout_height="wrap_content" android:layout_marginEnd="12dp" android:gravity="center_horizontal" android:text="@string/settings_font_scale_glyph" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.H2"/>
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_font_size" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/settings_font_size_hint" android:textColor="@color/text_secondary" android:textSize="13sp"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_font_size" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/settings_font_size_hint" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
                     </LinearLayout>
-                    <TextView android:id="@+id/fontScaleValue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:text="@string/settings_font_scale_value" android:textColor="@color/hg_primary_text" android:textSize="15sp" android:textStyle="bold"/>
+                    <TextView android:id="@+id/fontScaleValue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:text="@string/settings_font_scale_value" android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
                 </LinearLayout>
             </LinearLayout>
 
@@ -138,7 +138,7 @@
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:text="@string/settings_storage" android:textColor="@color/hg_primary_text"
-                android:textSize="13sp" android:textStyle="bold"/>
+                android:textAppearance="@style/TextAppearance.HG.Label"/>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="vertical" android:background="@drawable/bg_settings_card"
                 android:layout_marginTop="8dp" android:paddingStart="14dp" android:paddingEnd="14dp"
@@ -149,34 +149,34 @@
                     <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
                         android:src="@drawable/ic_storage" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:text="@string/settings_cache_size" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                        android:text="@string/settings_cache_size" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
                 </LinearLayout>
 
                 <com.haligali.messenger.ui.CacheDonutView android:id="@+id/cacheDonut"
                     android:layout_width="match_parent" android:layout_height="180dp" android:layout_marginTop="10dp"/>
 
                 <TextView android:id="@+id/cacheInfo" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp" android:textColor="@color/text_secondary" android:textSize="13sp"
+                    android:layout_marginTop="6dp" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"
                     android:gravity="center" android:text=""/>
 
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:orientation="horizontal" android:layout_marginTop="14dp">
                     <TextView android:id="@+id/cacheChip5" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:layout_marginEnd="8dp"
-                        android:gravity="center" android:text="@string/settings_cache_chip_5gb" android:textSize="13sp" android:textStyle="bold"
+                        android:gravity="center" android:text="@string/settings_cache_chip_5gb" android:textAppearance="@style/TextAppearance.HG.Label"
                         android:textColor="@color/text_secondary" android:background="@drawable/bg_cache_chip" android:clickable="true" android:focusable="true"/>
                     <TextView android:id="@+id/cacheChip10" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:layout_marginEnd="8dp"
-                        android:gravity="center" android:text="@string/settings_cache_chip_10gb" android:textSize="13sp" android:textStyle="bold"
+                        android:gravity="center" android:text="@string/settings_cache_chip_10gb" android:textAppearance="@style/TextAppearance.HG.Label"
                         android:textColor="@color/text_secondary" android:background="@drawable/bg_cache_chip" android:clickable="true" android:focusable="true"/>
                     <TextView android:id="@+id/cacheChip20" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:layout_marginEnd="8dp"
-                        android:gravity="center" android:text="@string/settings_cache_chip_20gb" android:textSize="13sp" android:textStyle="bold"
+                        android:gravity="center" android:text="@string/settings_cache_chip_20gb" android:textAppearance="@style/TextAppearance.HG.Label"
                         android:textColor="@color/text_secondary" android:background="@drawable/bg_cache_chip" android:clickable="true" android:focusable="true"/>
                     <TextView android:id="@+id/cacheChip50" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1"
-                        android:gravity="center" android:text="@string/settings_cache_chip_50gb" android:textSize="13sp" android:textStyle="bold"
+                        android:gravity="center" android:text="@string/settings_cache_chip_50gb" android:textAppearance="@style/TextAppearance.HG.Label"
                         android:textColor="@color/text_secondary" android:background="@drawable/bg_cache_chip" android:clickable="true" android:focusable="true"/>
                 </LinearLayout>
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
                     android:text="@string/settings_cache_hint"
-                    android:textColor="@color/text_tertiary" android:textSize="12sp"/>
+                    android:textColor="@color/text_tertiary" android:textAppearance="@style/TextAppearance.HG.Caption"/>
 
                 <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider"
                     android:layout_marginTop="12dp" android:layout_marginBottom="2dp"/>
@@ -188,7 +188,7 @@
                     <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
                         android:src="@drawable/ic_trash" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                        android:text="@string/settings_clear_media_cache" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                        android:text="@string/settings_clear_media_cache" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
                     <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary"/>
                 </LinearLayout>
 
@@ -199,7 +199,7 @@
                     <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
                         android:src="@drawable/ic_trash" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                        android:text="@string/settings_clear_local_cache" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                        android:text="@string/settings_clear_local_cache" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
                     <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary"/>
                 </LinearLayout>
 
@@ -209,7 +209,7 @@
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:text="@string/settings_group_updates" android:textColor="@color/hg_primary_text"
-                android:textSize="13sp" android:textStyle="bold"/>
+                android:textAppearance="@style/TextAppearance.HG.Label"/>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="vertical" android:background="@drawable/bg_settings_card"
                 android:layout_marginTop="8dp">
@@ -221,9 +221,9 @@
                     <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
                         android:src="@drawable/ic_download" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_check_updates" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_check_updates" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
                         <TextView android:id="@+id/updateInfo" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textSize="13sp" android:text="@string/settings_check_updates_hint"/>
+                            android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall" android:text="@string/settings_check_updates_hint"/>
                     </LinearLayout>
                     <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary"/>
                 </LinearLayout>
@@ -236,8 +236,8 @@
                     <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
                         android:src="@drawable/ic_check_circle_on" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_auto_updates" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textSize="13sp" android:text="@string/settings_auto_updates_hint"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_auto_updates" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall" android:text="@string/settings_auto_updates_hint"/>
                     </LinearLayout>
                     <androidx.appcompat.widget.SwitchCompat android:id="@+id/updateAutoCheckSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
                 </LinearLayout>
@@ -250,8 +250,8 @@
                     <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
                         android:src="@drawable/ic_download" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_auto_download" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textSize="13sp" android:text="@string/settings_auto_download_hint"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_auto_download" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall" android:text="@string/settings_auto_download_hint"/>
                     </LinearLayout>
                     <androidx.appcompat.widget.SwitchCompat android:id="@+id/updateAutoDownloadSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
                 </LinearLayout>
@@ -261,10 +261,10 @@
                 <LinearLayout android:id="@+id/updateWifiRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
                     android:orientation="horizontal" android:gravity="center_vertical"
                     android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp">
-                    <TextView android:layout_width="24dp" android:layout_height="wrap_content" android:layout_marginEnd="12dp" android:gravity="center_horizontal" android:text="Wi-Fi" android:textColor="@color/text_secondary" android:textSize="12sp" android:textStyle="bold"/>
+                    <TextView android:layout_width="24dp" android:layout_height="wrap_content" android:layout_marginEnd="12dp" android:gravity="center_horizontal" android:text="Wi-Fi" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.CaptionStrong"/>
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_wifi_only" android:textColor="@color/text_primary" android:textSize="15sp"/>
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textSize="13sp" android:text="@string/settings_wifi_only_hint"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_wifi_only" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall" android:text="@string/settings_wifi_only_hint"/>
                     </LinearLayout>
                     <androidx.appcompat.widget.SwitchCompat android:id="@+id/updateWifiOnlySwitch" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
                 </LinearLayout>
@@ -274,7 +274,7 @@
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:text="@string/settings_diagnostics" android:textColor="@color/hg_primary_text"
-                android:textSize="13sp" android:textStyle="bold"/>
+                android:textAppearance="@style/TextAppearance.HG.Label"/>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="vertical" android:background="@drawable/bg_settings_card"
                 android:layout_marginTop="8dp">
@@ -286,9 +286,9 @@
                     <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="12dp"
                         android:src="@drawable/ic_history" android:tint="@color/text_secondary" android:contentDescription="@null"/>
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_logs" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/settings_logs" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
                         <TextView android:id="@+id/logsInfo" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textSize="13sp"
+                            android:layout_marginTop="2dp" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"
                             android:text="@string/settings_logs_hint"/>
                     </LinearLayout>
                     <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/ic_chevron" android:autoMirrored="true" android:tint="@color/text_tertiary"/>
@@ -300,12 +300,12 @@
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:text="@string/settings_group_about" android:textColor="@color/hg_primary_text"
-                android:textSize="13sp" android:textStyle="bold"/>
+                android:textAppearance="@style/TextAppearance.HG.Label"/>
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
-                android:textColor="@color/text_tertiary" android:textSize="13sp"
+                android:textColor="@color/text_tertiary" android:textAppearance="@style/TextAppearance.HG.BodySmall"
                 android:text="@string/settings_about_desc"/>
             <TextView android:id="@+id/appVersion" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="6dp" android:textColor="@color/text_secondary" android:textSize="13sp"
+                android:layout_marginTop="6dp" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"
                 android:text=""/>
         </LinearLayout>
     </ScrollView>

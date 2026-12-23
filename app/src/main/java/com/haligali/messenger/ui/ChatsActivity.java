@@ -35,7 +35,8 @@ import java.util.Locale;
 public class ChatsActivity extends BaseActivity implements XmppManager.XmppListener {
 
     private ListView list;
-    private TextView empty, me;
+    private View empty;
+    private TextView me;
     private ConversationAdapter adapter;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
@@ -73,7 +74,15 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         empty = findViewById(R.id.empty);
         // Empty state offers an action instead of a dead text line.
         if (empty != null) {
-            empty.setText(getString(R.string.no_chats) + "\n\n" + getString(R.string.chats_empty_action));
+            ImageView emptyIcon = empty.findViewById(R.id.emptyStateIcon);
+            TextView emptyTitle = empty.findViewById(R.id.emptyStateTitle);
+            TextView emptyAction = empty.findViewById(R.id.emptyStateAction);
+            if (emptyIcon != null) emptyIcon.setImageResource(R.drawable.ic_chats);
+            if (emptyTitle != null) emptyTitle.setText(R.string.no_chats);
+            if (emptyAction != null) {
+                emptyAction.setText(R.string.chats_empty_action);
+                emptyAction.setVisibility(View.VISIBLE);
+            }
             empty.setOnClickListener(v -> {
                 View compose = findViewById(R.id.newChat);
                 if (compose != null) showNewChatMenu(compose);
@@ -415,10 +424,14 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
             });
 
             android.widget.LinearLayout recent = v.findViewById(R.id.dlRecentList);
-            TextView empty = v.findViewById(R.id.dlEmpty);
+            View empty = v.findViewById(R.id.dlEmpty);
             java.util.List<com.haligali.messenger.util.DownloadStore.Item> items = com.haligali.messenger.util.DownloadStore.list(this);
             recent.removeAllViews();
             if (items.isEmpty()) {
+                ImageView emptyIcon = empty.findViewById(R.id.emptyStateIcon);
+                TextView emptyTitle = empty.findViewById(R.id.emptyStateTitle);
+                if (emptyIcon != null) emptyIcon.setImageResource(R.drawable.ic_download);
+                if (emptyTitle != null) emptyTitle.setText(R.string.downloads_empty);
                 empty.setVisibility(View.VISIBLE);
             } else {
                 empty.setVisibility(View.GONE);
@@ -802,7 +815,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                         android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
                 lp.setMarginEnd(dp(8));
                 tv.setLayoutParams(lp);
-                tv.setOnClickListener(v -> { typeFilter = key; refresh(); });
+                tv.setOnClickListener(v -> { typeFilter = key; refresh(); crossFadeList(); });
                 chips.addView(tv);
             }
         }
@@ -815,8 +828,19 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
             android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
             bg.setCornerRadius(dp(16));
             bg.setColor(getResources().getColor(sel ? R.color.hg_primary : R.color.hg_surface_2));
-            tv.setBackground(bg);
+            // Обернуть заливку в ripple: нажатие подсвечивается, но форма/цвет чипа сохраняются.
+            android.content.res.ColorStateList rippleColor =
+                    android.content.res.ColorStateList.valueOf(getResources().getColor(R.color.hg_ripple));
+            tv.setBackground(new android.graphics.drawable.RippleDrawable(rippleColor, bg, null));
         }
+    }
+
+    /** Мягкий cross-fade списка при смене фильтра — список не «мигает» и не перерисовывается резко. */
+    private void crossFadeList() {
+        if (list == null) return;
+        list.setAlpha(0f);
+        list.animate().alpha(1f).setDuration(200)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     }
 
     /** True when the conversation passes the selected type filter. */

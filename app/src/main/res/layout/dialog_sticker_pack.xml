@@ -34,7 +34,7 @@
         android:singleLine="true"
         android:textColor="@color/text_primary"
         android:textColorHint="@color/text_secondary"
-        android:textSize="16sp"
+        android:textAppearance="@style/TextAppearance.HG.BodyLarge"
         android:autofillHints=""/>
 
     <EditText
@@ -50,7 +50,7 @@
         android:padding="14dp"
         android:textColor="@color/text_primary"
         android:textColorHint="@color/text_secondary"
-        android:textSize="15sp"
+        android:textAppearance="@style/TextAppearance.HG.Body"
         android:visibility="gone"
         android:autofillHints=""/>
 
@@ -67,7 +67,7 @@
         android:padding="14dp"
         android:textColor="@color/text_primary"
         android:textColorHint="@color/text_secondary"
-        android:textSize="15sp"
+        android:textAppearance="@style/TextAppearance.HG.Body"
         android:autofillHints=""/>
 
     <CheckBox
@@ -77,7 +77,7 @@
         android:layout_marginTop="10dp"
         android:text="@string/pack_emoji_type"
         android:textColor="@color/text_primary"
-        android:textSize="15sp"
+        android:textAppearance="@style/TextAppearance.HG.Body"
         android:visibility="gone"/>
 
     <!-- ZIP picker: outlined brand button. The old flat secondary fill was
@@ -103,8 +103,7 @@
             android:layout_marginStart="8dp"
             android:text="@string/pack_zip_choose"
             android:textColor="@color/hg_primary_text"
-            android:textSize="15sp"
-            android:textStyle="bold"/>
+            android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
     </LinearLayout>
 
     <TextView
@@ -115,7 +114,7 @@
         android:ellipsize="middle"
         android:maxLines="1"
         android:textColor="@color/hg_primary_text"
-        android:textSize="13sp"
+        android:textAppearance="@style/TextAppearance.HG.BodySmall"
         android:visibility="gone"/>
 
     <TextView
@@ -124,7 +123,7 @@
         android:layout_marginTop="8dp"
         android:text="@string/pack_zip_hint"
         android:textColor="@color/text_secondary"
-        android:textSize="13sp"/>
+        android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -143,7 +142,7 @@
             android:text="@string/sticker_pack_cancel"
             android:textAllCaps="false"
             android:textColor="@color/text_primary"
-            android:textSize="15sp"/>
+            android:textAppearance="@style/TextAppearance.HG.Body"/>
 
         <Button
             android:id="@+id/packCreateBtn"
@@ -156,7 +155,6 @@
             android:text="@string/sticker_pack_create_btn"
             android:textAllCaps="false"
             android:textColor="@color/hg_primary_text"
-            android:textSize="15sp"
-            android:textStyle="bold"/>
+            android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
     </LinearLayout>
 </LinearLayout>

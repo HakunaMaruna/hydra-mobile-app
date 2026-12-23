@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Палитра экрана каталога «Боты и приложения» (формат etra).
+      Начиная с P1 каталог больше не «сознательно тёмный»: цвета зависят от темы и
+      опираются на основную палитру (hg_*), поэтому в светлой теме исчезает
+      «чёрный модуль» внутри светлого приложения. Тёмная версия — values-night/catalog.xml.
+      Все значения — единый источник правды, магических значений в layout/коде нет.
+    -->
+    <color name="hg_cat_bg">@color/hg_bg</color>                  <!-- фон экрана -->
+    <color name="hg_cat_card">@color/hg_surface</color>           <!-- поверхность карточки -->
+    <color name="hg_cat_field">@color/hg_surface_2</color>        <!-- поисковая строка / скелетон -->
+    <color name="hg_cat_pill">@color/hg_surface_3</color>         <!-- плашка категории -->
+    <color name="hg_cat_stroke">#E1E1E5</color>                   <!-- мягкая обводка -->
+    <color name="hg_cat_text">@color/hg_text</color>              <!-- основной текст -->
+    <color name="hg_cat_text_muted">@color/hg_text_2</color>      <!-- вторичный текст -->
+    <color name="hg_cat_link">@color/hg_primary_text</color>      <!-- ссылки / акцент (читаемо на светлом) -->
+    <color name="hg_cat_on_link">#FFFFFF</color>                  <!-- текст на акцентном чипе -->
+    <color name="hg_cat_delete">#C62828</color>                   <!-- только удаление -->
+
+    <!-- Бейджи: светлая заливка + тёмный текст, одинаково в обеих темах,
+         поэтому заданы константами без -night-версии. -->
+    <color name="hg_cat_badge_bot">#B39DDB</color>                <!-- ярлык «БОТ» -->
+    <color name="hg_cat_badge_app">#FFCE6B</color>                <!-- ярлык «ПРИЛОЖЕНИЕ» -->
+    <color name="hg_cat_badge_new">#A7E3C0</color>                <!-- ярлык «НОВЫЙ» -->
+    <color name="hg_cat_on_badge">#14151A</color>                 <!-- текст на светлом бейдже -->
+</resources>

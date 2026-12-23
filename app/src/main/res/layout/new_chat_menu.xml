@@ -14,7 +14,7 @@
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:paddingTop="6dp" android:paddingBottom="6dp"
             android:text="@string/new_chat_menu_title" android:textColor="@color/text_primary"
-            android:textSize="16sp" android:textStyle="bold"/>
+            android:textAppearance="@style/TextAppearance.HG.Title"/>
         <ImageButton android:id="@+id/menuClose" android:layout_width="36dp"
             android:layout_height="36dp" android:src="@drawable/ic_close"
             android:background="?attr/selectableItemBackgroundBorderless"
@@ -31,7 +31,7 @@
             android:src="@drawable/ic_chats" android:importantForAccessibility="no"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/new_chat"
-            android:textColor="@color/text_primary" android:textSize="15sp"/>
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/actionNewGroup"
@@ -43,7 +43,7 @@
             android:src="@drawable/ic_group" android:importantForAccessibility="no"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/new_group"
-            android:textColor="@color/text_primary" android:textSize="15sp"/>
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/actionNewChannel"
@@ -55,7 +55,7 @@
             android:src="@drawable/ic_channel" android:importantForAccessibility="no"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/new_channel"
-            android:textColor="@color/text_primary" android:textSize="15sp"/>
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/actionCommunities"
@@ -67,7 +67,7 @@
             android:src="@drawable/ic_group" android:importantForAccessibility="no"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/communities_title"
-            android:textColor="@color/text_primary" android:textSize="15sp"/>
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/actionBrowseChannels"
@@ -79,7 +79,7 @@
             android:src="@drawable/ic_chats" android:importantForAccessibility="no"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/channel_catalog"
-            android:textColor="@color/text_primary" android:textSize="15sp"/>
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
     </LinearLayout>
     <LinearLayout android:id="@+id/actionScanQr"
         android:layout_width="match_parent" android:layout_height="52dp"
@@ -90,6 +90,6 @@
             android:src="@drawable/ic_qr" android:importantForAccessibility="no"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="14dp" android:text="@string/qr_scan_menu"
-            android:textColor="@color/text_primary" android:textSize="15sp"/>
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
     </LinearLayout>
 </LinearLayout>

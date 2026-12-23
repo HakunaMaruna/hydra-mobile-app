@@ -15,31 +15,31 @@
 
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="8dp" android:text="@string/community_invite_hours_hint"
-        android:textColor="@color/text_secondary" android:textSize="13sp"/>
+        android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
     <EditText android:id="@+id/communityInviteHours" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:layout_marginTop="4dp"
         android:background="@drawable/bg_chats_search" android:paddingStart="14dp"
         android:paddingEnd="14dp" android:minHeight="48dp" android:singleLine="true"
         android:inputType="number" android:hint="@string/community_invite_hours_value"
         android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
-        android:textSize="15sp"/>
+        android:textAppearance="@style/TextAppearance.HG.Body"/>
 
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="8dp" android:text="@string/community_invite_uses_hint"
-        android:textColor="@color/text_secondary" android:textSize="13sp"/>
+        android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
     <EditText android:id="@+id/communityInviteMaxUses" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:layout_marginTop="4dp"
         android:background="@drawable/bg_chats_search" android:paddingStart="14dp"
         android:paddingEnd="14dp" android:minHeight="48dp" android:singleLine="true"
         android:inputType="number" android:hint="@string/community_invite_uses_value"
         android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary"
-        android:textSize="15sp"/>
+        android:textAppearance="@style/TextAppearance.HG.Body"/>
 
     <TextView android:id="@+id/communityInviteCreate" android:layout_width="match_parent"
         android:layout_height="48dp" android:layout_marginTop="10dp" android:gravity="center"
         android:background="@drawable/bg_select_pill"
         android:text="@string/community_invite_create" android:textColor="@color/hg_primary_text"
-        android:textSize="15sp" android:textStyle="bold" android:clickable="true"
+        android:textAppearance="@style/TextAppearance.HG.BodyStrong" android:clickable="true"
         android:focusable="true"/>
 
     <ScrollView android:layout_width="match_parent" android:layout_height="wrap_content"

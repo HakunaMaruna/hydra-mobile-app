@@ -39,7 +39,8 @@ public class GlobalSearchActivity extends BaseActivity {
     private EditText search;
     private View clearBtn;
     private ProgressBar progress;
-    private TextView status;
+    private View status;
+    private TextView statusTitle;
     private RecyclerView list;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
@@ -73,6 +74,11 @@ public class GlobalSearchActivity extends BaseActivity {
         clearBtn = findViewById(R.id.clear);
         progress = findViewById(R.id.progress);
         status = findViewById(R.id.status);
+        if (status != null) {
+            statusTitle = status.findViewById(R.id.emptyStateTitle);
+            ImageView statusIcon = status.findViewById(R.id.emptyStateIcon);
+            if (statusIcon != null) statusIcon.setImageResource(R.drawable.ic_search);
+        }
         list = findViewById(R.id.list);
 
         list.setLayoutManager(new LinearLayoutManager(this));
@@ -86,7 +92,14 @@ public class GlobalSearchActivity extends BaseActivity {
             tv.setText(TABS[i]);
             tv.setPadding(dp(14), dp(8), dp(14), dp(8));
             tv.setTextSize(14);
-            tv.setOnClickListener(v -> { currentTab = idx; updateTabs(); apply(); });
+            tv.setBackgroundResource(R.drawable.bg_tab_ripple);
+            tv.setOnClickListener(v -> {
+                if (currentTab == idx) return;
+                currentTab = idx;
+                updateTabs();
+                apply();
+                crossFadeList();
+            });
             tabsLayout.addView(tv);
             tabViews.add(tv);
         }
@@ -356,13 +369,21 @@ public class GlobalSearchActivity extends BaseActivity {
     private void showStatus(String text) {
         if (status == null) return;
         if (text == null || text.isEmpty()) { status.setVisibility(View.GONE); return; }
-        status.setText(text);
+        if (statusTitle != null) statusTitle.setText(text);
         status.setVisibility(View.VISIBLE);
     }
 
     private void hideStatus() {
         if (status == null) return;
         status.setVisibility(View.GONE);
+    }
+
+    /** Мягкий cross-fade результатов при смене вкладки — контент не «мигает». */
+    private void crossFadeList() {
+        if (list == null) return;
+        list.setAlpha(0f);
+        list.animate().alpha(1f).setDuration(200)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }

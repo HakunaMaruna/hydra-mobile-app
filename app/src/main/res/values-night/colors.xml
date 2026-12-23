@@ -26,6 +26,8 @@
     <color name="hg_on_primary">#0C1A12</color>
     <color name="hg_primary_container">#1C2A22</color>
     <color name="hg_on_primary_container">#BDEFD0</color>
+    <!-- Ripple-подсветка нажатий: брендовый зелёный @ ~15% на тёмном фоне. -->
+    <color name="hg_ripple">#265ED98A</color>
 
     <!-- Semantic accents -->
     <color name="hg_accent">#5ED98A</color>

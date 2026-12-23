@@ -19,7 +19,7 @@
         <LinearLayout android:id="@+id/tabWall" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1"
             android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
             android:orientation="vertical" android:gravity="center"
-            android:background="@android:color/transparent" android:clipChildren="false"
+            android:background="@drawable/bg_tab_ripple" android:clipChildren="false"
             android:focusable="true"
             android:contentDescription="@string/tab_wall">
             <ImageView android:id="@+id/icWall" android:layout_width="30dp" android:layout_height="30dp"
@@ -29,7 +29,7 @@
         <LinearLayout android:id="@+id/tabChats" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1"
             android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
             android:orientation="vertical" android:gravity="center"
-            android:background="@android:color/transparent" android:clipChildren="false" android:clipToPadding="false"
+            android:background="@drawable/bg_tab_ripple" android:clipChildren="false" android:clipToPadding="false"
             android:focusable="true"
             android:contentDescription="@string/tab_chats">
             <FrameLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:clipChildren="false" android:clipToPadding="false">
@@ -42,14 +42,14 @@
                     android:elevation="8dp" android:translationZ="8dp" android:importantForAccessibility="no">
                     <TextView android:id="@+id/badgeChatsMention" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:text="@string/mention_badge" android:textColor="@color/hg_primary_text"
-                        android:textSize="11sp" android:textStyle="bold"
+                        android:textAppearance="@style/TextAppearance.HG.Micro"
                         android:background="@drawable/bg_mention_badge" android:visibility="gone" android:layout_marginEnd="2dp"/>
                     <TextView android:id="@+id/badgeChats" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:minWidth="20dp" android:minHeight="20dp" android:gravity="center"
                         android:paddingStart="5dp" android:paddingEnd="5dp"
                         android:paddingTop="2dp" android:paddingBottom="2dp"
                         android:includeFontPadding="false"
-                        android:textColor="@color/hg_on_primary" android:textSize="11sp" android:textStyle="bold"
+                        android:textColor="@color/hg_on_primary" android:textAppearance="@style/TextAppearance.HG.Micro"
                         android:background="@drawable/bg_unread_badge" android:elevation="8dp" android:translationZ="8dp"
                         android:visibility="gone"/>
                 </LinearLayout>
@@ -59,7 +59,7 @@
         <LinearLayout android:id="@+id/tabBots" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1"
             android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
             android:orientation="vertical" android:gravity="center"
-            android:background="@android:color/transparent" android:clipChildren="false"
+            android:background="@drawable/bg_tab_ripple" android:clipChildren="false"
             android:focusable="true"
             android:contentDescription="@string/tab_bots">
             <ImageView android:id="@+id/icBots" android:layout_width="30dp" android:layout_height="30dp"
@@ -69,7 +69,7 @@
         <LinearLayout android:id="@+id/tabSettings" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1"
             android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
             android:orientation="vertical" android:gravity="center"
-            android:background="@android:color/transparent" android:clipChildren="false"
+            android:background="@drawable/bg_tab_ripple" android:clipChildren="false"
             android:focusable="true"
             android:contentDescription="@string/tab_settings">
             <ImageView android:id="@+id/icSettings" android:layout_width="30dp" android:layout_height="30dp"

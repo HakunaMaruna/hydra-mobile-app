@@ -9,7 +9,7 @@
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:padding="8dp"
             android:text="@string/downloads_title" android:textColor="@color/text_primary"
-            android:textSize="18sp" android:textStyle="bold"/>
+            android:textAppearance="@style/TextAppearance.HG.H2"/>
         <ImageButton android:id="@+id/menuClose" android:layout_width="40dp"
             android:layout_height="40dp" android:src="@drawable/ic_close"
             android:background="?attr/selectableItemBackgroundBorderless"
@@ -21,21 +21,21 @@
         android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/tab_ripple" android:paddingStart="8dp" android:paddingEnd="8dp">
         <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_attach" android:contentDescription="@null"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="14dp"
-            android:text="@string/downloads_internal" android:textColor="@color/text_primary" android:textSize="15sp"/>
+            android:text="@string/downloads_internal" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/dlSystem" android:layout_width="match_parent" android:layout_height="48dp"
         android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/tab_ripple" android:paddingStart="8dp" android:paddingEnd="8dp">
         <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_download" android:contentDescription="@null"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="14dp"
-            android:text="@string/downloads_system" android:textColor="@color/text_primary" android:textSize="15sp"/>
+            android:text="@string/downloads_system" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/dlGallery" android:layout_width="match_parent" android:layout_height="48dp"
         android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/tab_ripple" android:paddingStart="8dp" android:paddingEnd="8dp">
         <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_image" android:contentDescription="@null"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="14dp"
-            android:text="@string/downloads_gallery" android:textColor="@color/text_primary" android:textSize="15sp"/>
+            android:text="@string/downloads_gallery" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
     </LinearLayout>
 
     <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="8dp" android:layout_marginBottom="8dp"
@@ -43,12 +43,13 @@
 
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
         android:text="@string/downloads_recent" android:textColor="@color/text_secondary"
-        android:textSize="13sp" android:textStyle="bold" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingBottom="6dp"/>
+        android:textAppearance="@style/TextAppearance.HG.Label" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingBottom="6dp"/>
 
     <LinearLayout android:id="@+id/dlRecentList" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical"/>
 
-    <TextView android:id="@+id/dlEmpty" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="@string/downloads_empty" android:textColor="@color/text_secondary"
-        android:textSize="15sp" android:padding="10dp" android:visibility="gone"/>
+    <include layout="@layout/include_empty_state"
+        android:id="@+id/dlEmpty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"/>
 </LinearLayout>

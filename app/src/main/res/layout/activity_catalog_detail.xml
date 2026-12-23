@@ -30,8 +30,7 @@
             android:layout_weight="1"
             android:layout_marginStart="8dp"
             android:textColor="@color/text_primary"
-            android:textSize="18sp"
-            android:textStyle="bold"
+            android:textAppearance="@style/TextAppearance.HG.H2"
             android:maxLines="1"
             android:ellipsize="end" />
 
@@ -84,8 +83,7 @@
                         android:layout_height="68dp"
                         android:gravity="center"
                         android:textColor="@color/white"
-                        android:textSize="28sp"
-                        android:textStyle="bold"
+                        android:textAppearance="@style/TextAppearance.HG.Display"
                         android:background="@drawable/avatar_bg" />
 
                     <ImageView
@@ -123,7 +121,7 @@
                             android:paddingBottom="2dp"
                             android:singleLine="true"
                             android:textColor="@color/white"
-                            android:textSize="11sp" />
+                            android:textAppearance="@style/TextAppearance.HG.Time" />
 
                         <TextView
                             android:id="@+id/owner"
@@ -132,7 +130,7 @@
                             android:layout_weight="1"
                             android:layout_marginStart="8dp"
                             android:textColor="@color/text_secondary"
-                            android:textSize="13sp"
+                            android:textAppearance="@style/TextAppearance.HG.BodySmall"
                             android:singleLine="true"
                             android:ellipsize="end" />
                     </LinearLayout>
@@ -143,8 +141,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:textColor="@color/text_primary"
-                        android:textSize="15sp"
-                        android:textStyle="bold"
+                        android:textAppearance="@style/TextAppearance.HG.BodyStrong"
                         android:maxLines="2"
                         android:ellipsize="end" />
 
@@ -154,7 +151,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:textColor="@color/text_secondary"
-                        android:textSize="13sp" />
+                        android:textAppearance="@style/TextAppearance.HG.BodySmall" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -187,8 +184,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:textColor="@color/text_primary"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
+                        android:textAppearance="@style/TextAppearance.HG.H2" />
 
                     <TextView
                         android:id="@+id/statRatingLabel"
@@ -196,7 +192,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:textColor="@color/text_secondary"
-                        android:textSize="11sp" />
+                        android:textAppearance="@style/TextAppearance.HG.Time" />
                 </LinearLayout>
 
                 <View
@@ -216,8 +212,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:textColor="@color/text_primary"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
+                        android:textAppearance="@style/TextAppearance.HG.H2" />
 
                     <TextView
                         android:id="@+id/statInstallsLabel"
@@ -225,7 +220,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:textColor="@color/text_secondary"
-                        android:textSize="11sp"
+                        android:textAppearance="@style/TextAppearance.HG.Time"
                         android:text="@string/detail_installs" />
                 </LinearLayout>
 
@@ -246,8 +241,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:textColor="@color/text_primary"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
+                        android:textAppearance="@style/TextAppearance.HG.H2" />
 
                     <TextView
                         android:id="@+id/statCommentsLabel"
@@ -255,7 +249,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:textColor="@color/text_secondary"
-                        android:textSize="11sp"
+                        android:textAppearance="@style/TextAppearance.HG.Time"
                         android:text="@string/detail_comments" />
                 </LinearLayout>
             </LinearLayout>
@@ -276,8 +270,7 @@
                     android:minWidth="0dp"
                     android:background="@drawable/bg_btn_primary"
                     android:textColor="@color/hg_on_primary_container"
-                    android:textSize="15sp"
-                    android:textStyle="bold"
+                    android:textAppearance="@style/TextAppearance.HG.BodyStrong"
                     android:textAllCaps="false"
                     android:paddingStart="16dp"
                     android:paddingEnd="16dp" />
@@ -307,8 +300,7 @@
                 android:layout_marginTop="18dp"
                 android:text="@string/detail_rating_your"
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:textAppearance="@style/TextAppearance.HG.Label" />
 
             <LinearLayout
                 android:id="@+id/ratingRow"
@@ -325,8 +317,7 @@
                 android:layout_marginTop="16dp"
                 android:text="@string/detail_description"
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:textAppearance="@style/TextAppearance.HG.Label" />
 
             <TextView
                 android:id="@+id/description"
@@ -334,7 +325,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:textColor="@color/text_primary"
-                android:textSize="15sp"
+                android:textAppearance="@style/TextAppearance.HG.Body"
                 android:lineSpacingExtra="3sp" />
 
             <!-- Категория и теги -->
@@ -345,8 +336,7 @@
                 android:layout_marginTop="16dp"
                 android:text="@string/detail_tags"
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp"
-                android:textStyle="bold"
+                android:textAppearance="@style/TextAppearance.HG.Label"
                 android:visibility="gone" />
 
             <HorizontalScrollView
@@ -372,8 +362,7 @@
                 android:layout_marginTop="16dp"
                 android:text="@string/detail_screenshots"
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp"
-                android:textStyle="bold"
+                android:textAppearance="@style/TextAppearance.HG.Label"
                 android:visibility="gone" />
 
             <HorizontalScrollView
@@ -412,8 +401,7 @@
                     android:layout_weight="1"
                     android:text="@string/detail_comments"
                     android:textColor="@color/text_primary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
+                    android:textAppearance="@style/TextAppearance.HG.Title" />
 
                 <Button
                     android:id="@+id/btnWriteReview"
@@ -423,8 +411,7 @@
                     android:background="@drawable/bg_btn_outline"
                     android:text="@string/detail_write_review"
                     android:textColor="@color/hg_primary"
-                    android:textSize="13sp"
-                    android:textStyle="bold"
+                    android:textAppearance="@style/TextAppearance.HG.Label"
                     android:textAllCaps="false"
                     android:paddingStart="12dp"
                     android:paddingEnd="12dp" />
@@ -437,7 +424,7 @@
                 android:layout_marginTop="10dp"
                 android:text="@string/detail_reviews_loading"
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp"
+                android:textAppearance="@style/TextAppearance.HG.BodySmall"
                 android:visibility="gone" />
 
             <LinearLayout
@@ -456,7 +443,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:text="@string/detail_report"
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp"
+                android:textAppearance="@style/TextAppearance.HG.BodySmall"
                 android:textAllCaps="false"
                 android:paddingStart="4dp"
                 android:paddingEnd="4dp" />

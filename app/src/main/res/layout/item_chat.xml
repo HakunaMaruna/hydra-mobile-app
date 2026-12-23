@@ -28,8 +28,7 @@
                 android:background="@drawable/avatar_bg"
                 android:gravity="center"
                 android:textColor="@color/hg_on_primary"
-                android:textSize="16sp"
-                android:textStyle="bold"
+                android:textAppearance="@style/TextAppearance.HG.Title"
                 android:importantForAccessibility="no"/>
 
             <ImageView
@@ -76,8 +75,7 @@
                     android:layout_height="wrap_content"
                     android:maxWidth="190dp"
                     android:textColor="@color/chats_text_primary"
-                    android:textSize="16sp"
-                    android:textStyle="bold"
+                    android:textAppearance="@style/TextAppearance.HG.Title"
                     android:singleLine="true"
                     android:ellipsize="end"/>
 
@@ -142,7 +140,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="@color/chats_text_muted"
-                    android:textSize="11sp"
+                    android:textAppearance="@style/TextAppearance.HG.Time"
                     android:singleLine="true"/>
 
                 <!-- Kept for code that binds tags/groups: the title line stays clean,
@@ -168,7 +166,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:textColor="@color/chats_text_secondary"
-                android:textSize="13sp"
+                android:textAppearance="@style/TextAppearance.HG.BodySmall"
                 android:lineSpacingExtra="1sp"
                 android:maxLines="1"
                 android:ellipsize="end"/>

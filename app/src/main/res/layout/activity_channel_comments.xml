@@ -12,9 +12,9 @@
             android:orientation="vertical" android:gravity="center_vertical" android:layout_marginStart="8dp">
             <TextView android:id="@+id/commentsTitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/channel_comments_title" android:textColor="@color/text_primary"
-                android:textSize="18sp" android:textStyle="bold"/>
+                android:textAppearance="@style/TextAppearance.HG.H2"/>
             <TextView android:id="@+id/commentsSubtitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:textColor="@color/text_secondary" android:textSize="13sp"
+                android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"
                 android:maxLines="1" android:ellipsize="end"/>
         </LinearLayout>
     </LinearLayout>
@@ -22,7 +22,7 @@
     <TextView android:id="@+id/postPreview" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:layout_marginBottom="4dp"
         android:background="@drawable/bg_card" android:padding="12dp"
-        android:textColor="@color/text_secondary" android:textSize="13sp"
+        android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"
         android:maxLines="3" android:ellipsize="end" android:visibility="gone"/>
 
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
@@ -33,7 +33,7 @@
         <TextView android:id="@+id/commentsEmpty" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_gravity="center" android:gravity="center"
             android:text="@string/channel_comments_empty" android:textColor="@color/text_secondary"
-            android:textSize="15sp" android:visibility="gone"/>
+            android:textAppearance="@style/TextAppearance.HG.Body" android:visibility="gone"/>
     </FrameLayout>
 
     <!-- Same transparent composer host as in a normal chat: the floating
@@ -50,9 +50,9 @@
             <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
                 android:layout_marginStart="10dp" android:orientation="vertical">
                 <TextView android:id="@+id/commentReplyAuthor" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:textColor="@color/hg_primary_text" android:textSize="13sp" android:textStyle="bold"/>
+                    android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.Label"/>
                 <TextView android:id="@+id/commentReplyText" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:textColor="@color/text_secondary" android:textSize="13sp"
+                    android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"
                     android:maxLines="2" android:ellipsize="end"/>
             </LinearLayout>
             <ImageButton android:id="@+id/commentReplyClose" android:layout_width="40dp" android:layout_height="40dp"

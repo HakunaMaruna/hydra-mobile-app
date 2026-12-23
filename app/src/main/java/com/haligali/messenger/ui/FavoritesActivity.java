@@ -6,6 +6,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -38,7 +39,7 @@ public class FavoritesActivity extends BaseActivity {
 
     private final List<Bookmark> items = new ArrayList<>();
     private BookAdapter adapter;
-    private TextView emptyView;
+    private View emptyView;
     private final SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
     private final SimpleDateFormat dateFmt = new SimpleDateFormat("dd.MM, HH:mm", Locale.getDefault());
 
@@ -49,6 +50,17 @@ public class FavoritesActivity extends BaseActivity {
 
         findViewById(R.id.back).setOnClickListener(v -> finish());
         emptyView = findViewById(R.id.favoritesEmpty);
+        if (emptyView != null) {
+            ImageView icon = emptyView.findViewById(R.id.emptyStateIcon);
+            TextView title = emptyView.findViewById(R.id.emptyStateTitle);
+            TextView subtitle = emptyView.findViewById(R.id.emptyStateSubtitle);
+            if (icon != null) icon.setImageResource(R.drawable.ic_star);
+            if (title != null) title.setText(R.string.favorites_empty);
+            if (subtitle != null) {
+                subtitle.setText(R.string.favorites_hint);
+                subtitle.setVisibility(View.VISIBLE);
+            }
+        }
         ListView list = findViewById(R.id.favoritesList);
         adapter = new BookAdapter();
         list.setAdapter(adapter);

@@ -27,5 +27,5 @@
         android:maxLines="1"
         android:ellipsize="end"
         android:textColor="@color/hg_menu_text"
-        android:textSize="15sp"/>
+        android:textAppearance="@style/TextAppearance.HG.Body"/>
 </LinearLayout>

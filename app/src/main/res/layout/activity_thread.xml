@@ -18,10 +18,10 @@
             android:orientation="vertical">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/thread_title" android:textColor="@color/text_primary"
-                android:textSize="18sp" android:textStyle="bold"/>
+                android:textAppearance="@style/TextAppearance.HG.H2"/>
             <TextView android:id="@+id/threadSubtitle" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:textColor="@color/text_secondary"
-                android:textSize="13sp" android:maxLines="1" android:ellipsize="end"/>
+                android:textAppearance="@style/TextAppearance.HG.BodySmall" android:maxLines="1" android:ellipsize="end"/>
         </LinearLayout>
     </LinearLayout>
 
@@ -34,7 +34,7 @@
         <TextView android:id="@+id/threadEmpty" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:layout_gravity="center"
             android:gravity="center" android:text="@string/thread_empty"
-            android:textColor="@color/text_secondary" android:textSize="15sp"
+            android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Body"
             android:visibility="gone"/>
     </FrameLayout>
 
@@ -46,7 +46,7 @@
             android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:minHeight="48dp"
             android:hint="@string/thread_input_hint" android:textColor="@color/text_primary"
-            android:textColorHint="@color/text_secondary" android:textSize="16sp"
+            android:textColorHint="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodyLarge"
             android:background="@null"/>
         <ImageButton android:id="@+id/threadSend" android:layout_width="48dp"
             android:layout_height="48dp" android:src="@drawable/ic_send"

@@ -16,7 +16,7 @@
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:layout_marginStart="8dp"
             android:text="@string/communities_title" android:textColor="@color/text_primary"
-            android:textSize="18sp" android:textStyle="bold"/>
+            android:textAppearance="@style/TextAppearance.HG.H2"/>
         <LinearLayout android:id="@+id/communityHeaderActions"
             android:layout_width="wrap_content" android:layout_height="48dp"
             android:orientation="horizontal" android:gravity="center_vertical"
@@ -52,6 +52,6 @@
             android:layout_height="wrap_content" android:layout_gravity="center"
             android:gravity="center" android:padding="24dp"
             android:text="@string/communities_empty" android:textColor="@color/text_secondary"
-            android:textSize="15sp" android:visibility="gone"/>
+            android:textAppearance="@style/TextAppearance.HG.Body" android:visibility="gone"/>
     </FrameLayout>
 </LinearLayout>

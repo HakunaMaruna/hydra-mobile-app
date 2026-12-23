@@ -24,6 +24,13 @@
     <style name="TextAppearance.HG.Body" parent="TextAppearance.AppCompat">
         <item name="android:textSize">15sp</item>
     </style>
+    <style name="TextAppearance.HG.BodyStrong" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="TextAppearance.HG.BodyLarge" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">16sp</item>
+    </style>
     <style name="TextAppearance.HG.BodySmall" parent="TextAppearance.AppCompat">
         <item name="android:textSize">13sp</item>
     </style>
@@ -33,6 +40,10 @@
     </style>
     <style name="TextAppearance.HG.Caption" parent="TextAppearance.AppCompat">
         <item name="android:textSize">12sp</item>
+    </style>
+    <style name="TextAppearance.HG.CaptionStrong" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
     </style>
     <style name="TextAppearance.HG.Micro" parent="TextAppearance.AppCompat">
         <item name="android:textSize">11sp</item>

@@ -11,14 +11,14 @@
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="Погода"
             android:textColor="@color/text_primary"
-            android:textSize="28sp" android:textStyle="bold" />
+            android:textAppearance="@style/TextAppearance.HG.Display" />
 
         <TextView
             android:id="@+id/subtitle"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="Мини-приложение Hydra"
             android:textColor="@color/text_secondary"
-            android:textSize="13sp"
+            android:textAppearance="@style/TextAppearance.HG.BodySmall"
             android:layout_marginBottom="24dp" />
 
         <LinearLayout
@@ -81,7 +81,7 @@
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text=""
                 android:textColor="@color/text_secondary"
-                android:textSize="12sp"
+                android:textAppearance="@style/TextAppearance.HG.Caption"
                 android:layout_marginTop="16dp" />
         </LinearLayout>
 
