@@ -44,7 +44,7 @@ import java.util.Locale;
  * Main chat screen (kept class name for manifest/routes).
  * Uses a simple RecyclerView adapter (not ChatKit) so we can render voice/media bubbles.
  */
-public class ChatKitChatActivity extends AppCompatActivity implements XmppManager.XmppListener {
+public class ChatKitChatActivity extends BaseActivity implements XmppManager.XmppListener {
 
     public static final String EXTRA_PEER = "peer";
     /** Optional post to scroll to, used by the wall feed. */

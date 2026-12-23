@@ -1518,7 +1518,7 @@
     <string name="forward_empty">Ничего не найдено</string>
     <string name="voice_stop">Остановить</string>
     <string name="settings_font_size">Размер шрифта</string>
-    <string name="settings_font_size_hint">Размер текста сообщений</string>
+    <string name="settings_font_size_hint">Размер текста интерфейса</string>
     <plurals name="community_add_selected_count">
         <item quantity="one">Выбран %1$d чат</item>
         <item quantity="few">Выбрано %1$d чата</item>

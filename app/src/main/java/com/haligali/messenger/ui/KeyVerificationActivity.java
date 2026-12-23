@@ -30,7 +30,7 @@ import java.util.List;
  * peer's device fingerprints. The user compares them and confirms. A changed
  * fingerprint on an existing device is highlighted with the old and new value.
  */
-public class KeyVerificationActivity extends AppCompatActivity {
+public class KeyVerificationActivity extends BaseActivity {
     public static final String EXTRA_JID = "jid";
     public static final String EXTRA_TITLE = "title";
 

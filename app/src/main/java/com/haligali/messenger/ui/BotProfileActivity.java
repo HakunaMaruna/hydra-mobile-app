@@ -38,7 +38,7 @@ import java.util.Locale;
  * managed here (changes are sent to BotFather as the owner). Other bots are
  * read-only here, with chat and a 1-5 rating.
  */
-public class BotProfileActivity extends AppCompatActivity {
+public class BotProfileActivity extends BaseActivity {
     public static final String EXTRA_NAME = "botName";
     public static final String EXTRA_JID = "botJid";
     public static final String EXTRA_DISPLAY_NAME = "botDisplayName";

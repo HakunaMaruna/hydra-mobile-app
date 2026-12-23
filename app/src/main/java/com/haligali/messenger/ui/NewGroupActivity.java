@@ -39,7 +39,7 @@ import java.util.List;
  * link) for the members picked in {@link GroupMembersActivity}. Creates the
  * MUC room, invites every picked member, then opens the new group chat.
  */
-public class NewGroupActivity extends AppCompatActivity {
+public class NewGroupActivity extends BaseActivity {
 
     public static final String EXTRA_MEMBERS = "members";
 

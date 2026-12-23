@@ -11,7 +11,7 @@ import com.haligali.messenger.R;
 import com.haligali.messenger.data.Cart;
 import com.haligali.messenger.model.Product;
 
-public class ProductActivity extends AppCompatActivity {
+public class ProductActivity extends BaseActivity {
 
     public static final String EXTRA_PRODUCT_ID = "product_id";
     public static final String EXTRA_SHOP_JID = "shop_jid";

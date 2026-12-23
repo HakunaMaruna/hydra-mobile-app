@@ -39,7 +39,7 @@ import java.util.Set;
  * same on the wall and inside its channel. There is no composer: the wall is a
  * reading screen. Tapping a post opens the channel on that exact post.
  */
-public class WallActivity extends AppCompatActivity implements XmppManager.XmppListener {
+public class WallActivity extends BaseActivity implements XmppManager.XmppListener {
 
     private static final int MAX_POSTS = 300;
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());

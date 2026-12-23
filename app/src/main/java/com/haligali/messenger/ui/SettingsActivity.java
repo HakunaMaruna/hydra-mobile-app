@@ -24,7 +24,7 @@ import com.haligali.messenger.util.UpdateManager;
 import com.haligali.messenger.util.UpdatePrefs;
 import com.haligali.messenger.util.UpdateRelease;
 
-public class SettingsActivity extends AppCompatActivity {
+public class SettingsActivity extends BaseActivity {
 
     private TextView logsInfo;
     private TextView updateInfo;
@@ -107,7 +107,10 @@ public class SettingsActivity extends AppCompatActivity {
                 float next = scales[0];
                 for (float sc : scales) { if (sc > cur + 0.001f) { next = sc; break; } }
                 ThemePrefs.setFontScale(this, next);
-                fontScaleValue.setText(Math.round(next * 100) + "%");
+                // Font scale is app-wide now: update the resources and recreate so the
+                // whole screen (chats/settings/headers) reflects the new size at once.
+                ThemePrefs.applyFontScale(this);
+                recreate();
             };
             fontScaleValue.setOnClickListener(v -> cycleFont.run());
             View fontRow = findViewById(R.id.fontScaleRow);

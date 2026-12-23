@@ -9,7 +9,7 @@ import com.haligali.messenger.miniapp.MiniAppRegistry
  * Открывает мини-приложение как отдельный чат-экран:
  * есть шапка как у чата, но нет поля ввода сообщений.
  */
-class MiniAppChatActivity : AppCompatActivity() {
+class MiniAppChatActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_miniapp_chat)

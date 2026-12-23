@@ -47,24 +47,32 @@
     <color name="hg_chat_badge_private_text">#F87171</color>
     <color name="hg_chat_badge_private_stroke">#CCEF4444</color>
 
-    <!-- Chat bubbles -->
-    <color name="hg_bubble_in">#1A1D23</color>
-    <color name="hg_bubble_in_end">#18231D</color>
-    <color name="hg_bubble_out">#0E1A26</color>
-    <color name="hg_bubble_out_end">#2E1B4A</color>
-    <color name="hg_quote_in">#252E3D</color>
-    <color name="hg_bubble_out_text">#FFFFFF</color>
-    <color name="hg_meta_on_primary">#CCFFFFFF</color>
-    <color name="hg_tick_on_primary">#FFFFFF</color>
-    <color name="hg_tick_on_primary_dim">#CCFFFFFF</color>
-    <color name="hg_tick_error_on_primary">#FFC2C9</color>
+    <!-- Chat bubbles (Noir/dark theme).
+         Incoming: neutral dark plate. Outgoing: dark brand green container with a
+         soft green body text (11.7:1). No navy/purple gradient. -->
+    <color name="hg_bubble_in">#1B1B1E</color>
+    <color name="hg_bubble_in_end">#1B1B1E</color>
+    <color name="hg_bubble_out">#1C2A22</color>
+    <color name="hg_bubble_out_end">#1C2A22</color>
+    <color name="hg_quote_in">#262629</color>
+    <color name="hg_quote_out">#2BFFFFFF</color>
+    <color name="hg_quote_out_stroke">#BDEFD0</color>
+    <color name="hg_bubble_out_text">#BDEFD0</color>
+    <color name="hg_meta_on_primary">#8FC7A8</color>
+    <color name="hg_tick_on_primary">#BDEFD0</color>
+    <color name="hg_tick_on_primary_dim">#8FC7A8</color>
+    <color name="hg_tick_error_on_primary">#FFB4AB</color>
     <color name="hg_tick_read">#34D399</color>
-    <color name="hg_tick_read_on_primary">#7CFFCB</color>
-    <color name="hg_wave_in_played">#8FA6FF</color>
-    <color name="hg_wave_in_unplayed">#668FA6FF</color>
-    <color name="hg_wave_out_played">#FFFFFF</color>
-    <color name="hg_wave_out_unplayed">#B3FFFFFF</color>
-    <color name="hg_voice_out_circle">#33FFFFFF</color>
+    <color name="hg_tick_read_on_primary">#6FE0A0</color>
+    <color name="hg_wave_in_played">#7FB79A</color>
+    <color name="hg_wave_in_unplayed">#667FB79A</color>
+    <color name="hg_wave_out_played">#BDEFD0</color>
+    <color name="hg_wave_out_unplayed">#B38FC7A8</color>
+    <color name="hg_voice_out_circle">#33BDEFD0</color>
+
+    <!-- Inline bot-keyboard chip rendered inside a bubble (follows the theme). -->
+    <color name="hg_chip_bg">#1FFFFFFF</color>
+    <color name="hg_chip_stroke">#33FFFFFF</color>
 
     <!-- Neon rim for popup menus -->
     <color name="hg_neon_a">#5ED98A</color>

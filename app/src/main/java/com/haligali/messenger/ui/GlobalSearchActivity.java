@@ -32,7 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-public class GlobalSearchActivity extends AppCompatActivity {
+public class GlobalSearchActivity extends BaseActivity {
 
     private static final String[] TABS = {"Чаты", "Каналы", "Приложения", "Люди", "Пространства", "Сообщения"};
 

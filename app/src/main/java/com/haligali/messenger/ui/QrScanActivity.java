@@ -35,7 +35,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** QR scanner (CameraX preview + ZXing decode). Result is routed through ChatsActivity deep links. */
-public class QrScanActivity extends AppCompatActivity {
+public class QrScanActivity extends BaseActivity {
     private static final int REQ_CAMERA = 71;
 
     private PreviewView previewView;

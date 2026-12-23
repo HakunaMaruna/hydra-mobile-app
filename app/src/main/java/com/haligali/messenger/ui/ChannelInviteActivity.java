@@ -35,7 +35,7 @@ import java.util.Set;
  * directory. People already in the channel are hidden, people with a waiting
  * invitation stay in the list with the "Приглашён" mark.
  */
-public class ChannelInviteActivity extends AppCompatActivity {
+public class ChannelInviteActivity extends BaseActivity {
 
     public static final String EXTRA_JID = "jid";
     public static final String EXTRA_TITLE = "title";

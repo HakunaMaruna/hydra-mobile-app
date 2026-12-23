@@ -18,7 +18,7 @@ import com.haligali.messenger.util.OmemoSupport
  * удалять stale-устройства (старые телефоны/переустановки), чтобы отправители
  * не шифровали на потерянные ключи.
  */
-class OmemoDevicesActivity : AppCompatActivity() {
+class OmemoDevicesActivity : BaseActivity() {
 
     private lateinit var currentView: TextView
     private lateinit var listView: ListView

@@ -14,7 +14,7 @@ import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.data.ChatStore;
 import com.haligali.messenger.util.AvatarStore;
 
-public class ProfileActivity extends AppCompatActivity {
+public class ProfileActivity extends BaseActivity {
     public static final String EXTRA_JID = "jid";
     public static final String EXTRA_TITLE = "title";
 

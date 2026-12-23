@@ -20,7 +20,7 @@ import com.haligali.messenger.model.Shop;
 
 import java.util.Locale;
 
-public class StorefrontActivity extends AppCompatActivity {
+public class StorefrontActivity extends BaseActivity {
 
     public static final String EXTRA_SHOP_JID = "shop_jid";
 

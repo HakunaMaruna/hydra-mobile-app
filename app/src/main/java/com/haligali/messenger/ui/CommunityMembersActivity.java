@@ -28,7 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-public class CommunityMembersActivity extends AppCompatActivity {
+public class CommunityMembersActivity extends BaseActivity {
     public static final String EXTRA_COMMUNITY_ID = "communityId";
 
     @NonNull public static Intent intent(@NonNull android.content.Context ctx, @NonNull String communityId) {

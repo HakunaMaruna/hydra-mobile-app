@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.Locale;
 
 /** "Избранное": saved messages with a jump back to the source chat. */
-public class FavoritesActivity extends AppCompatActivity {
+public class FavoritesActivity extends BaseActivity {
 
     private static final class Bookmark {
         String msgId;

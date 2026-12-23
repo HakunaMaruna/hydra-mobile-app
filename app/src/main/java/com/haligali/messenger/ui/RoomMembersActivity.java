@@ -31,7 +31,7 @@ import java.util.Set;
  * administrators, participants, banned. Room moderators receive actions
  * according to their room role and the target's position in the hierarchy.
  */
-public class RoomMembersActivity extends AppCompatActivity {
+public class RoomMembersActivity extends BaseActivity {
     public static final String EXTRA_ROOM = "room";
 
     private static final int TYPE_HEADER = 0;

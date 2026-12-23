@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Inset quote card (outgoing): translucent plate over the blue bubble with
-     a white accent stripe baked into the left edge. See bg_reply_quote_in. -->
+<!-- Inset quote card (outgoing): a translucent plate over the outgoing bubble
+     with an accent stripe baked into the left edge. Colours are theme tokens so
+     the card stays visible on both the green (light) and dark-green (Noir) bubble. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="#2BFFFFFF"/>
+            <solid android:color="@color/hg_quote_out"/>
             <!-- 6dp, tangent to the bubble corner at the shared 8dp gutter
                  (see bg_reply_quote_in). -->
             <corners android:radius="6dp"/>
@@ -13,7 +14,7 @@
     <!-- Stripe spans the card's straight left edge (see bg_reply_quote_in). -->
     <item android:width="3dp" android:top="6dp" android:bottom="6dp" android:gravity="start">
         <shape android:shape="rectangle">
-            <solid android:color="#FFFFFFFF"/>
+            <solid android:color="@color/hg_quote_out_stroke"/>
             <corners android:radius="2dp"/>
         </shape>
     </item>

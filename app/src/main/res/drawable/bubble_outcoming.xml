@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Legacy alias of bubble_out kept for older references; flat brand-green
+     container, no gradient. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <gradient
-        android:angle="270"
-        android:startColor="@color/hg_bubble_out"
-        android:endColor="@color/hg_bubble_out_end"
-        android:type="linear"/>
+    <solid android:color="@color/hg_bubble_out"/>
     <corners
         android:topLeftRadius="@dimen/hg_radius_bubble"
         android:topRightRadius="@dimen/hg_radius_bubble"

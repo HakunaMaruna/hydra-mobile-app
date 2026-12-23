@@ -30,7 +30,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-public class ChatActivity extends AppCompatActivity implements XmppManager.XmppListener {
+public class ChatActivity extends BaseActivity implements XmppManager.XmppListener {
 
     public static final String EXTRA_PEER = "peer";
     public static final String EXTRA_TITLE = "title";
@@ -210,7 +210,9 @@ public class ChatActivity extends AppCompatActivity implements XmppManager.XmppL
 
             TextView body = new TextView(ctx);
             body.setText(m.text);
-            body.setTextColor(m.outgoing ? Color.WHITE : ctx.getColor(R.color.text_primary));
+            body.setTextColor(m.outgoing
+                    ? ctx.getColor(R.color.hg_bubble_out_text)
+                    : ctx.getColor(R.color.text_primary));
             body.setTextSize(15);
             body.setMaxWidth((int)(260*d));
             bubble.addView(body);

@@ -41,7 +41,7 @@ import java.util.Locale;
  * and per-channel OMEMO. The room itself enforces permissions; this screen is
  * the UI entry point and keeps a local copy of the metadata.
  */
-public class ChannelSettingsActivity extends AppCompatActivity {
+public class ChannelSettingsActivity extends BaseActivity {
     public static final String EXTRA_JID = "jid";
     public static final String EXTRA_TITLE = "title";
     public static final String EXTRA_INVITE = "invite";

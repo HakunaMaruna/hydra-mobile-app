@@ -16,8 +16,8 @@
 
     <!-- Text -->
     <color name="hg_text">#111113</color>
-    <color name="hg_text_2">#6E6F73</color>
-    <color name="hg_text_3">#85868A</color>
+    <color name="hg_text_2">#5F6064</color>
+    <color name="hg_text_3">#6E6F73</color>
     <color name="hg_text_disabled">#9A9B9F</color>
 
     <!-- Brand / actions — NEUTRAL slate gray instead of indigo blue -->
@@ -50,24 +50,37 @@
     <color name="hg_chat_badge_private_text">#F87171</color>
     <color name="hg_chat_badge_private_stroke">#CCEF4444</color>
 
-    <!-- Chat bubbles -->
-    <color name="hg_bubble_in">#2A2F3A</color>
-    <color name="hg_bubble_in_end">#25332D</color>
-    <color name="hg_bubble_out">#0E1A26</color>
-    <color name="hg_bubble_out_end">#2E1B4A</color>
-    <color name="hg_quote_in">#DDE4F0</color>
-    <color name="hg_bubble_out_text">#FFFFFF</color>
-    <color name="hg_meta_on_primary">#CCFFFFFF</color>
-    <color name="hg_tick_on_primary">#FFFFFF</color>
-    <color name="hg_tick_on_primary_dim">#CCFFFFFF</color>
-    <color name="hg_tick_error_on_primary">#FFC2C9</color>
+    <!-- Chat bubbles (light theme).
+         Incoming: white plate + hairline outline drawn by BubbleDrawable, dark body
+         text — the familiar messenger pattern.
+         Outgoing: brand green container + dark brand text (13.2:1), no gradients.
+         All "on_primary" bubble tones are dark here because the outgoing surface is
+         light; the same names stay light in values-night where the bubble is dark. -->
+    <color name="hg_bubble_in">#FFFFFF</color>
+    <color name="hg_bubble_in_end">#FFFFFF</color>
+    <color name="hg_bubble_out">#E3F3EA</color>
+    <color name="hg_bubble_out_end">#E3F3EA</color>
+    <color name="hg_quote_in">#EFEFF1</color>
+    <color name="hg_quote_out">#140E2B1D</color>
+    <color name="hg_quote_out_stroke">#178554</color>
+    <color name="hg_bubble_out_text">#0E2B1D</color>
+    <color name="hg_meta_on_primary">#3F6B58</color>
+    <color name="hg_tick_on_primary">#0E2B1D</color>
+    <color name="hg_tick_on_primary_dim">#3F6B58</color>
+    <color name="hg_tick_error_on_primary">#B3261E</color>
     <color name="hg_tick_read">#34D399</color>
-    <color name="hg_tick_read_on_primary">#7CFFCB</color>
-    <color name="hg_wave_in_played">#5A6270</color>
-    <color name="hg_wave_in_unplayed">#665A6270</color>
+    <color name="hg_tick_read_on_primary">#0E6B44</color>
+    <!-- Waveform lives on a fixed dark capsule (bg_voice_capsule*), so it stays a
+         light-on-dark colour in both themes; the light values match values-night. -->
+    <color name="hg_wave_in_played">#7FB79A</color>
+    <color name="hg_wave_in_unplayed">#667FB79A</color>
     <color name="hg_wave_out_played">#FFFFFF</color>
     <color name="hg_wave_out_unplayed">#B3FFFFFF</color>
     <color name="hg_voice_out_circle">#33FFFFFF</color>
+
+    <!-- Inline bot-keyboard chip rendered inside a bubble (follows the theme). -->
+    <color name="hg_chip_bg">#0F111113</color>
+    <color name="hg_chip_stroke">#33111113</color>
 
     <!-- Message action sheet (Telegram-style): fixed dark surface in both themes. -->
     <color name="hg_msg_sheet_bg">#1C1C1E</color>
@@ -81,6 +94,21 @@
     <color name="hg_msg_sheet_danger">#FF453A</color>
     <color name="hg_msg_reaction_selected">#1F3A2B</color>
     <color name="hg_msg_reaction_selected_stroke">#5ED98A</color>
+
+    <!-- Fixed over-dark tones for the always-dark call screen (bg_call_screen).
+         They must not follow the light/dark theme, so they live right next to the
+         other fixed dark surfaces instead of the theme-aware text scale. -->
+    <color name="hg_on_dark_muted">#CCFFFFFF</color>
+    <color name="hg_on_dark_subtle">#B3FFFFFF</color>
+
+    <!-- Ticks/time on the translucent dark scrim over a photo (bg_image_meta_plate).
+         That plate is dark in both themes, so these are light-on-dark and are
+         intentionally the same in values-night. Same for the icons and labels that
+         sit on that scrim or on the fixed dark voice capsule. -->
+    <color name="hg_on_media_text">#FFFFFF</color>
+    <color name="hg_on_media_dim">#CCFFFFFF</color>
+    <color name="hg_on_media_read">#7CFFCB</color>
+    <color name="hg_on_media_error">#FFC2C9</color>
 
     <!-- Multi-select rows and bottom actions (theme-aware). -->
     <color name="hg_select_row">#332F80D8</color>

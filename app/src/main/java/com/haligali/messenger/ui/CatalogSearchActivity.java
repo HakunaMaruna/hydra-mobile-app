@@ -28,7 +28,7 @@ import java.util.List;
  * Поиск по каталогу ботов и мини-приложений (фильтрация по загруженному кэшу каталога).
  * Результаты открывают детальную карточку ({@link CatalogDetailActivity}) или приложение.
  */
-public class CatalogSearchActivity extends AppCompatActivity {
+public class CatalogSearchActivity extends BaseActivity {
     private List<MiniAppManifest> results = new ArrayList<>();
     private SearchAdapter adapter;
 

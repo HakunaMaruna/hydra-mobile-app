@@ -125,17 +125,17 @@
                     android:padding="6dp"
                     android:background="@drawable/bg_chip_stroke"
                     android:src="@drawable/ic_download"
-                    android:tint="@color/hg_bubble_out_text"
+                    android:tint="@color/hg_on_media_text"
                     android:scaleType="centerInside"
                     android:visibility="gone"
                     android:contentDescription="@string/media_save"/>
-            <ImageButton android:id="@+id/imageMetaForward" android:layout_width="28dp" android:layout_height="28dp" android:padding="6dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_forward" android:tint="@color/hg_bubble_out_text" android:contentDescription="@string/msg_forward"/>
+            <ImageButton android:id="@+id/imageMetaForward" android:layout_width="28dp" android:layout_height="28dp" android:padding="6dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_forward" android:tint="@color/hg_on_media_text" android:contentDescription="@string/msg_forward"/>
                 <TextView
                     android:id="@+id/imageMeta"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:paddingStart="4dp" android:paddingEnd="4dp" android:paddingTop="2dp" android:paddingBottom="2dp"
                     android:background="@android:color/transparent"
-                    android:textColor="@color/hg_bubble_out_text" android:textSize="12sp"
+                    android:textColor="@color/hg_on_media_text" android:textSize="12sp"
                     android:fontFeatureSettings="tnum"/>
             </LinearLayout>
 
@@ -202,7 +202,7 @@
                 android:layout_marginBottom="6dp"
                 android:singleLine="true"
                 android:ellipsize="end"
-                android:textColor="@color/hg_bubble_out_text"
+                android:textColor="@color/hg_on_media_text"
                 android:textSize="13sp"
                 android:textStyle="bold"
                 android:visibility="gone"/>
@@ -219,7 +219,7 @@
                     android:layout_height="40dp"
                     android:background="@drawable/bg_voice_btn"
                     android:src="@drawable/ic_play"
-                    android:tint="@color/hg_bubble_out_text"
+                    android:tint="@color/hg_on_media_text"
                     android:padding="10dp"
                     android:scaleType="centerInside"
                     android:contentDescription="@string/play" />
@@ -245,7 +245,7 @@
                     android:paddingTop="4dp"
                     android:paddingBottom="4dp"
                     android:text="1×"
-                    android:textColor="@color/hg_bubble_out_text"
+                    android:textColor="@color/hg_on_media_text"
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:singleLine="true"
@@ -270,7 +270,7 @@
                 android:layout_marginStart="48dp"
                 android:layout_marginTop="2dp"
                 android:fontFamily="monospace"
-                android:textColor="@color/text_secondary"
+                android:textColor="@color/hg_on_media_dim"
                 android:textSize="12sp"
                 android:text="0:00 / 0:00" />
         </LinearLayout>

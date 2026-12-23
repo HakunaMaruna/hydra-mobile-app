@@ -34,7 +34,7 @@ import java.util.Locale;
  * a ❤️ reaction on the message, long-press returns to the chat with the
  * message menu open.
  */
-public class VideoViewerActivity extends AppCompatActivity {
+public class VideoViewerActivity extends BaseActivity {
     public static final String EXTRA_URI = "videoUri";
     public static final String EXTRA_PATH = "videoPath";
     public static final String EXTRA_PEER = "peer";
