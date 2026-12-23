@@ -1,7 +1,12 @@
 # Handoff — P2-1 (гигиена токенов) + остаток P1-1
 
-Дата: 23.12.2026 · Ветка: `design/p2-token-hygiene` (от `main` = `7ed40156`)
-APK проверки: GitHub Actions `build-apk` → артефакт `hydra-apks-1813` (CI run `51385857121`, зелёный)
+Дата: 23.12.2026 · Статус: **слито в `main`** (`f9d6d0ad`, merge `origin/main`→ветка→FF `main`)
+APK проверки: GitHub Actions `build-apk` → артефакт `hydra-apks-1813`
+(ветка: CI run `51385857121`; main: CI run `51389321800` — оба зелёные)
+
+Перед слиянием ветка была синхронизирована с `main` (в него за время работы вошёл
+`3702fd13 feat(botfather): P3`, PR #6); конфликтов нет, после merge повторно проверено:
+0 висячих ссылок на удалённые `@drawable/`/`@color/`/`R.drawable.`/`R.color.`.
 
 ## Что сделано
 
