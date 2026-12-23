@@ -470,4 +470,9 @@
     <string name="my_mini_apps_my_publications">My publications</string>
     <string name="botfather_menu_create_bot">Create bot</string>
     <string name="botfather_menu_publish_app">Publish app</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_system">System default</string>
+    <string name="settings_theme_dialog_title">Appearance</string>
 </resources>

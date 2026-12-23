@@ -315,6 +315,11 @@
     <string name="btn_login">Войти</string>
     <string name="btn_register">Зарегистрироваться</string>
     <string name="noir_theme">Тёмная тема «Noir»</string>
+    <string name="settings_theme">Тема</string>
+    <string name="settings_theme_dark">Тёмная</string>
+    <string name="settings_theme_light">Светлая</string>
+    <string name="settings_theme_system">Системная</string>
+    <string name="settings_theme_dialog_title">Тема оформления</string>
     <string name="btn_create_account">Создать аккаунт</string>
     <string name="no_account">Нет аккаунта? Зарегистрироваться</string>
     <string name="have_account">Уже есть аккаунт? Войти</string>

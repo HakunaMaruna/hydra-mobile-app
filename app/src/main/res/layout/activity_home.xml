@@ -30,12 +30,14 @@
                     android:textColor="@color/text_primary" android:background="@drawable/bg_btn_secondary"/>
             </LinearLayout>
 
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp"
-                android:orientation="horizontal" android:gravity="center" android:padding="8dp">
+            <LinearLayout android:id="@+id/themeModeRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp"
+                android:orientation="horizontal" android:gravity="center" android:padding="8dp"
+                android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/noir_theme" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
-                <androidx.appcompat.widget.SwitchCompat android:id="@+id/noirSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"/>
+                    android:text="@string/settings_theme" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+                <TextView android:id="@+id/themeModeValue" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp" android:text="@string/settings_theme_dark"
+                    android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.Label"/>
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>

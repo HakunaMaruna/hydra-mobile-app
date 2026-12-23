@@ -362,8 +362,11 @@
 **P2-2. Доступность и локализация.** Разобрать 89 иконок без `contentDescription`;
 вынести 255 строк из Java в `strings.xml`; добить `values-en`. P2.
 
-**P2-3. Пресеты темы.** «Тёмная / Светлая / Системная» (сейчас бинарный Noir, система
-игнорируется). *Где:* `ThemePrefs.java`, `HomeActivity`, `SettingsActivity`. P2.
+**P2-3. Пресеты темы.** ✅ **Сделано** (`design/p2-3-theme-presets`): `ThemePrefs` хранит режим
+`dark/light/system` (миграция со старого `noir` boolean, дефолт — тёмная), `apply()` маппит на
+`MODE_NIGHT_YES/NO/FOLLOW_SYSTEM`. В Настройках и на Home переключатель Noir заменён на строку
+«Тема» с выбором (диалог) «Тёмная / Светлая / Системная». *Где:* `ThemePrefs.java`,
+`HomeActivity`, `SettingsActivity`, `activity_settings.xml`, `activity_home.xml`, `strings`. P2.
 
 **P2-4. Per-chat цвета/обои и AMOLED.** Уже есть `WallpaperStore` с пресетами — расширить до
 per-chat и добавить AMOLED-вариант тёмной темы. P2.

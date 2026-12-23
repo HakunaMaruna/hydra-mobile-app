@@ -6,25 +6,59 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import androidx.appcompat.app.AppCompatDelegate;
 
-/** Persisted "Noir" dark-theme toggle. */
+/**
+ * Persisted app theme mode (P2-3): Dark / Light / System.
+ * Migrates legacy boolean "noir" key (default dark) for existing users.
+ */
 public final class ThemePrefs {
     private static final String PREFS = "haligali_theme";
-    private static final String KEY_NOIR = "noir";
+    private static final String KEY_NOIR = "noir"; // legacy
+    private static final String KEY_THEME_MODE = "theme_mode";
+
+    public static final String MODE_DARK = "dark";
+    public static final String MODE_LIGHT = "light";
+    public static final String MODE_SYSTEM = "system";
 
     private ThemePrefs() {}
 
-    public static boolean isNoir(@NonNull Context ctx) {
-        // Noir (dark) is the default product theme from first launch.
-        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_NOIR, true);
+    @NonNull
+    public static String getMode(@NonNull Context ctx) {
+        SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String mode = p.getString(KEY_THEME_MODE, null);
+        if (MODE_DARK.equals(mode) || MODE_LIGHT.equals(mode) || MODE_SYSTEM.equals(mode)) return mode;
+        // Migration: legacy noir boolean (default dark = product default).
+        boolean noir = p.getBoolean(KEY_NOIR, true);
+        return noir ? MODE_DARK : MODE_LIGHT;
     }
 
-    public static void setNoir(@NonNull Context ctx, boolean noir) {
+    public static boolean isDark(@NonNull Context ctx) {
+        String mode = getMode(ctx);
+        if (MODE_LIGHT.equals(mode)) return false;
+        if (MODE_DARK.equals(mode)) return true;
+        // system
+        int night = ctx.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+        return night == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /** Legacy compat: "noir" means dark mode is active/selected as dark. */
+    public static boolean isNoir(@NonNull Context ctx) {
+        return MODE_DARK.equals(getMode(ctx));
+    }
+
+    public static void setMode(@NonNull Context ctx, @NonNull String mode) {
         SharedPreferences.Editor e = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
-        e.putBoolean(KEY_NOIR, noir);
+        e.putString(KEY_THEME_MODE, mode);
+        // keep legacy key in sync for any old code path/read
+        e.putBoolean(KEY_NOIR, MODE_DARK.equals(mode));
         e.apply();
         apply(ctx);
     }
 
+    /** Legacy compat. */
+    public static void setNoir(@NonNull Context ctx, boolean noir) {
+        setMode(ctx, noir ? MODE_DARK : MODE_LIGHT);
+    }
 
     private static final String KEY_FONT_SCALE = "font_scale";
 
@@ -41,9 +75,16 @@ public final class ThemePrefs {
     }
 
     public static void apply(@NonNull Context ctx) {
-        AppCompatDelegate.setDefaultNightMode(isNoir(ctx)
-                ? AppCompatDelegate.MODE_NIGHT_YES
-                : AppCompatDelegate.MODE_NIGHT_NO);
+        String mode = getMode(ctx);
+        int nightMode;
+        if (MODE_LIGHT.equals(mode)) {
+            nightMode = AppCompatDelegate.MODE_NIGHT_NO;
+        } else if (MODE_SYSTEM.equals(mode)) {
+            nightMode = AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
+        } else {
+            nightMode = AppCompatDelegate.MODE_NIGHT_YES; // dark (default)
+        }
+        AppCompatDelegate.setDefaultNightMode(nightMode);
         // Night mode rewrites the configuration, so re-assert the font scale after it.
         applyFontScale(ctx);
     }

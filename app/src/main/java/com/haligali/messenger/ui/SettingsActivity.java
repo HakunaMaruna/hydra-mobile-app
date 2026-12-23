@@ -2,6 +2,7 @@ package com.haligali.messenger.ui;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.app.AlertDialog;
 import android.view.View;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -76,10 +77,7 @@ public class SettingsActivity extends BaseActivity {
             startActivity(i);
         });
 
-        SwitchCompat noir = findViewById(R.id.noirSwitch);
-        styleSwitch(noir);
-        noir.setChecked(ThemePrefs.isNoir(this));
-        noir.setOnCheckedChangeListener((b, checked) -> { ThemePrefs.setNoir(this, checked); recreate(); });
+        bindThemeModeRow();
 
         SwitchCompat autoplay = findViewById(R.id.autoplaySwitch);
         styleSwitch(autoplay);
@@ -536,6 +534,44 @@ public class SettingsActivity extends BaseActivity {
                     + " • Кэш " + fmtBytes(cached) + "/" + com.haligali.messenger.util.HgCache.getCacheSizeGb(this) + " ГБ"
                     + " • hydrachat " + fmtBytes(u.downloads));
         }
+    }
+
+    private void bindThemeModeRow() {
+        View row = findViewById(R.id.themeModeRow);
+        TextView value = findViewById(R.id.themeModeValue);
+        Runnable refresh = () -> {
+            if (value == null) return;
+            String mode = ThemePrefs.getMode(this);
+            int res = R.string.settings_theme_dark;
+            if (ThemePrefs.MODE_LIGHT.equals(mode)) res = R.string.settings_theme_light;
+            else if (ThemePrefs.MODE_SYSTEM.equals(mode)) res = R.string.settings_theme_system;
+            value.setText(res);
+        };
+        refresh.run();
+        if (row == null) return;
+        row.setOnClickListener(v -> {
+            String[] modes = {ThemePrefs.MODE_DARK, ThemePrefs.MODE_LIGHT, ThemePrefs.MODE_SYSTEM};
+            CharSequence[] labels = {
+                    getString(R.string.settings_theme_dark),
+                    getString(R.string.settings_theme_light),
+                    getString(R.string.settings_theme_system)
+            };
+            String cur = ThemePrefs.getMode(this);
+            int checked = 0;
+            for (int i = 0; i < modes.length; i++) if (modes[i].equals(cur)) { checked = i; break; }
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.settings_theme_dialog_title)
+                    .setSingleChoiceItems(labels, checked, (d, which) -> {
+                        String picked = modes[which];
+                        d.dismiss();
+                        if (!picked.equals(ThemePrefs.getMode(this))) {
+                            ThemePrefs.setMode(this, picked);
+                            recreate();
+                        }
+                    })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+        });
     }
 
     private static String fmtBytes(long b) {
