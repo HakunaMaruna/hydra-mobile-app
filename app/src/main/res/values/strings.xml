@@ -21,8 +21,8 @@
     <string name="catalog_section_installed">Установленные</string>
     <string name="catalog_section_all">Все боты и приложения</string>
     <string name="catalog_badge_new">НОВЫЙ</string>
-    <string name="catalog_badge_bot">БОТ</string>
-    <string name="catalog_badge_app">ПРИЛОЖЕНИЕ</string>
+    <string name="catalog_badge_bot">BOT</string>
+    <string name="catalog_badge_app">APP</string>
     <!-- Короткая мета: «980 уст.» рядом с рейтингом в серой строке. -->
     <string name="catalog_installs_short">%1$d уст.</string>
     <string name="catalog_delete_app_title">Удалить приложение?</string>
