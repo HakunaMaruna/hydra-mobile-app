@@ -245,7 +245,7 @@ public class CatalogDetailActivity extends AppCompatActivity {
             lp.setMargins(0, 0, m, 0);
             iv.setLayoutParams(lp);
             iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-            iv.setBackgroundResource(R.drawable.bg_glass_pill);
+            iv.setBackgroundResource(R.drawable.bg_input);
             iv.setClipToOutline(true);
             row.addView(iv);
             final String u = url.trim();
