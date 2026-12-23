@@ -767,7 +767,10 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         if (b == null) return false;
         switch (currentShelf) {
             case SHELF_RECOMMENDED:
-                return b.featured || b.badges.contains("recommended") || b.badges.contains("featured");
+                // Полка и фильтр «Рекомендуемые» — только явно рекомендованные
+                // (is_recommended / бейдж "recommended"). «Редакция» (featured)
+                // остаётся отдельным бейджем и не должна подмешиваться сюда.
+                return b.badges.contains("recommended");
             case SHELF_POPULAR:
             case SHELF_TRENDING:
             case SHELF_NEW:
@@ -797,7 +800,7 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
     }
 
     private boolean recommendedItem(BotEntry b) {
-        return b.featured || b.badges.contains("recommended");
+        return b != null && b.badges != null && b.badges.contains("recommended");
     }
 
     private boolean itemInstalled(BotEntry b) {
