@@ -34,3 +34,4 @@
 - Скриншоты до/после (build-1768 → build-1771, эмулятор `hydra-light-1`):
   - `docs/screenshots/catalog/glass-search-before.png` / `glass-search-after.png` — поисковая строка ленты каталога.
   - `docs/screenshots/catalog/glass-filters-before.png` / `glass-filters-after.png` — диалог фильтров.
+- CI: run `51296503931` (feat) и `51298661077` (docs) — success.
