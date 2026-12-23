@@ -227,6 +227,27 @@ object MiniAppCatalog {
             tags = listOf("vps", "баланс"),
             badges = listOf("recommended"),
             screenshots = emptyList()
+        ),
+        MiniAppManifest(
+            id = "botfather",
+            title = "BotFather",
+            subtitle = "Боты и публикация приложений",
+            type = "web",
+            url = "https://hydrachat.online/miniapps/botfather/index.html",
+            fullscreen = true,
+            permissions = listOf("network"),
+            featured = true,
+            icon = "botfather",
+            photo = "",
+            ratingAvg = -1.0,
+            ratingCount = 0,
+            users = 0,
+            installs = 0,
+            settings = emptyList(),
+            category = "utilities",
+            tags = listOf("боты", "публикация"),
+            badges = emptyList(),
+            screenshots = emptyList()
         )
     )
 }

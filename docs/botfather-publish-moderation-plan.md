@@ -414,10 +414,37 @@ Mini app не может напрямую говорить по XMPP, поэто
 - Единый маппинг код→HTTP `_miniapp_error_code`; `reject` требует `note`.
 - Тесты: `tools/test_moderation_api.py` (+22). Все серверные `tools/test_*.py` — OK.
 
+### ✅ P2 — UI модерации в SPA (сделано, PR #5)
+- `server-admin/index.html`: пункт меню «Модерация» + бейдж ожидающих заявок.
+- `server-admin/app.js`: `renderModeration` с вкладками Очередь/Элементы/Апелляции/Журнал;
+  одобрение/отклонение заявок и отзывов, статусы/флаги элементов, решения по апелляциям;
+  бейдж и автообновление (30 c). Опирается на admin-роуты P1 (`/api/v1/catalog/admin/*`).
+
+### ✅ P3 — BotFather mini app (сделано, PR #6)
+- **Сервер:** `server-admin/hg_panel/botfather_api.py` (новый) — owner-scoped боты и
+  публикация приложений поверх общего `BOTS_FILE` (`fcntl.flock` + atomic replace, 0600):
+  `list_bots/get_bot/create_bot/bot_token/update_bot/publish_app/sign_init_data`,
+  `name_problem`/`creation_denied` (квоты ≤5 ботов на владельца, ≤3 в сутки — как у XMPP-бота).
+  Регистрация бота — `ejabberdctl register` + `check_password`, перевыпуск — `change_password`.
+  `sign_init_data` подписывает Telegram-style `initData` HMAC-SHA256(`MINIAPP_SECRET`)
+  (секрет не хранится в APK).
+- **Роуты (`server-admin/api.py`):** `POST /api/v1/miniapps/initdata` (Basic-auth) и
+  `GET|POST /api/v1/botfather/bots`, `GET|POST /api/v1/botfather/bots/{name}[/token]`,
+  `POST /api/v1/botfather/bots/{name}/update`, `GET|POST /api/v1/botfather/apps`
+  (идентичность `_miniapp_uid`: Basic → подписанный `initData` → `user_id`; для GET —
+  `initData` в query). Новые коды ошибок в `_miniapp_error_code`.
+- **Веб-мини-приложение:** `landing/miniapps/botfather/index.html` (self-contained, 4 вкладки:
+  Боты / Публикация / Мои публикации / Помощь) + регистрация в `landing/miniapps/catalog.json`.
+- **Клиент (APK):** `MiniAppCatalog.fallback()` — запись `botfather`;
+  `CatalogApi.fetchSignedInitData/parseInitData`; `WebMiniApp` досылает подписанный `initData`
+  в JS-мост (dev-фолбэк при недоступности); `BotsActivity`/`MyMiniAppsActivity` — пункты меню
+  «Создать бота»/«Опубликовать приложение»/«Мои публикации» → `MiniAppRegistry.open(this, "botfather")`.
+- **Тесты/CI:** `tools/test_botfather_api.py`, `tools/test_botfather_routes.py`,
+  `scripts/test_botfather_miniapp.js` (DOM-прогон JS); в CI добавлены прогон серверных
+  `tools/test_*.py` (`server-admin.yml`) и валидация мини-приложения (`pr-gate.yml`).
+- Контракт заморожен в `.opencode/team/P3_CONTRACT.md`.
+
 ### ⏳ Дальше
-- **P2** — UI модерации в SPA `panel.hydrachat.online` (очередь/элементы/журнал/апелляции).
-- **P3** — BotFather mini app: кнопка запуска, создание/управление ботами и приложениями,
-  подпись `initData` в веб-мини-приложении (`WebMiniApp`) до создающих операций.
 - **P4** — метрики/уведомления модерации.
 
 **Технические долги:** монолит `server-admin/api.py`; два параллельных каталога

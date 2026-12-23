@@ -243,6 +243,58 @@ object CatalogApi {
     @JvmStatic
     fun queryParam(value: String?): String = URLEncoder.encode(value ?: "", "UTF-8")
 
+    // ---------------- botfather: подписанный initData ----------------
+
+    /**
+     * Достаёт поле `initData` из ответа `POST /api/v1/miniapps/initdata`.
+     * Чистая функция (без сети/Android) — проверяется JVM unit-тестами.
+     * Возвращает пустую строку при невалидном JSON или отсутствии поля.
+     */
+    @JvmStatic
+    fun parseInitData(body: String): String {
+        return try {
+            JSONObject(body).optString("initData", "").trim()
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    /**
+     * Серверно-подписанный initData для веб-мини-приложения.
+     *
+     * Подпись (`hash`) считает сервер: секрет `MINIAPP_SECRET` не хранится в APK
+     * (Telegram-модель — платформа подписывает, клиент лишь передаёт). Авторизация —
+     * HTTP Basic с логином/паролем XMPP, как у остальных каталоговых эндпоинтов.
+     *
+     * Вызывается на пути открытия WebView, поэтому таймауты короткие (≤8 c):
+     * при недоступности сервера возвращаем "" — вызывающий использует dev-фолбэк.
+     */
+    @JvmStatic
+    fun fetchSignedInitData(context: Context): String {
+        val auth = basicAuth(context) ?: return ""
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = URL(BASE_PRIMARY + "/api/v1/miniapps/initdata").openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 8000
+            conn.readTimeout = 8000
+            conn.setRequestProperty("Accept", "application/json")
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            conn.setRequestProperty("User-Agent", "Hydra-Catalog/1.0")
+            conn.setRequestProperty("Authorization", auth)
+            conn.doOutput = true
+            conn.outputStream.use { it.write("{}".toByteArray(StandardCharsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code !in 200..299) return ""
+            val text = conn.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+            parseInitData(text)
+        } catch (_: Exception) {
+            ""
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     // ---------------- transport ----------------
 
     /** Синхронный запрос с fallback на panel.hydrachat.online. */

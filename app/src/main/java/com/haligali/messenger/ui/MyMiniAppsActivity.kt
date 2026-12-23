@@ -70,15 +70,18 @@ class MyMiniAppsActivity : BaseActivity() {
         syncInstalledWithServer()
     }
 
-    /** Меню шапки: обновить каталог и перейти в каталог. */
+    /** Меню шапки: обновить каталог, перейти в каталог и открыть мои публикации. */
     private fun showHeaderMenu(anchor: View) {
         val pm = androidx.appcompat.widget.PopupMenu(this, anchor)
         pm.menu.add(0, 1, 0, R.string.bots_refresh)
         pm.menu.add(0, 2, 1, R.string.my_mini_apps_open_catalog)
+        pm.menu.add(0, 3, 2, R.string.my_mini_apps_my_publications)
         pm.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> { MiniAppRegistry.refreshCatalogForce(this) { runOnUiThread { render() } }; true }
                 2 -> { openCatalog(); true }
+                // «Мои публикации» открываем в mini app BotFather (та же вкладка, что и публикация).
+                3 -> { MiniAppRegistry.open(this, "botfather"); true }
                 else -> false
             }
         }

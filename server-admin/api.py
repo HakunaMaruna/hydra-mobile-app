@@ -141,6 +141,10 @@ from hg_panel.catalog import (  # noqa: F401
 # подменять функции на уровне модуля (patch hg_panel.submissions.<fn>).
 from hg_panel import submissions  # noqa: F401
 
+# P3: BotFather mini app — создание ботов/токены/публикация приложений и
+# подпись initData. Модуль целиком, чтобы тесты патчили hg_panel.botfather_api.
+from hg_panel import botfather_api  # noqa: F401
+
 from hg_panel.spaces import (  # noqa: F401
     approve_join_request, ban_member, create_invite, get_space_for_link,
     get_space_photo, get_space_photo_for_member, join_space,
@@ -224,6 +228,13 @@ def _miniapp_error_code(code):
         "exists": 409,
         "bad_status": 409,
         "too_many": 429,
+        # P3 (BotFather mini app)
+        "bot_exists": 409,
+        "no_token": 409,
+        "reserved": 400,
+        "bad_bot_name": 400,
+        "quota_exceeded": 429,
+        "register_failed": 502,
     }.get(str(code or ""), 400)
 
 
@@ -434,6 +445,18 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if method == "DELETE" and re.fullmatch(r"/api/v1/miniapps/[a-z0-9_]+", path):
             return True
+        # --- BotFather mini app (P3): owner-scoped. Аутентификация внутри
+        # хендлеров (Basic XMPP либо подписанный initData) — админ-сессия и
+        # CSRF не нужны, как у остальных miniapps-путей.
+        if path == "/api/v1/miniapps/initdata" and method == "POST":
+            return True
+        if path in ("/api/v1/botfather/bots", "/api/v1/botfather/apps") and method in ("GET", "POST"):
+            return True
+        if method == "GET" and re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+(/token)?", path):
+            return True
+        if method == "POST" and (re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+/token", path)
+                                 or re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+/update", path)):
+            return True
         # Per-account space endpoints authenticate inside the handlers with
         # the caller's own account credentials (Basic), not an admin session.
         if path in ("/api/me/spaces", "/api/me/spaces/photo") and method in ("GET", "POST"):
@@ -524,6 +547,14 @@ class Handler(BaseHTTPRequestHandler):
         _body = body if isinstance(body, dict) else {}
         if not _uid:
             _init_data = str(_body.get("initData") or _body.get("init_data") or "")
+            if not _init_data:
+                # GET приходит без тела: подписанный initData передаётся в query
+                # (веб-мини-приложение не хранит пароль, Basic ему недоступен).
+                try:
+                    _qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                    _init_data = str((_qs.get("initData") or _qs.get("init_data") or [""])[0] or "")
+                except Exception:
+                    _init_data = ""
             if _init_data:
                 _ok, _parsed = verify_init_data(_init_data)
                 if not _ok:
@@ -1238,6 +1269,34 @@ class Handler(BaseHTTPRequestHandler):
                     offset=_offset,
                 ))
 
+            # --- BotFather mini app (P3): owner-scoped GET. Подписанный
+            # initData приходит в query (см. _miniapp_uid).
+            if (path in ("/api/v1/botfather/bots", "/api/v1/botfather/apps")
+                    or re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+(/token)?", path)):
+                if not _rate_hit("botfather_get", self.client_ip(), 60, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _bqs = urllib.parse.parse_qs(parsed.query)
+                _uid, _uerr = self._miniapp_uid(None, (_bqs.get("user_id") or [""])[0])
+                if _uerr:
+                    return self.send_json({"error": _uerr}, 401 if _uerr == "bad_signature" else 400)
+                if path == "/api/v1/botfather/bots":
+                    return self.send_json(botfather_api.list_bots(_uid))
+                if path == "/api/v1/botfather/apps":
+                    _items, _err = submissions.list_mine(_uid)
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    return self.send_json({"ok": True, "items": _items})
+                _bg = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)(/token)?", path)
+                if _bg.group(2):
+                    _res, _err = botfather_api.bot_token(_uid, _bg.group(1), reissue=False)
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    return self.send_json(_res)
+                _res, _err = botfather_api.get_bot(_uid, _bg.group(1))
+                if _err:
+                    return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                return self.send_json({"bot": _res})
+
             # --- Catalog v1 miniapps (P1): owner-scoped GET, self-authenticated.
             if path == "/api/v1/miniapps/mine":
                 if not _rate_hit("miniapps_mine", self.client_ip(), 30, 60):
@@ -1814,6 +1873,65 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send_json({"error": "not_found"}, 404)
                     return self.send_json({"ok": True, "report": _res})
                 return self.send_json({"error": "not_found"}, 404)
+
+            # --- BotFather mini app (P3) ---
+            if path == "/api/v1/miniapps/initdata":
+                # Клиент не хранит MINIAPP_SECRET: подпись выдаёт сервер под
+                # Basic-auth XMPP. ВАЖНО: ветка идёт раньше _mi_id, иначе
+                # "initdata" поймал бы общий regex минии-приложений.
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                if not _rate_hit("miniapps_initdata", self.client_ip(), 60, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _res, _err = botfather_api.sign_init_data(_me, auth_date=body.get("auth_date"))
+                if _err == "bad_user":
+                    return self.send_json({"error": _err}, 401)
+                if _err:
+                    return self.send_json({"error": _err}, 500)
+                return self.send_json(_res)
+
+            _bf_tok = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/token", path)
+            _bf_upd = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/update", path)
+            if path in ("/api/v1/botfather/bots", "/api/v1/botfather/apps") or _bf_tok or _bf_upd:
+                _uid, _uerr = self._miniapp_uid(body)
+                if _uerr:
+                    return self.send_json({"error": _uerr}, 401 if _uerr == "bad_signature" else 400)
+                if path == "/api/v1/botfather/bots":
+                    if not _rate_hit("botfather_create", self.client_ip(), 10, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _res, _err = botfather_api.create_bot(
+                        _uid, body.get("name"), body.get("description") or "")
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    self.audit("botfather.bot_create", _res.get("name", ""), user=_uid)
+                    invalidate_caches()
+                    return self.send_json({"ok": True, **_res})
+                if path == "/api/v1/botfather/apps":
+                    if not _rate_hit("botfather_apps", self.client_ip(), 10, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _res, _err = botfather_api.publish_app(_uid, body)
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    self.audit("botfather.app_publish", str(_res.get("id") or ""), user=_uid)
+                    invalidate_caches()
+                    return self.send_json({"ok": True, **_res})
+                if _bf_tok:
+                    if not _rate_hit("botfather_token", self.client_ip(), 10, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _res, _err = botfather_api.bot_token(_uid, _bf_tok.group(1), reissue=True)
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    self.audit("botfather.bot_token", _bf_tok.group(1), user=_uid)
+                    return self.send_json({"ok": True, **_res})
+                if not _rate_hit("botfather_update", self.client_ip(), 30, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _res, _err = botfather_api.update_bot(_uid, _bf_upd.group(1), body)
+                if _err:
+                    return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                self.audit("botfather.bot_update", _bf_upd.group(1), user=_uid)
+                invalidate_caches()
+                return self.send_json({"ok": True, "bot": _res})
 
             # --- Catalog v1 miniapps (P1): owner-scoped writes (self-authenticated,
             # allowlisted in _check_auth — no admin session/CSRF).

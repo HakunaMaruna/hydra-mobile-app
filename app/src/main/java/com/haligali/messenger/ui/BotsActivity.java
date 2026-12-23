@@ -270,16 +270,23 @@ public class BotsActivity extends BaseActivity {
         }
     }
 
-    /** Меню шапки (три точки): обновление каталога и переход к моим приложениям. */
+    /** Меню шапки (три точки): обновление каталога, мои приложения и BotFather. */
     private void showHeaderMenu(View anchor) {
         androidx.appcompat.widget.PopupMenu pm =
                 new androidx.appcompat.widget.PopupMenu(this, anchor);
         pm.getMenu().add(0, 1, 0, R.string.bots_refresh);
         pm.getMenu().add(0, 2, 1, R.string.my_apps_title);
+        pm.getMenu().add(0, 3, 2, R.string.botfather_menu_create_bot);
+        pm.getMenu().add(0, 4, 3, R.string.botfather_menu_publish_app);
         pm.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == 1) { refreshCatalog(); return true; }
             if (item.getItemId() == 2) {
                 startActivity(new Intent(this, MyMiniAppsActivity.class));
+                return true;
+            }
+            // «Создать бота» и «Опубликовать приложение» ведут в один mini app BotFather.
+            if (item.getItemId() == 3 || item.getItemId() == 4) {
+                MiniAppRegistry.INSTANCE.open(this, "botfather");
                 return true;
             }
             return false;
