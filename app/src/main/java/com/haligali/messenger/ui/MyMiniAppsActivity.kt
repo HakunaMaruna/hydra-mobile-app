@@ -173,7 +173,10 @@ class MyMiniAppsActivity : AppCompatActivity() {
         action.setOnClickListener { open(app) }
 
         // Виджет на главный экран: плюс/сетка (активно — голубым).
+        // Слот в item_bot_catalog по умолчанию gone (каталог его не показывает),
+        // поэтому здесь его явно включаем.
         val widgetIcon = v.findViewById<ImageView>(R.id.widgetIcon)
+        widgetIcon.visibility = View.VISIBLE
         val onHome = MiniAppWidgets.isWidgetVisible(this, app.id)
         widgetIcon.setImageResource(if (onHome) R.drawable.ic_widget_on else R.drawable.ic_widget_add)
         widgetIcon.setColorFilter(getColor(if (onHome) R.color.hg_cat_link else R.color.hg_cat_text_muted))
