@@ -44,6 +44,9 @@ BAYESIAN_PRIOR = 3.5
 BAYESIAN_WEIGHT = 10
 REPORT_HIDE_THRESHOLD = max(1, int(os.environ.get("CATALOG_REPORT_HIDE_THRESHOLD", "3") or "3"))
 COMMENT_MAX_LEN = 500
+# Комментарии проходят пре-модерацию: новый отзыв создаётся в статусе "pending"
+# и виден публично только после одобрения (status="published").
+COMMENT_STATUSES = ("pending", "published", "rejected")
 
 _DEFAULT_STATS = {
     "installs_count": 0,
@@ -583,7 +586,8 @@ def catalog_get_comments(item_id, limit=20, offset=0):
 
 
 def catalog_add_comment(item_id, user_id, user_name, text, rating=None):
-    """Добавить комментарий (публикуется сразу, модерация — через жалобы)."""
+    """Добавить комментарий. Создаётся на модерацию (status="pending"),
+    публично виден только после одобрения оператором панели."""
     if not catalog_valid_item_id(item_id):
         return None, "bad_item"
     uid = catalog_valid_user(user_id)
@@ -614,7 +618,7 @@ def catalog_add_comment(item_id, user_id, user_name, text, rating=None):
             "user_name": user_name,
             "text": text,
             "rating": rating,
-            "status": "published",
+            "status": "pending",
             "created_at": _now(),
         }
         per_item.insert(0, comment)
@@ -626,6 +630,94 @@ def catalog_add_comment(item_id, user_id, user_name, text, rating=None):
         _recompute_stats_locked(stats, user_items, ratings, comments, item_id, item)
         _save_json(CATALOG_STATS_FILE, stats)
     return comment, None
+
+
+def catalog_list_comments(status=None, item_id=None, limit=50, offset=0):
+    """Список комментариев для модерации (все статусы, свежие сверху).
+
+    Публичный catalog_get_comments отдаёт только ``published``; здесь же видны
+    ``pending``/``rejected`` — это вход для очереди модератора. ``counts`` считаем
+    по всему набору до фильтра, как в ``catalog_admin_reports``.
+    """
+    limit = max(1, min(int(limit or 50), 200))
+    offset = max(0, int(offset or 0))
+    status = str(status or "").strip().lower()
+    want_item = str(item_id or "").strip()
+    with _CATALOG_LOCK:
+        data = _load_json(CATALOG_COMMENTS_FILE) or {}
+        if not isinstance(data, dict):
+            data = {}
+        all_comments = []
+        for iid, per_item in data.items():
+            # Комментарии хранятся как {item_id: [comment, ...]}; поле item_id
+            # внутри записи может отсутствовать у старых данных — проставляем.
+            for c in (per_item if isinstance(per_item, list) else []):
+                if not isinstance(c, dict):
+                    continue
+                c = dict(c)
+                c.setdefault("item_id", iid)
+                all_comments.append(c)
+    counts = {}
+    for c in all_comments:
+        st = str(c.get("status") or "pending").lower()
+        counts[st] = counts.get(st, 0) + 1
+    if status:
+        all_comments = [c for c in all_comments if str(c.get("status", "")).lower() == status]
+    if want_item:
+        all_comments = [c for c in all_comments if str(c.get("item_id")) == want_item]
+    all_comments.sort(key=lambda c: str(c.get("created_at", "")), reverse=True)
+    total = len(all_comments)
+    page = all_comments[offset:offset + limit]
+    return {"comments": page, "total": total, "limit": limit, "offset": offset, "counts": counts}
+
+
+def catalog_set_comment_status(comment_id, status, reviewer="", note=""):
+    """Сменить статус комментария (модерация). Возвращает (comment, None) | (None, code).
+
+    Ищем запись по всем item_id, т.к. хранилище — словарь {item_id: [comment, ...]}.
+    Пересчитываем статистику элемента: ``comments_count`` учитывает только published.
+    """
+    if status not in COMMENT_STATUSES:
+        return None, "bad_status"
+    comment_id = str(comment_id or "").strip()
+    if not comment_id:
+        return None, "not_found"
+    with _CATALOG_LOCK:
+        data = _load_json(CATALOG_COMMENTS_FILE) or {}
+        if not isinstance(data, dict):
+            data = {}
+        found = None
+        found_item = None
+        for iid, per_item in data.items():
+            for c in (per_item if isinstance(per_item, list) else []):
+                if isinstance(c, dict) and str(c.get("id")) == comment_id:
+                    found = c
+                    found_item = iid
+                    break
+            if found is not None:
+                break
+        if found is None:
+            return None, "not_found"
+        found["status"] = status
+        found["reviewed_at"] = _now()
+        if reviewer:
+            found["reviewer"] = str(reviewer)
+        if note:
+            found["review_note"] = str(note)
+        comments = data
+        _save_json(CATALOG_COMMENTS_FILE, comments)
+        item_id = str(found.get("item_id") or found_item or "")
+        if item_id:
+            items = _load_items_locked()
+            item = items.get(item_id)
+            if item:
+                stats = _load_stats_locked(items)
+                ratings = _load_json(CATALOG_RATINGS_FILE) or {}
+                user_items = _load_json(CATALOG_USER_ITEMS_FILE) or {}
+                _recompute_stats_locked(stats, user_items, ratings, comments, item_id, item)
+                _save_json(CATALOG_STATS_FILE, stats)
+        result = dict(found)
+    return result, None
 
 
 def catalog_report(item_id, user_id, reason):

@@ -136,6 +136,11 @@ from hg_panel.catalog import (  # noqa: F401
     catalog_uninstall, catalog_valid_user,
 )
 
+# P1: конвейер публикации/модерации мини-приложений. Импортируем модуль целиком
+# (а не отдельные имена), чтобы хендлеры звали submissions.<fn> и тесты могли
+# подменять функции на уровне модуля (patch hg_panel.submissions.<fn>).
+from hg_panel import submissions  # noqa: F401
+
 from hg_panel.spaces import (  # noqa: F401
     approve_join_request, ban_member, create_invite, get_space_for_link,
     get_space_photo, get_space_photo_for_member, join_space,
@@ -205,6 +210,22 @@ def _invite_bare(value):
 def _invite_token_ok(token):
     t = (token or "").strip().lower()
     return t if (_INVITE_TOKEN_RE.match(t) or _INVITE_HASH_RE.match(t)) else ""
+
+def _miniapp_error_code(code):
+    """HTTP-статус для кода ошибки конвейера модерации (hg_panel.submissions).
+
+    Единый контракт код→HTTP для owner- и admin-роутов, чтобы не дублировать
+    маппинг в каждом хендлере. Неизвестные и валидационные коды (bad_*, empty,
+    note_required, …) — 400.
+    """
+    return {
+        "not_found": 404,
+        "forbidden": 403,
+        "exists": 409,
+        "bad_status": 409,
+        "too_many": 429,
+    }.get(str(code or ""), 400)
+
 
 class Handler(BaseHTTPRequestHandler):
     timeout = 60  # drop connections that stall (slowloris)
@@ -399,6 +420,20 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if method in ("POST", "DELETE") and re.fullmatch(r"/api/v1/catalog/[a-z0-9_]+/(install|rating|comments|report)", path):
             return True
+        # --- Catalog v1 miniapps (P1): owner-scoped endpoints authenticate
+        # inside the handlers (Basic XMPP creds or signed initData), so no admin
+        # session/CSRF is required. Admin moderation lives under
+        # /api/v1/catalog/admin/* and is intentionally NOT allowlisted.
+        if path == "/api/v1/miniapps/mine" and method == "GET":
+            return True
+        if method == "GET" and re.fullmatch(r"/api/v1/miniapps/[a-z0-9_]+/status", path):
+            return True
+        if method == "POST" and (path == "/api/v1/miniapps"
+                                 or re.fullmatch(r"/api/v1/miniapps/[a-z0-9_]+", path)
+                                 or re.fullmatch(r"/api/v1/miniapps/[a-z0-9_]+/(submit|withdraw|appeal)", path)):
+            return True
+        if method == "DELETE" and re.fullmatch(r"/api/v1/miniapps/[a-z0-9_]+", path):
+            return True
         # Per-account space endpoints authenticate inside the handlers with
         # the caller's own account credentials (Basic), not an admin session.
         if path in ("/api/me/spaces", "/api/me/spaces/photo") and method in ("GET", "POST"):
@@ -471,6 +506,42 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:
                     pass
         return True
+
+    def _miniapp_uid(self, body=None, user_id=""):
+        """Резолв владельца мини-приложения для /api/v1/miniapps/*.
+
+        Порядок тот же, что у каталога (блок _ca_match в do_POST): HTTP Basic
+        (логин XMPP нативного клиента) → подписанный initData (веб-мини-
+        приложение) → переходный fallback на user_id (тело или query).
+        Возвращает (uid, err): uid='' при ошибке, err в ('', 'bad_signature',
+        'bad_user'), чтобы хендлер сам выбрал код ответа.
+        """
+        _uid = ""
+        try:
+            _uid = catalog_valid_user(self._me_user_bare() or "")
+        except Exception:
+            _uid = ""
+        _body = body if isinstance(body, dict) else {}
+        if not _uid:
+            _init_data = str(_body.get("initData") or _body.get("init_data") or "")
+            if _init_data:
+                _ok, _parsed = verify_init_data(_init_data)
+                if not _ok:
+                    return "", "bad_signature"
+                _uid = catalog_valid_user(_parsed.get("user") or _parsed.get("user_id") or "")
+        if not _uid:
+            _uid = catalog_valid_user(_body.get("user_id") or user_id)
+        if not _uid:
+            return "", "bad_user"
+        return _uid, ""
+
+    def _admin_actor(self):
+        """Имя admin-пользователя из сессии для логов модерации ('admin' — fallback)."""
+        try:
+            _sess = (self._auth_session() or (None, None))[1] or {}
+            return _sess.get("user") or "admin"
+        except Exception:
+            return "admin"
 
     def _set_session_cookie(self, token, max_age):
         parts = [f"{COOKIE_NAME}={urllib.parse.quote(token)}", "Path=/", "HttpOnly", "SameSite=Strict", f"Max-Age={int(max_age)}"]
@@ -1099,6 +1170,99 @@ class Handler(BaseHTTPRequestHandler):
                     _limit, _offset = 50, 0
                 self.send_json(catalog_admin_reports(status=_status, limit=_limit, offset=_offset))
                 return
+
+            # --- Catalog v1 moderation (P1): admin-only, NOT in the allowlist —
+            # _check_auth above already enforced the admin session (+ role gate).
+            if path == "/api/v1/catalog/admin/queue":
+                qs = urllib.parse.parse_qs(parsed.query)
+                def _qm(name, default=""):
+                    return (qs.get(name) or [default])[0].strip()
+                try:
+                    _limit = max(1, min(int(_qm("limit", "50") or 50), 200))
+                    _offset = max(0, int(_qm("offset", "0") or 0))
+                except ValueError:
+                    _limit, _offset = 50, 0
+                return self.send_json(submissions.queue_list(
+                    kind=_qm("kind") or None,
+                    status=_qm("status", "pending") or "pending",
+                    item_type=_qm("type") or None,
+                    category=_qm("category") or None,
+                    q=_qm("q") or None,
+                    limit=_limit,
+                    offset=_offset,
+                ))
+            _qg = re.fullmatch(r"/api/v1/catalog/admin/queue/([A-Za-z0-9_-]+)", path)
+            if _qg:
+                _entry, _err = submissions.queue_get(_qg.group(1))
+                if _err:
+                    return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                return self.send_json({"ok": True, "entry": _entry})
+            if path == "/api/v1/catalog/admin/items":
+                qs = urllib.parse.parse_qs(parsed.query)
+                def _qi(name, default=""):
+                    return (qs.get(name) or [default])[0].strip()
+                try:
+                    _limit = max(1, min(int(_qi("limit", "50") or 50), 200))
+                    _offset = max(0, int(_qi("offset", "0") or 0))
+                except ValueError:
+                    _limit, _offset = 50, 0
+                return self.send_json(submissions.list_items(
+                    status=_qi("status") or None,
+                    item_type=_qi("type") or None,
+                    q=_qi("q") or None,
+                    limit=_limit,
+                    offset=_offset,
+                ))
+            if path == "/api/v1/catalog/admin/log":
+                qs = urllib.parse.parse_qs(parsed.query)
+                def _qn(name, default=""):
+                    return (qs.get(name) or [default])[0].strip()
+                try:
+                    _limit = max(1, min(int(_qn("limit", "50") or 50), 200))
+                    _offset = max(0, int(_qn("offset", "0") or 0))
+                except ValueError:
+                    _limit, _offset = 50, 0
+                return self.send_json(submissions.log_list(limit=_limit, offset=_offset))
+            if path == "/api/v1/catalog/admin/appeals":
+                qs = urllib.parse.parse_qs(parsed.query)
+                def _qp(name, default=""):
+                    return (qs.get(name) or [default])[0].strip()
+                try:
+                    _limit = max(1, min(int(_qp("limit", "50") or 50), 200))
+                    _offset = max(0, int(_qp("offset", "0") or 0))
+                except ValueError:
+                    _limit, _offset = 50, 0
+                return self.send_json(submissions.list_appeals(
+                    status=_qp("status", "open") or "open",
+                    limit=_limit,
+                    offset=_offset,
+                ))
+
+            # --- Catalog v1 miniapps (P1): owner-scoped GET, self-authenticated.
+            if path == "/api/v1/miniapps/mine":
+                if not _rate_hit("miniapps_mine", self.client_ip(), 30, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _qs = urllib.parse.parse_qs(parsed.query)
+                _uid, _uerr = self._miniapp_uid(None, (_qs.get("user_id") or [""])[0])
+                if _uerr:
+                    return self.send_json({"error": _uerr}, 401 if _uerr == "bad_signature" else 400)
+                _items, _err = submissions.list_mine(_uid)
+                if _err:
+                    return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                return self.send_json({"ok": True, "items": _items})
+            _msg = re.fullmatch(r"/api/v1/miniapps/([a-z0-9_]+)/status", path)
+            if _msg:
+                if not _rate_hit("miniapps_status", self.client_ip(), 30, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _qs = urllib.parse.parse_qs(parsed.query)
+                _uid, _uerr = self._miniapp_uid(None, (_qs.get("user_id") or [""])[0])
+                if _uerr:
+                    return self.send_json({"error": _uerr}, 401 if _uerr == "bad_signature" else 400)
+                _st, _err = submissions.item_status(_uid, _msg.group(1))
+                if _err:
+                    return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                return self.send_json({"ok": True, "status": _st})
+
             _cg = re.fullmatch(r"/api/v1/catalog/([a-z0-9_]+)(/comments)?", path)
             if _cg:
                 if _cg.group(2):
@@ -1650,6 +1814,125 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send_json({"error": "not_found"}, 404)
                     return self.send_json({"ok": True, "report": _res})
                 return self.send_json({"error": "not_found"}, 404)
+
+            # --- Catalog v1 miniapps (P1): owner-scoped writes (self-authenticated,
+            # allowlisted in _check_auth — no admin session/CSRF).
+            _mi_new = (path == "/api/v1/miniapps")
+            _mi_id = re.fullmatch(r"/api/v1/miniapps/([a-z0-9_]+)", path)
+            _mi_sub = re.fullmatch(r"/api/v1/miniapps/([a-z0-9_]+)/(submit|withdraw|appeal)", path)
+            if _mi_new or _mi_id or _mi_sub:
+                _uid, _uerr = self._miniapp_uid(body)
+                if _uerr:
+                    return self.send_json({"error": _uerr}, 401 if _uerr == "bad_signature" else 400)
+                if _mi_new:
+                    if not _rate_hit("miniapps_create", self.client_ip(), 30, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _item, _err = submissions.create_draft(_uid, body)
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    self.audit("miniapp.draft_create", str((_item or {}).get("id") or ""), user=_uid)
+                    return self.send_json({"ok": True, "item": _item})
+                if _mi_id:
+                    if not _rate_hit("miniapps_update", self.client_ip(), 30, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _item, _err = submissions.update_draft(_uid, _mi_id.group(1), body)
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    self.audit("miniapp.draft_update", _mi_id.group(1), user=_uid)
+                    return self.send_json({"ok": True, "item": _item})
+                _mid, _mact = _mi_sub.group(1), _mi_sub.group(2)
+                if _mact in ("submit", "appeal"):
+                    if not _rate_hit("miniapps_" + _mact, self.client_ip(), 10, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                elif not _rate_hit("miniapps_withdraw", self.client_ip(), 30, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                if _mact == "submit":
+                    _res, _err = submissions.submit(_uid, _mid)
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    self.audit("miniapp.submit", _mid, user=_uid)
+                    return self.send_json({"ok": True, "submission": _res})
+                if _mact == "withdraw":
+                    _res, _err = submissions.withdraw(_uid, _mid)
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    self.audit("miniapp.withdraw", _mid, user=_uid)
+                    return self.send_json({"ok": True, "submission": _res})
+                _text = str(body.get("text") or body.get("comment") or "").strip()
+                _res, _err = submissions.file_appeal(_uid, _mid, _text)
+                if _err:
+                    return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                self.audit("miniapp.appeal", _mid, user=_uid)
+                return self.send_json({"ok": True, "appeal": _res})
+
+            # --- Catalog v1 moderation (P1): admin-only, session/CSRF enforced
+            # by _check_auth above. actor — admin-пользователь из сессии.
+            _actor = self._admin_actor()
+            _mod_c_app = re.fullmatch(r"/api/v1/catalog/admin/queue/comment/([A-Za-z0-9_-]+)/approve", path)
+            _mod_c_rej = re.fullmatch(r"/api/v1/catalog/admin/queue/comment/([A-Za-z0-9_-]+)/reject", path)
+            _mod_s_app = re.fullmatch(r"/api/v1/catalog/admin/queue/([A-Za-z0-9_-]+)/approve", path)
+            _mod_s_rej = re.fullmatch(r"/api/v1/catalog/admin/queue/([A-Za-z0-9_-]+)/reject", path)
+            _mod_i_status = re.fullmatch(r"/api/v1/catalog/admin/items/([a-z0-9_]+)/status", path)
+            _mod_i_feature = re.fullmatch(r"/api/v1/catalog/admin/items/([a-z0-9_]+)/feature", path)
+            _mod_appeal = re.fullmatch(r"/api/v1/catalog/admin/appeals/([A-Za-z0-9_-]+)/resolve", path)
+            if _mod_c_app or _mod_c_rej:
+                _cid = (_mod_c_app or _mod_c_rej).group(1)
+                _note = str(body.get("note") or "").strip()
+                if _mod_c_rej and not _note:
+                    return self.send_json({"error": "note_required"}, 400)
+                _res, _err = (submissions.approve_comment if _mod_c_app
+                              else submissions.reject_comment)(_actor, _cid, _note)
+                if _err:
+                    return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                self.audit("catalog.comment_" + ("approve" if _mod_c_app else "reject"),
+                           _cid, details=("note=" + _note[:120]) if _note else "")
+                invalidate_caches()
+                return self.send_json({"ok": True, "comment": _res})
+            if _mod_s_app or _mod_s_rej:
+                _sid = (_mod_s_app or _mod_s_rej).group(1)
+                _note = str(body.get("note") or "").strip()
+                if _mod_s_rej and not _note:
+                    return self.send_json({"error": "note_required"}, 400)
+                _res, _err = (submissions.approve if _mod_s_app
+                              else submissions.reject)(_actor, _sid, _note)
+                if _err:
+                    return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                self.audit("catalog.submission_" + ("approve" if _mod_s_app else "reject"),
+                           _sid, details=("note=" + _note[:120]) if _note else "")
+                invalidate_caches()
+                return self.send_json({"ok": True, "submission": _res})
+            if _mod_i_status:
+                _iid = _mod_i_status.group(1)
+                _status = str(body.get("status") or "").strip().lower()
+                _note = str(body.get("note") or "").strip()
+                _item, _err = submissions.set_item_status(_actor, _iid, _status, _note)
+                if _err:
+                    return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                self.audit("catalog.item_status", _iid, details="status=" + _status)
+                invalidate_caches()
+                return self.send_json({"ok": True, "item": _item})
+            if _mod_i_feature:
+                _iid = _mod_i_feature.group(1)
+                _feat = body.get("featured")
+                _rec = body.get("recommended")
+                _item, _err = submissions.set_feature(_actor, _iid, featured=_feat, recommended=_rec)
+                if _err:
+                    return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                self.audit("catalog.item_feature", _iid,
+                           details="featured=%s recommended=%s" % (_feat, _rec))
+                invalidate_caches()
+                return self.send_json({"ok": True, "item": _item})
+            if _mod_appeal:
+                _aid = _mod_appeal.group(1)
+                _decision = str(body.get("decision") or "").strip().lower()
+                _note = str(body.get("note") or "").strip()
+                _res, _err = submissions.resolve_appeal(_actor, _aid, _decision, _note)
+                if _err:
+                    return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                self.audit("catalog.appeal_resolve", _aid, details="decision=" + _decision)
+                invalidate_caches()
+                return self.send_json({"ok": True, "appeal": _res})
+
             invalidate_caches()
             _report_parts = [x for x in path.split("/") if x]
             if len(_report_parts) == 4 and _report_parts[:2] == ["api", "reports"] and _report_parts[3] == "status":
@@ -2400,6 +2683,20 @@ class Handler(BaseHTTPRequestHandler):
                 if _err == "not_found":
                     return self.send_json({"error": "not_found"}, 404)
                 return self.send_json(_res)
+            # --- Catalog v1 miniapps (P1): owner-scoped delete (self-authenticated).
+            _md = re.fullmatch(r"/api/v1/miniapps/([a-z0-9_]+)", path)
+            if _md:
+                if not _rate_hit("miniapps_delete", self.client_ip(), 30, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                qs = urllib.parse.parse_qs(parsed.query)
+                _uid, _uerr = self._miniapp_uid(None, (qs.get("user_id") or [""])[0])
+                if _uerr:
+                    return self.send_json({"error": _uerr}, 401 if _uerr == "bad_signature" else 400)
+                _ok, _err = submissions.delete_item(_uid, _md.group(1))
+                if _err:
+                    return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                self.audit("miniapp.delete", _md.group(1), user=_uid)
+                return self.send_json({"ok": True})
             return self.send_json({"error":"not_found"},404)
         except Exception as e:
             try:
