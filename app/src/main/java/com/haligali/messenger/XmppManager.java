@@ -3222,7 +3222,13 @@ public class XmppManager {
 
     @NonNull public String ownBareJid() {
         if (conn != null && conn.getUser() != null) return conn.getUser().asBareJid().toString();
-        return username + "@" + domain;
+        // До завершения логина поле username ещё null, и раньше здесь получалось
+        // "null@domain": per-user хранилища (виджеты, избранное и т.п.), которые
+        // резолвят свой аккаунт на холодном старте, читались из чужого файла.
+        // Берём последний сохранённый аккаунт из prefs как fallback.
+        String user = username;
+        if (user == null || user.trim().isEmpty()) user = prefs.getString("username", "");
+        return user + "@" + domain;
     }
 
     public boolean isConnected() { return conn != null && conn.isConnected() && conn.isAuthenticated(); }
