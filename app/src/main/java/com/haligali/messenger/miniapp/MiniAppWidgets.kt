@@ -44,6 +44,9 @@ object MiniAppWidgets {
     private val defaultVisible = listOf("weather_app", "currency_app")
 
     private var editMode = false
+    // Защита от повторного входа в commitDrag: removeView() рассылает
+    // синтетический ACTION_CANCEL, который снова попадает в обработчик жеста.
+    private var committing = false
     private val visibleIds = mutableListOf<String>()
     private val containers = mutableListOf<FrameLayout>()
     private val animators = mutableListOf<ObjectAnimator>()
@@ -407,9 +410,12 @@ object MiniAppWidgets {
                 }
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
                     if (dragging) {
-                        commitDrag(activity, row, startIndex, targetIndex)
+                        // Сбрасываем флаг ДО фиксации: removeView внутри commitDrag
+                        // рассылает синтетический ACTION_CANCEL, и без сброса мы бы
+                        // вошли в commitDrag рекурсивно (StackOverflowError).
                         dragging = false
                         v.isPressed = false // не даём click сработать после перетаскивания
+                        commitDrag(activity, row, startIndex, targetIndex)
                         true
                     } else {
                         false
@@ -460,6 +466,16 @@ object MiniAppWidgets {
 
     /** Фиксирует виджет на новой позиции, сохраняет порядок и возвращает тряску. */
     private fun commitDrag(activity: Activity, row: LinearLayout, from: Int, to: Int) {
+        if (committing) return // защита от повторного входа (см. ACTION_CANCEL от removeView)
+        committing = true
+        try {
+            doCommitDrag(activity, row, from, to)
+        } finally {
+            committing = false
+        }
+    }
+
+    private fun doCommitDrag(activity: Activity, row: LinearLayout, from: Int, to: Int) {
         val widgets = widgetChildren(row)
         val present = widgets.mapNotNull { it.tag as? String }
         // Обычный случай: у всех виджетов есть стабильный id — переставляем и сохраняем.
