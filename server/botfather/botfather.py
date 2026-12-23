@@ -42,15 +42,26 @@ RATINGS_FILE = os.path.join(BASE_DIR, "ratings.json")
 REVIEWS_FILE = os.path.join(BASE_DIR, "reviews.json")
 REPORTS_FILE = os.path.join(BASE_DIR, "reports.json")
 OWNERS = set(x.strip() for x in os.environ.get("BOTFATHER_OWNERS", "alice@localhost").split(",") if x.strip())
-RESERVED = {
-    "admin", "alice", "bob", "botfather", "support", "system", "root", "xmpp",
-    "server", "official", "help", "test", "null", "webmaster", "postmaster",
-    "hydra", "haligali", "hali", "gali", "moderator", "mod", "owner", "api",
-    "users", "user", "channels", "channel", "groups", "group", "chat", "chats",
-    "search", "catalog", "settings", "profile", "news", "info", "about",
-    "login", "register", "home", "welcome", "security", "abuse", "service",
-    "staff", "team", "mail", "press", "office",
-}
+# Зарезервированные имена: основа слова (аккаунт/сервис) и производное
+# <основа>_bot. Боты всегда заканчиваются на _bot, поэтому в RESERVED нужны
+# именно полные имена — иначе проверка «имя занято системой» недостижима.
+# Список основ должен совпадать с _RESERVED_STEMS в
+# server-admin/hg_panel/botfather_api.py (паритет проверяет
+# server-admin/tools/test_botname_rules_parity.py).
+_RESERVED_STEMS = frozenset({
+    "admin", "administrator", "alice", "bob", "botfather", "support",
+    "system", "root", "xmpp", "server", "official", "help", "test", "null",
+    "webmaster", "postmaster", "hydra", "haligali", "hali", "gali",
+    "moderator", "mod", "owner", "api", "users", "user", "channels",
+    "channel", "groups", "group", "chat", "chats", "search", "catalog",
+    "settings", "profile", "news", "info", "about", "login", "register",
+    "home", "welcome", "security", "abuse", "service", "staff", "team",
+    "mail", "press", "office", "tokenbot",
+})
+RESERVED = _RESERVED_STEMS | frozenset(s + "_bot" for s in _RESERVED_STEMS) | frozenset({
+    # системные боты, у которых нет одноимённого аккаунта-основы
+    "hgmonitor_bot",
+})
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,25}_bot$")
 
 # --- creation quota (pure helpers, unit-tested) ---
@@ -135,6 +146,10 @@ def name_problem(raw):
     name = (raw or "").strip().lower().lstrip("@")
     if not name:
         return "Имя пустое."
+    # Зарезервированные имена — до проверки формы: системные боты (hgmonitor_bot)
+    # и сервисные аккаунты получают честное «занято системой», а не «не подходит».
+    if name in RESERVED:
+        return "Это имя занято системой, выберите другое."
     if not re.fullmatch(r"[a-z0-9_]+", name):
         return "Можно только латиницу, цифры и _ (без пробелов и других символов)."
     if not name[0].isalpha():
