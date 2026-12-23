@@ -37,8 +37,7 @@
                 android:layout_weight="1"
                 android:text="@string/media_preview_photo"
                 android:textColor="@color/text_primary"
-                android:textSize="16sp"
-                android:textStyle="bold"/>
+                android:textAppearance="@style/TextAppearance.HG.Title"/>
 
             <ImageButton
                 android:id="@+id/menuClose"
@@ -89,7 +88,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:textColor="@color/text_secondary"
-            android:textSize="13sp"
+            android:textAppearance="@style/TextAppearance.HG.BodySmall"
             android:maxLines="2"
             android:ellipsize="middle"
             android:visibility="gone"/>
@@ -109,7 +108,7 @@
             android:paddingBottom="10dp"
             android:textColor="@color/text_primary"
             android:textColorHint="@color/text_secondary"
-            android:textSize="15sp"
+            android:textAppearance="@style/TextAppearance.HG.Body"
             android:maxLines="5"
             android:minLines="1"
             android:gravity="top|start"
@@ -135,14 +134,14 @@
                     android:layout_height="wrap_content"
                     android:text="@string/no_compress"
                     android:textColor="@color/text_primary"
-                    android:textSize="15sp"/>
+                    android:textAppearance="@style/TextAppearance.HG.Body"/>
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/no_compress_hint"
                     android:textColor="@color/text_secondary"
-                    android:textSize="12sp"/>
+                    android:textAppearance="@style/TextAppearance.HG.Caption"/>
             </LinearLayout>
 
             <Switch
@@ -162,7 +161,7 @@
             android:paddingEnd="8dp"
             android:text="@string/send_as_file"
             android:textColor="@color/text_secondary"
-            android:textSize="13sp"
+            android:textAppearance="@style/TextAppearance.HG.BodySmall"
             android:background="@drawable/tab_ripple"/>
 
         <LinearLayout
@@ -186,7 +185,7 @@
                 android:paddingEnd="16dp"
                 android:text="@android:string/cancel"
                 android:textColor="@color/text_primary"
-                android:textSize="15sp"
+                android:textAppearance="@style/TextAppearance.HG.Body"
                 android:background="@drawable/bg_modal_button"/>
 
             <TextView
@@ -200,8 +199,7 @@
                 android:paddingEnd="16dp"
                 android:text="@string/send"
                 android:textColor="@color/hg_primary_text"
-                android:textSize="15sp"
-                android:textStyle="bold"
+                android:textAppearance="@style/TextAppearance.HG.BodyStrong"
                 android:singleLine="true"
                 android:background="@drawable/bg_modal_button_primary"/>
         </LinearLayout>

@@ -39,8 +39,7 @@
         android:text="@string/create_sticker_pack"
         android:textAllCaps="false"
         android:textColor="@color/hg_primary_text"
-        android:textSize="15sp"
-        android:textStyle="bold"/>
+        android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
 
     <Button
         android:id="@+id/packChooserLink"
@@ -51,6 +50,5 @@
         android:text="@string/add_pack_by_link"
         android:textAllCaps="false"
         android:textColor="@color/text_primary"
-        android:textSize="15sp"
-        android:textStyle="bold"/>
+        android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
 </LinearLayout>

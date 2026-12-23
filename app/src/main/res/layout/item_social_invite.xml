@@ -26,8 +26,7 @@
                 android:background="@drawable/avatar_bg"
                 android:gravity="center"
                 android:textColor="@color/hg_on_primary"
-                android:textSize="16sp"
-                android:textStyle="bold"
+                android:textAppearance="@style/TextAppearance.HG.Title"
                 android:importantForAccessibility="no"/>
 
             <ImageView
@@ -54,8 +53,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:textColor="@color/text_primary"
-                android:textSize="15sp"
-                android:textStyle="bold"
+                android:textAppearance="@style/TextAppearance.HG.BodyStrong"
                 android:singleLine="true"
                 android:ellipsize="end"/>
 
@@ -65,7 +63,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp"
+                android:textAppearance="@style/TextAppearance.HG.BodySmall"
                 android:singleLine="true"
                 android:ellipsize="end"/>
         </LinearLayout>
@@ -88,8 +86,7 @@
             android:background="@drawable/bg_invite_accept"
             android:text="@string/invite_accept"
             android:textColor="@color/text_primary"
-            android:textSize="13sp"
-            android:textStyle="bold"/>
+            android:textAppearance="@style/TextAppearance.HG.Label"/>
 
         <TextView
             android:id="@+id/invDecline"
@@ -101,8 +98,7 @@
             android:paddingEnd="10dp"
             android:text="@string/invite_decline"
             android:textColor="@color/hg_danger"
-            android:textSize="13sp"
-            android:textStyle="bold"
+            android:textAppearance="@style/TextAppearance.HG.Label"
             android:background="?attr/selectableItemBackground"/>
     </LinearLayout>
 </LinearLayout>

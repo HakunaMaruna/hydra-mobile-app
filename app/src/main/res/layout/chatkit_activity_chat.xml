@@ -36,15 +36,14 @@
             android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:layout_marginStart="8dp"
             android:text="@string/key_change_banner"
-            android:textColor="@color/text_primary" android:textSize="13sp"/>
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
         <TextView android:id="@+id/keyChangeBtn"
             android:layout_width="wrap_content" android:layout_height="34dp"
             android:layout_marginStart="8dp" android:gravity="center"
             android:background="@drawable/bg_btn_secondary"
             android:paddingStart="12dp" android:paddingEnd="12dp"
             android:text="@string/key_change_check"
-            android:textColor="@color/text_primary" android:textSize="13sp"
-            android:textStyle="bold" android:singleLine="true"
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Label" android:singleLine="true"
             android:clickable="true" android:focusable="true"/>
     </LinearLayout>
 
@@ -64,7 +63,7 @@
             android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:layout_marginStart="8dp"
             android:text="@string/chat_encryption_off_banner"
-            android:textColor="@color/text_primary" android:textSize="13sp"/>
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
         <ImageButton android:id="@+id/encBannerClose"
             android:layout_width="28dp" android:layout_height="28dp"
             android:src="@drawable/ic_close" android:tint="@color/text_secondary"
@@ -144,7 +143,7 @@
             android:layout_gravity="bottom"
             android:padding="14dp" android:gravity="center"
             android:text="@string/channel_read_only"
-            android:textColor="@color/text_secondary" android:textSize="13sp"
+            android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"
             android:background="@android:color/transparent"
             android:visibility="gone"/>
 
@@ -175,14 +174,14 @@
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:fontFamily="@font/inter_semibold"
                     android:text="@string/join_channel"
-                    android:textColor="@color/chats_text_primary" android:textSize="15sp"
+                    android:textColor="@color/chats_text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
                     android:singleLine="true" android:ellipsize="end"/>
                 <TextView android:id="@+id/joinChannelHint"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
                     android:fontFamily="@font/inter_regular"
                     android:text="@string/join_channel_hint"
-                    android:textColor="@color/chats_text_secondary" android:textSize="12sp"
+                    android:textColor="@color/chats_text_secondary" android:textAppearance="@style/TextAppearance.HG.Caption"
                     android:maxLines="2" android:ellipsize="end"/>
             </LinearLayout>
             <TextView android:id="@+id/joinChannelBtn"
@@ -242,7 +241,7 @@
                 android:fontFamily="@font/inter_medium"
                 android:text="@string/msg_reply"
                 android:textColor="@color/hg_select_bar_text"
-                android:textSize="15sp"
+                android:textAppearance="@style/TextAppearance.HG.Body"
                 android:singleLine="true"
                 android:clickable="true"
                 android:focusable="true"
@@ -261,7 +260,7 @@
                 android:fontFamily="@font/inter_medium"
                 android:text="@string/msg_forward"
                 android:textColor="@color/hg_select_bar_text"
-                android:textSize="15sp"
+                android:textAppearance="@style/TextAppearance.HG.Body"
                 android:singleLine="true"
                 android:clickable="true"
                 android:focusable="true"
@@ -359,7 +358,7 @@
                         android:layout_marginTop="1dp"
                         android:fontFamily="@font/inter_regular"
                         android:textColor="@color/chats_text_secondary"
-                        android:textSize="12sp"
+                        android:textAppearance="@style/TextAppearance.HG.Caption"
                         android:singleLine="true"
                         android:ellipsize="end"
                         android:visibility="gone"
@@ -442,7 +441,7 @@
                 android:includeFontPadding="false"
                 android:fontFamily="@font/inter_semibold"
                 android:textColor="@color/chats_text_primary"
-                android:textSize="15sp"
+                android:textAppearance="@style/TextAppearance.HG.Body"
                 android:visibility="gone"/>
             <ImageButton android:id="@+id/selDownload"
                 android:layout_width="40dp"
@@ -519,7 +518,7 @@
                 android:layout_width="0dp" android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/warning_overlay_text"
-                android:textColor="@color/white" android:textSize="15sp"
+                android:textColor="@color/white" android:textAppearance="@style/TextAppearance.HG.Body"
                 android:maxLines="4" android:ellipsize="end"/>
             <Button android:id="@+id/warningBtn"
                 android:layout_width="wrap_content"
@@ -530,8 +529,7 @@
                 android:text="@string/warning_overlay_btn"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary"
-                android:textSize="15sp"
-                android:textStyle="bold"
+                android:textAppearance="@style/TextAppearance.HG.BodyStrong"
                 android:background="@drawable/bg_btn_primary"
                 android:elevation="3dp"
                 android:visibility="gone"/>

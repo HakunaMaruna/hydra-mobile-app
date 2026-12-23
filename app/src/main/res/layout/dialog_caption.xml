@@ -10,7 +10,7 @@
         <TextView android:id="@+id/captionTitle" android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="@string/add_caption_title" android:textColor="@color/text_primary"
-            android:textSize="16sp" android:textStyle="bold"/>
+            android:textAppearance="@style/TextAppearance.HG.Title"/>
         <ImageButton android:id="@+id/menuClose" android:layout_width="40dp"
             android:layout_height="40dp" android:src="@drawable/ic_close"
             android:background="?attr/selectableItemBackgroundBorderless"
@@ -24,7 +24,7 @@
         android:contentDescription="@string/attach_photo" android:layout_marginBottom="10dp"/>
 
     <TextView android:id="@+id/captionFileName" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="@color/text_secondary" android:textSize="13sp"
+        android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"
         android:maxLines="2" android:ellipsize="end" android:visibility="gone"
         android:layout_marginBottom="10dp"/>
 
@@ -33,7 +33,7 @@
     <com.haligali.messenger.ui.RichEditText android:id="@+id/captionInput" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:hint="@string/add_caption" android:background="@drawable/bg_input"
         android:padding="12dp" android:textColor="@color/text_primary"
-        android:textColorHint="@color/text_secondary" android:textSize="15sp"
+        android:textColorHint="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.Body"
         android:maxLines="4" android:minLines="1" android:gravity="top|start"
         android:inputType="textCapSentences|textMultiLine" android:autofillHints=""/>
 
@@ -42,10 +42,10 @@
         <TextView android:id="@+id/captionCancel" android:layout_width="wrap_content" android:layout_height="44dp"
             android:gravity="center" android:paddingStart="18dp" android:paddingEnd="18dp"
             android:text="@android:string/cancel" android:textColor="@color/text_primary"
-            android:textSize="15sp" android:textStyle="bold" android:background="@drawable/bg_modal_button"/>
+            android:textAppearance="@style/TextAppearance.HG.BodyStrong" android:background="@drawable/bg_modal_button"/>
         <TextView android:id="@+id/captionSend" android:layout_width="wrap_content" android:layout_height="44dp"
             android:layout_marginStart="8dp" android:gravity="center" android:paddingStart="18dp" android:paddingEnd="18dp"
             android:text="@string/send" android:textColor="@color/hg_primary_text"
-            android:textSize="15sp" android:textStyle="bold" android:background="@drawable/bg_modal_button_primary"/>
+            android:textAppearance="@style/TextAppearance.HG.BodyStrong" android:background="@drawable/bg_modal_button_primary"/>
     </LinearLayout>
 </LinearLayout>

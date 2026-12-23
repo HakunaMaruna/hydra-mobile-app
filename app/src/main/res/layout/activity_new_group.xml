@@ -26,8 +26,7 @@
             android:layout_weight="1" android:layout_marginStart="8dp"
             android:text="@string/new_group"
             android:textColor="@color/text_primary"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:textAppearance="@style/TextAppearance.HG.H2" />
     </LinearLayout>
 
     <FrameLayout
@@ -91,7 +90,7 @@
         android:layout_marginTop="20dp"
         android:text="@string/group_username_label"
         android:textColor="@color/text_secondary"
-        android:textSize="13sp" />
+        android:textAppearance="@style/TextAppearance.HG.BodySmall" />
 
     <EditText
         android:id="@+id/username"
@@ -147,6 +146,5 @@
         android:gravity="center"
         android:text="@string/group_create_btn"
         android:textColor="@color/text_primary"
-        android:textSize="16sp"
-        android:textStyle="bold" />
+        android:textAppearance="@style/TextAppearance.HG.Title" />
 </LinearLayout>

@@ -28,8 +28,7 @@
             android:layout_height="wrap_content"
             android:text="@string/msg_forward_pick"
             android:textColor="@color/text_primary"
-            android:textSize="18sp"
-            android:textStyle="bold" android:layout_marginStart="8dp" />
+            android:textAppearance="@style/TextAppearance.HG.H2" android:layout_marginStart="8dp" />
     </LinearLayout>
 
     <EditText
@@ -43,7 +42,7 @@
         android:hint="@string/forward_search_hint"
         android:textColor="@color/text_primary"
         android:textColorHint="@color/text_secondary"
-        android:textSize="15sp"
+        android:textAppearance="@style/TextAppearance.HG.Body"
         android:singleLine="true"
         android:paddingStart="14dp"
         android:paddingEnd="14dp" />
@@ -71,7 +70,7 @@
                 android:paddingEnd="16dp"
                 android:background="@drawable/bg_cache_chip"
                 android:text="@string/favorites_title"
-                android:textSize="15sp" />
+                android:textAppearance="@style/TextAppearance.HG.Body" />
 
             <TextView
                 android:id="@+id/chipFriends"
@@ -83,7 +82,7 @@
                 android:paddingEnd="16dp"
                 android:background="@drawable/bg_cache_chip"
                 android:text="@string/forward_tab_friends"
-                android:textSize="15sp" />
+                android:textAppearance="@style/TextAppearance.HG.Body" />
 
             <TextView
                 android:id="@+id/chipChannels"
@@ -95,7 +94,7 @@
                 android:paddingEnd="16dp"
                 android:background="@drawable/bg_cache_chip"
                 android:text="@string/forward_tab_channels"
-                android:textSize="15sp" />
+                android:textAppearance="@style/TextAppearance.HG.Body" />
         </LinearLayout>
     </HorizontalScrollView>
 
@@ -123,6 +122,6 @@
         android:padding="32dp"
         android:text="@string/forward_empty"
         android:textColor="@color/text_secondary"
-        android:textSize="15sp"
+        android:textAppearance="@style/TextAppearance.HG.Body"
         android:visibility="gone" />
 </LinearLayout>

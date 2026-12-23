@@ -27,8 +27,7 @@
             android:layout_weight="1"
             android:text="@string/filter_title"
             android:textColor="@color/text_primary"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:textAppearance="@style/TextAppearance.HG.Title" />
 
         <ImageButton
             android:id="@+id/menuClose"
@@ -71,7 +70,7 @@
             android:paddingEnd="18dp"
             android:text="@string/filter_reset"
             android:textColor="@color/text_primary"
-            android:textSize="15sp"
+            android:textAppearance="@style/TextAppearance.HG.Body"
             android:background="@drawable/bg_modal_button" />
 
         <TextView
@@ -84,8 +83,7 @@
             android:paddingEnd="18dp"
             android:text="@string/filter_apply"
             android:textColor="@color/hg_primary_text"
-            android:textSize="15sp"
-            android:textStyle="bold"
+            android:textAppearance="@style/TextAppearance.HG.BodyStrong"
             android:background="@drawable/bg_modal_button_primary" />
     </LinearLayout>
 </LinearLayout>

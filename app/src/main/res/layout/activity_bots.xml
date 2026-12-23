@@ -43,8 +43,7 @@
             android:layout_marginStart="6dp"
             android:text="@string/bots_title"
             android:textColor="@color/hg_cat_text"
-            android:textSize="18sp"
-            android:textStyle="bold"
+            android:textAppearance="@style/TextAppearance.HG.H2"
             android:maxLines="1"
             android:ellipsize="end" />
 
@@ -155,9 +154,8 @@
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
                 android:text="@string/filter_type_all"
-                android:textColor="@color/hg_cat_bg"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:textColor="@color/hg_cat_on_link"
+                android:textAppearance="@style/TextAppearance.HG.Label" />
 
             <TextView
                 android:id="@+id/chip_bots"
@@ -172,7 +170,7 @@
                 android:paddingEnd="16dp"
                 android:text="@string/catalog_tab_bots"
                 android:textColor="@color/hg_cat_text_muted"
-                android:textSize="13sp" />
+                android:textAppearance="@style/TextAppearance.HG.BodySmall" />
 
             <TextView
                 android:id="@+id/chip_apps"
@@ -187,7 +185,7 @@
                 android:paddingEnd="16dp"
                 android:text="@string/filter_type_miniapp"
                 android:textColor="@color/hg_cat_text_muted"
-                android:textSize="13sp" />
+                android:textAppearance="@style/TextAppearance.HG.BodySmall" />
 
             <TextView
                 android:id="@+id/chip_mine"
@@ -201,7 +199,7 @@
                 android:paddingEnd="16dp"
                 android:text="@string/bots_my_apps_short"
                 android:textColor="@color/hg_cat_text_muted"
-                android:textSize="13sp" />
+                android:textAppearance="@style/TextAppearance.HG.BodySmall" />
         </LinearLayout>
     </HorizontalScrollView>
 

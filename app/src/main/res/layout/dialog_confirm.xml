@@ -29,7 +29,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
         android:textColor="@color/text_secondary"
-        android:textSize="15sp"/>
+        android:textAppearance="@style/TextAppearance.HG.Body"/>
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -48,7 +48,7 @@
             android:text="@android:string/cancel"
             android:textAllCaps="false"
             android:textColor="@color/text_primary"
-            android:textSize="15sp"/>
+            android:textAppearance="@style/TextAppearance.HG.Body"/>
 
         <Button
             android:id="@+id/confirmOk"
@@ -60,8 +60,7 @@
             android:paddingEnd="20dp"
             android:textAllCaps="false"
             android:textColor="@color/hg_primary_text"
-            android:textSize="15sp"
-            android:textStyle="bold"/>
+            android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
     </LinearLayout>
 
 </LinearLayout>

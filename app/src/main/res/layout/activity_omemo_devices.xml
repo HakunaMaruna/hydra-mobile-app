@@ -48,7 +48,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="Удаляйте только старые/неизвестные устройства. Текущее устройство удалять нельзя."
-        android:textSize="12sp" />
+        android:textAppearance="@style/TextAppearance.HG.Caption" />
 
     <ListView
         android:id="@+id/omemoDevicesList"

@@ -20,13 +20,15 @@
     <color name="hg_text_3">#6E6F73</color>
     <color name="hg_text_disabled">#9A9B9F</color>
 
-    <!-- Brand / actions — NEUTRAL slate gray instead of indigo blue -->
+    <!-- Brand / actions — brand green accent (см. P0/P1 дизайн-токены) -->
     <color name="hg_primary">#20A56A</color>
     <color name="hg_primary_pressed">#178554</color>
     <color name="hg_primary_text">#178554</color>
     <color name="hg_on_primary">#07130D</color>
     <color name="hg_primary_container">#E3F3EA</color>
     <color name="hg_on_primary_container">#0E2B1D</color>
+    <!-- Ripple-подсветка нажатий (акцент бренда @ ~10%): одинаковая для капсул вкладок и чипсов. -->
+    <color name="hg_ripple">#1A20A56A</color>
 
     <!-- Semantic accents -->
     <color name="hg_accent">#20A56A</color>

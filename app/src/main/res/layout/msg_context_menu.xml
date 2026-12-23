@@ -127,7 +127,7 @@
                         android:fontFamily="@font/inter_regular"
                         android:text="@string/msg_reply"
                         android:textColor="@color/hg_msg_sheet_text"
-                        android:textSize="15sp"
+                        android:textAppearance="@style/TextAppearance.HG.Body"
                         android:singleLine="true"
                         android:ellipsize="end"/>
                 </LinearLayout>
@@ -158,7 +158,7 @@
                         android:fontFamily="@font/inter_regular"
                         android:text="@string/action_copy"
                         android:textColor="@color/hg_msg_sheet_text"
-                        android:textSize="15sp"
+                        android:textAppearance="@style/TextAppearance.HG.Body"
                         android:singleLine="true"
                         android:ellipsize="end"/>
                 </LinearLayout>
@@ -189,7 +189,7 @@
                         android:fontFamily="@font/inter_regular"
                         android:text="@string/msg_forward"
                         android:textColor="@color/hg_msg_sheet_text"
-                        android:textSize="15sp"
+                        android:textAppearance="@style/TextAppearance.HG.Body"
                         android:singleLine="true"
                         android:ellipsize="end"/>
                 </LinearLayout>
@@ -221,7 +221,7 @@
                         android:fontFamily="@font/inter_regular"
                         android:text="@string/msg_pin"
                         android:textColor="@color/hg_msg_sheet_text"
-                        android:textSize="15sp"
+                        android:textAppearance="@style/TextAppearance.HG.Body"
                         android:singleLine="true"
                         android:ellipsize="end"/>
                 </LinearLayout>
@@ -253,7 +253,7 @@
                         android:fontFamily="@font/inter_regular"
                         android:text="@string/msg_favorite"
                         android:textColor="@color/hg_msg_sheet_text"
-                        android:textSize="15sp"
+                        android:textAppearance="@style/TextAppearance.HG.Body"
                         android:singleLine="true"
                         android:ellipsize="end"/>
                 </LinearLayout>
@@ -284,7 +284,7 @@
                         android:fontFamily="@font/inter_regular"
                         android:text="@string/msg_remind"
                         android:textColor="@color/hg_msg_sheet_text"
-                        android:textSize="15sp"
+                        android:textAppearance="@style/TextAppearance.HG.Body"
                         android:singleLine="true"
                         android:ellipsize="end"/>
                 </LinearLayout>
@@ -315,7 +315,7 @@
                         android:fontFamily="@font/inter_regular"
                         android:text="@string/action_select"
                         android:textColor="@color/hg_msg_sheet_text"
-                        android:textSize="15sp"
+                        android:textAppearance="@style/TextAppearance.HG.Body"
                         android:singleLine="true"
                         android:ellipsize="end"/>
                 </LinearLayout>
@@ -346,7 +346,7 @@
                         android:fontFamily="@font/inter_regular"
                         android:text="@string/msg_jump_first"
                         android:textColor="@color/hg_msg_sheet_text"
-                        android:textSize="15sp"
+                        android:textAppearance="@style/TextAppearance.HG.Body"
                         android:singleLine="true"
                         android:ellipsize="end"/>
                 </LinearLayout>
@@ -377,7 +377,7 @@
                         android:fontFamily="@font/inter_regular"
                         android:text="@string/action_edit"
                         android:textColor="@color/hg_msg_sheet_text"
-                        android:textSize="15sp"
+                        android:textAppearance="@style/TextAppearance.HG.Body"
                         android:singleLine="true"
                         android:ellipsize="end"/>
                 </LinearLayout>
@@ -408,7 +408,7 @@
                         android:fontFamily="@font/inter_regular"
                         android:text="@string/msg_delete"
                         android:textColor="@color/hg_msg_sheet_danger"
-                        android:textSize="15sp"
+                        android:textAppearance="@style/TextAppearance.HG.Body"
                         android:singleLine="true"
                         android:ellipsize="end"/>
                 </LinearLayout>

@@ -9,7 +9,7 @@
             android:src="@drawable/ic_back" android:autoMirrored="true" android:background="@drawable/bg_chat_header_island_circle" android:padding="13dp" android:tint="@color/chats_text_primary" android:scaleType="centerInside" android:elevation="6dp"/>
         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:text="@string/cart_title" android:textColor="@color/text_primary"
-            android:textSize="18sp" android:textStyle="bold" android:layout_marginStart="8dp"/>
+            android:textAppearance="@style/TextAppearance.HG.H2" android:layout_marginStart="8dp"/>
     </LinearLayout>
     <ListView android:id="@+id/items" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:divider="@color/divider" android:dividerHeight="0.5dp" android:background="@color/screen_bg"/>
@@ -20,9 +20,9 @@
         android:orientation="vertical" android:padding="16dp" android:background="@color/screen_bg">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                android:text="@string/total_label" android:textColor="@color/text_primary" android:textSize="16sp" android:textStyle="bold"/>
+                android:text="@string/total_label" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Title"/>
             <TextView android:id="@+id/total" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:textColor="@color/hg_primary_text" android:textSize="18sp" android:textStyle="bold"/>
+                android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.H2"/>
         </LinearLayout>
         <Button android:id="@+id/checkout" android:layout_width="match_parent" android:layout_height="52dp"
             android:layout_marginTop="12dp" android:text="@string/checkout" android:textAllCaps="false"

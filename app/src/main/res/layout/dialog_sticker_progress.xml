@@ -14,8 +14,7 @@
         android:layout_height="wrap_content"
         android:text="@string/sticker_pack_progress_title"
         android:textColor="@color/text_primary"
-        android:textSize="18sp"
-        android:textStyle="bold"/>
+        android:textAppearance="@style/TextAppearance.HG.H2"/>
 
     <TextView
         android:id="@+id/stickerProgressStage"
@@ -24,7 +23,7 @@
         android:layout_marginTop="10dp"
         android:text="@string/sticker_pack_unpacking"
         android:textColor="@color/text_secondary"
-        android:textSize="13sp"/>
+        android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
 
     <ProgressBar
         android:id="@+id/stickerProgressBar"
@@ -46,8 +45,7 @@
         android:gravity="end"
         android:text="0%"
         android:textColor="@color/hg_primary_text"
-        android:textSize="15sp"
-        android:textStyle="bold"/>
+        android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
 
     <TextView
         android:id="@+id/stickerProgressHint"
@@ -56,6 +54,6 @@
         android:layout_marginTop="8dp"
         android:text="@string/pack_zip_hint"
         android:textColor="@color/text_secondary"
-        android:textSize="12sp"/>
+        android:textAppearance="@style/TextAppearance.HG.Caption"/>
 
 </LinearLayout>

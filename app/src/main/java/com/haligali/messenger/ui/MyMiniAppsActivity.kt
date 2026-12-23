@@ -148,7 +148,7 @@ class MyMiniAppsActivity : BaseActivity() {
         descView.text = desc
         descView.visibility = if (desc.isNotBlank()) View.VISIBLE else View.GONE
 
-        // Юзернейм голубым — как в каталоге (@<id>).
+        // Юзернейм акцентным цветом — как в каталоге (@<id>).
         v.findViewById<TextView>(R.id.linkLabel).text = "@" + app.id
 
         // Серая мета «★ 4.3 · 980 уст.» — скрываем без данных.
@@ -183,7 +183,7 @@ class MyMiniAppsActivity : BaseActivity() {
         action.contentDescription = getString(R.string.cta_run)
         action.setOnClickListener { open(app) }
 
-        // Виджет на главный экран: плюс/сетка (активно — голубым).
+        // Виджет на главный экран: плюс/сетка (активно — акцентом).
         // Слот в item_bot_catalog по умолчанию gone (каталог его не показывает),
         // поэтому здесь его явно включаем.
         val widgetIcon = v.findViewById<ImageView>(R.id.widgetIcon)

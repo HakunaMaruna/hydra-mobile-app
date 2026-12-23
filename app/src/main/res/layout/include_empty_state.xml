@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Универсальное пустое состояние (P1-4): иконка → заголовок → подсказка → действие.
+  Подключается на экран тегом <include android:id="@+id/..."/> и по умолчанию скрыто:
+  экран показывает его сам, когда данных нет (setVisibility).
+  Иконку/тексты/действие можно переопределить, найдя дочерние view по id
+  (R.id.emptyStateIcon / emptyStateTitle / emptyStateSubtitle / emptyStateAction).
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/emptyStateRoot"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:paddingStart="32dp"
+    android:paddingEnd="32dp"
+    android:paddingTop="40dp"
+    android:paddingBottom="40dp"
+    android:visibility="gone">
+
+    <!-- Иконка приглушена третичным цветом: подсказка, а не акцент. -->
+    <ImageView
+        android:id="@+id/emptyStateIcon"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:src="@drawable/ic_chats"
+        android:tint="@color/text_tertiary"
+        android:alpha="0.7"
+        android:importantForAccessibility="no"/>
+
+    <TextView
+        android:id="@+id/emptyStateTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:gravity="center"
+        android:textColor="@color/text_primary"
+        android:textAppearance="@style/TextAppearance.HG.H2"/>
+
+    <TextView
+        android:id="@+id/emptyStateSubtitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:gravity="center"
+        android:textColor="@color/text_secondary"
+        android:textAppearance="@style/TextAppearance.HG.BodySmall"
+        android:visibility="gone"/>
+
+    <!-- Опциональное действие: кликабельный акцентный текст (например «Начать новый чат»). -->
+    <TextView
+        android:id="@+id/emptyStateAction"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:background="?attr/selectableItemBackground"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+        android:textColor="@color/hg_primary_text"
+        android:textAppearance="@style/TextAppearance.HG.BodyStrong"
+        android:visibility="gone"/>
+</LinearLayout>

@@ -10,7 +10,7 @@
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:paddingTop="8dp" android:paddingBottom="10dp"
             android:text="@string/attach_photo" android:textColor="@color/text_primary"
-            android:textSize="16sp" android:textStyle="bold"/>
+            android:textAppearance="@style/TextAppearance.HG.Title"/>
         <ImageButton android:id="@+id/menuClose" android:layout_width="36dp"
             android:layout_height="36dp" android:src="@drawable/ic_close"
             android:background="?attr/selectableItemBackgroundBorderless"
@@ -25,9 +25,9 @@
         <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:orientation="vertical">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/compress_and_send" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                android:text="@string/compress_and_send" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/compress_hint" android:textColor="@color/text_secondary" android:textSize="13sp"/>
+                android:text="@string/compress_hint" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
         </LinearLayout>
     </LinearLayout>
 
@@ -38,9 +38,9 @@
         <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/hg_menu_icon_gap" android:orientation="vertical">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/send_as_file" android:textColor="@color/text_primary" android:textSize="15sp"/>
+                android:text="@string/send_as_file" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/send_as_file_hint" android:textColor="@color/text_secondary" android:textSize="13sp"/>
+                android:text="@string/send_as_file_hint" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

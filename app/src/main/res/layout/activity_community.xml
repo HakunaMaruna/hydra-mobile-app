@@ -16,7 +16,7 @@
         <TextView android:id="@+id/communityTitle" android:layout_width="0dp"
             android:layout_height="wrap_content" android:layout_weight="1"
             android:layout_marginStart="8dp" android:textColor="@color/text_primary"
-            android:textSize="18sp" android:textStyle="bold" android:singleLine="true"
+            android:textAppearance="@style/TextAppearance.HG.H2" android:singleLine="true"
             android:ellipsize="end"/>
         <LinearLayout android:id="@+id/spaceHeaderActions"
             android:layout_width="wrap_content"
@@ -53,7 +53,7 @@
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:paddingStart="16dp" android:paddingEnd="16dp"
         android:paddingBottom="8dp" android:textColor="@color/text_secondary"
-        android:textSize="13sp" android:maxLines="3" android:ellipsize="end"
+        android:textAppearance="@style/TextAppearance.HG.BodySmall" android:maxLines="3" android:ellipsize="end"
         android:visibility="gone"/>
     <TextView android:id="@+id/communityPinnedPost"
         android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -71,6 +71,6 @@
             android:layout_height="wrap_content" android:layout_gravity="center"
             android:gravity="center" android:padding="24dp"
             android:text="@string/community_empty" android:textColor="@color/text_secondary"
-            android:textSize="15sp" android:visibility="gone"/>
+            android:textAppearance="@style/TextAppearance.HG.Body" android:visibility="gone"/>
     </FrameLayout>
 </LinearLayout>

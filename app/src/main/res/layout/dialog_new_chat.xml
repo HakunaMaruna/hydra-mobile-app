@@ -10,7 +10,7 @@
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="@string/new_chat" android:textColor="@color/text_primary"
-            android:textSize="16sp" android:textStyle="bold"/>
+            android:textAppearance="@style/TextAppearance.HG.Title"/>
         <ImageButton android:id="@+id/menuClose" android:layout_width="36dp"
             android:layout_height="36dp" android:src="@drawable/ic_close"
             android:background="?attr/selectableItemBackgroundBorderless"
@@ -23,16 +23,16 @@
         <TextView android:id="@+id/typeGroup" android:layout_width="0dp" android:layout_height="40dp"
             android:layout_weight="1" android:layout_marginEnd="6dp" android:gravity="center"
             android:background="@drawable/bg_cache_chip" android:text="@string/new_group"
-            android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold"/>
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
         <TextView android:id="@+id/typeChannel" android:layout_width="0dp" android:layout_height="40dp"
             android:layout_weight="1" android:layout_marginStart="6dp" android:gravity="center"
             android:background="@drawable/bg_cache_chip" android:text="@string/new_channel"
-            android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold"/>
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
     </LinearLayout>
 
     <TextView android:id="@+id/membersLabel" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:text="@string/group_add_members" android:textColor="@color/text_secondary"
-        android:textSize="13sp" android:paddingBottom="2dp" android:visibility="gone"/>
+        android:textAppearance="@style/TextAppearance.HG.BodySmall" android:paddingBottom="2dp" android:visibility="gone"/>
 
     <ScrollView android:layout_height="wrap_content" android:maxHeight="180dp"
         android:id="@+id/membersSection" android:layout_width="match_parent"
@@ -59,12 +59,12 @@
         <TextView android:id="@+id/btnCancel" android:layout_width="wrap_content"
             android:layout_height="44dp" android:gravity="center" android:paddingStart="18dp"
             android:paddingEnd="18dp" android:text="@string/cancel"
-            android:textColor="@color/text_primary" android:textSize="15sp"
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
             android:background="@drawable/bg_modal_button"/>
         <TextView android:id="@+id/btnOk" android:layout_width="wrap_content"
             android:layout_height="44dp" android:gravity="center" android:paddingStart="18dp"
             android:paddingEnd="18dp" android:text="@android:string/ok"
-            android:textColor="@color/hg_primary_text" android:textStyle="bold" android:textSize="15sp"
+            android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.BodyStrong"
             android:background="@drawable/bg_modal_button_primary"/>
     </LinearLayout>
 </LinearLayout>

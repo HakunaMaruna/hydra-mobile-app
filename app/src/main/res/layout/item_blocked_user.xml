@@ -7,7 +7,7 @@
     android:background="@drawable/bg_card" android:layout_marginStart="8dp" android:layout_marginEnd="8dp" android:layout_marginTop="4dp" android:layout_marginBottom="4dp">
 
     <TextView android:id="@+id/blockedName" android:layout_width="0dp" android:layout_height="wrap_content"
-        android:layout_weight="1" android:textColor="@color/text_primary" android:textSize="15sp"/>
+        android:layout_weight="1" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
 
     <TextView android:id="@+id/unblockButton" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:minWidth="96dp" android:gravity="center" android:paddingStart="14dp" android:paddingEnd="14dp"

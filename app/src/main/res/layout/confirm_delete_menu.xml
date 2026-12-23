@@ -9,7 +9,7 @@
         <TextView android:id="@+id/confirmTitle" android:layout_width="0dp"
             android:layout_height="wrap_content" android:layout_weight="1"
             android:textColor="@color/text_primary"
-            android:textSize="16sp" android:textStyle="bold" android:paddingBottom="6dp"/>
+            android:textAppearance="@style/TextAppearance.HG.Title" android:paddingBottom="6dp"/>
         <ImageButton android:id="@+id/menuClose" android:layout_width="40dp"
             android:layout_height="40dp" android:src="@drawable/ic_close"
             android:background="?attr/selectableItemBackgroundBorderless"
@@ -19,19 +19,19 @@
 
     <TextView android:id="@+id/confirmText" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:textColor="@color/text_secondary"
-        android:textSize="15sp" android:paddingBottom="18dp"/>
+        android:textAppearance="@style/TextAppearance.HG.Body" android:paddingBottom="18dp"/>
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal">
         <TextView android:id="@+id/confirmCancel" android:layout_width="0dp"
             android:layout_height="44dp" android:layout_weight="1" android:gravity="center"
             android:text="@string/cancel" android:textColor="@color/text_primary"
-            android:textSize="15sp" android:textStyle="bold"
+            android:textAppearance="@style/TextAppearance.HG.BodyStrong"
             android:background="@drawable/bg_modal_button"/>
         <View android:layout_width="10dp" android:layout_height="1dp"/>
         <TextView android:id="@+id/confirmOk" android:layout_width="0dp"
             android:layout_height="44dp" android:layout_weight="1" android:gravity="center"
-            android:textColor="@color/hg_danger_text" android:textSize="15sp" android:textStyle="bold"
+            android:textColor="@color/hg_danger_text" android:textAppearance="@style/TextAppearance.HG.BodyStrong"
             android:background="@drawable/bg_modal_button_danger"/>
     </LinearLayout>
 </LinearLayout>

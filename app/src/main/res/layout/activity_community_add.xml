@@ -41,15 +41,14 @@
                 android:layout_height="wrap_content"
                 android:text="@string/community_add_title"
                 android:textColor="@color/text_primary"
-                android:textSize="18sp"
-                android:textStyle="bold"/>
+                android:textAppearance="@style/TextAppearance.HG.H2"/>
 
             <TextView
                 android:id="@+id/subtitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp"
+                android:textAppearance="@style/TextAppearance.HG.BodySmall"
                 android:visibility="gone"/>
         </LinearLayout>
     </LinearLayout>
@@ -123,8 +122,7 @@
         android:background="@drawable/bg_select_pill"
         android:text="@string/community_add_selected"
         android:textColor="@color/hg_primary_text"
-        android:textSize="15sp"
-        android:textStyle="bold"
+        android:textAppearance="@style/TextAppearance.HG.BodyStrong"
         android:clickable="true"
         android:focusable="true"/>
 </LinearLayout>

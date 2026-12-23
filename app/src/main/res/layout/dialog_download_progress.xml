@@ -9,7 +9,7 @@
         <TextView android:id="@+id/dlTitle" android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="@string/download_title" android:textColor="@color/text_primary"
-            android:textSize="18sp" android:textStyle="bold"/>
+            android:textAppearance="@style/TextAppearance.HG.H2"/>
         <ImageButton android:id="@+id/menuClose" android:layout_width="40dp"
             android:layout_height="40dp" android:src="@drawable/ic_close"
             android:background="?attr/selectableItemBackgroundBorderless"
@@ -19,7 +19,7 @@
 
     <TextView android:id="@+id/dlName" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="6dp" android:textColor="@color/text_secondary"
-        android:textSize="13sp" android:maxLines="2" android:ellipsize="end"/>
+        android:textAppearance="@style/TextAppearance.HG.BodySmall" android:maxLines="2" android:ellipsize="end"/>
 
     <FrameLayout android:layout_width="match_parent" android:layout_height="10dp"
         android:layout_marginTop="18dp" android:background="@drawable/bg_progress_track">
@@ -31,9 +31,9 @@
         android:layout_marginTop="10dp" android:orientation="horizontal" android:gravity="center_vertical">
         <TextView android:id="@+id/dlPercent" android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:text="0%" android:textColor="@color/text_primary"
-            android:textSize="15sp" android:textStyle="bold" android:fontFeatureSettings="tnum"/>
+            android:textAppearance="@style/TextAppearance.HG.BodyStrong" android:fontFeatureSettings="tnum"/>
         <TextView android:id="@+id/dlHint" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="@string/download_in_progress" android:textColor="@color/text_secondary" android:textSize="13sp"/>
+            android:text="@string/download_in_progress" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
     </LinearLayout>
 
     <TextView android:id="@+id/dlBackground" android:layout_width="wrap_content" android:layout_height="44dp"
@@ -41,5 +41,5 @@
         android:gravity="center"
         android:paddingStart="18dp" android:paddingEnd="18dp"
         android:text="@string/download_background" android:textColor="@color/hg_primary_text"
-        android:textSize="15sp" android:textStyle="bold" android:background="@drawable/bg_modal_button_primary"/>
+        android:textAppearance="@style/TextAppearance.HG.BodyStrong" android:background="@drawable/bg_modal_button_primary"/>
 </LinearLayout>

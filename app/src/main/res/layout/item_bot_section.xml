@@ -12,7 +12,6 @@
     android:paddingTop="16dp"
     android:paddingBottom="6dp"
     android:textColor="@color/hg_cat_text_muted"
-    android:textSize="12sp"
-    android:textStyle="bold"
+    android:textAppearance="@style/TextAppearance.HG.CaptionStrong"
     android:letterSpacing="0.04"
     android:textAllCaps="true" />

@@ -256,7 +256,7 @@ public class BotsActivity extends BaseActivity {
         scrollToTop();
     }
 
-    /** Активный чип — голубая капсула с тёмным текстом, остальные — приглушённые. */
+    /** Активный чип — акцентная капсула с контрастным текстом, остальные — приглушённые. */
     private void refreshChips() {
         TextView[] chips = { chipAll, chipBots, chipApps, chipMine };
         int[] modes = { CHIP_ALL, CHIP_BOTS, CHIP_APPS, CHIP_MINE };
@@ -265,7 +265,7 @@ public class BotsActivity extends BaseActivity {
             if (c == null) continue;
             boolean active = currentChip == modes[i];
             c.setBackgroundResource(active ? R.drawable.bg_cat_chip_active : R.drawable.bg_cat_chip);
-            c.setTextColor(active ? getColor(R.color.hg_cat_bg) : getColor(R.color.hg_cat_text_muted));
+            c.setTextColor(active ? getColor(R.color.hg_cat_on_link) : getColor(R.color.hg_cat_text_muted));
             c.setTypeface(null, active ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
         }
     }
@@ -993,7 +993,7 @@ public class BotsActivity extends BaseActivity {
         if (filterInstalledOnly) count++;
         boolean active = count > 0;
         btnFilters.setSelected(active);
-        // Иконка фильтра голубеет, когда есть активные условия — иначе приглушена.
+        // Иконка фильтра окрашивается акцентом, когда есть активные условия — иначе приглушена.
         if (btnFilters instanceof android.widget.ImageView) {
             ((android.widget.ImageView) btnFilters).setColorFilter(
                     getColor(active ? R.color.hg_cat_link : R.color.hg_cat_text_muted));

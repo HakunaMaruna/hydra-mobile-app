@@ -43,8 +43,7 @@
             android:layout_marginStart="6dp"
             android:text="@string/my_apps_title"
             android:textColor="@color/hg_cat_text"
-            android:textSize="18sp"
-            android:textStyle="bold"
+            android:textAppearance="@style/TextAppearance.HG.H2"
             android:maxLines="1"
             android:ellipsize="end" />
 
@@ -115,7 +114,7 @@
                     android:gravity="center"
                     android:text="@string/my_mini_apps_empty_subtitle"
                     android:textColor="@color/hg_cat_text_muted"
-                    android:textSize="13sp" />
+                    android:textAppearance="@style/TextAppearance.HG.BodySmall" />
 
                 <TextView
                     android:id="@+id/emptyAction"
@@ -129,7 +128,7 @@
                     android:paddingStart="22dp"
                     android:paddingEnd="22dp"
                     android:text="@string/my_mini_apps_open_catalog"
-                    android:textColor="@color/hg_cat_bg"
+                    android:textColor="@color/hg_cat_on_link"
                     android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>

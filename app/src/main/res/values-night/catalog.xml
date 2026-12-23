@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Тёмная палитра каталога «Боты и приложения» (формат etra).
+      Зеркалит values/catalog.xml значениями из тёмной темы (hg_*), чтобы каталог
+      выглядел как остальное приложение. Акцент — брендовый зелёный, не голубой.
+    -->
+    <color name="hg_cat_bg">#111111</color>
+    <color name="hg_cat_card">#1B1B1E</color>
+    <color name="hg_cat_field">#232326</color>
+    <color name="hg_cat_pill">#2A2A2D</color>
+    <color name="hg_cat_stroke">#2E3037</color>
+    <color name="hg_cat_text">#F3F3F4</color>
+    <color name="hg_cat_text_muted">#A7A8AC</color>
+    <color name="hg_cat_link">@color/hg_primary</color>          <!-- #5ED98A -->
+    <color name="hg_cat_on_link">@color/hg_on_primary</color>    <!-- #0C1A12 -->
+    <color name="hg_cat_delete">#FF6B6B</color>
+</resources>

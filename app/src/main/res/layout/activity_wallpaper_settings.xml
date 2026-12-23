@@ -9,7 +9,7 @@
         <ImageButton android:id="@+id/back" android:layout_width="48dp" android:layout_height="48dp"
             android:src="@drawable/ic_back" android:background="@drawable/bg_chat_header_island_circle" android:contentDescription="@string/back" android:padding="13dp" android:tint="@color/chats_text_primary" android:scaleType="centerInside" android:elevation="6dp"/>
         <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="Обои чатов" android:textColor="@color/text_primary" android:textSize="22sp" android:textStyle="bold" android:layout_marginStart="8dp"/>
+            android:text="Обои чатов" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.H1" android:layout_marginStart="8dp"/>
     </LinearLayout>
 
     <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
@@ -19,7 +19,7 @@
 
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="Встроенные" android:textColor="@color/hg_primary_text"
-                android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
+                android:textAppearance="@style/TextAppearance.HG.Label" android:textAllCaps="true"/>
 
             <LinearLayout android:id="@+id/presetGrid"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -29,7 +29,7 @@
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:text="Предпросмотр" android:textColor="@color/hg_primary_text"
-                android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
+                android:textAppearance="@style/TextAppearance.HG.Label" android:textAllCaps="true"/>
 
             <FrameLayout android:id="@+id/previewFrame"
                 android:layout_width="match_parent" android:layout_height="220dp"
@@ -41,34 +41,34 @@
                     android:orientation="vertical" android:gravity="bottom|start" android:padding="12dp">
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:background="@drawable/bg_pinned_card" android:padding="8dp"
-                        android:text="Привет! Это пример сообщения." android:textColor="@color/text_primary" android:textSize="15sp"/>
+                        android:text="Привет! Это пример сообщения." android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
                 </LinearLayout>
             </FrameLayout>
 
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:text="Своё фото" android:textColor="@color/hg_primary_text"
-                android:textSize="13sp" android:textStyle="bold" android:textAllCaps="true"/>
+                android:textAppearance="@style/TextAppearance.HG.Label" android:textAllCaps="true"/>
 
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="8dp" android:textColor="@color/text_secondary" android:textSize="13sp"
+                android:layout_marginTop="8dp" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"
                 android:text="Выберите изображение из галереи. Файл будет скопирован во внутреннее хранилище приложения."/>
 
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="horizontal" android:layout_marginTop="12dp">
                 <TextView android:id="@+id/pickWallpaper" android:layout_width="0dp" android:layout_height="40dp"
                     android:layout_weight="1" android:gravity="center" android:text="Выбрать из галереи"
-                    android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold"
+                    android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.BodyStrong"
                     android:background="@drawable/bg_send_pill"/>
                 <TextView android:id="@+id/resetWallpaper" android:layout_width="0dp" android:layout_height="40dp"
                     android:layout_weight="1" android:layout_marginStart="8dp" android:gravity="center"
-                    android:text="Сбросить" android:textColor="@color/text_primary" android:textSize="15sp"
+                    android:text="Сбросить" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
                     android:background="@drawable/bg_btn_secondary"/>
             </LinearLayout>
 
             <TextView android:id="@+id/saveWallpaper" android:layout_width="match_parent" android:layout_height="44dp"
                 android:layout_marginTop="16dp" android:gravity="center"
-                android:text="Сохранить" android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold"
+                android:text="Сохранить" android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.BodyStrong"
                 android:background="@drawable/bg_send_pill"/>
         </LinearLayout>
     </ScrollView>
