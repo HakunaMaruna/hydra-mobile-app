@@ -15,4 +15,8 @@
     <color name="hg_cat_text_muted">#9AA0A6</color> <!-- вторичный текст -->
     <color name="hg_cat_link">#4FC3F7</color>     <!-- ссылки / активный акцент -->
     <color name="hg_cat_delete">#FF6B6B</color>   <!-- только удаление -->
+    <!-- Ярлык типа элемента после названия: бот и мини-приложение — разные цвета.
+         Светлые заливки + тёмный текст (как у бейджа «НОВЫЙ»), читаемы на тёмной карточке. -->
+    <color name="hg_cat_badge_bot">#B39DDB</color> <!-- Ярлык «БОТ» (фиолетовый) -->
+    <color name="hg_cat_badge_app">#FFCE6B</color> <!-- Ярлык «ПРИЛОЖЕНИЕ» (янтарный) -->
 </resources>

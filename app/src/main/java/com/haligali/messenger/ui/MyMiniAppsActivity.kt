@@ -117,6 +117,13 @@ class MyMiniAppsActivity : AppCompatActivity() {
 
         v.findViewById<TextView>(R.id.name).text = title
 
+        // Ярлык типа сразу после названия. На этом экране всё — мини-приложения.
+        v.findViewById<TextView>(R.id.typeBadge).apply {
+            setText(R.string.catalog_badge_app)
+            setBackgroundResource(R.drawable.bg_cat_badge_app)
+            visibility = View.VISIBLE
+        }
+
         // Бейдж версии: показываем, только если версия реально задана.
         val versionBadge = v.findViewById<TextView>(R.id.versionBadge)
         val version = m?.version?.trim().orEmpty()

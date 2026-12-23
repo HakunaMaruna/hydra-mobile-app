@@ -843,20 +843,18 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
     private void openFilters() {
         final String query = search.getText() == null ? "" : search.getText().toString();
         final float density = getResources().getDisplayMetrics().density;
-        int pad = (int) (18 * density);
 
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(pad, pad / 2, pad, pad / 2);
-        // Glass sheet for the filter dialog: translucent surface + hairline rim.
-        root.setBackgroundResource(R.drawable.bg_glass_sheet);
-
-        // Тип элемента задают чипсы над лентой — в диалоге только уточнения.
-        root.addView(sectionLabel(getString(R.string.filter_title)));
+        // Модалка «Фильтры» в общем стиле проекта: стеклянная карточка, шапка
+        // «заголовок + ✕», прокручиваемое тело и нижние кнопки — как у остальных
+        // модалок (dialog_new_chat, dialog_list_menu и т.п.). Тело собираем в коде.
+        View menu = getLayoutInflater().inflate(R.layout.dialog_filters, null, false);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                menu, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        LinearLayout content = menu.findViewById(R.id.filterContent);
 
         // --- Категория (реальный выбор из категорий ленты, без свободного ввода) ---
-        root.addView(sectionLabel(getString(R.string.filter_category)));
+        content.addView(sectionLabel(getString(R.string.filter_category)));
         RadioGroup rgCategory = new RadioGroup(this);
         rgCategory.setOrientation(RadioGroup.VERTICAL);
         RadioButton rcAll = filterRadio(rgCategory, R.string.filter_category_all,
@@ -879,75 +877,79 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         rcAll.setOnCheckedChangeListener((button, checked) -> {
             if (checked) selectedCat[0] = rcAll;
         });
-        root.addView(rgCategory);
+        content.addView(rgCategory);
 
         // --- Рейтинг от ---
-        root.addView(sectionLabel(getString(R.string.filter_rating_min)));
+        content.addView(sectionLabel(getString(R.string.filter_rating_min)));
         RadioGroup rgRating = new RadioGroup(this);
         rgRating.setOrientation(RadioGroup.VERTICAL);
-        RadioButton rrAny = filterRadio(rgRating, R.string.filter_type_all, filterRatingMin <= 0);
+        filterRadio(rgRating, R.string.filter_type_all, filterRatingMin <= 0);
         RadioButton[] rrStars = new RadioButton[5];
         for (int star = 1; star <= 5; star++) {
             rrStars[star - 1] = filterRadio(rgRating, 0,
                     Math.abs(filterRatingMin - star) < 0.01);
             rrStars[star - 1].setText(getString(R.string.bots_rating, star + ""));
         }
-        root.addView(rgRating);
+        content.addView(rgRating);
 
         // --- Сортировка ---
-        root.addView(sectionLabel(getString(R.string.filter_sort)));
+        content.addView(sectionLabel(getString(R.string.filter_sort)));
         RadioGroup rgSort = new RadioGroup(this);
         rgSort.setOrientation(RadioGroup.VERTICAL);
-        RadioButton rsDefault = filterRadio(rgSort, R.string.sort_default, filterSort == SORT_DEFAULT);
+        filterRadio(rgSort, R.string.sort_default, filterSort == SORT_DEFAULT);
         RadioButton rsPopular = filterRadio(rgSort, R.string.sort_popular, filterSort == SORT_POPULAR);
         RadioButton rsRating = filterRadio(rgSort, R.string.sort_rating, filterSort == SORT_RATING);
         RadioButton rsNew = filterRadio(rgSort, R.string.sort_new, filterSort == SORT_NEW);
-        root.addView(rgSort);
+        content.addView(rgSort);
 
         android.widget.CheckBox cbRec = new android.widget.CheckBox(this);
         cbRec.setText(R.string.filter_recommended);
         cbRec.setChecked(filterRecommendedOnly);
         cbRec.setTextColor(getColor(R.color.text_primary));
         cbRec.setMinHeight((int) (48 * density));
-        root.addView(cbRec);
+        content.addView(cbRec);
 
         android.widget.CheckBox cbInst = new android.widget.CheckBox(this);
         cbInst.setText(R.string.filter_installed);
         cbInst.setChecked(filterInstalledOnly);
         cbInst.setTextColor(getColor(R.color.text_primary));
         cbInst.setMinHeight((int) (48 * density));
-        root.addView(cbInst);
+        content.addView(cbInst);
 
-        scroll.addView(root);
+        // Кнопка закрытия (✕) — как у остальных модалок: просто закрывает без изменений.
+        menu.findViewById(R.id.menuClose).setOnClickListener(v -> popup.dismiss());
 
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.filter_title)
-                .setView(scroll)
-                .setPositiveButton(R.string.filter_apply, (d, w) -> {
-                    filterCategory = selectedCat[0].getTag() == null ? "" : String.valueOf(selectedCat[0].getTag());
-                    filterRatingMin = -1;
-                    for (int star = 1; star <= 5; star++) {
-                        if (rrStars[star - 1].isChecked()) { filterRatingMin = star; break; }
-                    }
-                    filterSort = SORT_DEFAULT;
-                    if (rsPopular.isChecked()) filterSort = SORT_POPULAR;
-                    else if (rsRating.isChecked()) filterSort = SORT_RATING;
-                    else if (rsNew.isChecked()) filterSort = SORT_NEW;
-                    filterRecommendedOnly = cbRec.isChecked();
-                    filterInstalledOnly = cbInst.isChecked();
-                    updateFilterButton();
-                    applyFilter(query);
-                })
-                .setNegativeButton(R.string.filter_reset, (d, w) -> {
-                    filterCategory = "";
-                    filterRatingMin = -1;
-                    filterSort = SORT_DEFAULT;
-                    filterRecommendedOnly = false;
-                    filterInstalledOnly = false;
-                    updateFilterButton();
-                    applyFilter(query);
-                })
-                .show();
+        // «Сброс» — очищает все условия и сразу применяет фильтр.
+        menu.findViewById(R.id.btnReset).setOnClickListener(v -> {
+            filterCategory = "";
+            filterRatingMin = -1;
+            filterSort = SORT_DEFAULT;
+            filterRecommendedOnly = false;
+            filterInstalledOnly = false;
+            updateFilterButton();
+            applyFilter(query);
+            popup.dismiss();
+        });
+
+        // «Применить» — переносит выбранные условия в состояние экрана и обновляет ленту.
+        menu.findViewById(R.id.btnApply).setOnClickListener(v -> {
+            filterCategory = selectedCat[0].getTag() == null ? "" : String.valueOf(selectedCat[0].getTag());
+            filterRatingMin = -1;
+            for (int star = 1; star <= 5; star++) {
+                if (rrStars[star - 1].isChecked()) { filterRatingMin = star; break; }
+            }
+            filterSort = SORT_DEFAULT;
+            if (rsPopular.isChecked()) filterSort = SORT_POPULAR;
+            else if (rsRating.isChecked()) filterSort = SORT_RATING;
+            else if (rsNew.isChecked()) filterSort = SORT_NEW;
+            filterRecommendedOnly = cbRec.isChecked();
+            filterInstalledOnly = cbInst.isChecked();
+            updateFilterButton();
+            applyFilter(query);
+            popup.dismiss();
+        });
+
+        com.haligali.messenger.ui.modal.ModalUi.showCentered(this, getWindow().getDecorView(), menu, popup);
     }
 
     private TextView sectionLabel(String text) {
@@ -1177,11 +1179,20 @@ public class BotsActivity extends androidx.appcompat.app.AppCompatActivity {
         ImageView deleteIcon = v.findViewById(R.id.deleteIcon);
         TextView versionBadge = v.findViewById(R.id.versionBadge);
         TextView newBadge = v.findViewById(R.id.newBadge);
+        TextView typeBadge = v.findViewById(R.id.typeBadge);
 
         String title = b.displayName == null || b.displayName.isEmpty() ? b.name : b.displayName;
         String at = Usernames.atName(b.jid);
         if (at.isEmpty()) at = "@" + b.name;
         name.setText(title);
+
+        // Ярлык типа сразу после названия: «БОТ» и «ПРИЛОЖЕНИЕ» разными цветами.
+        if (typeBadge != null) {
+            boolean isApp = "miniapp".equalsIgnoreCase(b.type);
+            typeBadge.setText(isApp ? R.string.catalog_badge_app : R.string.catalog_badge_bot);
+            typeBadge.setBackgroundResource(isApp ? R.drawable.bg_cat_badge_app : R.drawable.bg_cat_badge_bot);
+            typeBadge.setVisibility(View.VISIBLE);
+        }
 
         // Бейдж версии и «НОВЫЙ» — только когда данные реально есть.
         if (versionBadge != null) {

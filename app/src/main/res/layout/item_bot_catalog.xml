@@ -66,6 +66,22 @@
                 android:maxLines="1"
                 android:ellipsize="end" />
 
+            <!-- Ярлык типа: «БОТ» или «ПРИЛОЖЕНИЕ» (сразу после названия, разными цветами).
+                 Фон и текст задаются в коде, поэтому по умолчанию скрыт. -->
+            <TextView
+                android:id="@+id/typeBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:visibility="gone"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:paddingTop="1dp"
+                android:paddingBottom="1dp"
+                android:textColor="@color/hg_cat_bg"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
             <!-- Бейдж версии (серый): только при реальных данных. -->
             <TextView
                 android:id="@+id/versionBadge"
