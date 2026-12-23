@@ -27,7 +27,7 @@ public final class AppDialogs {
         // dimmed activity. Give the window the standard dialog card.
         try {
             android.graphics.drawable.Drawable bg = androidx.core.content.ContextCompat.getDrawable(
-                    dlg.getContext(), R.drawable.bg_dialog_card);
+                    dlg.getContext(), R.drawable.bg_glass_dialog);
             if (bg != null) dlg.getWindow().setBackgroundDrawable(bg);
         } catch (Throwable ignored) {
             dlg.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));

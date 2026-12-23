@@ -244,7 +244,7 @@ public final class StickerPreview {
         box.setGravity(Gravity.CENTER);
         int pad = dp(activity, 22);
         box.setPadding(pad, pad, pad, pad);
-        box.setBackgroundResource(R.drawable.bg_app_modal);
+        box.setBackgroundResource(R.drawable.bg_glass_dialog);
 
         ProgressBar bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
         bar.setIndeterminate(true);

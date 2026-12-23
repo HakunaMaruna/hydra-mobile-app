@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:background="@drawable/bg_app_modal"
+    android:background="@drawable/bg_glass_dialog"
     android:padding="20dp">
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"

@@ -29,7 +29,7 @@ public final class PopupKit {
 
     public static void applyModalBg(@NonNull View root) {
         try {
-            root.setBackgroundResource(R.drawable.bg_app_modal);
+            root.setBackgroundResource(R.drawable.bg_glass_dialog);
             root.setElevation(root.getContext().getResources().getDimension(R.dimen.hg_menu_elevation));
         } catch (Throwable ignored) {}
     }

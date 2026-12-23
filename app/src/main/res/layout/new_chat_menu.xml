@@ -4,7 +4,7 @@
     android:id="@+id/newChatMenuRoot"
     android:layout_width="240dp" android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:background="@drawable/bg_app_modal"
+    android:background="@drawable/bg_glass_dialog"
     android:elevation="@dimen/hg_menu_elevation"
     android:padding="8dp">
 

@@ -22,6 +22,7 @@
 - `activity_bots.xml`: поисковая строка ленты каталога → `@drawable/bg_glass_search`.
 - `BotsActivity.openFilters()`: корневой `LinearLayout` диалога фильтров → `@drawable/bg_glass_sheet`.
 - `CatalogDetailActivity.showReviewDialog()`: корневой `FrameLayout` диалога отзыва → `@drawable/bg_glass_sheet`.
+- Все layout'ы, ранее ссылавшиеся на `@drawable/bg_app_modal` / `@drawable/bg_dialog_card`, переведены на новый `@drawable/bg_glass_dialog` (21 файл). Заодно заменены ссылки в коде: `ModalUi`, `AppDialogs`, `StickerPreview`, `MyMiniAppsActivity`, `PopupKit`, `values/styles.xml` (`windowBackground`).
 
 ## Не изменено
 

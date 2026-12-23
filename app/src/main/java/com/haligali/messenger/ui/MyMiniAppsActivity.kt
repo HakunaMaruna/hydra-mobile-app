@@ -66,7 +66,7 @@ class MyMiniAppsActivity : AppCompatActivity() {
                     row.orientation = LinearLayout.VERTICAL
                     val pad = (12 * resources.displayMetrics.density).toInt()
                     row.setPadding(pad, pad, pad, pad)
-                    row.setBackgroundResource(R.drawable.bg_app_modal)
+                    row.setBackgroundResource(R.drawable.bg_glass_dialog)
 
                     val header = LinearLayout(this@MyMiniAppsActivity)
                     header.orientation = LinearLayout.HORIZONTAL

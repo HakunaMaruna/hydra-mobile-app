@@ -39,7 +39,7 @@ public final class ModalUi {
 
     public static void styleCard(@Nullable View root) {
         if (root == null) return;
-        root.setBackgroundResource(R.drawable.bg_app_modal);
+        root.setBackgroundResource(R.drawable.bg_glass_dialog);
         root.setElevation(dp(root.getContext(), 10));
     }
 

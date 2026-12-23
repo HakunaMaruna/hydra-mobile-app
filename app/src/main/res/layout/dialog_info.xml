@@ -4,7 +4,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_app_modal"
+    android:background="@drawable/bg_glass_dialog"
     android:orientation="vertical"
     android:padding="20dp">
 
