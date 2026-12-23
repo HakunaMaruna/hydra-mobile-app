@@ -591,7 +591,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             try {
                 if (h.body != null) {
                     h.body.setVisibility(View.VISIBLE);
-                    h.body.setText("⚠️ Не удалось отобразить сообщение");
+                    h.body.setText(R.string.msg_render_failed);
                 }
                 if (h.bubble != null) h.bubble.setVisibility(View.VISIBLE);
             } catch (Throwable uiErr) {
@@ -1378,7 +1378,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.bubble.setAlpha(1f);
             if (h.metaRow != null) h.metaRow.setVisibility(View.GONE);
             h.body.setVisibility(View.VISIBLE);
-            h.body.setText("Сообщение удалено");
+            h.body.setText(R.string.msg_deleted);
             h.body.setAlpha(1f);
             h.body.setTypeface(null, android.graphics.Typeface.ITALIC);
             android.view.ViewGroup.LayoutParams blp = h.body.getLayoutParams();
@@ -1464,7 +1464,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     android.text.SpannableStringBuilder __ssb = new android.text.SpannableStringBuilder(__cur);
                     if (__ssb.length() > 0) __ssb.append("\n");
                     int __s = __ssb.length();
-                    __ssb.append("Установить набор стикеров");
+                    __ssb.append(com.haligali.messenger.util.Str.get(R.string.msg_install_sticker_pack));
                     int __e = __ssb.length();
                     final String __link = __sp;
                     __ssb.setSpan(new android.text.style.ClickableSpan() {
@@ -1483,7 +1483,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         } else {
             // keep media hidden for tombstones
             h.body.setVisibility(View.VISIBLE);
-            h.body.setText("Сообщение удалено");
+            h.body.setText(R.string.msg_deleted);
         }
 
         // Final quote-column normalization, after the kind binder ran (the
@@ -2158,14 +2158,14 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 tv.setOnClickListener(v -> {
                     final String safeUrl = normalizeExternalUrl(btn.url);
                     if (safeUrl == null) {
-                        android.widget.Toast.makeText(ctx, "Не удалось открыть ссылку", android.widget.Toast.LENGTH_SHORT).show();
+                        android.widget.Toast.makeText(ctx, R.string.msg_link_open_failed, android.widget.Toast.LENGTH_SHORT).show();
                         return;
                     }
                     try {
                         Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl));
                         ctx.startActivity(intent);
                     } catch (Throwable t) {
-                        android.widget.Toast.makeText(ctx, "Не удалось открыть ссылку", android.widget.Toast.LENGTH_SHORT).show();
+                        android.widget.Toast.makeText(ctx, R.string.msg_link_open_failed, android.widget.Toast.LENGTH_SHORT).show();
                     }
                 });
                 row.addView(tv);
@@ -4516,14 +4516,16 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (text == null) return false;
         String t = text.toLowerCase(java.util.Locale.ROOT);
         return t.contains("не удалось расшифровать")
-                || t.contains("ожидание ключа шифрования");
+                || t.contains("ожидание ключа шифрования")
+                || t.contains("decryption failed")
+                || t.contains("waiting for encryption key");
     }
 
     private String audioFallbackTitle(Msg m) {
         String fn = m.fileName == null ? "" : m.fileName.trim();
         int dot = fn.lastIndexOf('.');
         if (dot > 0) fn = fn.substring(0, dot);
-        return fn.isEmpty() ? "Аудио" : fn;
+        return fn.isEmpty() ? com.haligali.messenger.util.Str.get(R.string.att_audio) : fn;
     }
 
     /** Cover art into the round play button (audio files only). */
@@ -4733,10 +4735,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private static String fullReplyPreview(Msg ref, String peer) {
         if (ref == null) return null;
-        String author = ref.outgoing ? "Вы" : com.haligali.messenger.XmppManager.atNameOrDisplay(peer);
+        String author = ref.outgoing ? com.haligali.messenger.util.Str.get(R.string.msg_reply_you) : com.haligali.messenger.XmppManager.atNameOrDisplay(peer);
         String text;
         if (ref.deletedForAll) {
-            text = "Сообщение";
+            text = com.haligali.messenger.util.Str.get(R.string.msg_reply_message);
         } else if (ref.mediaKind != null && !"text".equals(ref.mediaKind)) {
             String label = com.haligali.messenger.util.MediaStore.displayLabel(ref);
             if (ref.text != null && !ref.text.isEmpty() && !ref.text.equals(label)
@@ -4745,12 +4747,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     && !ref.text.startsWith("🎤") && !ref.text.startsWith("🎵") && !ref.text.startsWith("📎")) {
                 text = label + ": " + RichText.toPlain(ref.text).replace("\n", " ");
             } else {
-                text = (label != null && !label.isEmpty()) ? label : "Медиа";
+                text = (label != null && !label.isEmpty()) ? label : com.haligali.messenger.util.Str.get(R.string.msg_reply_media);
             }
         } else if (ref.text != null && !ref.text.isEmpty() && !isDecryptPlaceholderText(ref.text)) {
             text = RichText.toPlain(ref.text).replace("\n", " ");
         } else {
-            text = "Сообщение";
+            text = com.haligali.messenger.util.Str.get(R.string.msg_reply_message);
         }
         return author + "\u241F" + text;
     }
@@ -5127,13 +5129,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         c.setTimeInMillis(ts);
         if (now.get(java.util.Calendar.YEAR) == c.get(java.util.Calendar.YEAR)
                 && now.get(java.util.Calendar.DAY_OF_YEAR) == c.get(java.util.Calendar.DAY_OF_YEAR)) {
-            return "Сегодня";
+            return com.haligali.messenger.util.Str.get(R.string.msg_today);
         }
         java.util.Calendar y = java.util.Calendar.getInstance();
         y.add(java.util.Calendar.DAY_OF_YEAR, -1);
         if (y.get(java.util.Calendar.YEAR) == c.get(java.util.Calendar.YEAR)
                 && y.get(java.util.Calendar.DAY_OF_YEAR) == c.get(java.util.Calendar.DAY_OF_YEAR)) {
-            return "Вчера";
+            return com.haligali.messenger.util.Str.get(R.string.msg_yesterday);
         }
         return dayFmt.format(new Date(ts));
     }

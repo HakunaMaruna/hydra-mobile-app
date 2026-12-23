@@ -187,7 +187,10 @@ public final class Notifier {
         // user still gets a notification without a misleading body.
         if (text != null && (text.startsWith("⚠️ [ожидание ключа")
                 || text.startsWith("⚠️ [не удалось расшифровать")
-                || text.startsWith("⚠️ [не удалось расшифровать OMEMO"))) {
+                || text.startsWith("⚠️ [не удалось расшифровать OMEMO")
+                || text.startsWith("⚠️ [OMEMO decryption failed")
+                || text.startsWith("⚠️ [decryption failed")
+                || text.startsWith("⚠️ [waiting for encryption key"))) {
             text = ctx.getString(R.string.notify_new_message);
         }
         try {

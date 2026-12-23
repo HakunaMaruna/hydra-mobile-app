@@ -1,6 +1,7 @@
 package com.haligali.messenger.util;
 
 import androidx.annotation.NonNull;
+import com.haligali.messenger.R;
 import androidx.annotation.Nullable;
 
 import android.content.Context;
@@ -179,14 +180,14 @@ public final class StickerStore {
         // Built-in image stickers.
         ArrayList<Sticker> base = new ArrayList<>();
         for (String r : BUILTIN_IMAGE_STICKERS) base.add(Sticker.drawable(r));
-        out.add(new Pack("Стикеры", base, true));
+        out.add(new Pack(Str.get(R.string.sticker_pack_default), base, true));
 
         try {
             JSONArray arr = new JSONArray(prefs(ctx).getString("packs", "[]"));
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;
-                String name = o.optString("name", "Набор");
+                String name = o.optString("name", Str.get(R.string.sticker_pack_untitled));
                 JSONArray items = o.optJSONArray("items");
                 if (items == null) continue;
                 ArrayList<Sticker> list = new ArrayList<>();
@@ -340,7 +341,7 @@ public final class StickerStore {
     /** Parse a pack from a JSON manifest. Returns null on failure. */
     @Nullable public static Pack fromJsonManifest(@Nullable JSONObject o) {
         if (o == null) return null;
-        String name = o.optString("name", "Набор");
+        String name = o.optString("name", Str.get(R.string.sticker_pack_untitled));
         JSONArray items = o.optJSONArray("items");
         if (items == null) items = o.optJSONArray("stickers");
         if (items == null) return null;
@@ -812,9 +813,9 @@ public final class StickerStore {
                     st.accepted++;
                     if (st.totalBytes > 0) {
                         int pct = 5 + (int) (30.0 * Math.min(1.0, (double) st.count / st.totalBytes));
-                        notifyProgress(st.progress, st.lastPct, pct, "Распаковка…");
+                        notifyProgress(st.progress, st.lastPct, pct, Str.get(R.string.sticker_unpacking));
                     } else if (st.entries % 8 == 0) {
-                        notifyProgress(st.progress, st.lastPct, Math.min(34, 5 + st.entries / 2), "Распаковка…");
+                        notifyProgress(st.progress, st.lastPct, Math.min(34, 5 + st.entries / 2), Str.get(R.string.sticker_unpacking));
                     }
                 } catch (Throwable t) {
                     // One bad/encrypted entry must not sink the whole pack.
@@ -845,7 +846,7 @@ public final class StickerStore {
                                       long totalBytes, @NonNull Progress progress, boolean emojiType) {
         ZipImport result = new ZipImport();
         if (ctx == null || in == null) {
-            result.error = "Не удалось открыть архив";
+            result.error = Str.get(R.string.sticker_zip_open_failed);
             return result;
         }
         int[] lastPct = {-1};
@@ -853,7 +854,7 @@ public final class StickerStore {
         byte[] manifestBytes = null;
         int entries = 0, accepted = 0, skipNonMedia = 0, skipLarge = 0, tgsCount = 0;
         String magic = "";
-        notifyProgress(progress, lastPct, 2, "Читаем архив…");
+        notifyProgress(progress, lastPct, 2, Str.get(R.string.sticker_reading_zip));
         try {
             java.io.File dir = new java.io.File(ctx.getCacheDir(),
                     "sticker-zip-" + System.currentTimeMillis());
@@ -872,7 +873,7 @@ public final class StickerStore {
             com.haligali.messenger.util.DiagLog.i("STICKER",
                     "zip magic=" + magic + " total=" + totalBytes + " zip=" + zipMagic);
             if (!zipMagic) {
-                result.error = "Это не ZIP-архив";
+                result.error = Str.get(R.string.sticker_not_zip);
                 return result;
             }
             // Copy the stream to a temp file and read the central directory:
@@ -905,7 +906,7 @@ public final class StickerStore {
             manifestBytes = st.manifest;
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("STICKER", "zip extract failed: " + t);
-            result.error = "Архив повреждён или защищён паролем";
+            result.error = Str.get(R.string.sticker_zip_corrupt);
             return result;
         }
         result.entries = entries;
@@ -920,13 +921,13 @@ public final class StickerStore {
 
         if (files.isEmpty() && manifestBytes == null) {
             if (tgsCount > 0 && accepted == 0) {
-                result.error = "В архиве только анимированные .tgs — Telegram-стикеры не поддерживаются";
+                result.error = Str.get(R.string.sticker_zip_tgs_only);
             } else if (entries == 0) {
-                result.error = "Архив пустой или повреждён";
+                result.error = Str.get(R.string.sticker_zip_empty);
             } else if (accepted == 0) {
-                result.error = "В архиве нет картинок или видео";
+                result.error = Str.get(R.string.sticker_zip_no_media);
             } else {
-                result.error = "Не удалось найти стикеры в архиве";
+                result.error = Str.get(R.string.sticker_not_found_in_zip);
             }
             return result;
         }
@@ -946,7 +947,7 @@ public final class StickerStore {
                             if (f == null) continue;
                             notifyProgress(progress, lastPct,
                                     35 + (int) (60.0 * idx / Math.max(1, mp.items.size())),
-                                    "Загрузка стикеров " + (idx + 1) + "/" + mp.items.size() + "…");
+                                    Str.get(R.string.sticker_uploading_progress, idx + 1, mp.items.size()));
                             Sticker uploaded = uploadLocalFile(ctx, f, emojiType);
                             if (uploaded != null) { items.add(uploaded); result.uploaded++; }
                             else result.failed++;
@@ -960,7 +961,7 @@ public final class StickerStore {
                                 ? suggestedName.trim() : mp.name;
                         Pack pack = new Pack(nm, items, false, mp.id, mp.description, mp.installs);
                         if (emojiType) pack.type = "emoji";
-                        notifyProgress(progress, lastPct, 100, "Готово");
+                        notifyProgress(progress, lastPct, 100, Str.get(R.string.sticker_done));
                         result.pack = pack;
                         return result;
                     }
@@ -969,7 +970,7 @@ public final class StickerStore {
         }
 
         if (files.isEmpty()) {
-            result.error = "В архиве нет файлов стикеров";
+            result.error = Str.get(R.string.sticker_zip_no_files);
             return result;
         }
         java.util.ArrayList<java.io.File> ordered = new java.util.ArrayList<>(files.values());
@@ -980,21 +981,21 @@ public final class StickerStore {
             java.io.File f = ordered.get(i);
             notifyProgress(progress, lastPct,
                     35 + (int) (60.0 * i / Math.max(1, totalFiles)),
-                    "Загрузка стикеров " + (i + 1) + "/" + totalFiles + "…");
+                    Str.get(R.string.sticker_uploading_progress, i + 1, totalFiles));
             Sticker uploaded = uploadLocalFile(ctx, f, emojiType);
             if (uploaded != null) { items.add(uploaded); result.uploaded++; }
             else result.failed++;
         }
         result.accepted = totalFiles;
         if (items.isEmpty()) {
-            result.error = "Не удалось выгрузить стикеры на сервер. Проверьте соединение";
+            result.error = Str.get(R.string.sticker_upload_failed);
             return result;
         }
         String nm = suggestedName != null && !suggestedName.trim().isEmpty()
-                ? suggestedName.trim() : "Мой набор";
+                ? suggestedName.trim() : Str.get(R.string.sticker_pack_my);
         result.pack = new Pack(nm, items, false);
         if (emojiType) result.pack.type = "emoji";
-        notifyProgress(progress, lastPct, 100, "Готово");
+        notifyProgress(progress, lastPct, 100, Str.get(R.string.sticker_done));
         return result;
     }
 

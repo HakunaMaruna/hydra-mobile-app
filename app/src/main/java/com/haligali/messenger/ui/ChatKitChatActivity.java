@@ -876,7 +876,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     com.haligali.messenger.util.DiagLog.e("SHARE", "shared stream failed: " + t);
                 }
             }
-            if (sent > 1) Toast.makeText(this, sent + " вложений отправлено", Toast.LENGTH_SHORT).show();
+            if (sent > 1) Toast.makeText(this, getString(R.string.toast_attachments_sent, sent), Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -1380,7 +1380,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                             ui.post(this::refresh);
                         } catch (Throwable t) {
                             com.haligali.messenger.util.DiagLog.e("UI", "sendAlbum failed: " + t);
-                            ui.post(() -> Toast.makeText(ChatKitChatActivity.this, "Не отправлено: " + (t.getMessage() == null ? t.toString() : t.getMessage()), Toast.LENGTH_LONG).show());
+                            ui.post(() -> Toast.makeText(ChatKitChatActivity.this, getString(R.string.toast_not_sent, t.getMessage() == null ? t.toString() : t.getMessage()), Toast.LENGTH_LONG).show());
                         }
                     }, "send-album").start();
                 } else {
@@ -1480,7 +1480,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
 
         private void retryDecrypt(Msg msg) {
             if (msg == null) return;
-            Toast.makeText(this, "Запрашиваю обновление ключа…", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_key_refresh, Toast.LENGTH_SHORT).show();
             new Thread(() -> {
                 try {
                     if (peer != null && !xmpp.isConferenceJid(peer)) {
@@ -1771,10 +1771,10 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             final View mentionBar = bar;
             list.removeAllViews();
             // Add sections in order: Friends → Channels → Groups → Bots
-            addMentionSection(list, "👤 Друзья", friends, atPos, curPos, " 👤", mentionBar);
-            addMentionSection(list, "📢 Каналы", channels, atPos, curPos, " 📢", mentionBar);
-            addMentionSection(list, "👥 Группы", groups, atPos, curPos, " 👥", mentionBar);
-            addMentionSection(list, "🤖 Боты", bots, atPos, curPos, " 🤖", mentionBar);
+            addMentionSection(list, "👤 " + getString(R.string.mention_friends), friends, atPos, curPos, " 👤", mentionBar);
+            addMentionSection(list, "📢 " + getString(R.string.mention_channels), channels, atPos, curPos, " 📢", mentionBar);
+            addMentionSection(list, "👥 " + getString(R.string.mention_groups), groups, atPos, curPos, " 👥", mentionBar);
+            addMentionSection(list, "🤖 " + getString(R.string.mention_bots), bots, atPos, curPos, " 🤖", mentionBar);
             bar.setVisibility(View.VISIBLE);
         }
 
@@ -3481,14 +3481,14 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                             }
                             if (!list.isEmpty()) {
                                 pack = new com.haligali.messenger.util.StickerStore.Pack(
-                                        name.isEmpty() ? "Мой набор" : name, list, false);
+                                        name.isEmpty() ? getString(R.string.sticker_pack_my) : name, list, false);
                             }
                         } else if (!name.isEmpty()) {
                             pack = new com.haligali.messenger.util.StickerStore.Pack(
                                     name, pack.items, false, pack.id, pack.description, pack.installs);
                         } else if (createMode) {
                             pack = new com.haligali.messenger.util.StickerStore.Pack(
-                                    "Мой набор", pack.items, false, pack.id, pack.description, pack.installs);
+                                    getString(R.string.sticker_pack_my), pack.items, false, pack.id, pack.description, pack.installs);
                         }
                         ui.post(() -> updatePackProgress(progress, 100, getString(R.string.sticker_pack_created)));
                     }
@@ -3644,7 +3644,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 if (cm != null) {
                     cm.setPrimaryClip(android.content.ClipData.newPlainText("stickerpack", finalLink));
                 }
-                Toast.makeText(this, "Скопировано", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
             }));
             themed.root.addView(themedDialogButton(themed.dialog, getString(R.string.sticker_pack_send_chat), false, v -> xmpp.sendMessage(peer, finalLink)));
             themed.dialog.show();
@@ -3981,7 +3981,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             // Multiple: forward one by one via picker not supported; fall back to share.
             StringBuilder sb = new StringBuilder();
             for (Msg m : selected) {
-                String who = m.outgoing ? "Я" : (titleBase == null ? peer : titleBase);
+                String who = m.outgoing ? getString(R.string.chat_author_me) : (titleBase == null ? peer : titleBase);
                 String text = m.text == null ? "" : m.text;
                 if (text.trim().isEmpty()) text = msgPreview(m);
                 sb.append(who).append(": ").append(text).append("\n");
@@ -6094,7 +6094,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             if (title != null) title.setText(R.string.menu_history);
             android.widget.LinearLayout items = root.findViewById(R.id.menuItems);
             // simple HG-style tabs
-            final String[] TABS = {"Медиа", "Ссылки", "Вложения"};
+            final String[] TABS = {getString(R.string.chat_tab_media), getString(R.string.chat_tab_links), getString(R.string.chat_tab_attachments)};
             final int[] tab = {0};
             final android.widget.LinearLayout tabRow = new android.widget.LinearLayout(this);
             tabRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);

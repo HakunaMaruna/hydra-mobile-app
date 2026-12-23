@@ -1768,6 +1768,8 @@ Fingerprint: %2$s</string>
     <string name="xmpp_enc_order_not_sent">Шифрование недоступно — заказ не отправлен</string>
     <string name="xmpp_order_sent">🧾 Заказ отправлен</string>
     <string name="xmpp_reply_default_author">Ответ</string>
+    <string name="xmpp_item_message">сообщение</string>
+    <string name="xmpp_item_attachment">вложение</string>
     <!-- P2-2: mini app currency -->
     <string name="mini_app_currency_title">Курс валют</string>
     <string name="mini_app_currency_subtitle">Актуальный курс</string>

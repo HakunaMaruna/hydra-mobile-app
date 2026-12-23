@@ -646,6 +646,8 @@ cache</string>
     <string name="xmpp_enc_order_not_sent">Encryption is unavailable — order not sent</string>
     <string name="xmpp_order_sent">🧾 Order sent</string>
     <string name="xmpp_reply_default_author">Reply</string>
+    <string name="xmpp_item_message">message</string>
+    <string name="xmpp_item_attachment">attachment</string>
     <!-- P2-2: mini app currency -->
     <string name="mini_app_currency_title">Currency rates</string>
     <string name="mini_app_currency_subtitle">Current rates</string>

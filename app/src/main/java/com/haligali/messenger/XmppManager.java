@@ -6,6 +6,7 @@ import androidx.annotation.Nullable;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.haligali.messenger.R;
 import com.haligali.messenger.data.ChatStore;
 import com.haligali.messenger.model.Channel;
 import com.haligali.messenger.model.ChatType;
@@ -912,13 +913,13 @@ public class XmppManager {
      */
     public boolean sendChannelMessage(@Nullable String roomJid, @Nullable String text, boolean silent, @Nullable String[] errorOut,
                                       @Nullable String replyToId, @NonNull String replyPreview) {
-        if (roomJid == null || text == null) { if (errorOut != null && errorOut.length > 0) errorOut[0] = "пустые данные"; return false; }
+        if (roomJid == null || text == null) { if (errorOut != null && errorOut.length > 0) errorOut[0] = com.haligali.messenger.util.Str.get(R.string.xmpp_empty_data); return false; }
         ChatStore.init(ctx);
         connectionManager.ensureConnectedQuietly();
-        if (conn == null) { if (errorOut != null && errorOut.length > 0) errorOut[0] = "нет соединения"; return false; }
+        if (conn == null) { if (errorOut != null && errorOut.length > 0) errorOut[0] = com.haligali.messenger.util.Str.get(R.string.xmpp_no_connection); return false; }
         try {
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(roomJid);
-            if (muc == null) { if (errorOut != null && errorOut.length > 0) errorOut[0] = "комната недоступна"; return false; }
+            if (muc == null) { if (errorOut != null && errorOut.length > 0) errorOut[0] = com.haligali.messenger.util.Str.get(R.string.xmpp_room_unavailable); return false; }
             if (!muc.isJoined()) joinChannel(roomJid);
             if (!muc.isJoined()) {
                 // Stale MultiUserChat from a previous connection: drop and retry once.
@@ -929,7 +930,7 @@ public class XmppManager {
             if (muc == null || !muc.isJoined()) {
                 if (errorOut != null && errorOut.length > 0) {
                     String why = lastMucJoinError == null ? "" : lastMucJoinError.trim();
-                    errorOut[0] = "не удалось войти в канал" + (why.isEmpty() ? "" : ": " + why);
+                    errorOut[0] = com.haligali.messenger.util.Str.get(R.string.xmpp_join_channel_failed) + (why.isEmpty() ? "" : ": " + why);
                 }
                 return false;
             }
@@ -984,7 +985,7 @@ public class XmppManager {
                     com.haligali.messenger.util.DiagLog.w("MUC",
                             "OMEMO unavailable for " + roomJid + ", channel encryption required, post not sent");
                     if (errorOut != null && errorOut.length > 0) {
-                        errorOut[0] = "Шифрование канала недоступно, сообщение не отправлено";
+                        errorOut[0] = com.haligali.messenger.util.Str.get(R.string.xmpp_channel_enc_unavailable);
                     }
                     return false;
                 }
@@ -994,7 +995,7 @@ public class XmppManager {
                 com.haligali.messenger.util.DiagLog.w("MUC",
                         "OMEMO unavailable for group " + roomJid + ", text not sent");
                 if (errorOut != null && errorOut.length > 0) {
-                    errorOut[0] = "Шифрование группы недоступно, сообщение не отправлено";
+                    errorOut[0] = com.haligali.messenger.util.Str.get(R.string.xmpp_group_enc_unavailable);
                 }
                 return false;
             }
@@ -1075,7 +1076,7 @@ public class XmppManager {
             }
             if (!muc.isJoined()) joinChannel(roomJid);
             if (!com.haligali.messenger.util.Permissions.canInvite(channelRole(roomJid))) {
-                if (errorOut != null && errorOut.length > 0) errorOut[0] = "Недостаточно прав";
+                if (errorOut != null && errorOut.length > 0) errorOut[0] = com.haligali.messenger.util.Str.get(R.string.xmpp_no_rights);
                 return false;
             }
             org.jxmpp.jid.EntityBareJid jid =
@@ -3091,7 +3092,7 @@ public class XmppManager {
                     "reportChannel: no owners visible for " + roomJid + ", bot path only");
             return false;
         }
-        String body = "Жалоба на канал " + roomJid + ": " + reason;
+        String body = com.haligali.messenger.util.Str.get(R.string.xmpp_report_body, roomJid, reason);
         boolean sent = false;
         for (String target : targets) {
             try { if (sendRawBody(target, body)) sent = true; } catch (Throwable ignored) {}
@@ -4138,7 +4139,7 @@ public class XmppManager {
         try {
             AbstractXMPPConnection c = conn;
             if (c == null || !c.isConnected() || !c.isAuthenticated()) {
-                emitError("Нет соединения");
+                emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_err_no_connection_short));
                 return;
             }
             String normalized = normalizeJid(jid);
@@ -4160,7 +4161,7 @@ public class XmppManager {
             emitSocialChanged();
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("FRIEND", "request failed: " + t);
-            emitError("Не удалось отправить заявку: " + describe(t));
+            emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_err_request_send, describe(t)));
         }
     }
 
@@ -4855,12 +4856,10 @@ public class XmppManager {
         try {
             if (ctx != null && !com.haligali.messenger.util.FriendsStore.isFriend(ctx, peer)
                     && com.haligali.messenger.util.FriendsStore.hasOutgoing(ctx, peer)) {
-                return "Заявка в друзья отправлена. Дождитесь её принятия, затем повторите отправку: "
-                        + item + " не отправлено, ключ шифрования пока не получен.";
+                return com.haligali.messenger.util.Str.get(R.string.xmpp_friend_request_sent, item);
             }
         } catch (Throwable ignored) {}
-        return "Шифрование недоступно — " + item
-                + " не отправлено (запрошен ключ, повторите отправку).";
+        return com.haligali.messenger.util.Str.get(R.string.xmpp_enc_unavailable, item);
     }
 
     /** Send a chat message; encrypts end-to-end if we have the recipient's key. */
@@ -5003,7 +5002,7 @@ public class XmppManager {
                     encrypted = true;
                 } catch (GeneralSecurityException e) {
                     com.haligali.messenger.util.DiagLog.w("SEND", "ECDH encryption failed, not sending: " + e);
-                    emitError("Шифрование недоступно — сообщение не отправлено");
+                    emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_enc_unavailable_msg));
                     return false;
                 }
             } else if (encryptOn) {
@@ -5012,7 +5011,7 @@ public class XmppManager {
                 // local thread handled before any stanza is built.
                 com.haligali.messenger.util.DiagLog.w("SEND", "no key for peer, not sending plaintext");
                 announceKey(peer, true);
-                emitError(missingDirectKeyError(peer, "сообщение"));
+                emitError(missingDirectKeyError(peer, com.haligali.messenger.util.Str.get(R.string.xmpp_item_message)));
                 return false;
             } else {
                 body = text;
@@ -5350,7 +5349,7 @@ public class XmppManager {
                 // Blob is uploaded but we can't deliver the descriptor now.
                 com.haligali.messenger.util.DiagLog.w("SEND", "media uploaded but XMPP not connected");
                 com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
-                emitError("Вложение загружено, но нет соединения — откройте чат снова");
+                emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_attachment_no_conn));
                 com.haligali.messenger.data.ChatStore.updateMediaLocal(out.id, out.mediaLocalPath, out.imageUri);
                 return out;
             }
@@ -5384,7 +5383,7 @@ public class XmppManager {
                 catch (GeneralSecurityException e) {
                     com.haligali.messenger.util.DiagLog.w("SEND", "media encryption failed, not sending: " + e);
                     com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
-                    emitError("Шифрование недоступно — вложение не отправлено");
+                    emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_enc_unavailable_attachment));
                     return out;
                 }
             } else if (wireEncryptOn) {
@@ -5392,7 +5391,7 @@ public class XmppManager {
                 com.haligali.messenger.util.DiagLog.w("SEND", "no key for media peer, not sending plaintext");
                 announceKey(peer, true);
                 com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
-                emitError(missingDirectKeyError(peer, "вложение"));
+                emitError(missingDirectKeyError(peer, com.haligali.messenger.util.Str.get(R.string.xmpp_item_attachment)));
                 return out;
             } else { wire = body; encrypted = false; }
             String stanzaId = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
@@ -5412,7 +5411,7 @@ public class XmppManager {
             com.haligali.messenger.util.DiagLog.e("SEND", "media failed: " + t);
             com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, -1, false);
             com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
-            emitError("Не отправлено: " + describe(t));
+            emitError(com.haligali.messenger.util.Str.get(R.string.toast_not_sent, describe(t)));
             com.haligali.messenger.util.ResendWorker.enqueue(ctx);
         }
         return out;
@@ -5433,7 +5432,7 @@ public class XmppManager {
             com.haligali.messenger.data.ChatStore.updateMediaLocal(out.id, out.mediaLocalPath, out.imageUri);
 
             org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(peer);
-            if (muc == null) { throw new IllegalStateException("комната недоступна"); }
+            if (muc == null) { throw new IllegalStateException(com.haligali.messenger.util.Str.get(R.string.xmpp_room_unavailable)); }
             if (!muc.isJoined()) joinChannel(peer);
             if (!muc.isJoined()) {
                 mucManager.forgetRoom(peer);
@@ -5441,7 +5440,7 @@ public class XmppManager {
                 if (muc != null && !muc.isJoined()) joinChannel(peer);
             }
             if (muc == null || !muc.isJoined()) {
-                throw new IllegalStateException("не удалось войти в комнату");
+                throw new IllegalStateException(com.haligali.messenger.util.Str.get(R.string.xmpp_join_room_failed));
             }
 
             String body = com.haligali.messenger.util.MediaStore.buildMediaBody(kind, up, out.mime,
@@ -5476,7 +5475,7 @@ public class XmppManager {
                 com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
                 com.haligali.messenger.util.DiagLog.w("MUC",
                         "OMEMO unavailable for group " + peer + ", media not sent");
-                emitError("Шифрование группы недоступно — вложение не отправлено");
+                emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_group_enc_attachment));
                 return out;
             }
 
@@ -5508,7 +5507,7 @@ public class XmppManager {
             com.haligali.messenger.util.DiagLog.e("SEND", "muc media failed: " + t);
             com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, -1, false);
             com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
-            emitError("Не отправлено: " + describe(t));
+            emitError(com.haligali.messenger.util.Str.get(R.string.toast_not_sent, describe(t)));
             com.haligali.messenger.util.ResendWorker.enqueue(ctx);
             return out;
         }
@@ -5594,7 +5593,7 @@ public class XmppManager {
             c = conn;
             if (c == null || !c.isConnected() || !c.isAuthenticated()) {
                 com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
-                emitError("Вложение загружено, но нет соединения — откройте чат снова");
+                emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_attachment_no_conn));
                 return out;
             }
             String body = com.haligali.messenger.util.MediaStore.buildAlbumBody(ups, mimes, names, caption, noCompress, replyToId, replyPreview);
@@ -5603,14 +5602,14 @@ public class XmppManager {
                 // the direct-chat PATH below is silently dropped by the server.
                 try {
                     org.jivesoftware.smackx.muc.MultiUserChat muc = mucFor(peer);
-                    if (muc == null) throw new IllegalStateException("комната недоступна");
+                    if (muc == null) throw new IllegalStateException(com.haligali.messenger.util.Str.get(R.string.xmpp_room_unavailable));
                     if (!muc.isJoined()) joinChannel(peer);
                     if (!muc.isJoined()) {
                         mucManager.forgetRoom(peer);
                         muc = mucFor(peer);
                         if (muc != null && !muc.isJoined()) joinChannel(peer);
                     }
-                    if (muc == null || !muc.isJoined()) throw new IllegalStateException("не удалось войти в комнату");
+                    if (muc == null || !muc.isJoined()) throw new IllegalStateException(com.haligali.messenger.util.Str.get(R.string.xmpp_join_room_failed));
                     String sid = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
                     out.id = sid;
                     boolean roomEnc = com.haligali.messenger.util.ChannelSettings.encrypted(ctx, peer);
@@ -5637,7 +5636,7 @@ public class XmppManager {
                         // Leave the room flag as-is and tell the user instead of
                         // sending plaintext and disabling the setting forever.
                         com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, sid, -1);
-                        emitError("Шифрование группы недоступно — альбом не отправлен");
+                        emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_group_enc_album));
                         return out;
                     }
                     org.jivesoftware.smack.packet.MessageBuilder mb =
@@ -5662,7 +5661,7 @@ public class XmppManager {
                 } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.e("SEND", "muc album failed: " + t);
                     com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
-                    emitError("Не отправлено: " + describe(t));
+                    emitError(com.haligali.messenger.util.Str.get(R.string.toast_not_sent, describe(t)));
                     return out;
                 }
             }
@@ -5691,7 +5690,7 @@ public class XmppManager {
                 catch (GeneralSecurityException e) {
                     com.haligali.messenger.util.DiagLog.w("SEND", "media encryption failed, not sending: " + e);
                     com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
-                    emitError("Шифрование недоступно — вложение не отправлено");
+                    emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_enc_unavailable_attachment));
                     return out;
                 }
             } else if (wireEncryptOn) {
@@ -5699,7 +5698,7 @@ public class XmppManager {
                 com.haligali.messenger.util.DiagLog.w("SEND", "no key for media peer, not sending plaintext");
                 announceKey(peer, true);
                 com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
-                emitError(missingDirectKeyError(peer, "вложение"));
+                emitError(missingDirectKeyError(peer, com.haligali.messenger.util.Str.get(R.string.xmpp_item_attachment)));
                 return out;
             } else { wire = body; encrypted = false; }
             String stanzaId = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
@@ -5718,7 +5717,7 @@ public class XmppManager {
             com.haligali.messenger.util.DiagLog.e("SEND", "album failed: " + t);
             com.haligali.messenger.data.ChatStore.updateUploadProgress(out.id, -1, false);
             com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
-            emitError("Не отправлено: " + describe(t));
+            emitError(com.haligali.messenger.util.Str.get(R.string.toast_not_sent, describe(t)));
             com.haligali.messenger.util.ResendWorker.enqueue(ctx);
         }
         return out;
@@ -5778,7 +5777,7 @@ public class XmppManager {
                 // Fail closed (audit #3): a retry must not degrade to plaintext either.
                 com.haligali.messenger.util.DiagLog.w("SEND", "no key on media retry, not sending plaintext");
                 announceKey(peer, true);
-                emitError(missingDirectKeyError(peer, "вложение"));
+                emitError(missingDirectKeyError(peer, com.haligali.messenger.util.Str.get(R.string.xmpp_item_attachment)));
                 return false;
             } else wire = body;
             String stanzaId = (msg.id != null && !msg.id.isEmpty()) ? msg.id : java.util.UUID.randomUUID().toString();
@@ -6455,7 +6454,7 @@ public class XmppManager {
         if (room) {
             // Encrypted rooms require OMEMO MUC control support; do not leak plaintext edits.
             if (com.haligali.messenger.util.ChannelSettings.encrypted(ctx, normalized)) {
-                emitError("Редактирование в зашифрованной группе пока недоступно");
+                emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_edit_enc_group_unavailable));
                 return false;
             }
         } else if (com.haligali.messenger.util.ChannelSettings.chatEncryption(ctx, normalized)) {
@@ -6466,12 +6465,12 @@ public class XmppManager {
                     // Fail closed (audit #3): an edit must not propagate in plaintext.
                     com.haligali.messenger.util.DiagLog.w("SEND", "no key for edit, not sending plaintext");
                     announceKey(normalized, true);
-                    emitError("Шифрование недоступно — правка не отправлена");
+                    emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_enc_edit_not_sent));
                     return false;
                 }
             } catch (GeneralSecurityException e) {
                 com.haligali.messenger.util.DiagLog.w("SEND", "edit encryption failed, not sending: " + e);
-                emitError("Шифрование недоступно — правка не отправлена");
+                emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_enc_edit_not_sent));
                 return false;
             }
         }
@@ -6587,20 +6586,20 @@ public class XmppManager {
             // Fail closed (audit #3): order details never go out in plaintext.
             com.haligali.messenger.util.DiagLog.w("SEND", "no key for shop order, not sending plaintext");
             announceKey(peer);
-            emitError("Шифрование недоступно — заказ не отправлен");
+            emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_enc_order_not_sent));
             return false;
         }
         try {
             body = crypto.encryptFor(orderJson, recipient);
         } catch (GeneralSecurityException e) {
             com.haligali.messenger.util.DiagLog.w("SEND", "order encryption failed, not sending: " + e);
-            emitError("Шифрование недоступно — заказ не отправлен");
+            emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_enc_order_not_sent));
             return false;
         }
         boolean ok = sendRawBody(peer, body);
         // also record locally as a readable order message
         com.haligali.messenger.data.ChatStore.addMessage(
-                new Msg(peer, true, "🧾 Заказ отправлен\n" + orderJson, recipient != null));
+                new Msg(peer, true, com.haligali.messenger.util.Str.get(R.string.xmpp_order_sent) + "\n" + orderJson, recipient != null));
         return ok;
     }
 
@@ -6925,7 +6924,7 @@ public class XmppManager {
                 } else if (hgPreview != null && !hgPreview.trim().isEmpty()) {
                     msgObj.replyPreview = normalizeIncomingReplyPreview(hgPreview, msgObj.outgoing, peer);
                 } else {
-                    msgObj.replyPreview = "Ответ\u241FСообщение";
+                    msgObj.replyPreview = com.haligali.messenger.util.Str.get(R.string.xmpp_reply_default_author) + "\u241F" + com.haligali.messenger.util.Str.get(R.string.msg_reply_message);
                 }
             }
         } catch (Throwable ignored) {}
@@ -7069,11 +7068,11 @@ public class XmppManager {
     }
 
     private String buildReplyPreview(Msg ref, String peer) {
-        if (ref == null) return "Ответ\u241FСообщение";
+        if (ref == null) return com.haligali.messenger.util.Str.get(R.string.xmpp_reply_default_author) + "\u241F" + com.haligali.messenger.util.Str.get(R.string.msg_reply_message);
         String author = ref.outgoing ? "Вы" : com.haligali.messenger.XmppManager.atNameOrDisplay(peer);
         String text;
         if (ref.deletedForAll) {
-            text = "Сообщение";
+            text = com.haligali.messenger.util.Str.get(R.string.msg_reply_message);
         } else if (ref.mediaKind != null && !"text".equals(ref.mediaKind)) {
             String label = com.haligali.messenger.util.MediaStore.displayLabel(ref);
             if (ref.text != null && !ref.text.isEmpty() && !ref.text.equals(label)
@@ -7081,21 +7080,21 @@ public class XmppManager {
                     && !ref.text.startsWith("🎤") && !ref.text.startsWith("🎵") && !ref.text.startsWith("📎")) {
                 text = label + ": " + ref.text.replace("\n", " ");
             } else {
-                text = (label != null && !label.isEmpty()) ? label : "Медиа";
+                text = (label != null && !label.isEmpty()) ? label : com.haligali.messenger.util.Str.get(R.string.msg_reply_media);
             }
         } else if (ref.text != null && !ref.text.isEmpty()) {
             text = ref.text.replace("\n", " ");
         } else {
-            text = "Сообщение";
+            text = com.haligali.messenger.util.Str.get(R.string.msg_reply_message);
         }
         return author + "\u241F" + text;
     }
 
     private String normalizeIncomingReplyPreview(String raw, boolean outgoingMsg, String peer) {
-        if (raw == null) return "Ответ\u241FСообщение";
+        if (raw == null) return com.haligali.messenger.util.Str.get(R.string.xmpp_reply_default_author) + "\u241F" + com.haligali.messenger.util.Str.get(R.string.msg_reply_message);
         int sep = raw.indexOf('\u241F');
         if (sep < 0) sep = raw.indexOf('\u001F');
-        if (sep < 0) return "Ответ\u241F" + xmlSafe(raw);
+        if (sep < 0) return com.haligali.messenger.util.Str.get(R.string.xmpp_reply_default_author) + "\u241F" + xmlSafe(raw);
         String author = raw.substring(0, sep);
         String text = raw.substring(sep + 1);
         // Sender encoded from its own perspective: "Вы" means "original was mine".
@@ -7104,8 +7103,8 @@ public class XmppManager {
             author = com.haligali.messenger.XmppManager.atNameOrDisplay(peer);
         }
         // For outgoing synced copy (rare), keep as-is.
-        if (author == null || author.trim().isEmpty()) author = "Ответ";
-        if (text == null || text.trim().isEmpty()) text = "Сообщение";
+        if (author == null || author.trim().isEmpty()) author = com.haligali.messenger.util.Str.get(R.string.xmpp_reply_default_author);
+        if (text == null || text.trim().isEmpty()) text = com.haligali.messenger.util.Str.get(R.string.msg_reply_message);
         return xmlSafe(author) + "\u241F" + xmlSafe(text);
     }
 

@@ -5,6 +5,7 @@ import androidx.annotation.Nullable;
 
 import android.content.Context;
 
+import com.haligali.messenger.R;
 import com.haligali.messenger.data.ChatStore;
 import com.haligali.messenger.model.Msg;
 import com.haligali.messenger.ui.RichText;
@@ -189,7 +190,7 @@ public final class MessageProcessor {
             if (com.haligali.messenger.util.OmemoSupport.get().tryDecrypt(m, outgoing ? self : fromBare)) return;
             // Честный placeholder: старое сообщение могло быть не зашифровано на это устройство,
             // либо локальная OMEMO-сессия устарела/повреждена.
-            body = "\u26a0\ufe0f [не удалось расшифровать OMEMO (не для этого устройства или сессия устарела)]";
+            body = com.haligali.messenger.util.Str.get(R.string.msg_omemo_decode_failed);
         }
         // Standard retraction (XEP-0424/0425): carries no body, so it must be
         // handled before the empty-body return below. Same gating as the
@@ -251,7 +252,7 @@ public final class MessageProcessor {
                     && !com.haligali.messenger.data.ChatStore.hasMessage(peer, sid) && !com.haligali.messenger.data.ChatStore.isDeletedId(sid)) {
                 // Честный placeholder: сообщение могло быть не зашифровано на это устройство или сессия устарела.
                 com.haligali.messenger.model.Msg ph =
-                        new com.haligali.messenger.model.Msg(peer, false, "\u26a0\ufe0f [не удалось расшифровать OMEMO (не для этого устройства или сессия устарела)]", true);
+                        new com.haligali.messenger.model.Msg(peer, false, com.haligali.messenger.util.Str.get(R.string.msg_omemo_decode_failed), true);
                 ph.id = sid;
                 long ts = xmpp.tsOf(m);
                 ph.timestamp = ts > 0L ? ts : System.currentTimeMillis();
@@ -632,14 +633,14 @@ public final class MessageProcessor {
                         // CURRENT stored key — deleting it here sabotaged live
                         // traffic and fed the announce ping-pong (each failed
                         // replay re-triggered a forced key exchange).
-                        text = "\u26a0\ufe0f [не удалось расшифровать — нажмите, чтобы обновить ключ]";
+                        text = com.haligali.messenger.util.Str.get(R.string.msg_decode_retry_tap);
                     } else {
                         // Live failure: stale/foreign key. Drop it and force
                         // key re-exchange so the next message can be decrypted
                         // with a fresh shared secret (throttled in announceKey).
                         xmpp.keyPrefs.edit().remove("key:" + peer).apply();
                         xmpp.announceKey(peer, true);
-                        text = "\u26a0\ufe0f [не удалось расшифровать — нажмите, чтобы обновить ключ]";
+                        text = com.haligali.messenger.util.Str.get(R.string.msg_decode_retry_tap);
                     }
                     encrypted = true;
                 }
@@ -648,7 +649,7 @@ public final class MessageProcessor {
                 // rate limit) so the very next message can be decrypted.
                 com.haligali.messenger.util.DiagLog.w("CRYPTO", "missing key for " + peer + ", requesting now");
                 xmpp.announceKey(peer, true);
-                text = "\u26a0\ufe0f [ожидание ключа шифрования…]";
+                text = com.haligali.messenger.util.Str.get(R.string.msg_waiting_key);
                 encrypted = true;
             }
         }
@@ -955,6 +956,8 @@ public final class MessageProcessor {
 
     /** Returns true when an OMEMO placeholder text can be replaced by a real decrypt. */
     static boolean isHealableOmemoPlaceholder(String text) {
-        return text != null && text.startsWith("\u26a0\ufe0f [не удалось расшифровать");
+        return text != null && (text.startsWith("\u26a0\ufe0f [не удалось расшифровать")
+                || text.startsWith("\u26a0\ufe0f [OMEMO decryption failed")
+                || text.startsWith("\u26a0\ufe0f [decryption failed"));
     }
 }
