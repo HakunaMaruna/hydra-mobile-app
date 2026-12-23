@@ -65,6 +65,38 @@
 - **Типошкала.** 0 совпадений «textSize + TextAppearance.HG» (нет конфликтов шкалы);
   при `font_scale 1.3` строки чатов и каталога без клиппинга/перекрытий.
 
+### P2-1 — сделано (ветка `design/p2-token-hygiene`)
+
+Гигиена токенов и мёртвого кода, одним проходом вместе с остатком P1-1.
+
+- **Остаток P1-1 (типошкала).** Off-scale `android:textSize` переведён на `TextAppearance.HG.*`
+  по паре (size, style) — 83 элемента (`13/14/15/17/18/19/20/21/26sp` + 6× `@dimen/hg_text_body`). Декоративные
+  глифы (шевроны/буллеты/эмодзи-фильтры/инициалы/микробейджи 9–10sp/hero-цифры 34–96sp)
+  намеренно остались литералами. Итог: 0 «textSize поверх HG-шкалы». Все правила — в
+  `/tmp/opencode/migrate_type_scale.py` (MAP/KEEP_IDS/GLYPHS).
+- **Ценная правка из fix `7ed40156` сохранена.** Точечный `17sp` для имени чата в списке
+  (был литералом поверх `TextAppearance.HG.Title` = 16sp) вынесен в ступень шкалы
+  `TextAppearance.HG.TitleLarge` (17sp bold) и применён в `item_chat.xml` и шапке
+  `chatkit_activity_chat.xml`. Намерение автора (16→17sp) не потеряно, литерал из layout ушёл.
+- **Мёртвые цветовые токены.** Удалены неиспользуемые токены из `values/colors.xml` и
+  `values-night/colors.xml` (24 из подтверждённого списка + добранные фикспойнт-анализом,
+  напр. `hg_shop`, `hg_status_offline`, `hg_progress_*`, `hg_tag_channel/group`, `tag_*`,
+  `chats_device_active`, `hg_voice_out_circle`). Мёртвость считалась по всем `app/src/**`
+  (main+test+alt) для `@color/`, `R.color.` и по имени-строке.
+- **Мёртвые drawable.** Удалено 47 неиспользуемых ресурсов (`bg_*`, `ic_*`, `tag_*`,
+  `shape_*`, `halo_bg`, `progress_circle` и т.п.). **Не тронуты** динамические по имени:
+  `ic_{wall,chats,shop,profile,settings,back}[_tabler/_lucide/_phosphor]` (IconPack,
+  `getIdentifier`) и `sticker_01..82` (StickerStore). Совпадения вида `bg_link_preview_in/out`,
+  `bg_avatar_ring_accent` (отличие от удалённых `bg_link_preview`/`bg_avatar_ring`) учтены.
+
+Проверка (APK из GitHub Actions `hydra-apks-1813`, CI `build-apk` зелёный, `hydra-light-1`):
+
+- Сборка/ресурсы валидны (aapt2 проходит ⇒ нет висячих ссылок; отдельно 0 dangling).
+- Чаты/Чат/Стена/Каталог/Настройки рендерятся в Noir и Light без «чёрных модулей»;
+  палитры совпадают с токенами (`#111111`/`#1B1B1E`/`#232326`/`#20A56A`; light `#FFFFFF`/`#F7F7F8`).
+- `aapt2 dump` по APK: `TextAppearance.HG.TitleLarge` = `17sp` + bold, `item_chat.xml`
+  ссылается на него ⇒ имя чата действительно 17sp.
+
 ---
 
 ## 1. Короткий вывод
@@ -319,9 +351,13 @@
 
 ### P2 — продукт (1–2 недели)
 
-**P2-1. Чистка токенов и долгов.** Удалить ≥21 мёртвый токен и «невидимые» вьюхи
-(`visibilityBadge`, `memberCount`, `tag`), убрать дубли `bubble_in/out` vs legacy-алиасы.
-*Где:* `values/colors.xml`, `values-night/colors.xml`, `drawable/*`, `layout/item_chat.xml`. P2.
+**P2-1. Чистка токенов и долгов.** ✅ **Сделано** (см. §0, `design/p2-token-hygiene`):
+удалены мёртвые цветовые токены и 47 неиспользуемых drawable; off-scale `textSize` сведён на
+шкалу. «Невидимые» вьюхи `visibilityBadge`/`memberCount`/`tag` в `item_chat.xml` **оставлены**
+осознанно: это null-safe плейсхолдеры (0dp/gone, есть комментарий), которые код
+(`ChatsActivity`/`CommunityUi`/`ChannelSettingsActivity`) биндит с null-check — это не мёртвый
+код, а точки монтирования. *Где:* `values/colors.xml`, `values-night/colors.xml`, `drawable/*`,
+`layout/item_chat.xml`. P2.
 
 **P2-2. Доступность и локализация.** Разобрать 89 иконок без `contentDescription`;
 вынести 255 строк из Java в `strings.xml`; добить `values-en`. P2.
