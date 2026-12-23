@@ -145,6 +145,52 @@
         "ratingCount": 86,
         "commentsCount": 0
       }
+    },
+    {
+      "id": "botfather",
+      "title": "BotFather",
+      "subtitle": "Боты и публикация приложений",
+      "description": "BotFather — мини-приложение для создания и управления ботами и публикации своих мини-приложений в каталог Hydra.\n\nЧто умеет:\n• Создание бота: имя (username) и описание, токен показывается один раз\n• Управление ботами: показать/перевыпустить токен, включить публичность, редактировать имя, описание, «о боте» и теги\n• Публикация приложений: название, HTTPS-URL, short name, описание, иконка, категория и теги → заявка на модерацию\n• «Мои публикации»: статусы (Черновик/На модерации/Опубликовано/Отклонено), отправка, отзыв и апелляция\n\nИдентичность — через подписанный initData мини-приложения Hydra; открывается только из приложения.",
+      "version": "1.0.0",
+      "type": "web",
+      "url": "https://hydrachat.online/miniapps/botfather/index.html",
+      "fullscreen": true,
+      "permissions": [
+        "network"
+      ],
+      "icon": "botfather",
+      "photo": "",
+      "screenshots": [
+        "https://hydrachat.online/miniapps/botfather/shot1.png",
+        "https://hydrachat.online/miniapps/botfather/shot2.png",
+        "https://hydrachat.online/miniapps/botfather/shot3.png"
+      ],
+      "featured": true,
+      "is_featured": true,
+      "is_recommended": false,
+      "category": "utilities",
+      "tags": [
+        "боты",
+        "botfather",
+        "публикация",
+        "модерация",
+        "разработчикам"
+      ],
+      "badges": [
+        "featured"
+      ],
+      "settings": [],
+      "ratingAvg": 0,
+      "ratingCount": 0,
+      "users": 0,
+      "installs": 0,
+      "stats": {
+        "installs": 0,
+        "users": 0,
+        "ratingAvg": 0,
+        "ratingCount": 0,
+        "commentsCount": 0
+      }
     }
   ]
 }

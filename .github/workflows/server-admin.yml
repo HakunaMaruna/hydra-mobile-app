@@ -35,6 +35,22 @@ jobs:
           PY
           cd server-admin && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 tools/test_spaces.py
           PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 tools/test_public_rooms.py
+      - name: Run panel unit tests (catalog + moderation + botfather)
+        shell: bash
+        run: |
+          # tests import api.py, а он тянет весь пакет hg_panel. tickets.py при
+          # импорте создаёт SQLite-базу в /var/lib/hg-server-admin (на раннере
+          # недоступно) — уводим БД во временный каталог.
+          export HG_TEST_DATA="${RUNNER_TEMP:-/tmp}/hg-data"
+          mkdir -p "$HG_TEST_DATA"
+          export TICKETS_DB="$HG_TEST_DATA/tickets.db"
+          cd server-admin
+          export PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.
+          for t in test_catalog.py test_submissions.py test_moderation_api.py \
+                   test_public_bot_privacy.py test_botfather_api.py test_botfather_routes.py; do
+            echo "== tools/$t"
+            python3 "tools/$t"
+          done
       - name: Upload static admin artifact
         uses: actions/upload-artifact@v4
         with:

@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>BotFather</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#111318;--card:#1A1D24;--line:#2A2D34;--accent:#4A90D9;--muted:#A9ABB1;--err:#FF6B6B;--ok:#4CAF7D}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:#fff;min-height:100vh;padding:16px 16px 32px}
+.hdr{margin-bottom:12px}
+.hdr-title{font-size:22px;font-weight:700}
+.hdr-sub{color:var(--muted);font-size:13px;margin-top:2px}
+
+/* Вкладки sticky: при длинных списках ботов переключение всегда под рукой. */
+.tabs{display:flex;gap:6px;position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0;margin-bottom:8px;overflow-x:auto}
+.tab{flex:0 0 auto;background:var(--card);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.tab.active{background:var(--accent);border-color:var(--accent);color:#fff}
+
+.view{display:none}
+.view.show{display:block}
+
+.card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:12px;border:1px solid var(--line)}
+.label{color:var(--muted);font-size:12px;margin:10px 0 6px}
+.label:first-child{margin-top:0}
+input,textarea,select{width:100%;background:var(--bg);border:1px solid var(--line);color:#fff;border-radius:10px;padding:10px 12px;font-size:14px;font-family:inherit}
+textarea{resize:vertical;min-height:64px}
+.btn{background:var(--accent);color:#fff;border:none;border-radius:10px;padding:10px 16px;font-size:14px;font-weight:600;cursor:pointer;margin-top:12px}
+.btn:active{opacity:.8}
+.btn.block{width:100%}
+.btn.sm{padding:7px 10px;font-size:12.5px;border-radius:9px;margin:0}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--muted)}
+.btn.danger{background:transparent;border:1px solid var(--err);color:var(--err)}
+
+.muted{color:var(--muted);font-size:13px}
+.err{color:var(--err);font-size:13px;margin-top:8px}
+.hint{color:var(--muted);font-size:12px;margin-top:6px;line-height:1.45}
+
+.bot-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.bot-name{font-size:16px;font-weight:700;word-break:break-all}
+.bot-meta{color:var(--muted);font-size:12px;margin-top:4px;word-break:break-all}
+.bot-desc{font-size:13px;margin-top:8px;color:#D8DADF}
+.bot-token{margin-top:10px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12.5px;color:var(--muted);font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
+.bot-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.pill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.pill.on{background:#1E3A2A;color:var(--ok);border:1px solid #2C5A40}
+.pill.off{background:#2A2D34;color:var(--muted);border:1px solid #3A3D44}
+.pill.st{padding:3px 10px}
+.st-draft{background:#2A2D34;color:#C9CBD0}
+.st-pending{background:#3A3320;color:#E8C45A}
+.st-published{background:#1E3A2A;color:var(--ok)}
+.st-rejected{background:#3A2222;color:var(--err)}
+
+/* Модалка токена и тост. */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:16px;z-index:20}
+.modal.show{display:flex}
+.modal-box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;width:100%;max-width:420px;max-height:88vh;overflow:auto}
+.modal-title{font-size:17px;font-weight:700;margin-bottom:8px}
+.token-box{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;word-break:break-all;margin:10px 0}
+.warn{color:#E8C45A;font-size:12.5px;line-height:1.45;margin-top:8px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(20px);background:#22252C;border:1px solid var(--line);color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;opacity:0;transition:.2s;pointer-events:none;z-index:30;max-width:90vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast.err{border-color:var(--err);color:#FFD3D3}
+
+/* Экран «откройте из приложения» перекрывает всё, пока нет моста Hydra. */
+.gate{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;padding:24px;z-index:40;text-align:center}
+.gate.show{display:flex}
+.gate-box{max-width:420px}
+.gate-title{font-size:20px;font-weight:700;margin-bottom:10px}
+.gate-text{color:var(--muted);font-size:14px;line-height:1.5}
+.gate-link{display:inline-block;margin-top:16px;color:var(--accent);font-size:14px;text-decoration:none}
+</style>
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-title">BotFather</div>
+  <div class="hdr-sub">Боты и публикация мини-приложений</div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button class="tab active" id="tabbtn-bots" data-tab="bots" type="button">Боты</button>
+  <button class="tab" id="tabbtn-publish" data-tab="publish" type="button">Публикация</button>
+  <button class="tab" id="tabbtn-mine" data-tab="mine" type="button">Мои публикации</button>
+  <button class="tab" id="tabbtn-help" data-tab="help" type="button">Помощь</button>
+</nav>
+
+<main id="views">
+  <section class="view show" id="view-bots">
+    <form class="card" id="newbot-form">
+      <div class="label">Имя бота (username)</div>
+      <input id="newbot-name" placeholder="my_helper_bot" autocomplete="off" spellcheck="false">
+      <div class="label">Описание (необязательно)</div>
+      <input id="newbot-desc" placeholder="Что делает бот" autocomplete="off">
+      <button class="btn block" type="submit">Создать бота</button>
+      <div class="hint">После создания токен показывается один раз — сохраните его.</div>
+    </form>
+    <div id="bots-list"></div>
+  </section>
+
+  <section class="view" id="view-publish">
+    <form class="card" id="pub-form">
+      <div class="label">Название приложения *</div>
+      <input id="pub-title" placeholder="Мой бот-помощник" autocomplete="off">
+      <div class="label">URL (обязательно https) *</div>
+      <input id="pub-url" placeholder="https://example.com/app" autocomplete="off" spellcheck="false">
+      <div class="label">Короткое имя (slug)</div>
+      <input id="pub-short" placeholder="my_helper" autocomplete="off" spellcheck="false">
+      <div class="label">Описание</div>
+      <textarea id="pub-desc" placeholder="Что умеет приложение"></textarea>
+      <div class="label">Иконка (URL или emoji)</div>
+      <input id="pub-icon" placeholder="emoji или https://…/icon.png" autocomplete="off">
+      <div class="label">Категория</div>
+      <input id="pub-cat" placeholder="utilities" autocomplete="off">
+      <div class="label">Теги (через запятую)</div>
+      <input id="pub-tags" placeholder="бот, помощник, утилита" autocomplete="off">
+      <button class="btn block" type="submit">Отправить на модерацию</button>
+      <div class="hint">Заявка попадёт на модерацию в каталог Hydra. Статус смотрите во вкладке «Мои публикации».</div>
+    </form>
+  </section>
+
+  <section class="view" id="view-mine">
+    <div id="mine-list"></div>
+  </section>
+
+  <section class="view" id="view-help">
+    <div class="card">
+      <div class="hdr-title" style="font-size:17px">Как создать бота</div>
+      <div class="hint">Вкладка «Боты» → введите username (например <b>my_helper_bot</b>) → «Создать бота». Сервер вернёт токен — это пароль бота, храните его в секрете и никому не показывайте. Токен виден полностью только при создании и перевыпуске; в списке он замаскирован.</div>
+    </div>
+    <div class="card">
+      <div class="hdr-title" style="font-size:17px">Как опубликовать приложение</div>
+      <div class="hint">Вкладка «Публикация» → заполните название и HTTPS-ссылку → «Отправить на модерацию». После проверки модератором приложение появится в каталоге. Отклонили — во вкладке «Мои публикации» можно «Оспорить» с пояснением.</div>
+    </div>
+    <div class="card">
+      <div class="hdr-title" style="font-size:17px">Лимиты</div>
+      <div class="hint">До 5 ботов всего и до 3 новых в сутки. Зарезервированные имена (botfather, support, admin и т.п.) недоступны.</div>
+      <a class="gate-link" href="https://hydrachat.online/docs/ru/miniapps.html" target="_blank" rel="noopener">Документация для разработчиков →</a>
+    </div>
+  </section>
+</main>
+
+<div class="modal" id="modal">
+  <div class="modal-box">
+    <div class="modal-title" id="modal-title">Токен</div>
+    <div class="token-box" id="modal-token"></div>
+    <div class="warn" id="modal-warn"></div>
+    <button class="btn block" id="modal-copy" type="button">Скопировать токен</button>
+    <button class="btn block ghost" id="modal-close" type="button">Закрыть</button>
+  </div>
+</div>
+
+<div class="modal" id="edit-modal">
+  <div class="modal-box">
+    <div class="modal-title" id="edit-title">Редактировать бота</div>
+    <div class="label">Отображаемое имя</div>
+    <input id="edit-display" autocomplete="off">
+    <div class="label">Описание</div>
+    <textarea id="edit-desc"></textarea>
+    <div class="label">О боте</div>
+    <textarea id="edit-about"></textarea>
+    <div class="label">Теги (через запятую)</div>
+    <input id="edit-tags" autocomplete="off">
+    <button class="btn block" id="edit-save" type="button">Сохранить</button>
+    <button class="btn block ghost" id="edit-cancel" type="button">Отмена</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="gate" id="gate">
+  <div class="gate-box">
+    <div class="gate-title">Откройте из приложения Hydra</div>
+    <div class="gate-text">Эта страница — мини-приложение BotFather. Она работает только внутри мессенджера Hydra: в браузере нет подписи пользователя, и сервер не пустит к ботам.</div>
+    <div class="gate-text" style="margin-top:10px">Откройте Hydra → раздел ботов → «Создать бота» или «Опубликовать приложение».</div>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  // Захватываем мост один раз: дальше обращаемся к нему через обёртки,
+  // которые безопасны, если методов нет (старые устройства / обычный браузер).
+  var Hydra = window.Hydra || null;
+
+  function hasHydra(){ return !!(Hydra && typeof Hydra.initData === 'function'); }
+
+  // Строка идентичности для сервера. Пустая строка — тоже сигнал «нет входа»,
+  // сервер ответит bad_signature/bad_user, это ожидаемо вне приложения.
+  function initData(){
+    try { return hasHydra() ? (Hydra.initData() || '') : ''; }
+    catch(e){ return ''; }
+  }
+  function haptic(type){
+    try { if(Hydra && Hydra.hapticNotification) Hydra.hapticNotification(type || 'success'); } catch(e){}
+  }
+  function hapticSelection(){
+    try { if(Hydra && Hydra.hapticSelection) Hydra.hapticSelection(); } catch(e){}
+  }
+  function applyTheme(){
+    // Необязательно: если клиент прислал цвета — подставим их в CSS-переменные.
+    try {
+      if(!Hydra || !Hydra.themeParams) return;
+      var t = JSON.parse(Hydra.themeParams()) || {};
+      var s = document.documentElement.style;
+      if(t.bg_color) s.setProperty('--bg', t.bg_color);
+      if(t.secondary_bg_color) s.setProperty('--card', t.secondary_bg_color);
+      if(t.button_color) s.setProperty('--accent', t.button_color);
+      if(t.hint_color) s.setProperty('--muted', t.hint_color);
+    } catch(e){}
+  }
+
+  var API = '/api/v1'; // тот же origin, что и страница мини-приложения
+
+  // Экранирование пользовательских строк перед вставкой в innerHTML —
+  // имена ботов и описания приходят с сервера/от пользователя.
+  function esc(s){
+    return String(s == null ? '' : s)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
+
+  // Человеческие тексты по кодам ошибок контракта.
+  var ERR = {
+    bad_bot_name:'Имя бота недопустимо. Нужно 5–32 символа: латиница, цифры и «_», и имя должно заканчиваться на «bot».',
+    reserved:'Это имя зарезервировано сервером. Выберите другое.',
+    bot_exists:'Бот с таким именем уже существует. Выберите другое.',
+    quota_exceeded:'Достигнут лимит: не более 5 ботов всего и 3 в сутки.',
+    register_failed:'Сервер не смог зарегистрировать бота. Попробуйте позже.',
+    not_found:'Не найдено.',
+    no_token:'У бота ещё нет токена.',
+    bad_url:'Некорректная ссылка — нужен рабочий HTTPS-адрес.',
+    bad_title:'Некорректное название приложения.',
+    bad_signature:'Не удалось проверить вход. Откройте приложение из Hydra.',
+    bad_user:'Пользователь не распознан. Откройте приложение из Hydra.',
+    rate_limited:'Слишком много запросов. Подождите немного.'
+  };
+  function errorText(code, status, serverMsg){
+    if(code && ERR[code]) return ERR[code];
+    if(serverMsg) return serverMsg;                 // сервер иногда даёт свой текст
+    if(status === 403) return ERR.bad_signature;
+    if(status === 401) return ERR.bad_user;
+    if(status === 429) return ERR.rate_limited;
+    return 'Ошибка запроса (' + (status || 'сеть') + ').';
+  }
+  // На ошибках подписи подсказываем «открой из приложения».
+  function isIdentityError(e){ return e && (e.code === 'bad_signature' || e.code === 'bad_user' || e.status === 403 || e.status === 401); }
+
+  // GET: initData уходит в query-строке (по контракту). POST: полем в JSON-теле.
+  function apiGet(path){
+    var sep = path.indexOf('?') >= 0 ? '&' : '?';
+    var url = path + sep + 'initData=' + encodeURIComponent(initData());
+    return fetch(url, { method:'GET', headers:{ 'Accept':'application/json' } })
+      .then(handleResponse);
+  }
+  function apiPost(path, payload){
+    var body = {};
+    if(payload) for(var k in payload) if(Object.prototype.hasOwnProperty.call(payload,k)) body[k] = payload[k];
+    body.initData = initData(); // всегда добавляем идентичность последней
+    return fetch(path, {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json', 'Accept':'application/json' },
+      body: JSON.stringify(body)
+    }).then(handleResponse);
+  }
+  function handleResponse(res){
+    return res.text().then(function(text){
+      var data = null;
+      try { data = text ? JSON.parse(text) : null; } catch(e){}
+      if(!res.ok){
+        var code = data && (data.error || data.code);
+        var err = new Error(errorText(code, res.status, data && data.message));
+        err.code = code;
+        err.status = res.status;
+        throw err;
+      }
+      return data || {};
+    });
+  }
+
+  // --- Мелкий UI: тост и модалки -------------------------------------------
+  var toastTimer = null;
+  function toast(msg, kind){
+    var el = document.getElementById('toast');
+    el.textContent = msg;
+    el.className = 'toast show' + (kind === 'err' ? ' err' : '');
+    if(toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ el.className = 'toast'; }, 2800);
+  }
+
+  // Токен показывается один раз: модалка читает его из textContent,
+  // чтобы никакая разметка в токене не выполнилась.
+  function showTokenModal(title, token){
+    document.getElementById('modal-title').textContent = title;
+    document.getElementById('modal-token').textContent = token || '';
+    document.getElementById('modal-warn').textContent =
+      'Токен — это пароль бота. Любой, кто его знает, управляет ботом. ' +
+      'Сохраните его сейчас: позже токен виден только в маске, и его можно лишь перевыпустить (старый перестанет работать).';
+    document.getElementById('modal').classList.add('show');
+    haptic('success');
+  }
+  function closeModal(){ document.getElementById('modal').classList.remove('show'); }
+  function copyToken(){
+    var t = document.getElementById('modal-token').textContent || '';
+    try {
+      if(navigator && navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(t);
+      } else {
+        // Фолбэк для WebView без Clipboard API.
+        var ta = document.createElement('textarea');
+        ta.value = t; document.body.appendChild(ta); ta.select();
+        try { document.execCommand && document.execCommand('copy'); } catch(e){}
+        document.body.removeChild(ta);
+      }
+      toast('Токен скопирован');
+    } catch(e){ toast('Скопируйте токен вручную', 'err'); }
+    hapticSelection();
+  }
+
+  // --- Вкладки --------------------------------------------------------------
+  var TABS = ['bots','publish','mine','help'];
+  function showTab(name){
+    if(TABS.indexOf(name) < 0) name = 'bots';
+    for(var i=0;i<TABS.length;i++){
+      var t = TABS[i];
+      document.getElementById('view-' + t).classList.toggle('show', t === name);
+      document.getElementById('tabbtn-' + t).classList.toggle('active', t === name);
+    }
+    if(name === 'bots') loadBots();
+    if(name === 'mine') loadMine();
+  }
+
+  // --- Вкладка «Боты» -------------------------------------------------------
+  function loadBots(){
+    var box = document.getElementById('bots-list');
+    box.innerHTML = '<div class="muted">Загрузка…</div>';
+    return apiGet(API + '/botfather/bots').then(function(data){
+      renderBots((data && data.bots) || []);
+    }).catch(function(e){
+      box.innerHTML = '<div class="card"><div class="err">' + esc(e.message) + '</div></div>';
+      if(isIdentityError(e)) showGate();
+    });
+  }
+
+  function renderBots(bots){
+    var box = document.getElementById('bots-list');
+    if(!bots.length){
+      box.innerHTML = '<div class="card"><div class="muted">У вас пока нет ботов. Создайте первого выше.</div></div>';
+      return;
+    }
+    var html = bots.map(function(b){
+      var name = esc(b.name);
+      var pub = !!b.public;
+      var token = b.has_token ? esc(b.token_masked || '•••') : 'нет';
+      return '<div class="card">'
+        + '<div class="bot-head"><div class="bot-name">@' + name + '</div>'
+        + '<span class="pill ' + (pub ? 'on' : 'off') + '">' + (pub ? 'Публичный' : 'Приватный') + '</span></div>'
+        + (b.display_name ? '<div class="bot-meta">' + esc(b.display_name) + '</div>' : '')
+        + (b.jid ? '<div class="bot-meta">' + esc(b.jid) + '</div>' : '')
+        + (b.description ? '<div class="bot-desc">' + esc(b.description) + '</div>' : '')
+        + '<div class="bot-token">Токен: ' + token + '</div>'
+        + '<div class="bot-actions">'
+        + '<button class="btn sm" type="button" data-act="token" data-name="' + name + '">Показать токен</button>'
+        + '<button class="btn sm ghost" type="button" data-act="reissue" data-name="' + name + '">Перевыпустить</button>'
+        + '<button class="btn sm ghost" type="button" data-act="toggle" data-name="' + name + '" data-public="' + (pub ? '1' : '0') + '">' + (pub ? 'Сделать приватным' : 'Сделать публичным') + '</button>'
+        + '<button class="btn sm ghost" type="button" data-act="edit" data-name="' + name + '">Редактировать</button>'
+        + '</div></div>';
+    }).join('');
+    box.innerHTML = html;
+  }
+
+  function botAction(act, name, isPublic){
+    hapticSelection();
+    if(act === 'token') return showBotToken(name, false);
+    if(act === 'reissue'){
+      if(!confirmDialog('Перевыпустить токен? Старый токен сразу перестанет работать.')) return;
+      return showBotToken(name, true);
+    }
+    if(act === 'toggle') return setPublic(name, isPublic !== '1');
+    if(act === 'edit') return openEdit(name);
+  }
+
+  function confirmDialog(msg){
+    // confirm есть не везде (WebView) — при отсутствии считаем, что подтвердили.
+    try { return window.confirm ? window.confirm(msg) : true; } catch(e){ return true; }
+  }
+
+  function showBotToken(name, reissue){
+    var path = API + '/botfather/bots/' + encodeURIComponent(name) + '/token';
+    var req = reissue ? apiPost(path, {}) : apiGet(path);
+    return req.then(function(d){
+      showTokenModal(reissue ? 'Новый токен @' + name : 'Токен @' + name, d && d.token);
+    }).catch(function(e){
+      toast(e.message, 'err');
+      if(isIdentityError(e)) showGate();
+    });
+  }
+
+  function setPublic(name, makePublic){
+    return apiPost(API + '/botfather/bots/' + encodeURIComponent(name) + '/update', { 'public': !!makePublic })
+      .then(function(){
+        toast(makePublic ? 'Бот теперь публичный' : 'Бот теперь приватный');
+        haptic('success');
+        return loadBots();
+      }).catch(function(e){ toast(e.message, 'err'); if(isIdentityError(e)) showGate(); });
+  }
+
+  function createBot(){
+    var name = (document.getElementById('newbot-name').value || '').trim();
+    var desc = (document.getElementById('newbot-desc').value || '').trim();
+    if(!name){ toast('Введите имя бота', 'err'); return Promise.resolve(); }
+    var payload = { name: name };
+    if(desc) payload.description = desc;
+    return apiPost(API + '/botfather/bots', payload).then(function(d){
+      document.getElementById('newbot-name').value = '';
+      document.getElementById('newbot-desc').value = '';
+      showTokenModal('Бот создан — сохраните токен', d && d.token);
+      return loadBots();
+    }).catch(function(e){
+      toast(e.message, 'err');
+      if(isIdentityError(e)) showGate();
+    });
+  }
+
+  // --- Редактирование бота --------------------------------------------------
+  var editName = '';
+  function openEdit(name){
+    editName = name;
+    document.getElementById('edit-title').textContent = 'Редактировать @' + name;
+    // Пока подставляем пустое: полные данные при необходимости подтянем деталью.
+    apiGet(API + '/botfather/bots/' + encodeURIComponent(name)).then(function(d){
+      var b = (d && d.bot) || {};
+      document.getElementById('edit-display').value = b.display_name || '';
+      document.getElementById('edit-desc').value = b.description || '';
+      document.getElementById('edit-about').value = b.about_text || '';
+      document.getElementById('edit-tags').value = (b.tags || []).join(', ');
+      document.getElementById('edit-modal').classList.add('show');
+    }).catch(function(e){ toast(e.message, 'err'); if(isIdentityError(e)) showGate(); });
+  }
+  function saveEdit(){
+    var payload = {
+      display_name: (document.getElementById('edit-display').value || '').trim(),
+      description: (document.getElementById('edit-desc').value || '').trim(),
+      about_text: (document.getElementById('edit-about').value || '').trim(),
+      tags: parseTags(document.getElementById('edit-tags').value)
+    };
+    return apiPost(API + '/botfather/bots/' + encodeURIComponent(editName) + '/update', payload)
+      .then(function(){
+        document.getElementById('edit-modal').classList.remove('show');
+        toast('Сохранено'); haptic('success');
+        return loadBots();
+      }).catch(function(e){ toast(e.message, 'err'); if(isIdentityError(e)) showGate(); });
+  }
+
+  function parseTags(raw){
+    return String(raw || '').split(',').map(function(s){ return s.trim(); }).filter(Boolean);
+  }
+
+  // --- Вкладка «Публикация» -------------------------------------------------
+  function submitApp(){
+    var title = (document.getElementById('pub-title').value || '').trim();
+    var url = (document.getElementById('pub-url').value || '').trim();
+    if(!title){ toast('Введите название', 'err'); return Promise.resolve(); }
+    if(!/^https:\/\//i.test(url)){ toast('Нужен HTTPS-адрес (https://…)', 'err'); return Promise.resolve(); }
+    var payload = { title: title, url: url };
+    var short = (document.getElementById('pub-short').value || '').trim();
+    var desc = (document.getElementById('pub-desc').value || '').trim();
+    var icon = (document.getElementById('pub-icon').value || '').trim();
+    var cat = (document.getElementById('pub-cat').value || '').trim();
+    var tags = parseTags(document.getElementById('pub-tags').value);
+    if(short) payload.short_name = short;
+    if(desc) payload.description = desc;
+    if(icon) payload.icon = icon;
+    if(cat) payload.category = cat;
+    if(tags.length) payload.tags = tags;
+    return apiPost(API + '/botfather/apps', payload).then(function(){
+      ['pub-title','pub-url','pub-short','pub-desc','pub-icon','pub-cat','pub-tags'].forEach(function(id){
+        document.getElementById(id).value = '';
+      });
+      toast('Отправлено на модерацию'); haptic('success');
+      showTab('mine');
+      return loadMine();
+    }).catch(function(e){ toast(e.message, 'err'); if(isIdentityError(e)) showGate(); });
+  }
+
+  // --- Вкладка «Мои публикации» --------------------------------------------
+  var STATUS = { draft:'Черновик', pending:'На модерации', published:'Опубликовано', rejected:'Отклонено', moderation:'Скрыто модерацией', hidden:'Скрыто админом' };
+  function statusLabel(s){ return STATUS[s] || s || 'Неизвестно'; }
+
+  function loadMine(){
+    var box = document.getElementById('mine-list');
+    box.innerHTML = '<div class="muted">Загрузка…</div>';
+    return apiGet(API + '/miniapps/mine').then(function(data){
+      var items = (data && (data.items || data.apps || data.list)) || (Array.isArray(data) ? data : []);
+      renderMine(items);
+    }).catch(function(e){
+      box.innerHTML = '<div class="card"><div class="err">' + esc(e.message) + '</div></div>';
+      if(isIdentityError(e)) showGate();
+    });
+  }
+
+  function renderMine(items){
+    var box = document.getElementById('mine-list');
+    if(!items.length){
+      box.innerHTML = '<div class="card"><div class="muted">Публикаций пока нет. Отправьте приложение во вкладке «Публикация».</div></div>';
+      return;
+    }
+    var html = items.map(function(it){
+      var id = esc(it.id);
+      var st = it.status || 'draft';
+      var actions = '<button class="btn sm ghost" type="button" data-mact="submit" data-id="' + id + '">Отправить</button>';
+      if(st === 'pending'){ actions = '<button class="btn sm ghost" type="button" data-mact="withdraw" data-id="' + id + '">Отозвать</button>'; }
+      if(st === 'rejected'){ actions = '<button class="btn sm ghost" type="button" data-mact="appeal" data-id="' + id + '">Оспорить</button>'; }
+      if(st === 'published'){ actions = ''; }
+      return '<div class="card">'
+        + '<div class="bot-head"><div class="bot-name">' + esc(it.title || it.name || it.id) + '</div>'
+        + '<span class="pill st st-' + esc(st) + '">' + esc(statusLabel(st)) + '</span></div>'
+        + (it.url ? '<div class="bot-meta">' + esc(it.url) + '</div>' : '')
+        + (it.review_note ? '<div class="bot-desc">Замечание: ' + esc(it.review_note) + '</div>' : '')
+        + '<div class="bot-actions">' + actions + '</div></div>';
+    }).join('');
+    box.innerHTML = html;
+  }
+
+  function mineAction(id, act){
+    hapticSelection();
+    var msg = { submit:'Отправлено на модерацию', withdraw:'Заявка отозвана', appeal:'Апелляция отправлена' }[act] || 'Готово';
+    return apiPost(API + '/miniapps/' + encodeURIComponent(id) + '/' + act, {})
+      .then(function(){ toast(msg); haptic('success'); return loadMine(); })
+      .catch(function(e){ toast(e.message, 'err'); if(isIdentityError(e)) showGate(); });
+  }
+
+  // --- Экран «открой из приложения» ----------------------------------------
+  function showGate(){ document.getElementById('gate').classList.add('show'); }
+
+  // --- Привязка событий -----------------------------------------------------
+  function on(id, type, fn){ var el = document.getElementById(id); if(el) el.addEventListener(type, fn); }
+  function delegate(container, attr, handler){
+    on(container, 'click', function(ev){
+      var node = ev.target;
+      // Ищем ближайший элемент с нужным data-атрибутом (клик мог попасть в текст кнопки).
+      while(node && node !== ev.currentTarget){
+        if(node.getAttribute && node.getAttribute(attr) !== null && node.getAttribute(attr) !== undefined){
+          if(node.getAttribute(attr)) return handler(node.getAttribute(attr), node);
+        }
+        node = node.parentNode;
+      }
+    });
+  }
+
+  function wire(){
+    document.getElementById('tabs').addEventListener('click', function(ev){
+      var node = ev.target;
+      while(node && node !== ev.currentTarget){
+        var tab = node.getAttribute && node.getAttribute('data-tab');
+        if(tab) return showTab(tab);
+        node = node.parentNode;
+      }
+    });
+    on('newbot-form','submit', function(ev){ ev.preventDefault(); createBot(); });
+    on('pub-form','submit', function(ev){ ev.preventDefault(); submitApp(); });
+    on('modal-copy','click', copyToken);
+    on('modal-close','click', closeModal);
+    on('edit-save','click', saveEdit);
+    on('edit-cancel','click', function(){ document.getElementById('edit-modal').classList.remove('show'); });
+    delegate('bots-list','data-act', function(act, node){
+      botAction(act, node.getAttribute('data-name'), node.getAttribute('data-public'));
+    });
+    delegate('mine-list','data-mact', function(act, node){
+      mineAction(node.getAttribute('data-id'), act);
+    });
+  }
+
+  function start(){
+    applyTheme();
+    wire();
+    if(!hasHydra()){
+      // Вне приложения любые owner-запросы бесполезны — сразу экран-подсказка.
+      showGate();
+      return;
+    }
+    showTab('bots');
+  }
+
+  // Тестовые хуки (используются self-test'ом; в браузере безвредны).
+  window.BF = {
+    loadBots: loadBots, renderBots: renderBots, createBot: createBot, showBotToken: showBotToken,
+    setPublic: setPublic, submitApp: submitApp, loadMine: loadMine, renderMine: renderMine,
+    mineAction: mineAction, showTab: showTab, errorText: errorText, esc: esc, initData: initData
+  };
+
+  start();
+})();
+</script>
+</body>
+</html>

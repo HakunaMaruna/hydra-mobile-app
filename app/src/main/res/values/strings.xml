@@ -1589,4 +1589,7 @@
     <string name="my_mini_apps_open_catalog">Открыть каталог</string>
     <string name="my_mini_apps_empty">Пока нет приложений</string>
     <string name="my_mini_apps_empty_subtitle">Добавьте приложения из каталога — они появятся здесь, а их виджеты можно вынести на главный экран.</string>
+    <string name="my_mini_apps_my_publications">Мои публикации</string>
+    <string name="botfather_menu_create_bot">Создать бота</string>
+    <string name="botfather_menu_publish_app">Опубликовать приложение</string>
 </resources>
