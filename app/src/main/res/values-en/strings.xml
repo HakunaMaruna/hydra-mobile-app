@@ -467,4 +467,7 @@
     <string name="reactions_close">Hide more reactions</string>
     <string name="reaction_pick">React with %1$s</string>
     <string name="msg_jump_first">Jump to first message</string>
+    <string name="my_mini_apps_my_publications">My publications</string>
+    <string name="botfather_menu_create_bot">Create bot</string>
+    <string name="botfather_menu_publish_app">Publish app</string>
 </resources>

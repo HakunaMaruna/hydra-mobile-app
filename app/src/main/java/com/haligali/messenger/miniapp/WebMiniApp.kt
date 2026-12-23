@@ -32,6 +32,17 @@ import javax.crypto.spec.SecretKeySpec
 class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
     override val id: String = manifest.id
 
+    // Подписанный сервером initData (см. Bridge.initData()). null — ещё не получен,
+    // тогда мост отдаёт прежнюю неподписанную строку (dev-фолбэк). volatile: пишется
+    // из фонового потока получения подписи, читается из JS-моста/UI-потока.
+    @Volatile
+    internal var signedInitData: String? = null
+
+    // Страница завершила загрузку: нужно, чтобы донести подпись, если она пришла
+    // позже onPageFinished (страница читает window.__HYDRA_INIT_DATA).
+    @Volatile
+    private var pageLoaded = false
+
     override fun open(activity: Activity) {
         // Полноэкранный режим или bottom sheet по настройке манифеста.
         MiniAppHost.show(activity, this, bottomSheet = !manifest.fullscreen)
@@ -134,7 +145,10 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                pageLoaded = true
                 activity.runOnUiThread { progress.visibility = View.GONE }
+                // Если подпись уже получена — отдаём её странице после загрузки.
+                signedInitData?.takeIf { it.isNotEmpty() }?.let { pushInitData(activity, webView, it) }
             }
 
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
@@ -163,6 +177,20 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
 
         val bridge = WebMiniAppBridge(activity, this, webView)
         webView.addJavascriptInterface(bridge, "Hydra")
+
+        // initData подписывает только сервер (см. CONTRACT): секрет MINIAPP_SECRET
+        // не хранится в APK. Получаем подпись в фоне и ждём не дольше ~2 c, чтобы
+        // не задерживать открытие: если не успели — грузим страницу с dev-фолбэком,
+        // а подпись донесём в JS, когда она придёт (страница уже загружена).
+        val initThread = Thread {
+            val signed = try { CatalogApi.fetchSignedInitData(activity) } catch (_: Throwable) { "" }
+            if (signed.isNotEmpty()) {
+                signedInitData = signed
+                if (pageLoaded) pushInitData(activity, webView, signed)
+            }
+        }
+        initThread.start()
+        try { initThread.join(2000) } catch (_: InterruptedException) {}
 
         val url = manifest.url
         if (url.isNotEmpty()) {
@@ -300,6 +328,16 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
         }
     }
 
+    /** Передаёт подписанный initData в JS-контекст страницы (страница читает window.__HYDRA_INIT_DATA). */
+    private fun pushInitData(activity: Activity, webView: WebView, signed: String) {
+        activity.runOnUiThread {
+            try {
+                webView.evaluateJavascript("window.__HYDRA_INIT_DATA=${JSONObject.quote(signed)};", null)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     private fun dp(context: Context, v: Int): Int =
         (v * context.resources.displayMetrics.density).toInt()
 }
@@ -354,6 +392,12 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun initData(): String {
+        // Подписанную строку выдаёт сервер (POST /api/v1/miniapps/initdata): секрет
+        // MINIAPP_SECRET хранится только на сервере (Telegram-модель — платформа
+        // подписывает). Пока подписи нет (офлайн/таймаут) — прежняя неподписанная
+        // строка (dev-фолбэк).
+        app.signedInitData?.takeIf { it.isNotEmpty() }?.let { return it }
+
         val userId = getUserId() ?: ""
         val chatId = getChatId() ?: ""
         val authDate = (System.currentTimeMillis() / 1000).toString()
