@@ -168,6 +168,7 @@
     <color name="tag_group">@color/hg_tag_group</color>
     <color name="tag_channel">@color/hg_tag_channel</color>
     <color name="tag_bot">#2F6B54</color>
+    <color name="hg_tag_miniapp_bg">#2F6FED</color>
     <color name="status_bar">@color/hg_bg</color>
     <color name="island_surface">@color/hg_surface</color>
     <color name="bubble_outgoing">@color/hg_bubble_out</color>

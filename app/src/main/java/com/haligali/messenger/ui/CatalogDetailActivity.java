@@ -15,9 +15,9 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -66,7 +66,7 @@ public class CatalogDetailActivity extends AppCompatActivity {
     private TextView descriptionView, tagsLabel, screenshotsLabel, reviewsLabel, reviewsLoading;
     private ImageView photoView;
     private LinearLayout badgesRow, ratingRow, tagsRow, screenshotsRow, reviewsContainer;
-    private ScrollView tagsScroll, screenshotsScroll;
+    private HorizontalScrollView tagsScroll, screenshotsScroll;
     private Button cta, btnAdd;
 
     @Override
