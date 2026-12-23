@@ -20,6 +20,7 @@ import hashlib
 import json
 import os
 import ssl
+import threading
 import time
 from typing import Any
 
@@ -296,9 +297,15 @@ class BridgeBot(slixmpp.ClientXMPP):
 async def main() -> None:
     init_db()
     jid, password = load_creds()
-    xmpp = BridgeBot(jid, password)
-    xmpp.connect((HOST, PORT), disable_starttls=True, force_starttls=False)
-    await asyncio.Event().wait()
+    while True:
+        xmpp = BridgeBot(jid, password)
+        try:
+            xmpp.connect((HOST, PORT))
+            await xmpp.disconnected
+        except Exception as e:
+            log("connection loop error:", repr(e))
+        log("disconnected, reconnect in 5s")
+        await asyncio.sleep(5)
 
 
 if __name__ == "__main__":
