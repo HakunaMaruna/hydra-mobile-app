@@ -383,4 +383,44 @@ Mini app не может напрямую говорить по XMPP, поэто
 - **§5.2/§5.3** — новый набор эндпоинтов апелляций: `POST /api/v1/miniapps/{id}/appeal` (владелец), `GET/POST /api/v1/catalog/admin/appeals[...]` (панель).
 - **§9** — пре-модерация комментариев и апелляции переезжают из P4 в **MVP** (P0 модель + P2 UI); P4 остаётся только метрики/уведомления.
 
+---
+
+## 14. Статус реализации
+
+### ✅ P0 — модель/статусы/стор (сделано, PR #3)
+- `server-admin/hg_panel/submissions.py` (новый): `list_mine`, `create_draft`, `update_draft`,
+  `delete_item`, `submit`, `withdraw`, `item_status`, `file_appeal`; админ-часть:
+  `queue_list`, `queue_get`, `approve`, `reject`, `set_item_status`, `set_feature`,
+  `list_items`, `log_list`, `approve_comment`, `reject_comment`, `list_appeals`,
+  `resolve_appeal`; внутренний `_log`. Хранилище — JSON в `CATALOG_DATA_DIR`
+  (`catalog_submissions.json`, `catalog_appeals.json`, `moderation_log.json`) под
+  `catalog._CATALOG_LOCK` + atomic write.
+- `server-admin/hg_panel/catalog.py`: новый комментарий → `status="pending"`;
+  добавлены `catalog_list_comments(status, item_id, limit, offset)` и
+  `catalog_set_comment_status(comment_id, status, reviewer, note)` (публичный
+  счётчик считает только `published`). Публичные `catalog_list`/`catalog_get`/
+  `_item_public` не ослаблены (`reviewer`/`review_note` наружу не отдаются).
+- Тесты: `tools/test_submissions.py` (+9), `tools/test_catalog.py` обновлён под пре-модерацию.
+
+### ✅ P1 — API публикации и модерации (сделано, PR #3)
+- owner-роуты (self-auth Basic → signed `initData` → `user_id`, rate-limit):
+  `GET /api/v1/miniapps/mine`, `GET /api/v1/miniapps/{id}/status`,
+  `POST /api/v1/miniapps`, `POST /api/v1/miniapps/{id}`,
+  `POST /api/v1/miniapps/{id}/(submit|withdraw|appeal)`, `DELETE /api/v1/miniapps/{id}`.
+- admin-роуты (admin-сессия + CSRF + role-gate, `actor` из сессии):
+  `GET /api/v1/catalog/admin/queue[/{id}]`, `/items`, `/log`, `/appeals`;
+  `POST .../queue/{id}/approve|reject`, `.../queue/comment/{id}/approve|reject`,
+  `.../items/{id}/status|feature`, `.../appeals/{id}/resolve`.
+- Единый маппинг код→HTTP `_miniapp_error_code`; `reject` требует `note`.
+- Тесты: `tools/test_moderation_api.py` (+22). Все серверные `tools/test_*.py` — OK.
+
+### ⏳ Дальше
+- **P2** — UI модерации в SPA `panel.hydrachat.online` (очередь/элементы/журнал/апелляции).
+- **P3** — BotFather mini app: кнопка запуска, создание/управление ботами и приложениями,
+  подпись `initData` в веб-мини-приложении (`WebMiniApp`) до создающих операций.
+- **P4** — метрики/уведомления модерации.
+
+**Технические долги:** монолит `server-admin/api.py`; два параллельных каталога
+(`hg_panel/miniapps.py` vs `catalog.py`); файловый стор без транзакций (Postgres — отдельная задача).
+
 
