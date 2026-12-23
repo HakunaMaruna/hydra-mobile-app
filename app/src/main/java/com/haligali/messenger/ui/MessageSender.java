@@ -49,12 +49,17 @@ public class MessageSender {
         this.cb = cb;
     }
 
-    /** Send (or edit) a text message. Returns the reply id+preview used. */
-    @NonNull public String[] sendText(@Nullable String text, @Nullable Msg editingMsg, @NonNull Msg replyTarget, @NonNull Callback cb) {
-        String plain = text == null ? "" : text.trim();
-        String html = RichText.toHtml(text == null ? "" : text).trim();
-        if (html.isEmpty()) html = plain;
-        final String finalHtml = html;
+    /**
+     * Send (or edit) a text message. Returns the reply id+preview used.
+     *
+     * <p>{@code html} is the safe HTML subset already produced by
+     * {@link RichText#toHtml(CharSequence)} at the call site. Serializing it a
+     * second time here escaped the tags ({@code <b>} became {@code &lt;b&gt;}),
+     * so formatted text reached both sides as visible markup instead of bold /
+     * italic. Keep the single serialization at the call site.
+     */
+    @NonNull public String[] sendText(@Nullable String html, @Nullable Msg editingMsg, @NonNull Msg replyTarget, @NonNull Callback cb) {
+        final String finalHtml = html == null ? "" : html.trim();
         String[] reply = captureReplyForSend(replyTarget);
 
         if (editingMsg != null) {
