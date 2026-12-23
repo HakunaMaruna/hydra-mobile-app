@@ -1,24 +1,46 @@
-# Boss + Workers plan (итерация 4 — финальный прогон по планам)
+# План (boss + workers): BotFather mini app + публикация + модерация
 
 ## Цель
-Максимально закрыть оставшиеся пункты REMEDIATION_PLAN.md (кроме §6) и REFACTORING_PLAN.md безопасными изменениями, CI-проверкой и отчётом.
+Подготовить **план реализации** (и проработанную архитектуру) для:
+1. Mini app **BotFather** (как эталон Telegram): кнопка запуска в приложении; пользователь создаёт и управляет **ботами** и **мини-приложениями**.
+2. Система **публикации приложений пользователями** (submission + жизненный цикл статусов).
+3. Система **модерации**, встроенная в **панель управления ejabberd**.
+
+## Definition of Done
+Документ `docs/botfather-publish-moderation-plan.md` в ветке `feat/botfather-publish-moderation`, содержащий:
+- анализ текущего состояния (как приложения сейчас попадают в каталог: клиент + сервер);
+- целевую архитектуру (клиент/сервер/ejabberd, потоки данных, статусы);
+- модель данных (сущности, поля, статусы, права);
+- спецификацию API (существующие + новые эндпоинты, контракты);
+- вариант встраивания модерации в админку ejabberd (с обоснованием и альтернативами);
+- UI/UX BotFather mini app (экраны, действия, команды) по эталону Telegram;
+- безопасность/секреты/анти-абуз;
+- пошаговый план задач по фазам с критериями приёмки;
+- риски, допущения, открытые вопросы;
+- результаты cross-review.
+
+## Scope
+- Только документация/план + вспомогательные списки задач. Код не обязателен (если будет — отдельно и по согласованию).
+- Рабочая директория: `/tmp/opencode/hydra-botfather` (worktree, ветка `feat/botfather-publish-moderation`).
+- Прод-сервер `msc` — только READ-ONLY разведка (никаких изменений!).
 
 ## Ограничения
-- Не трогать dirty: server-admin/api.py, server-admin/hg_panel/public_api.py, app/src/main/java/com/haligali/messenger/util/MetricsReporter.java, docs/API_SECURITY_REMEDIATION.md, .agent-smith/*.
-- Не собирать APK локально.
-- §6 REMEDIATION отложен.
-- 3.3.* нужен эмулятор (зафиксировать блокер, не делать Espresso без устройства).
-- 4.3.2-4.3.4 нужен Firebase/keys (зафиксировать; код/скелет только если безопасно).
-- 11.2.1 нужен CI/staging secrets (сделать workflow/job шаблон где возможно).
+- APK локально не собирать (только GitHub Actions).
+- Модерация «встраивается в панель управления ejabberd» — но нужно проверить, что там реально есть (web-admin/mod_admin_extra/REST API) и предложить рабочий путь.
+- Не ломать прод-сервисы (ejabberd, Caddy, xray, dnsproxy).
 
-## Волна A (параллельно)
-- T1 (W1): CI/coverage (11.2.2,11.2.3,11.4.1-3) + docs/TESTING_REPORT.
-- T2 (W2): UX 10.1.1-10.1.3,10.2.2 (минимальные изменения).
-- T3 (W3): docs P4-01-04, P5-05, P3-01 small domain models, REFACTORING status update.
-- T4 (W4): code-quality safe seams P2-X5/X6/P5-03 fake client (новые файлы) + characterization tests.
+## Разбивка на воркеров
+- **W1 (explore)** — клиентская часть: как сейчас создаются/публикуются/показываются боты и мини-приложения. → `reports/W1.md`
+- **W2 (general, SSH)** — серверная часть + ejabberd (READ-ONLY разведка на `msc`). → `reports/W2.md`
+- **W3 (explore)** — существующая модерация/статусы/админ-код/тесты в репозитории. → `reports/W3.md`
+- **W4 (general)** — эталоны: Telegram BotFather + Bot Store (публикация/модерация) и расширяемость админки ejabberd (web-исследование). → `reports/W4.md`
 
 ## Статусы
-- T1: in_progress
-- T2: in_progress
-- T3: in_progress
-- T4: in_progress
+| ID | Тема | Статус |
+|----|------|--------|
+| T1 | W1 клиентская часть | todo |
+| T2 | W2 сервер + ejabberd | todo |
+| T3 | W3 модерация/статусы/тесты | todo |
+| T4 | W4 эталоны (Telegram/ejabberd) | todo |
+| Синтез | план `docs/botfather-publish-moderation-plan.md` | todo |
+| Cross-review | R1..R4 (A→B→C→D→A) | todo |
