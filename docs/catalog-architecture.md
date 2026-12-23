@@ -2,6 +2,10 @@
 
 Статус: целевая архитектура. Доработать существующий каталог (вкладка «Боты»), не создавать отдельный продукт.
 
+## Статус реализации (факт)
+
+Реализация завершена для P0 (MVP). Деплой: серверный модуль `server-admin/hg_panel/catalog.py` + маршруты в `server-admin/api.py`, синхронизированная копия на проде (`/usr/local/bin/hg-ejabberd-admin-api.py`), сервис `hg-server-admin-api`, Caddy-маршрут `/api/v1/catalog*` → `172.17.0.1:8787`. Клиент: `ui/BotsActivity.java`, `ui/CatalogDetailActivity.java`, `miniapp/CatalogApi.kt`. Подробности: `docs/catalog-redesign-report.md`.
+
 ## 1. Доменная модель (термины)
 
 | Термин | Значение |
