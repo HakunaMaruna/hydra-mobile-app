@@ -8,7 +8,7 @@ import com.haligali.messenger.XmppManager
 import com.haligali.messenger.util.DiagLog
 import com.haligali.messenger.util.Notifier
 import org.json.JSONObject
-import org.unifiedpush.android.connector.ConstantsKt.INSTANCE_DEFAULT
+import org.unifiedpush.android.connector.INSTANCE_DEFAULT
 import org.unifiedpush.android.connector.UnifiedPush
 import java.io.OutputStream
 import java.net.HttpURLConnection
