@@ -38,6 +38,8 @@ import static com.haligali.messenger.XmppManager.DEL_PREFIX;
 import static com.haligali.messenger.XmppManager.EDIT_PREFIX;
 import static com.haligali.messenger.XmppManager.ENC_PREFIX;
 import static com.haligali.messenger.XmppManager.OMEMOCFG_PREFIX;
+import static com.haligali.messenger.XmppManager.BRIDGE_ERR_PREFIX;
+import static com.haligali.messenger.XmppManager.READ_PREFIX;
 import static com.haligali.messenger.XmppManager.REACT_PREFIX;
 import static com.haligali.messenger.XmppManager.REPOST_PREFIX;
 import static com.haligali.messenger.XmppManager.VIEW_PREFIX;
