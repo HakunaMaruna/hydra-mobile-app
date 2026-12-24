@@ -56,6 +56,16 @@
             </FrameLayout>
         </LinearLayout>
 
+        <LinearLayout android:id="@+id/tabSpaces" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1"
+            android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+            android:orientation="vertical" android:gravity="center"
+            android:background="@drawable/bg_tab_ripple" android:clipChildren="false"
+            android:focusable="true"
+            android:contentDescription="@string/communities_title">
+            <ImageView android:id="@+id/icSpaces" android:layout_width="30dp" android:layout_height="30dp"
+                android:src="@drawable/ic_spaces" android:importantForAccessibility="no" android:contentDescription="@null"/>
+        </LinearLayout>
+
         <LinearLayout android:id="@+id/tabBots" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1"
             android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
             android:orientation="vertical" android:gravity="center"
@@ -66,15 +76,6 @@
                 android:src="@drawable/ic_bot" android:importantForAccessibility="no" android:contentDescription="@null"/>
         </LinearLayout>
 
-        <LinearLayout android:id="@+id/tabSettings" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1"
-            android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
-            android:orientation="vertical" android:gravity="center"
-            android:background="@drawable/bg_tab_ripple" android:clipChildren="false"
-            android:focusable="true"
-            android:contentDescription="@string/tab_settings">
-            <ImageView android:id="@+id/icSettings" android:layout_width="30dp" android:layout_height="30dp"
-                android:src="@drawable/ic_settings" android:importantForAccessibility="no" android:contentDescription="@null"/>
-        </LinearLayout>
     </LinearLayout>
 
     <!-- Round action button sits beside the island on every tab:

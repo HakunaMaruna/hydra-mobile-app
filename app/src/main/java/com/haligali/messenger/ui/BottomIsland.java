@@ -22,14 +22,16 @@ public final class BottomIsland {
 
     public static final int TAB_WALL = 0;
     public static final int TAB_CHATS = 1;
-    public static final int TAB_BOTS = 2;
-    public static final int TAB_SETTINGS = 3;
+    public static final int TAB_SPACES = 2;
+    public static final int TAB_BOTS = 3;
+    /** Settings moved to the Chats header; -1 means no island tab is selected. */
+    public static final int TAB_SETTINGS = -1;
     public static final int TAB_PROFILE = 4;
 
-    private static final int[] TABS = {R.id.tabWall, R.id.tabChats, R.id.tabBots, R.id.tabSettings};
-    private static final int[] ICONS = {R.id.icWall, R.id.icChats, R.id.icBots, R.id.icSettings};
+    private static final int[] TABS = {R.id.tabWall, R.id.tabChats, R.id.tabSpaces, R.id.tabBots};
+    private static final int[] ICONS = {R.id.icWall, R.id.icChats, R.id.icSpaces, R.id.icBots};
     // Tabs are icon-only now; titles are kept for accessibility descriptions.
-    private static final int[] TITLES = {R.string.tab_wall, R.string.tab_chats, R.string.tab_bots, R.string.tab_settings};
+    private static final int[] TITLES = {R.string.tab_wall, R.string.tab_chats, R.string.communities_title, R.string.tab_bots};
 
     private BottomIsland() {}
 
@@ -72,14 +74,16 @@ public final class BottomIsland {
         // Apply the selected icon pack to nav icons.
         setIcon(root, R.id.icWall, com.haligali.messenger.util.IconPack.navWall(a));
         setIcon(root, R.id.icChats, com.haligali.messenger.util.IconPack.navChats(a));
+        setIcon(root, R.id.icSpaces, com.haligali.messenger.util.IconPack.navSpaces(a));
         applyProfileIcon(root);
-        setIcon(root, R.id.icSettings, com.haligali.messenger.util.IconPack.navSettings(a));
         setIcon(root, R.id.back, com.haligali.messenger.util.IconPack.back(a));
 
         set(root, R.id.tabWall, () -> open(a, WallActivity.class));
         set(root, R.id.tabChats, () -> open(a, ChatsActivity.class));
+        set(root, R.id.tabSpaces, () -> open(a, CommunitiesActivity.class));
         set(root, R.id.tabBots, () -> open(a, BotsActivity.class));
-        set(root, R.id.tabSettings, () -> open(a, SettingsActivity.class));
+        // Settings lives in the Chats header next to favorites and downloads.
+        set(root, R.id.btnSettings, () -> open(a, SettingsActivity.class));
 
         applyBadges(root);
         // Long-press the chats badge: show exactly which peers make up the

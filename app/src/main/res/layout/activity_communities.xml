@@ -54,4 +54,6 @@
             android:text="@string/communities_empty" android:textColor="@color/text_secondary"
             android:textAppearance="@style/TextAppearance.HG.Body" android:visibility="gone"/>
     </FrameLayout>
+
+    <include layout="@layout/island"/>
 </LinearLayout>
