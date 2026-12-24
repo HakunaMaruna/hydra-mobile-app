@@ -1059,6 +1059,8 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         private void updateSendIcon() {
             if (sendBtn == null || input == null) return;
             boolean hasText = !input.getText().toString().trim().isEmpty();
+            // Кнопка становится акцентной, когда есть что отправить (текст/запись).
+            sendBtn.setSelected(recording || recordPreview || hasText);
             if (recording) {
                 sendBtn.setImageResource(R.drawable.ic_stop);
                 sendBtn.setContentDescription(getString(R.string.record_stop));

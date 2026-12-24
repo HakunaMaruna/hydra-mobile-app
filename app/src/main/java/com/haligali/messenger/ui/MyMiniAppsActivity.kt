@@ -17,6 +17,7 @@ import com.haligali.messenger.miniapp.MiniApp
 import com.haligali.messenger.miniapp.MiniAppManifest
 import com.haligali.messenger.miniapp.MiniAppRegistry
 import com.haligali.messenger.miniapp.MiniAppWidgets
+import com.haligali.messenger.util.AvatarPalette
 import com.haligali.messenger.util.AvatarStore
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
@@ -151,10 +152,7 @@ class MyMiniAppsActivity : BaseActivity() {
         descView.text = desc
         descView.visibility = if (desc.isNotBlank()) View.VISIBLE else View.GONE
 
-        // Юзернейм акцентным цветом — как в каталоге (@<id>).
-        v.findViewById<TextView>(R.id.linkLabel).text = "@" + app.id
-
-        // Серая мета «★ 4.3 · 980 уст.» — скрываем без данных.
+        // Единая мета-строка «@id · ★ 4.3 · 980 уст.»: юзернейм акцентом, остальное muted.
         val meta = mutableListOf<String>()
         if (m != null && m.ratingCount > 0 && m.ratingAvg >= 0) {
             meta.add(getString(R.string.bots_rating, String.format(Locale.ROOT, "%.1f", m.ratingAvg)))
@@ -162,8 +160,14 @@ class MyMiniAppsActivity : BaseActivity() {
         val installs = m?.let { if (it.installs > 0) it.installs else it.users } ?: 0
         if (installs > 0) meta.add(getString(R.string.catalog_installs_short, installs))
         val stats = v.findViewById<TextView>(R.id.stats)
-        stats.text = meta.joinToString(" · ")
-        stats.visibility = if (meta.isEmpty()) View.GONE else View.VISIBLE
+        val metaLine = android.text.SpannableStringBuilder("@").append(app.id)
+        metaLine.setSpan(
+            android.text.style.ForegroundColorSpan(getColor(R.color.hg_cat_link)),
+            0, metaLine.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        if (meta.isNotEmpty()) metaLine.append(" · ").append(meta.joinToString(" · "))
+        stats.text = metaLine
+        stats.visibility = View.VISIBLE
 
         // Плашка категории (цветная, приглушённая) — как в каталоге.
         val pills = v.findViewById<LinearLayout>(R.id.catPills)
@@ -181,7 +185,7 @@ class MyMiniAppsActivity : BaseActivity() {
 
         // Иконка запуска.
         val action = v.findViewById<ImageView>(R.id.actionIcon)
-        action.setImageResource(R.drawable.ic_play)
+        action.setImageResource(R.drawable.ic_play_outline)
         action.setColorFilter(getColor(R.color.hg_cat_link))
         action.contentDescription = getString(R.string.cta_run)
         action.setOnClickListener { open(app) }
@@ -208,7 +212,7 @@ class MyMiniAppsActivity : BaseActivity() {
         // Красная корзина: удалить приложение (с подтверждением).
         val delete = v.findViewById<ImageView>(R.id.deleteIcon)
         delete.visibility = View.VISIBLE
-        delete.setColorFilter(getColor(R.color.hg_cat_delete))
+        delete.setColorFilter(getColor(R.color.hg_cat_text_muted))
         delete.contentDescription = getString(R.string.remove)
         delete.setOnClickListener { confirmRemove(app, title) }
 
@@ -229,6 +233,7 @@ class MyMiniAppsActivity : BaseActivity() {
         val photo = v.findViewById<ImageView>(R.id.avatarPhoto)
         val letter = v.findViewById<TextView>(R.id.avatar)
         letter.text = title.take(1).uppercase(Locale.getDefault())
+        AvatarPalette.apply(letter, this, app.id)
 
         // Ключ кэша как у каталога: мини-приложения хранят аватар по "<name>@localhost".
         val cacheKey = app.id + "@localhost"

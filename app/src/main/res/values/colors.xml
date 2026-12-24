@@ -206,4 +206,14 @@
     <color name="chats_action_icon_bg">#FFE3F3EA</color>
     <color name="chats_unread_text">#FFFFFFFF</color>
 
+
+    <!-- Палитра аватаров (Telegram-подобная): насыщенные оттенки с белой буквой,
+         одинаково читаемы в светлой и тёмной теме. -->
+    <color name="hg_avatar_1">#2563EB</color>
+    <color name="hg_avatar_2">#0F766E</color>
+    <color name="hg_avatar_3">#6D28D9</color>
+    <color name="hg_avatar_4">#BE185D</color>
+    <color name="hg_avatar_5">#B45309</color>
+    <color name="hg_avatar_6">#0369A1</color>
+    <color name="hg_avatar_7">#15803D</color>
 </resources>

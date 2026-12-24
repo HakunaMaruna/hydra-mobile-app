@@ -130,10 +130,10 @@ public final class BottomIsland {
                 // The profile tab can hold the user's photo: tinting it would paint over the face.
                 if (i == TAB_PROFILE && icon.getDrawable() instanceof android.graphics.drawable.BitmapDrawable) {
                     icon.clearColorFilter();
-                    icon.setAlpha(selected ? 1f : 0.9f);
+                    icon.setAlpha(selected ? 1f : 0.85f);
                 } else {
                     icon.setColorFilter(selected ? active : idle, PorterDuff.Mode.SRC_IN);
-                    icon.setAlpha(selected ? 1f : 0.8f);
+                    icon.setAlpha(selected ? 1f : 0.75f);
                 }
             }
         }

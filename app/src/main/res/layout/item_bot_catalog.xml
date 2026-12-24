@@ -1,26 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Карточка каталога (формат etra): горизонтальная тёмная карточка (radius 18dp).
-  Слева — квадратная иконка 52dp. Центр — название + бейджи (версия/«НОВЫЙ»),
-  описание в 1–2 строки с «…», синий @username и нижняя строка
-  «плашка категории + серая мета (★ рейтинг · установки)».
-  Справа — компактные иконки действий: запуск/скачивание и удаление.
+  Карточка каталога: компактная карточка (radius 16dp, padding 10dp).
+  Слева — квадратная иконка 48dp. Центр — название + бейджи (версия/«НОВЫЙ»),
+  описание в 1–2 строки, нижняя строка «плашка категории + мета
+  (@username · ★ рейтинг · установки)».
+  Справа — компактные иконки действий 36dp: запуск/скачивание, виджет, удаление.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginStart="12dp"
     android:layout_marginEnd="12dp"
-    android:layout_marginBottom="8dp"
+    android:layout_marginBottom="6dp"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:padding="12dp"
-    android:background="@drawable/bg_card_dark">
+    android:padding="10dp"
+    android:background="@drawable/bg_card_dark"
+    android:foreground="?attr/selectableItemBackground">
 
     <!-- Левая квадратная иконка приложения/бота (не круг) -->
     <FrameLayout
-        android:layout_width="52dp"
-        android:layout_height="52dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:background="@drawable/bg_icon_square_dark"
         android:clipToOutline="true">
 
@@ -29,9 +30,9 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center"
-            android:textColor="@color/hg_cat_text"
+            android:textColor="#FFFFFF"
             android:textStyle="bold"
-            android:textSize="20sp" />
+            android:textSize="18sp" />
 
         <ImageView
             android:id="@+id/avatarPhoto"
@@ -46,7 +47,7 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:layout_marginStart="12dp"
+        android:layout_marginStart="10dp"
         android:orientation="vertical">
 
         <LinearLayout
@@ -120,21 +121,11 @@
             android:maxLines="2"
             android:ellipsize="end" />
 
-        <TextView
-            android:id="@+id/linkLabel"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:textColor="@color/hg_cat_link"
-            android:textAppearance="@style/TextAppearance.HG.Caption"
-            android:maxLines="1"
-            android:ellipsize="end" />
-
         <!-- Нижняя строка: плашка категории (цветная) + серая мета. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="3dp"
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
@@ -150,7 +141,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="6dp"
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:textColor="@color/hg_cat_text_muted"
@@ -168,11 +159,11 @@
 
         <ImageView
             android:id="@+id/actionIcon"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
             android:contentDescription="@string/cta_open"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:padding="9dp"
+            android:padding="8dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_download" />
 
@@ -182,22 +173,22 @@
         -->
         <ImageView
             android:id="@+id/widgetIcon"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
             android:contentDescription="@string/miniapp_widgets_add"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:padding="9dp"
+            android:padding="8dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_widget_add"
             android:visibility="gone" />
 
         <ImageView
             android:id="@+id/deleteIcon"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
             android:contentDescription="@string/remove"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:padding="9dp"
+            android:padding="8dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_trash"
             android:visibility="gone" />

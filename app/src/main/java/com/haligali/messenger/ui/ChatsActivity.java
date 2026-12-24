@@ -1426,6 +1426,8 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                 }
                 avatar.setText(letter);
                 avatar.setTextSize(letter.codePointCount(0, letter.length()) >= 2 && !c.isShop ? 13f : 18f);
+                // Уникальный цвет по собеседнику: список перестаёт быть «зелёной стеной».
+                com.haligali.messenger.util.AvatarPalette.tint(avatar, getContext(), c.peer);
                 android.graphics.Bitmap av = c.isShop ? null
                         : com.haligali.messenger.util.AvatarStore.load(getContext(), c.peer);
                 int sysAvatar = c.isShop ? 0
