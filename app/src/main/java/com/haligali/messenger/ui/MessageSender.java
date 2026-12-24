@@ -68,8 +68,13 @@ public class MessageSender {
             new Thread(() -> {
                 boolean ok = xmpp.editMessage(peer, target.id, editedText);
                 try { xmpp.sendChatState(peer, "active"); } catch (Throwable t) { DiagLog.w("SEND", "chatState after send: " + t); }
-                ui.post(() -> cb.onSent(ok));
-                if (!ok) cb.onError(ctx.getString(R.string.err_no_connection));
+                // Callback touches the input/UI, so BOTH callbacks must run on
+                // the main thread (calling onError from this worker crashed with
+                // CalledFromWrongThreadException).
+                ui.post(() -> {
+                    cb.onSent(ok);
+                    if (!ok) cb.onError(ctx.getString(R.string.err_no_connection));
+                });
             }, "send-edit").start();
             return reply;
         }
@@ -78,8 +83,10 @@ public class MessageSender {
             boolean ok = xmpp.sendMessage(peer, finalHtml, reply[0], reply[1], silentPost);
             try { xmpp.sendChatState(peer, "active"); } catch (Throwable t) { DiagLog.w("SEND", "chatState after send: " + t); }
             if (ok) com.haligali.messenger.util.Metrics.messageSent();
-            ui.post(() -> cb.onSent(ok));
-            if (!ok) cb.onError(null); // reason shown by XmppManager.onError()
+            ui.post(() -> {
+                cb.onSent(ok);
+                if (!ok) cb.onError(null); // reason shown by XmppManager.onError()
+            });
         }, "send-text").start();
         return reply;
     }

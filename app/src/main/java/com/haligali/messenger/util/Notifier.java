@@ -60,6 +60,15 @@ public final class Notifier {
     private static final String GROUP = "hg_messages_group";
     private static final int SUMMARY_ID = 1000;
     private static final int ID_BASE = 2000;
+    // Disjoint request-code ranges for every notification kind. PendingIntent
+    // identity is (requestCode + Intent filterEquals), so overlapping ranges
+    // used to let a reminder silently overwrite a chat notification's extras.
+    private static final int REMINDER_ID_BASE = 60000;
+    private static final int INVITE_ID_BASE = 70000;
+    private static final String ACTION_OPEN_CHAT = "com.haligali.messenger.notif.OPEN_CHAT";
+    private static final String ACTION_OPEN_REMINDER = "com.haligali.messenger.notif.OPEN_REMINDER";
+    private static final String ACTION_OPEN_INVITE = "com.haligali.messenger.notif.OPEN_INVITE";
+    private static final String ACTION_OPEN_CHATS = "com.haligali.messenger.notif.OPEN_CHATS";
 
     private static volatile boolean initialized;
 
@@ -170,6 +179,7 @@ public final class Notifier {
     }
 
     public static void show(@NonNull Context ctx, @Nullable String peer, @Nullable String text, boolean silentPost) {
+        if (peer == null || peer.trim().isEmpty()) return;
         // Control stanzas (reactions, reposts, retractions, clears, ciphertext)
         // must never leak into a notification as raw text.
         if (text != null && (text.startsWith(XmppManager.REACT_PREFIX)
@@ -214,6 +224,10 @@ public final class Notifier {
 
             int id = idFor(peer);
             Intent intent = new Intent(ctx, ChatKitChatActivity.class);
+            // Unique action+data keeps PendingIntents of different chats/reminders
+            // separate even when a 32-bit hashCode collides.
+            intent.setAction(ACTION_OPEN_CHAT);
+            intent.setData(Uri.parse("hydra://notify/chat/" + Uri.encode(peer)));
             intent.putExtra(ChatKitChatActivity.EXTRA_PEER, peer);
             intent.putExtra(ChatKitChatActivity.EXTRA_TITLE, title);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
@@ -297,8 +311,9 @@ public final class Notifier {
                     ? R.string.notify_group_invite_body
                     : R.string.notify_channel_invite_body, inviter, name);
 
-            int id = idFor("invite:" + room);
+            int id = INVITE_ID_BASE + Math.abs(("invite:" + room).hashCode() % 10000);
             Intent intent = new Intent(ctx, ChatsActivity.class);
+            intent.setAction(ACTION_OPEN_INVITE);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                     | Intent.FLAG_ACTIVITY_CLEAR_TOP
                     | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -340,9 +355,11 @@ public final class Notifier {
             if (title == null || title.trim().isEmpty()) title = ctx.getString(R.string.remind_notify_title);
             String body = it.preview == null ? "" : it.preview.trim();
             if (body.isEmpty()) body = ctx.getString(R.string.remind_notify_title);
-            int id = 7000 + Math.abs((it.id == null ? "" : it.id).hashCode() % 20000);
+            int id = REMINDER_ID_BASE + Math.abs((it.id == null ? "" : it.id).hashCode() % 10000);
 
             Intent intent = new Intent(ctx, ChatKitChatActivity.class);
+            intent.setAction(ACTION_OPEN_REMINDER);
+            intent.setData(Uri.parse("hydra://notify/reminder/" + Uri.encode(it.id == null ? "" : it.id)));
             intent.putExtra(ChatKitChatActivity.EXTRA_PEER, it.peer);
             intent.putExtra(ChatKitChatActivity.EXTRA_TITLE, title);
             if (it.msgId != null && !it.msgId.isEmpty()) {
@@ -361,6 +378,7 @@ public final class Notifier {
                     .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                     .setAutoCancel(true)
                     .setContentIntent(pi)
+                    .setLargeIcon(appLargeIcon(ctx))
                     .setCategory(NotificationCompat.CATEGORY_REMINDER)
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setDefaults(NotificationCompat.DEFAULT_ALL)
@@ -401,6 +419,7 @@ public final class Notifier {
                 return;
             }
             Intent intent = new Intent(ctx, ChatsActivity.class);
+            intent.setAction(ACTION_OPEN_CHATS);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                     | Intent.FLAG_ACTIVITY_CLEAR_TOP
                     | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -431,7 +450,7 @@ public final class Notifier {
         }
     }
 
-    /** App/chat icon shown in the expanded notification; status bar uses the mono "hy" glyph. */
+    /** App/chat icon shown in the expanded notification; status bar uses the mono v2 glyph. */
     /** Circular sender photo for the notification large icon (heads-up/shade),
      *  falling back to the app icon. Kicks off an avatar fetch when uncached so
      *  the next notification already carries the photo. */
@@ -471,7 +490,10 @@ public final class Notifier {
 
     private static Bitmap appLargeIcon(Context ctx) {
         try {
-            Bitmap src = BitmapFactory.decodeResource(ctx.getResources(), R.mipmap.ic_launcher_foreground);
+            // New v2 app icon (round variant): the old foreground-only bitmap is
+            // transparent white and practically invisible on a light shade.
+            Bitmap src = BitmapFactory.decodeResource(ctx.getResources(), R.mipmap.ic_launcher_round);
+            if (src == null) src = BitmapFactory.decodeResource(ctx.getResources(), R.mipmap.ic_launcher);
             if (src == null) src = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.hydra_brand);
             if (src == null) return null;
             int sizePx = Math.round(ctx.getResources().getDisplayMetrics().density * 56f);

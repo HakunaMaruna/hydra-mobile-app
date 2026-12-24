@@ -287,7 +287,17 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         // Without one every ChatStore lookup is empty, which looks like "history
         // disappeared". Never show a blank chat: close it instead.
         if (peer == null || peer.isEmpty()) {
-            com.haligali.messenger.util.DiagLog.w("CHAT", "open with empty peer, finishing");
+            // A notification launched without its peer extra (e.g. a corrupted
+            // PendingIntent) used to finish instantly — perceived as the app
+            // crashing. Fall back to the chat list instead of disappearing.
+            com.haligali.messenger.util.DiagLog.w("CHAT", "open with empty peer, opening chat list");
+            try {
+                Intent fallback = new Intent(this, ChatsActivity.class);
+                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                startActivity(fallback);
+            } catch (Throwable ignored) {}
             finish();
             return;
         }
@@ -993,6 +1003,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         sender.sendText(msgText, null, replyTarget, new MessageSender.Callback() {
             @Override public void onSent(boolean ok) {}
             @Override public void onError(String msg) {
+                if (isFinishing() || isDestroyed()) return;
                 // Keep the typed text; the concrete reason is shown by onError()
                 // ("Шифрование недоступно…", "not connected", …).
                 if (input.getText().toString().trim().isEmpty()) input.setText(RichText.fromHtml(msgText));
@@ -4675,8 +4686,11 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 setIntent(intent);
                 String np = intent == null ? null : intent.getStringExtra(EXTRA_PEER);
                 if (np != null) np = XmppManager.get(this).normalizeJid(np);
-                if (np == null || np.isEmpty() || (peer != null && np.equalsIgnoreCase(peer))) {
-                    scrollToBottom();
+                if (np == null || np.isEmpty()) return;
+                if (peer != null && np.equalsIgnoreCase(peer)) {
+                    String focus = intent.getStringExtra(EXTRA_FOCUS_ID);
+                    if (focus != null && !focus.isEmpty()) jumpToMessage(focus);
+                    else scrollToBottom();
                     return;
                 }
                 recreate();
