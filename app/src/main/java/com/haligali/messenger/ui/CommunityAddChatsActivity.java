@@ -190,7 +190,8 @@ public class CommunityAddChatsActivity extends BaseActivity {
     private String displayTitle(Conversation c) {
         String raw = c.title == null || c.title.isEmpty() ? c.peer : c.title;
         String text = XmppManager.displayName(raw);
-        if (!c.isShop && c.type != ChatType.FAVORITES) {
+        if (!c.isShop && c.type != ChatType.FAVORITES
+                && !com.haligali.messenger.data.ChatStore.isBridgePeer(c.peer)) {
             String at = com.haligali.messenger.util.Usernames.atName(c.peer);
             if (!at.isEmpty()) text = at;
         }

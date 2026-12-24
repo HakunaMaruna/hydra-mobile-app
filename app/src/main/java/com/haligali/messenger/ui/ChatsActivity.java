@@ -1480,7 +1480,8 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                 }
             }
             String titleText = XmppManager.displayName(c.title.isEmpty()?c.peer:c.title);
-            if (!c.isShop && c.type != com.haligali.messenger.model.ChatType.FAVORITES) {
+            if (!c.isShop && c.type != com.haligali.messenger.model.ChatType.FAVORITES
+                    && !com.haligali.messenger.data.ChatStore.isBridgePeer(c.peer)) {
                 String at = com.haligali.messenger.util.Usernames.atName(c.peer);
                 if (!at.isEmpty()) titleText = at;
             }

@@ -110,6 +110,22 @@ public class CommunitiesActivity extends BaseActivity {
         new Thread(() -> {
             try { com.haligali.messenger.util.SpaceCloudSync.fetchJoined(this); }
             catch (Throwable ignored) {}
+            try {
+                android.content.Context app = getApplicationContext();
+                com.haligali.messenger.data.ChatStore.init(app);
+                XmppManager xm = XmppManager.get(app);
+                for (CommunityStore.Community cm : CommunityStore.list(app)) {
+                    if (cm == null || cm.peers == null) continue;
+                    for (String peer : new ArrayList<>(cm.peers)) {
+                        if (com.haligali.messenger.data.ChatStore.isBridgePeer(peer)) {
+                            xm.ensureBridgeRoom(peer);
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("SPACE",
+                        "bridge rooms prepare failed: " + t);
+            }
             runOnUiThread(() -> {
                 remoteSyncing = false;
                 if (!isFinishing() && !isDestroyed()) refresh();

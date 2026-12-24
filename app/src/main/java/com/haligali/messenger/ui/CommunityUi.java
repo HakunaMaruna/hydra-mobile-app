@@ -206,6 +206,17 @@ public final class CommunityUi {
 
         String letter = c.title == null || c.title.trim().isEmpty()
                 ? monogram(c.peer) : monogram(XmppManager.displayName(c.title));
+        // Imported Telegram rooms live in space_peers before this device has
+        // joined them; pull their vCard photo so the row does not stay blank.
+        if (c.peer != null && com.haligali.messenger.data.ChatStore.isBridgePeer(c.peer)) {
+            try {
+                XmppManager xm = XmppManager.get(ctx);
+                if (xm.roomPhotoNeedsSync(c.peer)) xm.fetchRoomAvatar(c.peer);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("AVATAR",
+                        "space row avatar fetch failed room=" + c.peer + ": " + t);
+            }
+        }
         Bitmap av = AvatarStore.load(ctx, c.peer);
         int sysAvatar = AvatarStore.systemBotAvatarRes(c.peer);
         if (avatar != null && avatarPhoto != null) {
@@ -243,7 +254,8 @@ public final class CommunityUi {
 
         String titleText = c.title == null || c.title.isEmpty() ? c.peer : c.title;
         titleText = XmppManager.displayName(titleText);
-        if (!c.isShop && c.type != com.haligali.messenger.model.ChatType.FAVORITES) {
+        if (!c.isShop && c.type != com.haligali.messenger.model.ChatType.FAVORITES
+                && !com.haligali.messenger.data.ChatStore.isBridgePeer(c.peer)) {
             String at = com.haligali.messenger.util.Usernames.atName(c.peer);
             if (!at.isEmpty()) titleText = at;
         }

@@ -319,7 +319,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         try {
             boolean fav = com.haligali.messenger.data.ChatStore.isFavoritesPeer(peer);
             boolean shop = com.haligali.messenger.data.ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.SHOP;
-            if (!fav && !shop) {
+            if (!fav && !shop && !com.haligali.messenger.data.ChatStore.isBridgePeer(peer)) {
                 String at = com.haligali.messenger.util.Usernames.atName(peer);
                 if (!at.isEmpty()) shownTitle = at;
             }

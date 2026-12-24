@@ -392,6 +392,17 @@ public class XmppManager {
      */
     void onRoomJoined(String roomJid) {
         if (roomJid == null) return;
+        if (com.haligali.messenger.data.ChatStore.isBridgePeer(roomJid)) {
+            com.haligali.messenger.data.ChatStore.setType(roomJid,
+                    com.haligali.messenger.model.ChatType.GROUP);
+            try {
+                if (ctx != null) {
+                    com.haligali.messenger.util.ChannelSettings.setAdminsOnly(ctx, roomJid, false);
+                }
+            } catch (Throwable t) {
+                DiagLog.w("MUC", "bridge room flags reset failed room=" + roomJid + ": " + t);
+            }
+        }
         if (ChatStore.isChannel(roomJid)) discoverDiscussionRoomIfNeeded(roomJid);
         else joinDiscussionRoomIfCommentsEnabled(roomJid);
         try {
@@ -692,6 +703,48 @@ public class XmppManager {
                     ensureDiscussionRoom(peer, false);
                 } catch (Throwable ignored) {}
             }
+        }
+    }
+
+    /**
+     * Materialize an imported Telegram bridge room on this device: create the
+     * local group thread, mark membership, join the MUC (so messages/avatars
+     * arrive), resolve its human title and cache its vCard photo. Safe to call
+     * repeatedly from a background thread.
+     */
+    public void ensureBridgeRoom(@Nullable String roomJid) {
+        if (roomJid == null || ctx == null || !ChatStore.isBridgePeer(roomJid)) return;
+        try {
+            ChatStore.init(ctx);
+            ChatStore.ensureThread(roomJid, null, com.haligali.messenger.model.ChatType.GROUP);
+            com.haligali.messenger.util.ChannelSettings.setMember(ctx, roomJid, true);
+            com.haligali.messenger.util.ChannelSettings.setAdminsOnly(ctx, roomJid, false);
+            AbstractXMPPConnection c = conn;
+            if (c != null && c.isAuthenticated() && !isJoinedToRoom(roomJid)) {
+                joinChannel(roomJid);
+            }
+            String title = ChatStore.titleFor(roomJid);
+            if (title == null || title.trim().isEmpty()
+                    || title.equalsIgnoreCase(displayName(roomJid))) {
+                try {
+                    RoomPreview rp = roomPreview(roomJid);
+                    if (rp != null && rp.name != null && !rp.name.trim().isEmpty()) {
+                        ChatStore.setTitle(roomJid, rp.name.trim());
+                    }
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("BRIDGE",
+                            "room preview failed room=" + roomJid + ": " + t);
+                }
+            }
+            if (roomPhotoNeedsSync(roomJid)) {
+                try { fetchRoomAvatar(roomJid); } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("AVATAR",
+                            "bridge room avatar fetch failed room=" + roomJid + ": " + t);
+                }
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("BRIDGE",
+                    "ensureBridgeRoom failed room=" + roomJid + ": " + t);
         }
     }
 
@@ -1660,14 +1713,9 @@ public class XmppManager {
         // Removed or banned users can never post.
         if (isBannedFromChannel(roomJid)) return false;
         // Telethon-imported Telegram rooms are open groups for their members:
-        // never gate them behind channel OWNER/ADMIN roles.
-        if (ChatStore.isBridgePeer(roomJid)) {
-            if (isRoomMember(roomJid) || isSelfOccupant(roomJid)) return true;
-            try { return ownOccupant(roomJid) != null; } catch (Throwable t) {
-                com.haligali.messenger.util.DiagLog.w("XMPP", "bridge ownOccupant failed room=" + roomJid + ": " + t);
-                return false;
-            }
-        }
+        // never gate them behind channel OWNER/ADMIN roles. The XMPP room
+        // server and the Telegram bridge still enforce real write rights.
+        if (ChatStore.isBridgePeer(roomJid)) return true;
         String role = channelRole(roomJid);
         boolean manager = "OWNER".equals(role) || "ADMIN".equals(role);
         boolean isChannel;
@@ -2935,6 +2983,11 @@ public class XmppManager {
                         ChatStore.setType(c.peer, com.haligali.messenger.model.ChatType.GROUP);
                         com.haligali.messenger.util.DiagLog.i("MUC",
                                 "room kind repaired v6 to group (telegram bridge) room=" + c.peer);
+                    }
+                    // Stale admins-only flag from pre-fix builds hid the composer
+                    // ("только администраторы могут писать") in bridge groups.
+                    if (com.haligali.messenger.util.ChannelSettings.adminsOnly(ctx, c.peer)) {
+                        com.haligali.messenger.util.ChannelSettings.setAdminsOnly(ctx, c.peer, false);
                     }
                 }
             } catch (Throwable t) {

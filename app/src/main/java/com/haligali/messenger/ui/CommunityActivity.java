@@ -53,6 +53,7 @@ public class CommunityActivity extends BaseActivity {
     private volatile boolean memberCountsFetching;
     private volatile boolean sharedSyncing;
     private volatile boolean photoSyncing;
+    private String bridgeRoomsSignature = "";
     private ActivityResultLauncher<String> spacePhotoPicker;
     private Uri pendingSettingsPhoto;
     private ImageView settingsPhotoView;
@@ -1347,6 +1348,34 @@ public class CommunityActivity extends BaseActivity {
         adapter.notifyDataSetChanged();
         if (empty != null) empty.setVisibility(chats.isEmpty() ? View.VISIBLE : View.GONE);
         syncSharedIfOwner(cm);
+        prepareBridgeRooms(cm);
+    }
+
+    /** Ensure imported Telegram rooms have local threads, titles, membership and avatars. */
+    private void prepareBridgeRooms(@NonNull CommunityStore.Community cm) {
+        if (cm.peers == null) return;
+        final List<String> bridgePeers = new ArrayList<>();
+        for (String peer : cm.peers) {
+            if (ChatStore.isBridgePeer(peer)) bridgePeers.add(peer);
+        }
+        if (bridgePeers.isEmpty()) return;
+        String signature = new java.util.TreeSet<>(bridgePeers).toString();
+        if (signature.equals(bridgeRoomsSignature)) return;
+        bridgeRoomsSignature = signature;
+        final Context app = getApplicationContext();
+        new Thread(() -> {
+            try {
+                ChatStore.init(app);
+                XmppManager xm = XmppManager.get(app);
+                for (String peer : bridgePeers) xm.ensureBridgeRoom(peer);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("SPACE",
+                        "bridge rooms prepare failed: " + t);
+            }
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed()) refresh();
+            });
+        }, "bridge-space-rooms").start();
     }
 
     /** Counts channel/group audiences off the UI thread, then redraws rows. */

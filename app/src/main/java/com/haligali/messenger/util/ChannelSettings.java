@@ -195,9 +195,15 @@ public final class ChannelSettings {
     public static boolean isMember(@NonNull Context ctx, @NonNull String peer) { return sp(ctx).getBoolean(k(peer, "member"), false); }
     public static void setMember(@NonNull Context ctx, @NonNull String peer, boolean on) { sp(ctx).edit().putBoolean(k(peer, "member"), on).apply(); }
 
-    /** Group chats: only admins may post (room moderation on). */
-    public static boolean adminsOnly(@NonNull Context ctx, @NonNull String peer) { return sp(ctx).getBoolean(k(peer, "adminsOnly"), false); }
-    public static void setAdminsOnly(@NonNull Context ctx, @NonNull String peer, boolean on) { sp(ctx).edit().putBoolean(k(peer, "adminsOnly"), on).apply(); }
+    /** Group chats: only admins may post (room moderation on). Bridge groups are always open. */
+    public static boolean adminsOnly(@NonNull Context ctx, @NonNull String peer) {
+        if (com.haligali.messenger.data.ChatStore.isBridgePeer(peer)) return false;
+        return sp(ctx).getBoolean(k(peer, "adminsOnly"), false);
+    }
+    public static void setAdminsOnly(@NonNull Context ctx, @NonNull String peer, boolean on) {
+        boolean effective = on && !com.haligali.messenger.data.ChatStore.isBridgePeer(peer);
+        sp(ctx).edit().putBoolean(k(peer, "adminsOnly"), effective).apply();
+    }
 
     public static boolean muted(@NonNull Context ctx, @NonNull String peer) { return sp(ctx).getBoolean(k(peer, "muted"), false); }
     public static void setMuted(@NonNull Context ctx, @NonNull String peer, boolean on) { sp(ctx).edit().putBoolean(k(peer, "muted"), on).apply(); }
