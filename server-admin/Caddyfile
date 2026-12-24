@@ -281,3 +281,10 @@ msc.h2onetwork.pro {
 turn.hydrachat.online {
 	respond "turn ok" 200
 }
+
+# Self-hosted ntfy for UnifiedPush (no Google/FCM). The Android app registers
+# its UnifiedPush topic here and the bridge worker POSTs new Telegram messages.
+ntfy.h2onetwork.pro {
+	reverse_proxy 172.17.0.1:2586
+	encode zstd gzip
+}
