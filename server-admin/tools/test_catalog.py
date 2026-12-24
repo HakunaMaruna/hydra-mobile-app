@@ -205,7 +205,8 @@ class CatalogTest(unittest.TestCase):
         catalog._save_json(catalog.CATALOG_ITEMS_FILE, items)
         with open(self.landing_path, encoding="utf-8") as f:
             landing = json.load(f)
-        landing["removed_ids"] = ["botfather"]
+        # removed_ids не должен затрагивать пользовательские публикации (owner = JID).
+        landing["removed_ids"] = ["botfather", "user_app"]
         with open(self.landing_path, "w", encoding="utf-8") as f:
             json.dump(landing, f)
         catalog._ITEMS_CACHE = None
