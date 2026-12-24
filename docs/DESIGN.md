@@ -1,7 +1,7 @@
 # Hydra Design System — Craft Pass
 
 Документ-источник правды для визуальной полировки Android-клиента Hydra.
-Если сессия прервана — продолжать по чеклисту ниже в ветке `design/craft-pass`.
+Если сессия прервана — продолжать по чеклисту ниже. Актуальная ветка прохода: `design/bubbles-presence` (от `main`).
 
 ## Принципы
 
@@ -26,8 +26,10 @@
 | `hg_primary_pressed` | `#178554` | — | нажатие акцента |
 | `hg_primary_text` | `#178554` | `#5ED98A` | акцентный текст на фоне |
 | `hg_on_primary` | `#07130D` | `#0C1A12` | иконка/текст на акценте |
-| `hg_bubble_in` | `#FFFFFF` | `#1B1B1E` | входящее сообщение |
-| `hg_bubble_out` | `#E3F3EA` | `#1C2A22` | исходящее сообщение |
+| `hg_bubble_in` → `hg_bubble_in_end` | `#FFFFFF` → `#EDF6F1` | `#21343A` → `#16262B` | входящее сообщение (диагональный градиент под тёмные обои) |
+| `hg_bubble_out` → `hg_bubble_out_end` | `#168152` → `#0C5E3B` | `#178252` → `#0B5436` | исходящее сообщение (изумрудный градиент, белый текст) |
+| `hg_bubble_in_stroke` / `hg_bubble_out_stroke` | `#DCE8E2` / `#0B5133` | `#2F474E` / `#0A4A2E` | обводка пузырей в тон градиенту |
+| `hg_presence_online` / `hg_presence_away` | `#20A56A` / `#D97706` | `#5ED98A` / `#FBBF24` | точка присутствия в шапке личного чата |
 
 Каталог использует `hg_cat_*` (см. `values/catalog.xml`, `values-night/catalog.xml`). `hg_cat_link` = `hg_primary_text`/`hg_primary`; `hg_cat_delete` — только для подтверждённого удаления.
 
@@ -76,9 +78,17 @@ Display 28 · H1 22 · H2 18 · Title 16 · TitleLarge 17 · Body 15 · BodyStro
 - Заголовок 17sp bold, превью 13sp muted, время 11sp tnum.
 
 ### Чат и composer (`composer_bar.xml`, `ChatKitChatActivity.java`)
-- Пузыри плоские, асимметричный хвост; дата-разделитель — chip.
+- Пузыри: два оттенка в каждом пузыре — диагональный `LinearGradient (0,0,w,h)` в `BubbleDrawable`; fallback-drawable `bubble_*.xml` с angle 315. Обводка своя у входящих/исходящих. Контраст белого текста на исходящем ≥4.5:1 в самой светлой точке. Хвост асимметричный; дата-разделитель — chip.
+- Присутствие в шапке личного чата: вместо текста «В сети»/«Отошёл»/«Не в сети» — точка 8dp (`ic_presence_dot`) справа от имени, tint `hg_presence_online`/`hg_presence_away`; offline — без точки. Подзаголовок показывается только для «печатает…» (`hg_primary_text`), метки «модератор» и автоудаления; иначе `GONE`, пилюля имени в одну строку. В группах/каналах — прежний счётчик/адрес.
 - Кнопка отправки: состояние selected при наличии текста/записи/превью записи; акцентная заливка.
 - Верхний scrim (`bg_chat_top_scrim.xml`, 112dp, gradient angle 270 = сверху вниз) под плавающей шапкой: сообщения не просвечивают сквозь статус-бар и glass-пилюли, градиент от `hg_chat_scrim_*` к прозрачному.
+
+### Мини-приложения (`miniapp/MiniAppHost.kt`)
+- Кнопка «свернуть» (`ic_minimize`, черта `_`) в правом островке действий между `+` и `×`; все три кнопки 44dp.
+- Сворачивание: контейнер с живым WebView отцепляется и сохраняет состояние (без перезагрузки). Анимация 160ms Accelerate: alpha→0, scale→0.94, сдвиг вниз 24dp; затем док появляется 190ms Decelerate (alpha/scale 0.9→1, сдвиг 16dp).
+- Док: компактная glass-плашка 48dp справа 12dp с буквенным аватаром (палитра), названием и крестиком закрытия. В чате поднимается над композером (и панелью запуска мини-приложения): `bottomMargin = composerHost.height + 12dp`, в остальных экранах — 104dp (над нижним островом). Тап — развернуть (220ms Decelerate, alpha 0→1, scale 0.96→1, сдвиг 16dp), крестик — закрыть и освободить WebView.
+- В фоне допускается **одно** свёрнутое мини-приложение: открытие нового закрывает предыдущее (память WebView дорогая, плашка не превращается в панель задач).
+- Плашка «переезжает» на активный экран через `BaseActivity.onResume` → `MiniAppHost.onActivityResume`. Свёрнутая сессия переживает уничтожение исходной Activity (например, back из чата в список чатов): `onActivityDestroyed` отцепляет контейнер/док от умирающего окна, WebView остаётся живым, следующая Activity получает док в `onResume`. Back в развёрнутом окне закрывает приложение.
 
 ## Чеклист статусов
 
@@ -99,12 +109,16 @@ Display 28 · H1 22 · H2 18 · Title 16 · TitleLarge 17 · Body 15 · BodyStro
 - [x] Motion/haptics: `PressScale` (120/180 мс) на действиях и чипсах, `UiHaptics.tap/confirm/longPress`
 - [x] Аватары: перемешивание хэша (Murmur3 finalizer) против соседних совпадений
 - [x] Шапка чата: более плотные glass-пилюли (`chat_header_glass_*`)
+- [x] Присутствие в шапке: точка online/away вместо текста, offline и пустой subtitle скрыты
+- [x] Пузыри: два оттенка (диагональный градиент) под тёмные стандартные обои, свои stroke-цвета, белый текст на исходящих
+- [x] Мини-приложения: кнопка «свернуть», живой WebView в фоне (1 сессия), док-плашка с анимацией, переносом между экранами и подъёмом над композером и панелью запуска; сессия переживает уход с исходного экрана
+- [x] Проверка bubbles/minimize: CI run 51664518400, эмулятор hydra-light-1 (light/AMOLED), скриншоты в `docs/screenshots/bubbles/`
 
 ## Как продолжить
 
-- Репозиторий: worktree `/tmp/opencode/hydra-craft`, ветка `design/craft-pass` (remote `https://github.com/HakunaMaruna/hydra-mobile-app.git`).
+- Репозиторий: worktree `/tmp/opencode/hydra-bubble`, ветка `design/bubbles-presence` (remote `https://github.com/HakunaMaruna/hydra-mobile-app.git`).
 - APK локально **не собирать**. После push:
-  `gh workflow run build-apk.yml --ref design/craft-pass`, затем `gh run list --workflow=build-apk.yml` и скачать артефакт `hydra-apks-<run>`.
+  `gh workflow run build-apk.yml --ref design/bubbles-presence`, затем `gh run list --workflow=build-apk.yml` и скачать артефакт `hydra-apks-<run>`.
 - Эмулятор: preflight `free -h; uptime; /usr/local/bin/hydra-emu.sh status`, запуск только 1: `/usr/local/bin/hydra-emu.sh start hydra-light-1 5554` (добавить `-dns-server 8.8.8.8,1.1.1.1` для логина), аккаунт `emu_smoke_1713`, host `xmpp.hydrachat.online:5222`. После тестов `hydra-emu.sh stop all`.
 - Не трогать `/tmp/opencode/hydra-design` (чужие незакоммиченные файлы).
 - Строки — в `strings.xml` (RU/EN), существующие токены `hg_*`, `chats_*`; комментарии в коде на русском/понятные.
