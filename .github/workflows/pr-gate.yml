@@ -53,6 +53,9 @@ jobs:
           print('catalog.json OK')
           PY
           node scripts/test_botfather_miniapp.js
+          # Скрипты выкладки BotFather на прод (dry-run по умолчанию): merge
+          # catalog.json, содержимое extras-архива и safety-инварианты отката.
+          python3 scripts/test_deploy_botfather_extras.py
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
