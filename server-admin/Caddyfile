@@ -151,6 +151,13 @@ hydrachat.online {
 		reverse_proxy 172.17.0.1:8787
 	}
 
+	# Мост (mini-app «Мосты»): owner-scoped API /api/me/bridge/* проксируем
+	# в server-admin. Без этого same-origin запросы из WebView получают 404.
+	@bridgeapi path /api/me/bridge /api/me/bridge/*
+	handle @bridgeapi {
+		reverse_proxy 172.17.0.1:8787
+	}
+
 	# Xytor VPS mini-app backend (fallback для старого кеша каталога)
 	@vpsapi path /api/vps/*
 	handle @vpsapi {

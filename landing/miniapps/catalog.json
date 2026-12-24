@@ -191,6 +191,50 @@
         "ratingCount": 0,
         "commentsCount": 0
       }
+    },
+    {
+      "id": "bridge",
+      "name": "Мосты",
+      "title": "Мосты",
+      "subtitle": "Telegram в Hydra",
+      "description": "Мосты — мини-приложение Hydra для подключения Telegram-аккаунта и управления синхронизацией чатов. Что умеет: статус подключения, подключение Telegram по номеру телефона, ввод кода и пароля 2FA, выбор чатов с чекбоксами, синхронизация и отключение. Комнаты моста работают без сквозного E2EE: сообщения передаются через сервер моста. Сессия хранится на сервере Hydra.",
+      "version": "1.0.0",
+      "type": "web",
+      "url": "https://hydrachat.online/miniapps/bridge/index.html",
+      "preview": "https://hydrachat.online/miniapps/bridge/preview.svg",
+      "fullscreen": true,
+      "permissions": [
+        "network"
+      ],
+      "icon": "bridge",
+      "photo": "https://hydrachat.online/miniapps/bridge/icon.svg",
+      "screenshots": [
+        "https://hydrachat.online/miniapps/bridge/preview.svg"
+      ],
+      "featured": false,
+      "is_featured": false,
+      "is_recommended": false,
+      "category": "messaging",
+      "tags": [
+        "мосты",
+        "telegram",
+        "синхронизация",
+        "чаты",
+        "bridge"
+      ],
+      "badges": [],
+      "settings": [],
+      "ratingAvg": 0,
+      "ratingCount": 0,
+      "users": 0,
+      "installs": 0,
+      "stats": {
+        "installs": 0,
+        "users": 0,
+        "ratingAvg": 0,
+        "ratingCount": 0,
+        "commentsCount": 0
+      }
     }
   ]
 }

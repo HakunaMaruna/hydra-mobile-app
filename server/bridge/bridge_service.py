@@ -1,0 +1,526 @@
+#!/usr/bin/env python3
+"""hydra-bridge service (MVP backend).
+
+Local control-plane HTTP API for BridgeBot/mini-app.
+- Binds to 127.0.0.1 by default.
+- No real XMPP posting/sync worker yet (hooks/TODO), but login/dialog/mapping
+  flows are implemented and testable (mock Telegram mode).
+
+Endpoints (JSON POST unless noted):
+- GET  /health
+- GET  /status?owner_jid=...
+- POST /link/start    {owner_jid, provider, phone}
+- POST /link/code     {owner_jid, provider, code_hash, code}
+- POST /link/password {owner_jid, provider, code_hash, password}
+- POST /link/cancel   {owner_jid, provider}
+- GET  /dialogs?owner_jid=&provider=&refresh=1
+- POST /dialogs/select {owner_jid, provider, chat_ids:[...], enabled:true}
+- POST /sync          {owner_jid, provider}
+- POST /disconnect    {owner_jid, provider}
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+from bridge_crypto import BridgeCryptoError, decrypt_text, encrypt_text
+from bridge_db import (
+    clear_login_state,
+    deterministic_room_jid,
+    get_account_for_owner,
+    get_login_state,
+    get_or_create_account,
+    get_session,
+    list_accounts,
+    list_dialog_cache,
+    list_room_mappings,
+    record_message,
+    set_account_status,
+    set_dialog_import_enabled,
+    set_room_import_enabled,
+    status_summary,
+    update_account,
+    upsert_dialog_cache,
+    upsert_login_state,
+    upsert_room_mapping,
+    upsert_session,
+    delete_session,
+    init_db,
+)
+from tg_client import TgAuthError, TgClientError, TgPasswordNeeded, TelegramBridgeClient, phone_hash
+
+BIND = os.environ.get("HG_BRIDGE_BIND", "127.0.0.1")
+PORT = int(os.environ.get("HG_BRIDGE_PORT", "8790"))
+SERVICE_NAME = "hydra-bridge"
+VERSION = "0.2.0-mvp"
+DOMAIN_MUC = os.environ.get("HG_MUC_DOMAIN", "conference.localhost")
+
+
+def _json(handler: BaseHTTPRequestHandler, code: int, payload: dict) -> None:
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    handler.send_response(code)
+    handler.send_header("Content-Type", "application/json; charset=utf-8")
+    handler.send_header("Content-Length", str(len(body)))
+    handler.end_headers()
+    handler.wfile.write(body)
+
+
+def _run(coro):
+    """Run async tg client call from sync HTTP handler."""
+    return asyncio.run(coro)
+
+
+def _owner_provider(data: dict[str, Any], qs: dict[str, list[str]] | None = None) -> tuple[str, str]:
+    qs = qs or {}
+    owner = str(data.get("owner_jid") or (qs.get("owner_jid") or [""])[0] or "").strip().lower()
+    provider = str(data.get("provider") or (qs.get("provider") or ["telegram"])[0] or "telegram").strip().lower()
+    return owner, provider
+
+
+def _require_owner_provider(owner: str, provider: str) -> tuple[bool, dict | None]:
+    if not owner:
+        return False, {"ok": False, "error": "owner_jid_required"}
+    if provider != "telegram":
+        return False, {"ok": False, "error": "unsupported_provider", "provider": provider}
+    return True, None
+
+
+def _enc_temp(obj: dict[str, Any]) -> tuple[str, str]:
+    return encrypt_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")))
+
+
+def _dec_temp(enc: str, nonce: str) -> dict[str, Any]:
+    if not enc or not nonce:
+        return {}
+    try:
+        raw = decrypt_text(enc, nonce)
+        obj = json.loads(raw)
+        return obj if isinstance(obj, dict) else {}
+    except Exception:
+        return {}
+
+
+def _safe_account(acc: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not acc:
+        return None
+    # Never expose encrypted blobs/nonces.
+    keep = {
+        "id", "owner_jid", "provider", "external_user_id", "external_name", "space_slug",
+        "status", "phone_hash", "login_hash", "last_error", "import_enabled", "created_at", "updated_at",
+    }
+    return {k: acc.get(k) for k in keep if k in acc}
+
+
+def _load_client_for_account(acc: dict[str, Any]) -> TelegramBridgeClient:
+    sess = get_session(int(acc["id"]))
+    if not sess:
+        # mock mode can work without a real session; real mode needs session
+        if (os.environ.get("BRIDGE_TG_MOCK") or "").strip().lower() in ("1", "true", "yes", "on"):
+            return TelegramBridgeClient(session_string="")
+        raise TgClientError("telegram_session_missing")
+    return TelegramBridgeClient(session_string=decrypt_text(sess["enc_blob"], sess["nonce"]))
+
+
+def _map_dialogs_to_rooms(acc: dict[str, Any], dialogs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    mappings = []
+    for d in dialogs:
+        chat_id = str(d.get("id") or d.get("external_chat_id") or "").strip()
+        if not chat_id:
+            continue
+        chat_type = str(d.get("type") or d.get("external_chat_type") or "chat")
+        room_jid = deterministic_room_jid("telegram", chat_type, chat_id, DOMAIN_MUC)
+        upsert_room_mapping(
+            account_id=int(acc["id"]),
+            external_chat_id=chat_id,
+            room_jid=room_jid,
+            external_chat_type=chat_type,
+            space_slug=str(acc.get("space_slug") or ""),
+            title=str(d.get("title") or ""),
+            import_enabled=1 if d.get("import_enabled") else 0,
+        )
+        mappings.append({
+            "external_chat_id": chat_id,
+            "type": chat_type,
+            "title": str(d.get("title") or ""),
+            "room_jid": room_jid,
+            "import_enabled": 1 if d.get("import_enabled") else 0,
+        })
+    return mappings
+
+
+
+def _try_ensure_space_and_rooms(owner_jid: str, account: dict, mappings: list[dict]) -> dict:
+    """Best-effort: create private Hydra space and MUC rooms. Never raises."""
+    result = {"space": None, "rooms_created": 0, "errors": []}
+    try:
+        sys.path.insert(0, "/opt/haligali-server-admin")
+        from hg_panel.spaces import upsert_space, list_spaces_for
+        # find existing tg space for owner
+        existing = None
+        for sp in list_spaces_for(owner_jid) or []:
+            slug = str(sp.get("slug") or "")
+            if slug.startswith("tg_") and sp.get("owner") == owner_jid:
+                existing = sp
+                break
+        if not existing:
+            slug = f"tg_{str(account.get('id') or '0')}_space"
+            sp, err, _invite = upsert_space(owner_jid, {
+                "slug": slug,
+                "name": "Telegram",
+                "description": "Импортированные чаты Telegram (мост). Комнаты без E2EE.",
+                "visibility": "private",
+                "joinMode": "approval",
+                "listed": False,
+            })
+            existing = sp if not err else {"slug": slug, "error": err}
+        result["space"] = existing
+    except Exception as e:
+        result["errors"].append(f"space:{e}")
+    try:
+        from bridge_xmpp import ensure_muc_room
+        for m in mappings[:100]:
+            if not m.get("import_enabled", True):
+                continue
+            r = ensure_muc_room(m["room_jid"], owner_jid, m.get("title") or "")
+            if r.get("ok"):
+                result["rooms_created"] += 1
+            else:
+                result["errors"].append(f"room:{m.get('room_jid')}:{r.get('error') or r.get('out','')[:120]}")
+    except Exception as e:
+        result["errors"].append(f"rooms:{e}")
+    return result
+class Handler(BaseHTTPRequestHandler):
+    server_version = "hydra-bridge/0.2"
+
+    def log_message(self, fmt, *args):  # quieter; journald captures stderr/stdout
+        return
+
+    def _read_json(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length") or "0")
+        raw = self.rfile.read(length) if length > 0 else b"{}"
+        try:
+            data = json.loads(raw.decode("utf-8") or "{}")
+        except Exception:
+            raise ValueError("invalid_json")
+        if not isinstance(data, dict):
+            raise ValueError("invalid_json")
+        return data
+
+    def do_GET(self):  # noqa: N802
+        parsed = urlparse(self.path)
+        qs = parse_qs(parsed.query)
+        try:
+            if parsed.path == "/health":
+                return _json(self, 200, {
+                    "ok": True,
+                    "service": SERVICE_NAME,
+                    "version": VERSION,
+                    "mode": "mock" if (os.environ.get("BRIDGE_TG_MOCK") or "").strip().lower() in ("1", "true", "yes", "on") else "real",
+                })
+            if parsed.path == "/status":
+                owner, provider = _owner_provider({}, qs)
+                if not owner:
+                    return _json(self, 400, {"ok": False, "error": "owner_jid_required"})
+                acc = get_account_for_owner(owner, provider)
+                login = get_login_state(owner, provider)
+                return _json(self, 200, {
+                    "ok": True,
+                    "status": status_summary(owner),
+                    "accounts": [_safe_account(a) for a in list_accounts(owner)],
+                    "active_account": _safe_account(acc),
+                    "login_state": {"step": login.get("step"), "expires_at": login.get("expires_at")} if login else None,
+                })
+            if parsed.path == "/dialogs":
+                owner, provider = _owner_provider({}, qs)
+                ok, err = _require_owner_provider(owner, provider)
+                if not ok:
+                    return _json(self, 400, err)
+                acc = get_account_for_owner(owner, provider)
+                if not acc:
+                    return _json(self, 404, {"ok": False, "error": "account_not_found"})
+                refresh = (qs.get("refresh") or ["0"])[0].strip().lower() in ("1", "true", "yes")
+                if refresh:
+                    client = _load_client_for_account(acc)
+                    dialogs = _run(client.list_dialogs(limit=int((qs.get("limit") or ["50"])[0])))
+                    upsert_dialog_cache(int(acc["id"]), dialogs)
+                dialogs = list_dialog_cache(int(acc["id"]), limit=int((qs.get("limit") or ["100"])[0]))
+                mappings = list_room_mappings(int(acc["id"]))
+                return _json(self, 200, {"ok": True, "account": _safe_account(acc), "dialogs": dialogs, "mappings": mappings})
+            return _json(self, 404, {"ok": False, "error": "not_found"})
+        except (TgClientError, TgAuthError, BridgeCryptoError) as e:
+            return _json(self, 400, {"ok": False, "error": str(e)})
+        except Exception:
+            return _json(self, 500, {"ok": False, "error": "internal_error", "detail": "see_server_logs"})
+
+    def do_POST(self):  # noqa: N802
+        parsed = urlparse(self.path)
+        try:
+            data = self._read_json()
+        except ValueError:
+            return _json(self, 400, {"ok": False, "error": "invalid_json"})
+        owner, provider = _owner_provider(data)
+        ok, err = _require_owner_provider(owner, provider)
+        if not ok:
+            # allow cancel/disconnect to be idempotent for unknown provider? keep strict
+            return _json(self, 400, err)
+
+        try:
+            if parsed.path == "/link/start":
+                phone = str(data.get("phone") or "").strip()
+                if not phone:
+                    return _json(self, 400, {"ok": False, "error": "phone_required"})
+                acc = get_or_create_account(owner, provider)
+                update_account(int(acc["id"]), phone_hash=phone_hash(phone), login_hash="", last_error="", status="pending")
+                client = TelegramBridgeClient()
+                res = _run(client.start_login(phone))
+                temp = {
+                    "phone_hash": res.get("phone_hash") or phone_hash(phone),
+                    "code_hash": res.get("code_hash"),
+                    "pre_session": res.get("session_string") or "",
+                    "phone": phone,  # encrypted in temp state; wiped on completion/cancel
+                }
+                enc, nonce = _enc_temp(temp)
+                upsert_login_state(owner, provider, "awaiting_code", enc, nonce, ttl_sec=600)
+                return _json(self, 200, {
+                    "ok": True,
+                    "provider": provider,
+                    "step": "awaiting_code",
+                    "account": _safe_account(get_account_for_owner(owner, provider)),
+                    "code_hash": res.get("code_hash"),
+                    "message": res.get("message"),
+                    "mock": bool(res.get("mock")),
+                })
+
+            if parsed.path == "/link/code":
+                code = str(data.get("code") or "").strip()
+                password = str(data.get("password") or "")
+                code_hash = str(data.get("code_hash") or "").strip()
+                login = get_login_state(owner, provider)
+                if not login or login.get("step") not in ("awaiting_code", "awaiting_password"):
+                    return _json(self, 400, {"ok": False, "error": "login_not_started"})
+                temp = _dec_temp(login.get("temp_json_enc") or "", login.get("temp_nonce") or "")
+                stored_hash = str(temp.get("code_hash") or "").strip()
+                if not code_hash:
+                    code_hash = stored_hash
+                if not code_hash:
+                    return _json(self, 400, {"ok": False, "error": "code_hash_required"})
+                if stored_hash and stored_hash != code_hash:
+                    return _json(self, 400, {"ok": False, "error": "code_hash_mismatch"})
+                password_step = login.get("step") == "awaiting_password" or (bool(password) and not code)
+                if password_step and not password:
+                    return _json(self, 400, {"ok": False, "error": "password_required"})
+                if not password_step and not code:
+                    return _json(self, 400, {"ok": False, "error": "code_required"})
+                acc = get_or_create_account(owner, provider)
+                pre_session = str(temp.get("pre_session") or "")
+                client = TelegramBridgeClient(session_string=pre_session)
+                # restore phone context for Telethon sign_in
+                client._phone = str(temp.get("phone") or "")
+                client._phone_code_hash = code_hash
+                try:
+                    if password_step:
+                        res = _run(client.confirm_code(code_hash, code="", password=password))
+                    else:
+                        res = _run(client.confirm_code(code_hash, code, password=password or None))
+                except TgPasswordNeeded:
+                    # keep code_hash/pre_session for password step
+                    temp["code_hash"] = code_hash
+                    try:
+                        if client._client is not None:
+                            temp["pre_session"] = client._client.session.save()
+                    except Exception:
+                        pass
+                    enc, nonce = _enc_temp(temp)
+                    upsert_login_state(owner, provider, "awaiting_password", enc, nonce, ttl_sec=600)
+                    set_account_status(int(acc["id"]), "pending", "2fa_password_required")
+                    return _json(self, 200, {"ok": True, "step": "awaiting_password", "provider": provider,
+                                             "account": _safe_account(acc),
+                                             "message": "2FA password required"})
+                # success
+                sess = str(res.get("session_string") or "")
+                if sess:
+                    enc_s, nonce_s = encrypt_text(sess)
+                    upsert_session(int(acc["id"]), enc_s, nonce_s)
+                user = res.get("user") or {}
+                update_account(int(acc["id"]),
+                               status="active",
+                               external_user_id=str(user.get("id") or ""),
+                               external_name=str(user.get("name") or ""),
+                               login_hash=code_hash,
+                               last_error="")
+                clear_login_state(owner, provider)
+                return _json(self, 200, {"ok": True, "step": "authorized", "provider": provider,
+                                         "account": _safe_account(get_account_for_owner(owner, provider)),
+                                         "mock": bool(res.get("mock"))})
+
+            if parsed.path == "/link/password":
+                code_hash = str(data.get("code_hash") or "").strip()
+                password = str(data.get("password") or "")
+                if not password:
+                    return _json(self, 400, {"ok": False, "error": "password_required"})
+                login = get_login_state(owner, provider)
+                if not login or login.get("step") not in ("awaiting_password", "awaiting_code"):
+                    return _json(self, 400, {"ok": False, "error": "login_not_started"})
+                temp = _dec_temp(login.get("temp_json_enc") or "", login.get("temp_nonce") or "")
+                stored_hash = str(temp.get("code_hash") or "").strip()
+                if not code_hash:
+                    code_hash = stored_hash
+                if not code_hash:
+                    return _json(self, 400, {"ok": False, "error": "code_hash_required"})
+                if stored_hash and stored_hash != code_hash:
+                    return _json(self, 400, {"ok": False, "error": "code_hash_mismatch"})
+                acc = get_or_create_account(owner, provider)
+                pre_session = str(temp.get("pre_session") or "")
+                client = TelegramBridgeClient(session_string=pre_session)
+                client._phone = str(temp.get("phone") or "")
+                client._phone_code_hash = code_hash
+                res = _run(client.confirm_code(code_hash, code="", password=password))
+                sess = str(res.get("session_string") or "")
+                if sess:
+                    enc_s, nonce_s = encrypt_text(sess)
+                    upsert_session(int(acc["id"]), enc_s, nonce_s)
+                user = res.get("user") or {}
+                update_account(int(acc["id"]),
+                               status="active",
+                               external_user_id=str(user.get("id") or ""),
+                               external_name=str(user.get("name") or ""),
+                               login_hash=code_hash,
+                               last_error="")
+                clear_login_state(owner, provider)
+                return _json(self, 200, {"ok": True, "step": "authorized", "provider": provider,
+                                         "account": _safe_account(get_account_for_owner(owner, provider)),
+                                         "mock": bool(res.get("mock"))})
+
+            if parsed.path == "/link/cancel":
+                clear_login_state(owner, provider)
+                return _json(self, 200, {"ok": True, "provider": provider, "cancelled": True})
+
+            if parsed.path == "/dialogs/select":
+                acc = get_account_for_owner(owner, provider)
+                if not acc:
+                    return _json(self, 404, {"ok": False, "error": "account_not_found"})
+                enabled = bool(data.get("enabled", True))
+                chat_ids = data.get("chat_ids") or []
+                if data.get("all"):
+                    dialogs = list_dialog_cache(int(acc["id"]), limit=500)
+                    chat_ids = [str(d["external_chat_id"]) for d in dialogs]
+                if not isinstance(chat_ids, list) or not chat_ids:
+                    return _json(self, 400, {"ok": False, "error": "chat_ids_required"})
+                updated = 0
+                for cid in chat_ids:
+                    cid_s = str(cid).strip()
+                    if not cid_s:
+                        continue
+                    if set_dialog_import_enabled(int(acc["id"]), cid_s, enabled):
+                        updated += 1
+                    # also reflect in room_map if exists
+                    set_room_import_enabled(int(acc["id"]), cid_s, enabled)
+                return _json(self, 200, {"ok": True, "updated": updated, "enabled": enabled})
+
+            if parsed.path == "/sync":
+                # MVP: refresh dialogs + ensure room mappings for the selected chats.
+                acc = get_account_for_owner(owner, provider)
+                if not acc:
+                    return _json(self, 404, {"ok": False, "error": "account_not_found"})
+                client = _load_client_for_account(acc)
+                limit = int(data.get("limit") or 100)
+                dialogs = _run(client.list_dialogs(limit=limit))
+                upsert_dialog_cache(int(acc["id"]), dialogs)
+                cached = list_dialog_cache(int(acc["id"]), limit=500)
+                cached_ids = [str(d.get("external_chat_id") or "").strip() for d in cached]
+                cached_ids = [cid for cid in cached_ids if cid]
+                raw_ids = data.get("chat_ids")
+                explicit = isinstance(raw_ids, list)
+                if explicit:
+                    wanted = {str(x).strip() for x in raw_ids if str(x).strip()}
+                    selected_ids = {cid for cid in cached_ids if cid in wanted}
+                else:
+                    # Preserve explicit checkbox selection; if nothing was selected
+                    # yet (first sync from legacy clients), synchronize everything.
+                    selected_ids = {
+                        str(d.get("external_chat_id")) for d in cached if d.get("import_enabled")
+                    }
+                    if not selected_ids:
+                        selected_ids = set(cached_ids)
+                for cid in cached_ids:
+                    enabled = cid in selected_ids
+                    set_dialog_import_enabled(int(acc["id"]), cid, enabled)
+                    set_room_import_enabled(int(acc["id"]), cid, enabled)
+                selected_dialogs = []
+                for d in cached:
+                    cid = str(d.get("external_chat_id") or "")
+                    if cid in selected_ids:
+                        item = dict(d)
+                        item["import_enabled"] = 1
+                        selected_dialogs.append(item)
+                mappings = _map_dialogs_to_rooms(acc, selected_dialogs)
+                side = _try_ensure_space_and_rooms(owner, acc, mappings)
+                synced_chat_ids = [str(m.get("external_chat_id")) for m in mappings]
+                return _json(self, 200, {
+                    "ok": True,
+                    "provider": provider,
+                    "account": _safe_account(get_account_for_owner(owner, provider)),
+                    "dialogs_count": len(dialogs),
+                    "mappings_count": len(mappings),
+                    "mappings": mappings,
+                    "synced_chat_ids": synced_chat_ids,
+                    "space": side.get("space"),
+                    "rooms_created": side.get("rooms_created", 0),
+                    "side_errors": side.get("errors", []),
+                    "note": "MVP sync: selected dialogs cached + room mappings created; space/rooms best-effort. Real XMPP message relay is next-stage hook.",
+                })
+
+            if parsed.path == "/disconnect":
+                acc = get_account_for_owner(owner, provider)
+                changed = 0
+                if acc:
+                    # best-effort client disconnect; do not fail hard
+                    try:
+                        sess = get_session(int(acc["id"]))
+                        if sess:
+                            client = TelegramBridgeClient(session_string=decrypt_text(sess["enc_blob"], sess["nonce"]))
+                        else:
+                            client = TelegramBridgeClient()
+                        _run(client.disconnect())
+                    except Exception:
+                        pass
+                    delete_session(int(acc["id"]))
+                    set_account_status(int(acc["id"]), "disabled", "")
+                    changed = 1
+                clear_login_state(owner, provider)
+                return _json(self, 200, {"ok": True, "provider": provider, "disabled_accounts": changed})
+
+            return _json(self, 404, {"ok": False, "error": "not_found"})
+
+        except TgPasswordNeeded:
+            return _json(self, 200, {"ok": True, "step": "awaiting_password", "provider": provider,
+                                     "message": "2FA password required"})
+        except (TgAuthError, TgClientError, BridgeCryptoError) as e:
+            # store last error on account when possible
+            acc = get_account_for_owner(owner, provider)
+            if acc:
+                try:
+                    set_account_status(int(acc["id"]), "error", str(e)[:500])
+                except Exception:
+                    pass
+            return _json(self, 400, {"ok": False, "error": str(e)})
+        except Exception:
+            # Do not leak traceback to client.
+            traceback.print_exc()
+            return _json(self, 500, {"ok": False, "error": "internal_error"})
+
+
+def main() -> None:
+    init_db()
+    server = ThreadingHTTPServer((BIND, PORT), Handler)
+    print(f"[{SERVICE_NAME}] listening on http://{BIND}:{PORT} ({VERSION})", flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

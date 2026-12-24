@@ -646,6 +646,36 @@ class Handler(BaseHTTPRequestHandler):
             return "", "bad_user"
         return _uid, ""
 
+    def _bridge_uid(self, body=None):
+        """Резолв владельца моста: Basic XMPP либо подписанный initData.
+
+        Без переходного user_id fallback: доступ к Telegram-сессии должен
+        подтверждаться подписью мини-приложения или паролем XMPP.
+        """
+        _uid = ""
+        try:
+            _uid = catalog_valid_user(self._me_user_bare() or "")
+        except Exception:
+            _uid = ""
+        if not _uid:
+            _init_data = ""
+            if isinstance(body, dict):
+                _init_data = str(body.get("initData") or body.get("init_data") or "")
+            if not _init_data:
+                try:
+                    _qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                    _init_data = str((_qs.get("initData") or _qs.get("init_data") or [""])[0] or "")
+                except Exception:
+                    _init_data = ""
+            if _init_data:
+                _ok, _parsed = verify_init_data(_init_data)
+                if not _ok:
+                    return "", "bad_signature"
+                _uid = catalog_valid_user(_parsed.get("user") or _parsed.get("user_id") or "")
+        if not _uid:
+            return "", "bad_user"
+        return _uid, ""
+
     def _admin_actor(self):
         """Имя admin-пользователя из сессии для логов модерации ('admin' — fallback)."""
         try:
@@ -700,20 +730,21 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/me/bridge/accounts":
                 if not _rate_hit("me_bridge", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
-                _me = self._me_user_bare()
-                if not _me:
-                    return self.send_json({"error": "unauthorized"}, 401)
+                _me, _uerr = self._bridge_uid()
+                if _uerr:
+                    return self.send_json({"error": _uerr}, 401)
                 payload, status = bridge_api.get_accounts(_me)
                 return self.send_json(payload, status)
             if path.startswith("/api/me/bridge/telegram/dialogs"):
                 if not _rate_hit("me_bridge", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
-                _me = self._me_user_bare()
-                if not _me:
-                    return self.send_json({"error": "unauthorized"}, 401)
-                qs = urllib.parse.parse_qs(urllib.parse.urlparse(path).query)
+                _me, _uerr = self._bridge_uid()
+                if _uerr:
+                    return self.send_json({"error": _uerr}, 401)
+                qs = urllib.parse.parse_qs(parsed.query)
                 lim = (qs.get("limit") or [None])[0]
-                payload, status = bridge_api.telegram_dialogs(_me, lim)
+                refresh = (qs.get("refresh") or [""])[0]
+                payload, status = bridge_api.telegram_dialogs(_me, lim, refresh=refresh)
                 return self.send_json(payload, status)
             if path == "/api/me/bots":
                 if not _rate_hit("me_bots", self.client_ip(), 60, 60):
@@ -1678,22 +1709,32 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/api/me/bridge/telegram/"):
                 if not _rate_hit("me_bridge_post", self.client_ip(), 30, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
-                _me = self._me_user_bare()
-                if not _me:
-                    return self.send_json({"error": "unauthorized"}, 401)
+                _me, _uerr = self._bridge_uid(body)
+                if _uerr:
+                    return self.send_json({"error": _uerr}, 401)
                 action = path.rstrip('/').split('/')[-1]
+                _b = body if isinstance(body, dict) else {}
                 if action == 'start':
-                    payload, status = bridge_api.telegram_start(_me, body)
+                    payload, status = bridge_api.telegram_start(_me, _b)
                 elif action == 'code':
-                    payload, status = bridge_api.telegram_code(_me, str((body or {}).get('code') or ''))
+                    payload, status = bridge_api.telegram_code(
+                        _me,
+                        str(_b.get('code') or ''),
+                        password=str(_b.get('password') or ''),
+                        code_hash=str(_b.get('code_hash') or ''),
+                    )
                 elif action == 'password':
-                    payload, status = bridge_api.telegram_password(_me, str((body or {}).get('password') or ''))
+                    payload, status = bridge_api.telegram_password(
+                        _me,
+                        str(_b.get('password') or ''),
+                        code_hash=str(_b.get('code_hash') or ''),
+                    )
                 elif action == 'select':
-                    payload, status = bridge_api.telegram_select(_me, body)
+                    payload, status = bridge_api.telegram_select(_me, _b)
                 elif action == 'sync':
-                    payload, status = bridge_api.telegram_sync(_me, body)
+                    payload, status = bridge_api.telegram_sync(_me, _b)
                 elif action == 'disconnect':
-                    payload, status = bridge_api.telegram_disconnect(_me, body)
+                    payload, status = bridge_api.telegram_disconnect(_me, _b)
                 else:
                     payload, status = {"ok": False, "error": "not_found"}, 404
                 return self.send_json(payload, status)

@@ -1,0 +1,15 @@
+[Unit]
+Description=Hydra BridgeBot XMPP control plane
+After=network.target ejabberd.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/hydra-bridge
+EnvironmentFile=/etc/hydra-bridge/bridge.env
+ExecStart=/usr/bin/python3 /opt/hydra-bridge/bridgebot.py
+Restart=always
+RestartSec=3
+User=root
+
+[Install]
+WantedBy=multi-user.target

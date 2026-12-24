@@ -1,0 +1,54 @@
+"""Minimal XMPP/ejabberd helpers for bridge MVP.
+
+Uses ejabberdctl locally (same host as ejabberd). Best-effort: failures are
+returned to caller, never crash the service.
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+from typing import Any
+
+EJABBERDCTL = os.environ.get("EJABBERDCTL", "sudo -n docker exec haligali-ejabberd ejabberdctl")
+DOMAIN = os.environ.get("HG_XMPP_DOMAIN", "localhost")
+MUC_SERVICE = os.environ.get("HG_MUC_SERVICE", f"conference.{DOMAIN}")
+
+
+def _run(args: list[str], timeout: int = 15) -> dict[str, Any]:
+    cmd = EJABBERDCTL.split() + args
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        out = (p.stdout or "") + (("\n" + p.stderr) if p.stderr else "")
+        return {"ok": p.returncode == 0, "code": p.returncode, "out": out.strip()}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+def ensure_muc_room(room_jid: str, owner_jid: str, title: str = "") -> dict[str, Any]:
+    """Create/persist MUC room if missing. room_jid is full room@conference.domain."""
+    if "@" in room_jid:
+        name, service = room_jid.split("@", 1)
+    else:
+        name, service = room_jid, MUC_SERVICE
+    # create_room Name Service Host
+    res = _run(["create_room", name, service, DOMAIN])
+    # set options (best-effort)
+    if title:
+        _run(["change_room_option", name, service, "title", title])
+    _run(["change_room_option", name, service, "persistent", "true"])
+    _run(["change_room_option", name, service, "members_only", "true"])
+    _run(["change_room_option", name, service, "mam", "true"])
+    # affiliate owner
+    owner = owner_jid.split("/")[0]
+    _run(["set_room_affiliation", name, service, owner, "owner"])
+    return res
+
+
+def send_groupchat(room_jid: str, from_jid: str, body: str) -> dict[str, Any]:
+    """Send a groupchat message via ejabberdctl send_message."""
+    if "@" in room_jid:
+        name, service = room_jid.split("@", 1)
+    else:
+        name, service = room_jid, MUC_SERVICE
+    # ejabberdctl send_message type from to subject body
+    return _run(["send_message", "groupchat", from_jid, f"{name}@{service}", "", body])
