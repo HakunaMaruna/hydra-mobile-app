@@ -175,10 +175,22 @@ public final class Notifier {
     }
 
     public static void show(@NonNull Context ctx, @NonNull String peer, @NonNull String text) {
-        show(ctx, peer, text, false);
+        show(ctx, peer, text, false, null);
     }
 
     public static void show(@NonNull Context ctx, @Nullable String peer, @Nullable String text, boolean silentPost) {
+        show(ctx, peer, text, silentPost, null);
+    }
+
+    /**
+     * Show a chat notification with an optional title override.
+     *
+     * <p>UnifiedPush payloads carry the room title from the bridge worker, which
+     * matters when the app process was started by the push and the local chat
+     * store has not loaded yet. Falls back to the stored room title, then JID.</p>
+     */
+    public static void show(@NonNull Context ctx, @Nullable String peer, @Nullable String text,
+                            boolean silentPost, @Nullable String titleOverride) {
         if (peer == null || peer.trim().isEmpty()) return;
         // Control stanzas (reactions, reposts, retractions, clears, ciphertext)
         // must never leak into a notification as raw text.
@@ -212,7 +224,9 @@ public final class Notifier {
                     || com.haligali.messenger.util.SpacePrefs.isPeerMuted(ctx, peer)
                     || silentPost;
 
-            String title = XmppManager.displayName(peer);
+            String title = titleOverride == null ? null : titleOverride.trim();
+            if (title == null || title.isEmpty()) title = ChatStore.titleFor(peer);
+            if (title == null || title.trim().isEmpty()) title = XmppManager.displayName(peer);
             int unread = Math.max(1, ChatStore.unreadCount(peer));
             // A channel article shows its title in the notification, not the header.
             String articleTitle = Article.title(text);

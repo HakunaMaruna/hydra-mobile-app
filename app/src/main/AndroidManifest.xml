@@ -297,6 +297,15 @@
             </intent-filter>
         </service>
 
+        <!-- UnifiedPush: приём endpoint/сообщений от дистрибьютора (ntfy). -->
+        <service
+            android:name=".push.HydraUnifiedPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".util.NotificationActionReceiver"
             android:exported="false" />

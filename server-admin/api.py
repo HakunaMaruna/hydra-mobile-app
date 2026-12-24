@@ -46,6 +46,7 @@ from hg_panel.metrics import (  # noqa: F401
 
 from hg_panel.kpi import ingest_client_metrics, kpi_summary, kpi_init  # noqa: F401
 from hg_panel import bridge as bridge_api  # noqa: F401
+from hg_panel import push as push_api  # noqa: F401
 
 
 # ---------------- Health / status checks (P2: hg_panel/health.py) ----------------
@@ -551,6 +552,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/me/bots/favorites" and method in ("GET", "POST"):
             return True
         if path == "/api/me/rooms/tags" and method == "POST":
+            return True
+        if path in ("/api/me/push/unified", "/api/me/push/unified/unregister") and method == "POST":
             return True
         _token, sess = self._auth_session()
         if not sess:
@@ -1926,6 +1929,23 @@ class Handler(BaseHTTPRequestHandler):
                     _code = 403 if _err == "forbidden" else 404 if _err == "room_not_found" else 400
                     return self.send_json({"error": _err}, _code)
                 return self.send_json({"ok": True, "room": _jid, "tags": _out_tags})
+            if path in ("/api/me/push/unified", "/api/me/push/unified/unregister"):
+                if not _rate_hit("me_push_unified", self.client_ip(), 60, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                if path.endswith("/unregister"):
+                    _endpoint = str(body.get("endpoint") or "").strip()
+                    _removed = push_api.push_unregister(_me, _endpoint)
+                    return self.send_json({"ok": True, "removed": _removed})
+                _endpoint = str(body.get("endpoint") or "").strip()
+                if not push_api.valid_endpoint(_endpoint):
+                    return self.send_json({"error": "bad_endpoint"}, 400)
+                _app_id = str(body.get("appId") or body.get("app_id") or "").strip()[:200]
+                if not push_api.push_register(_me, _endpoint, _app_id):
+                    return self.send_json({"error": "register_failed"}, 400)
+                return self.send_json({"ok": True})
             if path == "/api/public/stickers":
                 if not _rate_hit("sticker_publish", self.client_ip(), 20, 3600):
                     return self.send_json({"error": "rate_limited"}, 429)

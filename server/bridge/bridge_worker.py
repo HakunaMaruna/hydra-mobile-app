@@ -64,6 +64,7 @@ from bridge_db import (
     init_db,
     list_active_accounts,
     list_enabled_mappings_for_active_accounts,
+    list_push_endpoints,
     record_message,
     set_room_avatar,
     set_room_title,
@@ -1054,6 +1055,70 @@ class BridgeRelay:
                 reply_to=reply_id, reply_preview=reply_preview,
                 author_name=author_name,
             )
+        # Push only for genuinely new incoming messages (not own echoes or history).
+        if not getattr(msg, "out", False):
+            await self._dispatch_push(ta, mapping, text, info, fallback, author_name, stanza_id)
+
+    async def _dispatch_push(
+        self, ta: TelegramAccount, mapping: dict[str, Any],
+        text: str, info: dict[str, Any] | None, fallback: str,
+        author_name: str, stanza_id: str,
+    ) -> None:
+        """Best-effort UnifiedPush/ntfy delivery for a new Telegram message."""
+        try:
+            endpoints = list_push_endpoints(ta.owner_jid)
+            if not endpoints:
+                return
+            kind = str((info or {}).get("kind") or "")
+            preview = (text or "").strip()
+            if not preview:
+                preview = (fallback or "").strip()
+            if not preview and kind:
+                preview = {
+                    "image": "📷 Фото",
+                    "video": "🎬 Видео",
+                    "voice": "🎤 Голосовое сообщение",
+                    "audio": "🎵 Аудио",
+                    "file": "📎 Файл",
+                }.get(kind, "Вложение")
+            if not preview:
+                preview = "Новое сообщение"
+            if len(preview) > 300:
+                preview = preview[:300] + "…"
+            kind_chat = str(mapping.get("external_chat_type") or "").strip().lower()
+            if author_name and kind_chat in ("chat", "group", "supergroup"):
+                preview = f"{author_name}: {preview}"
+            title = str(mapping.get("title") or "").strip() or author_name or "Telegram"
+            payload = json.dumps({
+                "peer": str(mapping.get("room_jid") or ""),
+                "title": title,
+                "text": preview,
+                "id": stanza_id,
+            }, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            results = await asyncio.gather(*[
+                asyncio.to_thread(self._post_push_endpoint, ep.get("endpoint") or "", payload)
+                for ep in endpoints], return_exceptions=True)
+            for ep, res in zip(endpoints, results):
+                if isinstance(res, Exception) or res is False:
+                    log("push failed", str(ep.get("endpoint") or "")[:80], repr(res))
+        except Exception as e:
+            log("push dispatch failed", repr(e))
+
+    @staticmethod
+    def _post_push_endpoint(endpoint: str, payload: bytes) -> bool:
+        url = str(endpoint or "").strip()
+        if not url:
+            return False
+        req = urllib.request.Request(
+            url, data=payload, method="POST",
+            headers={"Content-Type": "application/json; charset=utf-8"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                # ntfy answers 200 with a JSON object; any 2xx means accepted.
+                return 200 <= int(getattr(resp, "status", 200) or 200) < 300
+        except Exception:
+            return False
 
     async def handle_telegram_edited(self, ta: TelegramAccount, event) -> None:
         msg = event.message

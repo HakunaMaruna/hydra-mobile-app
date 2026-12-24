@@ -65,6 +65,24 @@ class BridgeDbTests(unittest.TestCase):
         self.assertEqual(self.db.get_latest_outgoing_xmpp_id_up_to(aid, "123", 2), "x2")
         self.assertEqual(self.db.get_latest_outgoing_xmpp_id_up_to(aid, "123", 0), "")
 
+    def test_push_endpoints(self):
+        self.assertTrue(self.db.register_push_endpoint(
+            "alice@localhost", "https://hydra.h2onetwork.pro/ntfy/topic1", "app.alice"))
+        self.assertTrue(self.db.register_push_endpoint(
+            "alice@localhost", "https://hydra.h2onetwork.pro/ntfy/topic2", "app.alice"))
+        eps = self.db.list_push_endpoints("alice@localhost")
+        self.assertEqual(len(eps), 2)
+        self.assertEqual(eps[0]["endpoint"], "https://hydra.h2onetwork.pro/ntfy/topic1")
+        # Upsert same endpoint does not duplicate.
+        self.assertTrue(self.db.register_push_endpoint(
+            "alice@localhost", "https://hydra.h2onetwork.pro/ntfy/topic1", "app2"))
+        self.assertEqual(len(self.db.list_push_endpoints("alice@localhost")), 2)
+        self.assertEqual(self.db.unregister_push_endpoint(
+            "alice@localhost", "https://hydra.h2onetwork.pro/ntfy/topic1"), 1)
+        self.assertEqual(len(self.db.list_push_endpoints("alice@localhost")), 1)
+        self.assertEqual(self.db.unregister_push_endpoint("alice@localhost"), 1)
+        self.assertEqual(self.db.list_push_endpoints("alice@localhost"), [])
+
     def test_dialog_cache(self):
         aid = self.db.create_account("alice@localhost", "telegram", status="active")
         n = self.db.upsert_dialog_cache(aid, [

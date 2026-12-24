@@ -145,6 +145,18 @@ def init_db() -> None:
                 );
                 CREATE INDEX IF NOT EXISTS idx_bridge_dialog_cache_account
                     ON bridge_dialog_cache(account_id, import_enabled, last_msg_ts DESC);
+
+                CREATE TABLE IF NOT EXISTS bridge_push_endpoints (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    owner_jid TEXT NOT NULL,
+                    endpoint TEXT NOT NULL,
+                    app_id TEXT NOT NULL DEFAULT '',
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL,
+                    UNIQUE(owner_jid, endpoint)
+                );
+                CREATE INDEX IF NOT EXISTS idx_bridge_push_endpoints_owner
+                    ON bridge_push_endpoints(owner_jid);
                 """
             )
             # MVP migrations for existing skeleton DBs.
@@ -684,6 +696,66 @@ def upsert_sync_state(account_id: int, *, pts: int = 0, qts: int = 0, date: int 
             (account_id, int(pts), int(qts), int(date), int(seq), _now()),
         )
         conn.commit()
+
+
+# --- push endpoints (UnifiedPush / ntfy) ---
+
+def register_push_endpoint(owner_jid: str, endpoint: str, app_id: str = "") -> bool:
+    """Upsert one UnifiedPush endpoint for an account owner."""
+    owner_jid = str(owner_jid or "").strip().lower()
+    endpoint = str(endpoint or "").strip()
+    if not owner_jid or not endpoint:
+        return False
+    init_db()
+    now = _now()
+    with _LOCK, _connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO bridge_push_endpoints(owner_jid, endpoint, app_id, created_at, updated_at)
+            VALUES(?,?,?,?,?)
+            ON CONFLICT(owner_jid, endpoint) DO UPDATE SET
+                app_id=excluded.app_id, updated_at=excluded.updated_at
+            """,
+            (owner_jid, endpoint, str(app_id or "")[:200], now, now),
+        )
+        conn.commit()
+        return True
+
+
+def unregister_push_endpoint(owner_jid: str, endpoint: str = "") -> int:
+    """Delete one endpoint, or all endpoints for the owner when endpoint is empty."""
+    owner_jid = str(owner_jid or "").strip().lower()
+    if not owner_jid:
+        return 0
+    endpoint = str(endpoint or "").strip()
+    init_db()
+    with _LOCK, _connect() as conn:
+        if endpoint:
+            cur = conn.execute(
+                "DELETE FROM bridge_push_endpoints WHERE owner_jid=? AND endpoint=?",
+                (owner_jid, endpoint),
+            )
+        else:
+            cur = conn.execute(
+                "DELETE FROM bridge_push_endpoints WHERE owner_jid=?",
+                (owner_jid,),
+            )
+        conn.commit()
+        return int(cur.rowcount or 0)
+
+
+def list_push_endpoints(owner_jid: str) -> list[dict[str, Any]]:
+    owner_jid = str(owner_jid or "").strip().lower()
+    if not owner_jid:
+        return []
+    init_db()
+    with _LOCK, _connect() as conn:
+        rows = conn.execute(
+            """SELECT endpoint, app_id, created_at, updated_at
+               FROM bridge_push_endpoints WHERE owner_jid=? ORDER BY id""",
+            (owner_jid,),
+        ).fetchall()
+        return [dict(r) for r in rows]
 
 
 # --- summary ---

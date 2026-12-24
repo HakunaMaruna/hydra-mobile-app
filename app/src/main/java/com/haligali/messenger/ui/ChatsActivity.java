@@ -781,6 +781,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         try { com.haligali.messenger.util.RoleStore.refreshAsync(this); } catch (Throwable ignored) {}
         BottomIsland.updateBadges(this);
         com.haligali.messenger.util.Notifier.refreshSummary(this);
+        try { com.haligali.messenger.push.HydraUnifiedPush.ensureRegistered(this); } catch (Throwable t) { android.util.Log.w("HG", "UnifiedPush init failed", t); }
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
