@@ -288,7 +288,7 @@
     <!-- Header scrim: sits under the header pills, fades into the wallpaper. -->
     <View
         android:layout_width="match_parent"
-        android:layout_height="104dp"
+        android:layout_height="112dp"
         android:layout_gravity="top"
         android:background="@drawable/bg_chat_top_scrim"
         android:clickable="false"

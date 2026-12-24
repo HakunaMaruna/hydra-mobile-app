@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Soft gradient behind the floating chat header so scrolled messages don't
-     clash with the status bar and the glass pills. -->
+     clash with the status bar and the glass pills. Angle 270 = top to bottom
+     (angle 90 would put the transparent end at the top). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <gradient
         android:type="linear"
-        android:angle="90"
+        android:angle="270"
         android:startColor="@color/hg_chat_scrim_top"
         android:centerColor="@color/hg_chat_scrim_mid"
         android:endColor="@color/hg_chat_scrim_end"/>

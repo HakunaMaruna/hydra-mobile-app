@@ -81,8 +81,8 @@
 
     <color name="hg_transparent">#00000000</color>
     <!-- Night version of the chat header scrim: fades from hg_bg to transparent. -->
-    <color name="hg_chat_scrim_top">#F2111111</color>
-    <color name="hg_chat_scrim_mid">#99111111</color>
+    <color name="hg_chat_scrim_top">#FA111111</color>
+    <color name="hg_chat_scrim_mid">#D9111111</color>
     <color name="hg_chat_scrim_end">#00111111</color>
 
     <!-- Semi-transparent composer island over chat wallpaper -->
