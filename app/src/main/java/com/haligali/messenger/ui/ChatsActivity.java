@@ -340,18 +340,22 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         menu.findViewById(R.id.confirmOk).setOnClickListener(v -> {
             popup.dismiss();
             final String roomJid = c.peer;
+            final boolean room = com.haligali.messenger.XmppManager.isConferenceJid(roomJid);
             // Optimistic: mark deleted locally first so the UI reflects the change immediately.
-            com.haligali.messenger.data.ChatStore.markDeleted(roomJid, System.currentTimeMillis());
+            // Room lifecycle flags (hg_room_status) are for MUC rooms only; for direct chats
+            // only deleteConversation() runs, otherwise the conversation would stay hidden
+            // from the chat list forever even after new messages.
+            if (room) com.haligali.messenger.data.ChatStore.markDeleted(roomJid, System.currentTimeMillis());
             new Thread(() -> {
                 boolean left = true;
-                if (com.haligali.messenger.XmppManager.isConferenceJid(roomJid)) {
+                if (room) {
                     try { left = com.haligali.messenger.XmppManager.get(ChatsActivity.this).leaveChannel(roomJid); } catch (Throwable t) { left = false; }
                 }
                 final boolean leftOk = left;
                 ui.post(() -> {
                     if (!leftOk) {
                         // Rollback optimistic mark if server rejected the leave.
-                        com.haligali.messenger.data.ChatStore.unmarkDeleted(roomJid);
+                        if (room) com.haligali.messenger.data.ChatStore.unmarkDeleted(roomJid);
                         Toast.makeText(ChatsActivity.this, R.string.channel_leave_failed, Toast.LENGTH_SHORT).show();
                         return;
                     }

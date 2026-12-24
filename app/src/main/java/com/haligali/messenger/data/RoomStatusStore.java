@@ -40,6 +40,13 @@ public final class RoomStatusStore {
 
     private RoomStatusStore() {}
 
+    /** Статусы deleted/banned относятся только к комнатам (MUC), не к личным чатам.
+     *  Личный чат нельзя «удалить на сервере», а оставшийся флаг del|peer навсегда
+     *  скрывал бы его из списка чатов (ConversationCache). */
+    public static boolean isRoomPeer(@Nullable String peer) {
+        return peer != null && peer.toLowerCase(java.util.Locale.ROOT).contains("conference");
+    }
+
     public static synchronized void init(@Nullable Context ctx) {
         if (ctx != null) appCtx = ctx.getApplicationContext();
         load();
@@ -47,7 +54,7 @@ public final class RoomStatusStore {
 
     /** Called by XMPP room-event listener when the server destroys a room. */
     public static synchronized void markDeleted(@NonNull String peer, long ts) {
-        if (peer == null) return;
+        if (peer == null || !isRoomPeer(peer)) return;
         if (!accept(peer, ts)) return;
         deletedUntil.put(peer, ts);
         bannedUntil.remove(peer);
@@ -57,7 +64,7 @@ public final class RoomStatusStore {
 
     /** Called by XMPP room-event listener when the server bans a room. */
     public static synchronized void markBanned(@NonNull String peer, long ts) {
-        if (peer == null) return;
+        if (peer == null || !isRoomPeer(peer)) return;
         if (!accept(peer, ts)) return;
         bannedUntil.put(peer, ts);
         deletedUntil.remove(peer);
@@ -67,7 +74,7 @@ public final class RoomStatusStore {
 
     public static synchronized boolean isDeleted(@Nullable String peer) {
         load();
-        return peer != null && deletedUntil.containsKey(peer);
+        return isRoomPeer(peer) && deletedUntil.containsKey(peer);
     }
 
     public static synchronized void unmarkDeleted(@Nullable String peer) {
@@ -79,7 +86,7 @@ public final class RoomStatusStore {
 
     public static synchronized boolean isBanned(@Nullable String peer) {
         load();
-        return peer != null && bannedUntil.containsKey(peer);
+        return isRoomPeer(peer) && bannedUntil.containsKey(peer);
     }
 
     /** Last applied event timestamp for a room (0 = none). */
