@@ -818,6 +818,18 @@ class BridgeRelay:
         width = getattr(f, "width", None) or 0
         height = getattr(f, "height", None) or 0
         mid = getattr(msg, "id", "") or ""
+        # Telegram voice/audio attributes live on the document; waveform lets
+        # Hydra draw the same voice bars as Telegram (bytes 0..31 -> 0..100).
+        audio_attr = None
+        doc = getattr(getattr(msg, "media", None), "document", None)
+        for attr in (getattr(doc, "attributes", None) or []):
+            if hasattr(attr, "waveform") or (
+                hasattr(attr, "voice") and hasattr(attr, "duration")
+            ):
+                audio_attr = attr
+                break
+        if not duration and audio_attr is not None:
+            duration = getattr(audio_attr, "duration", 0) or 0
         kind = None
         if getattr(msg, "photo", None):
             kind = "image"
@@ -845,6 +857,15 @@ class BridgeRelay:
             name = name or f"file_{mid}.bin"
         if kind is None:
             return None
+        wave = ""
+        if kind == "voice" and audio_attr is not None:
+            raw_wave = getattr(audio_attr, "waveform", None) or b""
+            if raw_wave:
+                # Telegram stores 5-bit amplitudes; Hydra expects 0..100 CSV.
+                wave = ",".join(
+                    str(max(0, min(100, int(round((b & 31) * 100 / 31)))))
+                    for b in raw_wave[:120]
+                )
         try:
             duration_ms = int(float(duration) * 1000) if duration else 0
         except Exception:
@@ -856,6 +877,7 @@ class BridgeRelay:
             "duration_ms": duration_ms,
             "width": int(width or 0),
             "height": int(height or 0),
+            "wave": wave,
         }
 
     def _poll_text(self, value: Any) -> str:
@@ -1023,6 +1045,8 @@ class BridgeRelay:
         }
         if info.get("duration_ms"):
             desc["dur"] = int(info["duration_ms"])
+        if info.get("wave"):
+            desc["wave"] = info["wave"]
         if info.get("width"):
             desc["w"] = int(info["width"])
         if info.get("height"):
