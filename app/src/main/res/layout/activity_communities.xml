@@ -16,7 +16,8 @@
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:layout_marginStart="8dp"
             android:text="@string/communities_title" android:textColor="@color/text_primary"
-            android:textAppearance="@style/TextAppearance.HG.H2"/>
+            android:textAppearance="@style/TextAppearance.HG.Title"
+            android:maxLines="1" android:ellipsize="end"/>
         <LinearLayout android:id="@+id/communityHeaderActions"
             android:layout_width="wrap_content" android:layout_height="48dp"
             android:orientation="horizontal" android:gravity="center_vertical"
