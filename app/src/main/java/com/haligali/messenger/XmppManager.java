@@ -4978,6 +4978,10 @@ public class XmppManager {
                         com.haligali.messenger.util.DiagLog.w("SEND", "OMEMO send exception, fallback: " + sendOmemoErr);
                     }
                     if (omemoSent) {
+                        // Сообщение реально ушло в сеть: фиксируем статус SENT,
+                        // иначе в UI оно остаётся "отправляется" бесконечно.
+                        outOmemo.status = 1;
+                        com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, 1);
                         scheduleAutoDelete(peer, outOmemo.id, outOmemo.expiresAt);
                         com.haligali.messenger.util.DiagLog.i("SEND", "sent via OMEMO id=" + stanzaId);
                         announceKey(peer);
@@ -5053,6 +5057,10 @@ public class XmppManager {
                     c.sendStanza(retry);
                 }
                 com.haligali.messenger.util.DiagLog.i("SEND", "stanza sent id=" + stanzaId);
+                // Станза ушла успешно (включая retry minimal): помечаем как отправленное.
+                // Без этого сообщение остаётся со status=0 и в UI выглядит "не дошло".
+                out.status = 1;
+                com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, 1);
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.e("SEND", "failed: " + describe(t));
                 com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, -1);
@@ -5365,7 +5373,9 @@ public class XmppManager {
                     if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, body, sid, replyToId, peer, xmlSafe(replyPreview), out.expiresAt)) {
                         out.id = sid;
                         out.encrypted = true;
-                        com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, sid, 0);
+                        // Успешная отправка: статус SENT (1), не "в процессе" (0).
+                        out.status = 1;
+                        com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, sid, 1);
                         com.haligali.messenger.data.ChatStore.updateMediaLocal(sid, out.mediaLocalPath, out.imageUri);
                         announceKey(peer);
                         com.haligali.messenger.util.DiagLog.i("SEND", "media sent via OMEMO kind=" + kind + " id=" + sid);
@@ -5406,6 +5416,9 @@ public class XmppManager {
             try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
             c.sendStanza(msg);
             com.haligali.messenger.util.DiagLog.i("SEND", "media sent kind=" + kind + " id=" + stanzaId + " enc=" + encrypted);
+            // Успешная отправка медиа: фиксируем статус SENT.
+            out.status = 1;
+            com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, 1);
             com.haligali.messenger.data.ChatStore.updateMediaLocal(out.id, out.mediaLocalPath, out.imageUri);
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.e("SEND", "media failed: " + t);
@@ -5673,7 +5686,8 @@ public class XmppManager {
                     if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(c, peer, body, sid, replyToId, peer, xmlSafe(replyPreview), out.expiresAt)) {
                         out.id = sid;
                         out.encrypted = true;
-                        com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, sid, 0);
+                        out.status = 1;
+                        com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, sid, 1);
                         announceKey(peer);
                         com.haligali.messenger.util.DiagLog.i("SEND", "album sent via OMEMO id=" + sid);
                         return out;
@@ -5712,6 +5726,9 @@ public class XmppManager {
             addReplyExtensions(msg, peer, replyToId, replyPreview);
             try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
             c.sendStanza(msg);
+            // Успешная отправка альбома: фиксируем статус SENT.
+            out.status = 1;
+            com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, 1);
             com.haligali.messenger.data.ChatStore.updateMediaLocal(out.id, out.mediaLocalPath, out.imageUri);
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.e("SEND", "album failed: " + t);
@@ -5794,7 +5811,8 @@ public class XmppManager {
             try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(stanza); } catch (Throwable ignored) {}
             try { stanza.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("markable", "urn:xmpp:chat-markers:0")); } catch (Throwable ignored) {}
             c.sendStanza(stanza);
-            com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, 0);
+            // Станза ушла: помечаем как отправленную (а не "в процессе").
+            com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, 1);
             com.haligali.messenger.data.ChatStore.updateUploadProgress(stanzaId, -1, false);
             return true;
         } catch (Throwable t) {
@@ -5840,7 +5858,7 @@ public class XmppManager {
                 String preview = m.replyPreview == null ? null : xmlSafe(m.replyPreview);
                 if (com.haligali.messenger.util.OmemoSupport.get().sendOmemo(
                         c, peer, m.text, stanzaId, m.replyToId, peer, preview, m.expiresAt)) {
-                    com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, 0);
+                    com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, 1);
                     announceKey(peer);
                     com.haligali.messenger.util.DiagLog.i("SEND", "resent existing via OMEMO id=" + stanzaId);
                     return true;
@@ -5878,7 +5896,8 @@ public class XmppManager {
             try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
             try { msg.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("markable", "urn:xmpp:chat-markers:0")); } catch (Throwable ignored) {}
             c.sendStanza(msg);
-            com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, 0);
+            // Повторная отправка удалась: фиксируем статус SENT.
+            com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, stanzaId, 1);
             com.haligali.messenger.util.DiagLog.i("SEND", "resent existing id=" + stanzaId + " to=" + peer);
             return true;
         } catch (Throwable t) {
