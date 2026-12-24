@@ -42,6 +42,7 @@ from hg_panel.metrics import (  # noqa: F401
 )
 
 from hg_panel.kpi import ingest_client_metrics, kpi_summary, kpi_init  # noqa: F401
+from hg_panel import bridge as bridge_api  # noqa: F401
 
 
 # ---------------- Health / status checks (P2: hg_panel/health.py) ----------------
@@ -540,6 +541,8 @@ class Handler(BaseHTTPRequestHandler):
         # Same for the app's per-account bot list, favorites and room tags:
         # they are authenticated with the caller's own credentials inside
         # the handlers, so an admin session must not be required.
+        if path.startswith("/api/me/bridge") and method in ("GET", "POST"):
+            return True
         if path == "/api/me/bots" and method == "GET":
             return True
         if path == "/api/me/bots/favorites" and method in ("GET", "POST"):
@@ -690,6 +693,25 @@ class Handler(BaseHTTPRequestHandler):
                 if not sess:
                     return self.send_json({"authenticated": False})
                 return self.send_json({"authenticated": True, "user": sess.get("user"), "role": sess.get("role") or "admin", "csrfToken": sess.get("csrf")})
+
+            if path == "/api/me/bridge/accounts":
+                if not _rate_hit("me_bridge", self.client_ip(), 60, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                payload, status = bridge_api.get_accounts(_me)
+                return self.send_json(payload, status)
+            if path.startswith("/api/me/bridge/telegram/dialogs"):
+                if not _rate_hit("me_bridge", self.client_ip(), 60, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                qs = urllib.parse.parse_qs(urllib.parse.urlparse(path).query)
+                lim = (qs.get("limit") or [None])[0]
+                payload, status = bridge_api.telegram_dialogs(_me, lim)
+                return self.send_json(payload, status)
             if path == "/api/me/bots":
                 if not _rate_hit("me_bots", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
@@ -1649,6 +1671,29 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/api/me/spaces/") and not _rate_hit(
                     "me_spaces_action", self.client_ip(), 60, 60):
                 return self.send_json({"error": "rate_limited"}, 429)
+
+            if path.startswith("/api/me/bridge/telegram/"):
+                if not _rate_hit("me_bridge_post", self.client_ip(), 30, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                action = path.rstrip('/').split('/')[-1]
+                if action == 'start':
+                    payload, status = bridge_api.telegram_start(_me, body)
+                elif action == 'code':
+                    payload, status = bridge_api.telegram_code(_me, str((body or {}).get('code') or ''))
+                elif action == 'password':
+                    payload, status = bridge_api.telegram_password(_me, str((body or {}).get('password') or ''))
+                elif action == 'select':
+                    payload, status = bridge_api.telegram_select(_me, body)
+                elif action == 'sync':
+                    payload, status = bridge_api.telegram_sync(_me, body)
+                elif action == 'disconnect':
+                    payload, status = bridge_api.telegram_disconnect(_me, body)
+                else:
+                    payload, status = {"ok": False, "error": "not_found"}, 404
+                return self.send_json(payload, status)
             if path == "/api/me/spaces":
                 if not _rate_hit("me_spaces_post", self.client_ip(), 30, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
