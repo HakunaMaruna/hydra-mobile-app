@@ -63,7 +63,7 @@ public class CommunitiesActivity extends BaseActivity {
             if (dialogLetter != null) dialogLetter.setVisibility(View.GONE);
         });
 
-        findViewById(R.id.back).setOnClickListener(v -> finish());
+        findViewById(R.id.back).setOnClickListener(v -> BottomIsland.finishWithTransition(this));
         ImageButton add = findViewById(R.id.addCommunity);
         if (add != null) add.setOnClickListener(v -> showCreateDialog());
         ImageButton catalog = findViewById(R.id.catalogSpaces);
@@ -90,6 +90,8 @@ public class CommunitiesActivity extends BaseActivity {
             showSpaceActions(items.get(position));
             return true;
         });
+
+        BottomIsland.attach(this, BottomIsland.TAB_SPACES);
     }
 
     @Override
@@ -102,6 +104,7 @@ public class CommunitiesActivity extends BaseActivity {
     protected void onResume() {
         super.onResume();
         refresh();
+        BottomIsland.updateBadges(this);
         if (remoteSyncing) return;
         remoteSyncing = true;
         new Thread(() -> {
