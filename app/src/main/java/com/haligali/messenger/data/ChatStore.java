@@ -1207,7 +1207,9 @@ public final class ChatStore {
             String t = m.text.trim();
             boolean leak = t.startsWith("HGKEY1:")
                     || "HGENC1:on".equalsIgnoreCase(t)
-                    || "HGENC1:off".equalsIgnoreCase(t);
+                    || "HGENC1:off".equalsIgnoreCase(t)
+                    || (t.matches("^HG[A-Z0-9]{2,}(?::|\\n)[\\s\\S]*$")
+                        && !com.haligali.messenger.util.MediaStore.isMediaBody(t));
             if (!leak) continue;
             it.remove();
             removed++;

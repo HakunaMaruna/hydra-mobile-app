@@ -6279,6 +6279,15 @@ public class XmppManager {
                     .setBody(wireBody)
                     .build();
             msg.setStanzaId(java.util.UUID.randomUUID().toString());
+            // Read receipts and bridge errors are live-only metadata: keep them
+            // out of MAM so they never replay into chat history as bubbles.
+            if (isConferenceJid(peer) && body != null
+                    && (body.startsWith(READ_PREFIX) || body.startsWith(BRIDGE_ERR_PREFIX))) {
+                msg.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement(
+                        "no-store", "urn:xmpp:hints"));
+                msg.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement(
+                        "no-permanent-store", "urn:xmpp:hints"));
+            }
             c.sendStanza(msg);
             return true;
         } catch (Throwable t) {

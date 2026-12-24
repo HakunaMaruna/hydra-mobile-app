@@ -586,6 +586,10 @@ class XmppRelay(slixmpp.ClientXMPP):
                 stamp = datetime.fromtimestamp(int(delay_ts), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
                 ET.SubElement(msg.xml, "{urn:xmpp:delay}delay", {"from": room, "stamp": stamp})
                 ET.SubElement(msg.xml, "{urn:haligali:bridge:0}hg-ts", {"ts": str(int(delay_ts) * 1000)})
+            if body.startswith(("HGREAD1:", "HGBERR1:")):
+                # Live-only metadata; never archive into MUC MAM history.
+                ET.SubElement(msg.xml, "{urn:xmpp:hints}no-store")
+                ET.SubElement(msg.xml, "{urn:xmpp:hints}no-permanent-store")
             msg.send()
             return True
         except Exception as e:

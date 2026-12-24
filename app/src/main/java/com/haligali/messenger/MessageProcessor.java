@@ -534,6 +534,55 @@ public final class MessageProcessor {
             return;
         }
 
+        // Bridge read-receipt control. Archive replays bring these through
+        // MessageProcessor; never show them as chat messages.
+        if (body.startsWith(xmpp.READ_PREFIX)) {
+            String targetId = body.substring(xmpp.READ_PREFIX.length()).trim();
+            if (xmpp.isConferenceJid(peer) && !outgoing && !targetId.isEmpty()) {
+                com.haligali.messenger.data.ChatStore.markReadById(targetId);
+                com.haligali.messenger.util.DiagLog.i("READ",
+                        "archived bridge read receipt room=" + peer + " id=" + targetId);
+            }
+            return;
+        }
+        // Bridge send-error control (HGBERR1:{json}): mark failed, never store.
+        if (body.startsWith(xmpp.BRIDGE_ERR_PREFIX)) {
+            if (xmpp.isConferenceJid(peer) && outgoing) {
+                try {
+                    org.json.JSONObject payload = new org.json.JSONObject(
+                            body.substring(xmpp.BRIDGE_ERR_PREFIX.length()).trim());
+                    String targetId = payload.optString("id", "");
+                    String op = payload.optString("op", "");
+                    if (!targetId.isEmpty()
+                            && ("send".equals(op) || "media".equals(op))) {
+                        com.haligali.messenger.model.Msg existing =
+                                com.haligali.messenger.data.ChatStore.getMessage(peer, targetId);
+                        if (existing != null && existing.outgoing && !existing.deletedForAll) {
+                            com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, targetId, -1);
+                        }
+                    }
+                    com.haligali.messenger.util.DiagLog.w("BRIDGE",
+                            "archived send error room=" + peer + " op=" + op
+                                    + " id=" + targetId + " err=" + payload.optString("error", ""));
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("BRIDGE",
+                            "bad archived HGBERR1 payload room=" + peer + ": " + t);
+                }
+            }
+            return;
+        }
+        // Any other internal HG* control in a room (polls, votes, config,
+        // clear, calls, read/error echoes) is protocol metadata, never a
+        // user-visible message. HGMEDIA1 media descriptors are allowed through.
+        if (xmpp.isConferenceJid(peer)
+                && !com.haligali.messenger.util.MediaStore.isMediaBody(body)
+                && body.matches("^HG[A-Z0-9]{2,}(?::|\\n)[\\s\\S]*$")) {
+            com.haligali.messenger.util.DiagLog.i("RECV",
+                    "ignored internal HG control room=" + peer
+                            + " body=" + body.substring(0, Math.min(24, body.length())));
+            return;
+        }
+
         // key exchange control message (not shown to user)
         if (body.startsWith(com.haligali.messenger.util.Crypto.KEY_PREFIX)) {
             // Key exchange is 1:1 only; never process/store in group/channel chats.
@@ -807,6 +856,13 @@ public final class MessageProcessor {
         }
         if (text != null && (text.startsWith(xmpp.COMMENTCFG_PREFIX) || text.startsWith(xmpp.OMEMOCFG_PREFIX))) {
             com.haligali.messenger.util.DiagLog.i("MUC", "ignored room config control after decrypt peer=" + peer);
+            return;
+        }
+        if (text != null && xmpp.isConferenceJid(peer)
+                && !com.haligali.messenger.util.MediaStore.isMediaBody(text)
+                && text.matches("^HG[A-Z0-9]{2,}(?::|\\n)[\\s\\S]*$")) {
+            com.haligali.messenger.util.DiagLog.i("RECV",
+                    "ignored internal HG control after decrypt room=" + peer);
             return;
         }
 
