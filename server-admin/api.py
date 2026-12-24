@@ -14,6 +14,9 @@ _sys.path.insert(0, _opt)
 
 from hg_panel.core import *  # noqa: F401,F403
 from hg_panel.core import BACKUP_DIR  # noqa: F401
+# Явный импорт секретных helper'ов: они не входят в список имён `import *`
+# выше, а без них _me_user_bare()/смена пароля молча падали с NameError.
+from hg_panel.core import ej_secret, ej_secret_result  # noqa: F401
 
 # stdlib для блоков, ещё оставшихся в этом файле (core их уже импортировал,
 # но import * модули не переносит)

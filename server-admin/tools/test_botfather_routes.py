@@ -87,6 +87,32 @@ class AuthAllowlistTest(unittest.TestCase):
                              "%s %s не должен быть allowlisted" % (method, path))
 
 
+class BasicAuthHelperTest(unittest.TestCase):
+    """Регрессия: ej_secret/ej_secret_result отсутствовали в `import *`
+    (не были в __all__ core), _me_user_bare ловил NameError как «неверный
+    пароль» и все Basic-эндпоинты (включая /api/v1/miniapps/initdata) отдавали
+    401 — мини-приложение BotFather показывало гейт «Откройте из Hydra»."""
+
+    def test_secret_helpers_are_imported(self):
+        import hg_panel.core as core
+        self.assertIs(api.ej_secret, core.ej_secret)
+        self.assertIs(api.ej_secret_result, core.ej_secret_result)
+
+    def test_me_user_bare_calls_check_password(self):
+        import base64
+        user = "basiccheck"
+        pw = "Tmp-pass"
+        h = _handler("/api/v1/miniapps/initdata", {})
+        h.headers["Authorization"] = "Basic " + base64.b64encode(
+            (user + ":" + pw).encode()).decode()
+        api._ME_AUTH_FAILS.pop(user + "|127.0.0.1", None)
+        with patch.object(api, "ej_secret_result", return_value=("", "", 0)) as m:
+            self.assertEqual(user + "@localhost", api.Handler._me_user_bare(h))
+        args = m.call_args[0][0]
+        self.assertEqual(["check_password", user, "localhost"], args)
+        self.assertEqual(pw, m.call_args[0][1])
+
+
 class InitDataRouteTest(unittest.TestCase):
     def test_dispatches_to_signer_with_basic_user(self):
         h = _handler("/api/v1/miniapps/initdata", {})
