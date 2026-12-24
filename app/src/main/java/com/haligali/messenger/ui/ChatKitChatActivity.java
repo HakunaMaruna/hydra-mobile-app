@@ -4252,13 +4252,35 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             }, "room-audience").start();
         }
 
+        /** Точка присутствия рядом с именем вместо текстового статуса в шапке. */
+        private void applyHeaderPresence(boolean online, boolean away) {
+            TextView title = findViewById(R.id.title);
+            if (title == null) return;
+            if (!online && !away) {
+                title.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, null, null);
+                return;
+            }
+            android.graphics.drawable.Drawable dot = ContextCompat.getDrawable(this, R.drawable.ic_presence_dot);
+            if (dot == null) return;
+            dot = dot.mutate();
+            dot.setTint(ContextCompat.getColor(this,
+                    online ? R.color.hg_presence_online : R.color.hg_presence_away));
+            title.setCompoundDrawablePadding(Math.round(6f * getResources().getDisplayMetrics().density));
+            title.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, dot, null);
+        }
+
         private void bindHeaderStatus() {
             TextView sub = findViewById(R.id.subtitle);
-            if (sub != null) sub.setVisibility(View.VISIBLE);
             boolean channel = ChatStore.isChannel(peer)
                     || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
             if (channel) hideEncryptionBanner();
             if (channel) {
+                // В группах и каналах точка присутствия не нужна: там счётчик участников.
+                applyHeaderPresence(false, false);
+                if (sub != null) {
+                    sub.setVisibility(View.VISIBLE);
+                    sub.setTextColor(ContextCompat.getColor(this, R.color.chats_text_secondary));
+                }
                 ensureRoomAudience();
                 if (sub != null) {
                     boolean isCh = ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.CHANNEL;
@@ -4297,23 +4319,35 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 }
                 return;
             }
-            if (com.haligali.messenger.data.ChatStore.isTyping(peer)) {
-                if (sub != null) sub.setText(getString(R.string.chat_typing_subtitle));
-                appendAutoDeleteStatus(sub);
-                return;
-            }
+            // Личный чат: «в сети»/«отошёл» показываем только цветной точкой у имени,
+            // а «Не в сети» не показываем вовсе — шапка остаётся чистой и компактной.
             String st = com.haligali.messenger.data.ChatStore.getStatus(peer);
             boolean online = com.haligali.messenger.data.ChatStore.STATUS_ONLINE.equals(st);
             boolean away = com.haligali.messenger.data.ChatStore.STATUS_AWAY.equals(st);
+            applyHeaderPresence(online, away);
             if (sub != null) {
-                String label = online ? getString(R.string.presence_online)
-                        : away ? getString(R.string.presence_away)
-                        : getString(R.string.presence_offline);
-                if (com.haligali.messenger.util.RoleStore.isModerator(this, peer)) {
-                    label += " · " + getString(R.string.tag_moderator);
+                sub.setTextColor(ContextCompat.getColor(this, R.color.chats_text_secondary));
+                sub.setOnLongClickListener(null);
+            }
+            if (com.haligali.messenger.data.ChatStore.isTyping(peer)) {
+                if (sub != null) {
+                    sub.setTextColor(ContextCompat.getColor(this, R.color.hg_primary_text));
+                    sub.setText(getString(R.string.chat_typing_subtitle));
+                    sub.setVisibility(View.VISIBLE);
                 }
+                appendAutoDeleteStatus(sub);
+                return;
+            }
+            // Подзаголовок остаётся только для реально полезных меток
+            // (модератор, автоудаление); иначе он скрыт и пилюля с именем — в одну строку.
+            String label = com.haligali.messenger.util.RoleStore.isModerator(this, peer)
+                    ? getString(R.string.tag_moderator) : "";
+            if (sub != null) {
                 sub.setText(label);
                 appendAutoDeleteStatus(sub);
+                CharSequence text = sub.getText();
+                sub.setVisibility(text != null && text.toString().trim().length() > 0
+                        ? View.VISIBLE : View.GONE);
             }
         }
 

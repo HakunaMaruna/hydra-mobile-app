@@ -34,7 +34,10 @@ public final class BubbleDrawable extends Drawable {
     private Rect boundsPx = new Rect();
 
     public BubbleDrawable(android.content.Context ctx, boolean outgoing, int startColor, int endColor) {
-        this(ctx, outgoing, startColor, endColor, ContextCompat.getColor(ctx, R.color.hg_outline));
+        // Своя обводка для каждого типа пузыря: светлая у входящего и тёмно-зелёная
+        // у исходящего, чтобы градиент не обрывался серой каймой.
+        this(ctx, outgoing, startColor, endColor,
+                ContextCompat.getColor(ctx, outgoing ? R.color.hg_bubble_out_stroke : R.color.hg_bubble_in_stroke));
     }
 
     public BubbleDrawable(android.content.Context ctx, boolean outgoing, int startColor, int endColor, int strokeColor) {
@@ -86,7 +89,9 @@ public final class BubbleDrawable extends Drawable {
             path.transform(m);
         }
 
-        fillPaint.setShader(new LinearGradient(0f, 0f, 0f, h, startColor, endColor, Shader.TileMode.CLAMP));
+        // Диагональный градиент из двух оттенков: переход виден даже на коротких
+        // однострочных пузырях, а не только на высоких сообщениях.
+        fillPaint.setShader(new LinearGradient(0f, 0f, w, h, startColor, endColor, Shader.TileMode.CLAMP));
     }
 
     @Override

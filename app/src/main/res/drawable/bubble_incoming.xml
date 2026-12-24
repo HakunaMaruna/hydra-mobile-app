@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Incoming bubble: a flat neutral plate (white in light, dark-neutral in Noir).
-     The old version was a dark gradient even in the light theme. -->
+<!-- Входящий пузырь: два светлых оттенка по диагонали (превью до bind). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="@color/hg_bubble_in"/>
+    <gradient
+        android:type="linear"
+        android:angle="315"
+        android:startColor="@color/hg_bubble_in"
+        android:endColor="@color/hg_bubble_in_end"/>
     <corners
         android:topLeftRadius="@dimen/hg_radius_bubble"
         android:topRightRadius="@dimen/hg_radius_bubble"
