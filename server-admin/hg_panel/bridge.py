@@ -231,7 +231,7 @@ def get_accounts(owner_jid: str) -> tuple[dict[str, Any], int]:
     synced_ids: list[str] = []
     if ui_status == "connected" and isinstance(active_raw, dict):
         dialogs_resp, dialogs_status = bridge_request(
-            "GET", "/dialogs", owner_jid=owner_jid, query={"limit": "100"}
+            "GET", "/dialogs", owner_jid=owner_jid, query={"limit": "200"}
         )
         if dialogs_status < 400 and isinstance(dialogs_resp, dict):
             chats, synced_ids = _normalize_chats(dialogs_resp)

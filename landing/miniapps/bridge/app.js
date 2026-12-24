@@ -34,6 +34,7 @@
   const selectAllBtn = document.getElementById('selectAllBtn');
   const clearAllBtn = document.getElementById('clearAllBtn');
   const selectedCounterEl = document.getElementById('selectedCounter');
+  const chatFiltersEl = document.getElementById('chatFilters');
   const syncStatusEl = document.getElementById('syncStatus');
   const syncSubEl = document.getElementById('syncSub');
 
@@ -88,7 +89,8 @@
     syncedIds: new Set(),
     lastSyncAt: null,
     busy: false,
-    filter: ''
+    filter: '',
+    kindFilter: 'all'
   };
 
   // --- Helpers ---
@@ -252,14 +254,32 @@
 
   function getFilteredChats() {
     const q = state.filter.trim().toLowerCase();
-    if (!q) return state.chats;
     return state.chats.filter((chat) => {
+      if (state.kindFilter !== 'all' && (chat.kind || 'group') !== state.kindFilter) return false;
+      if (!q) return true;
       const hay = (chat.title + ' ' + (chat.meta || '')).toLowerCase();
       return hay.indexOf(q) !== -1;
     });
   }
 
+  function renderChatFilters() {
+    if (!chatFiltersEl) return;
+    const counts = { all: state.chats.length, private: 0, group: 0, channel: 0 };
+    state.chats.forEach((chat) => {
+      const kind = chat.kind || 'group';
+      if (counts[kind] !== undefined) counts[kind] += 1;
+      else counts.group += 1;
+    });
+    chatFiltersEl.querySelectorAll('.filter-chip').forEach((chip) => {
+      const kind = chip.dataset.kind || 'all';
+      chip.classList.toggle('is-active', kind === state.kindFilter);
+      const cnt = chip.querySelector('.filter-count');
+      if (cnt) cnt.textContent = String(counts[kind] || 0);
+    });
+  }
+
   function renderChats() {
+    renderChatFilters();
     const chats = getFilteredChats();
     chatListEl.innerHTML = '';
 
@@ -486,7 +506,7 @@
   async function loadChats(opts) {
     opts = opts || {};
     try {
-      const q = '/telegram/dialogs?refresh=' + (opts.refresh ? '1' : '0') + '&limit=100';
+      const q = '/telegram/dialogs?refresh=' + (opts.refresh ? '1' : '0') + '&limit=200';
       const data = await apiRequest(q, null, 'GET');
       if (Array.isArray(data.chats)) {
         state.chats = data.chats.map(normalizeChat).filter(Boolean);
@@ -829,6 +849,14 @@
     selectAllBtn.addEventListener('click', handleSelectAll);
     clearAllBtn.addEventListener('click', handleClearAll);
     chatSearchEl.addEventListener('input', handleSearch);
+    if (chatFiltersEl) {
+      chatFiltersEl.addEventListener('click', (e) => {
+        const chip = e.target && e.target.closest ? e.target.closest('.filter-chip') : null;
+        if (!chip) return;
+        state.kindFilter = chip.dataset.kind || 'all';
+        renderChats();
+      });
+    }
     togglePasswordBtn.addEventListener('click', handleTogglePassword);
 
     // Allow Enter to submit phone/code naturally.
