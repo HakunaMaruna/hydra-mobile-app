@@ -9,7 +9,9 @@ description: Hydra Android builds are produced ONLY by the GitHub Actions workfl
   `-Pvc` numbers, no hand-uploads to landing/backup. Local builds were
   retired 2026-12-15 because they raced the CI version counter and the
   backup mirror.
-- Ship by committing to `main` and pushing. The `build-apk` workflow
+- Ship by committing to `main` and pushing. Only `main` publishes the
+  update channel (`apk-latest` and `build-<run>`); pushes to other branches
+  build and upload Actions artifacts only. The `build-apk` workflow
   runs `:app:assembleDebug -Pvc=<run_number>` and publishes:
   - release `build-<run>` with `app-alice-<run>.apk`,
     `app-bob-<run>.apk`, `app-hydra-beta-<run>.apk`, `latest.json`;

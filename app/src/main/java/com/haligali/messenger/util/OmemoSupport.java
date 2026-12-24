@@ -714,6 +714,11 @@ public final class OmemoSupport {
         if (!available || m == null || conn == null || peerBare == null || text == null) return false;
         try {
             BareJid to = JidCreate.bareFrom(peerBare);
+            // Refresh our and the peer's device lists (throttled) before
+            // deciding how to encrypt: a cached non-empty list can be stale
+            // after the peer reinstalled, and encrypting to dead device ids
+            // looks like a successful send that never arrives.
+            requestFreshDeviceLists(peerBare);
             if (!m.contactSupportsOmemo(to)) {
                 // Probe may have been stale: refresh the device list once,
                 // then give up on OMEMO if the peer still has no usable
@@ -845,9 +850,11 @@ public final class OmemoSupport {
                     }
                     // Request the occupant's device list from PEP so that
                     // encrypt(muc, ...) can build key transport for every
-                    // device. Without this, the occupant's device is unknown
-                    // and the post is unreadable for them.
+                    // device. Refresh even when a cached list exists: a stale
+                    // cache hides a device change and makes the post unreadable
+                    // for that occupant.
                     try {
+                        requestFreshDeviceLists(real.asBareJid().toString());
                         boolean supporter = m.contactSupportsOmemo(real.asBareJid());
                         if (!supporter) {
                             try {

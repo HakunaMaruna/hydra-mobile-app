@@ -13,8 +13,8 @@
             android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.H1" android:layout_marginStart="8dp"/>
     </LinearLayout>
 
-    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:clipToPadding="false" android:scrollbars="none">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="16dp" android:paddingBottom="112dp">
 
             <!-- My profile shortcut: photo/privacy live in the profile gear,
                  not in app settings. The island Settings tab stays app-only. -->

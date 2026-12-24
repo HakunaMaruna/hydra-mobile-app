@@ -33,6 +33,7 @@ public final class IconPack {
 
     public static int navWall(@NonNull Context ctx) { return pick(ctx, "ic_wall"); }
     public static int navChats(@NonNull Context ctx) { return pick(ctx, "ic_chats"); }
+    public static int navSpaces(@NonNull Context ctx) { return pick(ctx, "ic_spaces"); }
     public static int navShop(@NonNull Context ctx) { return pick(ctx, "ic_shop"); }
     public static int navProfile(@NonNull Context ctx) { return pick(ctx, "ic_profile"); }
     public static int navSettings(@NonNull Context ctx) { return pick(ctx, "ic_settings"); }

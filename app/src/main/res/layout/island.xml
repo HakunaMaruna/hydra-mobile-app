@@ -8,7 +8,7 @@
 
     <!-- Floating glass capsule with four icon-only tabs (no labels) -->
     <LinearLayout android:id="@+id/islandCapsule"
-        android:layout_width="0dp" android:layout_height="58dp" android:layout_weight="1"
+        android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1"
         android:orientation="horizontal" android:gravity="center_vertical"
         android:background="@drawable/bg_chats_island" android:elevation="12dp"
         android:outlineSpotShadowColor="@color/chats_island_stroke"
@@ -16,24 +16,24 @@
         android:clipChildren="false" android:clipToPadding="false"
         android:paddingStart="6dp" android:paddingEnd="6dp">
 
-        <LinearLayout android:id="@+id/tabWall" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1"
+        <LinearLayout android:id="@+id/tabWall" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1"
             android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
             android:orientation="vertical" android:gravity="center"
             android:background="@drawable/bg_tab_ripple" android:clipChildren="false"
             android:focusable="true"
             android:contentDescription="@string/tab_wall">
-            <ImageView android:id="@+id/icWall" android:layout_width="30dp" android:layout_height="30dp"
+            <ImageView android:id="@+id/icWall" android:layout_width="26dp" android:layout_height="26dp"
                 android:src="@drawable/ic_wallpaper" android:importantForAccessibility="no" android:contentDescription="@null"/>
         </LinearLayout>
 
-        <LinearLayout android:id="@+id/tabChats" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1"
+        <LinearLayout android:id="@+id/tabChats" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1"
             android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
             android:orientation="vertical" android:gravity="center"
             android:background="@drawable/bg_tab_ripple" android:clipChildren="false" android:clipToPadding="false"
             android:focusable="true"
             android:contentDescription="@string/tab_chats">
             <FrameLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:clipChildren="false" android:clipToPadding="false">
-                <ImageView android:id="@+id/icChats" android:layout_width="30dp" android:layout_height="30dp"
+                <ImageView android:id="@+id/icChats" android:layout_width="26dp" android:layout_height="26dp"
                     android:layout_gravity="center" android:src="@drawable/ic_chats" android:importantForAccessibility="no" android:contentDescription="@null"/>
                 <!-- Бейдж непрочитанных: вынесен поверх иконки, не обрезается (clipChildren=false у родителей). -->
                 <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|end"
@@ -56,25 +56,26 @@
             </FrameLayout>
         </LinearLayout>
 
-        <LinearLayout android:id="@+id/tabBots" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1"
+        <LinearLayout android:id="@+id/tabSpaces" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1"
+            android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+            android:orientation="vertical" android:gravity="center"
+            android:background="@drawable/bg_tab_ripple" android:clipChildren="false"
+            android:focusable="true"
+            android:contentDescription="@string/communities_title">
+            <ImageView android:id="@+id/icSpaces" android:layout_width="26dp" android:layout_height="26dp"
+                android:src="@drawable/ic_spaces" android:importantForAccessibility="no" android:contentDescription="@null"/>
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/tabBots" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1"
             android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
             android:orientation="vertical" android:gravity="center"
             android:background="@drawable/bg_tab_ripple" android:clipChildren="false"
             android:focusable="true"
             android:contentDescription="@string/tab_bots">
-            <ImageView android:id="@+id/icBots" android:layout_width="30dp" android:layout_height="30dp"
+            <ImageView android:id="@+id/icBots" android:layout_width="26dp" android:layout_height="26dp"
                 android:src="@drawable/ic_bot" android:importantForAccessibility="no" android:contentDescription="@null"/>
         </LinearLayout>
 
-        <LinearLayout android:id="@+id/tabSettings" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1"
-            android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
-            android:orientation="vertical" android:gravity="center"
-            android:background="@drawable/bg_tab_ripple" android:clipChildren="false"
-            android:focusable="true"
-            android:contentDescription="@string/tab_settings">
-            <ImageView android:id="@+id/icSettings" android:layout_width="30dp" android:layout_height="30dp"
-                android:src="@drawable/ic_settings" android:importantForAccessibility="no" android:contentDescription="@null"/>
-        </LinearLayout>
     </LinearLayout>
 
     <!-- Round action button sits beside the island on every tab:

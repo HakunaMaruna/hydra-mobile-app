@@ -99,13 +99,19 @@ public class CatalogSearchActivity extends BaseActivity {
             String subtitle = m.getSubtitle();
             desc.setText(TextUtils.isEmpty(subtitle) ? m.getCategory() : subtitle);
             TextView stats = cv.findViewById(R.id.stats);
-            stats.setText("");
+            // В поиске показываем только юзернейм акцентом — как в каталоге.
+            android.text.SpannableStringBuilder meta = new android.text.SpannableStringBuilder("@" + m.getId());
+            meta.setSpan(new android.text.style.ForegroundColorSpan(
+                    cv.getResources().getColor(R.color.hg_cat_link)),
+                    0, meta.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            stats.setText(meta);
+            stats.setVisibility(View.VISIBLE);
             ImageView actionIcon = cv.findViewById(R.id.actionIcon);
             boolean installed = MiniAppRegistry.INSTANCE.isInstalled(CatalogSearchActivity.this, m.getId());
             if (actionIcon != null) {
                 actionIcon.setImageResource(installed ? R.drawable.ic_trash : R.drawable.ic_download);
                 actionIcon.setColorFilter(installed
-                        ? cv.getResources().getColor(R.color.hg_cat_delete)
+                        ? cv.getResources().getColor(R.color.hg_cat_text_muted)
                         : cv.getResources().getColor(R.color.hg_cat_link));
                 actionIcon.setVisibility(View.VISIBLE);
             }

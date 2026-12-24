@@ -812,6 +812,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         sendBtn.setOnClickListener(v -> {
             String text = input.getText().toString().trim();
             if (!text.isEmpty()) {
+                com.haligali.messenger.util.UiHaptics.confirm(v);
                 sendText();
             } else if (recording) {
                 stopRecording();
@@ -826,11 +827,13 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             }
         });
 
-        // No swipe gestures during recording (tap controls instead).
-        sendBtn.setOnTouchListener((v, ev) -> false);
+        // No swipe gestures during recording (tap controls instead);
+        // лёгкое сжатие кнопки при касании — визуальный отклик, клик не трогаем.
+        com.haligali.messenger.util.PressScale.attach(sendBtn);
         // Long press on send with text -> pick a time to send later.
         sendBtn.setOnLongClickListener(v -> {
             if (input == null || input.getText().toString().trim().isEmpty()) return false;
+            com.haligali.messenger.util.UiHaptics.longPress(v);
             showScheduleMenu();
             return true;
         });
@@ -1059,6 +1062,8 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         private void updateSendIcon() {
             if (sendBtn == null || input == null) return;
             boolean hasText = !input.getText().toString().trim().isEmpty();
+            // Кнопка становится акцентной, когда есть что отправить (текст/запись).
+            sendBtn.setSelected(recording || recordPreview || hasText);
             if (recording) {
                 sendBtn.setImageResource(R.drawable.ic_stop);
                 sendBtn.setContentDescription(getString(R.string.record_stop));

@@ -80,6 +80,10 @@
     <color name="hg_image_scrim">#66000000</color>
 
     <color name="hg_transparent">#00000000</color>
+    <!-- Night version of the chat header scrim: fades from hg_bg to transparent. -->
+    <color name="hg_chat_scrim_top">#FA111111</color>
+    <color name="hg_chat_scrim_mid">#D9111111</color>
+    <color name="hg_chat_scrim_end">#00111111</color>
 
     <!-- Semi-transparent composer island over chat wallpaper -->
     <color name="hg_composer_island_bg">#CC1B1B1E</color>
@@ -103,6 +107,10 @@
     <color name="chats_island_stroke">#28282B</color>
     <!-- Liquid glass surfaces: opaque enough to keep header text readable
          over any chat wallpaper. Colors and rim only, no inner line. -->
+    <!-- Плотнее, чем у нижнего острова: шапка чата лежит поверх сообщений. -->
+    <color name="chat_header_glass_top">#FA1E1E22</color>
+    <color name="chat_header_glass_mid">#F51B1B1E</color>
+    <color name="chat_header_glass_bottom">#EB1B1B1E</color>
     <color name="chats_island_glass_top">#E61E1E22</color>
     <color name="chats_island_glass_mid">#E01B1B1E</color>
     <color name="chats_island_glass_bottom">#D21B1B1E</color>

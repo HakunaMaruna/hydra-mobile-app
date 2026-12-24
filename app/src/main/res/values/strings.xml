@@ -327,7 +327,8 @@
     <string name="have_account">Уже есть аккаунт? Войти</string>
 
     <string name="chats_title">Чаты</string>
-    <string name="no_chats">Пока нет чатов. Нажмите «+», чтобы начать новый.</string>
+    <string name="no_chats">Пока нет чатов</string>
+    <string name="chats_empty_subtitle">Нажмите «+» или начните новый чат</string>
     <string name="new_chat">Новый чат</string>
     <string name="new_chat_search_hint">Поиск по имени пользователя</string>
     <string name="new_group">Новая группа</string>

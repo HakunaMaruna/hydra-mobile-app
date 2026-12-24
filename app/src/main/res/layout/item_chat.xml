@@ -27,7 +27,7 @@
                 android:layout_height="@dimen/hg_chat_avatar"
                 android:background="@drawable/avatar_bg"
                 android:gravity="center"
-                android:textColor="@color/hg_on_primary"
+                android:textColor="#FFFFFF"
                 android:textAppearance="@style/TextAppearance.HG.Title"
                 android:importantForAccessibility="no"/>
 

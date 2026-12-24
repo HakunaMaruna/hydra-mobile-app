@@ -33,6 +33,7 @@ import com.haligali.messenger.miniapp.CatalogApi;
 import com.haligali.messenger.miniapp.MiniAppCatalog;
 import com.haligali.messenger.miniapp.MiniAppManifest;
 import com.haligali.messenger.miniapp.MiniAppRegistry;
+import com.haligali.messenger.util.AvatarPalette;
 import com.haligali.messenger.util.AvatarStore;
 import com.haligali.messenger.util.BotFavorites;
 import com.haligali.messenger.util.DiagLog;
@@ -226,7 +227,11 @@ public class BotsActivity extends BaseActivity {
             View chip = findViewById(chipIds[i]);
             if (chip == null) continue;
             final int mode = chipModes[i];
-            chip.setOnClickListener(v -> selectChip(mode));
+            chip.setOnClickListener(v -> {
+                com.haligali.messenger.util.UiHaptics.tap(v);
+                selectChip(mode);
+            });
+            com.haligali.messenger.util.PressScale.attach(chip);
         }
         refreshChips();
 
@@ -867,6 +872,7 @@ public class BotsActivity extends BaseActivity {
                         : R.string.catalog_delete_bot_message, title))
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.remove, (d, w) -> {
+                    com.haligali.messenger.util.UiHaptics.confirm(getWindow().getDecorView());
                     if (isApp) {
                         MiniAppRegistry.INSTANCE.uninstall(this, b.name);
                         CatalogApi.INSTANCE.uninstall(this, b.name, (ok, body) -> { });
@@ -1217,7 +1223,6 @@ public class BotsActivity extends BaseActivity {
         ImageView avatarPhoto = v.findViewById(R.id.avatarPhoto);
         TextView name = v.findViewById(R.id.name);
         TextView desc = v.findViewById(R.id.description);
-        TextView linkLabel = v.findViewById(R.id.linkLabel);
         TextView stats = v.findViewById(R.id.stats);
         LinearLayout catPills = v.findViewById(R.id.catPills);
         ImageView actionIcon = v.findViewById(R.id.actionIcon);
@@ -1256,10 +1261,8 @@ public class BotsActivity extends BaseActivity {
             desc.setText(d);
             desc.setVisibility(d.isEmpty() ? View.GONE : View.VISIBLE);
         }
-        // Ссылка/юзернейм в стиле эталона: синий, мелким.
-        if (linkLabel != null) linkLabel.setText(at);
-
-        // Компактная мета-строка: «★ 4.3 · 980 уст.» (скрыта, если данных нет).
+        // Единая мета-строка: «@username · ★ 4.3 · 980 уст.». Юзернейм — акцентом,
+        // остальное — muted, чтобы не было отдельной шумной строки-ссылки.
         java.util.List<String> metaParts = new java.util.ArrayList<>();
         if (b.ratingCount > 0 && b.ratingAvg >= 0) {
             metaParts.add(getString(R.string.bots_rating, formatRating(b.ratingAvg)));
@@ -1269,8 +1272,19 @@ public class BotsActivity extends BaseActivity {
             metaParts.add(getString(R.string.catalog_installs_short, inst));
         }
         if (stats != null) {
-            stats.setText(android.text.TextUtils.join(" · ", metaParts));
-            stats.setVisibility(metaParts.isEmpty() ? View.GONE : View.VISIBLE);
+            android.text.SpannableStringBuilder meta = new android.text.SpannableStringBuilder();
+            if (!at.isEmpty()) {
+                int start = meta.length();
+                meta.append(at);
+                meta.setSpan(new android.text.style.ForegroundColorSpan(getColor(R.color.hg_cat_link)),
+                        start, meta.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            for (String part : metaParts) {
+                if (meta.length() > 0) meta.append(" · ");
+                meta.append(part);
+            }
+            stats.setText(meta);
+            stats.setVisibility(meta.length() == 0 ? View.GONE : View.VISIBLE);
         }
 
         // Плашки-категории внизу карточки.
@@ -1300,11 +1314,13 @@ public class BotsActivity extends BaseActivity {
         // Правая колонка: запуск/скачивание + красная корзина у установленных.
         final boolean installedNow = itemInstalled(b);
         if (actionIcon != null) {
-            actionIcon.setImageResource(installedNow ? R.drawable.ic_play : R.drawable.ic_download);
+            actionIcon.setImageResource(installedNow ? R.drawable.ic_play_outline : R.drawable.ic_download);
             actionIcon.setColorFilter(getColor(R.color.hg_cat_link));
             actionIcon.setContentDescription(getString(installedNow ? R.string.cta_run : R.string.cta_install));
             actionIcon.setVisibility(View.VISIBLE);
+            com.haligali.messenger.util.PressScale.attach(actionIcon);
             actionIcon.setOnClickListener(view -> {
+                com.haligali.messenger.util.UiHaptics.tap(view);
                 if (installedNow) {
                     openItem(b);
                 } else {
@@ -1316,8 +1332,12 @@ public class BotsActivity extends BaseActivity {
             boolean removable = installedNow && !b.isMine(ownCache);
             if (removable) {
                 deleteIcon.setVisibility(View.VISIBLE);
-                deleteIcon.setColorFilter(getColor(R.color.hg_cat_delete));
-                deleteIcon.setOnClickListener(view -> confirmRemove(b));
+                deleteIcon.setColorFilter(getColor(R.color.hg_cat_text_muted));
+                com.haligali.messenger.util.PressScale.attach(deleteIcon);
+                deleteIcon.setOnClickListener(view -> {
+                    com.haligali.messenger.util.UiHaptics.longPress(view);
+                    confirmRemove(b);
+                });
             } else {
                 deleteIcon.setVisibility(View.GONE);
                 deleteIcon.setOnClickListener(null);
@@ -1389,6 +1409,7 @@ public class BotsActivity extends BaseActivity {
                 avatar.setVisibility(View.VISIBLE);
                 String letter = title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.getDefault());
                 avatar.setText(("botfather_bot".equals(b.name) || "botfather".equals(b.name)) ? "🤖" : letter);
+                AvatarPalette.apply(avatar, this, b.jid != null && !b.jid.isEmpty() ? b.jid : b.name);
             }
         }
         v.setOnClickListener(view -> onRowClick(b));
