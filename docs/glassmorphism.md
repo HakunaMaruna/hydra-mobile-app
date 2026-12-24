@@ -6,7 +6,7 @@
 
 | Токен | Light (`values/glass_tokens.xml`) | Night (`values-night/glass_tokens.xml`) | Что меняет |
 |---|---|---|---|
-| `hg_glass_surface` | `#B8FFFFFF` (alpha 0.72 от `hg_surface` #FFFFFF) | `#B81B1B1E` (alpha 0.72 от `hg_surface` #1B1B1E) | Поверхность «стекла» (solid в drawable). |
+| `hg_glass_surface` | `#D1FFFFFF` (alpha 0.82 от `hg_surface` #FFFFFF) | `#D11B1B1E` (alpha 0.82 от `hg_surface` #1B1B1E) | Поверхность «стекла» (solid в drawable). Прозрачность карточек-модалок ограничена 15–20 %, иначе текст сливается с фоном. |
 | `hg_glass_stroke` | `#80DEDEE2` (alpha 0.5 от `hg_outline` #DEDEE2) | `#8028282B` (alpha 0.5 от `hg_outline` #28282B) | Border alpha для рамки стекла. |
 | `hg_glass_muted` | `#CC6E6F73` (alpha 0.8 от `hg_text_2` #6E6F73) | `#CCA7A8AC` (alpha 0.8 от `hg_text_2` #A7A8AC) | text-muted alpha (для текста на стеклянных поверхностях). |
 
