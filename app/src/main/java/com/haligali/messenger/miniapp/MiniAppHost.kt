@@ -37,6 +37,9 @@ object MiniAppHost {
     private var minimized: MinimizedSession? = null
     private var dockView: View? = null
 
+    /** Текущая Activity, в content которой сейчас лежит окно мини-приложения. */
+    private fun hostOf(container: View): Activity? = container.parent?.context as? Activity
+
     fun show(activity: Activity, app: MiniApp, bottomSheet: Boolean = false) {
         val content = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
         // Открытие нового мини-приложения закрывает и полноэкранный оверлей,
@@ -99,7 +102,7 @@ object MiniAppHost {
         back.setPadding(dp(activity, 13), dp(activity, 13), dp(activity, 13), dp(activity, 13))
         back.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
         back.elevation = dp(activity, 6).toFloat()
-        back.setOnClickListener { close(activity) }
+        back.setOnClickListener { close(hostOf(container) ?: activity) }
         val backLp = LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48))
         back.layoutParams = backLp
         header.addView(back)
@@ -142,7 +145,7 @@ object MiniAppHost {
         addBtn.contentDescription = activity.getString(com.haligali.messenger.R.string.miniapp_host_add_to_self)
         addBtn.setPadding(dp(activity, 9), dp(activity, 9), dp(activity, 9), dp(activity, 9))
         addBtn.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-        addBtn.setOnClickListener { MiniAppWidgets.addWidget(activity, app.id) }
+        addBtn.setOnClickListener { MiniAppWidgets.addWidget(hostOf(container) ?: activity, app.id) }
         val addLp = LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 44))
         addBtn.layoutParams = addLp
         actionsIsland.addView(addBtn)
@@ -158,7 +161,7 @@ object MiniAppHost {
         minBtn.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
         minBtn.setOnClickListener {
             com.haligali.messenger.util.UiHaptics.tap(minBtn)
-            minimize(activity, app, container, backCallback)
+            minimize(hostOf(container) ?: activity, app, container, backCallback)
         }
         val minLp = LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 44))
         minBtn.layoutParams = minLp
@@ -171,7 +174,7 @@ object MiniAppHost {
         closeBtn.contentDescription = activity.getString(com.haligali.messenger.R.string.close)
         closeBtn.setPadding(dp(activity, 9), dp(activity, 9), dp(activity, 9), dp(activity, 9))
         closeBtn.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-        closeBtn.setOnClickListener { close(activity) }
+        closeBtn.setOnClickListener { close(hostOf(container) ?: activity) }
         val closeLp = LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 44))
         closeBtn.layoutParams = closeLp
         actionsIsland.addView(closeBtn)
@@ -408,7 +411,9 @@ object MiniAppHost {
         content.addView(container)
 
         backCallback = object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { close(callbackHost) }
+            // После разворачивания поверх другого экрана закрывать нужно текущий хост,
+            // а не исходную Activity, иначе оверлей останется в чужом content.
+            override fun handleOnBackPressed() { close(hostOf(container) ?: callbackHost) }
         }
         (activity as? ComponentActivity)?.onBackPressedDispatcher?.addCallback(backCallback)
         container.tag = TAG to backCallback
@@ -422,14 +427,17 @@ object MiniAppHost {
         callback: OnBackPressedCallback,
     ) {
         if (minimized != null) return
+        // Окно могло быть развёрнуто поверх другой Activity — берём реальный хост
+        // из parent контейнера, чтобы док появился на актуальном экране.
+        val host = hostOf(container) ?: activity
         val session = MinimizedSession(
             app = app,
-            originActivity = activity,
+            originActivity = host,
             container = container,
             containerParams = container.layoutParams,
             callback = callback,
-            host = activity,
-            callbackHost = activity,
+            host = host,
+            callbackHost = host,
         )
         minimized = session
         try { callback.remove() } catch (_: Throwable) {}
@@ -451,9 +459,9 @@ object MiniAppHost {
                 container.translationY = 0f
                 // Если пользователь уже успел уйти на другой экран — onActivityResume
                 // подхватит сессию и покажет док уже там.
-                val host = session.host
-                if (host === activity && !activity.isFinishing && !activity.isDestroyed) {
-                    attachDock(activity, session)
+                val target = session.host
+                if (target === host && !host.isFinishing && !host.isDestroyed) {
+                    attachDock(host, session)
                 }
             }
             .start()
