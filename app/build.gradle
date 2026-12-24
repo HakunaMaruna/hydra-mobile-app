@@ -304,6 +304,12 @@ tasks.register("jacocoCriticalCoverageReport", JacocoReport) {
     executionData.setFrom(jacocoExecData)
 }
 
+// UnifiedPush connector pulls Tink (protobuf-java 4.x); an older transitive
+// protobuf-javalite would otherwise duplicate every com.google.protobuf class.
+configurations.configureEach {
+    exclude group: 'com.google.protobuf', module: 'protobuf-javalite'
+}
+
 dependencies {
     // Kotlin stdlib (remediation 2.2.1): enables mixing .kt with existing .java.
     implementation "org.jetbrains.kotlin:kotlin-stdlib:1.9.23"
