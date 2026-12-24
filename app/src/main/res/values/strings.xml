@@ -696,7 +696,7 @@
     <string name="call_mic_denied">Без доступа к микрофону звонок невозможен</string>
 
     <!-- HG Aurora: chat actions and media hints -->
-    <string name="attach_limit_photos">Отправлено первые %1$d фото</string>
+    <string name="attach_limit_photos">Можно отправить не более %1$d фото</string>
     <string name="err_mic_permission">Нужно разрешение на микрофон</string>
     <string name="err_no_connection">Не отправлено: нет соединения</string>
     <string name="err_camera">Не удалось открыть камеру</string>

@@ -230,11 +230,34 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     com.haligali.messenger.util.DiagLog.w("CAMERA", "TakePicture ok but file missing/empty");
                 }
             });
+    private java.util.List<Uri> previewSelected;
+    private Runnable previewRefresh;
+    private boolean previewAppendMode;
+
     private final ActivityResultLauncher<String> pickImages =
             registerForActivityResult(new ActivityResultContracts.GetMultipleContents(), uris -> {
                 com.haligali.messenger.util.DiagLog.i("UI", "pickImages result count=" + (uris == null ? "null" : uris.size()));
+                boolean append = previewAppendMode;
+                previewAppendMode = false;
                 if (uris == null || uris.isEmpty()) return;
-                int n = Math.min(10, uris.size());
+                if (append && previewSelected != null) {
+                    int room = MediaStore.MAX_ALBUM_PHOTOS - previewSelected.size();
+                    boolean overflow = false;
+                    int added = 0;
+                    for (Uri uri : uris) {
+                        if (uri == null) continue;
+                        if (added >= room) { overflow = true; break; }
+                        try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
+                        previewSelected.add(uri);
+                        added++;
+                    }
+                    if (overflow || uris.size() > room) {
+                        Toast.makeText(this, getString(R.string.attach_limit_photos, MediaStore.MAX_ALBUM_PHOTOS), Toast.LENGTH_SHORT).show();
+                    }
+                    if (previewRefresh != null) previewRefresh.run();
+                    return;
+                }
+                int n = Math.min(MediaStore.MAX_ALBUM_PHOTOS, uris.size());
                 java.util.ArrayList<Uri> picked = new java.util.ArrayList<>();
                 for (int i = 0; i < n; i++) {
                     Uri uri = uris.get(i);
@@ -242,7 +265,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
                     picked.add(uri);
                 }
-                if (uris.size() > 10) Toast.makeText(this, getString(R.string.attach_limit_photos, n), Toast.LENGTH_SHORT).show();
+                if (uris.size() > MediaStore.MAX_ALBUM_PHOTOS) Toast.makeText(this, getString(R.string.attach_limit_photos, MediaStore.MAX_ALBUM_PHOTOS), Toast.LENGTH_SHORT).show();
                 // Gallery picks go through the same preview + caption step as the camera.
                 if (!picked.isEmpty()) showMediaPreview(picked, MediaStore.KIND_IMAGE);
             });
@@ -881,6 +904,41 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         String caption = sharedText == null ? "" : sharedText.trim();
         if (hasStreams) {
             String kind = kindForMime(shareType);
+            if (MediaStore.KIND_IMAGE.equals(kind)) {
+                int n = Math.min(MediaStore.MAX_ALBUM_PHOTOS, streams.size());
+                java.util.ArrayList<Uri> uris = new java.util.ArrayList<>();
+                for (int idx = 0; idx < n; idx++) {
+                    String raw = streams.get(idx);
+                    if (raw == null || raw.isEmpty()) continue;
+                    uris.add(Uri.parse(raw));
+                }
+                if (streams.size() > MediaStore.MAX_ALBUM_PHOTOS) {
+                    Toast.makeText(this, getString(R.string.attach_limit_photos, MediaStore.MAX_ALBUM_PHOTOS), Toast.LENGTH_SHORT).show();
+                }
+                if (uris.size() > 1) {
+                    final int count = uris.size();
+                    new Thread(() -> {
+                        try {
+                            xmpp.sendAlbum(peer, uris, caption, false, null, null);
+                            ui.post(() -> {
+                                refresh();
+                                Toast.makeText(this, getString(R.string.toast_attachments_sent, count), Toast.LENGTH_SHORT).show();
+                            });
+                        } catch (Throwable t) {
+                            com.haligali.messenger.util.DiagLog.e("SHARE", "shared album failed: " + t);
+                            ui.post(() -> refresh());
+                        }
+                    }, "share-album").start();
+                    return;
+                }
+                if (!uris.isEmpty()) {
+                    try { sendPickedMedia(uris.get(0), MediaStore.KIND_IMAGE, caption, false); } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.e("SHARE", "shared photo failed: " + t);
+                    }
+                    return;
+                }
+                return;
+            }
             int n = Math.min(10, streams.size());
             boolean first = true;
             int sent = 0;
@@ -1346,7 +1404,8 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         /** Preview + caption + compression choice before sending picked media. */
         private void showMediaPreview(final java.util.List<Uri> uris, final String kind) {
             if (uris == null || uris.isEmpty()) return;
-            final Uri first = uris.get(0);
+            final java.util.ArrayList<Uri> selected = new java.util.ArrayList<>(uris);
+            final Uri first = selected.get(0);
             final boolean image = MediaStore.KIND_IMAGE.equals(kind);
             final boolean video = MediaStore.KIND_VIDEO.equals(kind);
 
@@ -1354,8 +1413,10 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             final android.widget.ImageView preview = v.findViewById(R.id.mediaPreview);
             final android.widget.ImageView badge = v.findViewById(R.id.mediaPlayBadge);
             final View host = v.findViewById(R.id.mediaHost);
+            final android.widget.HorizontalScrollView thumbsScroll = v.findViewById(R.id.mediaThumbsScroll);
+            final android.widget.LinearLayout thumbs = v.findViewById(R.id.mediaThumbs);
             TextView fileName = v.findViewById(R.id.mediaFileName);
-            TextView title = v.findViewById(R.id.mediaTitle);
+            final TextView title = v.findViewById(R.id.mediaTitle);
             final RichEditText cap = v.findViewById(R.id.mediaCaptionInput);
             final android.widget.Switch noCompress = v.findViewById(R.id.mediaNoCompress);
             View noCompressRow = v.findViewById(R.id.mediaNoCompressRow);
@@ -1390,10 +1451,95 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 if (fileName != null) { fileName.setVisibility(View.VISIBLE); fileName.setText(name); }
             }
 
+            if (image && thumbs != null) {
+                if (thumbsScroll != null) thumbsScroll.setVisibility(View.VISIBLE);
+                final int cellPx = dp(58);
+                final int gapPx = dp(6);
+                final Runnable[] refreshThumbs = new Runnable[1];
+                refreshThumbs[0] = () -> {
+                    thumbs.removeAllViews();
+                    for (int i = 0; i < selected.size(); i++) {
+                        final int idx = i;
+                        android.widget.FrameLayout cell = new android.widget.FrameLayout(this);
+                        android.widget.LinearLayout.LayoutParams lp =
+                                new android.widget.LinearLayout.LayoutParams(cellPx, cellPx);
+                        lp.setMargins(0, 0, gapPx, 0);
+                        cell.setLayoutParams(lp);
+                        cell.setBackgroundResource(R.drawable.bg_photo_rounded);
+                        cell.setClipToOutline(true);
+                        android.widget.ImageView iv = new android.widget.ImageView(this);
+                        iv.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
+                                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+                        iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                        try { iv.setImageURI(selected.get(idx)); } catch (Throwable ignored) {}
+                        cell.addView(iv);
+                        if (selected.size() > 1) {
+                            android.widget.TextView remove = new android.widget.TextView(this);
+                            int rpx = dp(18);
+                            android.widget.FrameLayout.LayoutParams rlp =
+                                    new android.widget.FrameLayout.LayoutParams(rpx, rpx);
+                            rlp.gravity = android.view.Gravity.TOP | android.view.Gravity.END;
+                            rlp.setMargins(0, dp(2), dp(2), 0);
+                            remove.setLayoutParams(rlp);
+                            remove.setText("×");
+                            remove.setTextColor(android.graphics.Color.WHITE);
+                            remove.setTextSize(12f);
+                            remove.setGravity(android.view.Gravity.CENTER);
+                            remove.setBackgroundResource(R.drawable.bg_chat_header_island_circle);
+                            remove.setOnClickListener(x -> {
+                                if (idx < selected.size() && selected.size() > 1) {
+                                    selected.remove(idx);
+                                    refreshThumbs[0].run();
+                                    try { preview.setImageURI(selected.get(0)); } catch (Throwable ignored) {}
+                                }
+                            });
+                            cell.addView(remove);
+                        }
+                        cell.setOnClickListener(x -> {
+                            try { preview.setImageURI(selected.get(idx)); } catch (Throwable ignored) {}
+                        });
+                        thumbs.addView(cell);
+                    }
+                    if (selected.size() < MediaStore.MAX_ALBUM_PHOTOS) {
+                        android.widget.TextView add = new android.widget.TextView(this);
+                        android.widget.LinearLayout.LayoutParams lp =
+                                new android.widget.LinearLayout.LayoutParams(cellPx, cellPx);
+                        add.setLayoutParams(lp);
+                        add.setText("+");
+                        add.setTextSize(24f);
+                        add.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_primary));
+                        add.setGravity(android.view.Gravity.CENTER);
+                        add.setBackgroundResource(R.drawable.bg_modal_item);
+                        add.setContentDescription(getString(R.string.attach_photo));
+                        add.setOnClickListener(x -> {
+                            previewAppendMode = true;
+                            pickImages.launch("image/*");
+                        });
+                        thumbs.addView(add);
+                    }
+                    if (title != null) {
+                        title.setText(selected.size() > 1
+                                ? getString(R.string.media_preview_photo) + " · " + selected.size()
+                                : getString(R.string.media_preview_photo));
+                    }
+                };
+                previewSelected = selected;
+                previewRefresh = refreshThumbs[0];
+                refreshThumbs[0].run();
+            }
+
             final android.app.Dialog dlg = new android.app.Dialog(this);
             dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
             dlg.setContentView(v);
             dlg.setCanceledOnTouchOutside(true);
+            dlg.setOnDismissListener(d -> {
+                if (previewSelected == selected) {
+                    previewSelected = null;
+                    previewRefresh = null;
+                    previewAppendMode = false;
+                }
+            });
             final android.view.Window win = dlg.getWindow();
             if (win != null) {
                 win.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
@@ -1414,11 +1560,13 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 String text = RichText.toHtml(cap.getText()).trim();
                 boolean keepOriginal = noCompress != null && noCompress.isChecked();
                 final String[] reply = captureReplyForSend();
+                final java.util.ArrayList<Uri> out = new java.util.ArrayList<>(selected);
                 dlg.dismiss();
-                if (image && uris.size() > 1) {
+                if (out.isEmpty()) return;
+                if (image && out.size() > 1) {
                     new Thread(() -> {
                         try {
-                            xmpp.sendAlbum(peer, uris, text, keepOriginal, reply[0], reply[1]);
+                            xmpp.sendAlbum(peer, out, text, keepOriginal, reply[0], reply[1]);
                             ui.post(this::refresh);
                         } catch (Throwable t) {
                             com.haligali.messenger.util.DiagLog.e("UI", "sendAlbum failed: " + t);
@@ -1426,16 +1574,17 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                         }
                     }, "send-album").start();
                 } else {
-                    for (int i = 0; i < uris.size(); i++) {
-                        sendPickedMedia(uris.get(i), kind, i == 0 ? text : "", keepOriginal);
+                    for (int i = 0; i < out.size(); i++) {
+                        sendPickedMedia(out.get(i), kind, i == 0 ? text : "", keepOriginal);
                     }
                 }
             });
             if (asFile != null) asFile.setOnClickListener(x -> {
                 String text = RichText.toHtml(cap.getText()).trim();
+                final java.util.ArrayList<Uri> out = new java.util.ArrayList<>(selected);
                 dlg.dismiss();
-                for (int i = 0; i < uris.size(); i++) {
-                    sendPickedMedia(uris.get(i), MediaStore.KIND_FILE, i == 0 ? text : "", true);
+                for (int i = 0; i < out.size(); i++) {
+                    sendPickedMedia(out.get(i), MediaStore.KIND_FILE, i == 0 ? text : "", true);
                 }
             });
             dlg.show();

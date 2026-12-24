@@ -39,6 +39,8 @@ public final class MediaStore {
     public static final String KIND_VIDEO = "video";
     public static final String KIND_AUDIO = "audio";
     public static final String KIND_FILE = "file";
+    /** Telegram-style album limit: one message carries at most five photos. */
+    public static final int MAX_ALBUM_PHOTOS = 5;
 
     // Media endpoint (tiny Python store on the Hydra VPS), reached over
     // HTTPS through Caddy on the public host. Cleartext HTTP is forbidden
@@ -464,7 +466,8 @@ public final class MediaStore {
             o.put("kind", KIND_IMAGE);
             org.json.JSONArray items = new org.json.JSONArray();
             String firstUrl = null, firstKey = null;
-            for (int i = 0; i < ups.size(); i++) {
+            int limit = ups == null ? 0 : Math.min(ups.size(), MAX_ALBUM_PHOTOS);
+            for (int i = 0; i < limit; i++) {
                 UploadResult up = ups.get(i);
                 if (up == null) continue;
                 JSONObject it = new JSONObject();
@@ -533,15 +536,27 @@ public final class MediaStore {
                         JSONObject it = items.optJSONObject(i);
                         if (it == null) continue;
                         String u = it.optString("url", null);
-                        String k = it.optString("key", null);
-                        if (u != null && !u.isEmpty()) urls.add(u);
-                        if (k != null && !k.isEmpty()) keys.add(k);
+                        String k = it.optString("key", "");
+                        if (u != null && !u.isEmpty()) {
+                            urls.add(u);
+                            // Keep keys aligned with urls: an item without a key
+                            // gets an empty placeholder instead of shifting the rest.
+                            keys.add(k == null ? "" : k);
+                        }
                     }
-                    if (!urls.isEmpty()) {
-                        m.albumMediaUrls = urls;
-                        m.albumMediaKeys = keys;
-                        if (m.mediaUrl == null) m.mediaUrl = urls.get(0);
-                        if (m.mediaKey == null && !keys.isEmpty()) m.mediaKey = keys.get(0);
+                    if (urls.isEmpty()) {
+                        // malformed items: fall back to the legacy single fields
+                        if (m.mediaUrl == null) m.mediaUrl = o.optString("url", null);
+                        if (m.mediaKey == null) m.mediaKey = o.optString("key", null);
+                    } else {
+                        if (urls.size() > 1) {
+                            // One item is a normal single photo, not an album.
+                            m.albumMediaUrls = urls;
+                            m.albumMediaKeys = keys;
+                        }
+                        if (m.mediaUrl == null || m.mediaUrl.isEmpty()) m.mediaUrl = urls.get(0);
+                        if ((m.mediaKey == null || m.mediaKey.isEmpty()) && !keys.isEmpty() && !keys.get(0).isEmpty())
+                            m.mediaKey = keys.get(0);
                     }
                 }
             }
@@ -550,6 +565,128 @@ public final class MediaStore {
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("MediaStore", "media load failed: " + t);
         }
+    }
+
+    private static final java.util.Set<String> ALBUM_DOWNLOADING =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+
+    /** True when the local album entry still points at a usable file/content URI. */
+    public static boolean albumLocalValid(@Nullable String local) {
+        if (local == null || local.trim().isEmpty()) return false;
+        if (local.startsWith("content://")) return true;
+        if (local.startsWith("file://")) {
+            try {
+                File f = new File(android.net.Uri.parse(local).getPath());
+                return f.exists() && f.length() > 0;
+            } catch (Throwable t) { return false; }
+        }
+        File f = new File(local);
+        return f.exists() && f.length() > 0;
+    }
+
+    /** Usable local source (path or URI) for album item {@code index}, or null. */
+    @Nullable public static String albumLocalSource(@Nullable com.haligali.messenger.model.Msg m, int index) {
+        if (m == null || m.albumMediaLocals == null || index < 0 || index >= m.albumMediaLocals.size()) return null;
+        String p = m.albumMediaLocals.get(index);
+        return albumLocalValid(p) ? p : null;
+    }
+
+    /**
+     * Download + decrypt every missing album item in the background, persisting
+     * each cached file through {@link com.haligali.messenger.data.ChatStore#updateAlbumLocal}.
+     * Safe to call repeatedly (one worker per message id).
+     */
+    public static void downloadAlbumAsync(@Nullable Context ctx,
+                                          @Nullable com.haligali.messenger.model.Msg msg) {
+        if (ctx == null || msg == null || msg.id == null) return;
+        final java.util.List<String> urls = msg.albumMediaUrls;
+        if (urls == null || urls.isEmpty()) return;
+        final String msgId = msg.id;
+        if (!ALBUM_DOWNLOADING.add(msgId)) return;
+        final Context app = ctx.getApplicationContext();
+        final java.util.List<String> keys = msg.albumMediaKeys == null
+                ? new java.util.ArrayList<String>() : new java.util.ArrayList<>(msg.albumMediaKeys);
+        final java.util.List<String> locals = msg.albumMediaLocals == null
+                ? new java.util.ArrayList<String>() : new java.util.ArrayList<>(msg.albumMediaLocals);
+        new Thread(() -> {
+            try {
+                for (int i = 0; i < urls.size(); i++) {
+                    String existing = i < locals.size() ? locals.get(i) : null;
+                    if (albumLocalValid(existing)) continue;
+                    String url = urls.get(i);
+                    String key = i < keys.size() ? keys.get(i) : null;
+                    if (url == null || url.isEmpty() || key == null || key.isEmpty()) continue;
+                    try {
+                        File f = downloadDecrypted(app, url, key, "album_" + msgId + "_" + i);
+                        if (f != null && f.length() > 0) {
+                            if (locals.size() <= i) {
+                                while (locals.size() <= i) locals.add("");
+                            }
+                            locals.set(i, f.getAbsolutePath());
+                            com.haligali.messenger.data.ChatStore.updateAlbumLocal(msgId, i, f.getAbsolutePath());
+                        }
+                    } catch (Throwable t) {
+                        DiagLog.w("MEDIA", "album item " + i + " download failed msg=" + msgId + ": " + t);
+                    }
+                }
+            } finally {
+                ALBUM_DOWNLOADING.remove(msgId);
+            }
+        }, "album-dl-" + msgId).start();
+    }
+
+    /** Download a single non-album media item in the background. */
+    public static void downloadSingleAsync(@Nullable Context ctx, @Nullable com.haligali.messenger.model.Msg msg) {
+        if (ctx == null || msg == null || msg.mediaUrl == null || msg.mediaKey == null) return;
+        final Context app = ctx.getApplicationContext();
+        final String msgId = msg.id;
+        final String url = msg.mediaUrl;
+        final String key = msg.mediaKey;
+        final String name = msg.fileName != null ? msg.fileName : msg.mediaKind;
+        final String kind = msg.mediaKind;
+        new Thread(() -> {
+            try {
+                File f = downloadDecrypted(app, url, key, name);
+                if (f == null || !f.exists()) return;
+                String img = KIND_IMAGE.equals(kind) ? Uri.fromFile(f).toString() : null;
+                com.haligali.messenger.data.ChatStore.updateMediaLocal(msgId, f.getAbsolutePath(), img);
+            } catch (Throwable t) {
+                DiagLog.w("MEDIA", "download failed: " + t);
+            }
+        }, "media-dl").start();
+    }
+
+    /** Dispatch download for a message: all album items or its single media blob. */
+    public static void downloadMediaAsync(@Nullable Context ctx, @Nullable com.haligali.messenger.model.Msg msg) {
+        if (ctx == null || msg == null) return;
+        if (msg.albumMediaUrls != null && !msg.albumMediaUrls.isEmpty()) downloadAlbumAsync(ctx, msg);
+        else downloadSingleAsync(ctx, msg);
+    }
+
+    /**
+     * Duplicate delivery repair: find the stored copy by its first media URL and
+     * download whatever is still missing locally (single item or full album).
+     */
+    public static void repairMediaAsync(@Nullable Context ctx, @Nullable String peer,
+                                        @Nullable com.haligali.messenger.model.Msg incoming) {
+        if (ctx == null || incoming == null || incoming.mediaUrl == null) return;
+        final Context app = ctx.getApplicationContext();
+        new Thread(() -> {
+            try {
+                com.haligali.messenger.model.Msg existing =
+                        com.haligali.messenger.data.ChatStore.findByMediaUrl(peer, incoming.mediaUrl);
+                if (existing == null) return;
+                if (existing.albumMediaUrls != null && !existing.albumMediaUrls.isEmpty()) {
+                    downloadAlbumAsync(app, existing);
+                } else if (albumLocalValid(existing.mediaLocalPath)) {
+                    return;
+                } else {
+                    downloadSingleAsync(app, existing);
+                }
+            } catch (Throwable t) {
+                DiagLog.w("MEDIA", "repair download failed: " + t);
+            }
+        }, "media-dl-repair").start();
     }
 
     public static boolean isSticker(@Nullable com.haligali.messenger.model.Msg m) {

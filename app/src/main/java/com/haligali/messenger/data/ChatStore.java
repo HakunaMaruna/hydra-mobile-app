@@ -1608,6 +1608,11 @@ public final class ChatStore {
     }
 
     public static synchronized void updateAlbumMedia(@Nullable String msgId, @Nullable java.util.List<String> urls, @Nullable java.util.List<String> keys) {
+        updateAlbumMedia(msgId, urls, keys, null);
+    }
+
+    public static synchronized void updateAlbumMedia(@Nullable String msgId, @Nullable java.util.List<String> urls, @Nullable java.util.List<String> keys,
+                                                     @Nullable java.util.List<String> locals) {
         if (msgId == null) return;
         boolean changed = false;
         for (java.util.List<Msg> list : threads.values()) {
@@ -1615,22 +1620,81 @@ public final class ChatStore {
                 if (msgId.equals(m.id)) {
                     m.albumMediaUrls = urls;
                     m.albumMediaKeys = keys;
+                    if (locals != null) m.albumMediaLocals = locals;
                     if (urls != null && !urls.isEmpty()) {
                         m.mediaUrl = urls.get(0);
                         if (keys != null && !keys.isEmpty()) m.mediaKey = keys.get(0);
                     }
-                    if (appCtx != null) {
-                        final Context ctx = appCtx;
-                        final com.haligali.messenger.db.MessageEntity e = toEntity(m);
-                        dbExecute("media upsert", () -> {
-                            try { AppDatabase.get(ctx).messages().upsert(e); } catch (Throwable t) { persistFailed("media upsert", e.id, t); }
-                        });
+                    List<String> locs = m.albumMediaLocals;
+                    if (locs != null && !locs.isEmpty() && locs.get(0) != null && !locs.get(0).isEmpty()) {
+                        m.mediaLocalPath = locs.get(0);
+                        m.imageUri = locs.get(0).startsWith("file://") ? locs.get(0)
+                                : java.io.File.separatorChar == '/' ? "file://" + locs.get(0) : locs.get(0);
                     }
+                    persistMedia(m);
                     changed = true;
                 }
             }
         }
         if (changed) notifyChanged();
+    }
+
+    /** Store cached local files for every album item (same order as urls). */
+    public static synchronized void updateAlbumLocals(@Nullable String msgId, @Nullable java.util.List<String> locals) {
+        if (msgId == null || locals == null || locals.isEmpty()) return;
+        boolean changed = false;
+        for (java.util.List<Msg> list : threads.values()) {
+            for (Msg m : list) {
+                if (msgId.equals(m.id)) {
+                    m.albumMediaLocals = new java.util.ArrayList<>(locals);
+                    String first = null;
+                    for (String p : locals) if (p != null && !p.isEmpty()) { first = p; break; }
+                    if (first != null) {
+                        m.mediaLocalPath = first;
+                        m.imageUri = first.startsWith("file://") || first.startsWith("content://")
+                                ? first : "file://" + first;
+                    }
+                    persistMedia(m);
+                    changed = true;
+                }
+            }
+        }
+        if (changed) notifyChanged();
+    }
+
+    /** Store one cached album file without dropping the others. */
+    public static synchronized void updateAlbumLocal(@Nullable String msgId, int index, @NonNull String localPath) {
+        if (msgId == null || index < 0) return;
+        boolean changed = false;
+        for (java.util.List<Msg> list : threads.values()) {
+            for (Msg m : list) {
+                if (msgId.equals(m.id)) {
+                    int count = m.albumMediaUrls == null ? 0 : m.albumMediaUrls.size();
+                    if (m.albumMediaLocals == null) m.albumMediaLocals = new java.util.ArrayList<>();
+                    int need = Math.max(index + 1, count);
+                    if (m.albumMediaLocals == null) m.albumMediaLocals = new java.util.ArrayList<>();
+                    while (m.albumMediaLocals.size() < need) m.albumMediaLocals.add("");
+                    m.albumMediaLocals.set(index, localPath);
+                    if (index == 0) {
+                        m.mediaLocalPath = localPath;
+                        m.imageUri = localPath.startsWith("file://") || localPath.startsWith("content://")
+                                ? localPath : "file://" + localPath;
+                    }
+                    persistMedia(m);
+                    changed = true;
+                }
+            }
+        }
+        if (changed) notifyChanged();
+    }
+
+    private static void persistMedia(@NonNull Msg m) {
+        if (appCtx == null) return;
+        final Context ctx = appCtx;
+        final com.haligali.messenger.db.MessageEntity e = toEntity(m);
+        dbExecute("media upsert", () -> {
+            try { AppDatabase.get(ctx).messages().upsert(e); } catch (Throwable t) { persistFailed("media upsert", e.id, t); }
+        });
     }
 
     public static synchronized void updateUploadProgress(@Nullable String msgId, int percent, boolean uploading) {
@@ -1768,6 +1832,17 @@ public final class ChatStore {
                         + m.id + ": " + t);
             }
         } else e.albumKeys = null;
+        if (m.albumMediaLocals != null) {
+            try {
+                org.json.JSONArray arr = new org.json.JSONArray();
+                for (String l : m.albumMediaLocals) arr.put(l == null ? "" : l);
+                e.albumLocals = arr.toString();
+            } catch (Throwable t) {
+                e.albumLocals = null;
+                com.haligali.messenger.util.DiagLog.w("STORE", "album locals not serializable id="
+                        + m.id + ": " + t);
+            }
+        } else e.albumLocals = null;
         e.reactionUsers = m.reactionUsers;
         e.repostUsers = m.repostUsers;
         e.myReaction = m.myReaction;
@@ -1834,6 +1909,16 @@ public final class ChatStore {
             }
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("STORE", "bad album keys id=" + e.id + ": " + t);
+        }
+        try {
+            if (e.albumLocals != null && !e.albumLocals.isEmpty()) {
+                org.json.JSONArray arr = new org.json.JSONArray(e.albumLocals);
+                java.util.ArrayList<String> locals = new java.util.ArrayList<>();
+                for (int i = 0; i < arr.length(); i++) locals.add(arr.optString(i));
+                m.albumMediaLocals = locals;
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("STORE", "bad album locals id=" + e.id + ": " + t);
         }
         return m;
     }

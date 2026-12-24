@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fullscreen album viewer: black canvas, swipe between album photos,
+     tap or back to close (same gesture model as the profile photo viewer). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@android:color/black">
+
+    <ImageView android:id="@+id/albumPhoto"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitCenter" android:contentDescription="@null"/>
+
+    <ProgressBar android:id="@+id/albumProgress"
+        android:layout_width="36dp" android:layout_height="36dp"
+        android:layout_gravity="center" android:visibility="gone"
+        android:indeterminateTint="@color/white"/>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="64dp" android:layout_gravity="top" android:orientation="horizontal"
+        android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="12dp"
+        android:paddingTop="8dp" android:paddingBottom="8dp"
+        android:background="@android:color/transparent">
+
+        <ImageButton android:id="@+id/albumBack"
+            android:layout_width="48dp" android:layout_height="48dp"
+            android:src="@drawable/ic_back" android:tint="@color/chats_text_primary"
+            android:background="@drawable/bg_chat_header_island_circle"
+            android:padding="13dp" android:scaleType="centerInside" android:elevation="6dp"
+            android:contentDescription="@string/back"/>
+
+        <TextView android:id="@+id/albumTitle"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="8dp"
+            android:text="@string/media_preview_photo"
+            android:textColor="@color/white" android:textAppearance="@style/TextAppearance.HG.Title"
+            android:singleLine="true" android:ellipsize="end"/>
+
+        <TextView android:id="@+id/albumCounter"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:textColor="@color/white" android:textAppearance="@style/TextAppearance.HG.Body"
+            android:visibility="gone"/>
+    </LinearLayout>
+</FrameLayout>
