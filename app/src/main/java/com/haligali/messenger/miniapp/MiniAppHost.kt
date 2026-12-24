@@ -724,6 +724,7 @@ object MiniAppHost {
     }
 
     /** Двигает стрелку «вниз» влево, пока внизу справа висит лента свёрнутых. */
+    @JvmStatic
     fun updateJumpBottom(activity: Activity) {
         val jump = activity.findViewById<View>(com.haligali.messenger.R.id.jumpBottom) ?: return
         val lp = jump.layoutParams as? FrameLayout.LayoutParams ?: return
