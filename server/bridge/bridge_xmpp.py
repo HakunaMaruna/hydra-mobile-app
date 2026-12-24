@@ -42,6 +42,11 @@ def ensure_muc_room(room_jid: str, owner_jid: str, title: str = "") -> dict[str,
     _run(["change_room_option", name, service, "persistent", "true"])
     _run(["change_room_option", name, service, "members_only", "true"])
     _run(["change_room_option", name, service, "mam", "true"])
+    # Bridge rooms are imported Telegram chats (DM/group), not Hydra channels.
+    # moderated=true makes Hydra client treat room as read-only channel with
+    # post comments UI, which breaks normal chat writing for imported dialogs.
+    _run(["change_room_option", name, service, "moderated", "false"])
+    _run(["change_room_option", name, service, "members_by_default", "true"])
     # Affiliate owner and bridge bot. В ejabberd 24.12+ ejabberdctl ждёт
     # отдельные аргументы user и host, а не полный JID одной строкой.
     for jid, aff in ((owner_jid.split("/")[0], "owner"), (BOT_JID, "owner")):
