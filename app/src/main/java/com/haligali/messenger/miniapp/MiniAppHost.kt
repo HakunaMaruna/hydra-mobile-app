@@ -523,10 +523,15 @@ object MiniAppHost {
         // В чате поднимаем плашку над композером (и панелью запуска мини-приложения,
         // если она есть), в остальных экранах — над нижним островом.
         val composerHost = activity.findViewById<View>(com.haligali.messenger.R.id.composerHost)
-        val bottomMargin = if (composerHost != null && composerHost.height > 0) {
+        var bottomMargin = if (composerHost != null && composerHost.height > 0) {
             composerHost.height + dp(activity, 12)
         } else {
             dp(activity, 104)
+        }
+        // Над панелью «Открыть приложение», чтобы плашка не перекрывала кнопку запуска.
+        val botStartBar = activity.findViewById<View>(com.haligali.messenger.R.id.botStartBar)
+        if (botStartBar != null && botStartBar.visibility == View.VISIBLE && botStartBar.height > 0) {
+            bottomMargin += botStartBar.height + dp(activity, 8)
         }
         dockLp.setMargins(0, 0, dp(activity, 12), bottomMargin)
         dock.layoutParams = dockLp

@@ -115,9 +115,9 @@ Display 28 · H1 22 · H2 18 · Title 16 · TitleLarge 17 · Body 15 · BodyStro
 
 ## Как продолжить
 
-- Репозиторий: worktree `/tmp/opencode/hydra-craft`, ветка `design/craft-pass` (remote `https://github.com/HakunaMaruna/hydra-mobile-app.git`).
+- Репозиторий: worktree `/tmp/opencode/hydra-bubble`, ветка `design/bubbles-presence` (remote `https://github.com/HakunaMaruna/hydra-mobile-app.git`).
 - APK локально **не собирать**. После push:
-  `gh workflow run build-apk.yml --ref design/craft-pass`, затем `gh run list --workflow=build-apk.yml` и скачать артефакт `hydra-apks-<run>`.
+  `gh workflow run build-apk.yml --ref design/bubbles-presence`, затем `gh run list --workflow=build-apk.yml` и скачать артефакт `hydra-apks-<run>`.
 - Эмулятор: preflight `free -h; uptime; /usr/local/bin/hydra-emu.sh status`, запуск только 1: `/usr/local/bin/hydra-emu.sh start hydra-light-1 5554` (добавить `-dns-server 8.8.8.8,1.1.1.1` для логина), аккаунт `emu_smoke_1713`, host `xmpp.hydrachat.online:5222`. После тестов `hydra-emu.sh stop all`.
 - Не трогать `/tmp/opencode/hydra-design` (чужие незакоммиченные файлы).
 - Строки — в `strings.xml` (RU/EN), существующие токены `hg_*`, `chats_*`; комментарии в коде на русском/понятные.
