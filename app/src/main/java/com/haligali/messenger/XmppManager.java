@@ -201,11 +201,65 @@ public class XmppManager {
         }
     }
 
+    /**
+     * All keys tried when decrypting from a peer: current first, then up to
+     * three previous keys kept in {@code keyhist:<peer>} (JSON array). A peer
+     * who reinstalls gets a new keypair; without history every archived
+     * HGENC1 message under the old key became permanently undecryptable.
+     */
+    java.util.List<PublicKey> contactPublicKeys(String bareJid) {
+        java.util.List<PublicKey> out = new java.util.ArrayList<>();
+        PublicKey current = contactPublicKey(bareJid);
+        if (current != null) out.add(current);
+        String hist = keyPrefs.getString("keyhist:" + bareJid, null);
+        if (hist != null && !hist.isEmpty()) {
+            try {
+                org.json.JSONArray arr = new org.json.JSONArray(hist);
+                for (int i = 0; i < arr.length(); i++) {
+                    String b64 = arr.optString(i, "");
+                    if (b64.isEmpty() || b64.equals(crypto.publicKeyB64())) continue;
+                    try {
+                        PublicKey k = Crypto.parsePublicKey(b64);
+                        boolean dup = false;
+                        for (PublicKey existing : out) {
+                            if (java.util.Arrays.equals(existing.getEncoded(), k.getEncoded())) { dup = true; break; }
+                        }
+                        if (!dup) out.add(k);
+                    } catch (GeneralSecurityException ignored) {}
+                }
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("KEY", "contact key history unreadable for " + bareJid + ": " + t);
+            }
+        }
+        return out;
+    }
+
     /** @return true when the stored key actually changed (new peer or reinstall). */
     boolean storeContactKey(String bareJid, String pubB64) {
         String old = keyPrefs.getString("key:" + bareJid, null);
         if (pubB64.equals(old)) return false;
-        keyPrefs.edit().putString("key:" + bareJid, pubB64).apply();
+        android.content.SharedPreferences.Editor ed = keyPrefs.edit().putString("key:" + bareJid, pubB64);
+        // Keep the replaced key decryptable for archived messages (history, newest first).
+        if (old != null && !old.isEmpty() && !old.equals(pubB64) && !old.equals(crypto.publicKeyB64())) {
+            try {
+                org.json.JSONArray arr = new org.json.JSONArray();
+                arr.put(old);
+                String hist = keyPrefs.getString("keyhist:" + bareJid, null);
+                if (hist != null && !hist.isEmpty()) {
+                    org.json.JSONArray prev = new org.json.JSONArray(hist);
+                    for (int i = 0; i < prev.length() && arr.length() < 3; i++) {
+                        String p = prev.optString(i, "");
+                        if (!p.isEmpty() && !p.equals(old) && !p.equals(pubB64)) arr.put(p);
+                    }
+                }
+                ed.putString("keyhist:" + bareJid, arr.toString());
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("KEY", "key history update failed peer=" + bareJid + ": " + t);
+            }
+            com.haligali.messenger.util.DiagLog.w("KEY",
+                    "contact key changed peer=" + bareJid + " (previous key kept for old messages)");
+        }
+        ed.apply();
         return true;
     }
 
@@ -5034,8 +5088,8 @@ public class XmppManager {
                         .build();
                 msg.setStanzaId(stanzaId);
                 addExpiry(msg, out.expiresAt);
-                // XEP-0461 message reply + HG preview fallback.
-                addReplyBlock(msg, replyToId, peer, replyPreview);
+                // XEP-0461 message reply + HG preview fallback (no preview when encrypted).
+                addReplyBlock(msg, replyToId, peer, replyPreview, !encrypted);
                 try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
                 try { msg.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("markable", "urn:xmpp:chat-markers:0")); } catch (Throwable ignored) {}
                 try {
@@ -5152,7 +5206,11 @@ public class XmppManager {
 
     /** XEP-0461 reply + HG preview fallback extensions (same as the text path). */
     private void addReplyExtensions(Message msg, String peer, String replyToId, String replyPreview) {
-        addReplyBlock(msg, replyToId, peer, replyPreview == null ? "" : replyPreview);
+        addReplyExtensions(msg, peer, replyToId, replyPreview, true);
+    }
+
+    private void addReplyExtensions(Message msg, String peer, String replyToId, String replyPreview, boolean includePreview) {
+        addReplyBlock(msg, replyToId, peer, replyPreview == null ? "" : replyPreview, includePreview);
     }
 
     /**
@@ -5166,6 +5224,16 @@ public class XmppManager {
      * @param preview plain-text snippet of the quoted message, may be empty
      */
     private void addReplyBlock(Object target, String replyToId, String to, String preview) {
+        addReplyBlock(target, replyToId, to, preview, true);
+    }
+
+    /**
+     * @param includePreview attach the plaintext hg-reply preview snippet.
+     *        Must be {@code false} for encrypted stanzas: the snippet would
+     *        leak quoted plaintext next to ciphertext (server-visible). The
+     *        receiver resolves the quote from its local DB by id instead.
+     */
+    private void addReplyBlock(Object target, String replyToId, String to, String preview, boolean includePreview) {
         if (target == null || replyToId == null || replyToId.isEmpty()) return;
         try {
             org.jivesoftware.smack.packet.StandardExtensionElement.Builder b =
@@ -5183,7 +5251,7 @@ public class XmppManager {
                     org.jivesoftware.smack.packet.StandardExtensionElement.builder(
                             "hg-reply", "urn:haligali:reply:0")
                             .addAttribute("id", replyToId);
-            String safePreview = xmlSafe(preview == null ? "" : preview);
+            String safePreview = includePreview ? xmlSafe(preview == null ? "" : preview) : "";
             if (!safePreview.isEmpty()) b.addAttribute("preview", safePreview);
             addExtension(target, b.build());
         } catch (Throwable t) {
@@ -5402,7 +5470,7 @@ public class XmppManager {
                     .setBody(wire)
                     .build();
             msg.setStanzaId(stanzaId);
-            addReplyExtensions(msg, peer, replyToId, replyPreview);
+            addReplyExtensions(msg, peer, replyToId, replyPreview, !encrypted);
             try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
             c.sendStanza(msg);
             com.haligali.messenger.util.DiagLog.i("SEND", "media sent kind=" + kind + " id=" + stanzaId + " enc=" + encrypted);
@@ -5709,7 +5777,7 @@ public class XmppManager {
                     .setBody(wire)
                     .build();
             msg.setStanzaId(stanzaId);
-            addReplyExtensions(msg, peer, replyToId, replyPreview);
+            addReplyExtensions(msg, peer, replyToId, replyPreview, !encrypted);
             try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
             c.sendStanza(msg);
             com.haligali.messenger.data.ChatStore.updateMediaLocal(out.id, out.mediaLocalPath, out.imageUri);
@@ -5787,7 +5855,7 @@ public class XmppManager {
                     .setBody(wire)
                     .build();
             stanza.setStanzaId(stanzaId);
-            addReplyExtensions(stanza, peer, msg.replyToId, msg.replyPreview);
+            addReplyExtensions(stanza, peer, msg.replyToId, msg.replyPreview, recipient == null);
             if (msg.timestamp > 0L && System.currentTimeMillis() - msg.timestamp > 30_000L) {
                 try { stanza.addExtension(new org.jivesoftware.smackx.delay.packet.DelayInformation(new java.util.Date(msg.timestamp))); } catch (Throwable ignored) {}
             }
@@ -5873,7 +5941,7 @@ public class XmppManager {
             if (m.timestamp > 0L && System.currentTimeMillis() - m.timestamp > 30_000L) {
                 try { msg.addExtension(new org.jivesoftware.smackx.delay.packet.DelayInformation(new java.util.Date(m.timestamp))); } catch (Throwable ignored) {}
             }
-            addReplyBlock(msg, m.replyToId, peer, m.replyPreview);
+            addReplyBlock(msg, m.replyToId, peer, m.replyPreview, recipient == null);
             addExpiry(msg, m.expiresAt);
             try { org.jivesoftware.smackx.receipts.DeliveryReceiptRequest.addTo(msg); } catch (Throwable ignored) {}
             try { msg.addExtension(new org.jivesoftware.smack.packet.StandardExtensionElement("markable", "urn:xmpp:chat-markers:0")); } catch (Throwable ignored) {}
@@ -6036,16 +6104,41 @@ public class XmppManager {
         return true;
     }
 
-    /** Build + send one control stanza (HGCLEAR1/HGDEL1). False when not connected. */
+    /**
+     * Build + send one control stanza (HGCLEAR1/HGDEL1/...). False when not connected.
+     *
+     * <p>Direct (non-conference) controls are encrypted with the peer's HGENC1
+     * key when we have one, so the server only sees ciphertext metadata-wise
+     * indistinguishable from chat traffic. Already-encrypted bodies (HGEDIT1
+     * wire) pass through untouched; conference controls stay plaintext (MUC
+     * listener handles them, and there is no single peer key). Without a peer
+     * key we fall back to the historical plaintext control — it carries no
+     * message content — and a failed encryption queues the body for retry
+     * instead of leaking it (fail closed, see sendControlReliableAsync).</p>
+     */
     private boolean sendControlStanza(String peer, String body) {
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return false;
+        String wireBody = body;
+        if (!isConferenceJid(peer) && crypto.isReady()
+                && body != null && !body.startsWith(com.haligali.messenger.util.Crypto.ENC_PREFIX)) {
+            PublicKey recipient = contactPublicKey(normalizeJid(peer));
+            if (recipient != null) {
+                try {
+                    wireBody = crypto.encryptFor(body, recipient);
+                } catch (GeneralSecurityException e) {
+                    com.haligali.messenger.util.DiagLog.w("SEND",
+                            "control encryption failed peer=" + peer + ", queueing instead of plaintext: " + e);
+                    return false;
+                }
+            }
+        }
         try {
             Message.Type type = isConferenceJid(peer) ? Message.Type.groupchat : Message.Type.chat;
             Message msg = c.getStanzaFactory().buildMessageStanza()
                     .to(JidCreate.entityBareFrom(peer))
                     .ofType(type)
-                    .setBody(body)
+                    .setBody(wireBody)
                     .build();
             msg.setStanzaId(java.util.UUID.randomUUID().toString());
             c.sendStanza(msg);
@@ -6283,6 +6376,10 @@ public class XmppManager {
     public void announceKey(@NonNull String peerBare, boolean force) {
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return;
+        if (!crypto.isReady()) {
+            com.haligali.messenger.util.DiagLog.w("KEY", "key announcement skipped, crypto not ready peer=" + peerBare);
+            return;
+        }
         // Key announcements are 1:1 only. Sending HGKEY1 to a MUC/groupchat leaks
         // a visible control message to all participants (and MUC OMEMO uses device
         // lists, not HGKEY1 chat messages).
