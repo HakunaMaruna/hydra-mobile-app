@@ -402,6 +402,7 @@ public class XmppManager {
             } catch (Throwable t) {
                 DiagLog.w("MUC", "bridge room flags reset failed room=" + roomJid + ": " + t);
             }
+            new Thread(() -> refreshBridgeRoomTitle(roomJid), "bridge-room-title").start();
         }
         if (ChatStore.isChannel(roomJid)) discoverDiscussionRoomIfNeeded(roomJid);
         else joinDiscussionRoomIfCommentsEnabled(roomJid);
@@ -707,6 +708,32 @@ public class XmppManager {
     }
 
     /**
+     * Refresh a bridge room's display title from server disco#info. Always
+     * overwrites stale local titles that were persisted as the raw room JID
+     * (e.g. "hydra-tg-s3973369202@conference.localhost") before the bridge
+     * metadata existed.
+     */
+    public void refreshBridgeRoomTitle(@Nullable String roomJid) {
+        if (roomJid == null || ctx == null || !ChatStore.isBridgePeer(roomJid)) return;
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated()) return;
+        try {
+            RoomPreview rp = roomPreview(roomJid);
+            if (rp == null || rp.name == null) return;
+            String name = rp.name.trim();
+            if (name.isEmpty() || name.equalsIgnoreCase(roomJid)
+                    || name.equalsIgnoreCase(displayName(roomJid))) return;
+            String current = ChatStore.titleFor(roomJid);
+            if (current == null || !current.trim().equals(name)) {
+                ChatStore.setTitle(roomJid, name);
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("BRIDGE",
+                    "room title refresh failed room=" + roomJid + ": " + t);
+        }
+    }
+
+    /**
      * Materialize an imported Telegram bridge room on this device: create the
      * local group thread, mark membership, join the MUC (so messages/avatars
      * arrive), resolve its human title and cache its vCard photo. Safe to call
@@ -723,19 +750,7 @@ public class XmppManager {
             if (c != null && c.isAuthenticated() && !isJoinedToRoom(roomJid)) {
                 joinChannel(roomJid);
             }
-            String title = ChatStore.titleFor(roomJid);
-            if (title == null || title.trim().isEmpty()
-                    || title.equalsIgnoreCase(displayName(roomJid))) {
-                try {
-                    RoomPreview rp = roomPreview(roomJid);
-                    if (rp != null && rp.name != null && !rp.name.trim().isEmpty()) {
-                        ChatStore.setTitle(roomJid, rp.name.trim());
-                    }
-                } catch (Throwable t) {
-                    com.haligali.messenger.util.DiagLog.w("BRIDGE",
-                            "room preview failed room=" + roomJid + ": " + t);
-                }
-            }
+            refreshBridgeRoomTitle(roomJid);
             if (roomPhotoNeedsSync(roomJid)) {
                 try { fetchRoomAvatar(roomJid); } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.w("AVATAR",

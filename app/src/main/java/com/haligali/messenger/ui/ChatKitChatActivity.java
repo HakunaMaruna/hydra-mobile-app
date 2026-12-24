@@ -304,6 +304,17 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         String title = getIntent().getStringExtra(EXTRA_TITLE);
         if (title == null || title.isEmpty()) title = peer;
         titleBase = XmppManager.displayName(title);
+        try {
+            if (com.haligali.messenger.data.ChatStore.isBridgePeer(peer)) {
+                String stored = com.haligali.messenger.data.ChatStore.titleFor(peer);
+                if (stored != null && !stored.trim().isEmpty()) {
+                    titleBase = XmppManager.displayName(stored.trim());
+                }
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("CHAT",
+                    "bridge title resolve failed peer=" + peer + ": " + t);
+        }
         inviteLink = getIntent().getBooleanExtra(EXTRA_INVITE_LINK, false);
         joinBarShown = false;
         // Clean up legacy leaked key/encryption control messages in group/channel chats.
