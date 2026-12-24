@@ -3,6 +3,7 @@ package com.haligali.messenger.miniapp
 import android.app.Activity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -12,6 +13,8 @@ import android.view.ViewGroup
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.webkit.WebView
+import com.haligali.messenger.util.AvatarPalette
+import com.haligali.messenger.util.PressScale
 
 object MiniAppHost {
     private const val TAG = "miniapp_host"
@@ -20,9 +23,8 @@ object MiniAppHost {
     /**
      * Свёрнутое мини-приложение: полноэкранный контейнер (вместе с живым WebView)
      * отцепляется от Activity и ждёт восстановления, а на экране остаётся
-     * компактная плашка-док. В фоне держим только одно такое приложение —
-     * второй WebView слишком дорог по памяти, а плашка не должна превращаться
-     * в панель задач.
+     * компактная плашка в ленте-карусели. В фоне держим до [MAX_MINIMIZED]
+     * приложений: шестое вытесняет самое старое, чтобы не съесть память.
      */
     private class MinimizedSession(
         val app: MiniApp,
@@ -34,17 +36,24 @@ object MiniAppHost {
         var callbackHost: Activity = originActivity!!,
     )
 
-    private var minimized: MinimizedSession? = null
+    private const val MAX_MINIMIZED = 5
+    private val minimizedSessions = mutableListOf<MinimizedSession>()
+    private var activeContainer: View? = null
+    private var activeCallback: OnBackPressedCallback? = null
     private var dockView: View? = null
+    private var dockHost: Activity? = null
+
+    /** Есть ли свёрнутые мини-приложения (для переноса стрелки «вниз»). */
+    fun hasMinimized(): Boolean = minimizedSessions.isNotEmpty()
 
     /** Текущая Activity, в content которой сейчас лежит окно мини-приложения. */
     private fun hostOf(container: View): Activity? = (container.parent as? View)?.context as? Activity
 
     fun show(activity: Activity, app: MiniApp, bottomSheet: Boolean = false) {
         val content = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
-        // Открытие нового мини-приложения закрывает и полноэкранный оверлей,
-        // и свёрнутую сессию: в фоне может жить только одно приложение.
-        close(activity)
+        // Открытие нового мини-приложения закрывает только активный оверлей:
+        // свёрнутые сессии остаются в ленте-карусели.
+        closeActiveOnly()
 
         var callbackHost: Activity = activity
         lateinit var backCallback: OnBackPressedCallback
@@ -102,7 +111,7 @@ object MiniAppHost {
         back.setPadding(dp(activity, 13), dp(activity, 13), dp(activity, 13), dp(activity, 13))
         back.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
         back.elevation = dp(activity, 6).toFloat()
-        back.setOnClickListener { close(hostOf(container) ?: activity) }
+        back.setOnClickListener { closeActive(hostOf(container) ?: activity) }
         val backLp = LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48))
         back.layoutParams = backLp
         header.addView(back)
@@ -174,7 +183,7 @@ object MiniAppHost {
         closeBtn.contentDescription = activity.getString(com.haligali.messenger.R.string.close)
         closeBtn.setPadding(dp(activity, 9), dp(activity, 9), dp(activity, 9), dp(activity, 9))
         closeBtn.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-        closeBtn.setOnClickListener { close(hostOf(container) ?: activity) }
+        closeBtn.setOnClickListener { closeActive(hostOf(container) ?: activity) }
         val closeLp = LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 44))
         closeBtn.layoutParams = closeLp
         actionsIsland.addView(closeBtn)
@@ -413,22 +422,21 @@ object MiniAppHost {
         backCallback = object : OnBackPressedCallback(true) {
             // После разворачивания поверх другого экрана закрывать нужно текущий хост,
             // а не исходную Activity, иначе оверлей останется в чужом content.
-            override fun handleOnBackPressed() { close(hostOf(container) ?: callbackHost) }
+            override fun handleOnBackPressed() { closeActive(hostOf(container) ?: callbackHost) }
         }
         (activity as? ComponentActivity)?.onBackPressedDispatcher?.addCallback(backCallback)
         container.tag = TAG to backCallback
+        activeContainer = container
+        activeCallback = backCallback
     }
 
-    /** Прячет окно мини-приложения, сохраняя WebView и показывая плашку-док. */
+    /** Прячет окно мини-приложения, сохраняя WebView и добавляя плашку в ленту. */
     private fun minimize(
         activity: Activity,
         app: MiniApp,
         container: View,
         callback: OnBackPressedCallback,
     ) {
-        if (minimized != null) return
-        // Окно могло быть развёрнуто поверх другой Activity — берём реальный хост
-        // из parent контейнера, чтобы док появился на актуальном экране.
         val host = hostOf(container) ?: activity
         val session = MinimizedSession(
             app = app,
@@ -439,39 +447,54 @@ object MiniAppHost {
             host = host,
             callbackHost = host,
         )
-        minimized = session
-        try { callback.remove() } catch (_: Throwable) {}
+        minimizedSessions.add(session)
+        // Держим не больше MAX_MINIMIZED сессий: самое старое приложение
+        // закрываем вместе с WebView, чтобы освободить память.
+        while (minimizedSessions.size > MAX_MINIMIZED) {
+            val old = minimizedSessions.removeAt(0)
+            old.callback.remove()
+            (old.container.parent as? ViewGroup)?.removeView(old.container)
+            destroyWebView(old.container)
+        }
+        callback.remove()
+        if (activeContainer === container) {
+            activeContainer = null
+            activeCallback = null
+        }
         detachDock()
         container.animate().cancel()
         container.animate()
             .alpha(0f)
             .scaleX(0.94f)
             .scaleY(0.94f)
-            .translationY(dp(activity, 24).toFloat())
-            .setDuration(160L)
+            .translationY(dp(host, 24).toFloat())
+            .setDuration(160)
             .setInterpolator(AccelerateInterpolator())
             .withEndAction {
-                if (minimized !== session) return@withEndAction
                 (container.parent as? ViewGroup)?.removeView(container)
                 container.alpha = 1f
                 container.scaleX = 1f
                 container.scaleY = 1f
                 container.translationY = 0f
-                // Если пользователь уже успел уйти на другой экран — onActivityResume
-                // подхватит сессию и покажет док уже там.
                 val target = session.host
-                if (target === host && !host.isFinishing && !host.isDestroyed) {
-                    attachDock(host, session)
+                if (minimizedSessions.contains(session) && target === host
+                    && !host.isFinishing && !host.isDestroyed) {
+                    attachDock(host, animate = true)
                 }
             }
             .start()
     }
 
     /** Возвращает свёрнутое приложение на экран без перезагрузки WebView. */
-    private fun restoreMinimized(activity: Activity) {
-        val session = minimized ?: return
-        minimized = null
+    private fun restoreMinimized(session: MinimizedSession) {
+        if (!minimizedSessions.remove(session)) return
+        val fallback = session.originActivity
+        var activity = dockHost ?: session.host
+        if (activity.isFinishing || activity.isDestroyed) {
+            activity = if (fallback != null && !fallback.isFinishing && !fallback.isDestroyed) fallback else session.host
+        }
         detachDock()
+        closeActiveOnly()
         session.callback.remove()
         val content = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
         // Убираем возможные старые оверлеи, но не трогаем саму сессию.
@@ -492,188 +515,294 @@ object MiniAppHost {
         (activity as? ComponentActivity)?.onBackPressedDispatcher?.addCallback(session.callback)
         session.host = activity
         session.callbackHost = activity
+        activeContainer = container
+        activeCallback = session.callback
+        container.tag = TAG to session.callback
         container.animate().cancel()
         container.animate()
             .alpha(1f)
             .scaleX(1f)
             .scaleY(1f)
             .translationY(0f)
-            .setDuration(220L)
+            .setDuration(220)
             .setInterpolator(DecelerateInterpolator())
             .start()
+        updateJumpBottom(activity)
     }
 
-    /** Компактная плашка свёрнутого приложения: тап — развернуть, крестик — закрыть. */
-    private fun attachDock(activity: Activity, session: MinimizedSession) {
+    /** Строит (или перестраивает) стеклянную ленту-карусель свёрнутых приложений. */
+    private fun attachDock(activity: Activity, animate: Boolean = false) {
         val content = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
         detachDock()
-        val dock = LinearLayout(activity)
-        dock.orientation = LinearLayout.HORIZONTAL
-        dock.gravity = android.view.Gravity.CENTER_VERTICAL
-        dock.background = activity.getDrawable(com.haligali.messenger.R.drawable.bg_chat_header_island)
-        dock.elevation = dp(activity, 10).toFloat()
-        dock.setPadding(dp(activity, 6), 0, dp(activity, 4), 0)
-        dock.minimumHeight = dp(activity, 48)
-        dock.clipToOutline = true
+        if (minimizedSessions.isEmpty()) return
+        val tray = FrameLayout(activity)
+        tray.background = activity.getDrawable(com.haligali.messenger.R.drawable.bg_chat_header_island)
+        tray.elevation = dp(activity, 10).toFloat()
+        tray.clipToOutline = true
+        tray.tag = TAG_DOCK
+
+        val scroll = HorizontalScrollView(activity)
+        scroll.isHorizontalScrollBarEnabled = false
+        scroll.overScrollMode = View.OVER_SCROLL_NEVER
+        val row = LinearLayout(activity)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = android.view.Gravity.CENTER_VERTICAL
+        row.setPadding(dp(activity, 4), 0, dp(activity, 4), 0)
+
+        for (session in minimizedSessions) {
+            val item = LinearLayout(activity)
+            item.orientation = LinearLayout.HORIZONTAL
+            item.gravity = android.view.Gravity.CENTER_VERTICAL
+            item.setPadding(dp(activity, 4), 0, dp(activity, 2), 0)
+            item.background = activity.getDrawable(com.haligali.messenger.R.drawable.bg_tab_ripple)
+            item.isClickable = true
+            item.setOnClickListener {
+                com.haligali.messenger.util.UiHaptics.tap(item)
+                restoreMinimized(session)
+            }
+            PressScale.attach(item)
+
+            val badge = TextView(activity)
+            badge.layoutParams = LinearLayout.LayoutParams(dp(activity, 28), dp(activity, 28))
+            badge.gravity = android.view.Gravity.CENTER
+            badge.background = activity.getDrawable(com.haligali.messenger.R.drawable.avatar_bg)
+            badge.text = session.app.title.trim().take(1).uppercase().ifEmpty { "?" }
+            badge.textSize = 12f
+            badge.setTextColor(0xFFFFFFFF.toInt())
+            badge.setTypeface(badge.typeface, android.graphics.Typeface.BOLD)
+            AvatarPalette.tint(badge, activity, session.app.id)
+            item.addView(badge)
+
+            val label = TextView(activity)
+            val labelLp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            labelLp.marginStart = dp(activity, 6)
+            labelLp.marginEnd = dp(activity, 4)
+            label.layoutParams = labelLp
+            label.text = session.app.title.trim().ifEmpty { "Мини-приложение" }
+            label.textSize = 13f
+            label.maxLines = 1
+            label.ellipsize = android.text.TextUtils.TruncateAt.END
+            label.maxWidth = dp(activity, 92)
+            label.setTextColor(activity.getColor(com.haligali.messenger.R.color.chats_text_primary))
+            label.setTypeface(label.typeface, android.graphics.Typeface.BOLD)
+            item.addView(label)
+
+            val dismiss = ImageButton(activity)
+            dismiss.setImageResource(com.haligali.messenger.R.drawable.ic_close)
+            dismiss.setBackgroundResource(android.R.color.transparent)
+            dismiss.setColorFilter(activity.getColor(com.haligali.messenger.R.color.chats_text_secondary))
+            dismiss.contentDescription = activity.getString(com.haligali.messenger.R.string.close)
+            dismiss.setPadding(dp(activity, 8), dp(activity, 8), dp(activity, 8), dp(activity, 8))
+            dismiss.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+            dismiss.setOnClickListener {
+                com.haligali.messenger.util.UiHaptics.tap(dismiss)
+                dismissSession(session, activity)
+            }
+            dismiss.layoutParams = LinearLayout.LayoutParams(dp(activity, 30), dp(activity, 30))
+            item.addView(dismiss)
+
+            item.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(activity, 40)
+            )
+            row.addView(item)
+        }
+
+        scroll.addView(row, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        val screenW = activity.resources.displayMetrics.widthPixels
+        val maxW = (screenW - dp(activity, 24)).coerceAtLeast(dp(activity, 96))
+        row.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(dp(activity, 48), View.MeasureSpec.EXACTLY)
+        )
+        val trayW = row.measuredWidth.coerceIn(dp(activity, 96), maxW)
+        tray.addView(scroll, FrameLayout.LayoutParams(trayW, FrameLayout.LayoutParams.MATCH_PARENT))
+
         val dockLp = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
+            trayW,
             dp(activity, 48),
             android.view.Gravity.BOTTOM or android.view.Gravity.END
         )
-        // В чате поднимаем плашку над композером (и панелью запуска мини-приложения,
-        // если она есть), в остальных экранах — над нижним островом.
+        dockLp.setMargins(0, 0, dp(activity, 12), dockBottomMargin(activity))
+        tray.layoutParams = dockLp
+        content.addView(tray, dockLp)
+        dockView = tray
+        dockHost = activity
+        for (session in minimizedSessions) {
+            session.host = activity
+            session.callbackHost = activity
+        }
+        if (animate) {
+            tray.alpha = 0f
+            tray.scaleX = 0.9f
+            tray.scaleY = 0.9f
+            tray.translationY = dp(activity, 16).toFloat()
+            tray.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .translationY(0f)
+                .setDuration(190)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
+        updateJumpBottom(activity)
+    }
+
+    private fun dockBottomMargin(activity: Activity): Int {
         val composerHost = activity.findViewById<View>(com.haligali.messenger.R.id.composerHost)
-        var bottomMargin = if (composerHost != null && composerHost.height > 0) {
+        var bottom = if (composerHost != null && composerHost.height > 0) {
             composerHost.height + dp(activity, 12)
         } else {
             dp(activity, 104)
         }
-        // Над панелью «Открыть приложение», чтобы плашка не перекрывала кнопку запуска.
-        val botStartBar = activity.findViewById<View>(com.haligali.messenger.R.id.botStartBar)
-        if (botStartBar != null && botStartBar.visibility == View.VISIBLE && botStartBar.height > 0) {
-            bottomMargin += botStartBar.height + dp(activity, 8)
+        val botBar = activity.findViewById<View>(com.haligali.messenger.R.id.botStartBar)
+        if (botBar != null && botBar.visibility == View.VISIBLE && botBar.height > 0) {
+            bottom += botBar.height + dp(activity, 8)
         }
-        dockLp.setMargins(0, 0, dp(activity, 12), bottomMargin)
-        dock.layoutParams = dockLp
-
-        val badge = TextView(activity)
-        badge.layoutParams = LinearLayout.LayoutParams(dp(activity, 32), dp(activity, 32))
-        badge.gravity = android.view.Gravity.CENTER
-        badge.background = activity.getDrawable(com.haligali.messenger.R.drawable.avatar_bg)
-        badge.text = session.app.title.trim().take(1).uppercase().ifEmpty { "?" }
-        badge.textSize = 13f
-        com.haligali.messenger.util.FontPrefs.applyStyle(badge, android.graphics.Typeface.BOLD)
-        com.haligali.messenger.util.AvatarPalette.tint(badge, activity, session.app.id)
-        dock.addView(badge)
-
-        val label = TextView(activity)
-        label.text = session.app.title
-        label.setTextColor(activity.getColor(com.haligali.messenger.R.color.chats_text_primary))
-        label.textSize = 14f
-        com.haligali.messenger.util.FontPrefs.applyStyle(label, android.graphics.Typeface.BOLD)
-        label.maxLines = 1
-        label.ellipsize = android.text.TextUtils.TruncateAt.END
-        label.maxWidth = dp(activity, 150)
-        val labelLp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-        labelLp.setMargins(dp(activity, 8), 0, dp(activity, 6), 0)
-        label.layoutParams = labelLp
-        dock.addView(label)
-
-        val dismiss = ImageButton(activity)
-        dismiss.setImageResource(com.haligali.messenger.R.drawable.ic_close)
-        val rippleAttr = android.util.TypedValue()
-        activity.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, rippleAttr, true)
-        dismiss.setBackgroundResource(rippleAttr.resourceId)
-        dismiss.setColorFilter(activity.getColor(com.haligali.messenger.R.color.chats_text_secondary))
-        dismiss.contentDescription = activity.getString(com.haligali.messenger.R.string.close)
-        dismiss.setPadding(dp(activity, 9), dp(activity, 9), dp(activity, 9), dp(activity, 9))
-        dismiss.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-        dismiss.layoutParams = LinearLayout.LayoutParams(dp(activity, 36), dp(activity, 36))
-        dismiss.setOnClickListener {
-            com.haligali.messenger.util.UiHaptics.tap(dismiss)
-            dismissMinimized()
-        }
-        dock.addView(dismiss)
-
-        dock.setOnClickListener {
-            com.haligali.messenger.util.UiHaptics.tap(dock)
-            restoreMinimized(session.host)
-        }
-        com.haligali.messenger.util.PressScale.attach(dock)
-        dock.tag = TAG_DOCK
-        dock.alpha = 0f
-        dock.scaleX = 0.9f
-        dock.scaleY = 0.9f
-        dock.translationY = dp(activity, 16).toFloat()
-        content.addView(dock)
-        dock.animate()
-            .alpha(1f)
-            .scaleX(1f)
-            .scaleY(1f)
-            .translationY(0f)
-            .setDuration(190L)
-            .setInterpolator(DecelerateInterpolator())
-            .start()
-        dockView = dock
+        return bottom
     }
 
     private fun detachDock() {
-        val dock = dockView ?: return
-        dock.animate().cancel()
-        (dock.parent as? ViewGroup)?.removeView(dock)
+        dockView?.let { view ->
+            view.animate().cancel()
+            (view.parent as? ViewGroup)?.removeView(view)
+        }
         dockView = null
+        val prev = dockHost
+        dockHost = null
+        if (prev != null) updateJumpBottom(prev)
     }
 
-    private fun dismissMinimized() {
-        val session = minimized ?: return
-        minimized = null
-        detachDock()
-        try { session.callback.remove() } catch (_: Throwable) {}
+    private fun dismissSession(session: MinimizedSession, activity: Activity) {
+        if (!minimizedSessions.remove(session)) return
+        session.callback.remove()
+        (session.container.parent as? ViewGroup)?.removeView(session.container)
         destroyWebView(session.container)
+        if (minimizedSessions.isEmpty()) {
+            detachDock()
+        } else {
+            attachDock(activity, animate = false)
+        }
     }
 
-    /** Освобождает WebView сессии, чтобы не держать память после закрытия. */
+    /** Закрывает все свёрнутые сессии (используется при полном закрытии хоста). */
+    private fun dismissAllMinimized() {
+        val sessions = minimizedSessions.toList()
+        minimizedSessions.clear()
+        for (session in sessions) {
+            session.callback.remove()
+            (session.container.parent as? ViewGroup)?.removeView(session.container)
+            destroyWebView(session.container)
+        }
+        detachDock()
+    }
+
+    /** Закрывает только активный оверлей, не трогая свёрнутые сессии. */
+    private fun closeActiveOnly() {
+        activeCallback?.remove()
+        activeCallback = null
+        val container = activeContainer
+        activeContainer = null
+        if (container != null) {
+            (container.parent as? ViewGroup)?.removeView(container)
+            destroyWebView(container)
+        }
+    }
+
+    /** Закрывает активный оверлей и возвращает ленту свёрнутых на текущий экран. */
+    private fun closeActive(activity: Activity) {
+        closeActiveOnly()
+        if (minimizedSessions.isNotEmpty() && !activity.isFinishing && !activity.isDestroyed) {
+            attachDock(activity, animate = true)
+        } else {
+            detachDock()
+        }
+    }
+
+    /** Двигает стрелку «вниз» влево, пока внизу справа висит лента свёрнутых. */
+    fun updateJumpBottom(activity: Activity) {
+        val jump = activity.findViewById<View>(com.haligali.messenger.R.id.jumpBottom) ?: return
+        val lp = jump.layoutParams as? FrameLayout.LayoutParams ?: return
+        val docked = minimizedSessions.isNotEmpty()
+        lp.gravity = android.view.Gravity.BOTTOM or
+                (if (docked) android.view.Gravity.START else android.view.Gravity.END)
+        lp.leftMargin = if (docked) dp(activity, 12) else 0
+        lp.rightMargin = if (docked) 0 else dp(activity, 10)
+        val composerHost = activity.findViewById<View>(com.haligali.messenger.R.id.composerHost)
+        lp.bottomMargin = if (composerHost != null && composerHost.height > 0) {
+            composerHost.height + dp(activity, 12)
+        } else {
+            dp(activity, 96)
+        }
+        jump.layoutParams = lp
+    }
+
     private fun destroyWebView(root: View) {
         if (root is WebView) {
             try {
                 root.stopLoading()
                 root.loadUrl("about:blank")
                 root.destroy()
-            } catch (_: Throwable) {}
+            } catch (_: RuntimeException) {}
             return
         }
         if (root is ViewGroup) {
-            for (i in 0 until root.childCount) destroyWebView(root.getChildAt(i))
+            for (i in root.childCount - 1 downTo 0) destroyWebView(root.getChildAt(i))
         }
     }
 
-    /** Вызывается из BaseActivity.onResume: переносит док на активный экран. */
     fun onActivityResume(activity: Activity) {
-        val session = minimized ?: return
-        if (session.host === activity && dockView?.parent != null) return
-        // Во время анимации сворачивания док ещё не создан — его покажет withEndAction.
-        if (dockView == null && session.host === activity) return
-        session.host = activity
-        attachDock(activity, session)
+        if (minimizedSessions.isEmpty()) {
+            updateJumpBottom(activity)
+            return
+        }
+        val content = activity.findViewById<FrameLayout>(android.R.id.content)
+        if (activeContainer != null && activeContainer?.parent === content) {
+            updateJumpBottom(activity)
+            return
+        }
+        if (dockHost === activity && dockView?.parent != null) {
+            updateJumpBottom(activity)
+            return
+        }
+        attachDock(activity, animate = true)
     }
 
-    /**
-     * Вызывается из BaseActivity.onDestroy. Свёрнутое приложение переживает уход
-     * с исходного экрана (например, back из чата в список чатов): WebView остаётся
-     * живым, а onActivityResume следующей активити заново покажет док. Док с умирающей
-     * активити снимаем, чтобы не держать ссылку на её window.
-     */
     fun onActivityDestroyed(activity: Activity) {
-        val session = minimized ?: return
-        if (session.originActivity === activity) session.originActivity = null
-        if (session.host === activity) {
-            detachDock()
+        val content = activity.findViewById<FrameLayout>(android.R.id.content)
+        if (activeContainer != null && activeContainer?.parent === content) {
+            closeActiveOnly()
         }
-        val parent = session.container.parent
-        if (parent is ViewGroup && parent === activity.findViewById<View>(android.R.id.content)) {
-            parent.removeView(session.container)
+        if (dockHost === activity) detachDock()
+        for (session in minimizedSessions) {
+            if (session.originActivity === activity) session.originActivity = null
+            if (session.host === activity) session.host = session.originActivity ?: activity
+            if (session.container.parent === content) {
+                (session.container.parent as? ViewGroup)?.removeView(session.container)
+            }
+            session.callback.remove()
         }
-        try { session.callback.remove() } catch (_: Throwable) {}
     }
 
     fun close(activity: Activity) {
-        // Закрытие любого окна мини-приложения сбрасывает и свёрнутую сессию:
-        // в фоне может оставаться максимум одно приложение.
-        if (minimized != null) {
-            dismissMinimized()
-        }
+        closeActiveOnly()
+        dismissAllMinimized()
         detachDock()
-        val content = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
-        for (i in content.childCount - 1 downTo 0) {
-            val v = content.getChildAt(i)
-            val tag = v.tag
-            if (tag is Pair<*, *> && tag.first == TAG) {
-                (tag.second as? OnBackPressedCallback)?.remove()
-                content.removeView(v)
-            } else if (tag == TAG) {
-                content.removeView(v)
+        val content = activity.findViewById<FrameLayout>(android.R.id.content)
+        if (content != null) {
+            for (i in content.childCount - 1 downTo 0) {
+                val v = content.getChildAt(i)
+                val tag = v.tag
+                if (tag is Pair<*, *> && tag.first == TAG) {
+                    (tag.second as? OnBackPressedCallback)?.remove()
+                    content.removeView(v)
+                } else if (tag == TAG) {
+                    content.removeView(v)
+                }
             }
         }
     }
