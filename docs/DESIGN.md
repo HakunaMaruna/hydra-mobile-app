@@ -78,6 +78,7 @@ Display 28 · H1 22 · H2 18 · Title 16 · TitleLarge 17 · Body 15 · BodyStro
 ### Чат и composer (`composer_bar.xml`, `ChatKitChatActivity.java`)
 - Пузыри плоские, асимметричный хвост; дата-разделитель — chip.
 - Кнопка отправки: состояние selected при наличии текста/записи/превью записи; акцентная заливка.
+- Верхний scrim (`bg_chat_top_scrim.xml`, 104dp) под плавающей шапкой: сообщения не просвечивают сквозь статус-бар и glass-пилюли, градиент от `hg_chat_scrim_*` к прозрачному.
 
 ## Чеклист статусов
 
@@ -89,9 +90,10 @@ Display 28 · H1 22 · H2 18 · Title 16 · TitleLarge 17 · Body 15 · BodyStro
 - [x] Остров: 26dp иконки, 56dp capsule, alpha idle 0.75
 - [x] Composer: акцентная кнопка отправки (selector + selected state)
 - [x] Аватары: `util/AvatarPalette.java` + палитра `hg_avatar_1..7`, применение в чатах/каталоге
-- [ ] Проверка: grep dangling-ресурсов, git diff, сборка APK через GitHub Actions `build-apk.yml` (workflow_dispatch ветки `design/craft-pass`)
-- [ ] Опционально: установка APK на эмулятор `hydra-light-1`, скриншоты, фиксы
-- [ ] Коммит и push ветки `design/craft-pass`
+- [x] Чат: верхний scrim под плавающей шапкой (`bg_chat_top_scrim.xml`)
+- [x] Проверка: grep dangling-ресурсов, git diff, сборка APK через GitHub Actions `build-apk.yml` (run 51648928543)
+- [x] Установка APK на эмулятор `hydra-light-1`, проверка тёмной/светлой темы, скриншоты в `docs/screenshots/craft-pass/`
+- [x] Коммит и push ветки `design/craft-pass`
 
 ## Как продолжить
 

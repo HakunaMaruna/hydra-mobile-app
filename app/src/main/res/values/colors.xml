@@ -153,6 +153,11 @@
 
     <!-- Transparent helpers -->
     <color name="hg_transparent">#00000000</color>
+    <!-- Scrim behind the floating chat header: keeps the status bar and pills
+         readable when messages scroll under them. Fades from bg to transparent. -->
+    <color name="hg_chat_scrim_top">#F2F7F7F8</color>
+    <color name="hg_chat_scrim_mid">#99F7F7F8</color>
+    <color name="hg_chat_scrim_end">#00F7F7F8</color>
 
     <!-- Semi-transparent composer island over chat wallpaper -->
     <color name="hg_composer_island_bg">#CCFFFFFF</color>

@@ -285,6 +285,16 @@
         android:visibility="gone"/>
     </LinearLayout>
 
+    <!-- Header scrim: sits under the header pills, fades into the wallpaper. -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="104dp"
+        android:layout_gravity="top"
+        android:background="@drawable/bg_chat_top_scrim"
+        android:clickable="false"
+        android:focusable="false"
+        android:importantForAccessibility="no"/>
+
     <!-- Transparent header: floats over messages; buttons stay dark/opaque for readability. -->
     <FrameLayout android:id="@+id/chatHeader"
         android:layout_width="match_parent"
