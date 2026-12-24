@@ -551,7 +551,7 @@ class XmppRelay(slixmpp.ClientXMPP):
     async def send_room(
         self, room_jid: str, body: str, stanza_id: str = "",
         reply_to: str = "", reply_preview: str = "",
-        delay_ts: int | None = None,
+        delay_ts: int | None = None, author_name: str = "",
     ) -> bool:
         if not self.ready.is_set():
             return False
@@ -571,6 +571,12 @@ class XmppRelay(slixmpp.ClientXMPP):
                     ET.SubElement(msg.xml, "hg-reply", {
                         "xmlns": "urn:haligali:reply:0", "id": reply_to, "preview": reply_preview,
                     })
+            if author_name:
+                # Telegram sender display name for Hydra's group author header.
+                # Kept as an extension so old clients still get the text body.
+                ET.SubElement(msg.xml, "{urn:haligali:bridge:0}hg-author", {
+                    "name": str(author_name).strip()[:80],
+                })
             if delay_ts:
                 # History backfill: mark the stanza with its original Telegram
                 # timestamp so Hydra stores it in the right place and does not
@@ -810,17 +816,26 @@ class BridgeRelay:
         try:
             if getattr(msg, "geo", None) is not None:
                 geo = msg.geo
-                return f"[Геолокация: {getattr(geo, 'lat', '?')}, {getattr(geo, 'long', '?')}]"
+                lat = getattr(geo, "lat", "?")
+                lon = getattr(geo, "long", "?")
+                return f"📍 Геолокация: https://maps.google.com/?q={lat},{lon}"
             if getattr(msg, "contact", None) is not None:
                 c = msg.contact
                 first = getattr(c, "first_name", "") or ""
                 last = getattr(c, "last_name", "") or ""
                 phone = getattr(c, "phone_number", "") or ""
-                return f"[Контакт: {' '.join(p for p in (first, last) if p).strip()} {phone}]".strip()
+                name = " ".join(p for p in (first, last) if p).strip()
+                return f"👤 Контакт: {name} {phone}".strip()
             if getattr(msg, "poll", None) is not None:
                 poll = getattr(msg.poll, "poll", None) or msg.poll
                 q = getattr(poll, "question", "") or ""
-                return f"[Опрос: {q}]" if q else "[Опрос]"
+                lines = [f"📊 Опрос: {q}" if q else "📊 Опрос"]
+                answers = getattr(poll, "answers", None) or []
+                for i, ans in enumerate(answers, 1):
+                    txt = getattr(ans, "text", None) or ""
+                    if txt:
+                        lines.append(f"{i}. {txt}")
+                return "\n".join(lines)
             if getattr(msg, "media", None) is not None:
                 return "[Медиа]"
         except Exception:
@@ -845,14 +860,8 @@ class BridgeRelay:
         return name
 
     async def format_telegram_caption(self, msg, mapping: dict[str, Any]) -> str:
-        caption = (getattr(msg, "message", None) or "").strip()
-        kind = str(mapping.get("external_chat_type") or "").strip().lower()
-        if kind not in ("chat", "group", "supergroup"):
-            return caption
-        name = await self._telegram_sender_name(msg)
-        if caption:
-            return f"{name}: {caption}" if name else caption
-        return name or ""
+        # Caption text only: sender attribution comes from hg-author on the stanza.
+        return (getattr(msg, "message", None) or "").strip()
 
     def _mapping_for_account(self, aid: int, ext: str) -> dict[str, Any] | None:
         for m in self.mappings_by_account.get(aid, []):
@@ -971,7 +980,10 @@ class BridgeRelay:
             if not body:
                 body = await self.format_telegram_body(msg, mapping)
             stanza_id = uuid.uuid4().hex
-            if body and await self.xmpp.send_room(room, body, stanza_id=stanza_id, delay_ts=ts):
+            author_name = ""
+            if str(mapping.get("external_chat_type") or "").strip().lower() in ("chat", "group", "supergroup"):
+                author_name = await self._telegram_sender_name(msg)
+            if body and await self.xmpp.send_room(room, body, stanza_id=stanza_id, delay_ts=ts, author_name=author_name):
                 record_message(
                     ta.id, ext, str(msg.id), "in", xmpp_id=stanza_id,
                     sender_external=str(getattr(msg, "sender_id", "") or ""), ts=ts,
@@ -982,13 +994,11 @@ class BridgeRelay:
 
     async def format_telegram_body(self, msg, mapping: dict[str, Any]) -> str:
         text = (getattr(msg, "message", None) or "").strip()
-        kind = str(mapping.get("external_chat_type") or "").strip().lower()
         if not text:
             text = self._telegram_fallback_text(msg) or "[медиа]"
-        if kind not in ("chat", "group", "supergroup"):
-            return text
-        name = await self._telegram_sender_name(msg)
-        return f"{name}: {text}" if name else text
+        # Sender name is carried by the hg-author extension for group chats,
+        # so the body itself stays clean like a native Telegram bubble.
+        return text
 
     async def handle_telegram_message(self, ta: TelegramAccount, event) -> None:
         msg = event.message
@@ -1031,14 +1041,18 @@ class BridgeRelay:
         if not body:
             body = await self.format_telegram_body(msg, mapping)
         room = str(mapping.get("room_jid") or "").strip().lower()
+        author_name = ""
+        if str(mapping.get("external_chat_type") or "").strip().lower() in ("chat", "group", "supergroup"):
+            author_name = await self._telegram_sender_name(msg)
         if info and body and body.startswith(MEDIA_PREFIX):
             # Reply metadata for media travels inside HGMEDIA1 JSON.
-            await self.xmpp.send_room(room, body, stanza_id=stanza_id)
+            await self.xmpp.send_room(room, body, stanza_id=stanza_id, author_name=author_name)
         else:
             reply_id, reply_preview = await self._telegram_reply_context(ta, msg, mapping)
             await self.xmpp.send_room(
                 room, body, stanza_id=stanza_id,
                 reply_to=reply_id, reply_preview=reply_preview,
+                author_name=author_name,
             )
 
     async def handle_telegram_edited(self, ta: TelegramAccount, event) -> None:

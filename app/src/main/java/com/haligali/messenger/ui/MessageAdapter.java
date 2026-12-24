@@ -5301,7 +5301,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             String own = com.haligali.messenger.XmppManager.get(ctx).ownBareJid();
             if (own != null && own.contains("@")) domain = own.substring(own.indexOf('@') + 1);
         } catch (Throwable ignored) {}
-        String authorJid = authorJidOf(m, domain);
+        // Telegram bridge supplies the real sender name in hg-author; show it
+        // verbatim instead of treating it as a local JID / @nick.
+        boolean bridgeAuthor = com.haligali.messenger.data.ChatStore.isBridgePeer(m.peer)
+                && m.author != null && !m.author.trim().isEmpty();
+        String authorJid = bridgeAuthor ? m.author.trim() : authorJidOf(m, domain);
         if (groupMode && !commentsMode) {
             // Group chat: header only attributes OTHER people's messages, and
             // only at the head of a same-sender burst (Telegram pattern).
@@ -5310,7 +5314,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (pos > 0 && pos <= items.size()
                     && groupedWith(items, pos, -1)) {
                 Msg prev = items.get(pos - 1);
-                String prevJid = prev == null ? null : authorJidOf(prev, domain);
+                String prevJid = null;
+                if (prev != null) {
+                    prevJid = (com.haligali.messenger.data.ChatStore.isBridgePeer(prev.peer)
+                            && prev.author != null && !prev.author.trim().isEmpty())
+                            ? prev.author.trim() : authorJidOf(prev, domain);
+                }
                 if (authorJid.equalsIgnoreCase(prevJid == null ? "" : prevJid)) return;
             }
         }
@@ -5321,7 +5330,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         if (authorJid == null || authorJid.isEmpty()) return;
         String at = com.haligali.messenger.util.Usernames.atName(authorJid);
-        String name = at.isEmpty() ? com.haligali.messenger.XmppManager.displayName(authorJid) : at;
+        String name = bridgeAuthor
+                ? m.author.trim()
+                : (at.isEmpty() ? com.haligali.messenger.XmppManager.displayName(authorJid) : at);
         if (h.authorName != null) {
             h.authorName.setText(name);
             h.authorName.setTextColor(ContextCompat.getColor(ctx,
@@ -5347,6 +5358,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final String profileTitle = name;
         h.authorRow.setOnClickListener(v -> {
             if (selectionMode) { toggleSelection(m); return; }
+            if (bridgeAuthor) return;
             openAuthorProfile(ctx, profileJid, profileTitle);
         });
         h.authorRow.setOnLongClickListener(v -> {

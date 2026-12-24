@@ -576,6 +576,23 @@ public final class MucManager {
                     } catch (Throwable t) {
                         DiagLog.w("MUC", "author parse failed room=" + roomJid + ": " + t);
                     }
+                    // Telegram bridge sends the real sender name in hg-author;
+                    // show it in the group author header instead of "telegram".
+                    try {
+                        for (org.jivesoftware.smack.packet.XmlElement _e : msg.getExtensions()) {
+                            if ("hg-author".equals(_e.getElementName())
+                                    && "urn:haligali:bridge:0".equals(_e.getNamespace())
+                                    && _e instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
+                                String an = ((org.jivesoftware.smack.packet.StandardExtensionElement) _e).getAttributeValue("name");
+                                if (an != null && !an.trim().isEmpty()) {
+                                    m.author = an.trim();
+                                    break;
+                                }
+                            }
+                        }
+                    } catch (Throwable t) {
+                        DiagLog.w("MUC", "bridge author parse failed room=" + roomJid + ": " + t);
+                    }
                     try {
                         for (org.jivesoftware.smack.packet.XmlElement _e : msg.getExtensions()) {
                             if ("silent".equals(_e.getElementName()) && "urn:haligali:channel:0".equals(_e.getNamespace())) { m.silent = true; break; }
