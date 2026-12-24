@@ -24,6 +24,7 @@ import re
 import ssl
 import time
 import urllib.request
+import uuid
 from typing import Any
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -49,7 +50,10 @@ MEDIA_MAX_BYTES = int(os.environ.get("BRIDGE_MAX_MEDIA_BYTES") or str(95 * 1024 
 
 from bridge_crypto import decrypt_text
 from bridge_db import (
+    get_external_msg_id_by_xmpp,
     get_session,
+    get_xmpp_id_by_external,
+    has_message,
     init_db,
     list_active_accounts,
     list_enabled_mappings_for_active_accounts,
@@ -171,7 +175,7 @@ class TelegramAccount:
         self.chat_id_to_external: dict[int, str] = {}
         # external_chat_id -> deque of (text, expires_at) for messages sent from Hydra
         self.pending_outbound: dict[str, collections.deque] = collections.defaultdict(collections.deque)
-        self._handler = None
+        self._handlers: list[tuple[Any, Any]] = []
 
     async def start(self) -> bool:
         sess = get_session(self.id)
@@ -188,8 +192,13 @@ class TelegramAccount:
                 await self.client.disconnect()
                 return False
             from telethon import events  # lazy import keeps mock/test environments usable
-            self._handler = self._on_new_message
-            self.client.add_event_handler(self._handler, events.NewMessage())
+            self._handlers = [
+                (self._on_new_message, events.NewMessage()),
+                (self._on_edited_message, events.MessageEdited()),
+                (self._on_deleted_messages, events.MessageDeleted()),
+            ]
+            for callback, event_builder in self._handlers:
+                self.client.add_event_handler(callback, event_builder)
             await self._load_entities()
             self.ready = True
             name = self.acc.get("external_name") or self.acc.get("external_user_id") or ""
@@ -203,11 +212,12 @@ class TelegramAccount:
     async def stop(self) -> None:
         self.ready = False
         if self.client is not None:
-            try:
-                if self._handler is not None:
-                    self.client.remove_event_handler(self._handler)
-            except Exception:
-                pass
+            for callback, _event_builder in self._handlers:
+                try:
+                    self.client.remove_event_handler(callback)
+                except Exception:
+                    pass
+            self._handlers = []
             try:
                 await self.client.disconnect()
             except Exception:
@@ -277,14 +287,16 @@ class TelegramAccount:
             raise TgClientError(f"telegram_entity_not_found:{external_id}")
         return entity
 
-    async def send_text(self, external_id: str, text: str):
+    async def send_text(self, external_id: str, text: str, reply_to: int | None = None):
         entity = await self.resolve_entity(external_id)
+        if reply_to:
+            return await self.client.send_message(entity, text, reply_to=int(reply_to))
         return await self.client.send_message(entity, text)
 
     async def send_media(
         self, external_id: str, kind: str, data: bytes, mime: str,
         name: str, caption: str = "", duration_ms: int = 0,
-        width: int = 0, height: int = 0,
+        width: int = 0, height: int = 0, reply_to: int | None = None,
     ):
         """Send a Hydra media message (already decrypted) to Telegram."""
         from telethon.tl.types import (
@@ -303,6 +315,8 @@ class TelegramAccount:
         bio = io.BytesIO(data)
         bio.name = fname
         kwargs: dict[str, Any] = {"caption": caption or None, "mime_type": mime or None}
+        if reply_to:
+            kwargs["reply_to"] = int(reply_to)
         if kind == "image":
             kwargs["force_document"] = False
         elif kind == "video":
@@ -346,6 +360,18 @@ class TelegramAccount:
             await self.relay.handle_telegram_message(self, event)
         except Exception as e:
             log(f"account {self.id}: telegram message relay failed: {e!r}")
+
+    async def _on_edited_message(self, event) -> None:
+        try:
+            await self.relay.handle_telegram_edited(self, event)
+        except Exception as e:
+            log(f"account {self.id}: telegram edit relay failed: {e!r}")
+
+    async def _on_deleted_messages(self, event) -> None:
+        try:
+            await self.relay.handle_telegram_deleted(self, event)
+        except Exception as e:
+            log(f"account {self.id}: telegram delete relay failed: {e!r}")
 
 
 class XmppRelay(slixmpp.ClientXMPP):
@@ -454,7 +480,10 @@ class XmppRelay(slixmpp.ClientXMPP):
             log("room vcard set failed", room, repr(e))
             return False
 
-    async def send_room(self, room_jid: str, body: str) -> bool:
+    async def send_room(
+        self, room_jid: str, body: str, stanza_id: str = "",
+        reply_to: str = "", reply_preview: str = "",
+    ) -> bool:
         if not self.ready.is_set():
             return False
         room = room_jid.strip().lower()
@@ -463,7 +492,17 @@ class XmppRelay(slixmpp.ClientXMPP):
         if room not in self.joined:
             return False
         try:
-            self.send_message(mto=room, mbody=body, mtype="groupchat")
+            msg = self.make_message(mto=room, mbody=body, mtype="groupchat")
+            if stanza_id:
+                msg["id"] = stanza_id
+            if reply_to:
+                # XEP-0461 reply + Hydra preview extension, same format the app sends.
+                r = ET.SubElement(msg.xml, "reply", {"xmlns": "urn:xmpp:reply:0", "id": reply_to, "to": room})
+                if reply_preview:
+                    ET.SubElement(msg.xml, "hg-reply", {
+                        "xmlns": "urn:haligali:reply:0", "id": reply_to, "preview": reply_preview,
+                    })
+            msg.send()
             return True
         except Exception as e:
             log("send MUC failed", room, repr(e))
@@ -484,8 +523,19 @@ class XmppRelay(slixmpp.ClientXMPP):
         if not body:
             return
         stanza_id = str(msg.get("id") or "")
+        reply_id = ""
+        try:
+            el = msg.xml.find("{urn:xmpp:reply:0}reply")
+            if el is None:
+                el = msg.xml.find("{urn:haligali:reply:0}hg-reply")
+            if el is not None:
+                reply_id = str(el.get("id") or "")
+        except Exception:
+            reply_id = ""
         if self.relay is not None:
-            asyncio.ensure_future(self.relay.handle_xmpp_message(room, nick, body, stanza_id))
+            asyncio.ensure_future(
+                self.relay.handle_xmpp_message(room, nick, body, stanza_id, reply_id)
+            )
 
 
 class BridgeRelay:
@@ -727,6 +777,40 @@ class BridgeRelay:
             return f"{name}: {caption}" if name else caption
         return name or ""
 
+    def _mapping_for_account(self, aid: int, ext: str) -> dict[str, Any] | None:
+        for m in self.mappings_by_account.get(aid, []):
+            if str(m.get("external_chat_id") or "") == str(ext):
+                return m
+        return None
+
+    async def _telegram_reply_context(
+        self, ta: TelegramAccount, msg, mapping: dict[str, Any],
+    ) -> tuple[str, str]:
+        """Return (xmpp_id of replied message, preview) for a Telegram reply."""
+        reply_to_id = getattr(msg, "reply_to_msg_id", None)
+        if not reply_to_id:
+            return "", ""
+        ext = str(mapping.get("external_chat_id") or "").strip()
+        xmpp_id = get_xmpp_id_by_external(ta.id, ext, str(reply_to_id))
+        if not xmpp_id:
+            return "", ""
+        preview = ""
+        try:
+            replied = await msg.get_reply_message()
+            if replied is not None:
+                rtext = (getattr(replied, "message", None) or "").strip()
+                if not rtext:
+                    rinfo = self._telegram_media_info(replied)
+                    rtext = self._telegram_fallback_text(replied) or (
+                        f"[{rinfo['kind']}]" if rinfo else "[медиа]"
+                    )
+                rname = await self._telegram_sender_name(replied)
+                rtext = rtext[:160]
+                preview = f"{rname}\u241F{rtext}" if rname else rtext
+        except Exception:
+            preview = ""
+        return xmpp_id, preview
+
     async def build_telegram_media_body(
         self, ta: TelegramAccount, msg, mapping: dict[str, Any],
         info: dict[str, Any] | None = None,
@@ -772,6 +856,11 @@ class BridgeRelay:
             desc["w"] = int(info["width"])
         if info.get("height"):
             desc["h"] = int(info["height"])
+        reply_id, reply_preview = await self._telegram_reply_context(ta, msg, mapping)
+        if reply_id:
+            desc["reply"] = reply_id
+            if reply_preview:
+                desc["replyPreview"] = reply_preview
         log(f"account {ta.id}: media {info['kind']} {getattr(msg, 'id', '')} -> {url} ({len(data)} bytes)")
         return MEDIA_PREFIX + json.dumps(desc, ensure_ascii=False, separators=(",", ":"))
 
@@ -797,17 +886,19 @@ class BridgeRelay:
                     ts = int(msg.date.timestamp())
             except Exception:
                 ts = None
-            if not record_message(
-                ta.id, ext, str(msg.id), "in",
-                sender_external=str(getattr(msg, "sender_id", "") or ""), ts=ts,
-            ):
+            if has_message(ta.id, ext, str(msg.id), "in"):
                 continue
             body = None
             if info:
                 body = await self.build_telegram_media_body(ta, msg, mapping, info)
             if not body:
                 body = await self.format_telegram_body(msg, mapping)
-            if body and await self.xmpp.send_room(room, body):
+            stanza_id = uuid.uuid4().hex
+            if body and await self.xmpp.send_room(room, body, stanza_id=stanza_id):
+                record_message(
+                    ta.id, ext, str(msg.id), "in", xmpp_id=stanza_id,
+                    sender_external=str(getattr(msg, "sender_id", "") or ""), ts=ts,
+                )
                 sent += 1
         if sent:
             log(f"account {ta.id}: backfilled {sent} message(s) into {room}")
@@ -851,8 +942,9 @@ class BridgeRelay:
                 ts = int(msg.date.timestamp())
         except Exception:
             ts = None
+        stanza_id = uuid.uuid4().hex
         if not record_message(
-            ta.id, ext, str(msg.id), "in",
+            ta.id, ext, str(msg.id), "in", xmpp_id=stanza_id,
             sender_external=str(getattr(msg, "sender_id", "") or ""), ts=ts,
         ):
             return
@@ -862,9 +954,60 @@ class BridgeRelay:
         if not body:
             body = await self.format_telegram_body(msg, mapping)
         room = str(mapping.get("room_jid") or "").strip().lower()
-        await self.xmpp.send_room(room, body)
+        if info and body and body.startswith(MEDIA_PREFIX):
+            # Reply metadata for media travels inside HGMEDIA1 JSON.
+            await self.xmpp.send_room(room, body, stanza_id=stanza_id)
+        else:
+            reply_id, reply_preview = await self._telegram_reply_context(ta, msg, mapping)
+            await self.xmpp.send_room(
+                room, body, stanza_id=stanza_id,
+                reply_to=reply_id, reply_preview=reply_preview,
+            )
 
-    async def handle_xmpp_message(self, room: str, nick: str, body: str, stanza_id: str = "") -> None:
+    async def handle_telegram_edited(self, ta: TelegramAccount, event) -> None:
+        msg = event.message
+        if msg is None:
+            return
+        ext = await ta.resolve_external(event)
+        if not ext:
+            return
+        mapping = self._mapping_for_account(ta.id, ext)
+        if mapping is None:
+            return
+        if self._telegram_media_info(msg) is not None:
+            return  # Hydra client does not support editing media captions
+        xmpp_id = get_xmpp_id_by_external(ta.id, ext, str(msg.id))
+        if not xmpp_id:
+            return
+        new_text = await self.format_telegram_body(msg, mapping)
+        if not new_text:
+            return
+        room = str(mapping.get("room_jid") or "").strip().lower()
+        payload = json.dumps({"id": xmpp_id, "text": new_text}, ensure_ascii=False, separators=(",", ":"))
+        await self.xmpp.send_room(room, "HGEDIT1:" + payload)
+        log(f"Telegram->XMPP edit {ext}/{msg.id} -> {xmpp_id}")
+
+    async def handle_telegram_deleted(self, ta: TelegramAccount, event) -> None:
+        chat_id = getattr(event, "chat_id", None)
+        if chat_id is None:
+            return
+        ext = ta.chat_id_to_external.get(int(chat_id)) or ""
+        if not ext:
+            return
+        mapping = self._mapping_for_account(ta.id, ext)
+        if mapping is None:
+            return
+        room = str(mapping.get("room_jid") or "").strip().lower()
+        for deleted_id in list(getattr(event, "deleted_ids", None) or []):
+            xmpp_id = get_xmpp_id_by_external(ta.id, ext, str(deleted_id))
+            if not xmpp_id:
+                continue
+            await self.xmpp.send_room(room, "HGDEL1:" + xmpp_id)
+            log(f"Telegram->XMPP delete {ext}/{deleted_id} -> {xmpp_id}")
+
+    async def handle_xmpp_message(
+        self, room: str, nick: str, body: str, stanza_id: str = "", reply_id: str = "",
+    ) -> None:
         mapping = self.room_map.get(room)
         if not mapping:
             return
@@ -878,11 +1021,27 @@ class BridgeRelay:
         if not ext or not text:
             return
         if text.startswith(MEDIA_PREFIX):
-            await self.handle_xmpp_media_message(room, nick, mapping, ta, text[len(MEDIA_PREFIX):], stanza_id)
+            await self.handle_xmpp_media_message(
+                room, nick, mapping, ta, text[len(MEDIA_PREFIX):], stanza_id, reply_id,
+            )
             return
+        if text.startswith("HGDEL1:"):
+            await self._xmpp_delete_to_telegram(ta, ext, text[len("HGDEL1:"):].strip())
+            return
+        if text.startswith("HGEDIT1:"):
+            await self._xmpp_edit_to_telegram(ta, ext, text[len("HGEDIT1:"):].strip())
+            return
+        if text.startswith("HGREACT1:"):
+            await self._xmpp_react_to_telegram(ta, ext, text[len("HGREACT1:"):].strip())
+            return
+        reply_to_ext = 0
+        if reply_id:
+            ext_target = get_external_msg_id_by_xmpp(aid, ext, reply_id)
+            if ext_target.isdigit():
+                reply_to_ext = int(ext_target)
         ta.note_pending_outbound(ext, text)
         try:
-            msg = await ta.send_text(ext, text)
+            msg = await ta.send_text(ext, text, reply_to=reply_to_ext or None)
         except Exception as e:
             log(f"XMPP->Telegram failed ({room} -> {ext}): {e!r}")
             return
@@ -895,9 +1054,61 @@ class BridgeRelay:
             pass
         log(f"XMPP->Telegram {room} -> {ext}: message {getattr(msg, 'id', '')} (from {nick or '?'})")
 
+    async def _xmpp_delete_to_telegram(self, ta: TelegramAccount, ext: str, xmpp_id: str) -> None:
+        if not xmpp_id:
+            return
+        ext_target = get_external_msg_id_by_xmpp(ta.id, ext, xmpp_id)
+        if not ext_target.isdigit():
+            return
+        try:
+            entity = await ta.resolve_entity(ext)
+            await ta.client.delete_messages(entity, [int(ext_target)], revoke=True)
+            log(f"XMPP->Telegram delete {ext}/{ext_target} (xmpp {xmpp_id})")
+        except Exception as e:
+            log(f"XMPP->Telegram delete failed ({ext}/{ext_target}): {e!r}")
+
+    async def _xmpp_edit_to_telegram(self, ta: TelegramAccount, ext: str, raw_json: str) -> None:
+        try:
+            payload = json.loads(raw_json)
+        except Exception as e:
+            log(f"XMPP edit parse failed ({ext}): {e!r}")
+            return
+        xmpp_id = str(payload.get("id") or "").strip()
+        new_text = str(payload.get("text") or "").strip()
+        if not xmpp_id or not new_text:
+            return
+        ext_target = get_external_msg_id_by_xmpp(ta.id, ext, xmpp_id)
+        if not ext_target.isdigit():
+            return
+        try:
+            entity = await ta.resolve_entity(ext)
+            await ta.client.edit_message(entity, int(ext_target), new_text)
+            log(f"XMPP->Telegram edit {ext}/{ext_target} (xmpp {xmpp_id})")
+        except Exception as e:
+            log(f"XMPP->Telegram edit failed ({ext}/{ext_target}): {e!r}")
+
+    async def _xmpp_react_to_telegram(self, ta: TelegramAccount, ext: str, rest: str) -> None:
+        sep = rest.find(":")
+        if sep <= 0:
+            return
+        xmpp_id = rest[:sep].strip()
+        emoji = rest[sep + 1:].strip()
+        ext_target = get_external_msg_id_by_xmpp(ta.id, ext, xmpp_id)
+        if not ext_target.isdigit():
+            return
+        try:
+            from telethon.tl.functions.messages import SendReactionRequest
+            from telethon.tl.types import ReactionEmoji
+            entity = await ta.resolve_entity(ext)
+            reaction = [ReactionEmoji(emoticon=emoji)] if emoji else []
+            await ta.client(SendReactionRequest(peer=entity, msg_id=int(ext_target), reaction=reaction))
+            log(f"XMPP->Telegram reaction {ext}/{ext_target} emoji={emoji!r}")
+        except Exception as e:
+            log(f"XMPP->Telegram reaction failed ({ext}/{ext_target}): {e!r}")
+
     async def handle_xmpp_media_message(
         self, room: str, nick: str, mapping: dict[str, Any], ta: TelegramAccount,
-        raw_json: str, stanza_id: str = "",
+        raw_json: str, stanza_id: str = "", stanza_reply_id: str = "",
     ) -> None:
         try:
             payload = json.loads(raw_json)
@@ -914,6 +1125,12 @@ class BridgeRelay:
         else:
             entries = [payload]
         base_caption = str(payload.get("caption") or "").strip()
+        reply_xmpp_id = str(payload.get("reply") or stanza_reply_id or "").strip()
+        reply_to_ext = 0
+        if reply_xmpp_id:
+            ext_target = get_external_msg_id_by_xmpp(aid, ext, reply_xmpp_id)
+            if ext_target.isdigit():
+                reply_to_ext = int(ext_target)
         sent = 0
         for idx, item in enumerate(entries):
             if not isinstance(item, dict):
@@ -958,6 +1175,7 @@ class BridgeRelay:
                 msg = await ta.send_media(
                     ext, kind, data, mime, name, caption,
                     duration_ms=duration_ms, width=width, height=height,
+                    reply_to=(reply_to_ext if idx == 0 and reply_to_ext else None),
                 )
             except Exception as e:
                 log(f"XMPP->Telegram media send failed ({room} -> {ext}): {e!r}")

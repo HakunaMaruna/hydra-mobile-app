@@ -604,6 +604,32 @@ def record_message(account_id: int, external_chat_id: str, external_msg_id: str,
             return False
 
 
+def get_external_msg_id_by_xmpp(account_id: int, external_chat_id: str, xmpp_id: str) -> str:
+    if not xmpp_id:
+        return ""
+    init_db()
+    with _LOCK, _connect() as conn:
+        row = conn.execute(
+            """SELECT external_msg_id FROM bridge_messages
+               WHERE account_id=? AND external_chat_id=? AND xmpp_id=?
+               ORDER BY id DESC LIMIT 1""",
+            (account_id, str(external_chat_id), str(xmpp_id)),
+        ).fetchone()
+        return str(row["external_msg_id"]) if row else ""
+
+
+def get_xmpp_id_by_external(account_id: int, external_chat_id: str, external_msg_id: str) -> str:
+    init_db()
+    with _LOCK, _connect() as conn:
+        row = conn.execute(
+            """SELECT xmpp_id FROM bridge_messages
+               WHERE account_id=? AND external_chat_id=? AND external_msg_id=? AND xmpp_id<>''
+               ORDER BY id DESC LIMIT 1""",
+            (account_id, str(external_chat_id), str(external_msg_id)),
+        ).fetchone()
+        return str(row["xmpp_id"]) if row else ""
+
+
 def has_message(account_id: int, external_chat_id: str, external_msg_id: str, direction: str) -> bool:
     init_db()
     with _LOCK, _connect() as conn:

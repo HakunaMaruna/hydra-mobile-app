@@ -13,6 +13,7 @@ import com.haligali.messenger.util.ChannelRoles;
 import com.haligali.messenger.util.DeletedChatsStore;
 import com.haligali.messenger.util.DiagLog;
 import com.haligali.messenger.util.Crypto;
+import com.haligali.messenger.util.Notifier;
 
 import org.jivesoftware.smack.AbstractXMPPConnection;
 import org.jivesoftware.smack.packet.Message;
@@ -20,6 +21,7 @@ import org.jivesoftware.smack.packet.Presence;
 import org.jivesoftware.smackx.muc.MultiUserChat;
 import org.jivesoftware.smackx.muc.MultiUserChatManager;
 import org.jivesoftware.smackx.muc.Occupant;
+import org.jivesoftware.smackx.delay.packet.DelayInformation;
 import org.jxmpp.jid.EntityBareJid;
 import org.jxmpp.jid.EntityFullJid;
 import org.jxmpp.jid.impl.JidCreate;
@@ -33,6 +35,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import static com.haligali.messenger.XmppManager.COMMENTCFG_PREFIX;
 import static com.haligali.messenger.XmppManager.CLEAR_PREFIX;
 import static com.haligali.messenger.XmppManager.DEL_PREFIX;
+import static com.haligali.messenger.XmppManager.EDIT_PREFIX;
 import static com.haligali.messenger.XmppManager.ENC_PREFIX;
 import static com.haligali.messenger.XmppManager.OMEMOCFG_PREFIX;
 import static com.haligali.messenger.XmppManager.REACT_PREFIX;
@@ -442,6 +445,28 @@ public final class MucManager {
                         com.haligali.messenger.util.DiagLog.i("KEY", "ignored control message in MUC room=" + roomJid);
                         return;
                     }
+                    if (mucBody != null && mucBody.startsWith(EDIT_PREFIX)) {
+                        try {
+                            org.json.JSONObject payload = new org.json.JSONObject(mucBody.substring(EDIT_PREFIX.length()).trim());
+                            String targetId = payload.optString("id", "");
+                            String newText = payload.optString("text", "");
+                            if (!targetId.isEmpty() && !newText.trim().isEmpty()) {
+                                com.haligali.messenger.model.Msg existing =
+                                        ChatStore.getMessage(roomJid, targetId);
+                                boolean ownEdit = isOwnMucMessage(muc, msg);
+                                if (existing != null && !existing.deletedForAll && existing.outgoing == ownEdit) {
+                                    ChatStore.editMessage(roomJid, targetId, newText);
+                                    DiagLog.i("EDIT", "MUC edited room=" + roomJid + " id=" + targetId);
+                                } else {
+                                    DiagLog.w("EDIT", "MUC edit rejected room=" + roomJid
+                                            + " id=" + targetId + " exists=" + (existing != null));
+                                }
+                            }
+                        } catch (Throwable t) {
+                            DiagLog.w("EDIT", "bad MUC HGEDIT1 payload room=" + roomJid + ": " + t);
+                        }
+                        return;
+                    }
                     if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, roomJid)) return;
                     if (sid != null && !sid.isEmpty() && ChatStore.isDeletedId(sid)) return;
                     if (sid != null && !sid.isEmpty()
@@ -510,6 +535,21 @@ public final class MucManager {
                         DiagLog.w("MUC", "room type ensure failed room=" + roomJid + ": " + t);
                     }
                     ChatStore.addMessage(m);
+                    // Plain MUC rooms (e.g. Telegram bridge) do not pass through
+                    // MessageProcessor, so live incoming messages need their own
+                    // notification call here. Skip MAM/history replays with <delay>.
+                    if (!m.outgoing && ctx != null) {
+                        try {
+                            if (DelayInformation.from(msg) == null) {
+                                String notifText = (m.text != null && !m.text.trim().isEmpty())
+                                        ? m.text
+                                        : com.haligali.messenger.util.MediaStore.displayLabel(m);
+                                Notifier.show(ctx, roomJid, notifText, m.silent);
+                            }
+                        } catch (Throwable t) {
+                            DiagLog.w("NOTIFY", "MUC notification failed room=" + roomJid + ": " + t);
+                        }
+                    }
                     if (mucMedia && m.mediaUrl != null && m.mediaKey != null) {
                         final com.haligali.messenger.model.Msg mediaMsg = m;
                         new Thread(() -> {
