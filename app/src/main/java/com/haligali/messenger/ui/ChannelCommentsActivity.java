@@ -121,9 +121,46 @@ public class ChannelCommentsActivity extends BaseActivity {
         }
     };
 
+    private java.util.List<Uri> previewSelected;
+    private Runnable previewRefresh;
+    private boolean previewAppendMode;
+
     private final ActivityResultLauncher<String> pickImage =
-            registerForActivityResult(new ActivityResultContracts.GetContent(),
-                    uri -> { if (uri != null) onMediaPicked(uri, MediaStore.KIND_IMAGE); });
+            registerForActivityResult(new ActivityResultContracts.GetMultipleContents(), uris -> {
+                boolean append = previewAppendMode;
+                previewAppendMode = false;
+                if (uris == null || uris.isEmpty()) return;
+                if (append && previewSelected != null) {
+                    int room = MediaStore.MAX_ALBUM_PHOTOS - previewSelected.size();
+                    boolean overflow = false;
+                    int added = 0;
+                    for (Uri uri : uris) {
+                        if (uri == null) continue;
+                        if (added >= room) { overflow = true; break; }
+                        try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
+                        previewSelected.add(uri);
+                        added++;
+                    }
+                    if (overflow || uris.size() > room) {
+                        Toast.makeText(this, getString(R.string.attach_limit_photos, MediaStore.MAX_ALBUM_PHOTOS), Toast.LENGTH_SHORT).show();
+                    }
+                    if (previewRefresh != null) previewRefresh.run();
+                    return;
+                }
+                java.util.ArrayList<Uri> picked = new java.util.ArrayList<>();
+                int n = Math.min(MediaStore.MAX_ALBUM_PHOTOS, uris.size());
+                for (int i = 0; i < n; i++) {
+                    Uri uri = uris.get(i);
+                    if (uri == null) continue;
+                    try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
+                    picked.add(uri);
+                }
+                if (uris.size() > MediaStore.MAX_ALBUM_PHOTOS) {
+                    Toast.makeText(this, getString(R.string.attach_limit_photos, MediaStore.MAX_ALBUM_PHOTOS), Toast.LENGTH_SHORT).show();
+                }
+                if (picked.size() == 1) onMediaPicked(picked.get(0), MediaStore.KIND_IMAGE);
+                else if (picked.size() > 1) showAlbumCommentPreview(picked);
+            });
     private final ActivityResultLauncher<String> pickVideo =
             registerForActivityResult(new ActivityResultContracts.GetContent(),
                     uri -> { if (uri != null) onMediaPicked(uri, MediaStore.KIND_VIDEO); });
@@ -1441,6 +1478,167 @@ public class ChannelCommentsActivity extends BaseActivity {
                 refresh();
             });
         }, "send-comment-media").start();
+    }
+
+    /** Preview + optional caption for a multi-photo comment (up to 5 photos). */
+    private void showAlbumCommentPreview(final List<Uri> uris) {
+        if (uris == null || uris.isEmpty()) return;
+        if (!ChannelSettings.commentsMayShow(this, channelJid)) {
+            Toast.makeText(this, R.string.channel_comments_disabled, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final ArrayList<Uri> selected = new ArrayList<>(uris);
+        final View v = getLayoutInflater().inflate(R.layout.dialog_media_preview, null, false);
+        final android.widget.ImageView preview = v.findViewById(R.id.mediaPreview);
+        final View host = v.findViewById(R.id.mediaHost);
+        final android.widget.HorizontalScrollView thumbsScroll = v.findViewById(R.id.mediaThumbsScroll);
+        final android.widget.LinearLayout thumbs = v.findViewById(R.id.mediaThumbs);
+        final TextView title = v.findViewById(R.id.mediaTitle);
+        final RichEditText cap = v.findViewById(R.id.mediaCaptionInput);
+        View noCompressRow = v.findViewById(R.id.mediaNoCompressRow);
+        View asFile = v.findViewById(R.id.mediaAsFile);
+        if (noCompressRow != null) noCompressRow.setVisibility(View.GONE);
+        if (asFile != null) asFile.setVisibility(View.GONE);
+        if (host != null) host.setVisibility(View.VISIBLE);
+        RichTextPanel.attach(v, cap);
+        // Carry over anything already typed in the comment composer as the caption.
+        if (input != null && input.getText() != null && input.getText().length() > 0) {
+            try {
+                cap.setText(RichText.fromHtml(RichText.toHtml(input.getText()).trim()));
+                cap.setSelection(cap.getText().length());
+            } catch (Exception ignored) {
+                cap.setText(input.getText().toString());
+            }
+        }
+        final int cellPx = dp(58);
+        final int gapPx = dp(6);
+        final Runnable[] refreshThumbs = new Runnable[1];
+        refreshThumbs[0] = () -> {
+            thumbs.removeAllViews();
+            for (int i = 0; i < selected.size(); i++) {
+                final int idx = i;
+                android.widget.FrameLayout cell = new android.widget.FrameLayout(this);
+                android.widget.LinearLayout.LayoutParams lp =
+                        new android.widget.LinearLayout.LayoutParams(cellPx, cellPx);
+                lp.setMargins(0, 0, gapPx, 0);
+                cell.setLayoutParams(lp);
+                cell.setBackgroundResource(R.drawable.bg_photo_rounded);
+                cell.setClipToOutline(true);
+                android.widget.ImageView iv = new android.widget.ImageView(this);
+                iv.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+                iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                try { iv.setImageURI(selected.get(idx)); } catch (Exception ignored) {}
+                cell.addView(iv);
+                if (selected.size() > 1) {
+                    android.widget.TextView remove = new android.widget.TextView(this);
+                    int rpx = dp(18);
+                    android.widget.FrameLayout.LayoutParams rlp =
+                            new android.widget.FrameLayout.LayoutParams(rpx, rpx);
+                    rlp.gravity = Gravity.TOP | Gravity.END;
+                    rlp.setMargins(0, dp(2), dp(2), 0);
+                    remove.setLayoutParams(rlp);
+                    remove.setText("×");
+                    remove.setTextColor(android.graphics.Color.WHITE);
+                    remove.setTextSize(12f);
+                    remove.setGravity(Gravity.CENTER);
+                    remove.setBackgroundResource(R.drawable.bg_chat_header_island_circle);
+                    remove.setOnClickListener(x -> {
+                        if (idx < selected.size() && selected.size() > 1) {
+                            selected.remove(idx);
+                            refreshThumbs[0].run();
+                            try { preview.setImageURI(selected.get(0)); } catch (Exception ignored) {}
+                        }
+                    });
+                    cell.addView(remove);
+                }
+                cell.setOnClickListener(x -> {
+                    try { preview.setImageURI(selected.get(idx)); } catch (Exception ignored) {}
+                });
+                thumbs.addView(cell);
+            }
+            if (selected.size() < MediaStore.MAX_ALBUM_PHOTOS) {
+                android.widget.TextView add = new android.widget.TextView(this);
+                add.setLayoutParams(new android.widget.LinearLayout.LayoutParams(cellPx, cellPx));
+                add.setText("+");
+                add.setTextSize(24f);
+                add.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+                add.setGravity(Gravity.CENTER);
+                add.setBackgroundResource(R.drawable.bg_modal_item);
+                add.setContentDescription(getString(R.string.attach_photo));
+                add.setOnClickListener(x -> {
+                    previewAppendMode = true;
+                    pickImage.launch("image/*");
+                });
+                thumbs.addView(add);
+            }
+            if (title != null) {
+                title.setText(getString(R.string.media_preview_photo) + " · " + selected.size());
+            }
+        };
+        previewSelected = selected;
+        previewRefresh = refreshThumbs[0];
+        if (thumbsScroll != null) thumbsScroll.setVisibility(View.VISIBLE);
+        try { preview.setImageURI(selected.get(0)); } catch (Exception ignored) {}
+        refreshThumbs[0].run();
+
+        final android.app.Dialog dlg = new android.app.Dialog(this);
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        dlg.setContentView(v);
+        dlg.setCanceledOnTouchOutside(true);
+        dlg.setOnDismissListener(d -> {
+            if (previewSelected == selected) {
+                previewSelected = null;
+                previewRefresh = null;
+                previewAppendMode = false;
+            }
+        });
+        View close = v.findViewById(R.id.menuClose);
+        if (close != null) close.setOnClickListener(x -> dlg.dismiss());
+        View cancel = v.findViewById(R.id.mediaCancel);
+        if (cancel != null) cancel.setOnClickListener(x -> dlg.dismiss());
+        View send = v.findViewById(R.id.mediaSend);
+        if (send != null) send.setOnClickListener(x -> {
+            String text = RichText.toHtml(cap.getText()).trim();
+            final ArrayList<Uri> out = new ArrayList<>(selected);
+            dlg.dismiss();
+            if (out.isEmpty()) return;
+            if (input != null) { input.setText(""); updateSendIcon(); }
+            final String[] quote = takeCommentQuote();
+            new Thread(() -> {
+                boolean ok = false;
+                try {
+                    XmppManager xmpp = XmppManager.get(this);
+                    if (out.size() > 1) {
+                        ok = xmpp.sendChannelCommentAlbum(channelJid, postId, postPreview, out, text, quote[0], quote[1]);
+                    } else {
+                        ok = xmpp.sendChannelCommentMedia(channelJid, postId, postPreview, out.get(0),
+                                MediaStore.KIND_IMAGE, text, 0, null, quote[0], quote[1]);
+                    }
+                } catch (Throwable t) {
+                    DiagLog.w("COMMENT", "album comment send failed: " + t);
+                }
+                final boolean done = ok;
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (!done) Toast.makeText(this, R.string.channel_comment_send_failed, Toast.LENGTH_LONG).show();
+                    refresh();
+                });
+            }, "send-comment-album").start();
+        });
+        dlg.show();
+        final android.view.Window win = dlg.getWindow();
+        if (win != null) {
+            win.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            win.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            android.view.WindowManager.LayoutParams attrs = win.getAttributes();
+            attrs.dimAmount = 0.55f;
+            win.setAttributes(attrs);
+            win.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            int screenW = getResources().getDisplayMetrics().widthPixels;
+            win.setLayout(Math.min(screenW - dp(48), dp(340)), android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
     }
 
     // ------------------------------------------------------------- voice recording

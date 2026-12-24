@@ -984,22 +984,8 @@ public final class MessageProcessor {
         }
         boolean added = com.haligali.messenger.data.ChatStore.addMessage(msgObj);
         if (added) {
-            if (isMedia && msgObj.mediaUrl != null && msgObj.mediaKey != null) {
-                final Msg mediaMsg = msgObj;
-                new Thread(() -> {
-                    try {
-                        java.io.File f = com.haligali.messenger.util.MediaStore.downloadDecrypted(
-                                ctx, mediaMsg.mediaUrl, mediaMsg.mediaKey,
-                                mediaMsg.fileName != null ? mediaMsg.fileName : mediaMsg.mediaKind);
-                        mediaMsg.mediaLocalPath = f.getAbsolutePath();
-                        if ("image".equals(mediaMsg.mediaKind)) {
-                            mediaMsg.imageUri = android.net.Uri.fromFile(f).toString();
-                        }
-                        com.haligali.messenger.data.ChatStore.updateMediaLocal(mediaMsg.id, mediaMsg.mediaLocalPath, mediaMsg.imageUri);
-                    } catch (Throwable t) {
-                        com.haligali.messenger.util.DiagLog.w("MEDIA", "download failed: " + t);
-                    }
-                }, "media-dl").start();
+            if (isMedia) {
+                com.haligali.messenger.util.MediaStore.downloadMediaAsync(ctx, msgObj);
             }
             // A MAM backfill inserts many messages at once. Emitting each one made
             // the open chat rebuild itself dozens of times per sync, so the thread
@@ -1014,24 +1000,8 @@ public final class MessageProcessor {
         } else {
             com.haligali.messenger.util.DiagLog.i("RECV", "duplicate ignored peer=" + peer + " id=" + msgObj.id);
             // Repair: if the existing duplicate has no local media yet, download and attach.
-            if (isMedia && msgObj.mediaUrl != null && msgObj.mediaKey != null) {
-                final Msg mediaMsg = msgObj;
-                new Thread(() -> {
-                    try {
-                        Msg existing = com.haligali.messenger.data.ChatStore.findByMediaUrl(peer, mediaMsg.mediaUrl);
-                        if (existing != null && existing.mediaLocalPath != null && new java.io.File(existing.mediaLocalPath).exists()) return;
-                        java.io.File f = com.haligali.messenger.util.MediaStore.downloadDecrypted(
-                                ctx, mediaMsg.mediaUrl, mediaMsg.mediaKey,
-                                mediaMsg.fileName != null ? mediaMsg.fileName : mediaMsg.mediaKind);
-                        String local = f.getAbsolutePath();
-                        String img = "image".equals(mediaMsg.mediaKind) ? android.net.Uri.fromFile(f).toString() : null;
-                        if (existing != null) {
-                            com.haligali.messenger.data.ChatStore.updateMediaLocal(existing.id, local, img);
-                        }
-                    } catch (Throwable t) {
-                        com.haligali.messenger.util.DiagLog.w("MEDIA", "repair download failed: " + t);
-                    }
-                }, "media-dl-repair").start();
+            if (isMedia) {
+                com.haligali.messenger.util.MediaStore.repairMediaAsync(ctx, peer, msgObj);
             }
         }
     }

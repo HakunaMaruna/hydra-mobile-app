@@ -238,6 +238,9 @@
         <activity android:name=".ui.VideoViewerActivity" android:exported="false"
             android:label="@string/media_play" android:screenOrientation="fullSensor"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".ui.AlbumViewerActivity" android:exported="false"
+            android:label="@string/media_preview_photo"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".ui.WallActivity" android:exported="false" android:label="@string/tab_wall" />
         <activity android:name=".ui.SettingsActivity" android:exported="false" android:label="@string/tab_settings" />
         <activity android:name=".ui.OmemoDevicesActivity" android:exported="false" android:label="Устройства OMEMO" />

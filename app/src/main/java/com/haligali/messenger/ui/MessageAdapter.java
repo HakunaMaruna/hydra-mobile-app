@@ -2198,10 +2198,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         });
     }
 
+    /** Mosaic widths (dp ratio) tuned for up to five photos, Telegram style. */
     private void bindAlbum(H h, Msg m) {
         if (h.albumContainer == null) return;
         java.util.List<String> urls = m.albumMediaUrls;
-        if (urls == null || urls.isEmpty()) { h.albumContainer.setVisibility(View.GONE); return; }
+        if (urls == null || urls.size() < 2) { h.albumContainer.setVisibility(View.GONE); return; }
         h.albumContainer.setVisibility(View.VISIBLE);
         h.albumContainer.removeAllViews();
         h.albumContainer.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -2212,11 +2213,38 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (containerW < dp(h, 160)) containerW = dp(h, 160);
         int gap = dp(h, 3);
         int n = urls.size();
+        int show = Math.min(n, com.haligali.messenger.util.MediaStore.MAX_ALBUM_PHOTOS);
+        // Kick off decryption for remote AES blobs; ChatStore notifies when each
+        // cached file lands and the row rebinds with local thumbnails.
+        boolean needDl = false;
+        for (int i = 0; i < show; i++) {
+            if (com.haligali.messenger.util.MediaStore.albumLocalSource(m, i) == null
+                    && m.albumMediaKeys != null
+                    && i < m.albumMediaKeys.size() && m.albumMediaKeys.get(i) != null
+                    && !m.albumMediaKeys.get(i).isEmpty()
+                    && urls.get(i) != null && !urls.get(i).startsWith("content://")) {
+                needDl = true;
+                break;
+            }
+        }
+        if (needDl) com.haligali.messenger.util.MediaStore.downloadAlbumAsync(ctx, m);
+
+        int cellW = (containerW - gap) / 2;
+        int rowH;
+        if (show == 1) rowH = containerW;
+        else if (show == 2) rowH = cellW;
+        else if (show == 3) rowH = (int) (containerW * 0.74f);
+        else if (show == 4) rowH = (containerW - gap) / 2;
+        else rowH = (containerW - gap) / 2; // two large cells on top
         int containerH;
-        if (n <= 1) containerH = containerW;
-        else if (n == 2) containerH = containerW / 2;
-        else if (n == 3) containerH = (int) (containerW * 0.72f);
-        else containerH = containerW;
+        if (show == 3) containerH = rowH;
+        else if (show == 5) {
+            int topH = (containerW - gap) / 2;
+            int botH = (containerW - 2 * gap) / 3;
+            containerH = topH + gap + botH;
+        } else containerH = show == 1 ? containerW
+                : show == 2 ? rowH
+                : rowH * 2 + gap;
         android.widget.LinearLayout.LayoutParams cLp = (android.widget.LinearLayout.LayoutParams) h.albumContainer.getLayoutParams();
         if (cLp != null) {
             cLp.width = containerW;
@@ -2225,64 +2253,75 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         h.albumContainer.setPadding(0, 0, 0, 0);
 
-        int show = Math.min(n, 4);
-
-        if (n == 1) {
-            h.albumContainer.addView(makeAlbumCell(ctx, h, urls.get(0), containerW, containerH, false, 0));
-        } else if (n == 2) {
-            android.widget.LinearLayout row = new android.widget.LinearLayout(ctx);
-            row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-            int cellW = (containerW - gap) / 2;
-            row.addView(makeAlbumCell(ctx, h, urls.get(0), cellW, containerH, false, 0));
-            android.widget.LinearLayout.LayoutParams sp = new android.widget.LinearLayout.LayoutParams(gap, containerH);
-            android.view.View spacer = new android.view.View(ctx);
-            spacer.setLayoutParams(sp);
-            row.addView(spacer);
-            row.addView(makeAlbumCell(ctx, h, urls.get(1), cellW, containerH, false, 0));
+        int remaining = n - show;
+        boolean overlayLast = remaining > 0;
+        if (show == 1) {
+            h.albumContainer.addView(makeAlbumCell(ctx, h, m, 0, containerW, containerH, false, 0));
+            return;
+        }
+        if (show == 2) {
+            android.widget.LinearLayout row = albumRow(ctx);
+            row.addView(makeAlbumCell(ctx, h, m, 0, cellW, rowH, false, 0));
+            row.addView(albumSpacer(ctx, gap, rowH));
+            row.addView(makeAlbumCell(ctx, h, m, 1, cellW, rowH, false, 0));
             h.albumContainer.addView(row);
-        } else if (n == 3) {
+            return;
+        }
+        if (show == 3) {
             int topH = (int) (containerH * 0.58f);
             int botH = containerH - topH - gap;
-            h.albumContainer.addView(makeAlbumCell(ctx, h, urls.get(0), containerW, topH, false, 0));
-            android.widget.LinearLayout spacerV = new android.widget.LinearLayout(ctx);
-            spacerV.setLayoutParams(new android.widget.LinearLayout.LayoutParams(containerW, gap));
-            h.albumContainer.addView(spacerV);
-            android.widget.LinearLayout row = new android.widget.LinearLayout(ctx);
-            row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-            int cellW = (containerW - gap) / 2;
-            row.addView(makeAlbumCell(ctx, h, urls.get(1), cellW, botH, false, 0));
-            android.widget.LinearLayout.LayoutParams sp = new android.widget.LinearLayout.LayoutParams(gap, botH);
-            android.view.View spacer = new android.view.View(ctx);
-            spacer.setLayoutParams(sp);
-            row.addView(spacer);
-            row.addView(makeAlbumCell(ctx, h, urls.get(2), cellW, botH, false, 0));
+            h.albumContainer.addView(makeAlbumCell(ctx, h, m, 0, containerW, topH, false, 0));
+            h.albumContainer.addView(albumSpacer(ctx, containerW, gap));
+            android.widget.LinearLayout row = albumRow(ctx);
+            row.addView(makeAlbumCell(ctx, h, m, 1, cellW, botH, false, 0));
+            row.addView(albumSpacer(ctx, gap, botH));
+            row.addView(makeAlbumCell(ctx, h, m, 2, cellW, botH, false, 0));
             h.albumContainer.addView(row);
-        } else {
-            int rowH = (containerH - gap) / 2;
-            int cellW = (containerW - gap) / 2;
-            android.widget.LinearLayout topRow = new android.widget.LinearLayout(ctx);
-            topRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-            topRow.addView(makeAlbumCell(ctx, h, urls.get(0), cellW, rowH, false, 0));
-            android.widget.LinearLayout.LayoutParams sp = new android.widget.LinearLayout.LayoutParams(gap, rowH);
-            android.view.View spacer = new android.view.View(ctx);
-            spacer.setLayoutParams(sp);
-            topRow.addView(spacer);
-            topRow.addView(makeAlbumCell(ctx, h, urls.get(1), cellW, rowH, false, 0));
-            h.albumContainer.addView(topRow);
-            android.widget.LinearLayout spacerV = new android.widget.LinearLayout(ctx);
-            spacerV.setLayoutParams(new android.widget.LinearLayout.LayoutParams(containerW, gap));
-            h.albumContainer.addView(spacerV);
-            android.widget.LinearLayout botRow = new android.widget.LinearLayout(ctx);
-            botRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-            botRow.addView(makeAlbumCell(ctx, h, urls.get(2), cellW, rowH, false, 0));
-            android.widget.LinearLayout.LayoutParams sp2 = new android.widget.LinearLayout.LayoutParams(gap, rowH);
-            android.view.View spacer2 = new android.view.View(ctx);
-            spacer2.setLayoutParams(sp2);
-            botRow.addView(spacer2);
-            int remaining = n - show;
-            botRow.addView(makeAlbumCell(ctx, h, urls.get(3), cellW, rowH, remaining > 0, remaining));
-            h.albumContainer.addView(botRow);
+            return;
         }
+        if (show == 4) {
+            android.widget.LinearLayout top = albumRow(ctx);
+            top.addView(makeAlbumCell(ctx, h, m, 0, cellW, rowH, false, 0));
+            top.addView(albumSpacer(ctx, gap, rowH));
+            top.addView(makeAlbumCell(ctx, h, m, 1, cellW, rowH, false, 0));
+            h.albumContainer.addView(top);
+            h.albumContainer.addView(albumSpacer(ctx, containerW, gap));
+            android.widget.LinearLayout bot = albumRow(ctx);
+            bot.addView(makeAlbumCell(ctx, h, m, 2, cellW, rowH, false, 0));
+            bot.addView(albumSpacer(ctx, gap, rowH));
+            bot.addView(makeAlbumCell(ctx, h, m, 3, cellW, rowH, overlayLast, remaining));
+            h.albumContainer.addView(bot);
+            return;
+        }
+        // Five (or more): Telegram-style 2 large on top, 3 compact below.
+        int topH = (containerW - gap) / 2;
+        int botH = (containerW - 2 * gap) / 3;
+        int botW = (containerW - 2 * gap) / 3;
+        android.widget.LinearLayout top = albumRow(ctx);
+        top.addView(makeAlbumCell(ctx, h, m, 0, cellW, topH, false, 0));
+        top.addView(albumSpacer(ctx, gap, topH));
+        top.addView(makeAlbumCell(ctx, h, m, 1, cellW, topH, false, 0));
+        h.albumContainer.addView(top);
+        h.albumContainer.addView(albumSpacer(ctx, containerW, gap));
+        android.widget.LinearLayout bot = albumRow(ctx);
+        bot.addView(makeAlbumCell(ctx, h, m, 2, botW, botH, false, 0));
+        bot.addView(albumSpacer(ctx, gap, botH));
+        bot.addView(makeAlbumCell(ctx, h, m, 3, botW, botH, false, 0));
+        bot.addView(albumSpacer(ctx, gap, botH));
+        bot.addView(makeAlbumCell(ctx, h, m, 4, botW, botH, overlayLast, remaining));
+        h.albumContainer.addView(bot);
+    }
+
+    private android.widget.LinearLayout albumRow(Context ctx) {
+        android.widget.LinearLayout row = new android.widget.LinearLayout(ctx);
+        row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        return row;
+    }
+
+    private android.view.View albumSpacer(Context ctx, int w, int hh) {
+        android.view.View v = new android.view.View(ctx);
+        v.setLayoutParams(new android.widget.LinearLayout.LayoutParams(w, hh));
+        return v;
     }
 
     /** Voter identity used to show this user's own choice. */
@@ -3298,7 +3337,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }, "pack-install").start();
     }
 
-    private android.widget.FrameLayout makeAlbumCell(Context ctx, H h, String src, int w, int hh, boolean overlay, int remaining) {
+    private android.widget.FrameLayout makeAlbumCell(Context ctx, H h, Msg m, int index,
+                                                     int w, int hh, boolean overlay, int remaining) {
         final android.widget.FrameLayout frame = new android.widget.FrameLayout(ctx);
         android.widget.FrameLayout.LayoutParams fLp = new android.widget.FrameLayout.LayoutParams(w, hh);
         frame.setLayoutParams(fLp);
@@ -3320,6 +3360,13 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         iv.setLayoutParams(ivLp);
         iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
         iv.setBackgroundColor(0x22000000);
+        String local = com.haligali.messenger.util.MediaStore.albumLocalSource(m, index);
+        String url = (m.albumMediaUrls != null && index < m.albumMediaUrls.size())
+                ? m.albumMediaUrls.get(index) : null;
+        String key = (m.albumMediaKeys != null && index < m.albumMediaKeys.size())
+                ? m.albumMediaKeys.get(index) : null;
+        String src = local != null ? local
+                : (key == null || key.isEmpty()) && url != null ? url : null;
         loadAlbumImage(iv, src, ctx);
         frame.addView(iv);
         if (overlay && remaining > 0) {
@@ -3340,7 +3387,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             frame.addView(plus);
         }
         if (h.photoTouchListener != null) frame.setOnTouchListener(h.photoTouchListener);
-        frame.setOnClickListener(v -> openAlbumItem(ctx, src));
+        final int itemIndex = index;
+        frame.setOnClickListener(v -> openAlbumItem(ctx, m, itemIndex));
         // placeholder icon on load failure handled in loadAlbumImage
         return frame;
     }
@@ -3357,17 +3405,37 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             });
             return;
         }
+        final String cacheKey = "album:" + src;
         try {
-            android.graphics.Bitmap cached = IMG_CACHE.get(src);
+            android.graphics.Bitmap cached = IMG_CACHE.get(cacheKey);
             if (cached != null && !cached.isRecycled()) { iv.setImageBitmap(cached); return; }
-            android.graphics.Bitmap bmp = decodeBitmapRespectExif(ctx, src, 640);
-            if (bmp != null) { IMG_CACHE.put(src, bmp); iv.setImageBitmap(bmp); return; }
+            String uriSrc = src.startsWith("content://") || src.startsWith("file://")
+                    ? src : Uri.fromFile(new File(src)).toString();
+            android.graphics.Bitmap bmp = decodeBitmapRespectExif(ctx, uriSrc, 640);
+            if (bmp != null) { IMG_CACHE.put(cacheKey, bmp); iv.setImageBitmap(bmp); return; }
         } catch (Throwable ignored) {}
         try { iv.setImageURI(android.net.Uri.parse(src)); }
         catch (Throwable ignored) { iv.setImageResource(R.drawable.ic_image); }
     }
 
-    private void openAlbumItem(Context ctx, String src) {
+    private void openAlbumItem(Context ctx, Msg m, int index) {
+        if (m == null) return;
+        try {
+            if (m.id != null && m.peer != null) {
+                android.content.Intent i = new android.content.Intent(ctx, AlbumViewerActivity.class);
+                i.putExtra(AlbumViewerActivity.EXTRA_PEER, m.peer);
+                i.putExtra(AlbumViewerActivity.EXTRA_MSG_ID, m.id);
+                i.putExtra(AlbumViewerActivity.EXTRA_INDEX, index);
+                if (!(ctx instanceof android.app.Activity)) i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(i);
+                return;
+            }
+        } catch (Exception ignored) {}
+        String src = com.haligali.messenger.util.MediaStore.albumLocalSource(m, index);
+        if (src == null && m.albumMediaUrls != null && index < m.albumMediaUrls.size()) {
+            String u = m.albumMediaUrls.get(index);
+            if (u != null && u.startsWith("http")) src = u;
+        }
         if (src == null || src.isEmpty()) return;
         try {
             android.net.Uri uri = android.net.Uri.parse(src);

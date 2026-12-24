@@ -40,6 +40,7 @@ public class MessageEntity {
     public String mediaKind;
     public String albumUrls;  // JSON array of remote urls
     public String albumKeys;  // JSON array of base64 keys
+    public String albumLocals; // JSON array of local cached paths
     // synced reactions / reposts (v5)
     public String reactionUsers;
     public String repostUsers;

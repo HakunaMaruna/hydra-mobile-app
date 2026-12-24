@@ -41,6 +41,8 @@ public class Msg {
     // ---- channel post content (stage 4) ----
     public java.util.List<String> albumMediaUrls;
     public java.util.List<String> albumMediaKeys;
+    /** Local cached/decrypted files for album items, same indexes as urls. */
+    public java.util.List<String> albumMediaLocals;
     public String pollQuestion;
     public java.util.List<String> pollOptions;
     public int pollCorrectIndex = -1;
