@@ -91,7 +91,7 @@ Display 28 · H1 22 · H2 18 · Title 16 · TitleLarge 17 · Body 15 · BodyStro
 - [x] Composer: акцентная кнопка отправки (selector + selected state)
 - [x] Аватары: `util/AvatarPalette.java` + палитра `hg_avatar_1..7`, применение в чатах/каталоге
 - [x] Чат: верхний scrim под плавающей шапкой (`bg_chat_top_scrim.xml`)
-- [x] Проверка: grep dangling-ресурсов, git diff, сборка APK через GitHub Actions `build-apk.yml` (run 51648928543)
+- [x] Проверка: grep dangling-ресурсов, git diff, сборка APK через GitHub Actions `build-apk.yml` (run 51652050512)
 - [x] Установка APK на эмулятор `hydra-light-1`, проверка тёмной/светлой темы, скриншоты в `docs/screenshots/craft-pass/`
 - [x] Коммит и push ветки `design/craft-pass`
 
