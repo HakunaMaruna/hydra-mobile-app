@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Outgoing bubble: a flat brand-green container. It used to be a navy->purple
-     gradient, which had no relation to the green brand; the flat container keeps
-     the accent colour on-brand and lets the dark body text stay readable. -->
+<!-- Исходящий пузырь: два изумрудных оттенка по диагонали. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="@color/hg_bubble_out"/>
+    <gradient
+        android:type="linear"
+        android:angle="315"
+        android:startColor="@color/hg_bubble_out"
+        android:endColor="@color/hg_bubble_out_end"/>
     <corners
         android:topLeftRadius="@dimen/hg_radius_bubble"
         android:topRightRadius="@dimen/hg_radius_bubble"

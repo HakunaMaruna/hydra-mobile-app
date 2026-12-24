@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Маленькая точка статуса рядом с именем в шапке чата. Цвет задаётся в коде. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="#FFFFFF"/>
+    <size android:width="8dp" android:height="8dp"/>
+</shape>

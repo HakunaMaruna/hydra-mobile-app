@@ -45,22 +45,23 @@
     <color name="hg_chat_badge_public_stroke">#599CA3AF</color>
     <color name="hg_chat_badge_private_stroke">#CCEF4444</color>
 
-    <!-- Chat bubbles (light theme).
-         Incoming: white plate + hairline outline drawn by BubbleDrawable, dark body
-         text — the familiar messenger pattern.
-         Outgoing: brand green container + dark brand text (13.2:1), no gradients.
-         All "on_primary" bubble tones are dark here because the outgoing surface is
-         light; the same names stay light in values-night where the bubble is dark. -->
+    <!-- Chat bubbles (light theme). Два оттенка в каждом пузыре (диагональный
+         градиент в BubbleDrawable) подобраны под тёмные обои по умолчанию:
+         входящие — прохладный белый с лёгким мятным уходом вниз,
+         исходящие — насыщенный изумрудный градиент с белым текстом (контраст
+         ≥4.5:1 в самой светлой точке). -->
     <color name="hg_bubble_in">#FFFFFF</color>
-    <color name="hg_bubble_in_end">#FFFFFF</color>
-    <color name="hg_bubble_out">#178554</color>
-    <color name="hg_bubble_out_end">#178554</color>
-    <color name="hg_quote_in">#EFEFF1</color>
+    <color name="hg_bubble_in_end">#EDF6F1</color>
+    <color name="hg_bubble_in_stroke">#DCE8E2</color>
+    <color name="hg_bubble_out">#168152</color>
+    <color name="hg_bubble_out_end">#0C5E3B</color>
+    <color name="hg_bubble_out_stroke">#0B5133</color>
+    <color name="hg_quote_in">#E7F1EC</color>
     <color name="hg_quote_out">#26FFFFFF</color>
-    <color name="hg_quote_out_stroke">#66FFFFFF</color>
+    <color name="hg_quote_out_stroke">#73FFFFFF</color>
     <color name="hg_bubble_out_text">#FFFFFF</color>
-    <color name="hg_meta_on_primary">#D9FFFFFF</color>
-    <color name="hg_tick_on_primary_dim">#CCFFFFFF</color>
+    <color name="hg_meta_on_primary">#F2FFFFFF</color>
+    <color name="hg_tick_on_primary_dim">#E6FFFFFF</color>
     <color name="hg_tick_error_on_primary">#B3261E</color>
     <color name="hg_tick_read">#34D399</color>
     <color name="hg_tick_read_on_primary">#FFFFFF</color>
@@ -153,6 +154,9 @@
 
     <!-- Transparent helpers -->
     <color name="hg_transparent">#00000000</color>
+    <!-- Точка присутствия в шапке личного чата (вместо текста «в сети»). -->
+    <color name="hg_presence_online">#20A56A</color>
+    <color name="hg_presence_away">#D97706</color>
     <!-- Scrim behind the floating chat header: keeps the status bar and pills
          readable when messages scroll under them. Fades from bg to transparent. -->
     <color name="hg_chat_scrim_top">#FAF7F7F8</color>

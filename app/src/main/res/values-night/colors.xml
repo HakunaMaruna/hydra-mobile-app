@@ -43,19 +43,21 @@
     <color name="hg_chat_badge_public_stroke">#599CA3AF</color>
     <color name="hg_chat_badge_private_stroke">#CCEF4444</color>
 
-    <!-- Chat bubbles (Noir/dark theme).
-         Incoming: neutral dark plate. Outgoing: dark brand green container with a
-         soft green body text (11.7:1). No navy/purple gradient. -->
-    <color name="hg_bubble_in">#1B1B1E</color>
-    <color name="hg_bubble_in_end">#1B1B1E</color>
-    <color name="hg_bubble_out">#1C2A22</color>
-    <color name="hg_bubble_out_end">#1C2A22</color>
-    <color name="hg_quote_in">#262629</color>
+    <!-- Chat bubbles (Noir/dark theme). Два оттенка под тёмные обои по умолчанию:
+         входящие — прохладный сине-сланцевый градиент (не сливается с фоном),
+         исходящие — глубокий изумрудный градиент с белым текстом (контраст ≥4.5:1). -->
+    <color name="hg_bubble_in">#21343A</color>
+    <color name="hg_bubble_in_end">#16262B</color>
+    <color name="hg_bubble_in_stroke">#2F474E</color>
+    <color name="hg_bubble_out">#178252</color>
+    <color name="hg_bubble_out_end">#0B5436</color>
+    <color name="hg_bubble_out_stroke">#0A4A2E</color>
+    <color name="hg_quote_in">#2A3E44</color>
     <color name="hg_quote_out">#2BFFFFFF</color>
     <color name="hg_quote_out_stroke">#80FFFFFF</color>
     <color name="hg_bubble_out_text">#FFFFFF</color>
-    <color name="hg_meta_on_primary">#D9FFFFFF</color>
-    <color name="hg_tick_on_primary_dim">#CCFFFFFF</color>
+    <color name="hg_meta_on_primary">#F2FFFFFF</color>
+    <color name="hg_tick_on_primary_dim">#E6FFFFFF</color>
     <color name="hg_tick_error_on_primary">#FFB4AB</color>
     <color name="hg_tick_read">#34D399</color>
     <color name="hg_tick_read_on_primary">#FFFFFF</color>
@@ -80,6 +82,9 @@
     <color name="hg_image_scrim">#66000000</color>
 
     <color name="hg_transparent">#00000000</color>
+    <!-- Точка присутствия в шапке личного чата (вместо текста «в сети»). -->
+    <color name="hg_presence_online">#5ED98A</color>
+    <color name="hg_presence_away">#FBBF24</color>
     <!-- Night version of the chat header scrim: fades from hg_bg to transparent. -->
     <color name="hg_chat_scrim_top">#FA111111</color>
     <color name="hg_chat_scrim_mid">#D9111111</color>
