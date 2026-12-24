@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import threading
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -59,15 +60,23 @@ PORT = int(os.environ.get("HG_BRIDGE_PORT", "8790"))
 SERVICE_NAME = "hydra-bridge"
 VERSION = "0.2.0-mvp"
 DOMAIN_MUC = os.environ.get("HG_MUC_DOMAIN", "conference.localhost")
+# Serialize Telegram network/login/sync operations. Concurrent requests for the
+# same account caused login-state races and 2FA SRP ID errors.
+_TG_OP_LOCK = threading.Lock()
 
 
 def _json(handler: BaseHTTPRequestHandler, code: int, payload: dict) -> None:
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    handler.send_response(code)
-    handler.send_header("Content-Type", "application/json; charset=utf-8")
-    handler.send_header("Content-Length", str(len(body)))
-    handler.end_headers()
-    handler.wfile.write(body)
+    try:
+        handler.send_response(code)
+        handler.send_header("Content-Type", "application/json; charset=utf-8")
+        handler.send_header("Content-Length", str(len(body)))
+        handler.end_headers()
+        handler.wfile.write(body)
+    except (BrokenPipeError, ConnectionResetError):
+        # Client (server-admin/browser) timed out and closed the connection.
+        # The operation may still have completed server-side; nothing to do.
+        return
 
 
 def _run(coro):
@@ -228,6 +237,11 @@ class Handler(BaseHTTPRequestHandler):
                     return _json(self, 400, {"ok": False, "error": "owner_jid_required"})
                 acc = get_account_for_owner(owner, provider)
                 login = get_login_state(owner, provider)
+                if acc and str(acc.get("status") or "").lower() == "active" and login:
+                    # Stale login state left by an interrupted/overlapping login;
+                    # the active account session is authoritative.
+                    clear_login_state(owner, provider)
+                    login = None
                 return _json(self, 200, {
                     "ok": True,
                     "status": status_summary(owner),
@@ -245,9 +259,10 @@ class Handler(BaseHTTPRequestHandler):
                     return _json(self, 404, {"ok": False, "error": "account_not_found"})
                 refresh = (qs.get("refresh") or ["0"])[0].strip().lower() in ("1", "true", "yes")
                 if refresh:
-                    client = _load_client_for_account(acc)
-                    dialogs = _run(client.list_dialogs(limit=int((qs.get("limit") or ["50"])[0])))
-                    upsert_dialog_cache(int(acc["id"]), dialogs)
+                    with _TG_OP_LOCK:
+                        client = _load_client_for_account(acc)
+                        dialogs = _run(client.list_dialogs(limit=int((qs.get("limit") or ["50"])[0])))
+                        upsert_dialog_cache(int(acc["id"]), dialogs)
                 dialogs = list_dialog_cache(int(acc["id"]), limit=int((qs.get("limit") or ["100"])[0]))
                 mappings = list_room_mappings(int(acc["id"]))
                 return _json(self, 200, {"ok": True, "account": _safe_account(acc), "dialogs": dialogs, "mappings": mappings})
@@ -258,6 +273,11 @@ class Handler(BaseHTTPRequestHandler):
             return _json(self, 500, {"ok": False, "error": "internal_error", "detail": "see_server_logs"})
 
     def do_POST(self):  # noqa: N802
+        # One Telegram operation at a time keeps login/session state consistent.
+        with _TG_OP_LOCK:
+            return self._handle_post()
+
+    def _handle_post(self):  # noqa: N802
         parsed = urlparse(self.path)
         try:
             data = self._read_json()

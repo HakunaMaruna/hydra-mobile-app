@@ -12,6 +12,7 @@ import hashlib
 import os
 import time
 from typing import Any
+from urllib.parse import unquote, urlparse
 
 
 class TgClientError(RuntimeError):
@@ -35,6 +36,40 @@ def phone_hash(phone: str) -> str:
     """Hash phone for storage/log correlation (never store raw phone)."""
     norm = "".join(ch for ch in (phone or "").strip() if ch.isdigit() or ch == "+")
     return hashlib.sha256(norm.encode("utf-8")).hexdigest()
+
+
+def _proxy_config() -> tuple | None:
+    """Telethon proxy tuple from env (TG_PROXY=socks5://[user:pass@]host:port).
+
+    Prod msc has unstable direct MTProto connectivity to some Telegram DCs,
+    so the bridge routes Telegram traffic through the local SOCKS5 tunnel.
+    Returns None when no proxy is configured.
+    """
+    raw = (os.environ.get("TG_PROXY") or "").strip()
+    if raw:
+        if "://" not in raw:
+            raw = "socks5://" + raw
+        parsed = urlparse(raw)
+        scheme = (parsed.scheme or "socks5").lower()
+        if scheme == "socks5h":
+            scheme = "socks5"
+        if scheme not in ("socks5", "socks4", "http"):
+            raise TgClientError("unsupported_proxy_scheme")
+        host = parsed.hostname or ""
+        if not host:
+            raise TgClientError("invalid_proxy_url")
+        port = int(parsed.port or (1080 if scheme.startswith("socks") else 8080))
+        username = unquote(parsed.username) if parsed.username else None
+        password = unquote(parsed.password) if parsed.password else None
+        return (scheme, host, port, True, username, password)
+    host = (os.environ.get("TG_PROXY_HOST") or "").strip()
+    if host:
+        scheme = (os.environ.get("TG_PROXY_TYPE") or "socks5").strip().lower()
+        port = int(os.environ.get("TG_PROXY_PORT") or "1080")
+        username = os.environ.get("TG_PROXY_USER") or None
+        password = os.environ.get("TG_PROXY_PASS") or None
+        return (scheme, host, port, True, username, password)
+    return None
 
 
 def _load_telethon():
@@ -78,7 +113,17 @@ class TelegramBridgeClient:
             raise TgClientError("TG_API_ID/TG_API_HASH are required for real Telegram mode")
         TelegramClient, StringSession, _ = _load_telethon()
         if self._client is None:
-            self._client = TelegramClient(StringSession(self.session_string), self.api_id, self.api_hash)
+            kwargs: dict[str, Any] = {}
+            proxy = _proxy_config()
+            if proxy is not None:
+                kwargs["proxy"] = proxy
+            # Keep worst-case connect/retry budget bounded so HTTP handlers
+            # can return a deterministic error instead of hanging.
+            timeout = int(os.environ.get("TG_CONNECT_TIMEOUT_SEC") or "15")
+            retries = int(os.environ.get("TG_CONNECTION_RETRIES") or "3")
+            kwargs["timeout"] = timeout
+            kwargs["connection_retries"] = retries
+            self._client = TelegramClient(StringSession(self.session_string), self.api_id, self.api_hash, **kwargs)
         return self._client
 
     async def connect(self) -> None:

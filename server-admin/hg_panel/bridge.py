@@ -20,6 +20,8 @@ from typing import Any
 BRIDGE_HOST = os.environ.get("HG_BRIDGE_HOST", "127.0.0.1").strip() or "127.0.0.1"
 BRIDGE_PORT = int(os.environ.get("HG_BRIDGE_PORT", "8790") or "8790")
 BRIDGE_TIMEOUT = float(os.environ.get("HG_BRIDGE_TIMEOUT_SEC", "10") or "10")
+# Telegram MTProto calls (login/dialogs/sync) are slower than local status calls.
+BRIDGE_TG_TIMEOUT = float(os.environ.get("HG_BRIDGE_TG_TIMEOUT_SEC", "50") or "50")
 
 
 def _base_url() -> str:
@@ -97,8 +99,12 @@ def bridge_request(
         payload_out.setdefault("ok", False)
         payload_out.setdefault("error", "bridge_http_error")
         return _normalize(payload_out, int(getattr(e, "code", 500) or 500))
-    except urllib.error.URLError:
+    except urllib.error.URLError as e:
+        if isinstance(getattr(e, "reason", None), TimeoutError):
+            return {"ok": False, "error": "bridge_timeout"}, 504
         return {"ok": False, "error": "bridge_unavailable"}, 503
+    except TimeoutError:
+        return {"ok": False, "error": "bridge_timeout"}, 504
     except Exception:
         return {"ok": False, "error": "bridge_request_failed"}, 500
 
@@ -247,7 +253,8 @@ def telegram_start(owner_jid: str, body: dict[str, Any] | None = None) -> tuple[
     if not phone:
         return {"ok": False, "error": "phone_required"}, 400
     payload = {"provider": "telegram", "phone": phone}
-    resp, status = bridge_request("POST", "/link/start", owner_jid=owner_jid, payload=payload)
+    resp, status = bridge_request("POST", "/link/start", owner_jid=owner_jid, payload=payload,
+                                  timeout=BRIDGE_TG_TIMEOUT)
     return _login_response(resp, status, phone=phone)
 
 
@@ -268,7 +275,8 @@ def telegram_code(
         payload["password"] = password
     if code_hash:
         payload["code_hash"] = str(code_hash)
-    resp, status = bridge_request("POST", "/link/code", owner_jid=owner_jid, payload=payload)
+    resp, status = bridge_request("POST", "/link/code", owner_jid=owner_jid, payload=payload,
+                                  timeout=BRIDGE_TG_TIMEOUT)
     return _login_response(resp, status)
 
 
@@ -279,7 +287,8 @@ def telegram_password(owner_jid: str, password: str, code_hash: str = "") -> tup
     payload: dict[str, Any] = {"provider": "telegram", "password": password}
     if code_hash:
         payload["code_hash"] = str(code_hash)
-    resp, status = bridge_request("POST", "/link/password", owner_jid=owner_jid, payload=payload)
+    resp, status = bridge_request("POST", "/link/password", owner_jid=owner_jid, payload=payload,
+                                  timeout=BRIDGE_TG_TIMEOUT)
     return _login_response(resp, status)
 
 
@@ -289,7 +298,8 @@ def telegram_dialogs(owner_jid: str, limit: Any = None, refresh: Any = False) ->
         q["limit"] = str(limit)
     if str(refresh or "").strip().lower() in ("1", "true", "yes"):
         q["refresh"] = "1"
-    resp, status = bridge_request("GET", "/dialogs", owner_jid=owner_jid, query=q)
+    resp, status = bridge_request("GET", "/dialogs", owner_jid=owner_jid, query=q,
+                                  timeout=BRIDGE_TG_TIMEOUT)
     if status >= 400 or not resp.get("ok", True):
         return resp, status
     chats, synced_ids = _normalize_chats(resp)
@@ -322,7 +332,8 @@ def telegram_sync(owner_jid: str, body: dict[str, Any] | None = None) -> tuple[d
         payload["chat_ids"] = [str(x).strip() for x in body.get("chat_ids") if str(x).strip()]
     if body.get("limit") is not None and str(body.get("limit")) != "":
         payload["limit"] = body.get("limit")
-    resp, status = bridge_request("POST", "/sync", owner_jid=owner_jid, payload=payload)
+    resp, status = bridge_request("POST", "/sync", owner_jid=owner_jid, payload=payload,
+                                  timeout=BRIDGE_TG_TIMEOUT)
     if status >= 400 or not resp.get("ok", True):
         return resp, status
     synced = resp.get("synced_chat_ids")

@@ -360,6 +360,8 @@
     bad_user: 'Пользователь не распознан. Откройте приложение из Hydra.',
     rate_limited: 'Слишком много запросов. Подождите немного.',
     bridge_unavailable: 'Сервер моста недоступен. Попробуйте позже.',
+    bridge_timeout: 'Сервер моста не ответил вовремя. Попробуйте ещё раз.',
+    bridge_request_failed: 'Не удалось выполнить запрос к мосту. Попробуйте ещё раз.',
     phone_required: 'Укажите номер телефона.',
     code_required: 'Введите код из Telegram.',
     password_required: 'Введите пароль 2FA.',
@@ -371,7 +373,8 @@
   async function apiRequest(path, payload, method) {
     method = (method || 'POST').toUpperCase();
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    // Telegram login/dialog refresh may take longer than local API calls.
+    const timer = setTimeout(() => controller.abort(), 65000);
     try {
       let url = API_BASE + path;
       const opts = {
@@ -403,6 +406,13 @@
         throw err;
       }
       return data || {};
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        const e = new Error(API_ERRORS.bridge_timeout);
+        e.code = 'bridge_timeout';
+        throw e;
+      }
+      throw err;
     } finally {
       clearTimeout(timer);
     }
