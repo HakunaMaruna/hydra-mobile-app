@@ -38,7 +38,7 @@ object MiniAppHost {
     private var dockView: View? = null
 
     /** Текущая Activity, в content которой сейчас лежит окно мини-приложения. */
-    private fun hostOf(container: View): Activity? = container.parent?.context as? Activity
+    private fun hostOf(container: View): Activity? = (container.parent as? View)?.context as? Activity
 
     fun show(activity: Activity, app: MiniApp, bottomSheet: Boolean = false) {
         val content = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
