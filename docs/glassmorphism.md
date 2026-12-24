@@ -1,12 +1,12 @@
 # Glassmorphism для UI Hydra (каталог ботов/мини-приложений)
 
-Дата: 2026-12-23. Цель: «матовое стекло» на существующих поверхностях каталога, без изменения цветовой палитры (hue/брендинг/акценты не тронуты).
+Дата: 2026-12-24. Цель: «матовое стекло» на существующих поверхностях каталога, без изменения цветовой палитры (hue/брендинг/акценты не тронуты).
 
 ## Токены (только alpha изменён; базовые оттенки берутся из палитры)
 
 | Токен | Light (`values/glass_tokens.xml`) | Night (`values-night/glass_tokens.xml`) | Что меняет |
 |---|---|---|---|
-| `hg_glass_surface` | `#D1FFFFFF` (alpha 0.82 от `hg_surface` #FFFFFF) | `#D11B1B1E` (alpha 0.82 от `hg_surface` #1B1B1E) | Поверхность «стекла» (solid в drawable). Прозрачность карточек-модалок ограничена 15–20 %, иначе текст сливается с фоном. |
+| `hg_glass_surface` | `#F2FFFFFF` (alpha 0.95) | `#F2141416` (alpha 0.95, база темнее `hg_surface` #1B1B1E) | Поверхность «стекла» (solid в drawable). Прозрачность карточек-модалок снижена до ~5 %, чтобы текст не сливался с фоном; тёмная тема стала темнее. |
 | `hg_glass_stroke` | `#80DEDEE2` (alpha 0.5 от `hg_outline` #DEDEE2) | `#8028282B` (alpha 0.5 от `hg_outline` #28282B) | Border alpha для рамки стекла. |
 | `hg_glass_muted` | `#CC6E6F73` (alpha 0.8 от `hg_text_2` #6E6F73) | `#CCA7A8AC` (alpha 0.8 от `hg_text_2` #A7A8AC) | text-muted alpha (для текста на стеклянных поверхностях). |
 
@@ -37,3 +37,4 @@
   - `docs/screenshots/catalog/glass-search-before.png` / `glass-search-after.png` — поисковая строка ленты каталога.
   - `docs/screenshots/catalog/glass-filters-before.png` / `glass-filters-after.png` — диалог фильтров.
 - CI: run `51296503931` (feat) и `51298661077` (docs) — success.
+- Прозрачность модалок: `docs/modal-alpha-preview.html` — схема 0.82 → 0.95 на цветах приложения (светлая и тёмная темы).
