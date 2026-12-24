@@ -554,7 +554,7 @@ public final class MessageProcessor {
                     String targetId = payload.optString("id", "");
                     String op = payload.optString("op", "");
                     if (!targetId.isEmpty()
-                            && ("send".equals(op) || "media".equals(op))) {
+                            && ("send".equals(op) || "media".equals(op) || "poll".equals(op))) {
                         com.haligali.messenger.model.Msg existing =
                                 com.haligali.messenger.data.ChatStore.getMessage(peer, targetId);
                         if (existing != null && existing.outgoing && !existing.deletedForAll) {
@@ -576,6 +576,7 @@ public final class MessageProcessor {
         // user-visible message. HGMEDIA1 media descriptors are allowed through.
         if (xmpp.isConferenceJid(peer)
                 && !com.haligali.messenger.util.MediaStore.isMediaBody(body)
+                && !com.haligali.messenger.util.Poll.isPoll(body)
                 && body.matches("^HG[A-Z0-9]{2,}(?::|\\n)[\\s\\S]*$")) {
             com.haligali.messenger.util.DiagLog.i("RECV",
                     "ignored internal HG control room=" + peer
@@ -860,6 +861,7 @@ public final class MessageProcessor {
         }
         if (text != null && xmpp.isConferenceJid(peer)
                 && !com.haligali.messenger.util.MediaStore.isMediaBody(text)
+                && !com.haligali.messenger.util.Poll.isPoll(text)
                 && text.matches("^HG[A-Z0-9]{2,}(?::|\\n)[\\s\\S]*$")) {
             com.haligali.messenger.util.DiagLog.i("RECV",
                     "ignored internal HG control after decrypt room=" + peer);

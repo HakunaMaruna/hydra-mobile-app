@@ -373,7 +373,7 @@ public final class MucManager {
                             String op = payload.optString("op", "");
                             String err = payload.optString("error", "");
                             if (!targetId.isEmpty()
-                                    && ("send".equals(op) || "media".equals(op))) {
+                                    && ("send".equals(op) || "media".equals(op) || "poll".equals(op))) {
                                 com.haligali.messenger.model.Msg existing = ChatStore.getMessage(roomJid, targetId);
                                 if (existing != null && existing.outgoing && !existing.deletedForAll) {
                                     ChatStore.updateMessageStatus(roomJid, targetId, -1);
@@ -514,6 +514,7 @@ public final class MucManager {
                     // protocol metadata, never a user-visible chat message.
                     if (mucBody != null
                             && !com.haligali.messenger.util.MediaStore.isMediaBody(mucBody)
+                            && !com.haligali.messenger.util.Poll.isPoll(mucBody)
                             && mucBody.matches("^HG[A-Z0-9]{2,}(?::|\\n)[\\s\\S]*$")) {
                         DiagLog.i("MUC", "ignored internal control room=" + roomJid
                                 + " body=" + mucBody.substring(0, Math.min(24, mucBody.length())));

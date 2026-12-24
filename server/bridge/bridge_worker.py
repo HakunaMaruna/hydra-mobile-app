@@ -350,6 +350,48 @@ class TelegramAccount:
             return await self.client.send_message(entity, text, reply_to=int(reply_to))
         return await self.client.send_message(entity, text)
 
+    async def send_poll(
+        self, external_id: str, question: str, options: list[str],
+        multiple: bool = False, reply_to: int | None = None,
+    ):
+        """Send a native Telegram poll (Hydra HGPOLL1 -> InputMediaPoll)."""
+        entity = await self.resolve_entity(external_id)
+        if self.mock:
+            from types import SimpleNamespace
+            return SimpleNamespace(id=f"mock-poll-{uuid.uuid4().hex[:8]}")
+        from telethon.tl.types import InputMediaPoll, Poll, PollAnswer, TextWithEntities
+        answers = []
+        for idx, opt in enumerate(options[:10]):
+            answers.append(PollAnswer(
+                text=TextWithEntities(text=str(opt), entities=[]),
+                option=str(idx).encode("ascii"),
+            ))
+        poll = Poll(
+            id=0,
+            question=TextWithEntities(text=str(question), entities=[]),
+            answers=answers,
+            hash=0,
+            multiple_choice=bool(multiple),
+            quiz=False,
+        )
+        media = InputMediaPoll(poll=poll)
+        if reply_to:
+            return await self.client.send_message(entity, file=media, reply_to=int(reply_to))
+        return await self.client.send_message(entity, file=media)
+
+    async def vote_poll(self, external_id: str, message_id: int, options: list[int]):
+        """Vote in a Telegram poll; options are zero-based answer indices."""
+        if self.mock:
+            return {"ok": True, "mock": True, "message_id": int(message_id), "options": options}
+        entity = await self.resolve_entity(external_id)
+        from telethon.tl.functions.messages import SendVoteRequest
+        await self.client(SendVoteRequest(
+            peer=entity,
+            msg_id=int(message_id),
+            options=[str(i).encode("ascii") for i in options],
+        ))
+        return {"ok": True, "message_id": int(message_id), "options": options}
+
     async def send_media(
         self, external_id: str, kind: str, data: bytes, mime: str,
         name: str, caption: str = "", duration_ms: int = 0,
@@ -816,6 +858,44 @@ class BridgeRelay:
             "height": int(height or 0),
         }
 
+    def _poll_text(self, value: Any) -> str:
+        """Extract plain text from Telethon TextWithEntities / str values."""
+        if value is None:
+            return ""
+        text = getattr(value, "text", None)
+        if text is not None:
+            value = text
+        return str(value).replace("\r", " ").replace("\n", " ").strip()
+
+    def _telegram_poll_data(self, msg) -> dict[str, Any] | None:
+        """Return poll question/options from a Telethon poll message."""
+        media = getattr(msg, "poll", None)
+        if media is None:
+            return None
+        poll = getattr(media, "poll", None) or media
+        question = self._poll_text(getattr(poll, "question", ""))
+        answers = list(getattr(poll, "answers", None) or [])
+        options = [self._poll_text(getattr(a, "text", "")) for a in answers]
+        options = [o for o in options if o]
+        if not question or len(options) < 2:
+            return None
+        return {
+            "question": question,
+            "options": options[:10],
+            "multiple": bool(getattr(poll, "multiple_choice", False)),
+        }
+
+    def _build_poll_body(self, poll_data: dict[str, Any]) -> str:
+        payload = {
+            "q": str(poll_data.get("question") or "")[:300],
+            "o": [str(o)[:100] for o in (poll_data.get("options") or [])[:10]],
+            "m": 1 if poll_data.get("multiple") else 0,
+        }
+        return "HGPOLL1\n" + json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+
+    def _poll_preview(self, poll_data: dict[str, Any]) -> str:
+        return "📊 Опрос: " + str(poll_data.get("question") or "")
+
     def _telegram_fallback_text(self, msg) -> str:
         """Readable text for Telegram types that have no downloadable file."""
         try:
@@ -1021,7 +1101,11 @@ class BridgeRelay:
             return  # chat not selected for bridge
         text = (getattr(msg, "message", None) or "").strip()
         info = self._telegram_media_info(msg)
-        fallback = self._telegram_fallback_text(msg) if not text and not info else ""
+        poll_data = self._telegram_poll_data(msg) if getattr(msg, "poll", None) is not None else None
+        fallback = (
+            self._poll_preview(poll_data) if poll_data
+            else (self._telegram_fallback_text(msg) if not text and not info else "")
+        )
         if not text and not info and not fallback:
             return
         suppress_key = text or fallback or "@media"
@@ -1040,7 +1124,7 @@ class BridgeRelay:
             sender_external=str(getattr(msg, "sender_id", "") or ""), ts=ts,
         ):
             return
-        body = None
+        body = self._build_poll_body(poll_data) if poll_data else None
         if info:
             body = await self.build_telegram_media_body(ta, msg, mapping, info)
         if not body:
@@ -1263,6 +1347,10 @@ class BridgeRelay:
             op = "react"
         elif text.startswith("HGREAD1:"):
             op = "read"
+        elif text.startswith("HGPOLL1\n"):
+            op = "poll"
+        elif text.startswith("HGVOTE1:"):
+            op = "vote"
         if ta is None or not ta.ready:
             log(f"XMPP message for {room} ignored: Telegram account {aid} is not ready")
             if op != "read":
@@ -1297,8 +1385,19 @@ class BridgeRelay:
         if text.startswith("HGREAD1:"):
             await self._xmpp_read_receipt_to_telegram(ta, ext, text[len("HGREAD1:"):].strip())
             return
+        if text.startswith("HGPOLL1\n"):
+            await self._xmpp_poll_to_telegram(
+                ta, ext, text[len("HGPOLL1\n"):].strip(),
+                room=room, stanza_id=stanza_id,
+            )
+            return
+        if text.startswith("HGVOTE1:"):
+            await self._xmpp_vote_to_telegram(
+                ta, ext, text[len("HGVOTE1:"):].strip(),
+                room=room, stanza_id=stanza_id,
+            )
+            return
         if HG_CONTROL_RE.match(text):
-            # Poll/vote/view/repost/config/call/encryption controls are Hydra-only.
             log(f"XMPP->Telegram ignored internal control ({room}): {text[:24]!r}")
             return
         reply_to_ext = 0
@@ -1382,6 +1481,67 @@ class BridgeRelay:
             log(f"XMPP->Telegram edit failed ({ext}/{ext_target}): {e!r}")
             if room:
                 await self._send_bridge_error(room, stanza_id, "edit", e)
+
+    async def _xmpp_poll_to_telegram(
+        self, ta: TelegramAccount, ext: str, raw_payload: str,
+        room: str, stanza_id: str,
+    ) -> None:
+        try:
+            payload = json.loads(raw_payload)
+            question = str(payload.get("q") or "").replace("\r", " ").replace("\n", " ").strip()[:300]
+            options = [str(o).replace("\r", " ").replace("\n", " ").strip()[:100]
+                       for o in (payload.get("o") or []) if str(o).strip()][:10]
+            if not question or len(options) < 2:
+                raise ValueError("bad_poll_payload")
+            multiple = bool(payload.get("m"))
+            marker = "📊 Опрос: " + question
+            ta.note_pending_outbound(ext, marker)
+            msg = await ta.send_poll(ext, question, options, multiple=multiple)
+            try:
+                record_message(
+                    ta.id, ext, str(getattr(msg, "id", "") or ""), "out",
+                    xmpp_id=stanza_id,
+                    sender_external=str(getattr(msg, "sender_id", "") or ""),
+                )
+            except Exception:
+                pass
+            log(f"XMPP->Telegram poll {room} -> {ext}: message {getattr(msg, 'id', '')} ({len(options)} options)")
+        except Exception as e:
+            if 'marker' in locals():
+                ta.discard_pending_outbound(ext, marker)
+            log(f"XMPP->Telegram poll failed ({room} -> {ext}): {e!r}")
+            await self._send_bridge_error(room, stanza_id, "poll", e)
+
+    async def _xmpp_vote_to_telegram(
+        self, ta: TelegramAccount, ext: str, rest: str,
+        room: str, stanza_id: str,
+    ) -> None:
+        try:
+            sep = rest.find(":")
+            if sep <= 0:
+                raise ValueError("bad_vote_payload")
+            target_xmpp = rest[:sep].strip()
+            csv = rest[sep + 1:].strip()
+            ext_target = get_external_msg_id_by_xmpp(ta.id, ext, target_xmpp)
+            if not ext_target.isdigit():
+                raise ValueError("unknown_poll_message")
+            indices = []
+            for part in csv.split(","):
+                part = part.strip()
+                if not part:
+                    continue
+                idx = int(part)
+                if idx < 0 or idx >= 10:
+                    raise ValueError("bad_option_index")
+                if idx not in indices:
+                    indices.append(idx)
+            if not indices:
+                raise ValueError("empty_vote")
+            await ta.vote_poll(ext, int(ext_target), indices)
+            log(f"XMPP->Telegram vote {room} -> {ext}/{ext_target}: {indices}")
+        except Exception as e:
+            log(f"XMPP->Telegram vote failed ({room} -> {ext}): {e!r}")
+            await self._send_bridge_error(room, stanza_id, "vote", e)
 
     async def _xmpp_react_to_telegram(
         self, ta: TelegramAccount, ext: str, rest: str,
