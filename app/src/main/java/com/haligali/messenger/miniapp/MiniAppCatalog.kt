@@ -229,11 +229,11 @@ object MiniAppCatalog {
             screenshots = emptyList()
         ),
         MiniAppManifest(
-            id = "botfather",
+            id = "botfather_app",
             title = "BotFather",
             subtitle = "Боты и публикация приложений",
             type = "web",
-            url = "https://hydrachat.online/miniapps/botfather/index.html",
+            url = "https://hydrachat.online/miniapps/botfather_app/index.html",
             fullscreen = true,
             permissions = listOf("network"),
             featured = true,

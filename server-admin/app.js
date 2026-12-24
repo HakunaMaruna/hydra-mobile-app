@@ -1406,7 +1406,7 @@
         `)}
       </div>
       ${card('Боты: как устроено', `
-        <p><b>BotFather</b> (<span class="mono">botfather@localhost</span>, сервис <span class="mono">hg-botfather</span>) — создаёт XMPP-аккаунт бота и выдаёт токен. Токен = пароль XMPP-аккаунта бота.</p>
+        <p><b>BotFather</b> (<span class="mono">botfather_bot@localhost</span>, сервис <span class="mono">hg-botfather</span>) — создаёт XMPP-аккаунт бота и выдаёт токен. Токен = пароль XMPP-аккаунта бота.</p>
         <p><b>Bot API</b> (<span class="mono">hg-bot-api</span>, <span class="mono">172.17.0.1:8789</span>, наружу через Caddy: <span class="mono">https://panel.hydrachat.online/bot&lt;TOKEN&gt;/&lt;METHOD&gt;</span>) — Telegram-style HTTP шлюз, держит XMPP-подключение бота и доставляет сообщения.</p>
         <p>Реестр ботов: <span class="mono">/opt/botfather/bots.json</span> (владелец, токен/hash, webhook, метаданные). Ключи E2EE: <span class="mono">/opt/botapi/keys.json</span>. Очередь updates: SQLite <span class="mono">/opt/botapi/updates.db</span>.</p>
       `)}

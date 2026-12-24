@@ -30,17 +30,17 @@ public class BotsPartitionTest {
     @Test public void priorityCreatedSystemShelfCatalog() {
         List<BotsActivity.BotEntry> all = Arrays.asList(
                 e("plain_bot", "bob@localhost", false),
-                e("botfather", "system", true),
+                e("botfather_bot", "system", true),
                 e("chat_bot", "bob@localhost", false),
                 e("mine_bot", "alice@localhost", false),
                 e("fav_bot", "bob@localhost", false),
                 e("updates_bot", "alice@localhost", true));
         BotsActivity.Sections s = BotsActivity.partition(all, "alice@localhost",
                 new HashSet<>(Arrays.asList("mine_bot", "fav_bot")),
-                new HashSet<>(Arrays.asList("botfather@localhost", "chat_bot@localhost")));
+                new HashSet<>(Arrays.asList("botfather_bot@localhost", "chat_bot@localhost")));
         // Owned beats everything (even favorite/system), system beats shelf.
         assertEquals(Arrays.asList("mine_bot", "updates_bot"), names(s.created));
-        assertEquals(Arrays.asList("botfather"), names(s.system));
+        assertEquals(Arrays.asList("botfather_bot"), names(s.system));
         assertEquals(Arrays.asList("chat_bot", "fav_bot"), names(s.shelf));
         assertEquals(Arrays.asList("plain_bot"), names(s.catalog));
     }
@@ -49,11 +49,11 @@ public class BotsPartitionTest {
         // Regression: long-press pinning BotFather toasted "added" but the
         // system check ran before favorites, so it never left "Сервисные".
         List<BotsActivity.BotEntry> all = Arrays.asList(
-                e("botfather", "system", true),
+                e("botfather_bot", "system", true),
                 e("support", "system", true));
         BotsActivity.Sections s = BotsActivity.partition(all, "alice@localhost",
-                new HashSet<>(Arrays.asList("botfather")), null);
-        assertEquals(Arrays.asList("botfather"), names(s.shelf));
+                new HashSet<>(Arrays.asList("botfather_bot")), null);
+        assertEquals(Arrays.asList("botfather_bot"), names(s.shelf));
         assertEquals(Arrays.asList("support"), names(s.system));
     }
 

@@ -287,7 +287,7 @@ public class BotsActivity extends BaseActivity {
             }
             // «Создать бота» и «Опубликовать приложение» ведут в один mini app BotFather.
             if (item.getItemId() == 3 || item.getItemId() == 4) {
-                MiniAppRegistry.INSTANCE.open(this, "botfather");
+                MiniAppRegistry.INSTANCE.open(this, "botfather_app");
                 return true;
             }
             return false;
@@ -499,7 +499,7 @@ public class BotsActivity extends BaseActivity {
     /** The official system bots, always present even if catalogs fail. */
     private List<BotEntry> fallbackBots() {
         List<BotEntry> out = new ArrayList<>();
-        out.add(systemBot("botfather", "BotFather",
+        out.add(systemBot("botfather_bot", "BotFather",
                 getString(R.string.botfather_fallback_desc), getString(R.string.botfather_fallback_desc), 30));
         out.add(systemBot("hgmonitor_bot", getString(R.string.bot_hgmonitor_name),
                 getString(R.string.bot_hgmonitor_desc), getString(R.string.bot_hgmonitor_about), 29));
@@ -621,7 +621,7 @@ public class BotsActivity extends BaseActivity {
     }
 
     private static int systemBotRank(String name) {
-        if ("botfather".equals(name)) return 0;
+        if ("botfather_bot".equals(name) || "botfather".equals(name)) return 0;
         if ("hgmonitor_bot".equals(name)) return 1;
         if ("support".equals(name)) return 2;
         return 100;
@@ -1360,7 +1360,7 @@ public class BotsActivity extends BaseActivity {
             if (avatar != null) {
                 avatar.setVisibility(View.VISIBLE);
                 String letter = title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.getDefault());
-                avatar.setText("botfather".equals(b.name) ? "🤖" : letter);
+                avatar.setText(("botfather_bot".equals(b.name) || "botfather".equals(b.name)) ? "🤖" : letter);
             }
         }
         v.setOnClickListener(view -> onRowClick(b));

@@ -108,7 +108,7 @@ public class BotProfileActivity extends BaseActivity {
         View helpBtn = findViewById(R.id.botHelpBtn);
         if (helpBtn != null) {
             String anchor = null;
-            if ("botfather".equals(botName)) anchor = "botfather";
+            if ("botfather_bot".equals(botName) || "botfather".equals(botName)) anchor = "botfather";
             else if ("support".equals(botName)) anchor = "support";
             if (anchor != null) {
                 helpBtn.setVisibility(View.VISIBLE);
@@ -400,7 +400,7 @@ public class BotProfileActivity extends BaseActivity {
             if (avatarLetter != null) {
                 avatarLetter.setVisibility(View.VISIBLE);
                 String letter = displayName.isEmpty() ? "?" : displayName.substring(0, 1).toUpperCase(Locale.getDefault());
-                avatarLetter.setText("botfather".equals(botName) ? "🤖" : letter);
+                avatarLetter.setText(("botfather_bot".equals(botName) || "botfather".equals(botName)) ? "🤖" : letter);
             }
         }
     }

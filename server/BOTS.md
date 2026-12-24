@@ -9,7 +9,7 @@ Sources live here in git; runtime copies live on the server:
 Deploy: copy the file, `python3 -m py_compile`, restart the service.
 Backups on the server use the suffix `.bak-YYYYMMDD`.
 
-## BotFather (XMPP account `botfather@localhost`)
+## BotFather (XMPP account `botfather_bot@localhost`)
 Speaks the app ECDH protocol (HGKEY1:/HGENC1:). Owner-gated
 (`BOTFATHER_OWNERS` env, default `alice@localhost`):
 - `/newbot` — guided: BotFather asks for the name in the next message

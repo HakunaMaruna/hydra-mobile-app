@@ -184,6 +184,8 @@
     <string name="bot_commands_hint">/команда описание — каждая с новой строки</string>
     <string name="bot_start">/start</string>
     <string name="bot_welcome_hint">Нажмите /start, чтобы запустить бота и увидеть приветствие</string>
+    <string name="botfather_app_hint">Приложение BotFather: управление ботами без команд</string>
+    <string name="botfather_app_open">Открыть приложение</string>
     <string name="entity_user">Пользователь</string>
     <string name="entity_bot">Бот</string>
     <string name="entity_group">Группа</string>

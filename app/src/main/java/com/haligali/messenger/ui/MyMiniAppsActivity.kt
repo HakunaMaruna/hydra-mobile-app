@@ -81,7 +81,7 @@ class MyMiniAppsActivity : BaseActivity() {
                 1 -> { MiniAppRegistry.refreshCatalogForce(this) { runOnUiThread { render() } }; true }
                 2 -> { openCatalog(); true }
                 // «Мои публикации» открываем в mini app BotFather (та же вкладка, что и публикация).
-                3 -> { MiniAppRegistry.open(this, "botfather"); true }
+                3 -> { MiniAppRegistry.open(this, "botfather_app"); true }
                 else -> false
             }
         }

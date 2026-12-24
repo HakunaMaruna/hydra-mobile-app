@@ -33,7 +33,7 @@ HOST_CONNECT = "127.0.0.1"          # ejabberd container is on host network
 HOST_PUBLIC = "201.8.90.241"        # address external bots connect to
 PORT = 5222
 DOMAIN = "localhost"
-OWN_JID = "botfather@localhost"
+OWN_JID = "botfather_bot@localhost"
 CREDS_FILE = os.path.join(BASE_DIR, "creds.txt")
 KEYS_FILE = os.path.join(BASE_DIR, "keys.json")
 BOTS_FILE = os.path.join(BASE_DIR, "bots.json")
@@ -273,22 +273,24 @@ NAV_BUTTONS = [
 ]
 
 # Кнопки для диалогов (когда бот ждёт ответа): отмена + меню.
+# Одна кнопка в ряд — клиент рендерит каждый ряд на всю ширину, так кнопки
+# идут друг за другом сверху вниз и по ним удобно попадать пальцем.
 DIALOG_BUTTONS = [
-    [{"text": "❌ Отмена", "data": "/cancel"},
-     {"text": "🔙 В меню", "data": "/menu"}],
+    [{"text": "❌ Отмена", "data": "/cancel"}],
+    [{"text": "🔙 В меню", "data": "/menu"}],
 ]
 
 MENU_BUTTONS = [
-    [{"text": "🆕 Создать бота", "data": "/newbot"},
-     {"text": "📋 Мои боты", "data": "/mybots"}],
-    [{"text": "🔑 Показать токен", "data": "/show"},
-     {"text": "🔄 Новый токен", "data": "/token"}],
-    [{"text": "🌐 Каталог (on/off)", "data": "/public"},
-     {"text": "✏️ Название", "data": "/setname"}],
-    [{"text": "📝 Описание", "data": "/setdescription"},
-     {"text": "🏷 Теги", "data": "/settags"}],
-    [{"text": "🔄 Передать бота", "data": "/transfer"},
-     {"text": "🗑 Удалить бота", "data": "/revoke"}],
+    [{"text": "🆕 Создать бота", "data": "/newbot"}],
+    [{"text": "📋 Мои боты", "data": "/mybots"}],
+    [{"text": "🔑 Показать токен", "data": "/show"}],
+    [{"text": "🔄 Новый токен", "data": "/token"}],
+    [{"text": "🌐 Каталог (on/off)", "data": "/public"}],
+    [{"text": "✏️ Название", "data": "/setname"}],
+    [{"text": "📝 Описание", "data": "/setdescription"}],
+    [{"text": "🏷 Теги", "data": "/settags"}],
+    [{"text": "🔄 Передать бота", "data": "/transfer"}],
+    [{"text": "🗑 Удалить бота", "data": "/revoke"}],
     [{"text": "❓ Помощь", "data": "/help"}],
 ]
 # Быстрые команды — постоянная клавиатура внизу экрана (как у Telegram).
@@ -642,29 +644,6 @@ class BotFather(slixmpp.ClientXMPP):
                 self.announce_key(bare)
                 return
 
-            # HGCB1:<msgId>:<data> — inline keyboard button tap from the app.
-            # The button's data field IS the command to run (e.g. "/newbot").
-            if body.startswith("HGCB1:"):
-                rest = body[len("HGCB1:"):]
-                sep = rest.find(":")
-                if sep < 0:
-                    log("malformed HGCB1 from", bare, repr(body))
-                    return
-                msg_id = rest[:sep]
-                data = rest[sep + 1:]
-                log("button tap from", bare, "msgId=", msg_id, "data=", data)
-                # Execute the button data as a command.
-                if data.startswith("/"):
-                    self.handle_command(bare, data)
-                else:
-                    # Non-slash data: treat as plain text for pending dialogues.
-                    st = pending_get(bare)
-                    if st:
-                        self.continue_pending(bare, data, st)
-                    elif data:
-                        self.send_text(bare, "👋 Я BotFather. Напишите /menu — кнопками можно управлять ботом, не вводя команды.")
-                return
-
             if body in ("HGENC1:on", "HGENC1:off"):
                 return
 
@@ -688,12 +667,48 @@ class BotFather(slixmpp.ClientXMPP):
                     self.send_plain(bare, "Не удалось расшифровать сообщение (ключ изменился?). Отправьте его ещё раз.")
                     return
 
-            self.handle_command(bare, text.strip())
+            text = text.strip()
+
+            # HGCB1:<msgId>:<data> — inline keyboard button tap from the app.
+            # The button's data field IS the command to run (e.g. "/newbot").
+            # ВАЖНО: проверяем уже расшифрованный текст. Раньше проверка стояла
+            # до decrypt() и смотрела в сырое тело, поэтому шифрованное
+            # нажатие кнопки (HGENC1 после HGKEY-обмена) не распознавалось и
+            # бот отвечал обычным приветствием вместо команды.
+            if text.startswith("HGCB1:"):
+                rest = text[len("HGCB1:"):]
+                sep = rest.find(":")
+                if sep < 0:
+                    log("malformed HGCB1 from", bare, repr(text))
+                    return
+                msg_id = rest[:sep]
+                data = rest[sep + 1:]
+                log("button tap from", bare, "msgId=", msg_id, "data=", data)
+                # Execute the button data as a command.
+                if data.startswith("/"):
+                    self.handle_command(bare, data)
+                else:
+                    # Non-slash data: treat as plain text for pending dialogues.
+                    st = pending_get(bare)
+                    if st:
+                        self.continue_pending(bare, data, st)
+                    elif data:
+                        self.send_text(bare, "👋 Я BotFather. Напишите /menu — кнопками можно управлять ботом, не вводя команды.")
+                return
+
+            self.handle_command(bare, text)
         except Exception as e:
             log("message handler error:", repr(e))
 
     # --- commands ---------------------------------------------------------
     def handle_command(self, bare, text):
+        # Страховка: HGCB1 мог долететь в обход on_message (повторная
+        # доставка/очередь) — разворачиваем его здесь в саму команду.
+        if text.startswith("HGCB1:"):
+            rest = text[len("HGCB1:"):]
+            sep = rest.find(":")
+            if sep >= 0:
+                text = rest[sep + 1:]
         log("cmd from", bare, ":", text[:120])
         if text.startswith("HGRATE1:"):
             self.cmd_rate(bare, text)
@@ -1365,7 +1380,7 @@ class BotFather(slixmpp.ClientXMPP):
             return
         if not name or not review_text:
             return
-        known = set(self.bots.keys()) | {"botfather"}
+        known = set(self.bots.keys()) | {"botfather", "botfather_bot"}
         if name not in known:
             return
         if bare == "%s@%s" % (name, DOMAIN):
@@ -1401,7 +1416,7 @@ class BotFather(slixmpp.ClientXMPP):
             score = int(score_s.strip())
         except Exception:
             return
-        known = set(self.bots.keys()) | {"botfather"}
+        known = set(self.bots.keys()) | {"botfather", "botfather_bot"}
         if name not in known or not (1 <= score <= 5) or bare == f"{name}@{DOMAIN}":
             return
         # Owners must not rate their own bots (inflated stars); the catalog

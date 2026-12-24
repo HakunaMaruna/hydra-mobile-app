@@ -38,7 +38,7 @@ _sticker_lock = threading.Lock()
 _STICKER_ID_RE = re.compile(r"^[a-z0-9]{6,32}$")
 _USERNAME_RE = re.compile(r"^[a-z][a-z0-9_]{2,29}$")
 _RESERVED_USERNAMES = {
-    "admin", "administrator", "botfather", "support", "system", "root", "owner",
+    "admin", "administrator", "botfather", "botfather_bot", "support", "system", "root", "owner",
     "xmpp", "server", "official", "help", "test", "null", "webmaster", "postmaster",
     "haligali", "hydra", "moderator", "mod", "api", "users", "user", "channels",
     "channel", "groups", "group", "chat", "chats", "search", "catalog", "settings",
@@ -89,7 +89,7 @@ def _is_system_bot(name, r):
     # True system bots only: BotFather/Support (owner="system"). A bot run
     # under a user account (e.g. hydra_updates_bot owned by alice) is NOT
     # system even if its record carries a stale system flag.
-    return name in ("botfather", "support") or (((r or {}).get("owner") or "") == "system")
+    return name in ("botfather", "botfather_bot", "support") or (((r or {}).get("owner") or "") == "system")
 
 def _public_bot_entry(name, r):
     r = r or {}
@@ -119,19 +119,19 @@ def public_bots():
     entries = [_public_bot_entry(name, bots[name]) for name in bots
                if (bots[name] or {}).get("public") is True
                or _is_system_bot(name, bots[name])]
-    if "botfather" not in bots:
+    if "botfather_bot" not in bots:
         # System BotFather lives outside bots.json but is part of the catalog.
-        entries.append(_public_bot_entry("botfather", {
+        entries.append(_public_bot_entry("botfather_bot", {
             "owner": "system", "featured": True, "public": True, "tags": [],
             "description": "Создаёт ботов Hydra, выдаёт токены и помогает управлять ими.",
         }))
-    entries.sort(key=lambda e: (e["name"] != "botfather", e["name"]))
+    entries.sort(key=lambda e: (e["name"] != "botfather_bot", e["name"]))
     return {"bots": entries}
 
 # ---------------- Per-account bots + favorites (mobile app) ----------------
 BOT_FAVORITES_FILE = os.environ.get("BOT_FAVORITES_FILE", "/var/lib/hg-server-admin/bot_favorites.json")
 _FAV_RE = re.compile(r"^[a-z][a-z0-9_]{1,25}_bot$")
-_FAV_SYSTEM = {"botfather", "tokenbot", "support"}
+_FAV_SYSTEM = {"botfather", "botfather_bot", "tokenbot", "support"}
 
 def my_bots(owner_bare):
     """All bots owned by the caller, including ones hidden from the catalog."""
@@ -212,7 +212,7 @@ def _bot_is_public(name):
 
 
 def public_bot_avatar(name):
-    if not BOT_NAME_RE.match(name or "") and name != "botfather":
+    if not BOT_NAME_RE.match(name or "") and name not in ("botfather", "botfather_bot"):
         return None
     # Check visibility before touching the filesystem: a private bot must not
     # even reveal that an avatar file exists.

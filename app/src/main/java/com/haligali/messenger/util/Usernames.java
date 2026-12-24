@@ -31,7 +31,7 @@ public final class Usernames {
             Pattern.compile("(?<![a-z0-9_])@([a-z][a-z0-9_]{2,29})(?![a-z0-9_])", Pattern.CASE_INSENSITIVE);
 
     public static final Set<String> RESERVED = new HashSet<>(Arrays.asList(
-            "admin", "administrator", "botfather", "support", "system", "root", "owner",
+            "admin", "administrator", "botfather", "botfather_bot", "support", "system", "root", "owner",
             "xmpp", "server", "official", "help", "test", "null", "webmaster", "postmaster",
             "hydra", "haligali", "moderator", "mod", "api", "users", "user", "channels",
             "channel", "groups", "group", "chat", "chats", "search", "catalog", "settings",
@@ -76,10 +76,10 @@ public final class Usernames {
         return RESERVED.contains(normalize(candidate));
     }
 
-    /** Bot accounts: mandatory _bot suffix (system botfather account exempt). */
+    /** Bot accounts: mandatory _bot suffix (legacy system botfather account exempt). */
     public static boolean isBot(@NonNull String jid) {
         String lp = localpart(jid);
-        return lp.equals("botfather") || lp.equals("tokenbot") || lp.equals("support")
+        return lp.equals("botfather") || lp.equals("botfather_bot") || lp.equals("tokenbot") || lp.equals("support")
                 || lp.endsWith("_bot");
     }
 

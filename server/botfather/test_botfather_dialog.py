@@ -443,6 +443,56 @@ class FormattingTest(DialogTest):
         self.assertIn("Имя не подходит", out)
         self.assertIn("my_bot", out)
 
+    # --- inline buttons (HGCB1) ---------------------------------------------
+    def test_menu_buttons_one_per_row(self):
+        # Кнопки меню идут друг за другом (по одной в ряд), а не парами.
+        for row in bf.MENU_BUTTONS:
+            self.assertEqual(len(row), 1, row)
+
+    def test_hgcb1_plain_executes_command(self):
+        self._make("echo_bot")
+        out = self.b.say("HGCB1:m1:/mybots")
+        self.assertIn("@echo_bot", out)
+        self.assertNotIn("Здравствуйте", out)
+
+    def test_hgcb1_encrypted_executes_command(self):
+        # Регрессия: нажатие кнопки после HGKEY-обмена приходило шифрованным
+        # HGENC1, а ветка HGCB1 смотрела только в сырое тело — бот отвечал
+        # приветствием вместо команды (прод, 24.12).
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        import base64 as _b64
+        import os as _os
+        import types as _types
+
+        self._make("echo_bot")
+        server_priv = ec.generate_private_key(ec.SECP256R1())
+        client_priv = ec.generate_private_key(ec.SECP256R1())
+        self.b.priv = server_priv
+        pub_der = client_priv.public_key().public_bytes(
+            serialization.Encoding.DER,
+            serialization.PublicFormat.SubjectPublicKeyInfo)
+        self.b.peers[USER] = _b64.b64encode(pub_der).decode()
+        # ключ считаем тем же путём, что и сервер при decrypt()
+        import types as _t
+        self.b.shared_key = _t.MethodType(bf.BotFather.shared_key, self.b)
+        key = self.b.shared_key(USER)
+        self.assertIsNotNone(key)
+        iv = _os.urandom(12)
+        ct = AESGCM(key).encrypt(iv, b"HGCB1:m1:/mybots", None)
+        body = "HGENC1:" + _b64.b64encode(iv + ct).decode()
+        # Транспорт не шифруем повторно: проверяем именно команду, не клиенту-bytes.
+        self.b._deliver = lambda bare, markup: self.b.sent.append((bare, markup))
+        self.b.send_with_buttons = lambda bare, text, buttons: self.b.sent.append((bare, text))
+        self.b.sent.clear()
+        self.b.on_message({"type": "chat",
+                            "from": _types.SimpleNamespace(bare=USER),
+                            "body": body})
+        out = "\n".join(t for _b, t in self.b.sent)
+        self.assertIn("@echo_bot", out)
+        self.assertNotIn("Здравствуйте", out)
+
 
 if __name__ == "__main__":
     unittest.main()

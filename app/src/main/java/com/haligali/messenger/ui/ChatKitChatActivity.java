@@ -111,6 +111,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
     private TextView recordHint;
     private ImageButton sendBtn;
     private View botStartBar;
+    private View botFatherAppBar;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final java.util.concurrent.atomic.AtomicBoolean refreshPending = new java.util.concurrent.atomic.AtomicBoolean(false);
     private final Runnable refreshRunnable = () -> { refreshPending.set(false); refresh(); };
@@ -920,6 +921,17 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             }, "bot-start").start();
         });
         updateBotStartBar(ChatStore.messagesFor(peer));
+        // BotFather chat only: shortcut to the botfather_app mini app,
+        // right above the composer (next to the /start bar).
+        botFatherAppBar = findViewById(R.id.botFatherAppBar);
+        View appBtn = findViewById(R.id.botFatherAppBtn);
+        if (botFatherAppBar != null) {
+            String lp = com.haligali.messenger.util.Usernames.localpart(peer);
+            boolean isFather = lp.equals("botfather_bot") || lp.equals("botfather");
+            botFatherAppBar.setVisibility(isFather ? View.VISIBLE : View.GONE);
+            if (appBtn != null) appBtn.setOnClickListener(v ->
+                    com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.open(this, "botfather_app"));
+        }
     }
 
     private void updateBotStartBar(java.util.List<Msg> msgs) {

@@ -173,6 +173,7 @@ textarea{resize:vertical;min-height:64px}
     <div class="gate-title">Откройте из приложения Hydra</div>
     <div class="gate-text">Эта страница — мини-приложение BotFather. Она работает только внутри мессенджера Hydra: в браузере нет подписи пользователя, и сервер не пустит к ботам.</div>
     <div class="gate-text" style="margin-top:10px">Откройте Hydra → раздел ботов → «Создать бота» или «Опубликовать приложение».</div>
+    <button class="btn block" id="gate-retry" type="button" style="margin-top:14px">Повторить</button>
   </div>
 </div>
 
@@ -189,8 +190,32 @@ textarea{resize:vertical;min-height:64px}
   // Строка идентичности для сервера. Пустая строка — тоже сигнал «нет входа»,
   // сервер ответит bad_signature/bad_user, это ожидаемо вне приложения.
   function initData(){
-    try { return hasHydra() ? (Hydra.initData() || '') : ''; }
-    catch(e){ return ''; }
+    try {
+      // Подписанная строка может приехать позже загрузки страницы: Android
+      // пушит её в window.__HYDRA_INIT_DATA, когда fetch initdata успеет.
+      // Она приоритетнее моста: мост до подписи отдаёт неподписанный фолбэк
+      // без hash=, и сервер его отклоняет (bad_signature) — именно так
+      // приложение показывало гейт, хотя открыто было из Hydra.
+      var pushed = window.__HYDRA_INIT_DATA || '';
+      if (pushed && pushed.indexOf('hash=') >= 0) return pushed;
+      return hasHydra() ? (Hydra.initData() || '') : pushed;
+    } catch(e){ return ''; }
+  }
+  function hasSignedInitData(){ return initData().indexOf('hash=') >= 0; }
+  // Коротко ждём подписанный initData (до ~8 с), вместо мгновенного гейта
+  // по первой неподписанной попытке.
+  function signedReady(){
+    if (hasSignedInitData() || typeof setInterval !== 'function') return Promise.resolve(initData());
+    return new Promise(function(resolve){
+      var tries = 0;
+      var timer = setInterval(function(){
+        tries++;
+        if (hasSignedInitData() || tries >= 32) {
+          clearInterval(timer);
+          resolve(initData());
+        }
+      }, 250);
+    });
   }
   function haptic(type){
     try { if(Hydra && Hydra.hapticNotification) Hydra.hapticNotification(type || 'success'); } catch(e){}
@@ -335,9 +360,21 @@ textarea{resize:vertical;min-height:64px}
   function loadBots(){
     var box = document.getElementById('bots-list');
     box.innerHTML = '<div class="muted">Загрузка…</div>';
+    return signedReady().then(function(){ return loadBotsAttempt(box, true); });
+  }
+  function loadBotsAttempt(box, allowRetry){
     return apiGet(API + '/botfather/bots').then(function(data){
       renderBots((data && data.bots) || []);
     }).catch(function(e){
+      // Первая попытка могла уйти с неподписанным фолбэком, пока подпись
+      // ещё летела: дожидаемся её и повторяем один раз вместо гейта.
+      if (allowRetry && isIdentityError(e) && !hasSignedInitData()) {
+        return signedReady().then(function(){
+          if (hasSignedInitData()) return loadBotsAttempt(box, false);
+          box.innerHTML = '<div class="card"><div class="err">' + esc(e.message) + '</div></div>';
+          showGate();
+        });
+      }
       box.innerHTML = '<div class="card"><div class="err">' + esc(e.message) + '</div></div>';
       if(isIdentityError(e)) showGate();
     });
@@ -533,6 +570,7 @@ textarea{resize:vertical;min-height:64px}
 
   // --- Экран «открой из приложения» ----------------------------------------
   function showGate(){ document.getElementById('gate').classList.add('show'); }
+  function hideGate(){ document.getElementById('gate').classList.remove('show'); }
 
   // --- Привязка событий -----------------------------------------------------
   function on(id, type, fn){ var el = document.getElementById(id); if(el) el.addEventListener(type, fn); }
@@ -558,6 +596,7 @@ textarea{resize:vertical;min-height:64px}
         node = node.parentNode;
       }
     });
+    on('gate-retry','click', function(){ hideGate(); loadBots(); });
     on('newbot-form','submit', function(ev){ ev.preventDefault(); createBot(); });
     on('pub-form','submit', function(ev){ ev.preventDefault(); submitApp(); });
     on('modal-copy','click', copyToken);
@@ -587,7 +626,8 @@ textarea{resize:vertical;min-height:64px}
   window.BF = {
     loadBots: loadBots, renderBots: renderBots, createBot: createBot, showBotToken: showBotToken,
     setPublic: setPublic, submitApp: submitApp, loadMine: loadMine, renderMine: renderMine,
-    mineAction: mineAction, showTab: showTab, errorText: errorText, esc: esc, initData: initData
+    mineAction: mineAction, showTab: showTab, errorText: errorText, esc: esc, initData: initData,
+    showGate: showGate, hideGate: hideGate, hasSignedInitData: hasSignedInitData, signedReady: signedReady
   };
 
   start();

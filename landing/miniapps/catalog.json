@@ -147,13 +147,13 @@
       }
     },
     {
-      "id": "botfather",
+      "id": "botfather_app",
       "title": "BotFather",
       "subtitle": "Боты и публикация приложений",
       "description": "BotFather — мини-приложение для создания и управления ботами и публикации своих мини-приложений в каталог Hydra.\n\nЧто умеет:\n• Создание бота: имя (username) и описание, токен показывается один раз\n• Управление ботами: показать/перевыпустить токен, включить публичность, редактировать имя, описание, «о боте» и теги\n• Публикация приложений: название, HTTPS-URL, short name, описание, иконка, категория и теги → заявка на модерацию\n• «Мои публикации»: статусы (Черновик/На модерации/Опубликовано/Отклонено), отправка, отзыв и апелляция\n\nИдентичность — через подписанный initData мини-приложения Hydra; открывается только из приложения.",
       "version": "1.0.0",
       "type": "web",
-      "url": "https://hydrachat.online/miniapps/botfather/index.html",
+      "url": "https://hydrachat.online/miniapps/botfather_app/index.html",
       "fullscreen": true,
       "permissions": [
         "network"
@@ -161,9 +161,9 @@
       "icon": "botfather",
       "photo": "",
       "screenshots": [
-        "https://hydrachat.online/miniapps/botfather/shot1.png",
-        "https://hydrachat.online/miniapps/botfather/shot2.png",
-        "https://hydrachat.online/miniapps/botfather/shot3.png"
+        "https://hydrachat.online/miniapps/botfather_app/shot1.png",
+        "https://hydrachat.online/miniapps/botfather_app/shot2.png",
+        "https://hydrachat.online/miniapps/botfather_app/shot3.png"
       ],
       "featured": true,
       "is_featured": true,

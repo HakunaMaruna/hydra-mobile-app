@@ -29,7 +29,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-SYSTEM_NAMES = {"botfather", "support"}
+SYSTEM_NAMES = {"botfather", "botfather_bot", "support"}
 PRIOR_MEAN = 3.5
 PRIOR_WEIGHT = 10.0
 W_INSTALL = 8.0
@@ -212,7 +212,7 @@ def build_catalog(source_bots, ratings, favorites, roster_by_bot, avatars_dir=""
         entries.append(e)
 
     def sort_key(e):
-        pinned = 0 if e["name"] == "botfather" else 1 if e["name"] == "support" else 2
+        pinned = 0 if e["name"] in ("botfather_bot", "botfather") else 1 if e["name"] == "support" else 2
         return (pinned, 0 if e.get("featured") else 1, -float(e.get("rank_score") or 0), e["name"])
 
     entries.sort(key=sort_key)

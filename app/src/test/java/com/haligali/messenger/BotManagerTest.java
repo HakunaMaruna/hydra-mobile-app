@@ -58,7 +58,7 @@ public class BotManagerTest {
 
         assertTrue(b.sendBotFatherCommand("/newbot Demo"));
         assertEquals(1, t.messages.size());
-        assertEquals("botfather@localhost", t.messages.get(0)[0]);
+        assertEquals("botfather_bot@localhost", t.messages.get(0)[0]);
         assertEquals("/newbot Demo", t.messages.get(0)[1]);
 
         t.messageResult = false;
@@ -77,7 +77,7 @@ public class BotManagerTest {
 
         b.sendBotRating("  News_Bot@localhost ", 4);
         assertEquals(1, t.controls.size());
-        assertEquals("botfather@localhost", t.controls.get(0)[0]);
+        assertEquals("botfather_bot@localhost", t.controls.get(0)[0]);
         assertEquals("HGRATE1:news_bot:4", t.controls.get(0)[1]);
         assertEquals("RATE", t.controls.get(0)[2]);
     }
@@ -92,7 +92,7 @@ public class BotManagerTest {
 
         assertTrue(b.reportTarget("user@localhost", "room@conference.localhost", "spam", "ads"));
         assertEquals(1, t.controls.size());
-        assertEquals("botfather@localhost", t.controls.get(0)[0]);
+        assertEquals("botfather_bot@localhost", t.controls.get(0)[0]);
         assertEquals("REPORT", t.controls.get(0)[2]);
         String body = t.controls.get(0)[1];
         assertTrue(body.startsWith("HGREPORT1:"));

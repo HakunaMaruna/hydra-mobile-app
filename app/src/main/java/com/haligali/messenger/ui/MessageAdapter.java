@@ -616,7 +616,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 rowView.setOrientation(android.widget.LinearLayout.HORIZONTAL);
                 android.widget.LinearLayout.LayoutParams rowLp = new android.widget.LinearLayout.LayoutParams(
                         android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
-                rowLp.topMargin = (int) (6 * density);
+                rowLp.topMargin = (int) (8 * density);
                 rowView.setLayoutParams(rowLp);
                 for (int c = 0; c < rowArr.length(); c++) {
                     org.json.JSONObject b = rowArr.optJSONObject(c);
@@ -625,9 +625,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     android.widget.TextView tv = new android.widget.TextView(h.body.getContext());
                     tv.setText(b.optString("text", data));
                     tv.setTextColor(android.graphics.Color.WHITE);
-                    tv.setTextSize(13f);
+                    tv.setTextSize(14f);
                     tv.setGravity(android.view.Gravity.CENTER);
-                    tv.setPadding((int) (10 * density), (int) (8 * density), (int) (10 * density), (int) (8 * density));
+                    tv.setPadding((int) (12 * density), (int) (11 * density), (int) (12 * density), (int) (11 * density));
                     tv.setBackgroundResource(R.drawable.bg_voice_chip);
                     android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
                             0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f);

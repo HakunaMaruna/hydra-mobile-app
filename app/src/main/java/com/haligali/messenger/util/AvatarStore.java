@@ -165,7 +165,7 @@ public final class AvatarStore {
             int at = jid.indexOf('@');
             lp = (at >= 0 ? jid.substring(0, at) : jid).trim().toLowerCase(java.util.Locale.ROOT);
         }
-        if (lp.equals("botfather")) return com.haligali.messenger.R.drawable.bot_avatar_botfather;
+        if (lp.equals("botfather") || lp.equals("botfather_bot")) return com.haligali.messenger.R.drawable.bot_avatar_botfather;
         if (lp.equals("tokenbot")) return com.haligali.messenger.R.drawable.bot_avatar_tokenbot;
         if (lp.equals("support")) return com.haligali.messenger.R.drawable.bot_avatar_support;
         if (lp.equals("hgmonitor_bot")) return com.haligali.messenger.R.drawable.bot_avatar_monitor;

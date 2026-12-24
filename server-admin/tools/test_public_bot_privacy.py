@@ -28,6 +28,7 @@ class PublicBotPrivacyTest(unittest.TestCase):
             "legacy_bot": {"owner": "alice@localhost"},  # no "public" key
             "support": {"owner": "system"},
             "botfather": {"owner": "system", "public": True},
+            "botfather_bot": {"owner": "system", "public": True},
         }
         self.opened = []
 
@@ -62,7 +63,7 @@ class PublicBotPrivacyTest(unittest.TestCase):
         self.assertIsNone(self._avatar("legacy_bot"))
 
     def test_system_bots_are_always_served(self):
-        for name in ("support", "botfather"):
+        for name in ("support", "botfather", "botfather_bot"):
             self.assertIsNotNone(self._avatar(name), name + " is a system bot and stays public")
 
     def test_unknown_bot_avatar_is_hidden(self):

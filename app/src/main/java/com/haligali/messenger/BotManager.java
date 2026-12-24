@@ -74,7 +74,7 @@ public final class BotManager {
      */
     public boolean sendBotFatherCommand(@Nullable String text) {
         if (text == null || text.trim().isEmpty()) return false;
-        return transport.sendMessage("botfather@localhost", text);
+        return transport.sendMessage("botfather_bot@localhost", text);
     }
 
     /**
@@ -122,7 +122,7 @@ public final class BotManager {
             o.put("comment", comment == null ? "" : comment);
             // Reliable: sent now when online, queued in hg_pending_controls
             // otherwise and flushed after login — BotFather always gets it.
-            transport.sendControlReliableAsync("botfather@localhost", "HGREPORT1:" + o.toString(), "REPORT");
+            transport.sendControlReliableAsync("botfather_bot@localhost", "HGREPORT1:" + o.toString(), "REPORT");
             return true;
         } catch (Throwable t) {
             DiagLog.w("REPORT", "build failed: " + t);
@@ -144,7 +144,7 @@ public final class BotManager {
         int at = clean.indexOf('@');
         if (at > 0) clean = clean.substring(0, at);
         if (clean.isEmpty()) return;
-        transport.sendControlReliableAsync("botfather@localhost", "HGRATE1:" + clean + ":" + score, "RATE");
+        transport.sendControlReliableAsync("botfather_bot@localhost", "HGRATE1:" + clean + ":" + score, "RATE");
     }
 
     /**
@@ -162,6 +162,6 @@ public final class BotManager {
         String body = text.trim();
         if (body.isEmpty()) return;
         if (body.length() > 500) body = body.substring(0, 500);
-        transport.sendControlReliableAsync("botfather@localhost", "HGREVIEW1:" + clean + ":" + body, "REVIEW");
+        transport.sendControlReliableAsync("botfather_bot@localhost", "HGREVIEW1:" + clean + ":" + body, "REVIEW");
     }
 }

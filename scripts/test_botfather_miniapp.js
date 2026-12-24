@@ -1,5 +1,5 @@
 'use strict';
-// Self-test для landing/miniapps/botfather/index.html.
+// Self-test для landing/miniapps/botfather_app/index.html.
 // Гоняем inline <script> под Node с минимальной DOM-заглушкой и мок-fetch.
 // Без браузера: только логика рендера/запросов.
 
@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const HTML_PATH = path.join(__dirname, '..', 'landing', 'miniapps', 'botfather', 'index.html');
+const HTML_PATH = path.join(__dirname, '..', 'landing', 'miniapps', 'botfather_app', 'index.html');
 const HTML = fs.readFileSync(HTML_PATH, 'utf8');
 const m = HTML.match(/<script>([\s\S]*?)<\/script>/);
 if (!m) { console.error('FAIL: inline <script> не найден'); process.exit(1); }
@@ -200,6 +200,22 @@ async function main(){
   assert(BF.errorText('bad_signature', 403).includes('Hydra'), 'bad_signature → подсказка про приложение');
   assert(BF.errorText('quota_exceeded', 429).length > 5, 'quota_exceeded → человеческий текст');
   assert(BF.esc('<img src=x onerror=1>').indexOf('<') < 0, 'esc экранирует <');
+
+  // 5b) Подписанный initData из window.__HYDRA_INIT_DATA приоритетнее моста,
+  // а гейт умеет прятаться по кнопке «Повторить» (регрессия 24.12: подпись
+  // приходила позже загрузки, страница навсегда оставалась на гейте).
+  const PUSHED = 'user=alice@localhost&auth_date=1700000001&query_id=q2&hash=cafe';
+  sandbox.window.__HYDRA_INIT_DATA = PUSHED;
+  assert(BF.initData() === PUSHED, 'initData: __HYDRA_INIT_DATA в приоритете');
+  assert(BF.hasSignedInitData() === true, 'hasSignedInitData: hash= есть');
+  delete sandbox.window.__HYDRA_INIT_DATA;
+  assert(BF.initData() === INIT, 'initData: после очистки снова мост');
+  BF.showGate();
+  assert(getEl('gate').classList.contains('show'), 'гейт показан');
+  responder = (url) => url.startsWith('/api/v1/botfather/bots') ? json({ bots: [] }) : json({}, 404);
+  getEl('gate-retry').dispatch('click');
+  await new Promise(r => setTimeout(r, 20));
+  assert(!getEl('gate').classList.contains('show'), 'гейт спрятался по «Повторить»');
 
   // 6) Без window.Hydra: экран «откройте из приложения» и ноль запросов.
   calls.length = 0;
