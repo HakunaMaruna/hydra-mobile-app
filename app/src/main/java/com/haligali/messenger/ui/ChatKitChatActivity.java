@@ -4796,7 +4796,13 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             new Thread(() -> {
                 try {
                     String last = com.haligali.messenger.data.ChatStore.lastIncomingMessageId(peer);
-                    if (last != null) xmpp.sendDisplayed(peer, last);
+                    if (last != null) {
+                        if (com.haligali.messenger.data.ChatStore.isBridgePeer(peer)) {
+                            xmpp.sendBridgeReadReceipt(peer, last);
+                        } else {
+                            xmpp.sendDisplayed(peer, last);
+                        }
+                    }
                 } catch (Throwable ignored) {}
             }, "displayed-on-open").start();
         }

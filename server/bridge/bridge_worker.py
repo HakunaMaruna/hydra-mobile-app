@@ -25,6 +25,7 @@ import ssl
 import time
 import urllib.request
 import uuid
+from datetime import datetime, timezone
 from typing import Any
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -42,6 +43,11 @@ NICK = (os.environ.get("HG_BRIDGE_RELAY_NICK") or "telegram").strip() or "telegr
 BACKFILL_LIMIT = int(os.environ.get("BRIDGE_BACKFILL_LIMIT") or "10")
 RELOAD_INTERVAL = float(os.environ.get("BRIDGE_RELOAD_INTERVAL_SEC") or "5")
 OUTBOUND_SUPPRESS_TTL = 120.0
+# Hydra-internal control bodies that the worker must never forward to Telegram
+# as plain chat text. Supported ones are handled explicitly before this check;
+# this catches the rest (polls, votes, views, reposts, channel/OMEMO config,
+# clears, calls, key exchange). HGMEDIA1 is handled separately as media.
+HG_CONTROL_RE = re.compile(r"^HG[A-Z0-9]{2,}(?::|\n)")
 MEDIA_PREFIX = "HGMEDIA1:"
 MEDIA_UPLOAD_URL = os.environ.get("BRIDGE_MEDIA_UPLOAD_URL", "https://hydra.h2onetwork.pro/upload")
 MEDIA_TIMEOUT = float(os.environ.get("BRIDGE_MEDIA_TIMEOUT_SEC") or "120")
@@ -51,6 +57,7 @@ MEDIA_MAX_BYTES = int(os.environ.get("BRIDGE_MAX_MEDIA_BYTES") or str(95 * 1024 
 from bridge_crypto import decrypt_text
 from bridge_db import (
     get_external_msg_id_by_xmpp,
+    get_latest_outgoing_xmpp_id_up_to,
     get_session,
     get_xmpp_id_by_external,
     has_message,
@@ -192,10 +199,14 @@ class TelegramAccount:
                 await self.client.disconnect()
                 return False
             from telethon import events  # lazy import keeps mock/test environments usable
+            from telethon.tl.types import UpdateMessageReactions
             self._handlers = [
                 (self._on_new_message, events.NewMessage()),
                 (self._on_edited_message, events.MessageEdited()),
                 (self._on_deleted_messages, events.MessageDeleted()),
+                (self._on_reactions, events.Raw(types=[UpdateMessageReactions])),
+                # Telegram read receipts for our outgoing messages (outbox).
+                (self._on_message_read, events.MessageRead(inbox=False)),
             ]
             for callback, event_builder in self._handlers:
                 self.client.add_event_handler(callback, event_builder)
@@ -273,6 +284,51 @@ class TelegramAccount:
                 del dq[i]
                 return True
         return False
+
+    def discard_pending_outbound(self, external_id: str, text: str) -> None:
+        """Drop a pending marker when the Hydra->Telegram send itself failed."""
+        dq = self.pending_outbound.get(str(external_id))
+        if not dq:
+            return
+        text = text.strip()
+        now = time.time()
+        while dq and dq[0][1] < now:
+            dq.popleft()
+        for i, (pending_text, _exp) in enumerate(dq):
+            if pending_text == text:
+                del dq[i]
+                return
+
+    async def resolve_external_from_peer(self, peer: Any) -> str:
+        """Map a Telethon Peer object (reaction/read update) to external chat id."""
+        if peer is None:
+            return ""
+        from telethon import utils
+        try:
+            chat_id = int(utils.get_peer_id(peer))
+        except Exception:
+            return ""
+        return self.resolve_external_from_chat_id(chat_id)
+
+    def resolve_external_from_chat_id(self, chat_id: Any) -> str:
+        try:
+            cid = int(chat_id)
+        except Exception:
+            return ""
+        ext = self.chat_id_to_external.get(cid)
+        if ext:
+            return ext
+        if not self.entities:
+            return ""
+        from telethon import utils
+        for cached_ext, entity in self.entities.items():
+            try:
+                if int(utils.get_peer_id(entity)) == cid:
+                    self.chat_id_to_external[cid] = cached_ext
+                    return cached_ext
+            except Exception:
+                continue
+        return ""
 
     async def resolve_entity(self, external_id: str):
         entity = self.entities.get(str(external_id))
@@ -372,6 +428,18 @@ class TelegramAccount:
             await self.relay.handle_telegram_deleted(self, event)
         except Exception as e:
             log(f"account {self.id}: telegram delete relay failed: {e!r}")
+
+    async def _on_reactions(self, event) -> None:
+        try:
+            await self.relay.handle_telegram_reactions(self, event)
+        except Exception as e:
+            log(f"account {self.id}: telegram reaction relay failed: {e!r}")
+
+    async def _on_message_read(self, event) -> None:
+        try:
+            await self.relay.handle_telegram_read(self, event)
+        except Exception as e:
+            log(f"account {self.id}: telegram read relay failed: {e!r}")
 
 
 class XmppRelay(slixmpp.ClientXMPP):
@@ -483,6 +551,7 @@ class XmppRelay(slixmpp.ClientXMPP):
     async def send_room(
         self, room_jid: str, body: str, stanza_id: str = "",
         reply_to: str = "", reply_preview: str = "",
+        delay_ts: int | None = None,
     ) -> bool:
         if not self.ready.is_set():
             return False
@@ -502,6 +571,14 @@ class XmppRelay(slixmpp.ClientXMPP):
                     ET.SubElement(msg.xml, "hg-reply", {
                         "xmlns": "urn:haligali:reply:0", "id": reply_to, "preview": reply_preview,
                     })
+            if delay_ts:
+                # History backfill: mark the stanza with its original Telegram
+                # timestamp so Hydra stores it in the right place and does not
+                # notify/unread it. <delay> is standard; hg-ts is a fallback in
+                # case the MUC service strips client-supplied delays.
+                stamp = datetime.fromtimestamp(int(delay_ts), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                ET.SubElement(msg.xml, "{urn:xmpp:delay}delay", {"from": room, "stamp": stamp})
+                ET.SubElement(msg.xml, "{urn:haligali:bridge:0}hg-ts", {"ts": str(int(delay_ts) * 1000)})
             msg.send()
             return True
         except Exception as e:
@@ -894,7 +971,7 @@ class BridgeRelay:
             if not body:
                 body = await self.format_telegram_body(msg, mapping)
             stanza_id = uuid.uuid4().hex
-            if body and await self.xmpp.send_room(room, body, stanza_id=stanza_id):
+            if body and await self.xmpp.send_room(room, body, stanza_id=stanza_id, delay_ts=ts):
                 record_message(
                     ta.id, ext, str(msg.id), "in", xmpp_id=stanza_id,
                     sender_external=str(getattr(msg, "sender_id", "") or ""), ts=ts,
@@ -1005,6 +1082,80 @@ class BridgeRelay:
             await self.xmpp.send_room(room, "HGDEL1:" + xmpp_id)
             log(f"Telegram->XMPP delete {ext}/{deleted_id} -> {xmpp_id}")
 
+    async def handle_telegram_reactions(self, ta: TelegramAccount, event) -> None:
+        """Relay Telegram reaction updates (Raw UpdateMessageReactions) to MUC.
+
+        Hydra keeps one emoji per room occupant key, so the bridge posts the
+        account's current top reaction as the "telegram" occupant. Clearing all
+        reactions sends an empty emoji, which removes it on the client.
+        """
+        ext = await ta.resolve_external_from_peer(getattr(event, "peer", None))
+        if not ext:
+            return
+        mapping = self._mapping_for_account(ta.id, ext)
+        if mapping is None:
+            return
+        try:
+            msg_id = int(getattr(event, "msg_id", 0) or 0)
+        except Exception:
+            msg_id = 0
+        if msg_id <= 0:
+            return
+        xmpp_id = get_xmpp_id_by_external(ta.id, ext, str(msg_id))
+        if not xmpp_id:
+            return
+        emoji = ""
+        reactions = getattr(event, "reactions", None)
+        for rc in (getattr(reactions, "reactions", None) or []):
+            r = getattr(rc, "reaction", None)
+            em = getattr(r, "emoticon", None)
+            if em:
+                emoji = str(em)
+                break
+        # Guard against ':'/newlines breaking the HGREACT1:id:emoji wire format.
+        emoji = emoji.replace("\n", "").replace("\r", "").strip()
+        room = str(mapping.get("room_jid") or "").strip().lower()
+        await self.xmpp.send_room(room, f"HGREACT1:{xmpp_id}:{emoji}")
+        log(f"Telegram->XMPP reaction {ext}/{msg_id} emoji={emoji!r} -> {xmpp_id}")
+
+    async def handle_telegram_read(self, ta: TelegramAccount, event) -> None:
+        """Mirror Telegram outbox read receipts into the bridged room."""
+        if not getattr(event, "outbox", False):
+            return
+        chat_id = getattr(event, "chat_id", None)
+        if chat_id is None:
+            peer = getattr(getattr(event, "original_update", None), "peer", None)
+            ext = await ta.resolve_external_from_peer(peer)
+        else:
+            ext = ta.resolve_external_from_chat_id(chat_id)
+        if not ext:
+            return
+        mapping = self._mapping_for_account(ta.id, ext)
+        if mapping is None:
+            return
+        try:
+            max_id = int(getattr(event, "max_id", 0) or 0)
+        except Exception:
+            max_id = 0
+        if max_id <= 0:
+            return
+        xmpp_id = get_latest_outgoing_xmpp_id_up_to(ta.id, ext, max_id)
+        if not xmpp_id:
+            return
+        room = str(mapping.get("room_jid") or "").strip().lower()
+        await self.xmpp.send_room(room, "HGREAD1:" + xmpp_id)
+        log(f"Telegram->XMPP read {ext}/{max_id} -> {xmpp_id}")
+
+    async def _send_bridge_error(
+        self, room: str, stanza_id: str, op: str, error: Any,
+    ) -> None:
+        payload = json.dumps({
+            "id": stanza_id or "",
+            "op": op,
+            "error": str(error)[:300],
+        }, ensure_ascii=False, separators=(",", ":"))
+        await self.xmpp.send_room(room, "HGBERR1:" + payload)
+
     async def handle_xmpp_message(
         self, room: str, nick: str, body: str, stanza_id: str = "", reply_id: str = "",
     ) -> None:
@@ -1013,26 +1164,59 @@ class BridgeRelay:
             return
         aid = int(mapping.get("account_id") or 0)
         ta = self.accounts.get(aid)
-        if ta is None or not ta.ready:
-            log(f"XMPP message for {room} ignored: Telegram account {aid} is not ready")
-            return
         ext = str(mapping.get("external_chat_id") or "").strip()
         text = body.strip()
         if not ext or not text:
             return
-        if text.startswith(MEDIA_PREFIX):
+        is_media = text.startswith(MEDIA_PREFIX)
+        op = "send"
+        if is_media:
+            op = "media"
+        elif text.startswith("HGDEL1:"):
+            op = "delete"
+        elif text.startswith("HGEDIT1:"):
+            op = "edit"
+        elif text.startswith("HGREACT1:"):
+            op = "react"
+        elif text.startswith("HGREAD1:"):
+            op = "read"
+        if ta is None or not ta.ready:
+            log(f"XMPP message for {room} ignored: Telegram account {aid} is not ready")
+            if op != "read":
+                try:
+                    await self._send_bridge_error(room, stanza_id, op, "telegram_not_connected")
+                except Exception:
+                    pass
+            return
+        if is_media:
             await self.handle_xmpp_media_message(
                 room, nick, mapping, ta, text[len(MEDIA_PREFIX):], stanza_id, reply_id,
             )
             return
         if text.startswith("HGDEL1:"):
-            await self._xmpp_delete_to_telegram(ta, ext, text[len("HGDEL1:"):].strip())
+            await self._xmpp_delete_to_telegram(
+                ta, ext, text[len("HGDEL1:"):].strip(),
+                room=room, stanza_id=stanza_id,
+            )
             return
         if text.startswith("HGEDIT1:"):
-            await self._xmpp_edit_to_telegram(ta, ext, text[len("HGEDIT1:"):].strip())
+            await self._xmpp_edit_to_telegram(
+                ta, ext, text[len("HGEDIT1:"):].strip(),
+                room=room, stanza_id=stanza_id,
+            )
             return
         if text.startswith("HGREACT1:"):
-            await self._xmpp_react_to_telegram(ta, ext, text[len("HGREACT1:"):].strip())
+            await self._xmpp_react_to_telegram(
+                ta, ext, text[len("HGREACT1:"):].strip(),
+                room=room, stanza_id=stanza_id,
+            )
+            return
+        if text.startswith("HGREAD1:"):
+            await self._xmpp_read_receipt_to_telegram(ta, ext, text[len("HGREAD1:"):].strip())
+            return
+        if HG_CONTROL_RE.match(text):
+            # Poll/vote/view/repost/config/call/encryption controls are Hydra-only.
+            log(f"XMPP->Telegram ignored internal control ({room}): {text[:24]!r}")
             return
         reply_to_ext = 0
         if reply_id:
@@ -1043,7 +1227,9 @@ class BridgeRelay:
         try:
             msg = await ta.send_text(ext, text, reply_to=reply_to_ext or None)
         except Exception as e:
+            ta.discard_pending_outbound(ext, text)
             log(f"XMPP->Telegram failed ({room} -> {ext}): {e!r}")
+            await self._send_bridge_error(room, stanza_id, "send", e)
             return
         try:
             record_message(
@@ -1054,7 +1240,25 @@ class BridgeRelay:
             pass
         log(f"XMPP->Telegram {room} -> {ext}: message {getattr(msg, 'id', '')} (from {nick or '?'})")
 
-    async def _xmpp_delete_to_telegram(self, ta: TelegramAccount, ext: str, xmpp_id: str) -> None:
+    async def _xmpp_read_receipt_to_telegram(
+        self, ta: TelegramAccount, ext: str, xmpp_id: str,
+    ) -> None:
+        if not xmpp_id:
+            return
+        ext_target = get_external_msg_id_by_xmpp(ta.id, ext, xmpp_id)
+        if not ext_target.isdigit():
+            return
+        try:
+            entity = await ta.resolve_entity(ext)
+            await ta.client.send_read_acknowledge(entity, max_id=int(ext_target))
+            log(f"XMPP->Telegram read {ext}/{ext_target} (xmpp {xmpp_id})")
+        except Exception as e:
+            log(f"XMPP->Telegram read failed ({ext}/{ext_target}): {e!r}")
+
+    async def _xmpp_delete_to_telegram(
+        self, ta: TelegramAccount, ext: str, xmpp_id: str,
+        room: str = "", stanza_id: str = "",
+    ) -> None:
         if not xmpp_id:
             return
         ext_target = get_external_msg_id_by_xmpp(ta.id, ext, xmpp_id)
@@ -1066,12 +1270,19 @@ class BridgeRelay:
             log(f"XMPP->Telegram delete {ext}/{ext_target} (xmpp {xmpp_id})")
         except Exception as e:
             log(f"XMPP->Telegram delete failed ({ext}/{ext_target}): {e!r}")
+            if room:
+                await self._send_bridge_error(room, stanza_id, "delete", e)
 
-    async def _xmpp_edit_to_telegram(self, ta: TelegramAccount, ext: str, raw_json: str) -> None:
+    async def _xmpp_edit_to_telegram(
+        self, ta: TelegramAccount, ext: str, raw_json: str,
+        room: str = "", stanza_id: str = "",
+    ) -> None:
         try:
             payload = json.loads(raw_json)
         except Exception as e:
             log(f"XMPP edit parse failed ({ext}): {e!r}")
+            if room:
+                await self._send_bridge_error(room, stanza_id, "edit", "bad_payload")
             return
         xmpp_id = str(payload.get("id") or "").strip()
         new_text = str(payload.get("text") or "").strip()
@@ -1086,8 +1297,13 @@ class BridgeRelay:
             log(f"XMPP->Telegram edit {ext}/{ext_target} (xmpp {xmpp_id})")
         except Exception as e:
             log(f"XMPP->Telegram edit failed ({ext}/{ext_target}): {e!r}")
+            if room:
+                await self._send_bridge_error(room, stanza_id, "edit", e)
 
-    async def _xmpp_react_to_telegram(self, ta: TelegramAccount, ext: str, rest: str) -> None:
+    async def _xmpp_react_to_telegram(
+        self, ta: TelegramAccount, ext: str, rest: str,
+        room: str = "", stanza_id: str = "",
+    ) -> None:
         sep = rest.find(":")
         if sep <= 0:
             return
@@ -1105,6 +1321,8 @@ class BridgeRelay:
             log(f"XMPP->Telegram reaction {ext}/{ext_target} emoji={emoji!r}")
         except Exception as e:
             log(f"XMPP->Telegram reaction failed ({ext}/{ext_target}): {e!r}")
+            if room:
+                await self._send_bridge_error(room, stanza_id, "react", e)
 
     async def handle_xmpp_media_message(
         self, room: str, nick: str, mapping: dict[str, Any], ta: TelegramAccount,
@@ -1114,8 +1332,10 @@ class BridgeRelay:
             payload = json.loads(raw_json)
         except Exception as e:
             log(f"XMPP media parse failed ({room}): {e!r}")
+            await self._send_bridge_error(room, stanza_id, "media", "bad_payload")
             return
         if not isinstance(payload, dict):
+            await self._send_bridge_error(room, stanza_id, "media", "bad_payload")
             return
         aid = ta.id
         ext = str(mapping.get("external_chat_id") or "").strip()
@@ -1142,6 +1362,7 @@ class BridgeRelay:
             key_b64 = str(item.get("key") or "").strip()
             if not url or not key_b64:
                 log(f"XMPP media missing url/key ({room})")
+                await self._send_bridge_error(room, stanza_id, "media", "missing_url_or_key")
                 continue
             if url.startswith("/"):
                 url = "https://hydrachat.online" + url
@@ -1166,9 +1387,11 @@ class BridgeRelay:
                 data = decrypt_media(blob, key_b64)
             except Exception as e:
                 log(f"XMPP->Telegram media fetch/decrypt failed ({room}): {e!r}")
+                await self._send_bridge_error(room, stanza_id, "media", "download_failed")
                 continue
             if len(data) > MEDIA_MAX_BYTES:
                 log(f"XMPP->Telegram media too large ({len(data)} bytes), skipping ({room})")
+                await self._send_bridge_error(room, stanza_id, "media", "file_too_large")
                 continue
             ta.note_pending_outbound(ext, caption or "@media")
             try:
@@ -1178,7 +1401,9 @@ class BridgeRelay:
                     reply_to=(reply_to_ext if idx == 0 and reply_to_ext else None),
                 )
             except Exception as e:
+                ta.discard_pending_outbound(ext, caption or "@media")
                 log(f"XMPP->Telegram media send failed ({room} -> {ext}): {e!r}")
+                await self._send_bridge_error(room, stanza_id, "media", e)
                 continue
             try:
                 record_message(

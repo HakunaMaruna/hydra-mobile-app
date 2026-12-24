@@ -354,6 +354,46 @@ public final class MucManager {
                         }
                         return;
                     }
+                    if (mucBody != null && mucBody.startsWith(READ_PREFIX)) {
+                        String targetId = mucBody.substring(READ_PREFIX.length()).trim();
+                        boolean own = isOwnMucMessage(muc, msg);
+                        if (!own && !targetId.isEmpty()) {
+                            ChatStore.markReadById(targetId);
+                            DiagLog.i("READ", "bridge read receipt room=" + roomJid + " id=" + targetId);
+                        }
+                        return;
+                    }
+                    if (mucBody != null && mucBody.startsWith(BRIDGE_ERR_PREFIX)) {
+                        try {
+                            org.json.JSONObject payload = new org.json.JSONObject(
+                                    mucBody.substring(BRIDGE_ERR_PREFIX.length()).trim());
+                            String targetId = payload.optString("id", "");
+                            String op = payload.optString("op", "");
+                            String err = payload.optString("error", "");
+                            if (!targetId.isEmpty()
+                                    && ("send".equals(op) || "media".equals(op))) {
+                                com.haligali.messenger.model.Msg existing = ChatStore.getMessage(roomJid, targetId);
+                                if (existing != null && existing.outgoing && !existing.deletedForAll) {
+                                    ChatStore.updateMessageStatus(roomJid, targetId, -1);
+                                }
+                            }
+                            DiagLog.w("BRIDGE", "send error room=" + roomJid + " op=" + op
+                                    + " id=" + targetId + " err=" + err);
+                            if (ctx != null && !err.isEmpty()) {
+                                final String toast = "Telegram: " + err;
+                                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                                    try {
+                                        android.widget.Toast.makeText(ctx, toast, android.widget.Toast.LENGTH_SHORT).show();
+                                    } catch (Throwable t) {
+                                        DiagLog.w("BRIDGE", "toast failed: " + t);
+                                    }
+                                });
+                            }
+                        } catch (Throwable t) {
+                            DiagLog.w("BRIDGE", "bad HGBERR1 payload room=" + roomJid + ": " + t);
+                        }
+                        return;
+                    }
                     if (mucBody != null && mucBody.startsWith(VOTE_PREFIX)) {
                         String rest = mucBody.substring(VOTE_PREFIX.length());
                         int sep = rest.indexOf(':');
@@ -467,6 +507,16 @@ public final class MucManager {
                         }
                         return;
                     }
+                    // Any other HG* control (polls, votes, channel/OMEMO config,
+                    // clears, calls, bridge read/error from newer peers) is
+                    // protocol metadata, never a user-visible chat message.
+                    if (mucBody != null
+                            && !com.haligali.messenger.util.MediaStore.isMediaBody(mucBody)
+                            && mucBody.matches("^HG[A-Z0-9]{2,}(?::|\\n)[\\s\\S]*$")) {
+                        DiagLog.i("MUC", "ignored internal control room=" + roomJid
+                                + " body=" + mucBody.substring(0, Math.min(24, mucBody.length())));
+                        return;
+                    }
                     if (ctx != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(ctx, roomJid)) return;
                     if (sid != null && !sid.isEmpty() && ChatStore.isDeletedId(sid)) return;
                     if (sid != null && !sid.isEmpty()
@@ -480,9 +530,40 @@ public final class MucManager {
                         com.haligali.messenger.util.MediaStore.applyMediaBody(m, mucBody);
                         if (m.text == null || m.text.isEmpty()) m.text = com.haligali.messenger.util.MediaStore.displayLabel(m);
                     }
-                    m.timestamp = System.currentTimeMillis();
+                    // History backfill from the bridge carries <delay> and a
+                    // hg-ts fallback extension. Keep the original timestamp and
+                    // mark it archived so old messages do not notify or bump unread.
+                    long historyTs = xmpp.tsOf(msg);
+                    boolean delayed = false;
+                    try {
+                        delayed = org.jivesoftware.smackx.delay.packet.DelayInformation.from(msg) != null;
+                    } catch (Throwable t) {
+                        DiagLog.w("MUC", "delay parse failed room=" + roomJid + ": " + t);
+                    }
+                    if (historyTs <= 0L) {
+                        try {
+                            for (org.jivesoftware.smack.packet.XmlElement _e : msg.getExtensions()) {
+                                if ("hg-ts".equals(_e.getElementName())
+                                        && "urn:haligali:bridge:0".equals(_e.getNamespace())
+                                        && _e instanceof org.jivesoftware.smack.packet.StandardExtensionElement) {
+                                    historyTs = Long.parseLong(
+                                            ((org.jivesoftware.smack.packet.StandardExtensionElement) _e).getAttributeValue("ts"));
+                                    delayed = true;
+                                    break;
+                                }
+                            }
+                        } catch (Throwable t) {
+                            DiagLog.w("MUC", "hg-ts parse failed room=" + roomJid + ": " + t);
+                        }
+                    }
+                    if (historyTs > 0L) {
+                        m.timestamp = historyTs;
+                        m.authoritativeTimestamp = true;
+                    } else {
+                        m.timestamp = System.currentTimeMillis();
+                    }
                     m.id = sid;
-                    m.archived = false;
+                    m.archived = delayed;
                     try {
                         org.jxmpp.jid.Jid from = msg.getFrom();
                         if (from != null) {
@@ -538,14 +619,12 @@ public final class MucManager {
                     // Plain MUC rooms (e.g. Telegram bridge) do not pass through
                     // MessageProcessor, so live incoming messages need their own
                     // notification call here. Skip MAM/history replays with <delay>.
-                    if (!m.outgoing && ctx != null) {
+                    if (!m.outgoing && ctx != null && !delayed && !m.archived) {
                         try {
-                            if (DelayInformation.from(msg) == null) {
-                                String notifText = (m.text != null && !m.text.trim().isEmpty())
-                                        ? m.text
-                                        : com.haligali.messenger.util.MediaStore.displayLabel(m);
-                                Notifier.show(ctx, roomJid, notifText, m.silent);
-                            }
+                            String notifText = (m.text != null && !m.text.trim().isEmpty())
+                                    ? m.text
+                                    : com.haligali.messenger.util.MediaStore.displayLabel(m);
+                            Notifier.show(ctx, roomJid, notifText, m.silent);
                         } catch (Throwable t) {
                             DiagLog.w("NOTIFY", "MUC notification failed room=" + roomJid + ": " + t);
                         }

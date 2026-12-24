@@ -630,6 +630,27 @@ def get_xmpp_id_by_external(account_id: int, external_chat_id: str, external_msg
         return str(row["xmpp_id"]) if row else ""
 
 
+def get_latest_outgoing_xmpp_id_up_to(account_id: int, external_chat_id: str, max_external_id: int) -> str:
+    """Newest Hydra stanza id for an outgoing message up to a Telegram max id.
+
+    Used to mirror Telegram read receipts back into the bridged room: Telegram
+    reports only the highest read message id, while Hydra marks messages read
+    by stanza id.
+    """
+    if max_external_id <= 0:
+        return ""
+    init_db()
+    with _LOCK, _connect() as conn:
+        row = conn.execute(
+            """SELECT xmpp_id FROM bridge_messages
+               WHERE account_id=? AND external_chat_id=? AND direction='out'
+                 AND xmpp_id<>'' AND CAST(external_msg_id AS INTEGER) <= ?
+               ORDER BY CAST(external_msg_id AS INTEGER) DESC LIMIT 1""",
+            (account_id, str(external_chat_id), int(max_external_id)),
+        ).fetchone()
+        return str(row["xmpp_id"]) if row else ""
+
+
 def has_message(account_id: int, external_chat_id: str, external_msg_id: str, direction: str) -> bool:
     init_db()
     with _LOCK, _connect() as conn:

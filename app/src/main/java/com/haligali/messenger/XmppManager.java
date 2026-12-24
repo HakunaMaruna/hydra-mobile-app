@@ -72,6 +72,10 @@ public class XmppManager {
     public static final String COMMENTCFG_PREFIX = "HGCHANCFG1:";
     /** Control body: "HGOMEMOCFG1:encrypted=1|0" toggles room encryption for all members. */
     public static final String OMEMOCFG_PREFIX = "HGOMEMOCFG1:";
+    /** Control body: "HGREAD1:<msg-id>" read receipt for a bridged Telegram room. */
+    public static final String READ_PREFIX = "HGREAD1:";
+    /** Control body: "HGBERR1:{json id,op,error}" reports a bridge send failure. */
+    public static final String BRIDGE_ERR_PREFIX = "HGBERR1:";
     private static final String CHANNEL_NS = "urn:haligali:channel:0";
 
     public interface XmppListener {
@@ -6096,6 +6100,20 @@ public class XmppManager {
             // checkmarks behind, so this stays a warning, not an error.
             com.haligali.messenger.util.DiagLog.w("SEND", "displayed marker failed to=" + bare(toBareJid) + ": " + t);
         }
+    }
+
+    /**
+     * Send a read receipt for a bridged Telegram room as an MUC control.
+     * Telegram only knows message ids, so the relay worker translates the
+     * Hydra stanza id and calls send_read_acknowledge there.
+     */
+    public void sendBridgeReadReceipt(@NonNull String roomJid, @Nullable String stanzaId) {
+        if (stanzaId == null || stanzaId.isEmpty()) return;
+        if (ctx != null && !com.haligali.messenger.util.PrivacyPrefs.isReadReceiptsOn(ctx)) return;
+        String room = normalizeJid(roomJid);
+        if (!isConferenceJid(room)) return;
+        if (!sendControlStanza(room, READ_PREFIX + stanzaId)) return;
+        com.haligali.messenger.util.DiagLog.i("SEND", "bridge read receipt to=" + room + " id=" + stanzaId);
     }
 
     /** Send a raw (already-prepared) body, e.g. encrypted orders. */

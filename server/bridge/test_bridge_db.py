@@ -61,6 +61,9 @@ class BridgeDbTests(unittest.TestCase):
         self.assertTrue(self.db.record_message(aid, "123", "m1", "out", xmpp_id="x2"))
         self.assertTrue(self.db.has_message(aid, "123", "m1", "in"))
         self.assertFalse(self.db.has_message(aid, "123", "m2", "in"))
+        self.assertEqual(self.db.get_external_msg_id_by_xmpp(aid, "123", "x1"), "m1")
+        self.assertEqual(self.db.get_latest_outgoing_xmpp_id_up_to(aid, "123", 2), "x2")
+        self.assertEqual(self.db.get_latest_outgoing_xmpp_id_up_to(aid, "123", 0), "")
 
     def test_dialog_cache(self):
         aid = self.db.create_account("alice@localhost", "telegram", status="active")
