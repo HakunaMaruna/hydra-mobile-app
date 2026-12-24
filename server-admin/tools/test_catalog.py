@@ -179,6 +179,23 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(2, admin["counts"]["open"])
         self.assertIsNone(catalog.catalog_get("weather_app"))
 
+    def test_stale_editorial_items_are_pruned(self):
+        items = catalog._load_json(catalog.CATALOG_ITEMS_FILE)
+        items["botfather"] = {"id": "botfather", "type": "miniapp", "title": "BotFather",
+                              "owner": "hydra", "status": "published", "url": "/old"}
+        items["user_app"] = {"id": "user_app", "type": "miniapp", "title": "User app",
+                             "owner": "alice@localhost", "status": "published"}
+        catalog._save_json(catalog.CATALOG_ITEMS_FILE, items)
+        loaded = catalog._load_items_locked()
+        self.assertNotIn("botfather", loaded)
+        self.assertIn("user_app", loaded)
+        # Из landing catalog приложения остаются.
+        self.assertIn("weather_app", loaded)
+        # И состояние сохраняется на диск.
+        on_disk = catalog._load_json(catalog.CATALOG_ITEMS_FILE)
+        self.assertNotIn("botfather", on_disk)
+        self.assertIn("user_app", on_disk)
+
     def test_bad_inputs_are_rejected(self):
         self.assertEqual((None, "bad_score"), catalog.catalog_rating("weather_app", "alice@localhost", 9))
         self.assertEqual((None, "bad_user"), catalog.catalog_install("", "weather_app"))

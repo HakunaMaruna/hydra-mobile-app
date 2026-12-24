@@ -26,10 +26,16 @@ import java.util.Map;
  *  Состояние пишется в SharedPreferences, поэтому значение переживает смерть процесса:
  *  события, доставленные сервером после перезапуска, применяются к уже сохранённому
  *  состоянию (пункты 4.2.4 и 4.2.5).
+ *
+ *  <p>Важно: все обращения к {@link ChatStore} (setTitle, notifyListeners) выполняются
+ *  СТРОГО после выхода из {@code LOCK}. Иначе возникает AB-BA дедлок с ChatStore:
+ *  ChatStore держит свой lock и вызывает RoomStatusStore.isDeleted()/ownRole()/
+ *  memberCount(), а RoomStatusStore под своим lock звал ChatStore.notifyListeners().
  */
 public final class RoomStatusStore {
 
     private static final String PREFS = "hg_room_status";
+    private static final Object LOCK = new Object();
     private static final Map<String, Long> deletedUntil = new HashMap<>();
     private static final Map<String, Long> bannedUntil = new HashMap<>();
     private static final Map<String, Long> eventTs = new HashMap<>();
@@ -47,127 +53,160 @@ public final class RoomStatusStore {
         return peer != null && peer.toLowerCase(java.util.Locale.ROOT).contains("conference");
     }
 
-    public static synchronized void init(@Nullable Context ctx) {
-        if (ctx != null) appCtx = ctx.getApplicationContext();
-        load();
+    public static void init(@Nullable Context ctx) {
+        synchronized (LOCK) {
+            if (ctx != null) appCtx = ctx.getApplicationContext();
+            load();
+        }
     }
 
     /** Called by XMPP room-event listener when the server destroys a room. */
-    public static synchronized void markDeleted(@NonNull String peer, long ts) {
-        if (peer == null || !isRoomPeer(peer)) return;
-        if (!accept(peer, ts)) return;
-        deletedUntil.put(peer, ts);
-        bannedUntil.remove(peer);
-        persistFlag("del", peer, true);
+    public static void markDeleted(@NonNull String peer, long ts) {
+        synchronized (LOCK) {
+            if (peer == null || !isRoomPeer(peer)) return;
+            if (!accept(peer, ts)) return;
+            deletedUntil.put(peer, ts);
+            bannedUntil.remove(peer);
+            persistFlag("del", peer, true);
+        }
         notifyChanged();
     }
 
     /** Called by XMPP room-event listener when the server bans a room. */
-    public static synchronized void markBanned(@NonNull String peer, long ts) {
-        if (peer == null || !isRoomPeer(peer)) return;
-        if (!accept(peer, ts)) return;
-        bannedUntil.put(peer, ts);
-        deletedUntil.remove(peer);
-        persistFlag("ban", peer, true);
+    public static void markBanned(@NonNull String peer, long ts) {
+        synchronized (LOCK) {
+            if (peer == null || !isRoomPeer(peer)) return;
+            if (!accept(peer, ts)) return;
+            bannedUntil.put(peer, ts);
+            deletedUntil.remove(peer);
+            persistFlag("ban", peer, true);
+        }
         notifyChanged();
     }
 
-    public static synchronized boolean isDeleted(@Nullable String peer) {
-        load();
-        return isRoomPeer(peer) && deletedUntil.containsKey(peer);
+    public static boolean isDeleted(@Nullable String peer) {
+        synchronized (LOCK) {
+            load();
+            return isRoomPeer(peer) && deletedUntil.containsKey(peer);
+        }
     }
 
-    public static synchronized void unmarkDeleted(@Nullable String peer) {
-        if (peer == null) return;
-        deletedUntil.remove(peer);
-        persistFlag("del", peer, false);
+    public static void unmarkDeleted(@Nullable String peer) {
+        synchronized (LOCK) {
+            if (peer == null) return;
+            deletedUntil.remove(peer);
+            persistFlag("del", peer, false);
+        }
         notifyChanged();
     }
 
-    public static synchronized boolean isBanned(@Nullable String peer) {
-        load();
-        return isRoomPeer(peer) && bannedUntil.containsKey(peer);
+    public static boolean isBanned(@Nullable String peer) {
+        synchronized (LOCK) {
+            load();
+            return isRoomPeer(peer) && bannedUntil.containsKey(peer);
+        }
     }
 
     /** Last applied event timestamp for a room (0 = none). */
-    public static synchronized long lastEventTs(@Nullable String peer) {
-        load();
-        Long ts = peer == null ? null : eventTs.get(peer);
-        return ts == null ? 0L : ts;
+    public static long lastEventTs(@Nullable String peer) {
+        synchronized (LOCK) {
+            load();
+            Long ts = peer == null ? null : eventTs.get(peer);
+            return ts == null ? 0L : ts;
+        }
     }
 
     /** Participant count from live events; -1 when no event has been applied yet. */
-    public static synchronized int memberCount(@Nullable String peer) {
-        load();
-        Integer n = peer == null ? null : memberCounts.get(peer);
-        return n == null ? -1 : n;
+    public static int memberCount(@Nullable String peer) {
+        synchronized (LOCK) {
+            load();
+            Integer n = peer == null ? null : memberCounts.get(peer);
+            return n == null ? -1 : n;
+        }
     }
 
     /** Own role in the room as reported by a role event ("" when unknown). */
-    @Nullable public static synchronized String ownRole(@Nullable String peer) {
-        load();
-        String role = peer == null ? null : ownRoles.get(peer);
-        return role == null ? "" : role;
+    @Nullable public static String ownRole(@Nullable String peer) {
+        synchronized (LOCK) {
+            load();
+            String role = peer == null ? null : ownRoles.get(peer);
+            return role == null ? "" : role;
+        }
     }
 
     /** Apply a member_joined event. {@code serverCount} < 0 means "not sent". */
-    public static synchronized void markMemberJoined(@Nullable String peer, long ts, int serverCount) {
-        if (peer == null) return;
-        if (!accept(peer, ts)) return;
-        int next = RoomEventRules.countAfterJoin(memberCount(peer), serverCount);
-        storeCount(peer, next);
+    public static void markMemberJoined(@Nullable String peer, long ts, int serverCount) {
+        boolean changed;
+        synchronized (LOCK) {
+            if (peer == null) return;
+            if (!accept(peer, ts)) return;
+            int next = RoomEventRules.countAfterJoin(memberCount(peer), serverCount);
+            changed = storeCount(peer, next);
+        }
+        if (changed) notifyChanged();
     }
 
     /** Apply a member_left event. {@code serverCount} < 0 means "not sent". */
-    public static synchronized void markMemberLeft(@Nullable String peer, long ts, int serverCount) {
-        if (peer == null) return;
-        if (!accept(peer, ts)) return;
-        int next = RoomEventRules.countAfterLeave(memberCount(peer), serverCount);
-        storeCount(peer, next);
+    public static void markMemberLeft(@Nullable String peer, long ts, int serverCount) {
+        boolean changed;
+        synchronized (LOCK) {
+            if (peer == null) return;
+            if (!accept(peer, ts)) return;
+            int next = RoomEventRules.countAfterLeave(memberCount(peer), serverCount);
+            changed = storeCount(peer, next);
+        }
+        if (changed) notifyChanged();
     }
 
     /** Apply a role_changed event. An empty role is ignored. */
-    public static synchronized void setOwnRole(@Nullable String peer, @Nullable String role, long ts) {
-        if (peer == null || role == null || role.isEmpty()) return;
-        if (!accept(peer, ts)) return;
-        ownRoles.put(peer, role.trim().toUpperCase(java.util.Locale.ROOT));
-        if (appCtx != null) prefs().edit().putString(key("role", peer), ownRoles.get(peer)).apply();
+    public static void setOwnRole(@Nullable String peer, @Nullable String role, long ts) {
+        synchronized (LOCK) {
+            if (peer == null || role == null || role.isEmpty()) return;
+            if (!accept(peer, ts)) return;
+            ownRoles.put(peer, role.trim().toUpperCase(java.util.Locale.ROOT));
+            if (appCtx != null) prefs().edit().putString(key("role", peer), ownRoles.get(peer)).apply();
+        }
         notifyChanged();
     }
 
     /** Apply server-sent room settings (title, description, tags, …) from a room event. */
-    public static synchronized void updateRoomMeta(@Nullable String peer, @Nullable JSONObject fields) {
+    public static void updateRoomMeta(@Nullable String peer, @Nullable JSONObject fields) {
         updateRoomMeta(peer, fields, 0L);
     }
 
     /** Apply room settings, ignoring events older than the last applied one. */
-    public static synchronized void updateRoomMeta(@Nullable String peer, @Nullable JSONObject fields, long ts) {
-        if (peer == null || fields == null || appCtx == null) return;
-        load();
-        if (!accept(peer, ts)) return;
-        if (fields.has("title")) {
-            try { setTitle(peer, fields.getString("title")); } catch (Throwable ignored) {}
+    public static void updateRoomMeta(@Nullable String peer, @Nullable JSONObject fields, long ts) {
+        String title = null;
+        synchronized (LOCK) {
+            if (peer == null || fields == null || appCtx == null) return;
+            load();
+            if (!accept(peer, ts)) return;
+            if (fields.has("title")) {
+                try { title = fields.getString("title"); } catch (Throwable ignored) {}
+            }
+            if (fields.has("description")) {
+                try {
+                    String desc = fields.getString("description");
+                    ChannelSettings.setDescription(appCtx, peer, desc);
+                } catch (Throwable ignored) {}
+            }
+            if (fields.has("tags")) {
+                try {
+                    JSONArray arr = fields.getJSONArray("tags");
+                    List<String> tags = new ArrayList<>();
+                    for (int i = 0; i < arr.length(); i++) tags.add(arr.getString(i));
+                    ChannelSettings.setTags(appCtx, peer, tags);
+                } catch (Throwable ignored) {}
+            }
         }
-        if (fields.has("description")) {
-            try {
-                String desc = fields.getString("description");
-                ChannelSettings.setDescription(appCtx, peer, desc);
-            } catch (Throwable ignored) {}
-        }
-        if (fields.has("tags")) {
-            try {
-                JSONArray arr = fields.getJSONArray("tags");
-                List<String> tags = new ArrayList<>();
-                for (int i = 0; i < arr.length(); i++) tags.add(arr.getString(i));
-                ChannelSettings.setTags(appCtx, peer, tags);
-            } catch (Throwable ignored) {}
-        }
+        // ChatStore.setTitle сам уведомит слушателей; вызываем вне LOCK.
+        if (title != null) setTitle(peer, title);
         notifyChanged();
     }
 
     // ---- internals ----
 
-    /** Remember the event timestamp. False means the event is a replay. */
+    /** Remember the event timestamp. False means the event is a replay. Caller holds LOCK. */
     private static boolean accept(String peer, long ts) {
         load();
         long prev = lastEventTs(peer);
@@ -180,11 +219,12 @@ public final class RoomStatusStore {
         return true;
     }
 
-    private static void storeCount(String peer, int count) {
-        if (count < 0) return;
+    /** Store participant count; returns true when UI should be notified. Caller holds LOCK. */
+    private static boolean storeCount(String peer, int count) {
+        if (count < 0) return false;
         memberCounts.put(peer, count);
         if (appCtx != null) prefs().edit().putInt(key("mc", peer), count).apply();
-        notifyChanged();
+        return true;
     }
 
     private static void setTitle(String peer, String title) {
@@ -213,7 +253,7 @@ public final class RoomStatusStore {
         prefs().edit().putBoolean(key(kind, peer), on).apply();
     }
 
-    /** Load saved state once: events applied before a restart stay applied. */
+    /** Load saved state once: events applied before a restart stay applied. Caller holds LOCK. */
     private static void load() {
         if (loaded || appCtx == null) return;
         loaded = true;

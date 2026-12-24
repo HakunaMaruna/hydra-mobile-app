@@ -6,6 +6,13 @@ object MiniAppRegistry {
     private const val PREFS = "miniapp_installed"
     private const val KEY_IDS = "ids"
 
+    /** Старые id мини-приложений, переименованные на сервере/в манифесте.
+     *  Нужны, чтобы уже установленные у пользователя записи и устаревшие
+     *  элементы каталога продолжали открываться. */
+    private val LEGACY_IDS = mapOf("botfather" to "botfather_app")
+
+    private fun normalizeId(id: String): String = LEGACY_IDS[id] ?: id
+
     private fun prefsName(context: Context): String {
         val user = try { com.haligali.messenger.XmppManager.get(context).ownLocalpart() } catch (_: Throwable) { "" }
         return if (user.isNotEmpty()) "${PREFS}_$user" else PREFS
@@ -26,14 +33,14 @@ object MiniAppRegistry {
             return seeded
         }
         val raw = sp.getString(KEY_IDS, null) ?: return emptySet()
-        return raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        return raw.split(',').map { normalizeId(it.trim()) }.filter { it.isNotEmpty() }.toSet()
     }
 
-    fun isInstalled(context: Context, id: String): Boolean = installedIds(context).contains(id)
+    fun isInstalled(context: Context, id: String): Boolean = installedIds(context).contains(normalizeId(id))
 
     fun install(context: Context, id: String) {
         val ids = installedIds(context).toMutableSet()
-        if (ids.add(id)) {
+        if (ids.add(normalizeId(id))) {
             context.getSharedPreferences(prefsName(context), Context.MODE_PRIVATE)
                 .edit().putString(KEY_IDS, ids.joinToString(",")).apply()
         }
@@ -41,7 +48,7 @@ object MiniAppRegistry {
 
     fun uninstall(context: Context, id: String) {
         val ids = installedIds(context).toMutableSet()
-        if (ids.remove(id)) {
+        if (ids.remove(normalizeId(id))) {
             context.getSharedPreferences(prefsName(context), Context.MODE_PRIVATE)
                 .edit().putString(KEY_IDS, ids.joinToString(",")).apply()
         }
@@ -61,16 +68,19 @@ object MiniAppRegistry {
     var manifests: List<MiniAppManifest> = MiniAppCatalog.fallback()
         private set
 
-    fun manifest(id: String): MiniAppManifest? =
-        manifests.firstOrNull { it.id == id }
+    fun manifest(id: String): MiniAppManifest? {
+        val normalized = normalizeId(id)
+        return manifests.firstOrNull { it.id == normalized }
+    }
 
     fun hasPermission(id: String, permission: MiniAppPermission): Boolean =
         MiniAppPermissions.has(manifest(id), permission)
 
     fun byId(id: String): MiniApp? {
-        apps.firstOrNull { it.id == id }?.let { return it }
+        val normalized = normalizeId(id)
+        apps.firstOrNull { it.id == normalized }?.let { return it }
         // Веб-мини-приложение создаётся по манифесту.
-        val m = manifest(id) ?: return null
+        val m = manifest(normalized) ?: return null
         if (m.type.equals("web", ignoreCase = true)) {
             return WebMiniApp(m)
         }
@@ -85,8 +95,9 @@ object MiniAppRegistry {
     }
 
     fun open(context: Context, id: String) {
-        val app = byId(id) ?: return
-        install(context, id)
+        val normalized = normalizeId(id)
+        val app = byId(normalized) ?: return
+        install(context, normalized)
         app.open(context)
     }
 

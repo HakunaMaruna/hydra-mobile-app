@@ -263,6 +263,19 @@ def _load_items_locked():
                     continue
                 stored[field] = seeded[field]
                 changed = True
+    # Удалённые из landing catalog редакционные приложения не должны оставаться
+    # в каталоге навсегда: раньше _load_items_locked только добавлял/обновлял seed
+    # и после переименования botfather -> botfather_app (или удаления приложения)
+    # в catalog_items.json оставался мёртвый дубль с несуществующим id/url.
+    # Пользовательские публикации (owner = JID) не трогаем.
+    if seed:
+        for item_id in list(items.keys()):
+            stored = items.get(item_id)
+            if not isinstance(stored, dict):
+                continue
+            if stored.get("owner") == "hydra" and item_id not in seed:
+                items.pop(item_id, None)
+                changed = True
     if changed:
         _save_json(CATALOG_ITEMS_FILE, items)
     return items
