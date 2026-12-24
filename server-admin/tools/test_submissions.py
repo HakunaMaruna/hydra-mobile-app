@@ -45,6 +45,8 @@ class SubmissionsTest(unittest.TestCase):
         patch(submissions, "SUBMISSIONS_FILE", os.path.join(d, "submissions.json"))
         patch(submissions, "MODERATION_LOG_FILE", os.path.join(d, "moderation_log.json"))
         patch(submissions, "APPEALS_FILE", os.path.join(d, "appeals.json"))
+        # Боты (виртуальный слой public_api.public_bots) не должны влиять на seed-ожидания.
+        patch(catalog, "_public_bot_items", lambda: {})
         catalog._ITEMS_CACHE = None
 
     def tearDown(self):

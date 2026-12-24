@@ -52,6 +52,24 @@ public class CatalogApiTest {
     }
 
     @Test
+    public void parsesBotItemsWithTypeBot() {
+        String body = "{\"items\":[{\"id\":\"echo_bot\",\"type\":\"bot\",\"title\":\"Эхо\","
+                + "\"description\":\"Повторяет сообщения\",\"owner\":\"alice@localhost\","
+                + "\"badges\":[\"featured\"],\"is_featured\":true,"
+                + "\"viewer\":{\"installed\":true,\"my_rating\":4}}],\"total\":1}";
+        CatalogApi.CatalogPage page = CatalogApi.parsePage(body);
+        assertNotNull(page);
+        CatalogApi.CatalogItem it = page.items.get(0);
+        assertEquals("echo_bot", it.id);
+        assertEquals("bot", it.type);
+        assertEquals("Эхо", it.title);
+        assertEquals("alice@localhost", it.owner);
+        assertTrue(it.isFeatured);
+        assertTrue(it.installed);
+        assertEquals(4, it.myRating);
+    }
+
+    @Test
     public void missingStatsAndNullsDoNotCrash() {
         String body = "{\"items\":[{\"id\":\"Xytor_VPS\",\"title\":\"VPS\","
                 + "\"stats\":{\"rating_avg\":null},\"viewer\":{\"my_rating\":null}}],\"total\":1}";

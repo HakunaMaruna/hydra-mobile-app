@@ -51,6 +51,9 @@ class CatalogTest(unittest.TestCase):
         catalog._ITEMS_CACHE = None
         self._saved_threshold = catalog.REPORT_HIDE_THRESHOLD
         catalog.REPORT_HIDE_THRESHOLD = 2
+        # Боты — виртуальный слой из /opt/botfather; тесты seed фиксируют пустой.
+        self._saved_bots_fn = catalog._public_bot_items
+        catalog._public_bot_items = lambda: {}
 
         items = catalog._load_items_locked()
         items["hidden_app"]["status"] = "moderation"
@@ -60,6 +63,7 @@ class CatalogTest(unittest.TestCase):
         for name, val in self._saved.items():
             setattr(catalog, name, val)
         catalog.REPORT_HIDE_THRESHOLD = self._saved_threshold
+        catalog._public_bot_items = self._saved_bots_fn
         catalog._ITEMS_CACHE = None
 
     def test_list_filters_search_sort_and_viewer(self):

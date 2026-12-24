@@ -410,14 +410,38 @@ public class BotsActivity extends BaseActivity {
         for (CatalogApi.CatalogItem it : serverItems) {
             if (it == null || it.id == null || it.id.trim().isEmpty()) continue;
             String id = normName(it.id);
+            BotEntry sameBot = null;
             java.util.Iterator<BotEntry> iter = result.iterator();
             while (iter.hasNext()) {
                 BotEntry cur = iter.next();
-                if (cur != null && "miniapp".equalsIgnoreCase(cur.type) && normName(cur.name).equals(id)) {
+                if (cur == null || !normName(cur.name).equals(id)) continue;
+                if ("miniapp".equalsIgnoreCase(cur.type)) {
                     iter.remove();
+                } else if ("bot".equalsIgnoreCase(it.type)
+                        || "bot".equalsIgnoreCase(cur.type)) {
+                    sameBot = cur;
                 }
             }
-            result.add(fromCatalogItem(it));
+            BotEntry fresh = fromCatalogItem(it);
+            if (sameBot != null) {
+                // Бот уже пришёл из /api/public/bots или /bots/catalog.json —
+                // не плодим дубль, только подтягиваем серверные счётчики/статус.
+                sameBot.installed = fresh.installed;
+                sameBot.myRating = fresh.myRating;
+                sameBot.owner = fresh.owner.isEmpty() ? sameBot.owner : fresh.owner;
+                sameBot.installs = Math.max(sameBot.installs, fresh.installs);
+                sameBot.installsCount = Math.max(sameBot.installsCount, fresh.installsCount);
+                sameBot.users = Math.max(sameBot.users, fresh.users);
+                sameBot.ratingCount = Math.max(sameBot.ratingCount, fresh.ratingCount);
+                if (fresh.ratingCount > 0 && sameBot.ratingCount <= fresh.ratingCount) {
+                    sameBot.ratingAvg = fresh.ratingAvg;
+                }
+                sameBot.commentsCount = Math.max(sameBot.commentsCount, fresh.commentsCount);
+                if (sameBot.photoUrl.isEmpty()) sameBot.photoUrl = fresh.photoUrl;
+                if (sameBot.description.isEmpty()) sameBot.description = fresh.description;
+                continue;
+            }
+            result.add(fresh);
         }
     }
 
@@ -428,7 +452,11 @@ public class BotsActivity extends BaseActivity {
         e.displayName = it.title == null || it.title.trim().isEmpty() ? e.name : it.title.trim();
         e.type = "bot".equalsIgnoreCase(it.type) ? "bot" : "miniapp";
         e.owner = it.owner == null ? "" : it.owner;
-        e.system = false;
+        // Синхронно с public_api._is_system_bot: системные боты не редактируются.
+        e.system = "system".equalsIgnoreCase(e.owner)
+                || "botfather_bot".equals(e.name)
+                || "botfather".equals(e.name)
+                || "support".equals(e.name);
         e.pub = true;
         e.featured = it.isFeatured || it.isRecommended || it.badges.contains("recommended");
         e.photoUrl = it.photo == null ? "" : it.photo;
@@ -1370,16 +1398,11 @@ public class BotsActivity extends BaseActivity {
 
     private void onRowClick(BotEntry b) {
         if (b == null) return;
-        com.haligali.messenger.miniapp.MiniApp app =
-                com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.byId(b.name);
-        if (app != null || "miniapp".equalsIgnoreCase(b.type)) {
-            // Нажатие по мини-приложению открывает детальную страницу.
-            Intent i = new Intent(BotsActivity.this, CatalogDetailActivity.class);
-            i.putExtra(CatalogDetailActivity.EXTRA_ENTRY, b);
-            startActivity(i);
-            return;
-        }
-        startActivity(b.profileIntent(this));
+        // Единая детальная страница для ботов и мини-приложений: тип определяет
+        // CTA (бот → чат, приложение → запуск приложения).
+        Intent i = new Intent(BotsActivity.this, CatalogDetailActivity.class);
+        i.putExtra(CatalogDetailActivity.EXTRA_ENTRY, b);
+        startActivity(i);
     }
 
     private boolean onRowLongClick(BotEntry b) {
