@@ -17,7 +17,7 @@ public final class UiHaptics {
         try {
             v.setHapticFeedbackEnabled(true);
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-        } catch (Throwable ignored) {}
+        } catch (RuntimeException ignored) {}
     }
 
     /** Отклик на подтверждение действия (удаление, отправка). */
@@ -29,7 +29,7 @@ public final class UiHaptics {
                     ? HapticFeedbackConstants.CONFIRM
                     : HapticFeedbackConstants.LONG_PRESS;
             v.performHapticFeedback(effect);
-        } catch (Throwable ignored) {}
+        } catch (RuntimeException ignored) {}
     }
 
     public static void longPress(@Nullable View v) {
