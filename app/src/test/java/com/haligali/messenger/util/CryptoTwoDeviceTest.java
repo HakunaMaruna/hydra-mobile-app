@@ -130,6 +130,19 @@ public class CryptoTwoDeviceTest {
         assertEquals("после перезапуска", d[1].crypto.decryptFrom(wire, d[0].ownKey));
     }
 
+    @Test public void oldMessagesDecryptAfterOwnKeyRotation() throws GeneralSecurityException {
+        Device alice = new Device("alice@localhost");
+        Device bobOld = new Device("bob@localhost");
+        String oldWire = alice.crypto.encryptFor("до обновления", bobOld.ownKey);
+
+        Device bobNew = new Device("bob@localhost");
+        bobNew.crypto.addHistoricalPrivateKey(bobOld.crypto.privateKeyB64());
+
+        assertEquals("до обновления", bobNew.crypto.decryptFrom(oldWire, alice.ownKey));
+        String newWire = alice.crypto.encryptFor("после обновления", bobNew.ownKey);
+        assertEquals("после обновления", bobNew.crypto.decryptFrom(newWire, alice.ownKey));
+    }
+
     // ---------- 1.1.7: delivery path, same stanza arrives twice ----------
 
     /**

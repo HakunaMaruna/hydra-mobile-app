@@ -6306,6 +6306,8 @@ public class XmppManager {
         // a visible control message to all participants (and MUC OMEMO uses device
         // lists, not HGKEY1 chat messages).
         if (isConferenceJid(peerBare)) return;
+        // A missing/invalid own key must not be advertised as HGKEY1:.
+        if (!crypto.isReady()) return;
         long now = System.currentTimeMillis();
         if (!force) {
             Long last = keyAnnounceAt.get(peerBare);

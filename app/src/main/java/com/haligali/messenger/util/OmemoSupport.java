@@ -103,8 +103,20 @@ public final class OmemoSupport {
      */
     @NonNull
     private static File resolveOmemoStoreDir(@NonNull Context useCtx) {
+        android.content.SharedPreferences sp =
+                useCtx.getSharedPreferences("omemo_device", Context.MODE_PRIVATE);
+        // Remember the exact directory that already holds our identity, so a
+        // future layout change can never silently switch to an empty store.
+        String saved = sp.getString("store_dir", null);
+        if (saved != null && !saved.isEmpty()) {
+            File remembered = new File(saved);
+            if (hasOmemoStoreData(remembered)) return remembered;
+        }
         File canonical = new File(useCtx.getFilesDir(), "omemo");
-        if (hasOmemoStoreData(canonical)) return canonical;
+        if (hasOmemoStoreData(canonical)) {
+            rememberOmemoStoreDir(sp, canonical);
+            return canonical;
+        }
 
         // Старые/дефолтные расположения Smack (best-effort). Используем только если
         // там уже есть данные, чтобы не "сбросить" устройство на пустой каталог.
@@ -114,14 +126,18 @@ public final class OmemoSupport {
                     .getMethod("getFileBasedOmemoStoreDefaultPath")
                     .invoke(null);
             if (configured instanceof File) candidates.add((File) configured);
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            DiagLog.w("Omemo", "getFileBasedOmemoStoreDefaultPath unavailable: " + t);
+        }
         try {
             String home = System.getProperty("user.home");
             if (home != null && !home.trim().isEmpty()) {
                 candidates.add(new File(home, ".omemo"));
                 candidates.add(new File(home, "omemo"));
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            DiagLog.w("Omemo", "user.home lookup failed: " + t);
+        }
         candidates.add(new File("omemo")); // исторический относительный дефолт
 
         for (File c : candidates) {
@@ -131,17 +147,71 @@ public final class OmemoSupport {
                 if (abs.equals(canonical.getAbsoluteFile())) continue;
                 if (hasOmemoStoreData(abs)) {
                     DiagLog.w("Omemo", "using legacy OMEMO store dir to preserve identity: " + abs);
+                    rememberOmemoStoreDir(sp, abs);
                     return abs;
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                DiagLog.w("Omemo", "legacy OMEMO store probe failed: " + t);
+            }
+        }
+        // Last resort: a previous build may have placed the store under a
+        // different subdirectory of app files. Recover it instead of letting
+        // Smack generate a brand-new identity in an empty directory.
+        File recovered = findExistingOmemoStore(useCtx.getFilesDir(), 0);
+        if (recovered != null) {
+            DiagLog.w("Omemo", "recovered existing OMEMO store dir: " + recovered);
+            rememberOmemoStoreDir(sp, recovered);
+            return recovered;
         }
         return canonical;
     }
 
+    private static void rememberOmemoStoreDir(@NonNull android.content.SharedPreferences sp, @NonNull File dir) {
+        try {
+            String path = dir.getAbsolutePath();
+            if (!path.equals(sp.getString("store_dir", null))) {
+                sp.edit().putString("store_dir", path).apply();
+            }
+        } catch (Throwable t) {
+            DiagLog.w("Omemo", "remember store dir failed: " + t);
+        }
+    }
+
     private static boolean hasOmemoStoreData(@Nullable File dir) {
         if (dir == null || !dir.exists() || !dir.isDirectory()) return false;
+        // A real store has OMEMO_Store/.../identityKeyPair somewhere below the
+        // base directory; an empty directory created by a failed init is not
+        // a reason to keep using it.
+        return containsIdentityKeyPair(dir, 0);
+    }
+
+    private static boolean containsIdentityKeyPair(@Nullable File dir, int depth) {
+        if (dir == null || !dir.isDirectory() || depth > 5) return false;
         File[] children = dir.listFiles();
-        return children != null && children.length > 0;
+        if (children == null) return false;
+        for (File child : children) {
+            if (child == null) continue;
+            if (child.isFile() && "identityKeyPair".equals(child.getName())) return true;
+            if (child.isDirectory() && containsIdentityKeyPair(child, depth + 1)) return true;
+        }
+        return false;
+    }
+
+    /** Find a base directory whose tree contains OMEMO_Store/.../identityKeyPair. */
+    @Nullable
+    private static File findExistingOmemoStore(@Nullable File dir, int depth) {
+        if (dir == null || !dir.isDirectory() || depth > 4) return null;
+        File store = new File(dir, "OMEMO_Store");
+        if (store.isDirectory() && containsIdentityKeyPair(store, 0)) return dir;
+        File[] children = dir.listFiles();
+        if (children == null) return null;
+        for (File child : children) {
+            if (child == null || !child.isDirectory()) continue;
+            if ("OMEMO_Store".equals(child.getName())) continue;
+            File found = findExistingOmemoStore(child, depth + 1);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     public synchronized void setup(@Nullable AbstractXMPPConnection conn, @Nullable Context ctx, @Nullable final Receiver receiver) {

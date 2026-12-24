@@ -798,15 +798,22 @@ public final class ConnectionManager {
 
     // ---------------- crypto keys (init) ----------------
 
-    private boolean storeOwnKey() {
+    private static final String OWN_KEY_HISTORY = "e2ee_keyhist";
+    private static final int OWN_KEY_HISTORY_MAX = 5;
+
+    private boolean storeOwnKey(boolean archiveOld) {
+        if (archiveOld) archiveOwnKeyMaterial();
         String enc = SecretBox.encrypt(xmpp.crypto.privateKeyB64());
-        SharedPreferences.Editor e = xmpp.keyPrefs.edit();
         if (enc == null) {
+            // Never delete the previously stored key when wrapping fails: a
+            // transient keystore error must not destroy the identity and make
+            // all old messages unreadable. The caller keeps using the in-memory
+            // key and we retry persistence on the next start.
             com.haligali.messenger.util.DiagLog.w("KEY",
-                    "SecretBox encrypt failed, refusing to store private key");
-            e.remove("e2ee_pub").remove("e2ee_priv_enc").remove("e2ee_priv").apply();
+                    "SecretBox encrypt failed, keeping existing stored private key");
             return false;
         }
+        SharedPreferences.Editor e = xmpp.keyPrefs.edit();
         e.putString("e2ee_pub", xmpp.crypto.publicKeyB64())
                 .putString("e2ee_priv_enc", enc)
                 .remove("e2ee_priv") // migrate away from plaintext at rest
@@ -814,7 +821,58 @@ public final class ConnectionManager {
         return true;
     }
 
+    private boolean storeOwnKey() {
+        return storeOwnKey(false);
+    }
+
+    /** Keep the currently stored private-key blob before rotating to a new key. */
+    private void archiveOwnKeyMaterial() {
+        try {
+            String oldEnc = xmpp.keyPrefs.getString("e2ee_priv_enc", null);
+            if (oldEnc == null || oldEnc.isEmpty()) return;
+            org.json.JSONArray arr = new org.json.JSONArray();
+            arr.put(oldEnc);
+            String hist = xmpp.keyPrefs.getString(OWN_KEY_HISTORY, null);
+            if (hist != null && !hist.isEmpty()) {
+                org.json.JSONArray prev = new org.json.JSONArray(hist);
+                for (int i = 0; i < prev.length() && arr.length() < OWN_KEY_HISTORY_MAX; i++) {
+                    String s = prev.optString(i, "");
+                    if (!s.isEmpty() && !s.equals(oldEnc)) arr.put(s);
+                }
+            }
+            xmpp.keyPrefs.edit().putString(OWN_KEY_HISTORY, arr.toString()).apply();
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("KEY", "own key history archive failed: " + t);
+        }
+    }
+
+    /**
+     * Load archived own private keys so old HGENC1 messages addressed to a
+     * previous public key remain decryptable after a key rotation. Entries that
+     * still cannot be unwrapped are kept in prefs for a later attempt.
+     */
+    private void loadOwnKeyHistory() {
+        try {
+            String hist = xmpp.keyPrefs.getString(OWN_KEY_HISTORY, null);
+            if (hist == null || hist.isEmpty()) return;
+            org.json.JSONArray arr = new org.json.JSONArray(hist);
+            for (int i = 0; i < arr.length(); i++) {
+                String enc = arr.optString(i, "");
+                if (enc.isEmpty()) continue;
+                String priv = SecretBox.decrypt(enc);
+                if (priv == null) continue;
+                try { xmpp.crypto.addHistoricalPrivateKey(priv); }
+                catch (GeneralSecurityException e) {
+                    com.haligali.messenger.util.DiagLog.w("KEY", "historical own key invalid: " + e);
+                }
+            }
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("KEY", "own key history unreadable: " + t);
+        }
+    }
+
     private void loadOrCreateOwnKey() {
+        loadOwnKeyHistory();
         String pub = xmpp.keyPrefs.getString("e2ee_pub", null);
         String enc = xmpp.keyPrefs.getString("e2ee_priv_enc", null);
         boolean hadLegacy = xmpp.keyPrefs.contains("e2ee_priv");
@@ -825,26 +883,31 @@ public final class ConnectionManager {
             // One-time read of a legacy plaintext key for migration only.
             priv = xmpp.keyPrefs.getString("e2ee_priv", null);
         }
-        if (hadLegacy) {
-            // Plaintext private keys are never left at rest, even if the
-            // migration below cannot complete.
-            xmpp.keyPrefs.edit().remove("e2ee_priv").apply();
+        if (priv != null) {
+            try {
+                // The private key is the source of truth; derive pub if the
+                // stored public half is missing or was desynchronised.
+                if (pub != null && !pub.isEmpty()) xmpp.crypto.restore(priv, pub);
+                else xmpp.crypto.restorePrivate(priv);
+                if (hadLegacy) {
+                    // Keep plaintext until the encrypted copy is actually saved.
+                    if (storeOwnKey(false)) xmpp.keyPrefs.edit().remove("e2ee_priv").apply();
+                }
+                return;
+            } catch (GeneralSecurityException e) {
+                com.haligali.messenger.util.DiagLog.w("KEY", "stored own key restore failed: " + e);
+            }
+        }
+        if (enc != null || hadLegacy) {
+            com.haligali.messenger.util.DiagLog.w("KEY",
+                    "stored own key unreadable; archiving old material and generating new key");
         }
         try {
-            if (priv != null && pub != null) {
-                xmpp.crypto.restore(priv, pub);
-                if (enc == null) storeOwnKey(); // one-time migration legacy -> encrypted
-            } else {
-                xmpp.crypto.generate();
-                storeOwnKey();
-            }
-        } catch (GeneralSecurityException e) {
-            try {
-                xmpp.crypto.generate();
-                storeOwnKey();
-            } catch (GeneralSecurityException t) {
-                com.haligali.messenger.util.DiagLog.w("KEY", "key generation fallback failed: " + t);
-            }
+            xmpp.crypto.generate();
+            storeOwnKey(true);
+            if (hadLegacy) xmpp.keyPrefs.edit().remove("e2ee_priv").apply();
+        } catch (GeneralSecurityException t) {
+            com.haligali.messenger.util.DiagLog.w("KEY", "key generation failed: " + t);
         }
     }
 
