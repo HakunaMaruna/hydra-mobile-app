@@ -21,6 +21,7 @@ import base64
 import hashlib
 import json
 import os
+import ssl
 import threading
 import time
 import urllib.parse
@@ -163,6 +164,9 @@ def fmt_status(owner: str) -> str:
 class BridgeBot(slixmpp.ClientXMPP):
     def __init__(self, jid: str, password: str):
         super().__init__(jid, password)
+        # Локальный ejabberd на loopback: сертификат для домена, не для localhost.
+        self.ssl_context.check_hostname = False
+        self.ssl_context.verify_mode = ssl.CERT_NONE
         self.add_event_handler("session_start", self.on_start)
         self.add_event_handler("message", self.on_message)
         self.register_plugin("xep_0030")

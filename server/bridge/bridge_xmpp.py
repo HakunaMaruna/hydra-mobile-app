@@ -12,6 +12,7 @@ from typing import Any
 EJABBERDCTL = os.environ.get("EJABBERDCTL", "sudo -n docker exec haligali-ejabberd ejabberdctl")
 DOMAIN = os.environ.get("HG_XMPP_DOMAIN", "localhost")
 MUC_SERVICE = os.environ.get("HG_MUC_SERVICE", f"conference.{DOMAIN}")
+BOT_JID = os.environ.get("HG_BRIDGE_BOT_JID", f"bridgebot@{DOMAIN}").strip().lower()
 
 
 def _run(args: list[str], timeout: int = 15) -> dict[str, Any]:
@@ -30,17 +31,27 @@ def ensure_muc_room(room_jid: str, owner_jid: str, title: str = "") -> dict[str,
         name, service = room_jid.split("@", 1)
     else:
         name, service = room_jid, MUC_SERVICE
-    # create_room Name Service Host
+    # create_room Name Service Host; existing room is fine (idempotent sync).
     res = _run(["create_room", name, service, DOMAIN])
+    out_low = str(res.get("out") or "").lower()
+    if not res.get("ok") and ("already exists" in out_low or "conflict" in out_low):
+        res = {"ok": True, "code": 0, "out": res.get("out", "")}
     # set options (best-effort)
     if title:
         _run(["change_room_option", name, service, "title", title])
     _run(["change_room_option", name, service, "persistent", "true"])
     _run(["change_room_option", name, service, "members_only", "true"])
     _run(["change_room_option", name, service, "mam", "true"])
-    # affiliate owner
-    owner = owner_jid.split("/")[0]
-    _run(["set_room_affiliation", name, service, owner, "owner"])
+    # Affiliate owner and bridge bot. В ejabberd 24.12+ ejabberdctl ждёт
+    # отдельные аргументы user и host, а не полный JID одной строкой.
+    for jid, aff in ((owner_jid.split("/")[0], "owner"), (BOT_JID, "owner")):
+        jid = (jid or "").strip().lower()
+        if not jid:
+            continue
+        local, _, host = jid.partition("@")
+        if not host:
+            host = DOMAIN
+        _run(["set_room_affiliation", name, service, local, host, aff])
     return res
 
 

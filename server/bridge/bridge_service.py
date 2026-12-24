@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import sys
 import threading
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -41,6 +42,7 @@ from bridge_db import (
     list_dialog_cache,
     list_room_mappings,
     record_message,
+    set_account_space,
     set_account_status,
     set_dialog_import_enabled,
     set_room_import_enabled,
@@ -135,7 +137,16 @@ def _load_client_for_account(acc: dict[str, Any]) -> TelegramBridgeClient:
     return TelegramBridgeClient(session_string=decrypt_text(sess["enc_blob"], sess["nonce"]))
 
 
-def _map_dialogs_to_rooms(acc: dict[str, Any], dialogs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _space_slug_for_account(acc: dict[str, Any]) -> str:
+    """Stable private-space slug for a bridge account (valid for spaces.py)."""
+    existing = str(acc.get("space_slug") or "").strip().lower()
+    if existing.startswith("tg_") and existing.endswith("_space"):
+        return existing
+    return f"tg_{int(acc.get('id') or 0)}_space"
+
+
+def _map_dialogs_to_rooms(acc: dict[str, Any], dialogs: list[dict[str, Any]],
+                          space_slug: str = "") -> list[dict[str, Any]]:
     mappings = []
     for d in dialogs:
         chat_id = str(d.get("id") or d.get("external_chat_id") or "").strip()
@@ -148,7 +159,7 @@ def _map_dialogs_to_rooms(acc: dict[str, Any], dialogs: list[dict[str, Any]]) ->
             external_chat_id=chat_id,
             room_jid=room_jid,
             external_chat_type=chat_type,
-            space_slug=str(acc.get("space_slug") or ""),
+            space_slug=space_slug or _space_slug_for_account(acc),
             title=str(d.get("title") or ""),
             import_enabled=1 if d.get("import_enabled") else 0,
         )
@@ -164,45 +175,52 @@ def _map_dialogs_to_rooms(acc: dict[str, Any], dialogs: list[dict[str, Any]]) ->
 
 
 def _try_ensure_space_and_rooms(owner_jid: str, account: dict, mappings: list[dict]) -> dict:
-    """Best-effort: create private Hydra space and MUC rooms. Never raises."""
+    """Create/update the private Telegram space, its MUC rooms and peers.
+
+    Best-effort: errors are returned in `errors`, never raised.
+    """
     result = {"space": None, "rooms_created": 0, "errors": []}
-    try:
-        sys.path.insert(0, "/opt/haligali-server-admin")
-        from hg_panel.spaces import upsert_space, list_spaces_for
-        # find existing tg space for owner
-        existing = None
-        for sp in list_spaces_for(owner_jid) or []:
-            slug = str(sp.get("slug") or "")
-            if slug.startswith("tg_") and sp.get("owner") == owner_jid:
-                existing = sp
-                break
-        if not existing:
-            slug = f"tg_{str(account.get('id') or '0')}_space"
-            sp, err, _invite = upsert_space(owner_jid, {
-                "slug": slug,
-                "name": "Telegram",
-                "description": "Импортированные чаты Telegram (мост). Комнаты без E2EE.",
-                "visibility": "private",
-                "joinMode": "approval",
-                "listed": False,
-            })
-            existing = sp if not err else {"slug": slug, "error": err}
-        result["space"] = existing
-    except Exception as e:
-        result["errors"].append(f"space:{e}")
+    slug = _space_slug_for_account(account)
+    enabled_mappings = [m for m in mappings[:200] if m.get("import_enabled", True) and m.get("room_jid")]
+
+    # 1) Ensure MUC rooms exist and are configured before adding them to the space.
     try:
         from bridge_xmpp import ensure_muc_room
-        for m in mappings[:100]:
-            if not m.get("import_enabled", True):
-                continue
+        for m in enabled_mappings:
             r = ensure_muc_room(m["room_jid"], owner_jid, m.get("title") or "")
             if r.get("ok"):
                 result["rooms_created"] += 1
             else:
-                result["errors"].append(f"room:{m.get('room_jid')}:{r.get('error') or r.get('out','')[:120]}")
+                result["errors"].append(
+                    f"room:{m.get('room_jid')}:{r.get('error') or r.get('out','')[:120]}"
+                )
     except Exception as e:
         result["errors"].append(f"rooms:{e}")
+
+    # 2) Create/update the owner's private "Telegram" space with rooms as peers.
+    try:
+        if "/opt/haligali-server-admin" not in sys.path:
+            sys.path.insert(0, "/opt/haligali-server-admin")
+        from hg_panel.spaces import upsert_space
+        room_peers = [str(m["room_jid"]) for m in enabled_mappings]
+        sp, err, _invite = upsert_space(owner_jid, {
+            "slug": slug,
+            "name": "Telegram",
+            "description": "Импортированные чаты Telegram (мост). Комнаты без E2EE.",
+            "visibility": "private",
+            "joinMode": "approval",
+            "listed": False,
+            "peers": room_peers,
+        })
+        if err or not sp:
+            result["errors"].append(f"space:{err or 'upsert_failed'}")
+        else:
+            result["space"] = sp
+            set_account_space(int(account["id"]), slug)
+    except Exception as e:
+        result["errors"].append(f"space:{e}")
     return result
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "hydra-bridge/0.2"
 
@@ -478,7 +496,8 @@ class Handler(BaseHTTPRequestHandler):
                         item = dict(d)
                         item["import_enabled"] = 1
                         selected_dialogs.append(item)
-                mappings = _map_dialogs_to_rooms(acc, selected_dialogs)
+                space_slug = _space_slug_for_account(acc)
+                mappings = _map_dialogs_to_rooms(acc, selected_dialogs, space_slug)
                 side = _try_ensure_space_and_rooms(owner, acc, mappings)
                 synced_chat_ids = [str(m.get("external_chat_id")) for m in mappings]
                 return _json(self, 200, {
@@ -492,7 +511,7 @@ class Handler(BaseHTTPRequestHandler):
                     "space": side.get("space"),
                     "rooms_created": side.get("rooms_created", 0),
                     "side_errors": side.get("errors", []),
-                    "note": "MVP sync: selected dialogs cached + room mappings created; space/rooms best-effort. Real XMPP message relay is next-stage hook.",
+                    "note": "Sync: selected dialogs mapped to MUC rooms and private Telegram space; relay worker mirrors messages both ways.",
                 })
 
             if parsed.path == "/disconnect":

@@ -1,0 +1,15 @@
+[Unit]
+Description=Hydra Bridge Telegram<->XMPP relay worker
+After=network.target ejabberd.service hydra-bridge.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/hydra-bridge
+EnvironmentFile=/etc/hydra-bridge/bridge.env
+ExecStart=/usr/bin/python3 /opt/hydra-bridge/bridge_worker.py
+Restart=always
+RestartSec=5
+User=root
+
+[Install]
+WantedBy=multi-user.target

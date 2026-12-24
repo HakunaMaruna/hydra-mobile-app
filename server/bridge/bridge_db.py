@@ -278,6 +278,32 @@ def list_accounts(owner_jid: str) -> list[dict[str, Any]]:
         return [dict(r) for r in rows]
 
 
+def list_active_accounts() -> list[dict[str, Any]]:
+    """All active bridge accounts across owners (for the relay worker)."""
+    init_db()
+    with _LOCK, _connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM bridge_accounts WHERE status='active' ORDER BY id"
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def list_enabled_mappings_for_active_accounts() -> list[dict[str, Any]]:
+    """Enabled room mappings joined with their active account/owner info."""
+    init_db()
+    with _LOCK, _connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT m.*, a.owner_jid AS owner_jid, a.external_user_id AS external_user_id
+            FROM bridge_room_map m
+            JOIN bridge_accounts a ON a.id = m.account_id
+            WHERE a.status='active' AND m.import_enabled=1 AND m.sync_enabled=1
+            ORDER BY m.id
+            """
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
 def get_account(account_id: int) -> dict[str, Any] | None:
     init_db()
     with _LOCK, _connect() as conn:
@@ -409,7 +435,7 @@ def upsert_room_mapping(account_id: int, external_chat_id: str, room_jid: str,
                 room_jid=excluded.room_jid,
                 space_slug=excluded.space_slug,
                 title=excluded.title,
-                avatar_url=excluded.avatar_url,
+                avatar_url=CASE WHEN excluded.avatar_url <> '' THEN excluded.avatar_url ELSE bridge_room_map.avatar_url END,
                 import_enabled=excluded.import_enabled,
                 updated_at=excluded.updated_at
             """,
@@ -444,6 +470,28 @@ def list_room_mappings(account_id: int, only_enabled: bool = False) -> list[dict
     with _LOCK, _connect() as conn:
         rows = conn.execute(q, args).fetchall()
         return [dict(r) for r in rows]
+
+
+def set_room_title(account_id: int, external_chat_id: str, title: str) -> bool:
+    init_db()
+    with _LOCK, _connect() as conn:
+        cur = conn.execute(
+            "UPDATE bridge_room_map SET title=?, updated_at=? WHERE account_id=? AND external_chat_id=?",
+            (str(title or ""), _now(), account_id, str(external_chat_id)),
+        )
+        conn.commit()
+        return cur.rowcount > 0
+
+
+def set_room_avatar(account_id: int, external_chat_id: str, avatar_url: str) -> bool:
+    init_db()
+    with _LOCK, _connect() as conn:
+        cur = conn.execute(
+            "UPDATE bridge_room_map SET avatar_url=?, updated_at=? WHERE account_id=? AND external_chat_id=?",
+            (str(avatar_url or ""), _now(), account_id, str(external_chat_id)),
+        )
+        conn.commit()
+        return cur.rowcount > 0
 
 
 def set_room_import_enabled(account_id: int, external_chat_id: str, enabled: bool) -> bool:
