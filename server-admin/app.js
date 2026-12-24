@@ -188,6 +188,39 @@
       Object.entries(subVals).forEach(([i,v])=>{ const el=subs[Number(i)]; if(el) el.textContent=v; });
     } catch(e) {} finally { dashboardSoftBusy=false; }
   }
+  // Компактная сводка модерации для общего дашборда (P4.2 follow-up).
+  // Использует тот же read-only /api/v1/catalog/admin/metrics, что и вкладка
+  // «Метрики» в «Модерации»; при недоступности блок просто не рисуется.
+  function moderationDashPanel(m){
+    if(!m || typeof m!=='object') return '';
+    const s = m.submissions || {}; const byS = s.by_status || {};
+    const it = m.items || {}; const byI = it.by_status || {};
+    const ap = m.appeals || {}; const byA = ap.by_status || {};
+    const cm = m.comments || {}; const byC = cm.by_status || {};
+    const rate = (s.reject_rate_pct===null || s.reject_rate_pct===undefined) ? '—' : (s.reject_rate_pct + '%');
+    const pendingTotal = (byS.pending||0) + (byC.pending||0) + (byA.open||0);
+    const recent = (m.recent||[]).slice(0,3);
+    return `<div class="panel">
+      <div class="panelHead"><h2>Модерация · сводка</h2>
+        <button class="btn btnSm" id="dashModOpen">Открыть метрики</button></div>
+      <div class="cards" style="padding:0 0 10px">
+        ${card('Очередь ждёт', m.queue_pending||0, 'заявки: '+(byS.pending||0)+' · отзывы: '+(byC.pending||0)+' · апелляции: '+(byA.open||0))}
+        ${card('Одобрено / отклонено', (s.approved||0)+' / '+(s.rejected||0), 'доля отказов: '+rate)}
+        ${card('Среднее время ревью', fmtDurationSec(s.avg_review_sec), 'медиана: '+fmtDurationSec(s.median_review_sec))}
+        ${card('На модерации сейчас', pendingTotal, 'заявок: '+(s.total||0)+' · элементов: '+(it.total||0))}
+      </div>
+      ${recent.length ? `<div class="tableWrap"><table>
+        <thead><tr><th>Время</th><th>Кто</th><th>Действие</th><th>Элемент</th><th>Комментарий</th></tr></thead>
+        <tbody>${recent.map(e=>`<tr>
+          <td class="muted">${esc(fmtDateTime(e.ts))}</td>
+          <td class="mono">${esc(e.actor||'—')}</td>
+          <td>${esc(e.action||'')}</td>
+          <td class="mono muted">${esc(e.item_id||'—')}</td>
+          <td style="max-width:340px">${esc(e.note||'')}</td>
+        </tr>`).join('')}</tbody></table></div>` : ''}
+    </div>`;
+  }
+
   async function renderDashboard(){
     if(!$content || dashboardLoading) return;
     dashboardLoading=true;
@@ -196,13 +229,20 @@
   async function renderDashboardInner(){
     if(!$content) return;
     renderLoading('Дашборд');
-    let d=null,hist={items:[]};
+    let d=null,hist={items:[]},mod=null;
     let statusPromise=null;
     try {
       statusPromise = apiFetch('/api/status').catch(()=>null);
-      const [dr, hr] = await Promise.allSettled([apiFetch('/api/dashboard'), apiFetch('/api/dashboard/history?range=' + encodeURIComponent(metricsRange))]);
+      const [dr, hr, mr] = await Promise.allSettled([
+        apiFetch('/api/dashboard'),
+        apiFetch('/api/dashboard/history?range=' + encodeURIComponent(metricsRange)),
+        apiFetch('/api/v1/catalog/admin/metrics'),
+      ]);
       if (dr.status==='fulfilled') d = dr.value;
       if (hr.status==='fulfilled') hist = hr.value;
+      // Метрики модерации — необязательный блок: при ошибке/401 дашборд
+      // всё равно рисуется (тот же контракт, что у /api/status).
+      if (mr.status==='fulfilled') mod = mr.value;
     } catch(e){}
     if(!d || d.error){
       $content.innerHTML = `<div class="pageHead"><div><h1>Дашборд</h1></div></div><div class="empty">Нет данных API: ${esc(d?.error||'server unavailable')}</div>`; return;
@@ -249,6 +289,7 @@
         ${card('Бэкапы', bkp.count||0, 'последний: ' + lastBackupAge)}
         ${card('Хранилище бэкапов', fmtBytes(bkp.totalSize||0), fmtBytes(bkpDisk.free||0) + ' свободно')}
       </div>
+      ${mod ? moderationDashPanel(mod) : ''}
       <div class="panel" style="padding:12px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
         <span class="muted">История:</span>
         <div class="rowActions" id="metricsRangeBtns">${rangeBtns}</div>
@@ -280,6 +321,10 @@
       </tbody></table></div></div>`;
     document.getElementById('refresh')?.addEventListener('click', renderDashboard);
     document.getElementById('dashBackupRefresh')?.addEventListener('click', renderDashboard);
+    document.getElementById('dashModOpen')?.addEventListener('click', ()=>{
+      moderationState.tab = 'metrics';
+      renderPage('moderation');
+    });
     document.getElementById('dashBackupNow')?.addEventListener('click', async ()=>{
       const out=document.getElementById('dashBackupOut'); if(out) out.textContent='Создаю бэкап...';
       try{ const r=await apiFetch('/api/backup',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); if(out) out.textContent='Готово: '+(r.backup?.name||r.name||'ok'); renderDashboard(); }
