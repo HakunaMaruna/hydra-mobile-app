@@ -42,6 +42,14 @@ jobs:
           import json
           apps = json.load(open('landing/miniapps/catalog.json', encoding='utf-8')).get('apps', [])
           assert any(a.get('id') == 'botfather' for a in apps), 'botfather must be registered in catalog.json'
+          # Скриншоты записи обязаны существовать в landing/miniapps/ — иначе
+          # карточка в каталоге ссылается на 404 (как было с shot1..3.png).
+          import os
+          bf = next(a for a in apps if a.get('id') == 'botfather')
+          for url in (bf.get('screenshots') or []):
+            rel = url.split('https://hydrachat.online/', 1)[-1]
+            assert url.startswith('https://hydrachat.online/') and os.path.isfile('landing/' + rel), \
+              'missing screenshot file: ' + url
           print('catalog.json OK')
           PY
           node scripts/test_botfather_miniapp.js
