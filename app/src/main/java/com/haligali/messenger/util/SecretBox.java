@@ -98,10 +98,12 @@ public final class SecretBox {
             byte[] pt = c.doFinal(raw, IV_BYTES, raw.length - IV_BYTES);
             return new String(pt, StandardCharsets.UTF_8);
         } catch (KeyPermanentlyInvalidatedException e) {
-            // Old ciphertext cannot be recovered with a fresh key, but deleting
-            // the dead alias stops every later operation from failing the same way.
-            DiagLog.w("SECRET", "keystore key permanently invalidated on decrypt, deleting alias");
-            deleteKey();
+            // Ключ хранилища недействителен (пользователь сменил блокировку экрана).
+            // Старый шифротекст не восстановить, но не удаляем alias — иначе на
+            // следующем запуске у нас не останется ни ключа, ни возможности
+            // попытаться снова после разблокировки. Возвращаем null (fail closed);
+            // вызывающий (loadOrCreateOwnKey) создаст новую пару ключей.
+            DiagLog.w("SECRET", "keystore key permanently invalidated on decrypt; own key lost");
             return null;
         } catch (Throwable t) {
             DiagLog.w("SECRET", "decrypt failed: " + t);
