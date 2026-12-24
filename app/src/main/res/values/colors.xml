@@ -129,6 +129,10 @@
     <!-- Hydra brand artwork -->
     <color name="hydra_navy">#111111</color>
 
+    <!-- App icon (v2 artwork: green gradient, top-left #0EB07F -> bottom-right #064D3B) -->
+    <color name="ic_launcher_bg_start">#0EB07F</color>
+    <color name="ic_launcher_bg_end">#064D3B</color>
+
     <!-- Presence -->
     <color name="hg_status_online">#20A56A</color>
     <color name="hg_status_away">#FF9F43</color>
