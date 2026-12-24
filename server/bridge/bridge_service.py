@@ -174,6 +174,33 @@ def _map_dialogs_to_rooms(acc: dict[str, Any], dialogs: list[dict[str, Any]],
 
 
 
+def _sync_space_photo(owner_jid: str, slug: str, account: dict) -> str | None:
+    """Copy the linked Telegram account's profile photo onto the space icon.
+
+    Best-effort: returns an error string or None on success/no-photo. Called
+    after the space exists so newly linked accounts get their avatar immediately.
+    """
+    try:
+        client = _load_client_for_account(account)
+        res = _run(client.get_profile_photo())
+    except Exception as e:
+        return f"photo_fetch:{e}"
+    if not res or not res.get("ok") or not res.get("data_b64"):
+        err = (res or {}).get("error") or "photo_unavailable"
+        # No profile photo in Telegram is normal; not an error worth surfacing.
+        return None if err == "no_photo" else f"photo:{err}"
+    try:
+        if "/opt/haligali-server-admin" not in sys.path:
+            sys.path.insert(0, "/opt/haligali-server-admin")
+        from hg_panel.spaces import set_space_photo
+        _sp, err = set_space_photo(owner_jid, slug, res.get("data_b64") or "", res.get("mime") or "")
+        if err:
+            return f"space_photo:{err}"
+        return None
+    except Exception as e:
+        return f"space_photo:{e}"
+
+
 def _try_ensure_space_and_rooms(owner_jid: str, account: dict, mappings: list[dict]) -> dict:
     """Create/update the private Telegram space, its MUC rooms and peers.
 
@@ -217,6 +244,9 @@ def _try_ensure_space_and_rooms(owner_jid: str, account: dict, mappings: list[di
         else:
             result["space"] = sp
             set_account_space(int(account["id"]), slug)
+            photo_err = _sync_space_photo(owner_jid, slug, account)
+            if photo_err:
+                result["errors"].append(photo_err)
     except Exception as e:
         result["errors"].append(f"space:{e}")
     return result

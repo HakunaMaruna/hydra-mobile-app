@@ -4454,9 +4454,11 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
 
             boolean openGroup = false;
             try {
-                openGroup = com.haligali.messenger.data.ChatStore.typeOf(peer)
-                        == com.haligali.messenger.model.ChatType.GROUP
-                        && !com.haligali.messenger.util.ChannelSettings.adminsOnly(this, peer);
+                // Imported Telegram bridge rooms are always writable groups.
+                openGroup = com.haligali.messenger.data.ChatStore.isBridgePeer(peer)
+                        || (com.haligali.messenger.data.ChatStore.typeOf(peer)
+                            == com.haligali.messenger.model.ChatType.GROUP
+                            && !com.haligali.messenger.util.ChannelSettings.adminsOnly(this, peer));
             } catch (Throwable ignored) {}
 
             // Type may have been repaired (CHANNEL -> GROUP) after adapter creation.

@@ -289,6 +289,31 @@ class TelegramBridgeClient:
         msg = await client.send_message(target, text)
         return {"ok": True, "mock": False, "peer": str(peer), "message_id": str(getattr(msg, "id", ""))}
 
+    async def get_profile_photo(self) -> dict[str, Any]:
+        """Return the account's Telegram profile photo as base64 for the space icon."""
+        if self.mock:
+            # 1x1 transparent PNG; enough to exercise the upload path in tests.
+            png = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
+                   "YPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+            return {"ok": True, "mock": True, "data_b64": png, "mime": "image/png"}
+        client = self._ensure_real_client()
+        await client.connect()
+        me = await client.get_me()
+        if me is None:
+            return {"ok": False, "error": "me_unavailable"}
+        raw = await client.download_profile_photo(me, file=bytes, download_big=True)
+        if not raw:
+            return {"ok": False, "error": "no_photo"}
+        mime = "image/jpeg"
+        if raw[:8] == b"\x89PNG\r\n\x1a\n":
+            mime = "image/png"
+        elif raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+            mime = "image/webp"
+        elif raw[:6] in (b"GIF87a", b"GIF89a"):
+            mime = "image/gif"
+        import base64
+        return {"ok": True, "mock": False, "data_b64": base64.b64encode(raw).decode("ascii"), "mime": mime}
+
 
 async def from_encrypted_session(enc_blob: str, nonce: str) -> TelegramBridgeClient:
     """Build client from encrypted session string (bridge_crypto)."""

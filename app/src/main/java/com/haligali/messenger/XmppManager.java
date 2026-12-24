@@ -409,6 +409,11 @@ public class XmppManager {
         new Thread(() -> {
             try {
                 com.haligali.messenger.model.ChatType type = ChatStore.typeOf(room);
+                if (ChatStore.isBridgePeer(room) && type != com.haligali.messenger.model.ChatType.GROUP) {
+                    // Imported Telegram rooms are always ordinary groups, never channels.
+                    ChatStore.setType(room, com.haligali.messenger.model.ChatType.GROUP);
+                    type = com.haligali.messenger.model.ChatType.GROUP;
+                }
                 if (type != com.haligali.messenger.model.ChatType.GROUP
                         && type != com.haligali.messenger.model.ChatType.CHANNEL) {
                     // Rooms synced from bookmarks / first join have no stored kind
@@ -441,7 +446,8 @@ public class XmppManager {
                             com.haligali.messenger.util.DiagLog.i("MUC", "room kind repaired on join (unmoderated) room=" + room);
                         }
                     }
-                } else if (type == com.haligali.messenger.model.ChatType.GROUP) {
+                } else if (type == com.haligali.messenger.model.ChatType.GROUP
+                        && !ChatStore.isBridgePeer(room)) {
                     // A GROUP that should be a CHANNEL: server reports moderated=true
                     // and we're not in admins-only mode. This happens when a channel
                     // was mistakenly typed as GROUP (old bug) or the stored type is stale.
@@ -643,6 +649,7 @@ public class XmppManager {
         repairRoomKindsV2();
         repairRoomKindsV4();
         repairRoomKindsV5();
+        repairRoomKindsV6();
         // Rejoin every MUC room: channels AND groups. Without the join the
         // room has no MUC listener, so messages neither arrive nor can be
         // sent (sendChannelMessage requires muc.isJoined()).
@@ -1648,6 +1655,12 @@ public class XmppManager {
         if (roomJid == null) return false;
         // Removed or banned users can never post.
         if (isBannedFromChannel(roomJid)) return false;
+        // Telethon-imported Telegram rooms are open groups for their members:
+        // never gate them behind channel OWNER/ADMIN roles.
+        if (ChatStore.isBridgePeer(roomJid)) {
+            if (isRoomMember(roomJid) || isSelfOccupant(roomJid)) return true;
+            try { return ownOccupant(roomJid) != null; } catch (Throwable ignored) { return false; }
+        }
         String role = channelRole(roomJid);
         boolean manager = "OWNER".equals(role) || "ADMIN".equals(role);
         boolean isChannel;
@@ -2898,6 +2911,31 @@ public class XmppManager {
         }, "room-kind-repair-v5").start();
     }
 
+    /**
+     * One-time repair v6: imported Telegram bridge rooms (hydra-tg-*@conference.*)
+     * used to be persisted as CHANNEL, hiding the composer and adding a comments
+     * row to every message. They are plain MUC groups by definition.
+     */
+    private void repairRoomKindsV6() {
+        if (ctx == null || prefs == null) return;
+        if (prefs.getBoolean("room_kind_repair_v6", false)) return;
+        prefs.edit().putBoolean("room_kind_repair_v6", true).apply();
+        new Thread(() -> {
+            try {
+                for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {
+                    if (c == null || c.peer == null || !ChatStore.isBridgePeer(c.peer)) continue;
+                    if (c.type != com.haligali.messenger.model.ChatType.GROUP) {
+                        ChatStore.setType(c.peer, com.haligali.messenger.model.ChatType.GROUP);
+                        com.haligali.messenger.util.DiagLog.i("MUC",
+                                "room kind repaired v6 to group (telegram bridge) room=" + c.peer);
+                    }
+                }
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("MUC", "room kind repair v6 failed: " + t);
+            }
+        }, "room-kind-repair-v6").start();
+    }
+
     /** Refresh the cached public-rooms list from the panel. Blocking: call from a background thread. */
     public boolean refreshPublicRooms() {
         return roomCatalogManager.refreshPublicRooms();
@@ -2936,6 +2974,15 @@ public class XmppManager {
         // Hydra News is always a channel, regardless of server disco flags.
         if (roomJid != null && roomJid.toLowerCase().contains("hydranews")) {
             return com.haligali.messenger.model.ChatType.CHANNEL;
+        }
+        // Imported Telegram bridge rooms are always plain groups (writable, no comments).
+        if (com.haligali.messenger.data.ChatStore.isBridgePeer(roomJid)) {
+            try {
+                if (ChatStore.typeOf(roomJid) != com.haligali.messenger.model.ChatType.GROUP) {
+                    ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.GROUP);
+                }
+            } catch (Throwable ignored) {}
+            return com.haligali.messenger.model.ChatType.GROUP;
         }
         com.haligali.messenger.model.ChatType stored = ChatStore.typeOf(roomJid);
         if (stored == com.haligali.messenger.model.ChatType.CHANNEL) {

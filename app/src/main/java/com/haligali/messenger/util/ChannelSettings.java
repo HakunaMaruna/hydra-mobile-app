@@ -66,6 +66,8 @@ public final class ChannelSettings {
 
     /** Comments are opt-in per channel: the owner/admin enables them in channel settings. */
     public static boolean commentsEnabled(@NonNull Context ctx, @Nullable String peer) {
+        // Imported Telegram bridge rooms are ordinary groups, not channels.
+        if (com.haligali.messenger.data.ChatStore.isBridgePeer(peer)) return false;
         // Hydra News always has comments enabled.
         if (peer != null && peer.toLowerCase().contains("hydranews")) return true;
         return sp(ctx).getBoolean(k(peer, "comments"), false);
@@ -79,6 +81,7 @@ public final class ChannelSettings {
      */
     public static boolean commentsMayShow(@Nullable Context ctx, @Nullable String peer) {
         if (peer == null || ctx == null) return false;
+        if (com.haligali.messenger.data.ChatStore.isBridgePeer(peer)) return false;
         if (commentsEnabled(ctx, peer)) return true;
         if (commentsExplicitlyDisabled(ctx, peer)) return false;
         // Private channel: comments are for members only.

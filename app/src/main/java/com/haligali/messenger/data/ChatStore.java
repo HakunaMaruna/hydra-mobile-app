@@ -1017,21 +1017,46 @@ public final class ChatStore {
 
     public static synchronized void ensureThread(@NonNull String peer, @NonNull String title, @Nullable com.haligali.messenger.model.ChatType type) {
         ensureThread(peer, title);
-        if (type != null) { types.put(peer, type); upsertConversationFor(peer); notifyChanged(); }
+        if (type != null) {
+            // Bridge rooms are ordinary groups, even if an old caller passes CHANNEL.
+            com.haligali.messenger.model.ChatType effective =
+                    isBridgePeer(peer) ? com.haligali.messenger.model.ChatType.GROUP : type;
+            types.put(peer, effective); upsertConversationFor(peer); notifyChanged();
+        }
+    }
+
+    /**
+     * Imported Telegram chats (hydra-tg-*@conference.*) are ordinary MUC groups:
+     * they are never broadcast channels, so they must not be read-only or show
+     * comment threads. Coerce every write so stale callers cannot poison them.
+     */
+    public static boolean isBridgePeer(@Nullable String peer) {
+        if (peer == null) return false;
+        String bare = peer.trim();
+        int slash = bare.indexOf('/');
+        if (slash >= 0) bare = bare.substring(0, slash);
+        int at = bare.indexOf('@');
+        if (at <= 0 || at >= bare.length() - 1) return false;
+        String local = bare.substring(0, at).toLowerCase(java.util.Locale.ROOT);
+        String domain = bare.substring(at + 1).toLowerCase(java.util.Locale.ROOT);
+        return local.startsWith("hydra-tg-") && domain.startsWith("conference.");
     }
 
     public static synchronized void setType(@NonNull String peer, @NonNull com.haligali.messenger.model.ChatType type) {
-        types.put(peer, type); upsertConversationFor(peer); notifyChanged();
+        com.haligali.messenger.model.ChatType effective =
+                isBridgePeer(peer) ? com.haligali.messenger.model.ChatType.GROUP : type;
+        types.put(peer, effective); upsertConversationFor(peer); notifyChanged();
     }
 
     public static synchronized boolean isChannel(@Nullable String peer) {
-        if (peer == null) return false;
+        if (peer == null || isBridgePeer(peer)) return false;
         com.haligali.messenger.model.ChatType t = types.get(peer);
         return t == com.haligali.messenger.model.ChatType.CHANNEL;
     }
 
     @NonNull public static synchronized com.haligali.messenger.model.ChatType typeOf(@Nullable String peer) {
         if (peer == null) return com.haligali.messenger.model.ChatType.DIRECT;
+        if (isBridgePeer(peer)) return com.haligali.messenger.model.ChatType.GROUP;
         com.haligali.messenger.model.ChatType t = types.get(peer);
         return t != null ? t : com.haligali.messenger.model.ChatType.DIRECT;
     }
@@ -2020,7 +2045,19 @@ public final class ChatStore {
                     persistFailed("conversation repair loop", c == null ? null : c.peer, t);
                 }
                 if (c.title != null) titles.put(c.peer, c.title);
-                try { if (c.type != null) types.put(c.peer, ChatType.valueOf(c.type)); } catch (Throwable t) {
+                try {
+                    if (c.type != null) {
+                        ChatType storedType = ChatType.valueOf(c.type);
+                        // Heal old installs where imported Telegram chats were
+                        // persisted as CHANNEL (read-only + comments row).
+                        if (isBridgePeer(c.peer) && storedType != ChatType.GROUP) {
+                            storedType = ChatType.GROUP;
+                            c.type = ChatType.GROUP.name();
+                            try { db.conversations().upsert(c); } catch (Throwable t) { persistFailed("bridge type repair", c.peer, t); }
+                        }
+                        types.put(c.peer, storedType);
+                    }
+                } catch (Throwable t) {
                     // A stored type this build does not know (downgrade): the
                     // chat is treated as a normal direct chat instead.
                     com.haligali.messenger.util.DiagLog.w("STORE", "unknown chat type " + c.type
