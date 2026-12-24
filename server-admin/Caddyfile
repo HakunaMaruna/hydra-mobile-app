@@ -143,6 +143,14 @@ hydrachat.online {
 		reverse_proxy 172.17.0.1:8787
 	}
 
+	# BotFather mini-app и публикация мини-приложений (P1/P3): same-origin
+	# запросы из /miniapps/botfather/ идут в тот же server-admin (8787).
+	# Без этого маршрута hydrachat.online отдаёт на них 404 из file_server.
+	@miniappapi path /api/v1/botfather /api/v1/botfather/* /api/v1/miniapps /api/v1/miniapps/*
+	handle @miniappapi {
+		reverse_proxy 172.17.0.1:8787
+	}
+
 	# Xytor VPS mini-app backend (fallback для старого кеша каталога)
 	@vpsapi path /api/vps/*
 	handle @vpsapi {
