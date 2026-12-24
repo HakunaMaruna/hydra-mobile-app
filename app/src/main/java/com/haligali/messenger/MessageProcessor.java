@@ -618,27 +618,44 @@ public final class MessageProcessor {
         boolean encrypted = false;
         String text = body;
         if (body.startsWith(com.haligali.messenger.util.Crypto.ENC_PREFIX)) {
-            PublicKey senderKey = xmpp.contactPublicKey(xmpp.normalizeJid(peer));
-            if (senderKey != null) {
-                try {
-                    text = xmpp.crypto.decryptFrom(body, senderKey);
+            // Try the current key first, then previous keys kept in history:
+            // after a peer reinstalls, archived ciphertext under the old
+            // keypair must still decrypt instead of becoming a placeholder.
+            java.util.List<PublicKey> senderKeys = xmpp.contactPublicKeys(xmpp.normalizeJid(peer));
+            if (!senderKeys.isEmpty()) {
+                GeneralSecurityException failure = null;
+                boolean decrypted = false;
+                int usedIndex = -1;
+                for (int ki = 0; ki < senderKeys.size(); ki++) {
+                    try {
+                        text = xmpp.crypto.decryptFrom(body, senderKeys.get(ki));
+                        decrypted = true;
+                        usedIndex = ki;
+                        break;
+                    } catch (GeneralSecurityException e) {
+                        failure = e; // wrong key version: try the next candidate
+                    }
+                }
+                if (decrypted) {
                     encrypted = true;
-                    com.haligali.messenger.util.DiagLog.i("CRYPTO", "decrypted ok peer=" + peer);
-                } catch (GeneralSecurityException e) {
+                    com.haligali.messenger.util.DiagLog.i("CRYPTO", "decrypted ok peer=" + peer
+                            + (usedIndex > 0 ? " via previous key #" + usedIndex : ""));
+                } else {
                     com.haligali.messenger.util.DiagLog.w("CRYPTO", "decrypt failed peer=" + peer
-                            + " archived=" + (archived || fromArchive) + ": " + e);
+                            + " archived=" + (archived || fromArchive) + ": " + failure);
                     if (archived || fromArchive) {
-                        // Replay of ciphertext sent under a previous keypair:
-                        // it can never decrypt with the current key. Keep the
+                        // Replay of ciphertext sent under an unknown keypair:
+                        // it can never decrypt with the keys we hold. Keep the
                         // CURRENT stored key — deleting it here sabotaged live
                         // traffic and fed the announce ping-pong (each failed
                         // replay re-triggered a forced key exchange).
                         text = com.haligali.messenger.util.Str.get(R.string.msg_decode_retry_tap);
                     } else {
-                        // Live failure: stale/foreign key. Drop it and force
-                        // key re-exchange so the next message can be decrypted
-                        // with a fresh shared secret (throttled in announceKey).
-                        xmpp.keyPrefs.edit().remove("key:" + peer).apply();
+                        // Live failure under every known key: stale/foreign key.
+                        // Drop only the CURRENT key (history stays decryptable)
+                        // and force key re-exchange so the next message can be
+                        // decrypted with a fresh shared secret (throttled).
+                        xmpp.keyPrefs.edit().remove("key:" + xmpp.normalizeJid(peer)).apply();
                         xmpp.announceKey(peer, true);
                         text = com.haligali.messenger.util.Str.get(R.string.msg_decode_retry_tap);
                     }
@@ -738,6 +755,42 @@ public final class MessageProcessor {
                             + " from=" + fromBare + " target=" + target + " changed=" + changed);
                 }
             }
+            return;
+        }
+        if (encrypted && text != null && text.startsWith(xmpp.VIEW_PREFIX)) {
+            if (xmpp.isConferenceJid(peer)) return;
+            String postId = text.substring(xmpp.VIEW_PREFIX.length()).trim();
+            if (!postId.isEmpty() && !fromBare.isEmpty()) {
+                int n = com.haligali.messenger.util.ViewStore.addViewer(ctx, postId, fromBare);
+                com.haligali.messenger.data.ChatStore.notifyPollChanged();
+                com.haligali.messenger.util.DiagLog.i("VIEW", "view (encrypted) peer=" + peer + " id=" + postId
+                        + " from=" + fromBare + " count=" + n);
+            }
+            return;
+        }
+        if (encrypted && text != null && text.startsWith(xmpp.CLEAR_PREFIX)) {
+            if (xmpp.isConferenceJid(peer)) return;
+            // Same stamp resolution as the raw HGCLEAR1 branch above, on the
+            // decrypted text instead of the wire body.
+            long clearTimestamp = 0L;
+            try {
+                clearTimestamp = Long.parseLong(text.substring(xmpp.CLEAR_PREFIX.length()).trim());
+            } catch (NumberFormatException nfe) {
+                com.haligali.messenger.util.DiagLog.w("CLEAR",
+                        "unparseable encrypted clear stamp, using stanza time: " + text);
+            }
+            if (clearTimestamp <= 0L) clearTimestamp = timestampOverride;
+            long delayTs = xmpp.tsOf(m);
+            if (timestampOverride > delayTs) delayTs = timestampOverride;
+            if (delayTs > 0L) {
+                if (delayTs > clearTimestamp) clearTimestamp = delayTs;
+            } else if (!archived && System.currentTimeMillis() > clearTimestamp) {
+                clearTimestamp = System.currentTimeMillis();
+            }
+            if (clearTimestamp <= 0L) clearTimestamp = System.currentTimeMillis();
+            com.haligali.messenger.util.DiagLog.i("CLEAR", "control received (encrypted) peer=" + peer
+                    + " at=" + clearTimestamp);
+            xmpp.applyClearedChat(peer, clearTimestamp);
             return;
         }
         // Control messages must never leak into chat as visible text.

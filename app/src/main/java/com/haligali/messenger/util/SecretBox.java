@@ -30,12 +30,25 @@ public final class SecretBox {
 
     private SecretBox() {}
 
+    /** Drop the stored key (e.g. after KeyPermanentlyInvalidatedException). */
+    private static void deleteKey() {
+        try {
+            KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+            ks.load(null);
+            if (ks.containsAlias(ALIAS)) ks.deleteEntry(ALIAS);
+        } catch (Throwable t) {
+            DiagLog.w("SECRET", "delete key failed: " + t);
+        }
+    }
+
     private static SecretKey key() throws Exception {
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);
         if (ks.containsAlias(ALIAS)) {
             KeyStore.Entry e = ks.getEntry(ALIAS, null);
             if (e instanceof KeyStore.SecretKeyEntry) return ((KeyStore.SecretKeyEntry) e).getSecretKey();
+            // Stale/non-secret entry under our alias: remove it, generate fresh below.
+            ks.deleteEntry(ALIAS);
         }
         KeyGenerator gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
         gen.init(new KeyGenParameterSpec.Builder(ALIAS,
@@ -49,19 +62,28 @@ public final class SecretBox {
 
     @Nullable public static String encrypt(@Nullable String plain) {
         if (plain == null) return null;
-        try {
-            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-            c.init(Cipher.ENCRYPT_MODE, key());
-            byte[] iv = c.getIV();
-            byte[] ct = c.doFinal(plain.getBytes(StandardCharsets.UTF_8));
-            byte[] out = new byte[iv.length + ct.length];
-            System.arraycopy(iv, 0, out, 0, iv.length);
-            System.arraycopy(ct, 0, out, iv.length, ct.length);
-            return PREFIX + Base64.encodeToString(out, Base64.NO_WRAP);
-        } catch (Throwable t) {
-            DiagLog.w("SECRET", "encrypt failed: " + t);
-            return null;
+        // A permanently invalidated keystore key (lock-screen/biometric change)
+        // must not wedge us forever: delete the alias and retry once with a
+        // fresh key. Old ciphertexts stay undecryptable either way (fail closed).
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+                c.init(Cipher.ENCRYPT_MODE, key());
+                byte[] iv = c.getIV();
+                byte[] ct = c.doFinal(plain.getBytes(StandardCharsets.UTF_8));
+                byte[] out = new byte[iv.length + ct.length];
+                System.arraycopy(iv, 0, out, 0, iv.length);
+                System.arraycopy(ct, 0, out, iv.length, ct.length);
+                return PREFIX + Base64.encodeToString(out, Base64.NO_WRAP);
+            } catch (KeyPermanentlyInvalidatedException e) {
+                DiagLog.w("SECRET", "keystore key permanently invalidated on encrypt, recreating");
+                deleteKey();
+            } catch (Throwable t) {
+                DiagLog.w("SECRET", "encrypt failed: " + t);
+                return null;
+            }
         }
+        return null;
     }
 
     /** Decrypts a value produced by {@link #encrypt}; null on failure (fail closed). */
@@ -76,7 +98,10 @@ public final class SecretBox {
             byte[] pt = c.doFinal(raw, IV_BYTES, raw.length - IV_BYTES);
             return new String(pt, StandardCharsets.UTF_8);
         } catch (KeyPermanentlyInvalidatedException e) {
-            DiagLog.w("SECRET", "keystore key permanently invalidated");
+            // Old ciphertext cannot be recovered with a fresh key, but deleting
+            // the dead alias stops every later operation from failing the same way.
+            DiagLog.w("SECRET", "keystore key permanently invalidated on decrypt, deleting alias");
+            deleteKey();
             return null;
         } catch (Throwable t) {
             DiagLog.w("SECRET", "decrypt failed: " + t);

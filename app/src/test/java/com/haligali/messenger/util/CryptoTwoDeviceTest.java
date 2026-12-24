@@ -130,6 +130,38 @@ public class CryptoTwoDeviceTest {
         assertEquals("после перезапуска", d[1].crypto.decryptFrom(wire, d[0].ownKey));
     }
 
+    @Test public void restoreDerivesPublicKeyFromPrivate() throws GeneralSecurityException {
+        // Desync regression: stored pub from a different pair must not poison
+        // the restored identity (every message used to fail AEADBadTag).
+        Device[] d = twoDevices();
+        Crypto restored = new Crypto();
+        restored.restore(d[0].crypto.privateKeyB64(), d[1].crypto.publicKeyB64());
+
+        assertEquals("public key must follow the private key", d[0].crypto.publicKeyB64(), restored.publicKeyB64());
+        String wire = restored.encryptFor("расcинхрон не страшен", d[1].ownKey);
+        assertEquals("расcинхрон не страшен", d[1].crypto.decryptFrom(wire, d[0].ownKey));
+    }
+
+    @Test public void notReadyCryptoFailsClosed() throws GeneralSecurityException {
+        Device[] d = twoDevices();
+        Crypto fresh = new Crypto();
+        assertFalse(fresh.isReady());
+        assertEquals("", fresh.publicKeyB64());
+        assertEquals(Crypto.KEY_PREFIX, fresh.keyAnnouncement());
+        try {
+            fresh.encryptFor("hi", d[1].ownKey);
+            fail("encrypt before generate/restore must throw");
+        } catch (GeneralSecurityException expected) {
+            // catchable failure, not NPE/IllegalState from internals
+        }
+        try {
+            fresh.decryptFrom(Crypto.ENC_PREFIX + "AAAA", d[0].ownKey);
+            fail("decrypt before generate/restore must throw");
+        } catch (GeneralSecurityException expected) {
+            // same contract
+        }
+    }
+
     // ---------- 1.1.7: delivery path, same stanza arrives twice ----------
 
     /**

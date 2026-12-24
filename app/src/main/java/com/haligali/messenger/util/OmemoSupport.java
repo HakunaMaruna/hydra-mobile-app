@@ -758,10 +758,12 @@ public final class OmemoSupport {
                     com.haligali.messenger.util.DiagLog.w("Omemo", "reply extension failed: " + t);
                 }
                 try {
+                    // No preview attribute here: this stanza body is OMEMO ciphertext,
+                    // and a plaintext quote snippet next to it would leak to the server.
+                    // The receiver resolves the quote from its local DB by id.
                     org.jivesoftware.smack.packet.StandardExtensionElement.Builder hb =
                             org.jivesoftware.smack.packet.StandardExtensionElement.builder("hg-reply", "urn:haligali:reply:0")
                                     .addAttribute("id", replyToId);
-                    if (replyPreview != null && !replyPreview.isEmpty()) hb.addAttribute("preview", replyPreview);
                     msg.addExtension(hb.build());
                 } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.w("Omemo", "hg-reply extension failed: " + t);

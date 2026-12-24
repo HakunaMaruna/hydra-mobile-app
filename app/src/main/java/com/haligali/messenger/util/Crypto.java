@@ -67,23 +67,105 @@ public class Crypto {
         this.publicKeyB64 = b64(publicKey.getEncoded());
     }
 
-    /** Restore a key pair from base64 exports. */
+    /**
+     * Restore a key pair from base64 exports.
+     *
+     * <p>The public key is re-derived from the private key instead of trusting
+     * {@code pubB64}: if the stored pair ever desynchronised (e.g. pub from a
+     * previous generate), the old code silently kept the mismatched pair and
+     * every message failed with AEADBadTag. The private key is the source of
+     * truth; {@code pubB64} is only validated for well-formedness. If the
+     * public key cannot be derived, this throws so the caller generates a
+     * fresh pair instead of running with a broken one.</p>
+     */
     public void restore(@NonNull String privB64, @NonNull String pubB64) throws GeneralSecurityException {
         KeyFactory kf = KeyFactory.getInstance(KEY_ALG);
-        byte[] priv = unb64(privB64);
-        byte[] pub = unb64(pubB64);
-        this.privateKey = kf.generatePrivate(new PKCS8EncodedKeySpec(priv));
-        this.publicKey = kf.generatePublic(new X509EncodedKeySpec(pub));
-        this.publicKeyB64 = b64(this.publicKey.getEncoded());
+        try {
+            PrivateKey priv = kf.generatePrivate(new PKCS8EncodedKeySpec(unb64(privB64)));
+            kf.generatePublic(new X509EncodedKeySpec(unb64(pubB64))); // validate only
+            PublicKey derived = derivePublicKey(priv);
+            if (derived == null) throw new GeneralSecurityException("cannot derive public key from private key");
+            this.privateKey = priv;
+            this.publicKey = derived;
+            this.publicKeyB64 = b64(derived.getEncoded());
+        } catch (IllegalArgumentException e) {
+            throw new GeneralSecurityException("malformed stored key: " + e.getMessage());
+        }
+    }
+
+    /** Derive the EC public key matching {@code priv} (s * G on the curve), or null. */
+    private static PublicKey derivePublicKey(PrivateKey priv) {
+        try {
+            if (!(priv instanceof java.security.interfaces.ECPrivateKey)) return null;
+            java.security.interfaces.ECPrivateKey ecPriv = (java.security.interfaces.ECPrivateKey) priv;
+            java.security.AlgorithmParameters params =
+                    java.security.AlgorithmParameters.getInstance(KEY_ALG);
+            params.init(new ECGenParameterSpec(CURVE));
+            java.security.spec.ECParameterSpec spec = params.getParameterSpec(java.security.spec.ECParameterSpec.class);
+            if (!(spec.getCurve().getField() instanceof java.security.spec.ECFieldFp)) return null;
+            java.math.BigInteger p = ((java.security.spec.ECFieldFp) spec.getCurve().getField()).getP();
+            java.security.spec.ECPoint g = spec.getGenerator();
+            java.math.BigInteger s = ecPriv.getS();
+            java.security.spec.ECPoint q = scalarMultiply(g, s, spec.getCurve().getA(), p);
+            return KeyFactory.getInstance(KEY_ALG).generatePublic(new java.security.spec.ECPublicKeySpec(q, spec));
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** Affine double-and-add for s*G over GF(p) with curve coefficient a. */
+    private static java.security.spec.ECPoint scalarMultiply(java.security.spec.ECPoint point,
+                                                             java.math.BigInteger s,
+                                                             java.math.BigInteger a,
+                                                             java.math.BigInteger p) {
+        if (point == null || java.security.spec.ECPoint.POINT_INFINITY.equals(point)) {
+            return java.security.spec.ECPoint.POINT_INFINITY;
+        }
+        java.security.spec.ECPoint result = java.security.spec.ECPoint.POINT_INFINITY;
+        java.security.spec.ECPoint addend = point;
+        for (int i = 0; i < s.bitLength(); i++) {
+            if (s.testBit(i)) result = ecAdd(result, addend, a, p);
+            addend = ecAdd(addend, addend, a, p);
+        }
+        return result;
+    }
+
+    private static java.security.spec.ECPoint ecAdd(java.security.spec.ECPoint p1,
+                                                    java.security.spec.ECPoint p2,
+                                                    java.math.BigInteger a,
+                                                    java.math.BigInteger p) {
+        if (java.security.spec.ECPoint.POINT_INFINITY.equals(p1)) return p2;
+        if (java.security.spec.ECPoint.POINT_INFINITY.equals(p2)) return p1;
+        java.math.BigInteger x1 = p1.getAffineX(), y1 = p1.getAffineY();
+        java.math.BigInteger x2 = p2.getAffineX(), y2 = p2.getAffineY();
+        java.math.BigInteger lambda;
+        if (x1.equals(x2) && y1.add(y2).mod(p).equals(java.math.BigInteger.ZERO)) {
+            return java.security.spec.ECPoint.POINT_INFINITY;
+        }
+        if (x1.equals(x2) && y1.equals(y2)) {
+            // lambda = (3*x1^2 + a) / (2*y1)
+            lambda = x1.multiply(x1).multiply(java.math.BigInteger.valueOf(3)).add(a)
+                    .multiply(y1.shiftLeft(1).mod(p).modInverse(p)).mod(p);
+        } else {
+            lambda = y2.subtract(y1).multiply(x2.subtract(x1).mod(p).modInverse(p)).mod(p);
+        }
+        java.math.BigInteger x3 = lambda.multiply(lambda).subtract(x1).subtract(x2).mod(p);
+        java.math.BigInteger y3 = lambda.multiply(x1.subtract(x3)).subtract(y1).mod(p);
+        return new java.security.spec.ECPoint(x3, y3);
     }
 
     public boolean isReady() {
         return privateKey != null && publicKey != null;
     }
 
-    /** Our own public key, base64 X.509. */
+    /** Our own public key, base64 X.509 (empty until generate/restore succeeded). */
     @NonNull public String publicKeyB64() {
-        return publicKeyB64;
+        return publicKeyB64 == null ? "" : publicKeyB64;
+    }
+
+    /** Fail with a catchable security exception (not NPE) when used before ready. */
+    private void requireReady() throws GeneralSecurityException {
+        if (!isReady()) throw new GeneralSecurityException("crypto not ready");
     }
 
     /** Our own private key, base64 PKCS#8 (for local persistence only). */
@@ -91,9 +173,9 @@ public class Crypto {
         return privateKey == null ? null : b64(privateKey.getEncoded());
     }
 
-    /** Wire token announcing our public key. */
+    /** Wire token announcing our public key (empty key part until ready). */
     @NonNull public String keyAnnouncement() {
-        return KEY_PREFIX + publicKeyB64;
+        return KEY_PREFIX + publicKeyB64();
     }
 
     /** Decode a contact's base64 X.509 public key. */
@@ -112,6 +194,7 @@ public class Crypto {
 
     /** Derive the shared AES-256 key with a contact via ECDH + HKDF-SHA256. */
     public byte[] sharedKey(@NonNull PublicKey other) throws GeneralSecurityException {
+        requireReady();
         return hkdfSha256(ecdhSecret(other), HKDF_SALT, HKDF_INFO);
     }
 
@@ -126,6 +209,7 @@ public class Crypto {
 
     /** Encrypt UTF-8 plaintext for a contact; returns {@code HGENC1:base64}. */
     @NonNull public String encryptFor(@NonNull String plaintext, @NonNull PublicKey recipient) throws GeneralSecurityException {
+        requireReady();
         byte[] key = sharedKey(recipient);
         byte[] iv = new byte[GCM_IV_BYTES];
         new SecureRandom().nextBytes(iv);
@@ -140,6 +224,7 @@ public class Crypto {
 
     /** Decrypt a {@code HGENC1:...} body from a contact. */
     @NonNull public String decryptFrom(@NonNull String wire, @NonNull PublicKey sender) throws GeneralSecurityException {
+        requireReady();
         String data = wire.startsWith(ENC_PREFIX) ? wire.substring(ENC_PREFIX.length()) : wire;
         byte[] blob = unb64(data);
         if (blob.length < GCM_IV_BYTES + 1) throw new GeneralSecurityException("ciphertext too short");
