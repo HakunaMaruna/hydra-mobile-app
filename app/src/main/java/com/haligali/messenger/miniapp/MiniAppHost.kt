@@ -26,12 +26,12 @@ object MiniAppHost {
      */
     private class MinimizedSession(
         val app: MiniApp,
-        val originActivity: Activity,
+        var originActivity: Activity?,
         val container: View,
         val containerParams: ViewGroup.LayoutParams?,
         val callback: OnBackPressedCallback,
         var host: Activity,
-        var callbackHost: Activity = originActivity,
+        var callbackHost: Activity = originActivity!!,
     )
 
     private var minimized: MinimizedSession? = null
@@ -512,7 +512,15 @@ object MiniAppHost {
             dp(activity, 48),
             android.view.Gravity.BOTTOM or android.view.Gravity.END
         )
-        dockLp.setMargins(0, 0, dp(activity, 12), dp(activity, 104))
+        // В чате поднимаем плашку над композером (и панелью запуска мини-приложения,
+        // если она есть), в остальных экранах — над нижним островом.
+        val composerHost = activity.findViewById<View>(com.haligali.messenger.R.id.composerHost)
+        val bottomMargin = if (composerHost != null && composerHost.height > 0) {
+            composerHost.height + dp(activity, 12)
+        } else {
+            dp(activity, 104)
+        }
+        dockLp.setMargins(0, 0, dp(activity, 12), bottomMargin)
         dock.layoutParams = dockLp
 
         val badge = TextView(activity)
@@ -618,15 +626,23 @@ object MiniAppHost {
         attachDock(activity, session)
     }
 
-    /** Вызывается из BaseActivity.onDestroy: не оставляем WebView на разрушенный контекст. */
+    /**
+     * Вызывается из BaseActivity.onDestroy. Свёрнутое приложение переживает уход
+     * с исходного экрана (например, back из чата в список чатов): WebView остаётся
+     * живым, а onActivityResume следующей активити заново покажет док. Док с умирающей
+     * активити снимаем, чтобы не держать ссылку на её window.
+     */
     fun onActivityDestroyed(activity: Activity) {
         val session = minimized ?: return
-        if (session.originActivity === activity) {
-            dismissMinimized()
-        } else if (session.host === activity) {
+        if (session.originActivity === activity) session.originActivity = null
+        if (session.host === activity) {
             detachDock()
-            session.host = session.originActivity
         }
+        val parent = session.container.parent
+        if (parent is ViewGroup && parent === activity.findViewById<View>(android.R.id.content)) {
+            parent.removeView(session.container)
+        }
+        try { session.callback.remove() } catch (_: Throwable) {}
     }
 
     fun close(activity: Activity) {
