@@ -914,8 +914,14 @@ public class XmppManager {
             for (org.jivesoftware.smackx.muc.HostedRoom r : mgr.getRoomsHostedBy(service).values()) {
                 try {
                     if (r == null || r.getJid() == null) continue;
+                    // ejabberd includes owners' private rooms in disco#items as
+                    // "<title> (private, N)": never expose them in the public catalog.
+                    String rawCatalogName = r.getName() == null ? "" : r.getName();
+                    if (rawCatalogName.toLowerCase(java.util.Locale.ROOT).contains("(private")) continue;
+                    String catalogJid = r.getJid().toString();
+                    if (ChatStore.isBridgePeer(catalogJid)) continue;
                     Channel ch = new Channel();
-                    ch.jid = r.getJid().toString();
+                    ch.jid = catalogJid;
                     String nm = r.getName();
                     if (nm == null || nm.trim().isEmpty()) {
                         String local = ch.jid;
@@ -971,6 +977,7 @@ public class XmppManager {
         try {
             for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {
                 if (c == null || c.peer == null) continue;
+                if (ChatStore.isBridgePeer(c.peer)) continue;
                 if (!ChatStore.isChannel(c.peer)
                         && !c.peer.toLowerCase().contains("conference")) continue;
                 // Уже в серверном списке — не дублируем.
