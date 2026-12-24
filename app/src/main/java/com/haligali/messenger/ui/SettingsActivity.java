@@ -549,6 +549,13 @@ public class SettingsActivity extends BaseActivity {
 
     private void showFontPicker() {
         View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
+        // Список шрифтов длинный — ограничиваем высоту прокручиваемой области.
+        View scroll = menu.findViewById(R.id.menuScroll);
+        if (scroll != null) {
+            android.view.ViewGroup.LayoutParams lp = scroll.getLayoutParams();
+            lp.height = com.haligali.messenger.ui.modal.ModalUi.dp(this, 380);
+            scroll.setLayoutParams(lp);
+        }
         android.widget.PopupWindow popup = new android.widget.PopupWindow(menu,
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);

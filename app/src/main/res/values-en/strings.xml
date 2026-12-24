@@ -661,4 +661,19 @@ cache</string>
     <string name="font_benbow">Benbow</string>
     <string name="font_j_audio">J Audio Cassette</string>
     <string name="font_palqa">Palqa</string>
+    <string name="font_rubik">Rubik</string>
+    <string name="font_onest">Onest</string>
+    <string name="font_golos_text">Golos Text</string>
+    <string name="font_manrope">Manrope</string>
+    <string name="font_unbounded">Unbounded</string>
+    <string name="font_comfortaa">Comfortaa</string>
+    <string name="font_montserrat_alternates">Montserrat Alternates</string>
+    <string name="font_jetbrains_mono">JetBrains Mono</string>
+    <string name="font_russo_one">Russo One</string>
+    <string name="font_philosopher">Philosopher</string>
+    <string name="font_playfair_display">Playfair Display</string>
+    <string name="font_cormorant">Cormorant</string>
+    <string name="font_caveat">Caveat</string>
+    <string name="font_marck_script">Marck Script</string>
+    <string name="font_pacifico">Pacifico</string>
 </resources>

@@ -19,7 +19,7 @@
             android:contentDescription="@string/close"/>
     </LinearLayout>
 
-    <ScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
+    <ScrollView android:id="@+id/menuScroll" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:maxHeight="360dp">
         <LinearLayout android:id="@+id/menuItems" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:orientation="vertical"/>

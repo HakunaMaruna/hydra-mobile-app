@@ -18,7 +18,7 @@ import com.haligali.messenger.R;
 /**
  * Выбранный пользователем шрифт интерфейса.
  *
- * Шрифты подключаются из res/font: Benbow (по умолчанию), J Audio Cassette и Palqa.
+ * Шрифты подключаются из res/font; по умолчанию используется Rubik.
  * Применение идёт двумя путями: фабрика LayoutInflater подменяет typeface всем
  * создаваемым TextView (включая элементы списков и диалогов), а хелперы
  * {@link #applyStyle(TextView, int)} и {@link #applyRecursive(View)} нужны там,
@@ -28,12 +28,33 @@ public final class FontPrefs {
     private static final String PREFS = "haligali_font";
     private static final String KEY_FONT = "app_font";
 
+    public static final String FONT_RUBIK = "rubik";
     public static final String FONT_BENBOW = "benbow";
     public static final String FONT_J_AUDIO = "j_audio";
     public static final String FONT_PALQA = "palqa";
-    public static final String DEFAULT_FONT = FONT_BENBOW;
+    public static final String FONT_ONEST = "onest";
+    public static final String FONT_GOLOS_TEXT = "golos_text";
+    public static final String FONT_MANROPE = "manrope";
+    public static final String FONT_UNBOUNDED = "unbounded";
+    public static final String FONT_COMFORTAA = "comfortaa";
+    public static final String FONT_MONTSERRAT_ALTERNATES = "montserrat_alternates";
+    public static final String FONT_JETBRAINS_MONO = "jetbrains_mono";
+    public static final String FONT_RUSSO_ONE = "russo_one";
+    public static final String FONT_PHILOSOPHER = "philosopher";
+    public static final String FONT_PLAYFAIR_DISPLAY = "playfair_display";
+    public static final String FONT_CORMORANT = "cormorant";
+    public static final String FONT_CAVEAT = "caveat";
+    public static final String FONT_MARCK_SCRIPT = "marck_script";
+    public static final String FONT_PACIFICO = "pacifico";
+    public static final String DEFAULT_FONT = FONT_RUBIK;
 
-    private static final String[] ORDER = {FONT_BENBOW, FONT_J_AUDIO, FONT_PALQA};
+    private static final String[] ORDER = {
+            FONT_RUBIK, FONT_ONEST, FONT_GOLOS_TEXT, FONT_MANROPE, FONT_UNBOUNDED,
+            FONT_COMFORTAA, FONT_MONTSERRAT_ALTERNATES, FONT_JETBRAINS_MONO,
+            FONT_RUSSO_ONE, FONT_PHILOSOPHER, FONT_PLAYFAIR_DISPLAY, FONT_CORMORANT,
+            FONT_CAVEAT, FONT_MARCK_SCRIPT, FONT_PACIFICO,
+            FONT_BENBOW, FONT_J_AUDIO, FONT_PALQA
+    };
 
     private static String cachedKey;
     private static Typeface cachedTypeface;
@@ -64,26 +85,60 @@ public final class FontPrefs {
 
     @NonNull
     private static String normalize(@Nullable String key) {
-        if (FONT_J_AUDIO.equals(key) || FONT_PALQA.equals(key) || FONT_BENBOW.equals(key)) return key;
+        if (key != null) {
+            for (String k : ORDER) {
+                if (k.equals(key)) return key;
+            }
+        }
         return DEFAULT_FONT;
     }
 
     public static int fontRes(@NonNull String key) {
         switch (normalize(key)) {
+            case FONT_BENBOW: return R.font.benbow;
             case FONT_J_AUDIO: return R.font.j_audio_cassette;
             case FONT_PALQA: return R.font.palqa;
-            case FONT_BENBOW:
-            default: return R.font.benbow;
+            case FONT_ONEST: return R.font.onest;
+            case FONT_GOLOS_TEXT: return R.font.golos_text;
+            case FONT_MANROPE: return R.font.manrope;
+            case FONT_UNBOUNDED: return R.font.unbounded;
+            case FONT_COMFORTAA: return R.font.comfortaa;
+            case FONT_MONTSERRAT_ALTERNATES: return R.font.montserrat_alternates;
+            case FONT_JETBRAINS_MONO: return R.font.jetbrains_mono;
+            case FONT_RUSSO_ONE: return R.font.russo_one;
+            case FONT_PHILOSOPHER: return R.font.philosopher;
+            case FONT_PLAYFAIR_DISPLAY: return R.font.playfair_display;
+            case FONT_CORMORANT: return R.font.cormorant;
+            case FONT_CAVEAT: return R.font.caveat;
+            case FONT_MARCK_SCRIPT: return R.font.marck_script;
+            case FONT_PACIFICO: return R.font.pacifico;
+            case FONT_RUBIK:
+            default: return R.font.rubik;
         }
     }
 
     @NonNull
     public static String displayName(@NonNull Context ctx, @NonNull String key) {
         switch (normalize(key)) {
+            case FONT_BENBOW: return ctx.getString(R.string.font_benbow);
             case FONT_J_AUDIO: return ctx.getString(R.string.font_j_audio);
             case FONT_PALQA: return ctx.getString(R.string.font_palqa);
-            case FONT_BENBOW:
-            default: return ctx.getString(R.string.font_benbow);
+            case FONT_ONEST: return ctx.getString(R.string.font_onest);
+            case FONT_GOLOS_TEXT: return ctx.getString(R.string.font_golos_text);
+            case FONT_MANROPE: return ctx.getString(R.string.font_manrope);
+            case FONT_UNBOUNDED: return ctx.getString(R.string.font_unbounded);
+            case FONT_COMFORTAA: return ctx.getString(R.string.font_comfortaa);
+            case FONT_MONTSERRAT_ALTERNATES: return ctx.getString(R.string.font_montserrat_alternates);
+            case FONT_JETBRAINS_MONO: return ctx.getString(R.string.font_jetbrains_mono);
+            case FONT_RUSSO_ONE: return ctx.getString(R.string.font_russo_one);
+            case FONT_PHILOSOPHER: return ctx.getString(R.string.font_philosopher);
+            case FONT_PLAYFAIR_DISPLAY: return ctx.getString(R.string.font_playfair_display);
+            case FONT_CORMORANT: return ctx.getString(R.string.font_cormorant);
+            case FONT_CAVEAT: return ctx.getString(R.string.font_caveat);
+            case FONT_MARCK_SCRIPT: return ctx.getString(R.string.font_marck_script);
+            case FONT_PACIFICO: return ctx.getString(R.string.font_pacifico);
+            case FONT_RUBIK:
+            default: return ctx.getString(R.string.font_rubik);
         }
     }
 
