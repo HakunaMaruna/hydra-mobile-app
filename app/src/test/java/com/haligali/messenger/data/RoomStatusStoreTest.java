@@ -2,6 +2,8 @@ package com.haligali.messenger.data;
 
 import org.junit.Test;
 
+import java.util.concurrent.TimeUnit;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -44,5 +46,41 @@ public class RoomStatusStoreTest {
         String peer = "ban-status-test@conference.localhost";
         RoomStatusStore.markBanned(peer, 100L);
         assertTrue(RoomStatusStore.isBanned(peer));
+    }
+
+    /**
+     * Регрессия AB-BA дедлока: RoomStatusStore под своим локом звал
+     * ChatStore.notifyListeners()/setTitle(), а ChatStore под своим локом —
+     * RoomStatusStore.isDeleted()/ownRole()/memberCount(). Из-за этого после
+     * логина замирал список чатов и экран «Подключение…».
+     */
+    @Test(timeout = 5000)
+    public void roomStatusNeverCallsChatStoreWhileHoldingItsLock() throws Exception {
+        // Держим монитор ChatStore, как это делает любой его synchronized-метод.
+        synchronized (ChatStore.class) {
+            String peer = "deadlock-test@conference.localhost";
+            Thread notifier = new Thread(() -> RoomStatusStore.markDeleted(peer, 1000L),
+                    "room-status-notifier");
+            notifier.start();
+
+            // Ждём, пока уведомляющий поток дойдёт до ChatStore.notifyListeners()
+            // и заблокируется на удерживаемом нами мониторе ChatStore.
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (notifier.getState() != Thread.State.BLOCKED && System.nanoTime() < deadline) {
+                Thread.sleep(10);
+            }
+            assertEquals(Thread.State.BLOCKED, notifier.getState());
+
+            // Лок RoomStatusStore к этому моменту уже должен быть отпущен,
+            // иначе isDeleted() зависнет до нашего выхода из synchronized.
+            boolean[] deleted = {false};
+            Thread reader = new Thread(() -> deleted[0] = RoomStatusStore.isDeleted(peer),
+                    "room-status-reader");
+            reader.start();
+            reader.join(1000);
+            assertFalse("RoomStatusStore lock held while waiting for ChatStore",
+                    reader.isAlive());
+            assertTrue(deleted[0]);
+        }
     }
 }
