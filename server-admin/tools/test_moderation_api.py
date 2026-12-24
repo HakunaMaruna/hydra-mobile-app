@@ -240,6 +240,14 @@ class AdminDispatchTest(unittest.TestCase):
         self.assertEqual((data, 200), h._responses[-1])
         self.assertTrue(m.called)
 
+    def test_queue_status_all_disables_status_filter(self):
+        data = {"entries": [], "total": 0, "limit": 50, "offset": 0, "counts": {}}
+        h = _handler("/api/v1/catalog/admin/queue?status=all")
+        with patch.object(api.submissions, "queue_list", return_value=data) as m:
+            api.Handler.do_GET(h)
+        self.assertEqual((data, 200), h._responses[-1])
+        self.assertEqual("", m.call_args.kwargs.get("status"))
+
     def test_queue_entry_get_dispatches(self):
         entry = {"kind": "submission", "id": "sub-1"}
         h = _handler("/api/v1/catalog/admin/queue/sub-1")

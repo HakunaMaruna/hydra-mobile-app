@@ -220,6 +220,18 @@ class SubmissionsTest(unittest.TestCase):
         entry, err = submissions.queue_get(sub["id"])
         self.assertIsNone(err)
         self.assertEqual("submission", entry["kind"])
+        # Карточка модератора получает полные метаданные заявки.
+        self.assertEqual("https://example.com/app", entry["url"])
+        self.assertEqual("desc", entry["description"])
+        self.assertEqual(["news"], entry["tags"])
+        self.assertEqual(["https://example.com/1.png"], entry["screenshots"])
+        self.assertEqual(1, entry["revision"])
+        # После отклонения причина и ревьюер видны в той же записи.
+        submissions.reject("admin", sub["id"], "нужно описание")
+        rejected, _ = submissions.queue_get(sub["id"])
+        self.assertEqual("rejected", rejected["status"])
+        self.assertEqual("нужно описание", rejected["review_note"])
+        self.assertEqual("admin", rejected["reviewer"])
         self.assertEqual((None, "not_found"), submissions.queue_get("missing"))
         # журнал непустой после действий
         log = submissions.log_list()

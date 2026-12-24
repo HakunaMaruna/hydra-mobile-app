@@ -201,6 +201,12 @@
     <li>Long-press turns on edit mode: remove a widget with the cross.</li>
     <li>Widget data refreshes automatically.</li>
   </ul>
+  <h3>Publishing and moderation</h3>
+  <ul>
+    <li>A developer creates a bot and publishes a mini-app through the "BotFather" mini-app ("Publishing" tab).</li>
+    <li>The submission goes through pre-moderation in the admin panel, section "App moderation": queue, submission card, approve/reject, hide and appeals.</li>
+    <li>After approval the app appears in "Bots and apps"; before that its status is visible in "My publications".</li>
+  </ul>
   <p>Details: <a href="/docs/en/miniapps.html">Mini-apps — build and publish →</a></p>
 </section>
 
@@ -332,10 +338,12 @@
     <tr><td><code>GET /api/public/miniapps/&lt;id&gt;/ratings</code></td><td>Average rating and the review list.</td></tr>
     <tr><td><code>POST /api/public/miniapps/&lt;id&gt;/rating</code></td><td>Send a score 1..5.</td></tr>
     <tr><td><code>POST /api/public/miniapps/&lt;id&gt;/review</code></td><td>Add a review (up to 500 chars).</td></tr>
-    <tr><td><code>POST /api/public/miniapps/verify</code></td><td>Verify the user data.</td></tr>
+    <tr><td><code>POST /api/v1/botfather/apps</code></td><td>Publish a mini-app through BotFather (draft + moderation submission).</td></tr>
+    <tr><td><code>GET /api/v1/miniapps/mine</code></td><td>My apps, submissions and moderation statuses.</td></tr>
+    <tr><td><code>POST /api/public/miniapps/verify</code></td><td>Verify signed <code>initData</code>.</td></tr>
   </table>
   <p>Rating body: <code>{"initData":"...","score":5}</code>. Review body: <code>{"initData":"...","text":"..."}</code>.</p>
-  <p>User data travels in the <code>initData</code> string. A mini-app gets it with <code>Hydra.initData()</code>.</p>
+  <p>User data travels in the signed <code>initData</code> string (with <code>hash=</code>). In WebView the signature arrives asynchronously in <code>window.__HYDRA_INIT_DATA</code>; wait for it before sending a request.</p>
 </section>
 
 <section class="doc-card" id="security">

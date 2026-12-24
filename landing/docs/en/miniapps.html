@@ -42,7 +42,7 @@
 <main class="doc">
   <p class="eyebrow"><span class="dot"></span>Docs · Mini-apps</p>
   <h1>Hydra mini-apps</h1>
-  <p class="lead">A mini-app is a web page (HTML/CSS/JS) that opens inside the Hydra app. It has a JS bridge, a widget on the main screen and a catalog entry. This page shows how to make the page, connect the bridge, send data to the widget, add the catalog entry and check the result.</p>
+  <p class="lead">A mini-app is a web page (HTML/CSS/JS) that opens inside the Hydra app. It has a JS bridge, a widget on the main screen and a catalog entry. This page shows how to make the page, connect the bridge, send data to the widget, publish the app through BotFather, pass moderation and check the result.</p>
   <p class="lang"><a href="/docs/ru/miniapps.html">Русский</a><a class="active" href="/docs/en/miniapps.html">English</a></p>
 
   <section class="doc-card">
@@ -64,7 +64,7 @@
       <li><b>Make a web page</b> with HTML/CSS/JS. Host it over HTTPS, for example <code>https://hydrachat.online/miniapps/&lt;id&gt;/index.html</code>. The first screen must work at 360 px width and in the dark theme.</li>
       <li><b>Pick the <code>id</code>.</b> Lowercase Latin letters, digits and <code>_</code>, up to 64 characters. Do not change <code>id</code> after release: it is used in links, ratings and saved widgets.</li>
       <li><b>Connect the JS bridge</b> <code>window.Hydra</code> (see below). The bridge may be missing on old devices — check <code>window.Hydra</code> and keep a fallback path.</li>
-      <li><b>Add a catalog entry</b>: <code>landing/miniapps/catalog.json</code> and <code>MiniAppCatalog.fallback()</code> (the built-in offline list).</li>
+      <li><b>Publish through BotFather</b>: open the "BotFather" mini-app → "Publishing" tab, fill in the title, HTTPS URL, description, category and tags. The app is sent to moderation.</li>
       <li><b>Check it with the list</b> in "Check before release".</li>
     </ol>
     <div class="note">Reference: "Weather" (<code>weather_app</code>) and "Currency" (<code>currency_app</code>). Their HTML lives in <code>landing/miniapps/weather</code> and <code>landing/miniapps/currency</code>. The easiest start is a copy of one of these folders.</div>
@@ -82,8 +82,8 @@
       <tr><td><code>type</code></td><td>string</td><td>Always <code>web</code>.</td></tr>
       <tr><td><code>url</code></td><td>string</td><td>HTTPS address of the page. Its domain becomes the only domain the app may open.</td></tr>
       <tr><td><code>permissions</code></td><td>list</td><td>Data the app needs: <code>network</code>, <code>storage</code>, <code>chat</code>. Checked by <code>Hydra.hasPermission()</code>.</td></tr>
-      <tr><td><code>featured</code></td><td>bool</td><td><code>true</code> — show in the catalog.</td></tr>
-      <tr><td><code>recommended</code></td><td>bool</td><td><code>true</code> — "Recommended by Hydra" badge.</td></tr>
+      <tr><td><code>featured</code></td><td>bool</td><td><code>true</code> — show in the catalog. For user apps visibility is controlled by the <code>published</code> status after moderation; the flag is set by a moderator.</td></tr>
+      <tr><td><code>recommended</code></td><td>bool</td><td><code>true</code> — "Recommended by Hydra" badge; set by a moderator.</td></tr>
       <tr><td><code>icon</code> / <code>photo</code></td><td>string</td><td>Card icon and photo.</td></tr>
       <tr><td><code>settings</code></td><td>list</td><td>Settings the app keeps, for example <code>["city"]</code>.</td></tr>
       <tr><td><code>fullscreen</code></td><td>bool</td><td><code>true</code> — full screen (default), <code>false</code> — bottom sheet.</td></tr>
@@ -115,7 +115,7 @@
       <tr><td><code>getUserId()</code></td><td>User id as a string, or <code>null</code>.</td></tr>
       <tr><td><code>getChatId()</code></td><td>Chat id. Currently always <code>null</code>: the app does not pass a chat yet.</td></tr>
       <tr><td><code>hasPermission(name)</code></td><td><code>true</code> if the manifest lists the permission. Names: <code>network</code>, <code>storage</code>, <code>chat</code>.</td></tr>
-      <tr><td><code>initData()</code></td><td>Parameter string for server requests: <code>user</code>, <code>chat</code>, <code>auth_date</code>, <code>query_id</code>. The server accepts it as is.</td></tr>
+      <tr><td><code>initData()</code></td><td>Parameter string for server requests: <code>user</code>, <code>chat</code>, <code>auth_date</code>, <code>query_id</code>. In WebView the <code>hash=</code> signature arrives asynchronously: wait for the signed value in <code>window.__HYDRA_INIT_DATA</code> or <code>Hydra.initData()</code> (usually up to 8 s) before sending it to the server.</td></tr>
       <tr><td><code>initDataUnsafe()</code></td><td>The same data as one JSON string.</td></tr>
       <tr><td><code>themeParams()</code></td><td>JSON string with colors: <code>bg_color</code>, <code>text_color</code>, <code>hint_color</code>, <code>link_color</code>, <code>button_color</code>, <code>button_text_color</code>, <code>secondary_bg_color</code>.</td></tr>
       <tr><td><code>colorScheme()</code></td><td>The string <code>dark</code>. The theme is always dark now.</td></tr>
@@ -148,6 +148,24 @@ if (H) {
 function saveCity(city) {
   if (window.Hydra) window.Hydra.cloudStorageSet("last_city", city);
 }</code></pre>
+    <h3>Signed initData</h3>
+    <p>The server accepts only a signed <code>initData</code> string (with <code>hash=</code>). In WebView the signature is prepared on the server and delivered through <code>window.__HYDRA_INIT_DATA</code>; until then <code>Hydra.initData()</code> may return an unsigned value. Wait for the signature before sending a request:</p>
+    <pre><code>function signedInitData(timeoutMs = 8000) {
+  return new Promise((resolve) =&gt; {
+    const started = Date.now();
+    (function check() {
+      const value = window.__HYDRA_INIT_DATA ||
+        (window.Hydra && Hydra.initData && Hydra.initData()) || "";
+      if (value.includes("hash=") || Date.now() - started &gt; timeoutMs) {
+        return resolve(value);
+      }
+      setTimeout(check, 150);
+    })();
+  });
+}
+
+const initData = await signedInitData();
+fetch("/api/v1/miniapps/mine?initData=" + encodeURIComponent(initData));</code></pre>
     <div class="note">Storage from <code>cloudStorage*</code> lives on the device and belongs to this app, not to the server. If data must follow the user across devices, keep it on your own server.</div>
     <p>The bridge works only for the domains <code>hydrachat.online</code>, <code>h2onetwork.pro</code> and the address from the manifest. Other pages get <code>null</code> or <code>false</code>.</p>
   </section>
@@ -180,21 +198,38 @@ Hydra.setWidgetData(JSON.stringify({
   </section>
 
   <section class="doc-card">
-    <h2 id="publish">Publishing</h2>
+    <h2 id="publish">Publishing through BotFather</h2>
     <ol>
-      <li>Host the page over HTTPS.</li>
-      <li>Add an entry to <code>landing/miniapps/catalog.json</code> (fields above).</li>
-      <li>Add the same entry to <code>MiniAppCatalog.fallback()</code>, so the app works without a network.</li>
-      <li>Set <code>featured: true</code> so the entry shows in the catalog.</li>
-      <li>Publish the catalog on the site: <code>/miniapps/catalog.json</code> is served from <code>hydrachat.online</code>.</li>
-      <li>Open "Bots and apps" on the phone — the app reads the catalog again. Cache lives 5 minutes.</li>
+      <li><b>Create a bot</b> in the "BotFather" mini-app ("Bots" tab) and save the token. The token is the password of the bot's XMPP account; never put it into client code.</li>
+      <li><b>Host the page over HTTPS.</b> The domain from <code>url</code> becomes the only domain allowed for in-app navigation. Requests to the Hydra API go to the same origin <code>hydrachat.online</code>.</li>
+      <li><b>Open the "Publishing" tab</b> in BotFather and fill in the title, HTTPS URL, short name (<code>short_name</code>), description, category, tags and optionally an icon. Click "Publish".</li>
+      <li>The server creates a draft and immediately submits it for moderation (<code>POST /api/v1/botfather/apps</code>). The submission status is <code>pending</code>.</li>
+      <li><b>Track the status</b> in the "My publications" tab (<code>GET /api/v1/miniapps/mine</code>). While the status is <code>draft</code>, <code>pending</code>, <code>rejected</code>, <code>hidden</code> or <code>moderation</code>, the app is not in the public catalog.</li>
+      <li>After approval the status becomes <code>published</code> and the app appears in "Bots and apps" (client cache up to 5 minutes).</li>
+      <li>A rejected or hidden app can be fixed and resubmitted, or you can file an appeal in "My publications" (<code>POST /api/v1/miniapps/&lt;id&gt;/appeal</code>).</li>
     </ol>
-    <div class="note">To remove an app from the catalog, set <code>featured: false</code>. Widgets already added by users stay until the user removes them.</div>
+    <div class="note">Hydra editorial apps (for example "Weather", "Currency", "Bridges", MAX) are maintained by the Hydra team in the repository: an entry in <code>landing/miniapps/catalog.json</code>, files under <code>landing/miniapps/</code>, checked by <code>scripts/validate_miniapps.py</code>. External developers do not need to edit that file manually.</div>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="moderation">Moderation in the admin panel</h2>
+    <p>New apps are moderated in the Hydra admin panel, section <b>"App moderation"</b> (Russian UI: «Модерация приложений»). The section is available only to an administrator with an active session and CSRF token.</p>
+    <table class="table">
+      <tr><th>Tab</th><th>What you can do</th></tr>
+      <tr><td><b>Queue</b> (Очередь)</td><td>Publication submissions, reviews and appeals. Filter by type, status and search. "Details" (Подробнее) opens a card with URL, description, tags, screenshots, owner and review history. "Approve" publishes the item; "Reject" requires a reason and notifies the author.</td></tr>
+      <tr><td><b>Items</b> (Элементы)</td><td>All apps in all statuses (<code>draft</code>, <code>pending</code>, <code>published</code>, <code>rejected</code>, <code>moderation</code>, <code>hidden</code>). Publish, hide, return to review and toggle <code>featured</code> / <code>recommended</code> flags.</td></tr>
+      <tr><td><b>Appeals</b> (Апелляции)</td><td>Open, accepted and declined appeals. "Accept" returns the item to the review queue (<code>pending</code>); "Decline" closes the appeal with a note.</td></tr>
+      <tr><td><b>Metrics</b> (Метрики)</td><td>Submission and item counts by status, reject rate, average and median review time, recent actions.</td></tr>
+      <tr><td><b>Log</b> (Журнал)</td><td>Moderator action history: who did what, when and with which note.</td></tr>
+    </table>
+    <div class="note">A moderator reviews the actual content: check the HTTPS URL, absence of prohibited content, and that the title and description are correct. Every action is logged and the author receives a notification in Hydra.</div>
+  </section>
 
   <section class="doc-card">
     <h2 id="check">Check before release</h2>
     <ol>
-      <li>The page opens over HTTPS with no console errors.</li>
+      <li>The page opens over HTTPS with no console errors; API requests go over HTTPS.</li>
+      <li>Signed <code>initData</code> with <code>hash=</code> is awaited before requests (check with <code>/api/public/miniapps/verify</code>).</li>
       <li>The first screen fits 360 px width, nothing is cut.</li>
       <li><code>window.Hydra</code> exists; <code>Hydra.getUserId()</code> returns a value after sign-in.</li>
       <li>Back and "×" close the app, "+" adds the widget.</li>
@@ -214,23 +249,29 @@ Hydra.setWidgetData(JSON.stringify({
       <tr><td>"Could not load"</td><td>No answer from the server or a wrong <code>url</code>. Check the address in a browser and the certificate date.</td></tr>
       <tr><td>In-app links do not open</td><td>The link goes to another domain. Only the domain from <code>url</code> is allowed.</td></tr>
       <tr><td>Some images or scripts do not load</td><td>They use HTTP. An HTTPS page blocks such content — use HTTPS.</td></tr>
-      <tr><td>The app is not in the catalog</td><td>No <code>featured: true</code>, bad JSON, or the catalog is still cached (up to 5 minutes).</td></tr>
+      <tr><td>The app is not in the catalog</td><td>The submission is still in moderation (<code>pending</code>), rejected or hidden — check "My publications". If the status is <code>published</code>, wait for cache refresh up to 5 minutes.</td></tr>
+      <tr><td>The server returns <code>401 bad_signature</code></td><td>Unsigned <code>initData</code> was sent. Wait for the value with <code>hash=</code> in <code>window.__HYDRA_INIT_DATA</code> or <code>Hydra.initData()</code>.</td></tr>
       <tr><td>The widget is empty</td><td><code>setWidgetData</code> was not called, or the fields are not the ones the client draws.</td></tr>
       <tr><td><code>Hydra.hasPermission</code> returns <code>false</code></td><td>The permission is missing from the manifest <code>permissions</code>.</td></tr>
     </table>
   </section>
-  </section>
 
   <section class="doc-card">
-    <h2 id="api">Ratings and reviews API</h2>
+    <h2 id="api">Ratings, reviews and publishing API</h2>
     <p>The Hydra server accepts ratings and reviews over HTTPS.</p>
     <table class="table">
       <tr><th>Method and path</th><th>Purpose</th></tr>
+      <tr><td><code>POST /api/v1/botfather/apps</code></td><td>Create a draft and submit a mini-app for moderation. Fields: <code>title</code>, <code>url</code>, <code>short_name</code>, <code>description</code>, <code>category</code>, <code>tags</code>, <code>icon</code>.</td></tr>
+      <tr><td><code>GET /api/v1/botfather/bots</code>, <code>POST /api/v1/botfather/bots</code></td><td>List my bots and create a bot.</td></tr>
+      <tr><td><code>POST /api/v1/botfather/bots/&lt;name&gt;/token</code></td><td>Reissue a bot token.</td></tr>
+      <tr><td><code>GET /api/v1/miniapps/mine</code></td><td>My apps, submissions and moderation statuses.</td></tr>
+      <tr><td><code>POST /api/v1/miniapps/&lt;id&gt;/{submit,withdraw,appeal}</code></td><td>Submit a draft, withdraw a submission or file an appeal.</td></tr>
       <tr><td><code>GET /api/public/miniapps/&lt;id&gt;/ratings</code></td><td>Average rating and the review list.</td></tr>
       <tr><td><code>POST /api/public/miniapps/&lt;id&gt;/rating</code></td><td>A score 1..5 from the user.</td></tr>
       <tr><td><code>POST /api/public/miniapps/&lt;id&gt;/review</code></td><td>A review, up to 500 characters.</td></tr>
-      <tr><td><code>POST /api/public/miniapps/verify</code></td><td>Verify the user data.</td></tr>
+      <tr><td><code>POST /api/public/miniapps/verify</code></td><td>Verify signed <code>initData</code>. Returns <code>{ok, user, data}</code> or <code>401 bad_signature</code>.</td></tr>
     </table>
+    <p>Owner requests (<code>/api/v1/botfather/*</code>, <code>/api/v1/miniapps/*</code>) accept signed <code>initData</code> in the query (GET) or JSON body (POST). Admin routes <code>/api/v1/catalog/admin/*</code> require an admin panel session and CSRF and are not available to mini-apps.</p>
     <h3>Example: rating</h3>
     <pre><code>fetch("https://hydrachat.online/api/public/miniapps/my_app/rating", {
   method: "POST",
@@ -243,7 +284,7 @@ Hydra.setWidgetData(JSON.stringify({
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({ initData: Hydra.initData(), text: "Nice!" })
 });</code></pre>
-    <div class="note">User data travels in the <code>initData</code> string. The server verifies it and keeps one rating and one review per user.</div>
+    <div class="note">User data travels in the signed <code>initData</code> string (with <code>hash=</code>). The server verifies the signature and keeps one rating and one review per user.</div>
   </section>
 
   <section class="doc-card">

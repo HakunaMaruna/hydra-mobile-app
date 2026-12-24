@@ -469,15 +469,45 @@ def _brief(text, n=80):
 
 
 def _queue_entry(kind, record, item=None):
-    """Нормализованная запись очереди модерации."""
+    """Нормализованная запись очереди модерации.
+
+    Кроме кратких полей для таблицы отдаём карточке модератора полные
+    метаданные заявки (URL, описание, скриншоты, причина решения), чтобы
+    решение можно было принять не открывая исходный JSON.
+    """
+    item = item if isinstance(item, dict) else {}
+    item_title = item.get("title", "")
     if kind == "submission":
         payload = record.get("payload") if isinstance(record.get("payload"), dict) else {}
-        title = payload.get("title") or (item or {}).get("title", "")
+
+        def pick(key, default=""):
+            value = payload.get(key)
+            if value in (None, "", [], ()):
+                value = item.get(key, default)
+            return default if value is None else value
+
+        title = payload.get("title") or item_title
         return {
             "kind": "submission", "id": record.get("id"), "title": title,
             "owner": record.get("owner", ""), "user_id": "",
             "item_id": record.get("item_id", ""), "status": record.get("status", ""),
             "created_at": record.get("submitted_at") or record.get("created_at", ""),
+            "type": pick("type", "miniapp"),
+            "subtitle": pick("subtitle"),
+            "description": pick("description"),
+            "url": pick("url"),
+            "category": pick("category"),
+            "tags": list(pick("tags", []) or []),
+            "short_name": pick("short_name"),
+            "icon": pick("icon"),
+            "photo": pick("photo"),
+            "screenshots": list(pick("screenshots", []) or []),
+            "revision": record.get("revision", 1),
+            "submitted_at": record.get("submitted_at", ""),
+            "decided_at": record.get("decided_at") or "",
+            "reviewer": record.get("reviewer", ""),
+            "review_note": record.get("review_note", ""),
+            "item_status": item.get("status", ""),
         }
     if kind == "appeal":
         return {
@@ -485,12 +515,20 @@ def _queue_entry(kind, record, item=None):
             "owner": record.get("owner", ""), "user_id": "",
             "item_id": record.get("item_id", ""), "status": record.get("status", ""),
             "created_at": record.get("created_at", ""),
+            "text": record.get("text", ""), "item_title": item_title,
+            "resolved_at": record.get("resolved_at") or "",
+            "resolver": record.get("resolver", ""),
+            "resolution_note": record.get("resolution_note", ""),
         }
     return {
         "kind": "comment", "id": record.get("id"), "title": _brief(record.get("text")),
         "owner": record.get("user_id", ""), "user_id": record.get("user_id", ""),
         "item_id": record.get("item_id", ""), "status": record.get("status", ""),
         "created_at": record.get("created_at", ""),
+        "text": record.get("text", ""), "rating": record.get("rating"),
+        "item_title": item_title,
+        "reviewer": record.get("reviewer", ""),
+        "review_note": record.get("review_note", ""),
     }
 
 

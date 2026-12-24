@@ -1343,9 +1343,12 @@ class Handler(BaseHTTPRequestHandler):
                     _offset = max(0, int(_qm("offset", "0") or 0))
                 except ValueError:
                     _limit, _offset = 50, 0
+                _qstatus = _qm("status", "pending")
+                if _qstatus == "all":
+                    _qstatus = ""
                 return self.send_json(submissions.queue_list(
                     kind=_qm("kind") or None,
-                    status=_qm("status", "pending") or "pending",
+                    status=_qstatus,
                     item_type=_qm("type") or None,
                     category=_qm("category") or None,
                     q=_qm("q") or None,

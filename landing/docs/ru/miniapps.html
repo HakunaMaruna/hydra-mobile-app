@@ -42,7 +42,7 @@
 <main class="doc">
   <p class="eyebrow"><span class="dot"></span>Документация · Мини-приложения</p>
   <h1>Мини-приложения Hydra</h1>
-  <p class="lead">Мини-приложение — это веб-страница (HTML/CSS/JS), которая открывается внутри приложения Hydra. У неё есть JS-мост, виджет на главном экране и запись в каталоге. Здесь описано, как сделать страницу, подключить мост, передать данные виджету, добавить запись в каталог и проверить результат.</p>
+  <p class="lead">Мини-приложение — это веб-страница (HTML/CSS/JS), которая открывается внутри приложения Hydra. У неё есть JS-мост, виджет на главном экране и запись в каталоге. Здесь описано, как сделать страницу, подключить мост, передать данные виджету, опубликовать приложение через BotFather, пройти модерацию и проверить результат.</p>
   <p class="lang"><a class="active" href="/docs/ru/miniapps.html">Русский</a><a href="/docs/en/miniapps.html">English</a></p>
 
   <section class="doc-card">
@@ -64,7 +64,7 @@
       <li><b>Сделайте веб-страницу</b> на HTML/CSS/JS. Разместите её по HTTPS, например <code>https://hydrachat.online/miniapps/&lt;id&gt;/index.html</code>. Первый экран должен работать при ширине 360 px и в тёмной теме.</li>
       <li><b>Выберите <code>id</code>.</b> Только строчные латинские буквы, цифры и <code>_</code>, до 64 символов. <code>id</code> не меняют после публикации: он в ссылках, в оценках и в сохранённых виджетах.</li>
       <li><b>Подключите JS-мост</b> <code>window.Hydra</code> (см. ниже). На старых устройствах мост может быть недоступен — проверяйте <code>window.Hydra</code> и имейте запасной режим.</li>
-      <li><b>Добавьте запись в каталог</b>: <code>landing/miniapps/catalog.json</code> и <code>MiniAppCatalog.fallback()</code> (встроенный список на случай офлайна).</li>
+      <li><b>Опубликуйте через BotFather</b>: откройте мини-приложение «BotFather» → вкладка «Публикация», укажите название, HTTPS-URL, описание, категорию и теги. Заявка уйдёт на модерацию.</li>
       <li><b>Проверьте по списку</b> из раздела «Проверка перед публикацией».</li>
     </ol>
     <div class="note">Эталон: «Погода» (<code>weather_app</code>) и «Курс валют» (<code>currency_app</code>). Их HTML лежит в <code>landing/miniapps/weather</code> и <code>landing/miniapps/currency</code>. Проще всего начать с копии одной из этих папок.</div>
@@ -82,8 +82,8 @@
       <tr><td><code>type</code></td><td>строка</td><td>Всегда <code>web</code>.</td></tr>
       <tr><td><code>url</code></td><td>строка</td><td>HTTPS-адрес страницы. Его домен становится единственным разрешённым доменом для переходов внутри приложения.</td></tr>
       <tr><td><code>permissions</code></td><td>список</td><td>Какие данные нужны: <code>network</code>, <code>storage</code>, <code>chat</code>. Проверяются методом <code>Hydra.hasPermission()</code>.</td></tr>
-      <tr><td><code>featured</code></td><td>да/нет</td><td><code>true</code> — показывать в каталоге.</td></tr>
-      <tr><td><code>recommended</code></td><td>да/нет</td><td><code>true</code> — бейдж «Рекомендовано Hydra».</td></tr>
+      <tr><td><code>featured</code></td><td>да/нет</td><td><code>true</code> — показывать в каталоге. Для пользовательских приложений видимость определяется статусом <code>published</code> после модерации; флаг ставит модератор.</td></tr>
+      <tr><td><code>recommended</code></td><td>да/нет</td><td><code>true</code> — бейдж «Рекомендовано Hydra»; ставит модератор.</td></tr>
       <tr><td><code>icon</code> / <code>photo</code></td><td>строка</td><td>Значок и фото карточки.</td></tr>
       <tr><td><code>settings</code></td><td>список</td><td>Какие настройки хранит приложение, например <code>["city"]</code>.</td></tr>
       <tr><td><code>fullscreen</code></td><td>да/нет</td><td><code>true</code> — на весь экран (по умолчанию), <code>false</code> — снизу шторкой.</td></tr>
@@ -115,7 +115,7 @@
       <tr><td><code>getUserId()</code></td><td>Идентификатор пользователя строкой или <code>null</code>.</td></tr>
       <tr><td><code>getChatId()</code></td><td>Идентификатор чата. Сейчас всегда <code>null</code>: приложение пока не передаёт чат.</td></tr>
       <tr><td><code>hasPermission(name)</code></td><td><code>true</code>, если разрешение указано в манифесте. Допустимые имена: <code>network</code>, <code>storage</code>, <code>chat</code>.</td></tr>
-      <tr><td><code>initData()</code></td><td>Строка параметров для запросов к серверу: <code>user</code>, <code>chat</code>, <code>auth_date</code>, <code>query_id</code>. Сервер принимает её как есть.</td></tr>
+      <tr><td><code>initData()</code></td><td>Строка параметров для запросов к серверу: <code>user</code>, <code>chat</code>, <code>auth_date</code>, <code>query_id</code>. В WebView подпись <code>hash=</code> появляется асинхронно: дождитесь подписанного значения в <code>window.__HYDRA_INIT_DATA</code> или <code>Hydra.initData()</code> (обычно до 8 с) и только потом отправляйте её на сервер.</td></tr>
       <tr><td><code>initDataUnsafe()</code></td><td>Те же данные одной JSON-строкой.</td></tr>
       <tr><td><code>themeParams()</code></td><td>JSON-строка с цветами: <code>bg_color</code>, <code>text_color</code>, <code>hint_color</code>, <code>link_color</code>, <code>button_color</code>, <code>button_text_color</code>, <code>secondary_bg_color</code>.</td></tr>
       <tr><td><code>colorScheme()</code></td><td>Строка <code>dark</code>. Сейчас тема всегда тёмная.</td></tr>
@@ -148,6 +148,24 @@ if (H) {
 function saveCity(city) {
   if (window.Hydra) window.Hydra.cloudStorageSet("last_city", city);
 }</code></pre>
+    <h3>Подписанный initData</h3>
+    <p>Сервер принимает только подписанную строку <code>initData</code> (с параметром <code>hash=</code>). В WebView подпись готовится на сервере и приходит в <code>window.__HYDRA_INIT_DATA</code>; <code>Hydra.initData()</code> до этого может вернуть неподписанное значение. Дождитесь подписи, прежде чем слать запрос:</p>
+    <pre><code>function signedInitData(timeoutMs = 8000) {
+  return new Promise((resolve) =&gt; {
+    const started = Date.now();
+    (function check() {
+      const value = window.__HYDRA_INIT_DATA ||
+        (window.Hydra && Hydra.initData && Hydra.initData()) || "";
+      if (value.includes("hash=") || Date.now() - started &gt; timeoutMs) {
+        return resolve(value);
+      }
+      setTimeout(check, 150);
+    })();
+  });
+}
+
+const initData = await signedInitData();
+fetch("/api/v1/miniapps/mine?initData=" + encodeURIComponent(initData));</code></pre>
     <div class="note">Хранилище <code>cloudStorage*</code> сейчас лежит на устройстве и привязано к этому приложению, а не к серверу. Если данные нужны на всех устройствах — храните их на своём сервере.</div>
     <p>Мост работает только для доменов <code>hydrachat.online</code>, <code>h2onetwork.pro</code> и адреса из манифеста. Для других страниц методы возвращают <code>null</code> или <code>false</code>.</p>
   </section>
@@ -180,21 +198,38 @@ Hydra.setWidgetData(JSON.stringify({
   </section>
 
   <section class="doc-card">
-    <h2 id="publish">Публикация</h2>
+    <h2 id="publish">Публикация через BotFather</h2>
     <ol>
-      <li>Разместите страницу по HTTPS.</li>
-      <li>Добавьте запись в <code>landing/miniapps/catalog.json</code> (поля выше).</li>
-      <li>Добавьте ту же запись в <code>MiniAppCatalog.fallback()</code> — чтобы приложение работало без сети.</li>
-      <li>Установите <code>featured: true</code>, чтобы запись была видна в каталоге.</li>
-      <li>Выложите каталог на сайт: файл <code>/miniapps/catalog.json</code> раздаётся с домена <code>hydrachat.online</code>.</li>
-      <li>Откройте раздел «Боты и приложения» на телефоне — приложение перечитает каталог. Кэш живёт 5 минут.</li>
+      <li><b>Создайте бота</b> в мини-приложении «BotFather» (вкладка «Боты») и сохраните токен. Токен — это пароль XMPP-аккаунта бота; не кладите его в клиентский код.</li>
+      <li><b>Разместите страницу по HTTPS.</b> Домен из <code>url</code> станет единственным разрешённым для переходов внутри приложения. Запросы к API Hydra из страницы идут на тот же origin <code>hydrachat.online</code>.</li>
+      <li><b>Откройте вкладку «Публикация»</b> в BotFather и заполните: название, HTTPS-URL, короткое имя (<code>short_name</code>), описание, категорию, теги и при необходимости иконку. Нажмите «Опубликовать».</li>
+      <li>Сервер создаст черновик и сразу отправит заявку на модерацию (<code>POST /api/v1/botfather/apps</code>). Статус заявки — <code>pending</code>.</li>
+      <li><b>Следите за статусом</b> во вкладке «Мои публикации» (<code>GET /api/v1/miniapps/mine</code>). Пока статус <code>draft</code>, <code>pending</code>, <code>rejected</code>, <code>hidden</code> или <code>moderation</code>, приложения нет в публичном каталоге.</li>
+      <li>После одобрения статус становится <code>published</code>, и приложение появляется в каталоге «Боты и приложения» (кэш клиента — до 5 минут).</li>
+      <li>Отклонённую или скрытую заявку можно исправить и отправить повторно либо подать апелляцию во вкладке «Мои публикации» (<code>POST /api/v1/miniapps/&lt;id&gt;/appeal</code>).</li>
     </ol>
-    <div class="note">Если нужно убрать приложение из каталога, поставьте <code>featured: false</code>. Уже добавленные виджеты у пользователей останутся до ручного удаления.</div>
+    <div class="note">Редакционные приложения Hydra (например, «Погода», «Курс валют», «Мосты», MAX) ведутся командой Hydra в репозитории: запись в <code>landing/miniapps/catalog.json</code>, файлы в <code>landing/miniapps/</code>, проверка <code>scripts/validate_miniapps.py</code>. Разработчикам менять этот файл вручную не нужно.</div>
+  </section>
+
+  <section class="doc-card">
+    <h2 id="moderation">Модерация в панели управления</h2>
+    <p>Новые приложения модерируются в админ-панели Hydra, раздел <b>«Модерация приложений»</b>. Раздел доступен только администратору с активной сессией и CSRF-токеном.</p>
+    <table class="table">
+      <tr><th>Вкладка</th><th>Что можно делать</th></tr>
+      <tr><td><b>Очередь</b></td><td>Заявки на публикацию, отзывы и апелляции. Фильтры по типу, статусу и поиск. Кнопка «Подробнее» открывает карточку с URL, описанием, тегами, скриншотами, владельцем и историей ревью. «Одобрить» публикует элемент, «Отклонить» требует причину и отправляет её автору.</td></tr>
+      <tr><td><b>Элементы</b></td><td>Все приложения во всех статусах (<code>draft</code>, <code>pending</code>, <code>published</code>, <code>rejected</code>, <code>moderation</code>, <code>hidden</code>). Можно опубликовать, скрыть, вернуть на проверку и переключить флаги <code>featured</code> / <code>recommended</code>.</td></tr>
+      <tr><td><b>Апелляции</b></td><td>Открытые, принятые и отклонённые апелляции. «Принять» возвращает элемент в очередь на проверку (<code>pending</code>), «Отклонить» закрывает апелляцию с комментарием.</td></tr>
+      <tr><td><b>Метрики</b></td><td>Количество заявок и элементов по статусам, доля отказов, среднее и медианное время ревью, последние действия.</td></tr>
+      <tr><td><b>Журнал</b></td><td>История действий модераторов: кто, что, когда и с каким комментарием.</td></tr>
+    </table>
+    <div class="note">Модератор принимает решение по фактическому содержимому: проверьте HTTPS-URL, отсутствие запрещённого контента, корректность названия и описания. Все действия пишутся в журнал, автору уходит уведомление в Hydra.</div>
+  </section>
 
   <section class="doc-card">
     <h2 id="check">Проверка перед публикацией</h2>
     <ol>
-      <li>Страница открывается по HTTPS без ошибок в консоли.</li>
+      <li>Страница открывается по HTTPS без ошибок в консоли; запросы к API идут по HTTPS.</li>
+      <li>Подписанный <code>initData</code> с <code>hash=</code> дожидается до отправки запросов (проверка через <code>/api/public/miniapps/verify</code>).</li>
       <li>Первый экран помещается по ширине 360 px, ничего не обрезано.</li>
       <li><code>window.Hydra</code> есть; <code>Hydra.getUserId()</code> возвращает значение после входа.</li>
       <li>Кнопка «назад» и «×» закрывают приложение, «+» добавляет виджет.</li>
@@ -214,23 +249,29 @@ Hydra.setWidgetData(JSON.stringify({
       <tr><td>«Не удалось загрузить»</td><td>Нет ответа от сервера или неверный <code>url</code>. Проверьте адрес в браузере и срок действия сертификата.</td></tr>
       <tr><td>Ссылки внутри приложения не открываются</td><td>Переход ведёт на другой домен. Разрешён только домен из <code>url</code>.</td></tr>
       <tr><td>Часть картинок или скриптов не грузится</td><td>Они идут по HTTP. В HTTPS-странице такой контент запрещён — используйте HTTPS.</td></tr>
-      <tr><td>Приложения нет в каталоге</td><td>Нет <code>featured: true</code>, неверный JSON или каталог ещё в кэше (до 5 минут).</td></tr>
+      <tr><td>Приложения нет в каталоге</td><td>Заявка ещё на модерации (<code>pending</code>), отклонена или скрыта — проверьте «Мои публикации». Если статус <code>published</code>, подождите обновление кэша до 5 минут.</td></tr>
+      <tr><td>Сервер отвечает <code>401 bad_signature</code></td><td>Отправлен неподписанный <code>initData</code>. Дождитесь значения с <code>hash=</code> в <code>window.__HYDRA_INIT_DATA</code> или <code>Hydra.initData()</code>.</td></tr>
       <tr><td>Виджет пустой</td><td><code>setWidgetData</code> не вызывался или поля не те, что умеет клиент.</td></tr>
       <tr><td><code>Hydra.hasPermission</code> возвращает <code>false</code></td><td>Разрешения нет в <code>permissions</code> манифеста.</td></tr>
     </table>
   </section>
-  </section>
 
   <section class="doc-card">
-    <h2 id="api">API оценок и отзывов</h2>
+    <h2 id="api">API оценок, отзывов и публикации</h2>
     <p>Сервер Hydra принимает оценки и отзывы по HTTPS.</p>
     <table class="table">
       <tr><th>Метод и путь</th><th>Назначение</th></tr>
+      <tr><td><code>POST /api/v1/botfather/apps</code></td><td>Создать черновик и отправить мини-приложение на модерацию. Поля: <code>title</code>, <code>url</code>, <code>short_name</code>, <code>description</code>, <code>category</code>, <code>tags</code>, <code>icon</code>.</td></tr>
+      <tr><td><code>GET /api/v1/botfather/bots</code>, <code>POST /api/v1/botfather/bots</code></td><td>Список моих ботов и создание бота.</td></tr>
+      <tr><td><code>POST /api/v1/botfather/bots/&lt;name&gt;/token</code></td><td>Перевыпустить токен бота.</td></tr>
+      <tr><td><code>GET /api/v1/miniapps/mine</code></td><td>Мои приложения, заявки и статусы модерации.</td></tr>
+      <tr><td><code>POST /api/v1/miniapps/&lt;id&gt;/{submit,withdraw,appeal}</code></td><td>Отправить черновик, отозвать заявку или подать апелляцию.</td></tr>
       <tr><td><code>GET /api/public/miniapps/&lt;id&gt;/ratings</code></td><td>Средняя оценка и список отзывов.</td></tr>
       <tr><td><code>POST /api/public/miniapps/&lt;id&gt;/rating</code></td><td>Оценка 1..5 от пользователя.</td></tr>
       <tr><td><code>POST /api/public/miniapps/&lt;id&gt;/review</code></td><td>Отзыв, до 500 символов.</td></tr>
-      <tr><td><code>POST /api/public/miniapps/verify</code></td><td>Проверка данных пользователя.</td></tr>
+      <tr><td><code>POST /api/public/miniapps/verify</code></td><td>Проверить подписанный <code>initData</code>. Возвращает <code>{ok, user, data}</code> или <code>401 bad_signature</code>.</td></tr>
     </table>
+    <p>Владельческие запросы (<code>/api/v1/botfather/*</code>, <code>/api/v1/miniapps/*</code>) принимают подписанный <code>initData</code> в query (GET) или в JSON-теле (POST). Админские роуты <code>/api/v1/catalog/admin/*</code> требуют сессию админ-панели и CSRF и из мини-приложения недоступны.</p>
     <h3>Пример: оценка</h3>
     <pre><code>fetch("https://hydrachat.online/api/public/miniapps/my_app/rating", {
   method: "POST",
@@ -243,7 +284,7 @@ Hydra.setWidgetData(JSON.stringify({
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({ initData: Hydra.initData(), text: "Удобно!" })
 });</code></pre>
-    <div class="note">Данные пользователя передаются в строке <code>initData</code>. Сервер проверяет её и хранит одну оценку и один отзыв на пользователя.</div>
+    <div class="note">Данные пользователя передаются в подписанной строке <code>initData</code> (с <code>hash=</code>). Сервер проверяет подпись и хранит одну оценку и один отзыв на пользователя.</div>
   </section>
 
   <section class="doc-card">

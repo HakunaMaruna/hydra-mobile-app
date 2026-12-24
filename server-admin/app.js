@@ -786,7 +786,7 @@
   //   GET  /api/v1/catalog/admin/appeals        — апелляции авторов
   //   GET  /api/v1/catalog/admin/log            — журнал действий модератора
   // Действия (approve/reject/status/feature/resolve) — POST-роуты c CSRF.
-  let moderationState = { tab:'queue', kind:'', q:'', itemsStatus:'all', appealStatus:'open' };
+  let moderationState = { tab:'queue', kind:'', q:'', queueStatus:'pending', itemsStatus:'all', appealStatus:'open' };
 
   // Единый перевод статусов конвейера (item/submission/comment/appeal) в пилюлю.
   function modStatusPill(st){
@@ -837,7 +837,7 @@
       else body = await moderationQueueHtml();
     } catch(e){ pageError('Модерация', e); return; }
     $content.innerHTML = `
-      <div class="pageHead"><div><h1>Модерация</h1><p>Публикация мини-приложений: заявки, отзывы, элементы каталога и апелляции авторов.</p></div><div class="rowActions"><button class="btn" id="modRefresh">Обновить</button></div></div>
+      <div class="pageHead"><div><h1>Модерация приложений</h1><p>Публикация мини-приложений: очередь заявок, отзывы, элементы каталога, апелляции и журнал действий.</p></div><div class="rowActions"><button class="btn" id="modRefresh">Обновить</button></div></div>
       <div class="panel" style="padding:0">
         <div class="tabs" id="modTabs">${tabs.map(([k,l])=>`<button data-mtab="${k}" class="${tab===k?'active':''}">${esc(l)}</button>`).join('')}</div>
         ${body}
@@ -848,35 +848,44 @@
   }
 
   async function moderationQueueHtml(){
-    const params = new URLSearchParams({ status:'pending', limit:'100', offset:'0' });
+    const params = new URLSearchParams({ status: moderationState.queueStatus || 'pending', limit:'100', offset:'0' });
     if(moderationState.kind) params.set('kind', moderationState.kind);
     if(moderationState.q) params.set('q', moderationState.q);
     const d = await apiFetch('/api/v1/catalog/admin/queue?' + params.toString());
     const rows = (d && d.entries) || []; const counts = (d && d.counts) || {};
+    const queueStatuses = [['pending','На модерации'],['approved','Одобренные'],['rejected','Отклонённые'],['all','Все статусы']];
     const head = `<div class="toolbar">
+        <select id="modQueueStatus">${queueStatuses.map(([v,l])=>`<option value="${v}" ${moderationState.queueStatus===v?'selected':''}>${esc(l)}</option>`).join('')}</select>
         <select id="modQueueKind">
           <option value="">Все типы</option>
           <option value="submission" ${moderationState.kind==='submission'?'selected':''}>Заявки</option>
           <option value="comment" ${moderationState.kind==='comment'?'selected':''}>Отзывы</option>
+          <option value="appeal" ${moderationState.kind==='appeal'?'selected':''}>Апелляции</option>
         </select>
         <input id="modQueueQ" placeholder="Поиск: заголовок / автор" value="${esc(moderationState.q)}"/>
         <button class="btn btnPrimary" id="modQueueApply">Применить</button>
       </div>`;
     const body = rows.length ? rows.map(e=>{
       const isComment = e.kind === 'comment';
-      const actions = `<button class="btn btnSm btnPrimary" data-mact="approve" data-mkind="${esc(e.kind)}" data-mid="${esc(e.id)}">Одобрить</button>
-          <button class="btn btnSm" data-mact="reject" data-mkind="${esc(e.kind)}" data-mid="${esc(e.id)}">Отклонить</button>`;
+      const details = e.kind==='appeal' ? 'Апелляция' : (e.url ? esc(e.url) : '');
+      const openBtn = `<button class="btn btnSm" data-mact="open" data-mid="${esc(e.id)}">Подробнее</button>`;
+      const modActions = e.status==='pending' || e.status==='open'
+        ? `<button class="btn btnSm btnPrimary" data-mact="approve" data-mkind="${esc(e.kind)}" data-mid="${esc(e.id)}">Одобрить</button>
+          <button class="btn btnSm" data-mact="reject" data-mkind="${esc(e.kind)}" data-mid="${esc(e.id)}">Отклонить</button>`
+        : '';
       return `<tr>
         <td>${modKindPill(e.kind)}</td>
-        <td style="max-width:380px">${esc(e.title||'—')}${isComment?`<div class="muted mono" style="font-size:11px">${esc(e.item_id||'')}</div>`:''}</td>
+        <td style="max-width:380px"><strong>${esc(e.title||'—')}</strong>
+          ${details?`<div class="muted" style="font-size:11px;word-break:break-all">${details}</div>`:''}
+          ${isComment?`<div class="muted mono" style="font-size:11px">${esc(e.item_id||'')}</div>`:''}</td>
         <td class="mono muted">${esc(e.owner||e.user_id||'—')}</td>
         <td class="mono muted">${esc(e.item_id||'—')}</td>
         <td class="muted">${esc(fmtDateTime(e.created_at))}</td>
         <td>${modStatusPill(e.status)}</td>
-        <td class="actions">${actions}</td>
+        <td class="actions">${openBtn} ${modActions}</td>
       </tr>`;
     }).join('') : '<tr><td colspan="7" class="empty">В очереди пусто</td></tr>';
-    const countsLine = `Заявки: ${counts.submission||0} · Отзывы: ${counts.comment||0} · Всего: ${(d&&d.total)||0}`;
+    const countsLine = `Заявки: ${counts.submission||0} · Отзывы: ${counts.comment||0} · Апелляции: ${counts.appeal||0} · Всего: ${(d&&d.total)||0}`;
     return `${head}<div class="tableWrap"><table>
         <thead><tr><th>Тип</th><th>Заголовок</th><th>Автор</th><th>Элемент</th><th>Дата</th><th>Статус</th><th class="right">Действия</th></tr></thead>
         <tbody>${body}</tbody></table></div>
@@ -911,6 +920,7 @@
         <td>${feat?pill('featured','pillPurple'):''} ${rec?pill('recommended','pillBlue'):''}</td>
         <td class="muted">${esc((it.updated_at||'').slice(0,10)||'—')}</td>
         <td class="actions">
+          <button class="btn btnSm" data-mact="open-item" data-mid="${esc(id)}">Подробнее</button>
           ${statusBtns.join(' ')}
           <button class="btn btnSm" data-mact="feature" data-mid="${esc(id)}" data-mflag="is_featured" data-mval="${feat?'0':'1'}">${feat?'− featured':'+ featured'}</button>
           <button class="btn btnSm" data-mact="feature" data-mid="${esc(id)}" data-mflag="is_recommended" data-mval="${rec?'0':'1'}">${rec?'− rec':'+ rec'}</button>
@@ -934,10 +944,12 @@
         <select id="modAppealsStatus">${statuses.map(([v,l])=>`<option value="${v}" ${moderationState.appealStatus===v?'selected':''}>${esc(l)}</option>`).join('')}</select>
       </div>`;
     const body = rows.length ? rows.map(ap=>{
+      const detailBtn = `<button class="btn btnSm" data-mact="open" data-mid="${esc(ap.id)}">Подробнее</button>`;
       const actions = ap.status==='open'
-        ? `<button class="btn btnSm btnPrimary" data-mact="appeal" data-mid="${esc(ap.id)}" data-mdecision="accepted">Принять</button>
+        ? `${detailBtn}
+           <button class="btn btnSm btnPrimary" data-mact="appeal" data-mid="${esc(ap.id)}" data-mdecision="accepted">Принять</button>
            <button class="btn btnSm" data-mact="appeal" data-mid="${esc(ap.id)}" data-mdecision="declined">Отклонить</button>`
-        : `<span class="muted">${esc(ap.resolver?('обработал '+ap.resolver):'—')}</span>`;
+        : `${detailBtn} <span class="muted">${esc(ap.resolver?('обработал '+ap.resolver):'—')}</span>`;
       return `<tr>
         <td class="muted">${esc(fmtDateTime(ap.created_at))}</td>
         <td class="mono muted">${esc(ap.item_id||'—')}</td>
@@ -1025,10 +1037,119 @@
       <div class="tableFooter"><span class="muted">Всего записей: ${(d&&d.total)||0}</span></div>`;
   }
 
+  // Карточка записи очереди: модератор видит URL, описание, скриншоты,
+  // историю ревью и причину отклонения, не заглядывая в JSON-файлы.
+  function modDetailRow(label, valueHtml){
+    return `<tr><th style="width:170px;text-align:left;color:var(--muted);font-weight:600;vertical-align:top">${esc(label)}</th><td>${valueHtml||'—'}</td></tr>`;
+  }
+  function modLink(url, label){
+    const href = String(url||'').trim();
+    if(!href) return '—';
+    if(!/^https?:\/\//i.test(href)) return esc(href);
+    return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" style="color:#9ecbff;word-break:break-all">${esc(label||href)}</a>`;
+  }
+  function modLinks(list){
+    const arr = Array.isArray(list) ? list : [];
+    if(!arr.length) return '—';
+    return arr.map((u,i)=>modLink(u, 'скриншот ' + (i+1))).join('<br>');
+  }
+  function modTags(tags){
+    const arr = Array.isArray(tags) ? tags : [];
+    return arr.length ? arr.map(t=>pill(t,'pillBlue')).join(' ') : '—';
+  }
+  async function openModerationEntry(id){
+    showModal('Запись модерации · ' + id, '<div class="empty">Загрузка…</div>');
+    let d;
+    try { d = await apiFetch('/api/v1/catalog/admin/queue/' + encodeURIComponent(id)); }
+    catch(e){ showModal('Запись модерации · ' + id, `<div class="empty">Ошибка: ${esc(e?.message||e)}</div>`); return; }
+    const e = (d && d.entry) || {};
+    const kindLabel = {submission:'Заявка на публикацию', comment:'Отзыв', appeal:'Апелляция'}[e.kind] || e.kind || 'Запись';
+    const rows = [];
+    rows.push(modDetailRow('Тип', modKindPill(e.kind)));
+    rows.push(modDetailRow('Статус', modStatusPill(e.status)));
+    rows.push(modDetailRow('Название', esc(e.title || e.item_title || '—')));
+    if(e.kind === 'submission'){
+      rows.push(modDetailRow('Подзаголовок', esc(e.subtitle || '—')));
+      rows.push(modDetailRow('Описание', `<div style="white-space:pre-wrap">${esc(e.description || '—')}</div>`));
+      rows.push(modDetailRow('URL', modLink(e.url)));
+      rows.push(modDetailRow('Категория', esc(e.category || '—')));
+      rows.push(modDetailRow('Теги', modTags(e.tags)));
+      rows.push(modDetailRow('Короткое имя', e.short_name ? `<span class="mono">/${esc(e.short_name)}</span>` : '—'));
+      rows.push(modDetailRow('Тип элемента', esc(e.type || '—')));
+      rows.push(modDetailRow('Иконка', e.icon ? modLink(e.icon, 'иконка') : '—'));
+      rows.push(modDetailRow('Фото', e.photo ? modLink(e.photo, 'фото') : '—'));
+      rows.push(modDetailRow('Скриншоты', modLinks(e.screenshots)));
+      rows.push(modDetailRow('Ревизия', esc(String(e.revision || 1))));
+      rows.push(modDetailRow('Статус элемента', modStatusPill(e.item_status)));
+      rows.push(modDetailRow('Отправлено', esc(fmtDateTime(e.submitted_at || e.created_at))));
+      rows.push(modDetailRow('Решение', esc(fmtDateTime(e.decided_at))));
+      rows.push(modDetailRow('Проверил', esc(e.reviewer || '—')));
+      rows.push(modDetailRow('Комментарий', esc(e.review_note || '—')));
+    } else if(e.kind === 'comment'){
+      rows.push(modDetailRow('Текст отзыва', `<div style="white-space:pre-wrap">${esc(e.text || e.title || '—')}</div>`));
+      if(e.rating !== undefined && e.rating !== null) rows.push(modDetailRow('Оценка', esc(String(e.rating))));
+      rows.push(modDetailRow('Элемент', esc(e.item_title || '—') + (e.item_id ? ` <span class="mono muted">(${esc(e.item_id)})</span>` : '')));
+      rows.push(modDetailRow('Создан', esc(fmtDateTime(e.created_at))));
+      rows.push(modDetailRow('Проверил', esc(e.reviewer || '—')));
+      rows.push(modDetailRow('Комментарий', esc(e.review_note || '—')));
+    } else if(e.kind === 'appeal'){
+      rows.push(modDetailRow('Текст апелляции', `<div style="white-space:pre-wrap">${esc(e.text || e.title || '—')}</div>`));
+      rows.push(modDetailRow('Элемент', esc(e.item_title || '—') + (e.item_id ? ` <span class="mono muted">(${esc(e.item_id)})</span>` : '')));
+      rows.push(modDetailRow('Создана', esc(fmtDateTime(e.created_at))));
+      rows.push(modDetailRow('Решена', esc(fmtDateTime(e.resolved_at))));
+      rows.push(modDetailRow('Кто решил', esc(e.resolver || '—')));
+      rows.push(modDetailRow('Комментарий', esc(e.resolution_note || '—')));
+    } else {
+      rows.push(modDetailRow('Текст', `<div style="white-space:pre-wrap">${esc(e.text || '—')}</div>`));
+    }
+    rows.push(modDetailRow('Автор', esc(e.owner || e.user_id || '—')));
+    rows.push(modDetailRow('ID элемента', `<span class="mono">${esc(e.item_id || '—')}</span>`));
+    rows.push(modDetailRow('Запись', `<span class="mono">${esc(e.id || id)}</span>`));
+    showModal(kindLabel + ' · ' + (e.title || id),
+      `<table class="table" style="margin:0"><tbody>${rows.join('')}</tbody></table>`);
+  }
+  async function openModerationItem(id){
+    showModal('Элемент каталога · ' + id, '<div class="empty">Загрузка…</div>');
+    let d;
+    try { d = await apiFetch('/api/v1/catalog/admin/items?limit=200&offset=0&q=' + encodeURIComponent(id)); }
+    catch(e){ showModal('Элемент каталога · ' + id, `<div class="empty">Ошибка: ${esc(e?.message||e)}</div>`); return; }
+    const items = (d && d.items) || [];
+    const it = items.find(x=>x.id === id);
+    if(!it){ showModal('Элемент каталога · ' + id, '<div class="empty">Элемент не найден</div>'); return; }
+    const rows = [];
+    rows.push(modDetailRow('Название', esc(it.title || '—')));
+    rows.push(modDetailRow('ID', `<span class="mono">${esc(it.id || '—')}</span>`));
+    rows.push(modDetailRow('Статус', modStatusPill(it.status)));
+    rows.push(modDetailRow('Тип', esc(it.type || 'miniapp')));
+    rows.push(modDetailRow('Владелец', esc(it.owner || '—')));
+    rows.push(modDetailRow('Подзаголовок', esc(it.subtitle || '—')));
+    rows.push(modDetailRow('Описание', `<div style="white-space:pre-wrap">${esc(it.description || '—')}</div>`));
+    rows.push(modDetailRow('URL', modLink(it.url)));
+    rows.push(modDetailRow('Категория', esc(it.category || '—')));
+    rows.push(modDetailRow('Теги', modTags(it.tags)));
+    rows.push(modDetailRow('Иконка', it.icon ? modLink(it.icon, 'иконка') : '—'));
+    rows.push(modDetailRow('Фото', it.photo ? modLink(it.photo, 'фото') : '—'));
+    rows.push(modDetailRow('Скриншоты', modLinks(it.screenshots)));
+    rows.push(modDetailRow('Флаги', `${it.is_featured?pill('featured','pillPurple'):''} ${it.is_recommended?pill('recommended','pillBlue'):''}`.trim() || '—'));
+    rows.push(modDetailRow('Проверил', esc(it.reviewer || '—')));
+    rows.push(modDetailRow('Комментарий', esc(it.review_note || '—')));
+    rows.push(modDetailRow('Создан', esc(fmtDateTime(it.created_at))));
+    rows.push(modDetailRow('Обновлён', esc(fmtDateTime(it.updated_at))));
+    showModal('Элемент каталога · ' + (it.title || id),
+      `<table class="table" style="margin:0"><tbody>${rows.join('')}</tbody></table>`);
+  }
+
   // Обработчики кнопок и фильтров активной вкладки модерации.
   function wireModerationActions(){
     // Фильтры вкладки «Очередь».
     document.getElementById('modQueueApply')?.addEventListener('click', ()=>{
+      moderationState.queueStatus = document.getElementById('modQueueStatus')?.value || 'pending';
+      moderationState.kind = document.getElementById('modQueueKind')?.value || '';
+      moderationState.q = (document.getElementById('modQueueQ')?.value || '').trim();
+      renderModeration();
+    });
+    document.getElementById('modQueueStatus')?.addEventListener('change', ()=>{
+      moderationState.queueStatus = document.getElementById('modQueueStatus')?.value || 'pending';
       moderationState.kind = document.getElementById('modQueueKind')?.value || '';
       moderationState.q = (document.getElementById('modQueueQ')?.value || '').trim();
       renderModeration();
@@ -1049,8 +1170,20 @@
     // Действия модерации (одобрение/отклонение/статус/флаги/апелляции).
     document.querySelectorAll('[data-mact]').forEach(btn=>btn.addEventListener('click', async()=>{
       const act = btn.dataset.mact; const id = btn.dataset.mid; const kind = btn.dataset.mkind || '';
+      if(act==='open'){ openModerationEntry(id); return; }
+      if(act==='open-item'){ openModerationItem(id); return; }
       try {
-        if(act==='approve' || act==='reject'){
+        if((act==='approve' || act==='reject') && kind==='appeal'){
+          // Апелляция из вкладки «Очередь»: решение принимает resolve_appeal,
+          // а не approve/reject заявки.
+          let note = '';
+          if(act==='reject'){
+            note = prompt('Причина отклонения апелляции (обязательно)'); if(note===null) return;
+            note = (note||'').trim(); if(!note){ alert('Нужна причина отклонения'); return; }
+          }
+          const decision = act==='approve' ? 'accepted' : 'declined';
+          await apiFetch('/api/v1/catalog/admin/appeals/' + encodeURIComponent(id) + '/resolve', { method:'POST', body:JSON.stringify({decision, note}) });
+        } else if(act==='approve' || act==='reject'){
           const base = kind==='comment' ? '/api/v1/catalog/admin/queue/comment/' : '/api/v1/catalog/admin/queue/';
           let note = '';
           if(act==='reject'){

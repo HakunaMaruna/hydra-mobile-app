@@ -57,22 +57,49 @@ app/src/main/java/com/haligali/messenger/miniapp/
 
 ## Публикация в общем каталоге
 
-- Каталог мини-приложений хранится в `landing/miniapps/catalog.json` и
-  отдаётся по `https://hydrachat.online/miniapps/catalog.json`.
-- Встроенный список (`MiniAppCatalog.fallback()`) используется при офлайне.
-- Чтобы опубликовать мини-приложение, добавьте запись в оба места:
-  `id`, `title`, `subtitle`, `version`, `permissions`, `featured`.
-- Все файлы, на которые ссылается карточка (`url`, `photo`, `preview`,
-  `screenshots` с доменом `hydrachat.online`), должны лежать в репозитории
-  в `landing/...`. Это проверяет `python3 scripts/validate_miniapps.py`
-  в `pr-gate` и `server-admin`.
-- Прод не редактируем вручную: источник правды — `catalog.json` и ассеты
-  в репозитории; перед выкладкой делаем бэкап прод-каталога.
-- Удаление редакционного приложения из runtime-стора должно быть явным:
-  добавьте его `id` в `removed_ids` в `landing/miniapps/catalog.json`.
-  Если запись случайно пропала из seed (например, после перезаписи файла),
-  `catalog.py` больше не удаляет её из `catalog_items.json` молча.
-- Погода (`weather_app`) уже опубликована и отмечена `featured: true`.
+Есть два пути:
+
+1. **Пользовательские приложения — через BotFather.** Разработчик создаёт
+   бота и публикует мини-приложение во вкладке «Публикация» мини-приложения
+   `botfather_app` (`POST /api/v1/botfather/apps`): создаётся черновик и
+   заявка на модерацию. Статус виден в «Моих публикациях»
+   (`GET /api/v1/miniapps/mine`). После одобрения элемент получает статус
+   `published` и попадает в `/api/v1/catalog`. Отклонённую/скрытую заявку
+   можно исправить и отправить снова или подать апелляцию.
+2. **Редакционные приложения Hydra** («Погода», «Курс валют», «Мосты», MAX,
+   Xytor VPS и т.п.) ведутся командой в репозитории:
+   - запись в `landing/miniapps/catalog.json` и, при необходимости,
+     `MiniAppCatalog.fallback()`;
+   - все файлы, на которые ссылается карточка (`url`, `photo`, `preview`,
+     `screenshots` с доменом `hydrachat.online`), лежат в `landing/...`;
+   - проверка: `python3 scripts/validate_miniapps.py` (запускается в
+     `pr-gate` и `server-admin`), обязательные id:
+     `weather_app`, `currency_app`, `xytor_vps`, `botfather_app`, `bridge`,
+     `max_web`;
+   - прод не редактируем вручную: источник правды — `catalog.json` и ассеты
+     в репозитории; перед выкладкой делаем бэкап прод-каталога;
+   - удаление редакционного приложения из runtime-стора должно быть явным:
+     добавьте его `id` в `removed_ids` в `landing/miniapps/catalog.json`.
+     Если запись случайно пропала из seed (например, после перезаписи файла),
+     `catalog.py` больше не удаляет её из `catalog_items.json` молча.
+
+### Модерация в админ-панели
+
+Раздел «Модерация приложений» (`server-admin/app.js`, admin-only +
+session/CSRF):
+
+- **Очередь** — заявки, отзывы и апелляции; фильтры по типу/статусу/поиску;
+  «Подробнее» показывает URL, описание, теги, скриншоты, владельца и историю
+  ревью. Одобрение публикует элемент, отклонение требует причину и уведомляет
+  автора.
+- **Элементы** — все статусы (`draft`, `pending`, `published`, `rejected`,
+  `moderation`, `hidden`), смена статуса, флаги `featured`/`recommended`.
+- **Апелляции** — принятие возвращает элемент в `pending`, отклонение
+  закрывает апелляцию с комментарием.
+- **Метрики** и **Журнал** — сводка и история действий модераторов.
+- API: `GET /api/v1/catalog/admin/{queue,queue/<id>,items,appeals,metrics,log}`;
+  POST `queue/<id>/{approve,reject}`, `items/<id>/{status,feature}`,
+  `appeals/<id>/resolve`.
 
 ## Кнопка «Добавить к себе»
 
@@ -126,20 +153,27 @@ app/src/main/java/com/haligali/messenger/miniapp/
 
 ### Как это работает в Hydra
 
-- Мини-приложения — веб (WebMiniApp): HTML/JS по URL.
-  Регистрация: запись в `landing/miniapps/catalog.json` и
-  `MiniAppCatalog.fallback()` с `type: "web"` и `url`.
-- Метаданные: запись в `landing/miniapps/catalog.json` и
-  `MiniAppCatalog.fallback()`.
+- Мини-приложения — веб (WebMiniApp): HTML/JS по URL. Редакционные
+  приложения регистрируются в `landing/miniapps/catalog.json` и
+  `MiniAppCatalog.fallback()` с `type: "web"` и `url`; пользовательские
+  публикуются через BotFather и модерацию.
+- Метаданные: `title`, `subtitle`, `description`, `url`, `short_name`,
+  `category`, `tags`, `icon`, `photo`, `screenshots`; для заявок хранятся в
+  `catalog_items.json` и `catalog_submissions.json`.
 - Токены: у нативных мини-приложений своих токенов нет. Если мини-приложению
   нужен backend или бот, разработчик создаёт бота через Hydra BotFather
-  (`@botfather` в приложении) и получает **токен бота** (пароль бота).
-  Токен используется для подключения к серверу Hydra:
-  адрес сервера, логин — адрес бота, пароль — токен.
-- Управление ботом/токенами: команды BotFather (`/show`, `/token`,
-  `/setname`, `/setdescription`, `/settags`, `/public`, `/revoke`).
-- Публикация мини-приложения в каталоге: добавить запись в catalog.json
-  и fallback, установить `featured: true` для показа в каталоге.
+  (`botfather_app`) и получает **токен бота** (пароль XMPP-аккаунта бота).
+  Токен используется для подключения к серверу Hydra: адрес сервера, логин —
+  адрес бота, пароль — токен.
+- Управление ботом/токенами: вкладка «Боты» в BotFather и API
+  `/api/v1/botfather/bots` (создание, список, перевыпуск токена).
+- Публикация мини-приложения: вкладка «Публикация» в BotFather
+  (`POST /api/v1/botfather/apps`) → пре-модерация в разделе «Модерация
+  приложений» админ-панели → статус `published` → каталог.
+- Аутентификация запросов из мини-приложения: подписанный `initData` с
+  `hash=` (дождаться `window.__HYDRA_INIT_DATA` / `Hydra.initData()` до 8 с).
+  Владельческие роуты `/api/v1/botfather/*` и `/api/v1/miniapps/*` не требуют
+  Basic-пароля; админские `/api/v1/catalog/admin/*` требуют сессию панели.
 - «Добавить к себе»: кнопка в мини-приложении вызывает
   `MiniAppWidgets.addWidget(...)` — виджет появляется на главном экране.
 

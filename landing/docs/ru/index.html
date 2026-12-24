@@ -199,6 +199,12 @@
     <li>Долгое нажатие включает режим редактирования: виджет можно убрать крестиком.</li>
     <li>Данные виджета обновляются автоматически.</li>
   </ul>
+  <h3>Публикация и модерация</h3>
+  <ul>
+    <li>Разработчик создаёт бота и публикует мини-приложение через мини-приложение «BotFather» (вкладка «Публикация»).</li>
+    <li>Заявка проходит пре-модерацию в админ-панели, раздел «Модерация приложений»: очередь, карточка заявки, одобрение/отклонение, скрытие и апелляции.</li>
+    <li>После одобрения приложение появляется в каталоге «Боты и приложения»; до этого статус виден во вкладке «Мои публикации».</li>
+  </ul>
   <p>Подробно: <a href="/docs/ru/miniapps.html">Мини-приложения — создание и публикация →</a></p>
 </section>
 
@@ -335,10 +341,12 @@
     <tr><td><code>GET /api/public/miniapps/&lt;id&gt;/ratings</code></td><td>Средняя оценка и список отзывов.</td></tr>
     <tr><td><code>POST /api/public/miniapps/&lt;id&gt;/rating</code></td><td>Поставить оценку 1..5.</td></tr>
     <tr><td><code>POST /api/public/miniapps/&lt;id&gt;/review</code></td><td>Добавить отзыв (до 500 символов).</td></tr>
-    <tr><td><code>POST /api/public/miniapps/verify</code></td><td>Проверить данные пользователя.</td></tr>
+    <tr><td><code>POST /api/v1/botfather/apps</code></td><td>Опубликовать мини-приложение через BotFather (черновик + заявка на модерацию).</td></tr>
+    <tr><td><code>GET /api/v1/miniapps/mine</code></td><td>Мои приложения, заявки и статусы модерации.</td></tr>
+    <tr><td><code>POST /api/public/miniapps/verify</code></td><td>Проверить подписанный <code>initData</code>.</td></tr>
   </table>
   <p>Тело запроса на оценку: <code>{"initData":"...","score":5}</code>. Тело запроса на отзыв: <code>{"initData":"...","text":"..."}</code>.</p>
-  <p>Данные пользователя передаются в строке <code>initData</code>. Мини-приложение получает её через <code>Hydra.initData()</code>.</p>
+  <p>Данные пользователя передаются в подписанной строке <code>initData</code> (с <code>hash=</code>). В WebView подпись приходит асинхронно в <code>window.__HYDRA_INIT_DATA</code>; дождитесь её перед запросом.</p>
 </section>
 
 <section class="doc-card" id="security">
