@@ -57,6 +57,84 @@ _DEFAULT_STATS = {
     "opens_count": 0,
 }
 
+# Virtual bot layer: public bots (public_api.public_bots()) are exposed through
+# the same /api/v1/catalog endpoints as mini-apps but never persisted into
+# catalog_items.json (their source is /opt/botfather/bots.json). Tests patch
+# this function to keep landing-seed expectations deterministic.
+BOT_AVATAR_EXTS = (".png", ".jpg", ".jpeg", ".webp")
+
+
+def _public_bot_items():
+    """Build catalog items for public bots (type="bot"), keyed by bot name."""
+    try:
+        from hg_panel import public_api
+        data = public_api.public_bots()
+    except Exception:
+        return {}
+    out = {}
+    base = (os.environ.get("CATALOG_PUBLIC_BASE", "https://hydrachat.online") or "").rstrip("/")
+    avatars_dir = getattr(public_api, "BOT_AVATARS_DIR", "") or ""
+    for entry in (data.get("bots") or []):
+        if not isinstance(entry, dict):
+            continue
+        name = str(entry.get("name") or "").strip().lower()
+        if not catalog_valid_item_id(name):
+            continue
+        # Fail-closed: only explicitly public entries enter the catalog.
+        if entry.get("public") is not True:
+            continue
+        photo = ""
+        if base and avatars_dir:
+            for ext in BOT_AVATAR_EXTS:
+                if os.path.exists(os.path.join(avatars_dir, name + ext)):
+                    photo = "%s/api/public/bots/%s/avatar" % (base, name)
+                    break
+        featured = bool(entry.get("featured"))
+        out[name] = {
+            "id": name,
+            "type": "bot",
+            "title": str(entry.get("displayName") or name),
+            "subtitle": "",
+            "description": str(entry.get("description") or ""),
+            "icon": "",
+            "photo": photo,
+            "url": "",
+            "jid": str(entry.get("jid") or (name + "@localhost")),
+            "owner": str(entry.get("owner") or ""),
+            "status": "published",
+            "category": "",
+            "tags": list(entry.get("tags") or []),
+            "is_recommended": False,
+            "is_featured": featured,
+            "badges": ["featured"] if featured else [],
+            "screenshots": [],
+            "stats": {},
+            "created_at": str(entry.get("created") or ""),
+            "updated_at": _now(),
+        }
+    return out
+
+
+def _bot_favorites_for(uid):
+    """Server-side favourites (переиспользуется как viewer.installed для ботов)."""
+    uid = catalog_valid_user(uid)
+    if not uid:
+        return set()
+    try:
+        from hg_panel import public_api
+        return set(public_api.bot_favorites(uid) or [])
+    except Exception:
+        return set()
+
+
+def _resolve_item_locked(items, item_id):
+    """Stored mini-app first, then the virtual public-bot layer."""
+    item = items.get(item_id)
+    if item is not None:
+        return item
+    return _public_bot_items().get(item_id)
+
+
 _ITEMS_CACHE = None  # catalog_items dict, seeded once from landing catalog.json
 
 
@@ -287,14 +365,29 @@ def _recompute_stats_locked(stats, user_items, ratings, comments, item_id, item=
     return st
 
 
-def _item_public(item, stats, user_items, ratings, uid=None):
+def _is_bot_item(item):
+    return str((item or {}).get("type") or "").lower() == "bot"
+
+
+def _viewer_installed(item, uid, user_items, bot_favorites=None):
+    """installed = active user_item (mini-app) OR server favourites (bot)."""
+    if not uid:
+        return False
+    ui = (user_items.get(uid) or {}).get(item["id"]) if isinstance(user_items.get(uid), dict) else None
+    if isinstance(ui, dict) and not ui.get("removed_at"):
+        return True
+    if _is_bot_item(item) and bot_favorites and item["id"] in bot_favorites:
+        return True
+    return False
+
+
+def _item_public(item, stats, user_items, ratings, uid=None, bot_favorites=None):
     st = stats.get(item["id"])
     if not isinstance(st, dict):
         st = _DEFAULT_STATS
     viewer = {"installed": False, "my_rating": None, "can_install": True}
     if uid:
-        ui = (user_items.get(uid) or {}).get(item["id"]) if isinstance(user_items.get(uid), dict) else None
-        viewer["installed"] = bool(ui and not ui.get("removed_at"))
+        viewer["installed"] = _viewer_installed(item, uid, user_items, bot_favorites)
         item_ratings = ratings.get(item["id"]) if isinstance(ratings, dict) else None
         if isinstance(item_ratings, dict) and uid in item_ratings:
             try:
@@ -369,8 +462,20 @@ def catalog_list(item_type=None, category=None, q=None, sort="default",
         user_items = _load_json(CATALOG_USER_ITEMS_FILE) or {}
         if not isinstance(user_items, dict):
             user_items = {}
+        comments = _load_json(CATALOG_COMMENTS_FILE) or {}
+        if not isinstance(comments, dict):
+            comments = {}
+        # Virtual layer: public bots are listed next to mini-apps but never
+        # persisted into catalog_items.json. Stored items win on id conflicts.
+        all_items = dict(items)
+        for bid, bot in _public_bot_items().items():
+            if bid not in all_items:
+                all_items[bid] = bot
+                stats[bid] = _compute_stats(bot, user_items, ratings, comments)
+        bot_favs = _bot_favorites_for(uid) if uid else set()
+        viewer_bot_favs = _bot_favorites_for(viewer_uid) if viewer_uid else set()
         filtered = []
-        for item in items.values():
+        for item in all_items.values():
             if item.get("status") != "published":
                 continue
             if item_type and item.get("type") != item_type:
@@ -379,10 +484,8 @@ def catalog_list(item_type=None, category=None, q=None, sort="default",
                 continue
             if want_recommended is not None and bool(item.get("is_recommended")) != want_recommended:
                 continue
-            if uid:
-                ui = (user_items.get(uid) or {}).get(item.get("id"))
-                if not (isinstance(ui, dict) and not ui.get("removed_at")):
-                    continue
+            if uid and not _viewer_installed(item, uid, user_items, bot_favs):
+                continue
             if not _item_matches_tokens(item, tokens):
                 continue
             filtered.append(item)
@@ -416,7 +519,8 @@ def catalog_list(item_type=None, category=None, q=None, sort="default",
                                          0 if i.get("is_recommended") else 1))
         total = len(filtered)
         page = filtered[offset:offset + limit]
-        out = [_item_public(i, stats, user_items, ratings, uid=viewer_uid) for i in page]
+        out = [_item_public(i, stats, user_items, ratings, uid=viewer_uid,
+                            bot_favorites=viewer_bot_favs) for i in page]
     return {"items": out, "total": total, "limit": limit, "offset": offset}
 
 
@@ -427,10 +531,9 @@ def catalog_get(item_id, user_id=None):
     uid = catalog_valid_user(user_id)
     with _CATALOG_LOCK:
         items = _load_items_locked()
-        item = items.get(item_id)
+        item = _resolve_item_locked(items, item_id)
         if not item or item.get("status") != "published":
             return None
-        stats = _load_stats_locked(items)
         ratings = _load_json(CATALOG_RATINGS_FILE) or {}
         comments = _load_json(CATALOG_COMMENTS_FILE) or {}
         user_items = _load_json(CATALOG_USER_ITEMS_FILE) or {}
@@ -440,6 +543,10 @@ def catalog_get(item_id, user_id=None):
             comments = {}
         if not isinstance(user_items, dict):
             user_items = {}
+        stats = _load_stats_locked(items)
+        if item_id not in stats:
+            stats[item_id] = _compute_stats(item, user_items, ratings, comments)
+        bot_favs = _bot_favorites_for(uid) if uid else set()
         item_ratings = ratings.get(item_id)
         dist = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
         if isinstance(item_ratings, dict):
@@ -452,7 +559,8 @@ def catalog_get(item_id, user_id=None):
             if isinstance(c, dict) and c.get("status") == "published"
         ]
         pub.sort(key=lambda c: str(c.get("created_at", "")), reverse=True)
-        public_item = _item_public(item, stats, user_items, ratings, uid=uid)
+        public_item = _item_public(item, stats, user_items, ratings, uid=uid,
+                                   bot_favorites=bot_favs)
     return {
         "item": public_item,
         "stats": public_item["stats"],
@@ -473,7 +581,7 @@ def catalog_install(user_id, item_id):
         return None, "bad_item"
     with _CATALOG_LOCK:
         items = _load_items_locked()
-        item = items.get(item_id)
+        item = _resolve_item_locked(items, item_id)
         if not item:
             return None, "not_found"
         user_items = _load_json(CATALOG_USER_ITEMS_FILE) or {}
@@ -492,7 +600,8 @@ def catalog_install(user_id, item_id):
         ratings = _load_json(CATALOG_RATINGS_FILE) or {}
         comments = _load_json(CATALOG_COMMENTS_FILE) or {}
         st = _recompute_stats_locked(stats, user_items, ratings, comments, item_id, item)
-        _save_json(CATALOG_STATS_FILE, stats)
+        if item_id in items:
+            _save_json(CATALOG_STATS_FILE, stats)
     return {"installed": True, "installs_count": int(st.get("installs_count", 0))}, None
 
 
@@ -505,7 +614,7 @@ def catalog_uninstall(user_id, item_id):
         return None, "bad_item"
     with _CATALOG_LOCK:
         items = _load_items_locked()
-        item = items.get(item_id)
+        item = _resolve_item_locked(items, item_id)
         if not item:
             return None, "not_found"
         user_items = _load_json(CATALOG_USER_ITEMS_FILE) or {}
@@ -524,7 +633,8 @@ def catalog_uninstall(user_id, item_id):
         ratings = _load_json(CATALOG_RATINGS_FILE) or {}
         comments = _load_json(CATALOG_COMMENTS_FILE) or {}
         st = _recompute_stats_locked(stats, user_items, ratings, comments, item_id, item)
-        _save_json(CATALOG_STATS_FILE, stats)
+        if item_id in items:
+            _save_json(CATALOG_STATS_FILE, stats)
     return {"installed": False, "installs_count": int(st.get("installs_count", 0))}, None
 
 
@@ -540,7 +650,7 @@ def catalog_rating(item_id, user_id, score):
         return None, "bad_score"
     with _CATALOG_LOCK:
         items = _load_items_locked()
-        item = items.get(item_id)
+        item = _resolve_item_locked(items, item_id)
         if not item:
             return None, "not_found"
         ratings = _load_json(CATALOG_RATINGS_FILE) or {}
@@ -556,7 +666,8 @@ def catalog_rating(item_id, user_id, score):
         user_items = _load_json(CATALOG_USER_ITEMS_FILE) or {}
         comments = _load_json(CATALOG_COMMENTS_FILE) or {}
         st = _recompute_stats_locked(stats, user_items, ratings, comments, item_id, item)
-        _save_json(CATALOG_STATS_FILE, stats)
+        if item_id in items:
+            _save_json(CATALOG_STATS_FILE, stats)
     return {
         "score": score,
         "rating_avg": float(st.get("rating_avg", BAYESIAN_PRIOR)),
@@ -602,7 +713,7 @@ def catalog_add_comment(item_id, user_id, user_name, text, rating=None):
     user_name = str(user_name or uid).strip()[:64] or uid
     with _CATALOG_LOCK:
         items = _load_items_locked()
-        item = items.get(item_id)
+        item = _resolve_item_locked(items, item_id)
         if not item:
             return None, "not_found"
         comments = _load_json(CATALOG_COMMENTS_FILE) or {}
@@ -628,7 +739,8 @@ def catalog_add_comment(item_id, user_id, user_name, text, rating=None):
         ratings = _load_json(CATALOG_RATINGS_FILE) or {}
         user_items = _load_json(CATALOG_USER_ITEMS_FILE) or {}
         _recompute_stats_locked(stats, user_items, ratings, comments, item_id, item)
-        _save_json(CATALOG_STATS_FILE, stats)
+        if item_id in items:
+            _save_json(CATALOG_STATS_FILE, stats)
     return comment, None
 
 
@@ -731,7 +843,7 @@ def catalog_report(item_id, user_id, reason):
         return None, "bad_reason"
     with _CATALOG_LOCK:
         items = _load_items_locked()
-        item = items.get(item_id)
+        item = _resolve_item_locked(items, item_id)
         if not item:
             return None, "not_found"
         reports = _load_json(CATALOG_REPORTS_FILE) or {}
@@ -752,7 +864,9 @@ def catalog_report(item_id, user_id, reason):
             if isinstance(r, dict) and r.get("item_id") == item_id and r.get("status") == "open"
         )
         auto_hidden = False
-        if open_count >= REPORT_HIDE_THRESHOLD:
+        # Virtual bots are not stored in catalog_items.json: never persist them
+        # as a side effect of auto-hiding; moderation happens via BotFather.
+        if open_count >= REPORT_HIDE_THRESHOLD and item_id in items:
             item["status"] = "moderation"
             item["updated_at"] = _now()
             _save_json(CATALOG_ITEMS_FILE, items)
@@ -762,7 +876,8 @@ def catalog_report(item_id, user_id, reason):
         comments = _load_json(CATALOG_COMMENTS_FILE) or {}
         user_items = _load_json(CATALOG_USER_ITEMS_FILE) or {}
         _recompute_stats_locked(stats, user_items, ratings, comments, item_id, item)
-        _save_json(CATALOG_STATS_FILE, stats)
+        if item_id in items:
+            _save_json(CATALOG_STATS_FILE, stats)
     return {
         "report": report,
         "open_reports": open_count,

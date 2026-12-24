@@ -59,4 +59,35 @@ public class BotsCatalogMappingTest {
         assertEquals(11, e.commentsCount);
         assertEquals(4.0, e.myRating, 0.0001);
     }
+
+    @Test
+    public void mapsServerBotItemWithTypeBotAndSystemFlag() throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("id", "botfather_bot");
+        o.put("type", "bot");
+        o.put("title", "BotFather");
+        o.put("description", "Создаёт ботов Hydra");
+        o.put("owner", "system");
+        o.put("photo", "https://hydrachat.online/api/public/bots/botfather_bot/avatar");
+        o.put("badges", new org.json.JSONArray(Arrays.asList("featured")));
+        o.put("is_featured", true);
+        JSONObject viewer = new JSONObject();
+        viewer.put("installed", true);
+        viewer.put("my_rating", 5);
+        o.put("viewer", viewer);
+
+        CatalogApi.CatalogItem it = CatalogApi.parseItem(o);
+        BotsActivity.BotEntry e = BotsActivity.fromCatalogItem(it);
+        assertEquals("botfather_bot", e.name);
+        assertEquals("bot", e.type);
+        assertEquals("botfather_bot@localhost", e.jid);
+        assertEquals("BotFather", e.displayName);
+        assertEquals("Создаёт ботов Hydra", e.description);
+        assertEquals("system", e.owner);
+        assertTrue(e.system);
+        assertTrue(e.featured);
+        assertTrue(e.installed);
+        assertEquals(5.0, e.myRating, 0.0001);
+        assertEquals("https://hydrachat.online/api/public/bots/botfather_bot/avatar", e.photoUrl);
+    }
 }
