@@ -2299,7 +2299,7 @@ public class XmppManager {
                 try {
                     android.net.Uri compressed = com.haligali.messenger.util.MediaStore.compressImage(ctx, src, 1600, 82);
                     if (compressed != null) sendUri = compressed;
-                } catch (Throwable ignored) {}
+                } catch (Exception ignored) {}
                 com.haligali.messenger.util.MediaStore.UploadResult up =
                         com.haligali.messenger.util.MediaStore.uploadEncrypted(ctx, sendUri,
                                 pct -> ChatStore.updateUploadProgress(stanzaId,
@@ -2332,7 +2332,7 @@ public class XmppManager {
                         .addAttribute("post", postId)
                         .addAttribute("channel", channelJid)
                         .build());
-            } catch (Throwable ignored) {}
+            } catch (Exception ignored) {}
             muc.sendMessage(mb);
             emitMessage(m);
             return true;
@@ -2341,7 +2341,7 @@ public class XmppManager {
             try {
                 ChatStore.updateUploadProgress(m.id, -1, false);
                 ChatStore.updateMessageStatus(discussionJid, m.id, -1);
-            } catch (Throwable ignored) {}
+            } catch (Exception ignored) {}
             return false;
         }
     }

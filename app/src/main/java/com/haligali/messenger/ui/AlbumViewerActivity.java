@@ -144,7 +144,7 @@ public class AlbumViewerActivity extends BaseActivity {
             o.inJustDecodeBounds = true;
             InputStream in = open(ctx, uri);
             if (in == null) return null;
-            try { BitmapFactory.decodeStream(in, null, o); } finally { try { in.close(); } catch (Throwable ignored) {} }
+            try { BitmapFactory.decodeStream(in, null, o); } finally { try { in.close(); } catch (Exception ignored) {} }
             if (o.outWidth <= 0 || o.outHeight <= 0) return null;
             int sample = 1;
             while ((o.outWidth / sample > 1600 || o.outHeight / sample > 1600) && sample < 32) sample *= 2;
@@ -153,8 +153,8 @@ public class AlbumViewerActivity extends BaseActivity {
             in = open(ctx, uri);
             if (in == null) return null;
             try { return BitmapFactory.decodeStream(in, null, o2); }
-            finally { try { in.close(); } catch (Throwable ignored) {} }
-        } catch (Throwable ignored) {
+            finally { try { in.close(); } catch (Exception ignored) {} }
+        } catch (Exception ignored) {
             return null;
         }
     }
@@ -165,7 +165,7 @@ public class AlbumViewerActivity extends BaseActivity {
                 return new java.io.FileInputStream(new File(uri.getPath()));
             }
             return ctx.getContentResolver().openInputStream(uri);
-        } catch (Throwable ignored) {
+        } catch (Exception ignored) {
             return null;
         }
     }

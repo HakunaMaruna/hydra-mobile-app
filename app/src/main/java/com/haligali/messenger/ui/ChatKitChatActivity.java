@@ -247,7 +247,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     for (Uri uri : uris) {
                         if (uri == null) continue;
                         if (added >= room) { overflow = true; break; }
-                        try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
+                        try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
                         previewSelected.add(uri);
                         added++;
                     }
@@ -1472,7 +1472,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                                 android.view.ViewGroup.LayoutParams.MATCH_PARENT));
                         iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-                        try { iv.setImageURI(selected.get(idx)); } catch (Throwable ignored) {}
+                        try { iv.setImageURI(selected.get(idx)); } catch (Exception ignored) {}
                         cell.addView(iv);
                         if (selected.size() > 1) {
                             android.widget.TextView remove = new android.widget.TextView(this);
@@ -1491,13 +1491,13 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                                 if (idx < selected.size() && selected.size() > 1) {
                                     selected.remove(idx);
                                     refreshThumbs[0].run();
-                                    try { preview.setImageURI(selected.get(0)); } catch (Throwable ignored) {}
+                                    try { preview.setImageURI(selected.get(0)); } catch (Exception ignored) {}
                                 }
                             });
                             cell.addView(remove);
                         }
                         cell.setOnClickListener(x -> {
-                            try { preview.setImageURI(selected.get(idx)); } catch (Throwable ignored) {}
+                            try { preview.setImageURI(selected.get(idx)); } catch (Exception ignored) {}
                         });
                         thumbs.addView(cell);
                     }

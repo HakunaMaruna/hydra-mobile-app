@@ -3430,7 +3430,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 ctx.startActivity(i);
                 return;
             }
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
         String src = com.haligali.messenger.util.MediaStore.albumLocalSource(m, index);
         if (src == null && m.albumMediaUrls != null && index < m.albumMediaUrls.size()) {
             String u = m.albumMediaUrls.get(index);
