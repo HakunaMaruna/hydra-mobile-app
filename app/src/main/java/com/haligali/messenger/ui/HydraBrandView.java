@@ -144,37 +144,55 @@ public class HydraBrandView extends View {
 
     /**
      * Embedded screens (login/home) draw a transparent vector logo —
-     * "hy" inside a chat bubble, wordmark below — so the emblem sits on
-     * the parent card background with no bitmap rectangle behind it.
+     * "hy messenger" wordmark with the v2 brand tagline below — so the
+     * emblem sits on the parent card background with no bitmap rectangle
+     * behind it.
      */
     private void drawVectorLogo(Canvas canvas) {
-        // Text-only brand lockup for embedded screens: a large "hydra"
-        // wordmark (gradient) with the tagline below. No emblem, no
-        // background — sits directly on the parent card.
         float w = getWidth();
         float h = getHeight();
         if (w <= 0 || h <= 0) return;
         float cx = w / 2f;
-        float nameSize = h * 0.40f;
 
+        // Wordmark: "hy messenger" in the v2 green gradient. Auto-fit to 88%
+        // of the view width so long localized line never clips on narrow
+        // screens (previously a fixed size tuned for the short "hydra").
         android.graphics.Paint namePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         namePaint.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD));
         namePaint.setTextAlign(android.graphics.Paint.Align.CENTER);
+        String name = "hy messenger";
+        float nameSize = h * 0.34f;
         namePaint.setTextSize(nameSize);
+        float maxNameWidth = w * 0.88f;
+        float nameWidth = namePaint.measureText(name);
+        if (nameWidth > maxNameWidth) {
+            nameSize *= maxNameWidth / nameWidth;
+            namePaint.setTextSize(nameSize);
+        }
         namePaint.setShader(new android.graphics.LinearGradient(
-                cx - nameSize * 2.4f, 0, cx + nameSize * 2.4f, 0,
-                new int[]{0xFF22D3EE, 0xFF2DD4BF, 0xFF4ADE80}, null,
+                cx - nameSize * 3.0f, 0, cx + nameSize * 3.0f, 0,
+                new int[]{0xFF9BF2CB, 0xFF22C58B, 0xFF0EB07F}, null,
                 android.graphics.Shader.TileMode.CLAMP));
-        float nameBaseline = h * 0.54f;
-        canvas.drawText("hydra", cx, nameBaseline, namePaint);
+        float nameBaseline = h * 0.52f;
+        canvas.drawText(name, cx, nameBaseline, namePaint);
         namePaint.setShader(null);
 
+        // Tagline: same three words as the v2 brand sheet; auto-fit because
+        // the bullet-separated line is much longer than the old one.
         android.graphics.Paint tagPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         tagPaint.setColor(0xFF8A94A6);
         tagPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
-        tagPaint.setTextSize(h * 0.088f);
-        tagPaint.setLetterSpacing(0.42f);
-        canvas.drawText("SECURE MESSENGER", cx, nameBaseline + h * 0.20f, tagPaint);
+        tagPaint.setLetterSpacing(0.12f);
+        String tagline = "SECURE • ANONYMOUS • ENCRYPTED";
+        float tagSize = h * 0.075f;
+        tagPaint.setTextSize(tagSize);
+        float maxTagWidth = w * 0.90f;
+        float tagWidth = tagPaint.measureText(tagline);
+        if (tagWidth > maxTagWidth) {
+            tagSize *= maxTagWidth / tagWidth;
+            tagPaint.setTextSize(tagSize);
+        }
+        canvas.drawText(tagline, cx, nameBaseline + h * 0.18f, tagPaint);
     }
 
     @Override
