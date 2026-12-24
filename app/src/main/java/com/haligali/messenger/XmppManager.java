@@ -1659,7 +1659,10 @@ public class XmppManager {
         // never gate them behind channel OWNER/ADMIN roles.
         if (ChatStore.isBridgePeer(roomJid)) {
             if (isRoomMember(roomJid) || isSelfOccupant(roomJid)) return true;
-            try { return ownOccupant(roomJid) != null; } catch (Throwable ignored) { return false; }
+            try { return ownOccupant(roomJid) != null; } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("XMPP", "bridge ownOccupant failed room=" + roomJid + ": " + t);
+                return false;
+            }
         }
         String role = channelRole(roomJid);
         boolean manager = "OWNER".equals(role) || "ADMIN".equals(role);
@@ -2981,7 +2984,9 @@ public class XmppManager {
                 if (ChatStore.typeOf(roomJid) != com.haligali.messenger.model.ChatType.GROUP) {
                     ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.GROUP);
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("XMPP", "bridge type repair failed room=" + roomJid + ": " + t);
+            }
             return com.haligali.messenger.model.ChatType.GROUP;
         }
         com.haligali.messenger.model.ChatType stored = ChatStore.typeOf(roomJid);
