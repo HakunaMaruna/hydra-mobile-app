@@ -62,6 +62,16 @@ app/src/main/java/com/haligali/messenger/miniapp/
 - Встроенный список (`MiniAppCatalog.fallback()`) используется при офлайне.
 - Чтобы опубликовать мини-приложение, добавьте запись в оба места:
   `id`, `title`, `subtitle`, `version`, `permissions`, `featured`.
+- Все файлы, на которые ссылается карточка (`url`, `photo`, `preview`,
+  `screenshots` с доменом `hydrachat.online`), должны лежать в репозитории
+  в `landing/...`. Это проверяет `python3 scripts/validate_miniapps.py`
+  в `pr-gate` и `server-admin`.
+- Прод не редактируем вручную: источник правды — `catalog.json` и ассеты
+  в репозитории; перед выкладкой делаем бэкап прод-каталога.
+- Удаление редакционного приложения из runtime-стора должно быть явным:
+  добавьте его `id` в `removed_ids` в `landing/miniapps/catalog.json`.
+  Если запись случайно пропала из seed (например, после перезаписи файла),
+  `catalog.py` больше не удаляет её из `catalog_items.json` молча.
 - Погода (`weather_app`) уже опубликована и отмечена `featured: true`.
 
 ## Кнопка «Добавить к себе»

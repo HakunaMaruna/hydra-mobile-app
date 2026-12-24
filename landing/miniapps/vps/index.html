@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>Xytor VPS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css?v=9">
+</head>
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="6" rx="2"/>
+            <rect x="3" y="14" width="18" height="6" rx="2"/>
+            <path d="M7 7h.01M7 17h.01"/>
+          </svg>
+        </div>
+        <div>
+          <p class="brand-name">Xytor VPS</p>
+          <p class="brand-sub">Личный кабинет серверов</p>
+        </div>
+      </div>
+      <button class="icon-btn" id="btnRefresh" aria-label="Обновить" title="Обновить">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+          <path d="M21 3v6h-6"/>
+        </svg>
+      </button>
+    </header>
+
+    <main class="main">
+      <!-- OVERVIEW -->
+      <section class="screen active" id="screen-overview">
+        <div class="hero">
+          <div class="hero-topline">
+            <p class="eyebrow">Личный кабинет</p>
+            <span class="rec-badge" title="Проверено Hydra">Рекомендовано Hydra</span>
+          </div>
+          <div class="balance-row">
+            <div class="balance-value" id="balanceValue">—</div>
+            <div class="balance-currency" id="balanceCurrency">₽</div>
+          </div>
+          <div class="hero-meta">
+            <span class="meta-pill" id="discountPill">Аккаунт Hydra</span>
+            <span class="meta-pill muted" id="accountEmail">загрузка…</span>
+          </div>
+          <div class="hero-actions">
+            <button class="btn-primary btn-sm" id="btnTopup">Пополнить</button>
+            <button class="btn-ghost btn-sm" id="btnHistory">История</button>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <button class="stat-card" data-go="servers" data-filter="all">
+            <span class="stat-label">Всего VPS</span>
+            <span class="stat-value" id="statTotal">0</span>
+          </button>
+          <button class="stat-card" data-go="servers" data-filter="active">
+            <span class="stat-label">Активны</span>
+            <span class="stat-value ok" id="statActive">0</span>
+          </button>
+          <button class="stat-card" data-go="servers" data-filter="provisioning">
+            <span class="stat-label">Создаются</span>
+            <span class="stat-value warn" id="statProv">0</span>
+          </button>
+          <button class="stat-card accent" id="btnQuickBuy">
+            <span class="stat-label">Новый сервер</span>
+            <span class="stat-value plus">+</span>
+          </button>
+        </div>
+
+        <div class="section-head">
+          <h2>Серверы</h2>
+          <button class="text-btn" data-go="servers" data-filter="all">Все</button>
+        </div>
+        <div class="server-list" id="overviewServers">
+          <div class="skeleton-list">
+            <div class="skeleton"></div><div class="skeleton"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SERVERS -->
+      <section class="screen" id="screen-servers">
+        <div class="section-head page-head">
+          <div>
+            <p class="eyebrow">Инфраструктура</p>
+            <h2>Серверы</h2>
+          </div>
+          <button class="btn-primary btn-sm" id="btnBuyFromList">Купить</button>
+        </div>
+        <div class="filters" id="serverFilters">
+          <button class="filter active" data-filter="all">Все</button>
+          <button class="filter" data-filter="active">Активные</button>
+          <button class="filter" data-filter="provisioning">Создаются</button>
+          <button class="filter" data-filter="suspended">Остановлены</button>
+        </div>
+        <div class="server-list" id="serversList"></div>
+      </section>
+
+      <!-- BUY -->
+      <section class="screen" id="screen-buy">
+        <div class="section-head page-head">
+          <div>
+            <p class="eyebrow">Новый сервер</p>
+            <h2>Покупка VPS</h2>
+          </div>
+        </div>
+
+        <div class="form-card">
+          <div class="notice" id="buyBalanceNotice">
+            <span class="notice-dot"></span>
+            <span id="buyBalanceNoticeText">Баланс проверяется перед созданием сервера.</span>
+          </div>
+          <label class="field">
+            <span class="field-label">Локация</span>
+            <select id="buyLocation" class="input"></select>
+          </label>
+          <label class="field">
+            <span class="field-label">Тариф</span>
+            <select id="buyPlan" class="input"></select>
+            <span class="field-hint" id="planHint"></span>
+          </label>
+          <label class="field">
+            <span class="field-label">Операционная система</span>
+            <select id="buyImage" class="input"></select>
+            <select id="buyVersion" class="input" style="margin-top:8px"></select>
+          </label>
+          <label class="field">
+            <span class="field-label">Имя сервера</span>
+            <input id="buyName" class="input" placeholder="my_vps_1" autocomplete="off" maxlength="49">
+            <span class="field-hint">Латиница, цифры, _ (2–49)</span>
+          </label>
+          <label class="field">
+            <span class="field-label">Hostname <span class="muted">(необязательно)</span></span>
+            <input id="buyHostname" class="input" placeholder="vps1.example.com" autocomplete="off" maxlength="253">
+          </label>
+          <label class="field">
+            <span class="field-label">Root-пароль</span>
+            <div class="input-row">
+              <input id="buyPassword" class="input" type="password" placeholder="Минимум 8 символов" autocomplete="new-password">
+              <button class="icon-btn small" id="btnGenPass" type="button" aria-label="Сгенерировать пароль" title="Сгенерировать">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+              </button>
+              <button class="icon-btn small" id="btnTogglePass" type="button" aria-label="Показать пароль" title="Показать">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>
+              </button>
+            </div>
+          </label>
+          <label class="field">
+            <span class="field-label">Период</span>
+            <select id="buyPeriod" class="input">
+              <option value="month" selected>30 дней</option>
+              <option value="day">1 день</option>
+            </select>
+          </label>
+
+          <div class="buy-summary" id="buySummary">
+            <div class="buy-summary-row"><span>К оплате</span><strong id="buyPrice">—</strong></div>
+            <div class="buy-summary-row muted"><span>Цена без скидки</span><span id="buyListPrice">—</span></div>
+          </div>
+
+          <p class="form-error" id="buyError" role="alert"></p>
+          <button class="btn-primary btn-full" id="btnCreateServer">Создать сервер</button>
+          <p class="form-note">Сервер создаётся без автопродления на стороне xytor. Продление — через этот кабинет.</p>
+        </div>
+      </section>
+
+      <!-- ADMIN -->
+      <section class="screen" id="screen-admin">
+        <div class="section-head page-head">
+          <div>
+            <p class="eyebrow">Управление</p>
+            <h2>Админ-панель</h2>
+          </div>
+          <button class="btn-ghost btn-sm" id="btnAdminRefresh">Обновить</button>
+        </div>
+
+        <div class="stats-grid admin-stats">
+          <div class="stat-card"><span class="stat-label">Баланс реселлера</span><span class="stat-value" id="admResellerBalance">—</span></div>
+          <div class="stat-card"><span class="stat-label">Пользователи</span><span class="stat-value" id="admUsers">0</span></div>
+          <div class="stat-card"><span class="stat-label">Серверы (xytor)</span><span class="stat-value" id="admServers">0</span></div>
+          <div class="stat-card"><span class="stat-label">Ожидают оплаты</span><span class="stat-value warn" id="admPending">0</span></div>
+        </div>
+
+        <div class="section-head"><h2>Пополнения</h2></div>
+        <div class="admin-list" id="admTopups"></div>
+
+        <div class="section-head" style="margin-top:18px"><h2>Пользователи</h2></div>
+        <div class="admin-list" id="admUsersList"></div>
+
+        <div class="section-head" style="margin-top:18px"><h2>Серверы</h2></div>
+        <div class="admin-list" id="admServersList"></div>
+
+        <div class="section-head" style="margin-top:18px"><h2>Конфигурация</h2></div>
+        <div class="form-card" id="admConfig"></div>
+      </section>
+    </main>
+
+    <!-- SERVER DETAIL SHEET -->
+    <div class="sheet-backdrop" id="sheetBackdrop" aria-hidden="true">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="Сервер">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <div>
+            <p class="eyebrow" id="sheetStatus">—</p>
+            <h3 id="sheetTitle">Сервер</h3>
+            <p class="sheet-sub" id="sheetSub">—</p>
+          </div>
+          <button class="icon-btn" id="sheetClose" aria-label="Закрыть">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <div class="sheet-body" id="sheetBody"></div>
+      </div>
+    </div>
+
+    <!-- CONFIRM / ACTION MODAL -->
+    <div class="modal-backdrop" id="modalBackdrop" aria-hidden="true">
+      <div class="modal" role="dialog" aria-modal="true">
+        <h3 id="modalTitle">Подтверждение</h3>
+        <p id="modalText"></p>
+        <div class="modal-extra" id="modalExtra"></div>
+        <p class="form-error" id="modalError"></p>
+        <div class="modal-actions">
+          <button class="btn-ghost" id="modalCancel">Отмена</button>
+          <button class="btn-primary" id="modalOk">Продолжить</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOPUP / HISTORY SHEET -->
+    <div class="modal-backdrop" id="topupBackdrop" aria-hidden="true">
+      <div class="modal" role="dialog" aria-modal="true">
+        <h3 id="topupTitle">Пополнение баланса</h3>
+        <p id="topupText">Введите сумму. Мы создадим запрос на пополнение и покажем реквизиты/ссылку оплаты.</p>
+        <div class="modal-extra">
+          <label class="field" style="margin:0">
+            <span class="field-label">Сумма, ₽</span>
+            <input id="topupAmount" class="input" type="number" min="10" max="200000" step="1" placeholder="1000">
+          </label>
+          <div id="topupResult" class="topup-result" style="display:none"></div>
+        </div>
+        <p class="form-error" id="topupError"></p>
+        <div class="modal-actions">
+          <button class="btn-ghost" id="topupCancel">Закрыть</button>
+          <button class="btn-primary" id="topupSubmit">Создать запрос</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sheet-backdrop" id="historyBackdrop" aria-hidden="true">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="История">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <div>
+            <p class="eyebrow">Баланс</p>
+            <h3>История</h3>
+            <p class="sheet-sub" id="historySub">Операции по аккаунту</p>
+          </div>
+          <button class="icon-btn" id="historyClose" aria-label="Закрыть">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <div class="sheet-body" id="historyBody"></div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <nav class="tabbar" aria-label="Навигация">
+      <button class="tab active" data-tab="overview">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+        <span>Обзор</span>
+      </button>
+      <button class="tab" data-tab="servers">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg>
+        <span>Серверы</span>
+      </button>
+      <button class="tab" data-tab="buy">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/></svg>
+        <span>Купить</span>
+      </button>
+      <button class="tab admin-only" data-tab="admin" id="tabAdmin" style="display:none">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v5c0 5-3 7.5-7 9-4-1.5-7-4-7-9V6l7-3Z"/><path d="m9 12 2 2 4-5"/></svg>
+        <span>Админ</span>
+      </button>
+    </nav>
+  </div>
+  <script src="./app.js?v=9"></script>
+</body>
+</html>

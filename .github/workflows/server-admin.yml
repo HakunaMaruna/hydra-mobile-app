@@ -5,11 +5,17 @@ on:
     branches: [ main, feature/ejabberd-admin ]
     paths:
       - 'server-admin/**'
+      - 'landing/miniapps/**'
+      - 'landing/bots/avatars/**'
+      - 'scripts/validate_miniapps.py'
       - 'server/botfather/botfather.py'
       - '.github/workflows/server-admin.yml'
   pull_request:
     paths:
       - 'server-admin/**'
+      - 'landing/miniapps/**'
+      - 'landing/bots/avatars/**'
+      - 'scripts/validate_miniapps.py'
       - 'server/botfather/botfather.py'
       - '.github/workflows/server-admin.yml'
   workflow_dispatch:
@@ -25,6 +31,7 @@ jobs:
       - name: Validate HTML + JS
         shell: bash
         run: |
+          python3 scripts/validate_miniapps.py
           python3 - <<'PY'
           from html.parser import HTMLParser
           HTMLParser().feed(open('server-admin/index.html').read())

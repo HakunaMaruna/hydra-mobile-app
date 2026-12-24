@@ -136,6 +136,7 @@ def _resolve_item_locked(items, item_id):
 
 
 _ITEMS_CACHE = None  # catalog_items dict, seeded once from landing catalog.json
+_REMOVED_IDS_CACHE: set[str] = set()
 
 
 def _now():
@@ -192,10 +193,11 @@ def _badges_for(app):
 
 def _seed_items_from_landing():
     """Build initial items from landing/miniapps/catalog.json (run once)."""
-    global _ITEMS_CACHE
+    global _ITEMS_CACHE, _REMOVED_IDS_CACHE
     if _ITEMS_CACHE is not None:
         return _ITEMS_CACHE
     _ITEMS_CACHE = {}
+    _REMOVED_IDS_CACHE = set()
     try:
         with open(LANDING_CATALOG_JSON, "r", encoding="utf-8") as f:
             landing = json.load(f)
@@ -204,6 +206,11 @@ def _seed_items_from_landing():
     apps = landing.get("apps") if isinstance(landing, dict) else None
     if not isinstance(apps, list):
         return _ITEMS_CACHE
+    raw_removed = landing.get("removed_ids") if isinstance(landing, dict) else None
+    if isinstance(raw_removed, list):
+        _REMOVED_IDS_CACHE = {
+            str(item).strip().lower() for item in raw_removed if str(item).strip()
+        }
     for idx, app in enumerate(apps):
         if not isinstance(app, dict):
             continue
@@ -263,17 +270,16 @@ def _load_items_locked():
                     continue
                 stored[field] = seeded[field]
                 changed = True
-    # Удалённые из landing catalog редакционные приложения не должны оставаться
-    # в каталоге навсегда: раньше _load_items_locked только добавлял/обновлял seed
-    # и после переименования botfather -> botfather_app (или удаления приложения)
-    # в catalog_items.json оставался мёртвый дубль с несуществующим id/url.
-    # Пользовательские публикации (owner = JID) не трогаем.
+    # Удаляем из runtime-стора только явно перечисленные `removed_ids`:
+    # случайное исчезновение записи из landing catalog (например, после
+    # перезаписи catalog.json при деплое) не должно молча убирать mini app
+    # из выдачи. Пользовательские публикации (owner = JID) не трогаем.
     if seed:
         for item_id in list(items.keys()):
             stored = items.get(item_id)
             if not isinstance(stored, dict):
                 continue
-            if stored.get("owner") == "hydra" and item_id not in seed:
+            if stored.get("owner") == "hydra" and item_id in _REMOVED_IDS_CACHE:
                 items.pop(item_id, None)
                 changed = True
     if changed:

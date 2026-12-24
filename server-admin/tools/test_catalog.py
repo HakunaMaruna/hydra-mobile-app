@@ -179,7 +179,8 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(2, admin["counts"]["open"])
         self.assertIsNone(catalog.catalog_get("weather_app"))
 
-    def test_stale_editorial_items_are_pruned(self):
+    def test_missing_seed_editorial_item_is_preserved(self):
+        # Случайно пропавшая из landing seed запись не должна исчезать из API.
         items = catalog._load_json(catalog.CATALOG_ITEMS_FILE)
         items["botfather"] = {"id": "botfather", "type": "miniapp", "title": "BotFather",
                               "owner": "hydra", "status": "published", "url": "/old"}
@@ -187,11 +188,31 @@ class CatalogTest(unittest.TestCase):
                              "owner": "alice@localhost", "status": "published"}
         catalog._save_json(catalog.CATALOG_ITEMS_FILE, items)
         loaded = catalog._load_items_locked()
+        self.assertIn("botfather", loaded)
+        self.assertIn("user_app", loaded)
+        self.assertIn("weather_app", loaded)
+        # Состояние сохраняется на диск.
+        on_disk = catalog._load_json(catalog.CATALOG_ITEMS_FILE)
+        self.assertIn("botfather", on_disk)
+        self.assertIn("user_app", on_disk)
+
+    def test_explicit_removed_ids_are_pruned(self):
+        items = catalog._load_json(catalog.CATALOG_ITEMS_FILE)
+        items["botfather"] = {"id": "botfather", "type": "miniapp", "title": "BotFather",
+                              "owner": "hydra", "status": "published", "url": "/old"}
+        items["user_app"] = {"id": "user_app", "type": "miniapp", "title": "User app",
+                             "owner": "alice@localhost", "status": "published"}
+        catalog._save_json(catalog.CATALOG_ITEMS_FILE, items)
+        with open(self.landing_path, encoding="utf-8") as f:
+            landing = json.load(f)
+        landing["removed_ids"] = ["botfather"]
+        with open(self.landing_path, "w", encoding="utf-8") as f:
+            json.dump(landing, f)
+        catalog._ITEMS_CACHE = None
+        loaded = catalog._load_items_locked()
         self.assertNotIn("botfather", loaded)
         self.assertIn("user_app", loaded)
-        # Из landing catalog приложения остаются.
         self.assertIn("weather_app", loaded)
-        # И состояние сохраняется на диск.
         on_disk = catalog._load_json(catalog.CATALOG_ITEMS_FILE)
         self.assertNotIn("botfather", on_disk)
         self.assertIn("user_app", on_disk)

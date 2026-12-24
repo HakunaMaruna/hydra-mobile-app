@@ -24,6 +24,9 @@ jobs:
       - name: Check no new ignored Throwables (ratchet)
         run: python3 scripts/check_ignored_throwables.py
 
+      - name: Validate mini app catalog (required apps + assets)
+        run: python3 scripts/validate_miniapps.py
+
       - name: Validate mini apps (BotFather HTML + inline JS)
         shell: bash
         run: |
