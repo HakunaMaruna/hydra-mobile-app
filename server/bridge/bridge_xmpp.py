@@ -47,6 +47,11 @@ def ensure_muc_room(room_jid: str, owner_jid: str, title: str = "") -> dict[str,
     # post comments UI, which breaks normal chat writing for imported dialogs.
     _run(["change_room_option", name, service, "moderated", "false"])
     _run(["change_room_option", name, service, "members_by_default", "true"])
+    # Telegram bridge rooms are private: never list them in the public MUC
+    # directory or expose the participant list to non-members.
+    _run(["change_room_option", name, service, "public", "false"])
+    _run(["change_room_option", name, service, "public_list", "false"])
+    _run(["change_room_option", name, service, "allow_subscription", "false"])
     # Affiliate owner and bridge bot. В ejabberd 24.12+ ejabberdctl ждёт
     # отдельные аргументы user и host, а не полный JID одной строкой.
     for jid, aff in ((owner_jid.split("/")[0], "owner"), (BOT_JID, "owner")):
