@@ -1615,6 +1615,8 @@
     <string name="miniapp_host_dialog_title">Оценка %1$s</string>
     <string name="miniapp_host_load_error">Не удалось загрузить приложение: %1$s</string>
     <string name="miniapp_host_retry">Повторить</string>
+    <string name="miniapp_host_minimize">Свернуть</string>
+    <string name="miniapp_host_minimized">Свёрнуто</string>
     <string name="my_mini_apps_open_catalog">Открыть каталог</string>
     <string name="my_mini_apps_empty">Пока нет приложений</string>
     <string name="my_mini_apps_empty_subtitle">Добавьте приложения из каталога — они появятся здесь, а их виджеты можно вынести на главный экран.</string>

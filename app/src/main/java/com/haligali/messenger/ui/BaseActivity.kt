@@ -43,6 +43,17 @@ open class BaseActivity : AppCompatActivity() {
         com.haligali.messenger.util.FontPrefs.applyRecursive(window?.decorView)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Если мини-приложение свёрнуто, его плашка должна быть доступна на любом экране.
+        com.haligali.messenger.miniapp.MiniAppHost.onActivityResume(this)
+    }
+
+    override fun onDestroy() {
+        com.haligali.messenger.miniapp.MiniAppHost.onActivityDestroyed(this)
+        super.onDestroy()
+    }
+
     /**
      * AMOLED (P2-4): чистый чёрный фон/системные панели поверх тёмной темы.
      * Корневой контент и window background перекрашиваются в #000000; карточки
