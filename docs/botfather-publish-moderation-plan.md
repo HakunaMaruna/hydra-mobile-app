@@ -443,6 +443,7 @@ Mini app не может напрямую говорить по XMPP, поэто
   `scripts/test_botfather_miniapp.js` (DOM-прогон JS); в CI добавлены прогон серверных
   `tools/test_*.py` (`server-admin.yml`) и валидация мини-приложения (`pr-gate.yml`).
 - Контракт заморожен в `.opencode/team/P3_CONTRACT.md`.
+- **Скриншоты для каталога:** `landing/miniapps/botfather/shot1..3.png` (360×640, стиль как у weather/currency) — запись `botfather` в `landing/miniapps/catalog.json` ссылалась на них, но файлов в репо не было (404 в карточке/деталях). `pr-gate.yml` теперь проверяет существование файлов скриншотов.
 
 ### ✅ P4 — Метрики и уведомления модерации (сделано)
 - **P4.2 Метрики:** `hg_panel/submissions.py` — `moderation_metrics()` (read-only): счётчики
