@@ -89,7 +89,7 @@ object MiniAppHost {
         title.text = app.title
         title.setTextColor(activity.getColor(com.haligali.messenger.R.color.chats_text_primary))
         title.textSize = 17f
-        title.setTypeface(null, android.graphics.Typeface.BOLD)
+        com.haligali.messenger.util.FontPrefs.applyStyle(title, android.graphics.Typeface.BOLD)
         title.maxLines = 1
         title.ellipsize = android.text.TextUtils.TruncateAt.END
         titlePill.addView(title)
@@ -150,7 +150,7 @@ object MiniAppHost {
         val rateBtn = TextView(activity)
         rateBtn.text = activity.getString(com.haligali.messenger.R.string.miniapp_host_rate)
         rateBtn.textSize = 12f
-        rateBtn.setTypeface(null, android.graphics.Typeface.BOLD)
+        com.haligali.messenger.util.FontPrefs.applyStyle(rateBtn, android.graphics.Typeface.BOLD)
         // Капсула-островок, как у кнопок в шапке.
         rateBtn.background = activity.getDrawable(com.haligali.messenger.R.drawable.bg_chat_header_island)
         rateBtn.setTextColor(activity.getColor(com.haligali.messenger.R.color.chats_text_primary))
@@ -270,7 +270,7 @@ object MiniAppHost {
         val retryBtn = android.widget.TextView(activity)
         retryBtn.text = activity.getString(com.haligali.messenger.R.string.miniapp_host_retry)
         retryBtn.textSize = 14f
-        retryBtn.setTypeface(null, android.graphics.Typeface.BOLD)
+        com.haligali.messenger.util.FontPrefs.applyStyle(retryBtn, android.graphics.Typeface.BOLD)
         retryBtn.background = activity.getDrawable(com.haligali.messenger.R.drawable.bg_chat_header_island)
         retryBtn.setTextColor(activity.getColor(com.haligali.messenger.R.color.hg_primary))
         retryBtn.setPadding(dp(activity, 16), dp(activity, 8), dp(activity, 16), dp(activity, 8))

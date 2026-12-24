@@ -24,12 +24,23 @@ open class BaseActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Фабрика должна встать до setContentView() наследника, иначе статичные
+        // TextView из layout получат только обход дерева после инфляции.
+        com.haligali.messenger.util.FontPrefs.install(this)
         applyAmoledBlack()
+    }
+
+    override fun onContentChanged() {
+        super.onContentChanged()
+        // Страховка для экранов/диалогов, где фабрика не сработала или контент
+        // был добавлен программно: обходим дерево и выставляем выбранный шрифт.
+        com.haligali.messenger.util.FontPrefs.applyRecursive(window?.decorView)
     }
 
     override fun onPostCreate(savedInstanceState: Bundle?) {
         super.onPostCreate(savedInstanceState)
         applyAmoledBlack()
+        com.haligali.messenger.util.FontPrefs.applyRecursive(window?.decorView)
     }
 
     /**

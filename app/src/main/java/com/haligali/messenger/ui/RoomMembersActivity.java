@@ -380,7 +380,7 @@ public class RoomMembersActivity extends BaseActivity {
                 tv.setBackgroundColor(getColor(R.color.hg_surface_2));
                 tv.setTextColor(getColor(R.color.text_secondary));
                 tv.setTextSize(13);
-                tv.setTypeface(null, android.graphics.Typeface.BOLD);
+                com.haligali.messenger.util.FontPrefs.applyStyle(tv, android.graphics.Typeface.BOLD);
                 tv.setLetterSpacing(0.06f);
                 return new Holder(tv, null, null, null);
             }
@@ -399,7 +399,7 @@ public class RoomMembersActivity extends BaseActivity {
             avatar.setGravity(android.view.Gravity.CENTER);
             avatar.setTextColor(getColor(R.color.white));
             avatar.setTextSize(16);
-            avatar.setTypeface(null, android.graphics.Typeface.BOLD);
+            com.haligali.messenger.util.FontPrefs.applyStyle(avatar, android.graphics.Typeface.BOLD);
             inner.addView(avatar);
             LinearLayout texts = new LinearLayout(RoomMembersActivity.this);
             texts.setOrientation(LinearLayout.VERTICAL);

@@ -1526,6 +1526,12 @@
     <string name="voice_stop">Остановить</string>
     <string name="settings_font_size">Размер шрифта</string>
     <string name="settings_font_size_hint">Размер текста интерфейса</string>
+    <string name="settings_font">Шрифт</string>
+    <string name="settings_font_hint">Шрифт текста в приложении</string>
+    <string name="settings_font_dialog_title">Шрифт</string>
+    <string name="font_benbow">Benbow</string>
+    <string name="font_j_audio">J Audio Cassette</string>
+    <string name="font_palqa">Palqa</string>
     <plurals name="community_add_selected_count">
         <item quantity="one">Выбран %1$d чат</item>
         <item quantity="few">Выбрано %1$d чата</item>

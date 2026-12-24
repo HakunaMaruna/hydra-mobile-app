@@ -267,7 +267,7 @@ public class BotsActivity extends BaseActivity {
             boolean active = currentChip == modes[i];
             c.setBackgroundResource(active ? R.drawable.bg_cat_chip_active : R.drawable.bg_cat_chip);
             c.setTextColor(active ? getColor(R.color.hg_cat_on_link) : getColor(R.color.hg_cat_text_muted));
-            c.setTypeface(null, active ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            com.haligali.messenger.util.FontPrefs.applyStyle(c, active ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
         }
     }
 
@@ -1003,7 +1003,7 @@ public class BotsActivity extends BaseActivity {
         tv.setTextSize(13);
         tv.setPadding(0, (int) (10 * getResources().getDisplayMetrics().density), 0, 0);
         tv.setTextColor(getColor(R.color.text_secondary));
-        tv.setTypeface(null, android.graphics.Typeface.BOLD);
+        com.haligali.messenger.util.FontPrefs.applyStyle(tv, android.graphics.Typeface.BOLD);
         return tv;
     }
 

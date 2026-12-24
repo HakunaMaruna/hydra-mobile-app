@@ -476,7 +476,7 @@ public class WallActivity extends BaseActivity implements XmppManager.XmppListen
         title.setText(R.string.wall_settings_title);
         title.setTextSize(18f);
         title.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
-        title.setTypeface(null, Typeface.BOLD);
+        com.haligali.messenger.util.FontPrefs.applyStyle(title, Typeface.BOLD);
         root.addView(title);
 
         LinearLayout body = new LinearLayout(this);
@@ -513,7 +513,7 @@ public class WallActivity extends BaseActivity implements XmppManager.XmppListen
         TextView close = new TextView(this);
         close.setText(R.string.wall_settings_close);
         close.setTextSize(15f);
-        close.setTypeface(null, Typeface.BOLD);
+        com.haligali.messenger.util.FontPrefs.applyStyle(close, Typeface.BOLD);
         close.setTextColor(ContextCompat.getColor(this, R.color.hg_primary_text));
         close.setPadding(0, dp(12), 0, dp(8));
         close.setGravity(android.view.Gravity.END);

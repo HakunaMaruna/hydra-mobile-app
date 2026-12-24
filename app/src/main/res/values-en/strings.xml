@@ -655,4 +655,10 @@ cache</string>
     <string name="mini_app_currency_subtitle">Current rates</string>
     <string name="mini_app_currency_desc">Mini app: currency rates</string>
     <string name="mini_app_currency_desc2">Mini app: current currency rates</string>
+    <string name="settings_font">Font</string>
+    <string name="settings_font_hint">Font used across the app</string>
+    <string name="settings_font_dialog_title">Font</string>
+    <string name="font_benbow">Benbow</string>
+    <string name="font_j_audio">J Audio Cassette</string>
+    <string name="font_palqa">Palqa</string>
 </resources>

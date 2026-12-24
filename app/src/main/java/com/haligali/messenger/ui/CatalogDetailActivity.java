@@ -629,7 +629,7 @@ public class CatalogDetailActivity extends BaseActivity {
         author.setText(userName);
         author.setTextColor(getColor(R.color.text_primary));
         author.setTextSize(14f);
-        author.setTypeface(null, Typeface.BOLD);
+        com.haligali.messenger.util.FontPrefs.applyStyle(author, Typeface.BOLD);
         author.setSingleLine(true);
         header.addView(author);
 
@@ -638,7 +638,7 @@ public class CatalogDetailActivity extends BaseActivity {
             score.setText("  ★ " + r.rating);
             score.setTextColor(getColor(R.color.hg_primary));
             score.setTextSize(13f);
-            score.setTypeface(null, Typeface.BOLD);
+            com.haligali.messenger.util.FontPrefs.applyStyle(score, Typeface.BOLD);
             header.addView(score);
         }
 

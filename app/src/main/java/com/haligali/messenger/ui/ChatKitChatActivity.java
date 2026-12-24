@@ -1803,7 +1803,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             hdr.setTextColor(getColor(R.color.text_secondary));
             hdr.setTextSize(13);
             hdr.setPadding(dp(12), dp(8), dp(12), dp(4));
-            hdr.setTypeface(null, android.graphics.Typeface.BOLD);
+            com.haligali.messenger.util.FontPrefs.applyStyle(hdr, android.graphics.Typeface.BOLD);
             list.addView(hdr);
             // Chips
             for (final MentionCandidate cand : items) {
@@ -2182,8 +2182,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 t.setBackgroundResource(on ? R.drawable.bg_tab_active : 0);
                 t.setTextColor(ContextCompat.getColor(this,
                         on ? R.color.hg_primary_text : R.color.text_secondary));
-                t.setTypeface(on ? android.graphics.Typeface.DEFAULT_BOLD
-                        : android.graphics.Typeface.DEFAULT);
+                com.haligali.messenger.util.FontPrefs.applyStyle(t, on  ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
             }
         }
 
@@ -2845,7 +2844,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 final Object item = items.get(position);
                 final android.content.Context ctx = holder.root.getContext();
                 holder.text.setText(null);
-                holder.text.setTypeface(android.graphics.Typeface.DEFAULT);
+                com.haligali.messenger.util.FontPrefs.applyStyle(holder.text, android.graphics.Typeface.NORMAL);
                 holder.text.setGravity(android.view.Gravity.CENTER);
                 holder.text.setPadding(0, 0, 0, 0);
                 holder.image.setImageDrawable(null);
@@ -2875,7 +2874,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     holder.text.setVisibility(View.VISIBLE);
                     holder.text.setText(header.title);
                     holder.text.setTextSize(15);
-                    holder.text.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                    com.haligali.messenger.util.FontPrefs.applyStyle(holder.text, android.graphics.Typeface.BOLD);
                     holder.text.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary));
                     holder.text.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
                     holder.text.setPadding(dp(14), 0, dp(20), 0);
@@ -2895,7 +2894,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     holder.text.setVisibility(View.VISIBLE);
                     holder.text.setText("↗ " + getString(R.string.sticker_pack_share));
                     holder.text.setTextSize(15);
-                    holder.text.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                    com.haligali.messenger.util.FontPrefs.applyStyle(holder.text, android.graphics.Typeface.BOLD);
                     holder.text.setTextColor(ContextCompat.getColor(ctx, R.color.hg_primary_text));
                     holder.root.setBackgroundResource(R.drawable.bg_chip);
                     holder.root.setOnClickListener(v -> offerSharePack(e.pack));
@@ -3607,7 +3606,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             titleView.setText(title);
             titleView.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
             titleView.setTextSize(20f);
-            titleView.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            com.haligali.messenger.util.FontPrefs.applyStyle(titleView, android.graphics.Typeface.BOLD);
             android.widget.LinearLayout.LayoutParams titleLp = new android.widget.LinearLayout.LayoutParams(
                     0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             titleView.setLayoutParams(titleLp);
@@ -3630,7 +3629,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             b.setText(text);
             b.setAllCaps(false);
             b.setTextSize(15f);
-            b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            com.haligali.messenger.util.FontPrefs.applyStyle(b, android.graphics.Typeface.BOLD);
             b.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
             b.setBackgroundResource(primary ? R.drawable.bg_btn_primary : R.drawable.bg_btn_secondary);
             android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(

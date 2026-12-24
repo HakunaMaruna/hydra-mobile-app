@@ -215,7 +215,7 @@ public class CommunitiesActivity extends BaseActivity {
                     title.setTextColor(androidx.core.content.ContextCompat.getColor(
                             CommunitiesActivity.this, R.color.text_primary));
                     title.setTextSize(15f);
-                    title.setTypeface(null, android.graphics.Typeface.BOLD);
+                    com.haligali.messenger.util.FontPrefs.applyStyle(title, android.graphics.Typeface.BOLD);
                     subtitle = new TextView(CommunitiesActivity.this);
                     subtitle.setTextColor(androidx.core.content.ContextCompat.getColor(
                             CommunitiesActivity.this, R.color.text_secondary));

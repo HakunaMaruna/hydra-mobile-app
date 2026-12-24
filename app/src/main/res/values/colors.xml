@@ -53,17 +53,17 @@
          light; the same names stay light in values-night where the bubble is dark. -->
     <color name="hg_bubble_in">#FFFFFF</color>
     <color name="hg_bubble_in_end">#FFFFFF</color>
-    <color name="hg_bubble_out">#E3F3EA</color>
-    <color name="hg_bubble_out_end">#E3F3EA</color>
+    <color name="hg_bubble_out">#178554</color>
+    <color name="hg_bubble_out_end">#178554</color>
     <color name="hg_quote_in">#EFEFF1</color>
-    <color name="hg_quote_out">#140E2B1D</color>
-    <color name="hg_quote_out_stroke">#178554</color>
-    <color name="hg_bubble_out_text">#0E2B1D</color>
-    <color name="hg_meta_on_primary">#3F6B58</color>
-    <color name="hg_tick_on_primary_dim">#3F6B58</color>
+    <color name="hg_quote_out">#26FFFFFF</color>
+    <color name="hg_quote_out_stroke">#66FFFFFF</color>
+    <color name="hg_bubble_out_text">#FFFFFF</color>
+    <color name="hg_meta_on_primary">#D9FFFFFF</color>
+    <color name="hg_tick_on_primary_dim">#CCFFFFFF</color>
     <color name="hg_tick_error_on_primary">#B3261E</color>
     <color name="hg_tick_read">#34D399</color>
-    <color name="hg_tick_read_on_primary">#0E6B44</color>
+    <color name="hg_tick_read_on_primary">#FFFFFF</color>
     <!-- Waveform lives on a fixed dark capsule (bg_voice_capsule*), so it stays a
          light-on-dark colour in both themes; the light values match values-night. -->
     <color name="hg_wave_in_played">#7FB79A</color>

@@ -1380,7 +1380,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.body.setVisibility(View.VISIBLE);
             h.body.setText(R.string.msg_deleted);
             h.body.setAlpha(1f);
-            h.body.setTypeface(null, android.graphics.Typeface.ITALIC);
+            com.haligali.messenger.util.FontPrefs.applyStyle(h.body, android.graphics.Typeface.ITALIC);
             android.view.ViewGroup.LayoutParams blp = h.body.getLayoutParams();
             if (blp instanceof LinearLayout.LayoutParams) {
                 LinearLayout.LayoutParams llp = (LinearLayout.LayoutParams) blp;
@@ -1395,7 +1395,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
         } else {
             h.body.setAlpha(1f);
-            h.body.setTypeface(null, android.graphics.Typeface.NORMAL);
+            com.haligali.messenger.util.FontPrefs.applyStyle(h.body, android.graphics.Typeface.NORMAL);
         }
         if (!tombstone) {
             // Reset bubble/body sizing that media binders may override.
@@ -2131,17 +2131,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 tv.setText(btn.label);
                 tv.setGravity(Gravity.CENTER);
                 tv.setTextSize(15f);
-                tv.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                com.haligali.messenger.util.FontPrefs.applyStyle(tv, android.graphics.Typeface.BOLD);
                 tv.setMaxLines(2);
                 tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 // Project redesign: dark capsule with a subtle outline instead of
                 // the bright article-supplied fill colour.
                 tv.setTextColor(ContextCompat.getColor(ctx, R.color.chats_text_primary));
-                android.graphics.Typeface interFont = null;
-                try {
-                    interFont = androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.inter_semibold);
-                } catch (Throwable ignored) {}
-                if (interFont != null) tv.setTypeface(interFont);
                 tv.setBackgroundResource(R.drawable.bg_chats_action_pill);
                 tv.setElevation(dp(h, 2));
                 tv.setPadding(dp(h, 16), dp(h, 11), dp(h, 16), dp(h, 11));
@@ -2329,7 +2324,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         TextView qv = new TextView(ctx);
         qv.setText(q);
         qv.setTextSize(16f);
-        qv.setTypeface(null, android.graphics.Typeface.BOLD);
+        com.haligali.messenger.util.FontPrefs.applyStyle(qv, android.graphics.Typeface.BOLD);
         qv.setTextColor(mainColor);
         qv.setLineSpacing(dp(h, 2), 1f);
         qv.setPadding(0, dp(h, 2), 0, dp(h, 2));
@@ -2373,7 +2368,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             TextView check = new TextView(ctx);
             check.setText(chosen ? "✓" : "");
             check.setTextSize(11f);
-            check.setTypeface(null, android.graphics.Typeface.BOLD);
+            com.haligali.messenger.util.FontPrefs.applyStyle(check, android.graphics.Typeface.BOLD);
             check.setGravity(android.view.Gravity.CENTER);
             check.setTextColor(ContextCompat.getColor(ctx, R.color.hg_on_primary));
             android.graphics.drawable.GradientDrawable box = new android.graphics.drawable.GradientDrawable();
@@ -2391,7 +2386,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             label.setTextSize(14f);
             label.setTextColor(mainColor);
             label.setLineSpacing(dp(h, 1), 1f);
-            if (chosen) label.setTypeface(null, android.graphics.Typeface.BOLD);
+            if (chosen) com.haligali.messenger.util.FontPrefs.applyStyle(label, android.graphics.Typeface.BOLD);
             android.widget.LinearLayout.LayoutParams labelLp = new android.widget.LinearLayout.LayoutParams(
                     0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             labelLp.setMarginEnd(dp(h, 8));
@@ -2400,7 +2395,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             TextView tally = new TextView(ctx);
             tally.setText(hasVoted || total > 0 ? (pct + "%") : "");
             tally.setTextSize(12f);
-            tally.setTypeface(null, android.graphics.Typeface.BOLD);
+            com.haligali.messenger.util.FontPrefs.applyStyle(tally, android.graphics.Typeface.BOLD);
             tally.setTextColor(chosen ? linkColor : secondColor);
             tally.setGravity(android.view.Gravity.END);
             top.addView(tally, new android.widget.LinearLayout.LayoutParams(
@@ -2484,7 +2479,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             action.setText(R.string.poll_vote_action);
         }
         action.setTextSize(13f);
-        action.setTypeface(null, android.graphics.Typeface.BOLD);
+        com.haligali.messenger.util.FontPrefs.applyStyle(action, android.graphics.Typeface.BOLD);
         action.setTextColor(linkColor);
         action.setPadding(dp(h, 10), dp(h, 6), dp(h, 10), dp(h, 6));
         action.setBackgroundResource(R.drawable.tab_ripple);
@@ -2513,7 +2508,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             TextView btn = new TextView(ctx);
             btn.setText(label);
             btn.setTextSize(13f);
-            btn.setTypeface(null, android.graphics.Typeface.BOLD);
+            com.haligali.messenger.util.FontPrefs.applyStyle(btn, android.graphics.Typeface.BOLD);
             btn.setTextColor(ContextCompat.getColor(ctx,
                     m.outgoing ? R.color.hg_bubble_out_text : R.color.hg_text));
             btn.setPadding(dp(h, 12), dp(h, 6), dp(h, 12), dp(h, 6));
@@ -3337,7 +3332,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             plus.setText("+" + remaining);
             plus.setTextColor(android.graphics.Color.WHITE);
             plus.setTextSize(22f);
-            plus.setTypeface(null, android.graphics.Typeface.BOLD);
+            com.haligali.messenger.util.FontPrefs.applyStyle(plus, android.graphics.Typeface.BOLD);
             android.widget.FrameLayout.LayoutParams pLp = new android.widget.FrameLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
             pLp.gravity = android.view.Gravity.CENTER;

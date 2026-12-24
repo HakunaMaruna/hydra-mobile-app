@@ -18,6 +18,7 @@ import android.content.res.ColorStateList;
 
 import androidx.core.content.ContextCompat;
 import com.haligali.messenger.util.DiagLog;
+import com.haligali.messenger.util.FontPrefs;
 import com.haligali.messenger.util.ThemePrefs;
 import com.haligali.messenger.util.WallpaperStore;
 import com.haligali.messenger.util.UpdateManager;
@@ -78,6 +79,7 @@ public class SettingsActivity extends BaseActivity {
         });
 
         bindThemeModeRow();
+        bindFontFamilyRow();
 
         SwitchCompat autoplay = findViewById(R.id.autoplaySwitch);
         styleSwitch(autoplay);
@@ -533,6 +535,51 @@ public class SettingsActivity extends BaseActivity {
             info.setText(Str.get(R.string.settings_storage_summary, fmtBytes(u.total), fmtBytes(u.used), fmtBytes(cached), com.haligali.messenger.util.HgCache.getCacheSizeGb(this))
                     + " • hydrachat " + fmtBytes(u.downloads));
         }
+    }
+
+    private void bindFontFamilyRow() {
+        View row = findViewById(R.id.fontFamilyRow);
+        TextView value = findViewById(R.id.fontFamilyValue);
+        if (value != null) {
+            value.setText(FontPrefs.displayName(this, FontPrefs.getFontKey(this)));
+        }
+        if (row == null) return;
+        row.setOnClickListener(v -> showFontPicker());
+    }
+
+    private void showFontPicker() {
+        View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
+        android.widget.PopupWindow popup = new android.widget.PopupWindow(menu,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        TextView title = menu.findViewById(R.id.menuTitle);
+        if (title != null) title.setText(R.string.settings_font_dialog_title);
+        View close = menu.findViewById(R.id.menuClose);
+        if (close != null) close.setOnClickListener(v -> popup.dismiss());
+        android.widget.LinearLayout items = menu.findViewById(R.id.menuItems);
+        String current = FontPrefs.getFontKey(this);
+        int pad = com.haligali.messenger.ui.modal.ModalUi.dp(this, 12);
+        for (String key : FontPrefs.keys()) {
+            TextView row = new TextView(this);
+            String label = FontPrefs.displayName(this, key);
+            row.setText(key.equals(current) ? "✓  " + label : label);
+            row.setTextSize(17f);
+            row.setTypeface(FontPrefs.typefaceFor(this, key));
+            row.setTextColor(ContextCompat.getColor(this,
+                    key.equals(current) ? R.color.hg_primary_text : R.color.text_primary));
+            row.setPadding(pad, pad, pad, pad);
+            row.setBackgroundResource(R.drawable.tab_ripple);
+            row.setOnClickListener(v -> {
+                popup.dismiss();
+                if (!key.equals(FontPrefs.getFontKey(this))) {
+                    FontPrefs.setFontKey(this, key);
+                    recreate();
+                }
+            });
+            items.addView(row);
+        }
+        com.haligali.messenger.ui.modal.ModalUi.showCentered(
+                this, getWindow().getDecorView(), menu, popup);
     }
 
     private void bindThemeModeRow() {

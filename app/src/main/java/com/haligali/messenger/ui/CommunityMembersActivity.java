@@ -242,7 +242,7 @@ public class CommunityMembersActivity extends BaseActivity {
             avatar.setGravity(android.view.Gravity.CENTER);
             avatar.setTextColor(getColor(R.color.white));
             avatar.setTextSize(16);
-            avatar.setTypeface(null, android.graphics.Typeface.BOLD);
+            com.haligali.messenger.util.FontPrefs.applyStyle(avatar, android.graphics.Typeface.BOLD);
             ImageView avatarPhoto = new ImageView(CommunityMembersActivity.this);
             avatarPhoto.setLayoutParams(new android.widget.FrameLayout.LayoutParams(dp(40), dp(40)));
             avatarPhoto.setScaleType(ImageView.ScaleType.CENTER_CROP);

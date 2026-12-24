@@ -136,10 +136,10 @@ public class GlobalSearchActivity extends BaseActivity {
             TextView tv = tabViews.get(i);
             if (i == currentTab) {
                 tv.setTextColor(getColor(R.color.chats_accent));
-                tv.setTypeface(null, android.graphics.Typeface.BOLD);
+                com.haligali.messenger.util.FontPrefs.applyStyle(tv, android.graphics.Typeface.BOLD);
             } else {
                 tv.setTextColor(getColor(R.color.text_secondary));
-                tv.setTypeface(null, android.graphics.Typeface.NORMAL);
+                com.haligali.messenger.util.FontPrefs.applyStyle(tv, android.graphics.Typeface.NORMAL);
             }
         }
     }

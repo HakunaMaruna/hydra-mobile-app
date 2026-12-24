@@ -206,7 +206,7 @@ public final class RichTextPanel {
         titleView.setText(com.haligali.messenger.R.string.format_link_title);
         titleView.setTextColor(androidx.core.content.ContextCompat.getColor(context, com.haligali.messenger.R.color.text_primary));
         titleView.setTextSize(20f);
-        titleView.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        com.haligali.messenger.util.FontPrefs.applyStyle(titleView, android.graphics.Typeface.BOLD);
         header.addView(titleView, new android.widget.LinearLayout.LayoutParams(
                 0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         com.haligali.messenger.ui.modal.ModalUi.addCloseButton(header, dialog::dismiss);
@@ -243,7 +243,7 @@ public final class RichTextPanel {
         ok.setText(android.R.string.ok);
         ok.setAllCaps(false);
         ok.setTextSize(15f);
-        ok.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        com.haligali.messenger.util.FontPrefs.applyStyle(ok, android.graphics.Typeface.BOLD);
         ok.setTextColor(androidx.core.content.ContextCompat.getColor(context, com.haligali.messenger.R.color.hg_primary_text));
         ok.setBackgroundResource(com.haligali.messenger.R.drawable.bg_modal_button_primary);
         ok.setPadding(cpad, 0, cpad, 0);

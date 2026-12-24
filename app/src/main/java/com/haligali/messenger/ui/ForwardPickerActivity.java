@@ -198,7 +198,7 @@ public class ForwardPickerActivity extends BaseActivity {
         av.setBackground(gd);
         av.setTextColor(ContextCompat.getColor(this, R.color.hg_on_primary));
         av.setTextSize(18);
-        av.setTypeface(Typeface.DEFAULT_BOLD);
+        com.haligali.messenger.util.FontPrefs.applyStyle(av, android.graphics.Typeface.BOLD);
         av.setGravity(Gravity.CENTER);
         av.setText(it.title != null && !it.title.isEmpty()
                 ? it.title.substring(0, 1).toUpperCase(Locale.ROOT) : "?");

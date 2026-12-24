@@ -167,7 +167,7 @@ public class KeyVerificationActivity extends BaseActivity {
         title.setText(getString(R.string.key_verification_device, key.deviceId));
         title.setTextColor(colPrimary);
         title.setTextSize(15);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        com.haligali.messenger.util.FontPrefs.applyStyle(title, android.graphics.Typeface.BOLD);
         card.addView(title);
 
         TextView state = new TextView(this);
@@ -176,7 +176,7 @@ public class KeyVerificationActivity extends BaseActivity {
         if (OmemoTrustStore.STATE_CHANGED.equals(key.state)) {
             state.setText(R.string.key_verification_changed);
             state.setTextColor(colDanger);
-            state.setTypeface(Typeface.DEFAULT_BOLD);
+            com.haligali.messenger.util.FontPrefs.applyStyle(state, android.graphics.Typeface.BOLD);
         } else if (OmemoTrustStore.STATE_VERIFIED.equals(key.state)) {
             state.setText(R.string.key_verification_verified);
             state.setTextColor(colAccent);
@@ -227,7 +227,7 @@ public class KeyVerificationActivity extends BaseActivity {
             confirm.setText(R.string.key_verification_match);
             confirm.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
             confirm.setTextSize(14);
-            confirm.setTypeface(Typeface.DEFAULT_BOLD);
+            com.haligali.messenger.util.FontPrefs.applyStyle(confirm, android.graphics.Typeface.BOLD);
             confirm.setGravity(Gravity.CENTER);
             confirm.setBackgroundResource(R.drawable.bg_btn_secondary);
             confirm.setClickable(true);

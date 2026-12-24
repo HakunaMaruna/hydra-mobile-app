@@ -14,7 +14,7 @@
     <color name="hg_outline">#28282B</color>
 
     <!-- Text -->
-    <color name="hg_text">#F3F3F4</color>
+    <color name="hg_text">#FFFFFF</color>
     <color name="hg_text_2">#A7A8AC</color>
     <color name="hg_text_3">#85868A</color>
 
@@ -52,13 +52,13 @@
     <color name="hg_bubble_out_end">#1C2A22</color>
     <color name="hg_quote_in">#262629</color>
     <color name="hg_quote_out">#2BFFFFFF</color>
-    <color name="hg_quote_out_stroke">#BDEFD0</color>
-    <color name="hg_bubble_out_text">#BDEFD0</color>
-    <color name="hg_meta_on_primary">#8FC7A8</color>
-    <color name="hg_tick_on_primary_dim">#8FC7A8</color>
+    <color name="hg_quote_out_stroke">#80FFFFFF</color>
+    <color name="hg_bubble_out_text">#FFFFFF</color>
+    <color name="hg_meta_on_primary">#D9FFFFFF</color>
+    <color name="hg_tick_on_primary_dim">#CCFFFFFF</color>
     <color name="hg_tick_error_on_primary">#FFB4AB</color>
     <color name="hg_tick_read">#34D399</color>
-    <color name="hg_tick_read_on_primary">#6FE0A0</color>
+    <color name="hg_tick_read_on_primary">#FFFFFF</color>
     <color name="hg_wave_in_played">#7FB79A</color>
     <color name="hg_wave_in_unplayed">#667FB79A</color>
     <color name="hg_wave_out_played">#BDEFD0</color>

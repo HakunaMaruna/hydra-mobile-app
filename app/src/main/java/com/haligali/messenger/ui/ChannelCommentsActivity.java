@@ -417,8 +417,7 @@ public class ChannelCommentsActivity extends BaseActivity {
             t.setBackgroundResource(on ? R.drawable.bg_tab_active : 0);
             t.setTextColor(ContextCompat.getColor(this,
                     on ? R.color.hg_primary_text : R.color.text_secondary));
-            t.setTypeface(on ? android.graphics.Typeface.DEFAULT_BOLD
-                    : android.graphics.Typeface.DEFAULT);
+            com.haligali.messenger.util.FontPrefs.applyStyle(t, on  ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
         }
     }
 
@@ -1009,7 +1008,7 @@ public class ChannelCommentsActivity extends BaseActivity {
             final Object item = items.get(position);
             final android.content.Context ctx = holder.root.getContext();
             holder.text.setText(null);
-            holder.text.setTypeface(android.graphics.Typeface.DEFAULT);
+            com.haligali.messenger.util.FontPrefs.applyStyle(holder.text, android.graphics.Typeface.NORMAL);
             holder.text.setGravity(android.view.Gravity.CENTER);
             holder.text.setPadding(0, 0, 0, 0);
             holder.image.setImageDrawable(null);
@@ -1039,7 +1038,7 @@ public class ChannelCommentsActivity extends BaseActivity {
                 holder.text.setVisibility(View.VISIBLE);
                 holder.text.setText(header.title);
                 holder.text.setTextSize(15);
-                holder.text.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                com.haligali.messenger.util.FontPrefs.applyStyle(holder.text, android.graphics.Typeface.BOLD);
                 holder.text.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary));
                 holder.text.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
                 holder.text.setPadding(dp(14), 0, dp(20), 0);
