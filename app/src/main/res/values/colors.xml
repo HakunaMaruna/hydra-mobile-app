@@ -153,6 +153,11 @@
 
     <!-- Transparent helpers -->
     <color name="hg_transparent">#00000000</color>
+    <!-- Scrim behind the floating chat header: keeps the status bar and pills
+         readable when messages scroll under them. Fades from bg to transparent. -->
+    <color name="hg_chat_scrim_top">#FAF7F7F8</color>
+    <color name="hg_chat_scrim_mid">#D9F7F7F8</color>
+    <color name="hg_chat_scrim_end">#00F7F7F8</color>
 
     <!-- Semi-transparent composer island over chat wallpaper -->
     <color name="hg_composer_island_bg">#CCFFFFFF</color>
@@ -192,6 +197,10 @@
     <color name="chats_island_stroke">#DEDEE2</color>
     <!-- Liquid glass surfaces: translucent gradient and a light rim.
          Used by the bottom island, header capsules and the action button. -->
+    <!-- Плотнее, чем у нижнего острова: шапка чата лежит поверх сообщений. -->
+    <color name="chat_header_glass_top">#FAFFFFFF</color>
+    <color name="chat_header_glass_mid">#F2FFFFFF</color>
+    <color name="chat_header_glass_bottom">#E8FFFFFF</color>
     <color name="chats_island_glass_top">#F0FFFFFF</color>
     <color name="chats_island_glass_mid">#E0FFFFFF</color>
     <color name="chats_island_glass_bottom">#D6FFFFFF</color>
@@ -206,4 +215,14 @@
     <color name="chats_action_icon_bg">#FFE3F3EA</color>
     <color name="chats_unread_text">#FFFFFFFF</color>
 
+
+    <!-- Палитра аватаров (Telegram-подобная): насыщенные оттенки с белой буквой,
+         одинаково читаемы в светлой и тёмной теме. -->
+    <color name="hg_avatar_1">#2563EB</color>
+    <color name="hg_avatar_2">#0F766E</color>
+    <color name="hg_avatar_3">#6D28D9</color>
+    <color name="hg_avatar_4">#BE185D</color>
+    <color name="hg_avatar_5">#B45309</color>
+    <color name="hg_avatar_6">#0369A1</color>
+    <color name="hg_avatar_7">#15803D</color>
 </resources>

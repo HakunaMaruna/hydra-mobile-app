@@ -151,8 +151,8 @@
 
             <ImageButton android:id="@+id/send" android:layout_width="48dp" android:layout_height="48dp"
                 android:layout_marginStart="4dp"
-                android:src="@drawable/ic_mic" android:background="@drawable/bg_chats_action_pill"
-                android:tint="@color/chats_text_primary"
+                android:src="@drawable/ic_mic" android:background="@drawable/bg_composer_send"
+                android:tint="@color/composer_send_icon"
                 android:contentDescription="@string/send" android:padding="11dp" android:scaleType="centerInside"/>
         </LinearLayout>
     </LinearLayout>
