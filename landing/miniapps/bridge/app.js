@@ -37,6 +37,13 @@
   const chatFiltersEl = document.getElementById('chatFilters');
   const syncStatusEl = document.getElementById('syncStatus');
   const syncSubEl = document.getElementById('syncSub');
+  const joinTargetInput = document.getElementById('joinTargetInput');
+  const joinChatBtn = document.getElementById('joinChatBtn');
+  const newChatTitleInput = document.getElementById('newChatTitleInput');
+  const newChatKind = document.getElementById('newChatKind');
+  const createChatBtn = document.getElementById('createChatBtn');
+  const manageFeedback = document.getElementById('manageFeedback');
+
 
   // --- Config / storage ---
   const STORAGE_KEY = 'hydra_bridge_demo_v1';
@@ -339,6 +346,15 @@
       item.appendChild(check);
       item.appendChild(avatar);
       item.appendChild(body);
+      if (state.status === 'connected') {
+        const leaveBtn = document.createElement('button');
+        leaveBtn.type = 'button';
+        leaveBtn.className = 'btn btn-ghost btn-small';
+        leaveBtn.dataset.action = 'leave';
+        leaveBtn.dataset.id = chat.id;
+        leaveBtn.textContent = 'Выйти';
+        item.appendChild(leaveBtn);
+      }
       chatListEl.appendChild(item);
     });
 
@@ -738,7 +754,72 @@
     renderAll();
   }
 
-  async function handleSync() {
+  function setManageFeedback(text, kind) {
+  if (!manageFeedback) return;
+  manageFeedback.textContent = text || '';
+  manageFeedback.dataset.kind = kind || '';
+}
+
+async function handleJoinChat() {
+  const target = (joinTargetInput && joinTargetInput.value ? joinTargetInput.value : '').trim();
+  if (!target) { setManageFeedback('Укажите @username, ссылку t.me/... или инвайт.', 'error'); return; }
+  if (state.mode === 'demo') { setManageFeedback('Демо-режим: вступление недоступно.', 'info'); return; }
+  setBusy(true);
+  setManageFeedback('Вступаю в чат Telegram…', 'info');
+  try {
+    await apiRequest('/telegram/join', { target });
+    if (joinTargetInput) joinTargetInput.value = '';
+    setManageFeedback('Чат найден и добавлен в пространство.', 'ok');
+    await loadChats({ refresh: true });
+    renderAll();
+  } catch (err) {
+    setManageFeedback(err && err.message ? err.message : 'Не удалось вступить в чат.', 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function handleCreateChat() {
+  const title = (newChatTitleInput && newChatTitleInput.value ? newChatTitleInput.value : '').trim();
+  const kind = newChatKind && newChatKind.value ? newChatKind.value : 'group';
+  if (!title) { setManageFeedback('Укажите название чата или канала.', 'error'); return; }
+  if (state.mode === 'demo') { setManageFeedback('Демо-режим: создание недоступно.', 'info'); return; }
+  setBusy(true);
+  setManageFeedback('Создаю чат в Telegram…', 'info');
+  try {
+    await apiRequest('/telegram/create', { title, kind });
+    if (newChatTitleInput) newChatTitleInput.value = '';
+    setManageFeedback(kind === 'channel' ? 'Канал создан и добавлен в пространство.' : 'Группа создана и добавлена в пространство.', 'ok');
+    await loadChats({ refresh: true });
+    renderAll();
+  } catch (err) {
+    setManageFeedback(err && err.message ? err.message : 'Не удалось создать чат.', 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function handleLeaveChat(chatId) {
+  if (!chatId) return;
+  const chat = Array.isArray(state.chats) ? state.chats.find((c) => c.id === chatId) : null;
+  const title = chat && chat.title ? chat.title : chatId;
+  if (state.mode === 'demo') { setManageFeedback('Демо-режим: выход недоступен.', 'info'); return; }
+  if (typeof window.confirm === 'function' && !window.confirm('Выйти из чата «' + title + '»?')) return;
+  setBusy(true);
+  setManageFeedback('Выхожу из чата Telegram…', 'info');
+  try {
+    await apiRequest('/telegram/leave', { chat_id: chatId });
+    setManageFeedback('Вы вышли из чата «' + title + '».', 'ok');
+    await loadChats({ refresh: true });
+    renderAll();
+  } catch (err) {
+    setManageFeedback(err && err.message ? err.message : 'Не удалось выйти из чата.', 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function handleSync() {
     if (state.status !== 'connected') {
       setFeedback('Сначала подключите Telegram.', 'warn');
       return;
@@ -841,6 +922,18 @@
   }
 
   function bindEvents() {
+  if (joinChatBtn) joinChatBtn.addEventListener('click', handleJoinChat);
+  if (createChatBtn) createChatBtn.addEventListener('click', handleCreateChat);
+  if (joinTargetInput) joinTargetInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); handleJoinChat(); } });
+  if (newChatTitleInput) newChatTitleInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); handleCreateChat(); } });
+  if (chatListEl) chatListEl.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('button[data-action="leave"]') : null;
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    handleLeaveChat(btn.dataset.id);
+  });
+
     connectBtn.addEventListener('click', handleConnect);
     sendCodeBtn.addEventListener('click', handleSendCode);
     confirmCodeBtn.addEventListener('click', handleConfirmCode);

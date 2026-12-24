@@ -136,6 +136,23 @@
           <button type="button" class="filter-chip" data-kind="channel">Каналы <span class="filter-count">0</span></button>
         </div>
 
+        <div class="chat-manage" style="display:grid;gap:8px;margin:10px 0;padding:10px;border:1px solid rgba(255,255,255,.12);border-radius:12px">
+          <div style="font-weight:600;font-size:14px">Управление чатами Telegram</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <input class="input" id="joinTargetInput" type="text" placeholder="@username или t.me/..." style="flex:1;min-width:180px" />
+            <button class="btn btn-ghost btn-small" id="joinChatBtn" type="button">Вступить</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <input class="input" id="newChatTitleInput" type="text" placeholder="Название чата/канала" style="flex:1;min-width:160px" />
+            <select class="input" id="newChatKind" style="width:auto">
+              <option value="group">Группа</option>
+              <option value="channel">Канал</option>
+            </select>
+            <button class="btn btn-ghost btn-small" id="createChatBtn" type="button">Создать</button>
+          </div>
+          <p class="feedback" id="manageFeedback" style="margin:0"></p>
+        </div>
+
         <div class="chat-list" id="chatList" aria-label="Список чатов Telegram">
           <!-- Рендерится из app.js -->
         </div>

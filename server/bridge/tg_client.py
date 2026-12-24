@@ -289,6 +289,132 @@ class TelegramBridgeClient:
         msg = await client.send_message(target, text)
         return {"ok": True, "mock": False, "peer": str(peer), "message_id": str(getattr(msg, "id", ""))}
 
+    @staticmethod
+    def _invite_hash(target: str) -> str:
+        raw = str(target or "").strip()
+        if not raw:
+            return ""
+        low = raw.lower()
+        if "://" not in raw and ("t.me/" in low or "telegram.me/" in low):
+            raw = "https://" + raw
+        if "://" in raw:
+            try:
+                path = unquote(urlparse(raw).path or "").strip("/")
+            except Exception:
+                return ""
+            if path.startswith("joinchat/"):
+                return path.split("/", 1)[1].strip()
+            if path.startswith("+"):
+                return path[1:].strip()
+            return ""
+        if raw.startswith("joinchat/"):
+            return raw.split("/", 1)[1].strip()
+        if raw.startswith("+"):
+            return raw[1:].strip()
+        return ""
+
+    async def join_chat(self, target: str) -> dict[str, Any]:
+        """Join a public chat/channel by @username or link, or a private invite link."""
+        raw = str(target or "").strip()
+        if not raw:
+            raise TgClientError("target_required")
+        if self.mock:
+            return {"ok": True, "mock": True, "target": raw}
+        from telethon.tl.functions.channels import JoinChannelRequest
+        from telethon.tl.functions.messages import ImportChatInviteRequest
+        from telethon import utils
+        client = self._ensure_real_client()
+        await client.connect()
+        invite = self._invite_hash(raw)
+        try:
+            if invite:
+                result = await client(ImportChatInviteRequest(invite))
+            else:
+                name = raw
+                for prefix in ("https://t.me/", "http://t.me/", "t.me/",
+                               "https://telegram.me/", "telegram.me/"):
+                    if name.lower().startswith(prefix):
+                        name = name[len(prefix):]
+                        break
+                name = name.strip().strip("/").lstrip("@")
+                if not name:
+                    raise TgClientError("bad_target")
+                peer: Any = int(name) if name.lstrip("-").isdigit() else name
+                result = await client(JoinChannelRequest(peer))
+            chat_id = ""
+            try:
+                chats = getattr(result, "chats", None) or []
+                if chats:
+                    chat_id = str(utils.get_peer_id(chats[0]))
+            except Exception:
+                chat_id = ""
+            return {"ok": True, "mock": False, "target": raw, "chat_id": chat_id}
+        except TgClientError:
+            raise
+        except Exception as e:
+            raise TgClientError(str(e) or "join_failed") from e
+
+    async def leave_chat(self, chat_id: str) -> dict[str, Any]:
+        """Leave a Telegram chat/channel (removes it from the account's dialogs)."""
+        raw = str(chat_id or "").strip()
+        if not raw:
+            raise TgClientError("chat_id_required")
+        if self.mock:
+            return {"ok": True, "mock": True, "chat_id": raw}
+        from telethon.tl.functions.channels import LeaveChannelRequest
+        from telethon.tl.functions.messages import DeleteChatUserRequest
+        from telethon.tl.types import Channel
+        from telethon import utils
+        client = self._ensure_real_client()
+        await client.connect()
+        try:
+            peer: Any = int(raw) if raw.lstrip("-").isdigit() else raw
+            entity = await client.get_entity(peer)
+            if isinstance(entity, Channel):
+                await client(LeaveChannelRequest(entity))
+            else:
+                me = await client.get_me()
+                await client(DeleteChatUserRequest(
+                    chat_id=utils.get_peer_id(entity), user_id=me.id))
+            return {"ok": True, "mock": False, "chat_id": raw}
+        except Exception as e:
+            raise TgClientError(str(e) or "leave_failed") from e
+
+    async def create_group(self, title: str, megagroup: bool = True,
+                           about: str = "") -> dict[str, Any]:
+        """Create a Telegram supergroup (megagroup=True) or broadcast channel."""
+        name = str(title or "").strip()
+        if not name:
+            raise TgClientError("title_required")
+        if len(name) > 128:
+            raise TgClientError("title_too_long")
+        desc = str(about or "").strip()[:255]
+        if self.mock:
+            return {"ok": True, "mock": True, "title": name,
+                    "type": "supergroup" if megagroup else "channel"}
+        from telethon.tl.functions.channels import CreateChannelRequest
+        from telethon import utils
+        client = self._ensure_real_client()
+        await client.connect()
+        try:
+            kwargs: dict[str, Any] = {"title": name, "about": desc}
+            if megagroup:
+                kwargs["megagroup"] = True
+            else:
+                kwargs["broadcast"] = True
+            result = await client(CreateChannelRequest(**kwargs))
+            chat_id = ""
+            try:
+                chats = getattr(result, "chats", None) or []
+                if chats:
+                    chat_id = str(utils.get_peer_id(chats[0]))
+            except Exception:
+                chat_id = ""
+            return {"ok": True, "mock": False, "title": name, "chat_id": chat_id,
+                    "type": "supergroup" if megagroup else "channel"}
+        except Exception as e:
+            raise TgClientError(str(e) or "create_failed") from e
+
     async def get_profile_photo(self) -> dict[str, Any]:
         """Return the account's Telegram profile photo as base64 for the space icon."""
         if self.mock:

@@ -1741,6 +1741,12 @@ class Handler(BaseHTTPRequestHandler):
                     payload, status = bridge_api.telegram_sync(_me, _b)
                 elif action == 'disconnect':
                     payload, status = bridge_api.telegram_disconnect(_me, _b)
+                elif action == 'join':
+                    payload, status = bridge_api.telegram_join(_me, _b)
+                elif action == 'leave':
+                    payload, status = bridge_api.telegram_leave(_me, _b)
+                elif action == 'create':
+                    payload, status = bridge_api.telegram_create(_me, _b)
                 else:
                     payload, status = {"ok": False, "error": "not_found"}, 404
                 return self.send_json(payload, status)

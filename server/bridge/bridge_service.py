@@ -544,6 +544,111 @@ class Handler(BaseHTTPRequestHandler):
                     "note": "Sync: selected dialogs mapped to MUC rooms and private Telegram space; relay worker mirrors messages both ways.",
                 })
 
+            if parsed.path in ("/dialogs/join", "/dialogs/create"):
+                if not acc:
+                    return _json(self, 404, {"ok": False, "error": "no_account"})
+                aid = int(acc["id"])
+                client = _load_client_for_account(acc)
+                if parsed.path == "/dialogs/join":
+                    target = str(data.get("target") or data.get("link") or "").strip()
+                    if not target:
+                        return _json(self, 400, {"ok": False, "error": "target_required"})
+                    op_result = _run(client.join_chat(target))
+                    op_name = "joined"
+                else:
+                    title = str(data.get("title") or "").strip()
+                    if not title:
+                        return _json(self, 400, {"ok": False, "error": "title_required"})
+                    kind = str(data.get("kind") or "").strip().lower()
+                    megagroup = data.get("megagroup", True)
+                    if isinstance(megagroup, str):
+                        megagroup = megagroup.strip().lower() not in ("0", "false", "no")
+                    if kind in ("channel", "broadcast"):
+                        megagroup = False
+                    elif kind in ("group", "supergroup", "megagroup"):
+                        megagroup = True
+                    op_result = _run(client.create_group(
+                        title, megagroup=bool(megagroup),
+                        about=str(data.get("about") or "")))
+                    op_name = "created"
+                try:
+                    dialogs = _run(client.list_dialogs(limit=200))
+                except Exception:
+                    dialogs = []
+                if dialogs:
+                    upsert_dialog_cache(aid, dialogs)
+                cached = list_dialog_cache(aid, limit=500)
+                target_id = str(op_result.get("chat_id") or "").strip()
+                target_dialog = None
+                if target_id:
+                    for d in cached:
+                        if str(d.get("id")) == target_id:
+                            target_dialog = dict(d)
+                            break
+                if target_dialog is None:
+                    # Fallback when Telegram did not echo chat_id: pick the
+                    # matching handle/title, otherwise the freshest dialog.
+                    needle = str(data.get("target") or data.get("title") or "").strip().lstrip("@").lower()
+                    for d in cached:
+                        t = str(d.get("title") or "").lower()
+                        h = str(d.get("handle") or "").lower()
+                        if needle and (needle in t or needle == h or needle in h):
+                            target_dialog = dict(d)
+                            target_id = str(d.get("id") or "")
+                            break
+                    if target_dialog is None and cached:
+                        target_dialog = dict(cached[0])
+                        target_id = str(target_dialog.get("id") or "")
+                if target_dialog is None or not target_id:
+                    return _json(self, 502, {
+                        "ok": False, "error": "chat_not_found_after_sync",
+                        "result": op_result,
+                    })
+                target_dialog["import_enabled"] = 1
+                set_dialog_import_enabled(aid, target_id, 1)
+                set_room_import_enabled(aid, target_id, 1)
+                space_slug = _space_slug_for_account(acc)
+                _map_dialogs_to_rooms(acc, [target_dialog], space_slug)
+                side = _try_ensure_space_and_rooms(
+                    owner, acc, list_room_mappings(aid))
+                return _json(self, 200, {
+                    "ok": True,
+                    "provider": provider,
+                    "account": _safe_account(acc),
+                    op_name: op_result,
+                    "chat": target_dialog,
+                    "synced_chat_ids": [target_id],
+                    "side_errors": side,
+                })
+
+            if parsed.path == "/dialogs/leave":
+                if not acc:
+                    return _json(self, 404, {"ok": False, "error": "no_account"})
+                aid = int(acc["id"])
+                chat_id = str(data.get("chat_id") or "").strip()
+                if not chat_id:
+                    return _json(self, 400, {"ok": False, "error": "chat_id_required"})
+                client = _load_client_for_account(acc)
+                op_result = _run(client.leave_chat(chat_id))
+                try:
+                    dialogs = _run(client.list_dialogs(limit=200))
+                    if dialogs:
+                        upsert_dialog_cache(aid, dialogs)
+                except Exception:
+                    pass
+                set_dialog_import_enabled(aid, chat_id, 0)
+                set_room_import_enabled(aid, chat_id, 0)
+                side = _try_ensure_space_and_rooms(
+                    owner, acc, list_room_mappings(aid))
+                return _json(self, 200, {
+                    "ok": True,
+                    "provider": provider,
+                    "account": _safe_account(acc),
+                    "left": chat_id,
+                    "result": op_result,
+                    "side_errors": side,
+                })
+
             if parsed.path == "/disconnect":
                 acc = get_account_for_owner(owner, provider)
                 changed = 0

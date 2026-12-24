@@ -362,3 +362,36 @@ def telegram_disconnect(owner_jid: str, body: dict[str, Any] | None = None) -> t
         out["status"] = "disconnected"
         return out, status
     return resp, status
+
+
+def _telegram_chat_action(action: str, owner_jid: str, body: dict[str, Any] | None = None) -> tuple[dict[str, Any], int]:
+    body = body if isinstance(body, dict) else {}
+    payload: dict[str, Any] = {"provider": "telegram"}
+    for k in ("account_id", "external_user_id", "target", "link", "chat_id", "title", "about", "kind", "megagroup"):
+        if body.get(k) is not None and body.get(k) != "":
+            payload[k] = body.get(k)
+    resp, status = bridge_request(
+        "POST", f"/dialogs/{action}", owner_jid=owner_jid, payload=payload, timeout=BRIDGE_TG_TIMEOUT,
+    )
+    if status < 400 and resp.get("ok", True):
+        out = dict(resp)
+        try:
+            chats, synced_ids = _normalize_chats(resp)
+            out["chats"] = chats
+            out["synced_chat_ids"] = synced_ids
+        except Exception:
+            pass
+        return out, status
+    return resp, status
+
+
+def telegram_join(owner_jid: str, body: dict[str, Any] | None = None) -> tuple[dict[str, Any], int]:
+    return _telegram_chat_action("join", owner_jid, body)
+
+
+def telegram_leave(owner_jid: str, body: dict[str, Any] | None = None) -> tuple[dict[str, Any], int]:
+    return _telegram_chat_action("leave", owner_jid, body)
+
+
+def telegram_create(owner_jid: str, body: dict[str, Any] | None = None) -> tuple[dict[str, Any], int]:
+    return _telegram_chat_action("create", owner_jid, body)
