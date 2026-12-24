@@ -986,8 +986,11 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         if (richPanel != null) richPanel.collapse();
         com.haligali.messenger.util.DraftStore.clear(this, peer);
         final String msgText = text;
+        // Захватываем цель ответа до обнуления reply-bar, иначе sendText()
+        // получит null и уйдёт без цитаты (XEP-0461 + hg-reply не встроятся).
+        Msg replyTarget = threadManager.replyTarget();
         clearReply();
-        sender.sendText(msgText, null, threadManager.replyTarget(), new MessageSender.Callback() {
+        sender.sendText(msgText, null, replyTarget, new MessageSender.Callback() {
             @Override public void onSent(boolean ok) {}
             @Override public void onError(String msg) {
                 // Keep the typed text; the concrete reason is shown by onError()
