@@ -241,10 +241,22 @@ public class CatalogDetailActivity extends BaseActivity {
     private void bindPhoto(String name) {
         String letter = name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.getDefault());
         iconView.setText(letter);
+        // Официальные боты и mini app BotFather используют общий бренд-аватар;
+        // он же — запасной вариант, если photo URL не задан или не загрузился.
+        final int sysRes = com.haligali.messenger.util.AvatarStore.systemBotAvatarRes(entry.jid);
+        final int fallbackRes = sysRes != 0
+                ? sysRes
+                : com.haligali.messenger.util.AvatarStore.systemBotAvatarRes(entry.name);
         String url = entry.photoUrl == null ? "" : entry.photoUrl.trim();
         if (!url.startsWith("http://") && !url.startsWith("https://")) {
-            photoView.setVisibility(View.GONE);
-            iconView.setVisibility(View.VISIBLE);
+            if (fallbackRes != 0) {
+                photoView.setImageResource(fallbackRes);
+                photoView.setVisibility(View.VISIBLE);
+                iconView.setVisibility(View.GONE);
+            } else {
+                photoView.setVisibility(View.GONE);
+                iconView.setVisibility(View.VISIBLE);
+            }
             return;
         }
         if (url.equals(photoView.getTag()) && photoView.getVisibility() == View.VISIBLE) return;
