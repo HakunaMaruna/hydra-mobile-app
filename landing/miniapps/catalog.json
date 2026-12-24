@@ -48,6 +48,56 @@
       }
     },
     {
+      "id": "max_web",
+      "title": "MAX",
+      "subtitle": "Веб-мессенджер MAX в Hydra",
+      "description": "MAX — официальный веб-мессенджер, доступный прямо внутри Hydra.\n\nКак работает:\n• Открывает официальный сайт web.max.ru в полноэкранном режиме mini-app\n• Вход выполняется по QR-коду: откройте MAX на телефоне и отсканируйте код\n• После входа доступны личные и групповые чаты, отправка сообщений и файлов\n• Поддерживаются голосовые/видеозвонки (зависит от возможностей веб-версии MAX)\n• Отдельная установка не нужна — это веб-версия MAX внутри Hydra\n\nВажно: это официальная веб-версия MAX (web.max.ru). Авторизация и данные аккаунта обрабатываются на стороне MAX.",
+      "version": "1.0.0",
+      "type": "web",
+      "url": "https://web.max.ru/",
+      "fullscreen": true,
+      "permissions": [
+        "network"
+      ],
+      "icon": "chat",
+      "photo": "https://hydrachat.online/miniapps/max/max-logo.png",
+      "screenshots": [
+        "https://hydrachat.online/miniapps/max/max-shot1.png",
+        "https://hydrachat.online/miniapps/max/max-shot2.png",
+        "https://hydrachat.online/miniapps/max/max-shot3.png",
+        "https://hydrachat.online/miniapps/max/max-shot4.png",
+        "https://hydrachat.online/miniapps/max/max-shot5.png"
+      ],
+      "featured": true,
+      "is_featured": true,
+      "is_recommended": false,
+      "recommended": false,
+      "category": "communication",
+      "tags": [
+        "max",
+        "мессенджер",
+        "чаты",
+        "звонки",
+        "общение",
+        "web"
+      ],
+      "badges": [
+        "featured"
+      ],
+      "settings": [],
+      "ratingAvg": 4.6,
+      "ratingCount": 12,
+      "users": 120,
+      "installs": 180,
+      "stats": {
+        "installs": 180,
+        "users": 120,
+        "ratingAvg": 4.6,
+        "ratingCount": 12,
+        "commentsCount": 0
+      }
+    },
+    {
       "id": "currency_app",
       "title": "Курс валют",
       "subtitle": "Актуальный курс",
