@@ -79,9 +79,14 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         if (empty != null) {
             ImageView emptyIcon = empty.findViewById(R.id.emptyStateIcon);
             TextView emptyTitle = empty.findViewById(R.id.emptyStateTitle);
+            TextView emptySubtitle = empty.findViewById(R.id.emptyStateSubtitle);
             TextView emptyAction = empty.findViewById(R.id.emptyStateAction);
             if (emptyIcon != null) emptyIcon.setImageResource(R.drawable.ic_chats);
             if (emptyTitle != null) emptyTitle.setText(R.string.no_chats);
+            if (emptySubtitle != null) {
+                emptySubtitle.setText(R.string.chats_empty_subtitle);
+                emptySubtitle.setVisibility(View.VISIBLE);
+            }
             if (emptyAction != null) {
                 emptyAction.setText(R.string.chats_empty_action);
                 emptyAction.setVisibility(View.VISIBLE);
@@ -150,7 +155,10 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         });
 
         View compose = findViewById(R.id.newChat);
-        if (compose != null) compose.setOnClickListener(v -> showNewChatMenu(v));
+        if (compose != null) compose.setOnClickListener(v -> {
+            com.haligali.messenger.util.UiHaptics.tap(v);
+            showNewChatMenu(v);
+        });
         com.haligali.messenger.data.ChatStore.setOwnLocal(XmppManager.get(this).ownBareJid() != null ? XmppManager.get(this).ownBareJid().split("@")[0] : null);
         android.widget.EditText searchBox = findViewById(R.id.search);
         if (searchBox != null) {

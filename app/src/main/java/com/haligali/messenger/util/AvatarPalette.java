@@ -32,7 +32,13 @@ public final class AvatarPalette {
     public static int colorFor(Context ctx, String key) {
         if (key == null) key = "";
         // Стабильный неотрицательный хэш: Java String.hashCode одинаков на всех запусках.
-        int idx = (key.hashCode() & 0x7fffffff) % COLORS.length;
+        // Перемешиваем биты (Murmur3 finalizer), иначе короткие ключи вида
+        // "@bob"/"@events" чаще попадают в соседние слоты и цвета повторяются.
+        int h = key.hashCode();
+        h ^= (h >>> 16);
+        h *= 0x7feb352d;
+        h ^= (h >>> 15);
+        int idx = (h & 0x7fffffff) % COLORS.length;
         return ContextCompat.getColor(ctx, COLORS[idx]);
     }
 

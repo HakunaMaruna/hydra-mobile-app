@@ -197,6 +197,10 @@
     <color name="chats_island_stroke">#DEDEE2</color>
     <!-- Liquid glass surfaces: translucent gradient and a light rim.
          Used by the bottom island, header capsules and the action button. -->
+    <!-- Плотнее, чем у нижнего острова: шапка чата лежит поверх сообщений. -->
+    <color name="chat_header_glass_top">#FAFFFFFF</color>
+    <color name="chat_header_glass_mid">#F2FFFFFF</color>
+    <color name="chat_header_glass_bottom">#E8FFFFFF</color>
     <color name="chats_island_glass_top">#F0FFFFFF</color>
     <color name="chats_island_glass_mid">#E0FFFFFF</color>
     <color name="chats_island_glass_bottom">#D6FFFFFF</color>

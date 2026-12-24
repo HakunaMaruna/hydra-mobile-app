@@ -94,6 +94,11 @@ Display 28 · H1 22 · H2 18 · Title 16 · TitleLarge 17 · Body 15 · BodyStro
 - [x] Проверка: grep dangling-ресурсов, git diff, сборка APK через GitHub Actions `build-apk.yml` (run 51652050512)
 - [x] Установка APK на эмулятор `hydra-light-1`, проверка тёмной/светлой темы, скриншоты в `docs/screenshots/craft-pass/`
 - [x] Коммит и push ветки `design/craft-pass`
+- [x] Настройки/«Мои мини-приложения»/профиль бота: нижний отступ 112dp под остров, радиус карточек 16dp
+- [x] Пустое состояние чатов: короткий заголовок + подсказка-субтитр
+- [x] Motion/haptics: `PressScale` (120/180 мс) на действиях и чипсах, `UiHaptics.tap/confirm/longPress`
+- [x] Аватары: перемешивание хэша (Murmur3 finalizer) против соседних совпадений
+- [x] Шапка чата: более плотные glass-пилюли (`chat_header_glass_*`)
 
 ## Как продолжить
 

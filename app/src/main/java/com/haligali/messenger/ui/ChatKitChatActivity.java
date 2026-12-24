@@ -812,6 +812,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         sendBtn.setOnClickListener(v -> {
             String text = input.getText().toString().trim();
             if (!text.isEmpty()) {
+                com.haligali.messenger.util.UiHaptics.confirm(v);
                 sendText();
             } else if (recording) {
                 stopRecording();
@@ -826,11 +827,13 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             }
         });
 
-        // No swipe gestures during recording (tap controls instead).
-        sendBtn.setOnTouchListener((v, ev) -> false);
+        // No swipe gestures during recording (tap controls instead);
+        // лёгкое сжатие кнопки при касании — визуальный отклик, клик не трогаем.
+        com.haligali.messenger.util.PressScale.attach(sendBtn);
         // Long press on send with text -> pick a time to send later.
         sendBtn.setOnLongClickListener(v -> {
             if (input == null || input.getText().toString().trim().isEmpty()) return false;
+            com.haligali.messenger.util.UiHaptics.longPress(v);
             showScheduleMenu();
             return true;
         });

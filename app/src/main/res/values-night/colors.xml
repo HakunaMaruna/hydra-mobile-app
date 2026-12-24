@@ -107,6 +107,10 @@
     <color name="chats_island_stroke">#28282B</color>
     <!-- Liquid glass surfaces: opaque enough to keep header text readable
          over any chat wallpaper. Colors and rim only, no inner line. -->
+    <!-- Плотнее, чем у нижнего острова: шапка чата лежит поверх сообщений. -->
+    <color name="chat_header_glass_top">#FA1E1E22</color>
+    <color name="chat_header_glass_mid">#F51B1B1E</color>
+    <color name="chat_header_glass_bottom">#EB1B1B1E</color>
     <color name="chats_island_glass_top">#E61E1E22</color>
     <color name="chats_island_glass_mid">#E01B1B1E</color>
     <color name="chats_island_glass_bottom">#D21B1B1E</color>

@@ -65,6 +65,7 @@ public final class BottomIsland {
                 }
                 action.setContentDescription(a.getString(R.string.menu_search));
                 action.setOnClickListener(v -> {
+                    com.haligali.messenger.util.UiHaptics.tap(v);
                     a.startActivity(new Intent(a, GlobalSearchActivity.class));
                     applyTabTransition(a);
                 });
@@ -91,6 +92,7 @@ public final class BottomIsland {
         View badge = root.findViewById(R.id.badgeChats);
         if (badge != null) {
             badge.setOnLongClickListener(v -> {
+                com.haligali.messenger.util.UiHaptics.longPress(v);
                 String text = com.haligali.messenger.data.ChatStore.unreadBreakdown();
                 android.widget.Toast.makeText(a,
                         text.isEmpty() ? a.getString(R.string.unread_none) : text,
@@ -105,7 +107,10 @@ public final class BottomIsland {
     private static void set(View root, int id, Runnable action) {
         View v = root.findViewById(id);
         if (v == null) return;
-        v.setOnClickListener(view -> action.run());
+        v.setOnClickListener(view -> {
+            com.haligali.messenger.util.UiHaptics.tap(view);
+            action.run();
+        });
     }
 
     private static void setIcon(View root, int id, int drawableId) {

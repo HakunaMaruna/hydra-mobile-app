@@ -227,7 +227,11 @@ public class BotsActivity extends BaseActivity {
             View chip = findViewById(chipIds[i]);
             if (chip == null) continue;
             final int mode = chipModes[i];
-            chip.setOnClickListener(v -> selectChip(mode));
+            chip.setOnClickListener(v -> {
+                com.haligali.messenger.util.UiHaptics.tap(v);
+                selectChip(mode);
+            });
+            com.haligali.messenger.util.PressScale.attach(chip);
         }
         refreshChips();
 
@@ -868,6 +872,7 @@ public class BotsActivity extends BaseActivity {
                         : R.string.catalog_delete_bot_message, title))
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.remove, (d, w) -> {
+                    com.haligali.messenger.util.UiHaptics.confirm(getWindow().getDecorView());
                     if (isApp) {
                         MiniAppRegistry.INSTANCE.uninstall(this, b.name);
                         CatalogApi.INSTANCE.uninstall(this, b.name, (ok, body) -> { });
@@ -1313,7 +1318,9 @@ public class BotsActivity extends BaseActivity {
             actionIcon.setColorFilter(getColor(R.color.hg_cat_link));
             actionIcon.setContentDescription(getString(installedNow ? R.string.cta_run : R.string.cta_install));
             actionIcon.setVisibility(View.VISIBLE);
+            com.haligali.messenger.util.PressScale.attach(actionIcon);
             actionIcon.setOnClickListener(view -> {
+                com.haligali.messenger.util.UiHaptics.tap(view);
                 if (installedNow) {
                     openItem(b);
                 } else {
@@ -1326,7 +1333,11 @@ public class BotsActivity extends BaseActivity {
             if (removable) {
                 deleteIcon.setVisibility(View.VISIBLE);
                 deleteIcon.setColorFilter(getColor(R.color.hg_cat_text_muted));
-                deleteIcon.setOnClickListener(view -> confirmRemove(b));
+                com.haligali.messenger.util.PressScale.attach(deleteIcon);
+                deleteIcon.setOnClickListener(view -> {
+                    com.haligali.messenger.util.UiHaptics.longPress(view);
+                    confirmRemove(b);
+                });
             } else {
                 deleteIcon.setVisibility(View.GONE);
                 deleteIcon.setOnClickListener(null);
