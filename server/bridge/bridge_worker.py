@@ -8,18 +8,25 @@ selected Telegram chats and their Hydra MUC rooms:
   MUC user message     -> Telegram send_message (as the linked account)
 
 The worker also joins every enabled room mapped in bridge_room_map and
-backfills a few recent Telegram messages on first start per chat. It is
-best-effort MVP: text messages only, no E2EE, no media upload yet.
+backfills a few recent Telegram messages on first start per chat. Messages are
+mirrored as plaintext (no E2EE in rooms); media blobs use the Hydra Android
+client format: HGMEDIA1 JSON body + AES-GCM encrypted file on the media server.
 """
 from __future__ import annotations
 
 import asyncio
 import base64
 import collections
+import io
+import json
 import os
+import re
 import ssl
 import time
+import urllib.request
 from typing import Any
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 import slixmpp
 from slixmpp import JID
@@ -34,6 +41,11 @@ NICK = (os.environ.get("HG_BRIDGE_RELAY_NICK") or "telegram").strip() or "telegr
 BACKFILL_LIMIT = int(os.environ.get("BRIDGE_BACKFILL_LIMIT") or "10")
 RELOAD_INTERVAL = float(os.environ.get("BRIDGE_RELOAD_INTERVAL_SEC") or "5")
 OUTBOUND_SUPPRESS_TTL = 120.0
+MEDIA_PREFIX = "HGMEDIA1:"
+MEDIA_UPLOAD_URL = os.environ.get("BRIDGE_MEDIA_UPLOAD_URL", "https://hydra.h2onetwork.pro/upload")
+MEDIA_TIMEOUT = float(os.environ.get("BRIDGE_MEDIA_TIMEOUT_SEC") or "120")
+# Hydra media server rejects files above 100MB; keep encrypted blob under that.
+MEDIA_MAX_BYTES = int(os.environ.get("BRIDGE_MAX_MEDIA_BYTES") or str(95 * 1024 * 1024))
 
 from bridge_crypto import decrypt_text
 from bridge_db import (
@@ -50,6 +62,86 @@ from tg_client import TelegramBridgeClient, TgClientError
 
 def log(*args: Any) -> None:
     print("[bridge-worker]", *args, flush=True)
+
+
+def sanitize_media_name(name: Any, fallback: str = "file") -> str:
+    """Keep only a safe base filename; Telegram/Android names may contain paths."""
+    raw = os.path.basename(str(name or "").replace("\\", "/")).strip()
+    raw = re.sub(r"[\x00-\x1f\x7f]", "", raw)
+    if not raw or raw in (".", ".."):
+        return fallback
+    return raw[:200]
+
+
+def media_extension_for_mime(mime: str, kind: str = "file") -> str:
+    mime = (mime or "").lower().split(";")[0].strip()
+    table = {
+        "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
+        "image/gif": ".gif", "video/mp4": ".mp4", "video/webm": ".webm",
+        "video/quicktime": ".mov", "audio/ogg": ".ogg", "audio/opus": ".opus",
+        "audio/mpeg": ".mp3", "audio/mp4": ".m4a", "audio/x-m4a": ".m4a",
+        "audio/aac": ".aac", "audio/wav": ".wav", "application/pdf": ".pdf",
+    }
+    if mime in table:
+        return table[mime]
+    if mime.startswith("image/"):
+        return ".jpg"
+    if mime.startswith("video/"):
+        return ".mp4"
+    if mime.startswith("audio/"):
+        return ".mp3"
+    return {"image": ".jpg", "video": ".mp4", "voice": ".ogg", "audio": ".mp3"}.get(kind, ".bin")
+
+
+def default_media_name(kind: str, mime: str, prefix: str = "media") -> str:
+    ext = media_extension_for_mime(mime, kind)
+    return f"{prefix}_{int(time.time() * 1000)}{ext}"
+
+
+def encrypt_media(plain: bytes) -> tuple[bytes, str]:
+    """Match Hydra Android MediaStore.encrypt: IV(12) + AES-256-GCM ciphertext/tag."""
+    key = os.urandom(32)
+    iv = os.urandom(12)
+    blob = iv + AESGCM(key).encrypt(iv, plain, None)
+    return blob, base64.b64encode(key).decode("ascii")
+
+
+def decrypt_media(blob: bytes, key_b64: str) -> bytes:
+    """Reverse Hydra Android MediaStore.decrypt."""
+    key = base64.b64decode(str(key_b64 or "").strip(), validate=True)
+    if len(key) != 32:
+        raise ValueError(f"invalid media key length: {len(key)}")
+    if len(blob) < 12 + 16:
+        raise ValueError("media blob too short")
+    iv, ct = blob[:12], blob[12:]
+    return AESGCM(key).decrypt(iv, ct, None)
+
+
+def upload_media_blob(blob: bytes) -> str:
+    req = urllib.request.Request(
+        MEDIA_UPLOAD_URL, data=blob, method="POST",
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    with urllib.request.urlopen(req, timeout=MEDIA_TIMEOUT) as resp:
+        url = resp.read().decode("utf-8", "replace").strip()
+    if not url.startswith(("https://", "http://")):
+        raise RuntimeError(f"media upload returned unexpected response: {url[:120]!r}")
+    return url
+
+
+def download_media_blob(url: str, max_bytes: int = MEDIA_MAX_BYTES) -> bytes:
+    with urllib.request.urlopen(url, timeout=MEDIA_TIMEOUT) as resp:
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = resp.read(256 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise ValueError(f"media file too large (> {max_bytes} bytes)")
+            chunks.append(chunk)
+    return b"".join(chunks)
 
 
 def load_creds() -> tuple[str, str]:
@@ -172,7 +264,7 @@ class TelegramAccount:
                 return True
         return False
 
-    async def send_text(self, external_id: str, text: str):
+    async def resolve_entity(self, external_id: str):
         entity = self.entities.get(str(external_id))
         if entity is None:
             try:
@@ -183,7 +275,71 @@ class TelegramAccount:
                 entity = self.entities.get(str(external_id))
         if entity is None:
             raise TgClientError(f"telegram_entity_not_found:{external_id}")
+        return entity
+
+    async def send_text(self, external_id: str, text: str):
+        entity = await self.resolve_entity(external_id)
         return await self.client.send_message(entity, text)
+
+    async def send_media(
+        self, external_id: str, kind: str, data: bytes, mime: str,
+        name: str, caption: str = "", duration_ms: int = 0,
+        width: int = 0, height: int = 0,
+    ):
+        """Send a Hydra media message (already decrypted) to Telegram."""
+        from telethon.tl.types import (
+            DocumentAttributeAudio,
+            DocumentAttributeFilename,
+            DocumentAttributeVideo,
+        )
+        entity = await self.resolve_entity(external_id)
+        kind = (kind or "file").lower()
+        if kind not in ("image", "voice", "video", "audio", "file"):
+            kind = "file"
+        mime = (mime or "application/octet-stream").split(";")[0].strip().lower()
+        fname = sanitize_media_name(name, default_media_name(kind, mime))
+        if "." not in fname:
+            fname += media_extension_for_mime(mime, kind)
+        bio = io.BytesIO(data)
+        bio.name = fname
+        kwargs: dict[str, Any] = {"caption": caption or None, "mime_type": mime or None}
+        if kind == "image":
+            kwargs["force_document"] = False
+        elif kind == "video":
+            duration = max(0.0, float(duration_ms or 0) / 1000.0)
+            kwargs["attributes"] = [
+                DocumentAttributeVideo(
+                    duration=duration,
+                    w=max(1, int(width or 0)),
+                    h=max(1, int(height or 0)),
+                    supports_streaming=True,
+                ),
+                DocumentAttributeFilename(fname),
+            ]
+            kwargs["supports_streaming"] = True
+            kwargs["force_document"] = False
+        elif kind == "voice":
+            dur = max(0, int(round(float(duration_ms or 0) / 1000.0)))
+            is_ogg = ("ogg" in mime or "opus" in mime or fname.lower().endswith((".ogg", ".opus")))
+            attrs = [DocumentAttributeFilename(fname)]
+            if dur > 0:
+                attrs.append(DocumentAttributeAudio(duration=dur, voice=is_ogg))
+            kwargs["attributes"] = attrs
+            if is_ogg:
+                kwargs["voice_note"] = True
+            kwargs["force_document"] = False
+        elif kind == "audio":
+            dur = max(0, int(round(float(duration_ms or 0) / 1000.0)))
+            title = fname.rsplit(".", 1)[0] if "." in fname else fname
+            kwargs["attributes"] = [
+                DocumentAttributeAudio(duration=dur, voice=False, title=title),
+                DocumentAttributeFilename(fname),
+            ]
+            kwargs["force_document"] = False
+        else:
+            kwargs["force_document"] = True
+            kwargs["attributes"] = [DocumentAttributeFilename(fname)]
+        return await self.client.send_file(entity, bio, **kwargs)
 
     async def _on_new_message(self, event) -> None:
         try:
@@ -271,7 +427,7 @@ class XmppRelay(slixmpp.ClientXMPP):
             log("join MUC failed", room, repr(e))
             return False
         finally:
-            self.del_event_handler(self_pres_event, _on_presence)
+            self.del_event_handler(self_pres_event, _on_groupchat_presence)
             self.del_event_handler(error_event, _on_presence)
 
     async def set_room_vcard_photo(self, room_jid: str, photo_bytes: bytes | None) -> bool:
@@ -471,42 +627,80 @@ class BridgeRelay:
             mapping["avatar_url"] = marker
             log(f"account {ta.id}: room photo updated {ext} bytes={len(data) if data else 0}")
 
-    async def backfill(self, ta: TelegramAccount, mapping: dict[str, Any]) -> None:
-        ext = str(mapping.get("external_chat_id") or "").strip()
-        room = str(mapping.get("room_jid") or "").strip().lower()
-        entity = ta.entities.get(ext)
-        if entity is None:
-            return
-        messages = await ta.client.get_messages(entity, limit=max(1, BACKFILL_LIMIT))
-        sent = 0
-        for msg in reversed(list(messages or [])):
-            if msg is None:
-                continue
-            text = (getattr(msg, "message", None) or "").strip()
-            if not text:
-                continue
-            ts = None
-            try:
-                if getattr(msg, "date", None):
-                    ts = int(msg.date.timestamp())
-            except Exception:
-                ts = None
-            if not record_message(
-                ta.id, ext, str(msg.id), "in",
-                sender_external=str(getattr(msg, "sender_id", "") or ""), ts=ts,
-            ):
-                continue
-            body = await self.format_telegram_body(msg, mapping)
-            if await self.xmpp.send_room(room, body):
-                sent += 1
-        if sent:
-            log(f"account {ta.id}: backfilled {sent} message(s) into {room}")
+    def _telegram_media_info(self, msg) -> dict[str, Any] | None:
+        """Classify Telegram media into Hydra media kinds (image/voice/video/audio/file)."""
+        if msg is None:
+            return None
+        f = getattr(msg, "file", None)
+        mime = str(getattr(f, "mime_type", "") or "").split(";")[0].strip().lower()
+        name = getattr(f, "name", None)
+        duration = getattr(f, "duration", None) or 0
+        width = getattr(f, "width", None) or 0
+        height = getattr(f, "height", None) or 0
+        mid = getattr(msg, "id", "") or ""
+        kind = None
+        if getattr(msg, "photo", None):
+            kind = "image"
+            mime = mime or "image/jpeg"
+            name = name or f"photo_{mid}.jpg"
+        elif getattr(msg, "video_note", None) or getattr(msg, "gif", None) or getattr(msg, "video", None):
+            kind = "video"
+            mime = mime or "video/mp4"
+            name = name or f"video_{mid}.mp4"
+        elif getattr(msg, "voice", None):
+            kind = "voice"
+            mime = mime or "audio/ogg"
+            name = name or f"voice_{mid}.ogg"
+        elif getattr(msg, "audio", None):
+            kind = "audio"
+            mime = mime or "audio/mpeg"
+            name = name or f"audio_{mid}.mp3"
+        elif getattr(msg, "sticker", None):
+            mime = mime or "image/webp"
+            name = name or f"sticker_{mid}.webp"
+            kind = "image" if mime.startswith("image/") and not str(name).lower().endswith(".tgs") else "file"
+        elif getattr(msg, "document", None):
+            kind = "file"
+            mime = mime or "application/octet-stream"
+            name = name or f"file_{mid}.bin"
+        if kind is None:
+            return None
+        try:
+            duration_ms = int(float(duration) * 1000) if duration else 0
+        except Exception:
+            duration_ms = 0
+        return {
+            "kind": kind,
+            "mime": mime,
+            "name": sanitize_media_name(name, default_media_name(kind, mime)),
+            "duration_ms": duration_ms,
+            "width": int(width or 0),
+            "height": int(height or 0),
+        }
 
-    async def format_telegram_body(self, msg, mapping: dict[str, Any]) -> str:
-        text = (getattr(msg, "message", None) or "").strip()
-        kind = str(mapping.get("external_chat_type") or "").strip().lower()
-        if kind not in ("chat", "group", "supergroup"):
-            return text if text else "[медиа]"
+    def _telegram_fallback_text(self, msg) -> str:
+        """Readable text for Telegram types that have no downloadable file."""
+        try:
+            if getattr(msg, "geo", None) is not None:
+                geo = msg.geo
+                return f"[Геолокация: {getattr(geo, 'lat', '?')}, {getattr(geo, 'long', '?')}]"
+            if getattr(msg, "contact", None) is not None:
+                c = msg.contact
+                first = getattr(c, "first_name", "") or ""
+                last = getattr(c, "last_name", "") or ""
+                phone = getattr(c, "phone_number", "") or ""
+                return f"[Контакт: {' '.join(p for p in (first, last) if p).strip()} {phone}]".strip()
+            if getattr(msg, "poll", None) is not None:
+                poll = getattr(msg.poll, "poll", None) or msg.poll
+                q = getattr(poll, "question", "") or ""
+                return f"[Опрос: {q}]" if q else "[Опрос]"
+            if getattr(msg, "media", None) is not None:
+                return "[Медиа]"
+        except Exception:
+            pass
+        return ""
+
+    async def _telegram_sender_name(self, msg) -> str:
         sender = getattr(msg, "sender", None)
         if sender is None:
             try:
@@ -521,8 +715,111 @@ class BridgeRelay:
                 name = str(getattr(sender, "title", "") or getattr(sender, "username", "") or "")
         if not name:
             name = str(getattr(msg, "sender_id", "") or "")
+        return name
+
+    async def format_telegram_caption(self, msg, mapping: dict[str, Any]) -> str:
+        caption = (getattr(msg, "message", None) or "").strip()
+        kind = str(mapping.get("external_chat_type") or "").strip().lower()
+        if kind not in ("chat", "group", "supergroup"):
+            return caption
+        name = await self._telegram_sender_name(msg)
+        if caption:
+            return f"{name}: {caption}" if name else caption
+        return name or ""
+
+    async def build_telegram_media_body(
+        self, ta: TelegramAccount, msg, mapping: dict[str, Any],
+        info: dict[str, Any] | None = None,
+    ) -> str | None:
+        """Download Telegram media, upload encrypted blob, return HGMEDIA1 body."""
+        info = info or self._telegram_media_info(msg)
+        if not info:
+            return None
+        try:
+            data = await ta.client.download_media(msg, file=bytes)
+        except Exception as e:
+            log(f"account {ta.id}: media download failed {getattr(msg, 'id', '')}: {e!r}")
+            return None
+        if not data:
+            log(f"account {ta.id}: media empty for {getattr(msg, 'id', '')}")
+            return None
+        if isinstance(data, str):
+            return None
+        data = bytes(data)
+        if len(data) > MEDIA_MAX_BYTES:
+            log(f"account {ta.id}: media too large ({len(data)} bytes), skipping {getattr(msg, 'id', '')}")
+            return None
+        try:
+            blob, key_b64 = encrypt_media(data)
+            url = await asyncio.to_thread(upload_media_blob, blob)
+        except Exception as e:
+            log(f"account {ta.id}: media upload failed {getattr(msg, 'id', '')}: {e!r}")
+            return None
+        caption = await self.format_telegram_caption(msg, mapping)
+        desc: dict[str, Any] = {
+            "v": 1,
+            "kind": info["kind"],
+            "url": url,
+            "key": key_b64,
+            "mime": info["mime"],
+            "name": info["name"],
+            "caption": caption,
+            "orig": True,
+        }
+        if info.get("duration_ms"):
+            desc["dur"] = int(info["duration_ms"])
+        if info.get("width"):
+            desc["w"] = int(info["width"])
+        if info.get("height"):
+            desc["h"] = int(info["height"])
+        log(f"account {ta.id}: media {info['kind']} {getattr(msg, 'id', '')} -> {url} ({len(data)} bytes)")
+        return MEDIA_PREFIX + json.dumps(desc, ensure_ascii=False, separators=(",", ":"))
+
+    async def backfill(self, ta: TelegramAccount, mapping: dict[str, Any]) -> None:
+        ext = str(mapping.get("external_chat_id") or "").strip()
+        room = str(mapping.get("room_jid") or "").strip().lower()
+        entity = ta.entities.get(ext)
+        if entity is None:
+            return
+        messages = await ta.client.get_messages(entity, limit=max(1, BACKFILL_LIMIT))
+        sent = 0
+        for msg in reversed(list(messages or [])):
+            if msg is None:
+                continue
+            text = (getattr(msg, "message", None) or "").strip()
+            info = self._telegram_media_info(msg)
+            fallback = self._telegram_fallback_text(msg) if not text and not info else ""
+            if not text and not info and not fallback:
+                continue
+            ts = None
+            try:
+                if getattr(msg, "date", None):
+                    ts = int(msg.date.timestamp())
+            except Exception:
+                ts = None
+            if not record_message(
+                ta.id, ext, str(msg.id), "in",
+                sender_external=str(getattr(msg, "sender_id", "") or ""), ts=ts,
+            ):
+                continue
+            body = None
+            if info:
+                body = await self.build_telegram_media_body(ta, msg, mapping, info)
+            if not body:
+                body = await self.format_telegram_body(msg, mapping)
+            if body and await self.xmpp.send_room(room, body):
+                sent += 1
+        if sent:
+            log(f"account {ta.id}: backfilled {sent} message(s) into {room}")
+
+    async def format_telegram_body(self, msg, mapping: dict[str, Any]) -> str:
+        text = (getattr(msg, "message", None) or "").strip()
+        kind = str(mapping.get("external_chat_type") or "").strip().lower()
         if not text:
-            text = "[медиа]"
+            text = self._telegram_fallback_text(msg) or "[медиа]"
+        if kind not in ("chat", "group", "supergroup"):
+            return text
+        name = await self._telegram_sender_name(msg)
         return f"{name}: {text}" if name else text
 
     async def handle_telegram_message(self, ta: TelegramAccount, event) -> None:
@@ -540,9 +837,12 @@ class BridgeRelay:
         if mapping is None:
             return  # chat not selected for bridge
         text = (getattr(msg, "message", None) or "").strip()
-        if not text:
+        info = self._telegram_media_info(msg)
+        fallback = self._telegram_fallback_text(msg) if not text and not info else ""
+        if not text and not info and not fallback:
             return
-        if getattr(msg, "out", False) and ta.consume_pending_outbound(ext, text):
+        suppress_key = text or fallback or "@media"
+        if getattr(msg, "out", False) and ta.consume_pending_outbound(ext, suppress_key):
             # Message was sent by this relay from Hydra; already mirrored.
             return
         ts = None
@@ -556,7 +856,11 @@ class BridgeRelay:
             sender_external=str(getattr(msg, "sender_id", "") or ""), ts=ts,
         ):
             return
-        body = await self.format_telegram_body(msg, mapping)
+        body = None
+        if info:
+            body = await self.build_telegram_media_body(ta, msg, mapping, info)
+        if not body:
+            body = await self.format_telegram_body(msg, mapping)
         room = str(mapping.get("room_jid") or "").strip().lower()
         await self.xmpp.send_room(room, body)
 
@@ -573,6 +877,9 @@ class BridgeRelay:
         text = body.strip()
         if not ext or not text:
             return
+        if text.startswith(MEDIA_PREFIX):
+            await self.handle_xmpp_media_message(room, nick, mapping, ta, text[len(MEDIA_PREFIX):], stanza_id)
+            return
         ta.note_pending_outbound(ext, text)
         try:
             msg = await ta.send_text(ext, text)
@@ -587,6 +894,85 @@ class BridgeRelay:
         except Exception:
             pass
         log(f"XMPP->Telegram {room} -> {ext}: message {getattr(msg, 'id', '')} (from {nick or '?'})")
+
+    async def handle_xmpp_media_message(
+        self, room: str, nick: str, mapping: dict[str, Any], ta: TelegramAccount,
+        raw_json: str, stanza_id: str = "",
+    ) -> None:
+        try:
+            payload = json.loads(raw_json)
+        except Exception as e:
+            log(f"XMPP media parse failed ({room}): {e!r}")
+            return
+        if not isinstance(payload, dict):
+            return
+        aid = ta.id
+        ext = str(mapping.get("external_chat_id") or "").strip()
+        items = payload.get("items")
+        if isinstance(items, list) and items:
+            entries = items
+        else:
+            entries = [payload]
+        base_caption = str(payload.get("caption") or "").strip()
+        sent = 0
+        for idx, item in enumerate(entries):
+            if not isinstance(item, dict):
+                continue
+            kind = str(item.get("kind") or payload.get("kind") or "file").lower()
+            if kind not in ("image", "voice", "video", "audio", "file"):
+                kind = "file"
+            url = str(item.get("url") or "").strip()
+            key_b64 = str(item.get("key") or "").strip()
+            if not url or not key_b64:
+                log(f"XMPP media missing url/key ({room})")
+                continue
+            if url.startswith("/"):
+                url = "https://hydrachat.online" + url
+            mime = str(item.get("mime") or "application/octet-stream").split(";")[0].strip().lower()
+            name = sanitize_media_name(item.get("name"), default_media_name(kind, mime))
+            item_caption = str(item.get("caption") or "").strip()
+            if idx == 0:
+                caption = item_caption or base_caption
+            else:
+                caption = item_caption if (item_caption and item_caption != base_caption) else ""
+            try:
+                duration_ms = int(float(item.get("dur") or 0))
+            except Exception:
+                duration_ms = 0
+            try:
+                width = int(float(item.get("w") or 0))
+                height = int(float(item.get("h") or 0))
+            except Exception:
+                width = height = 0
+            try:
+                blob = await asyncio.to_thread(download_media_blob, url)
+                data = decrypt_media(blob, key_b64)
+            except Exception as e:
+                log(f"XMPP->Telegram media fetch/decrypt failed ({room}): {e!r}")
+                continue
+            if len(data) > MEDIA_MAX_BYTES:
+                log(f"XMPP->Telegram media too large ({len(data)} bytes), skipping ({room})")
+                continue
+            ta.note_pending_outbound(ext, caption or "@media")
+            try:
+                msg = await ta.send_media(
+                    ext, kind, data, mime, name, caption,
+                    duration_ms=duration_ms, width=width, height=height,
+                )
+            except Exception as e:
+                log(f"XMPP->Telegram media send failed ({room} -> {ext}): {e!r}")
+                continue
+            try:
+                record_message(
+                    aid, ext, str(getattr(msg, "id", "") or ""), "out",
+                    xmpp_id=stanza_id, sender_external=str(getattr(msg, "sender_id", "") or ""),
+                )
+            except Exception:
+                pass
+            sent += 1
+            log(f"XMPP->Telegram {room} -> {ext}: media {kind} message {getattr(msg, 'id', '')} (from {nick or '?'})")
+        if sent:
+            log(f"XMPP->Telegram {room}: sent {sent} media item(s)")
 
 
 async def main() -> None:

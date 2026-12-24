@@ -9,8 +9,10 @@ MVP-скелет/бэкенд моста внешних мессенджеров
 - `tg_client.py` — обёртка над Telethon (если установлен) + mock-режим (`BRIDGE_TG_MOCK=1`) для тестов без SMS/сети.
 - `bridgebot.py` — XMPP control-plane бот (`/start /help /connect telegram /status /disconnect /cancel`).
 - `bridge_service.py` — локальный HTTP API (127.0.0.1) для control-plane.
+- `bridge_worker.py` — долгоживущий relay-воркер: держит Telethon-сессию владельца и XMPP-бота, зеркалит сообщения и медиа между выбранными чатами Telegram и MUC-комнатами Hydra в обе стороны, бэкфиллит последние сообщения, синхронизирует названия и фото комнат.
+- `bridge_xmpp.py` — утилиты создания MUC-комнат/прав/метаданных через ejabberdctl.
 
-Это MVP backend: есть login flow (mock/Telethon), кэш диалогов, детерминированный маппинг room_jid и дедуп message id. Реальный XMPP post/send worker и полноценная синхронизация — следующий этап.
+Пространство `Telegram` (приватное) и комнаты создаются при синхронизации выбранных чатов (`/sync`). Комнаты без E2EE: сообщения передаются открытым текстом (шифруются только транспортные соединения), медиа — в формате Hydra `HGMEDIA1:` с AES-GCM-блобом на медиасервере Hydra; ключ передаётся в самом сообщении.
 
 ## HTTP API (bridge_service.py)
 
@@ -58,7 +60,8 @@ Mock login: любой телефон -> `/link/start` вернёт `code_hash`;
 
 - Отдельный сервис на том же VPS, где ejabberd/server-admin (`msc`).
 - Код: `/opt/hydra-bridge/` (копия из `server/bridge/`).
-- systemd: `hydra-bridge.service` (HTTP API) и `hydra-bridgebot.service` (XMPP бот).
+- systemd: `hydra-bridge.service` (HTTP API), `hydra-bridge-worker.service` (relay Telegram<->XMPP) и `hydra-bridgebot.service` (XMPP бот).
+- Прокси для Telegram: SOCKS5 на `127.0.0.1:1080` (`rknfuck-socks.service`, SSH-туннель до rknfuck) — задаётся `TG_PROXY=socks5://127.0.0.1:1080` в env моста.
 - БД: `/var/lib/hydra-bridge/bridge.db`.
 - Секреты: `/etc/hydra-bridge/` (файл env, права 600, не в git).
 
