@@ -55,6 +55,7 @@
     <string name="bots_stats_installs">установок %1$d</string>
     <string name="bots_stats_comments">комм. %1$d</string>
     <string name="bots_rating">★ %1$s</string>
+    <string name="bots_rating_none">★ —</string>
     <string name="bot_installs_label">Установок: %1$d</string>
     <string name="tag_miniapp">Приложение</string>
     <string name="cta_add">Добавить</string>

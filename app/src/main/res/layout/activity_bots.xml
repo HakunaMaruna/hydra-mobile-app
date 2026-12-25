@@ -203,6 +203,114 @@
         </LinearLayout>
     </HorizontalScrollView>
 
+    <!-- Категории: «Все категории» + категории из ленты. -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp"
+        android:scrollbars="none"
+        android:overScrollMode="never">
+
+        <LinearLayout
+            android:id="@+id/categoryChips"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp" />
+    </HorizontalScrollView>
+
+    <!-- Полки: вся лента, рекомендуемое, тренды, популярное, новое. -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="6dp"
+        android:scrollbars="none"
+        android:overScrollMode="never">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp">
+
+            <TextView
+                android:id="@+id/shelf_all"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_cat_chip_active"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="@string/shelf_all"
+                android:textColor="@color/hg_cat_on_link"
+                android:textAppearance="@style/TextAppearance.HG.Caption" />
+
+            <TextView
+                android:id="@+id/shelf_recommended"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_cat_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="@string/shelf_recommended"
+                android:textColor="@color/hg_cat_text_muted"
+                android:textAppearance="@style/TextAppearance.HG.Caption" />
+
+            <TextView
+                android:id="@+id/shelf_trending"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_cat_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="@string/shelf_trending"
+                android:textColor="@color/hg_cat_text_muted"
+                android:textAppearance="@style/TextAppearance.HG.Caption" />
+
+            <TextView
+                android:id="@+id/shelf_popular"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_cat_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="@string/shelf_popular"
+                android:textColor="@color/hg_cat_text_muted"
+                android:textAppearance="@style/TextAppearance.HG.Caption" />
+
+            <TextView
+                android:id="@+id/shelf_new"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_cat_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="@string/shelf_new"
+                android:textColor="@color/hg_cat_text_muted"
+                android:textAppearance="@style/TextAppearance.HG.Caption" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
     <!-- Лента каталога: страница прокручивается целиком. -->
     <ScrollView
         android:id="@+id/catalogScroll"

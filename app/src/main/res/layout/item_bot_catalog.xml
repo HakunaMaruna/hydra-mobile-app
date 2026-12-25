@@ -2,9 +2,9 @@
 <!--
   Карточка каталога: компактная карточка (radius 16dp, padding 10dp).
   Слева — квадратная иконка 48dp. Центр — название + бейджи (версия/«НОВЫЙ»),
-  описание в 1–2 строки, нижняя строка «плашка категории + мета
-  (@username · ★ рейтинг · установки)».
-  Справа — компактные иконки действий 36dp: запуск/скачивание, виджет, удаление.
+  описание в 1–2 строки, отдельная строка метрик (★ рейтинг · установки ·
+  комментарии) и нижняя строка «плашка категории + @username».
+  Справа — компактные иконки действий 36dp: открыть/скачивание, виджет, удаление.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -121,7 +121,60 @@
             android:maxLines="2"
             android:ellipsize="end" />
 
-        <!-- Нижняя строка: плашка категории (цветная) + серая мета. -->
+        <!-- Отдельная строка метрик: рейтинг, установки, комментарии.
+             Не обрезается вместе с @username и всегда видна в каталоге. -->
+        <LinearLayout
+            android:id="@+id/metricsRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/metricRating"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill_cat_dark"
+                android:maxLines="1"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:textColor="@color/hg_cat_text"
+                android:textAppearance="@style/TextAppearance.HG.Caption" />
+
+            <TextView
+                android:id="@+id/metricInstalls"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:background="@drawable/bg_pill_cat_dark"
+                android:maxLines="1"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:textColor="@color/hg_cat_text_muted"
+                android:textAppearance="@style/TextAppearance.HG.Caption" />
+
+            <TextView
+                android:id="@+id/metricComments"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:background="@drawable/bg_pill_cat_dark"
+                android:maxLines="1"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:textColor="@color/hg_cat_text_muted"
+                android:textAppearance="@style/TextAppearance.HG.Caption" />
+        </LinearLayout>
+
+        <!-- Нижняя строка: плашка категории (цветная) + @username. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

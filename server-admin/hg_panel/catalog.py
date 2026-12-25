@@ -429,6 +429,7 @@ def _item_public(item, stats, user_items, ratings, uid=None, bot_favorites=None)
         "owner": item.get("owner", ""),
         "status": item.get("status", "published"),
         "category": item.get("category", ""),
+        "created_at": str(item.get("created_at", "")),
         "tags": item.get("tags") or [],
         "is_recommended": bool(item.get("is_recommended")),
         "is_featured": bool(item.get("is_featured")),

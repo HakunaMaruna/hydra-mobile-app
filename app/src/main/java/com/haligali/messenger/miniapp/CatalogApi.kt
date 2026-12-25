@@ -49,7 +49,8 @@ object CatalogApi {
         @JvmField val commentsCount: Int,
         @JvmField val installed: Boolean,
         @JvmField val myRating: Int,
-        @JvmField val canInstall: Boolean
+        @JvmField val canInstall: Boolean,
+        @JvmField val createdAt: String = ""
     )
 
     data class CatalogComment(
@@ -131,7 +132,8 @@ object CatalogApi {
             commentsCount = stats.optInt("comments_count", 0),
             installed = viewer.optBoolean("installed", false),
             myRating = myRating,
-            canInstall = viewer.optBoolean("can_install", !viewer.optBoolean("installed", false))
+            canInstall = viewer.optBoolean("can_install", !viewer.optBoolean("installed", false)),
+            createdAt = o.optString("created_at", "")
         )
     }
 
