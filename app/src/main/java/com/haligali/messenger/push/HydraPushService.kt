@@ -3,33 +3,40 @@ package com.haligali.messenger.push
 import android.util.Log
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import com.haligali.messenger.util.Notifier
 
 /**
- * FCM service: принимает push-сигналы и обновляет токен устройства.
- *
- * Важно: сейчас это минимальная интеграция (MVP) для синхронизации room-событий.
- * Серверная отправка пушей и endpoint регистрации токена подключаются отдельно.
+ * FCM service: регистрирует токен на панели и показывает уведомления
+ * по data-push от сервера (те же поля, что и UnifiedPush: peer/title/text/id).
  */
 class HydraPushService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        // Токен сохраняем локально; отправка на сервер будет добавлена при наличии backend endpoint.
         Log.i(TAG, "FCM token updated")
-        HydraPushStore.saveToken(applicationContext, token)
+        HydraFcmRegistration.onNewToken(applicationContext, token)
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
-        // data-push: используем как сигнал обновить каталог/состояние комнат.
-        val type = message.data["type"].orEmpty()
-        val op = message.data["op"].orEmpty()
-        Log.i(TAG, "FCM message type=$type op=$op")
+        val data = message.data
+        val type = data["type"].orEmpty()
+        val op = data["op"].orEmpty()
+        Log.i(TAG, "FCM message type=$type op=$op fields=${data.keys}")
 
-        // Безопасный best-effort: будим существующую логику синхронизации при следующем запуске/обновлении.
-        // Конкретный обработчик room_event можно расширить после включения серверной части.
-        if (type == "room_event") {
-            HydraPushStore.markRoomsRefreshNeeded(applicationContext, op)
+        val peer = data["peer"].orEmpty().trim()
+        val text = data["text"].orEmpty().trim()
+        if (peer.isNotEmpty() && text.isNotEmpty()) {
+            val title = data["title"].orEmpty().trim()
+            try {
+                Notifier.show(applicationContext, peer, text, false, title.ifEmpty { null })
+            } catch (t: Throwable) {
+                Log.w(TAG, "FCM notification failed: $t")
+            }
+        }
+        // Сигнал на сверку каталога комнат при следующем открытии чатов.
+        if (type == "room_event" || peer.isNotEmpty()) {
+            HydraPushStore.markRoomsRefreshNeeded(applicationContext, op.ifEmpty { null })
         }
     }
 

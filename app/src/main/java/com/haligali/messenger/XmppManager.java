@@ -4054,6 +4054,8 @@ public class XmppManager {
                 if (com.haligali.messenger.util.PrivacyPrefs.isPhotoHidden(ctx)
                         || com.haligali.messenger.util.ProfilePhoto.isRemoved(ctx)) {
                     removeServerAvatar(vm, selfJid, vc);
+                    // Even when photo is hidden/removed, keep bio published.
+                    publishOwnProfileBioInternal(vm, selfJid);
                     return;
                 }
                 if (img == null || img.length == 0) {
@@ -4069,10 +4071,12 @@ public class XmppManager {
                     } else {
                         com.haligali.messenger.util.DiagLog.i("AVATAR", "no local or server avatar");
                     }
+                    publishOwnProfileBioInternal(vm, selfJid);
                     return;
                 }
                 if (vc == null) vc = new org.jivesoftware.smackx.vcardtemp.packet.VCard();
                 vc.setAvatar(img);
+                applyOwnProfileFields(vc);
                 vm.saveVCard(vc);
                 com.haligali.messenger.util.DiagLog.i("AVATAR", "published own avatar bytes=" + img.length);
                 // Verify the server actually kept it (diagnostics for "photo lost").
@@ -4086,6 +4090,51 @@ public class XmppManager {
                 com.haligali.messenger.util.DiagLog.w("AVATAR", "publish failed: " + t);
             }
         }, "avatar-publish").start();
+    }
+
+    /** Publish own bio/about to vCard NOTE (without touching photo). */
+    public void publishOwnProfileBio() {
+        AbstractXMPPConnection c = conn;
+        if (c == null || !c.isAuthenticated()) return;
+        new Thread(() -> {
+            try {
+                org.jivesoftware.smackx.vcardtemp.VCardManager vm =
+                        org.jivesoftware.smackx.vcardtemp.VCardManager.getInstanceFor(c);
+                org.jxmpp.jid.EntityBareJid selfJid = JidCreate.entityBareFrom(ownBareJid());
+                publishOwnProfileBioInternal(vm, selfJid);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("PROFILE", "publish bio failed: " + t);
+            }
+        }, "profile-bio-publish").start();
+    }
+
+    private void publishOwnProfileBioInternal(org.jivesoftware.smackx.vcardtemp.VCardManager vm,
+                                              org.jxmpp.jid.EntityBareJid selfJid) {
+        try {
+            org.jivesoftware.smackx.vcardtemp.packet.VCard vc = vm.loadVCard(selfJid);
+            if (vc == null) vc = new org.jivesoftware.smackx.vcardtemp.packet.VCard();
+            applyOwnProfileFields(vc);
+            // Do not erase an existing server avatar when only bio changes.
+            vm.saveVCard(vc);
+            com.haligali.messenger.util.DiagLog.i("PROFILE", "published own profile bio");
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("PROFILE", "publish bio internal failed: " + t);
+        }
+    }
+
+    private void applyOwnProfileFields(org.jivesoftware.smackx.vcardtemp.packet.VCard vc) {
+        if (vc == null || ctx == null) return;
+        try {
+            String about = com.haligali.messenger.util.ProfilePrefs.about(ctx);
+            // Smack VCard-temp: NOTE is the standard bio/description field.
+            vc.setField("NOTE", about == null ? "" : about.trim());
+            // Keep nickname aligned with visible app name when available.
+            String own = ownBareJid();
+            String nick = XmppManager.displayName(own);
+            if (nick != null && !nick.trim().isEmpty()) vc.setNickName(nick.trim());
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("PROFILE", "applyOwnProfileFields failed: " + t);
+        }
     }
 
     /** Remove the PHOTO element from our server vCard (explicit removal / hidden audience). */
@@ -4232,6 +4281,19 @@ public class XmppManager {
                         org.jivesoftware.smackx.vcardtemp.VCardManager.getInstanceFor(c);
                 org.jivesoftware.smackx.vcardtemp.packet.VCard vc = vm.loadVCard(jid);
                 if (vc == null) return;
+                // Cache public bio (NOTE). Phone is never published/read from vCard.
+                try {
+                    String note = vc.getField("NOTE");
+                    if (note == null) note = vc.getField("DESC");
+                    String oldBio = com.haligali.messenger.util.ProfileBioStore.get(ctx, peerBare);
+                    com.haligali.messenger.util.ProfileBioStore.put(ctx, peerBare, note);
+                    String newBio = com.haligali.messenger.util.ProfileBioStore.get(ctx, peerBare);
+                    if ((oldBio == null ? "" : oldBio).equals(newBio == null ? "" : newBio)) {
+                        // no bio change
+                    } else {
+                        nudgeRebind(peerBare);
+                    }
+                } catch (Throwable ignored) {}
                 byte[] img = vc.getAvatar();
                 if (img != null && img.length > 0) {
                     com.haligali.messenger.util.AvatarStore.save(ctx, peerBare, img);

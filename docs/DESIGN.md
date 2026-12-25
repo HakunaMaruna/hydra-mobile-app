@@ -86,9 +86,10 @@ Display 28 · H1 22 · H2 18 · Title 16 · TitleLarge 17 · Body 15 · BodyStro
 ### Мини-приложения (`miniapp/MiniAppHost.kt`)
 - Кнопка «свернуть» (`ic_minimize`, черта `_`) в правом островке действий между `+` и `×`; все три кнопки 44dp.
 - Сворачивание: контейнер с живым WebView отцепляется и сохраняет состояние (без перезагрузки). Анимация 160ms Accelerate: alpha→0, scale→0.94, сдвиг вниз 24dp; затем док появляется 190ms Decelerate (alpha/scale 0.9→1, сдвиг 16dp).
-- Док: компактная glass-плашка 48dp справа 12dp с буквенным аватаром (палитра), названием и крестиком закрытия. В чате поднимается над композером (и панелью запуска мини-приложения): `bottomMargin = composerHost.height + 12dp`, в остальных экранах — 104dp (над нижним островом). Тап — развернуть (220ms Decelerate, alpha 0→1, scale 0.96→1, сдвиг 16dp), крестик — закрыть и освободить WebView.
-- В фоне допускается **одно** свёрнутое мини-приложение: открытие нового закрывает предыдущее (память WebView дорогая, плашка не превращается в панель задач).
-- Плашка «переезжает» на активный экран через `BaseActivity.onResume` → `MiniAppHost.onActivityResume`. Свёрнутая сессия переживает уничтожение исходной Activity (например, back из чата в список чатов): `onActivityDestroyed` отцепляет контейнер/док от умирающего окна, WebView остаётся живым, следующая Activity получает док в `onResume`. Back в развёрнутом окне закрывает приложение.
+- Док-карусель: горизонтальная glass-лента 48dp справа 12dp (`HorizontalScrollView` + ряд пилюль 40dp: буквенный аватар 28dp из палитры, название 13sp, крестик 30dp). Ширина = по содержимому, но не больше `screenWidth - 24dp`; при 3–5 приложениях лента скроллится горизонтально. В чате поднимается над композером (и панелью запуска): `bottomMargin = composerHost.height + 12dp (+ botStartBar.height + 8dp)`, в остальных экранах — 104dp (над островом). Тап по пилюле — развернуть (220ms Decelerate, alpha 0→1, scale 0.96→1, сдвиг 16dp), крестик — закрыть именно эту сессию и освободить её WebView.
+- В фоне допускается до **5** свёрнутых мини-приложений (`MAX_MINIMIZED = 5`): открытие нового не закрывает свёрнутые; 6-е вытесняет самое старое (FIFO). Повторный запуск уже свёрнутого приложения разворачивает его же сессию без дубля. Пока открыто активное мини-приложение, лента скрыта и возвращается при закрытии/сворачивании.
+- Лента «переезжает» на активный экран через `BaseActivity.onResume` → `MiniAppHost.onActivityResume`. Свёрнутые сессии переживают уничтожение исходной Activity (back из чата в список чатов): `onActivityDestroyed` отцепляет контейнер/док от умирающего окна, WebView остаются живыми, следующая Activity получает ленту в `onResume`. Back в развёрнутом окне закрывает приложение.
+- Стрелка «вниз» (`jumpBottom`) при наличии свёрнутых мини-приложений переезжает влево (`Gravity.BOTTOM|START`, `marginStart 12dp`) и поднимается над лентой (`bottomMargin = dockBottomMargin + 56dp`); без свёрнутых возвращается вправо (`BOTTOM|END`, `marginEnd 10dp`). Позицию обновляют `MiniAppHost.updateJumpBottom(activity)` из `attachDock/detachDock` и `ChatKitChatActivity.updateJumpBottom()/onResume()`.
 
 ## Чеклист статусов
 
@@ -112,13 +113,17 @@ Display 28 · H1 22 · H2 18 · Title 16 · TitleLarge 17 · Body 15 · BodyStro
 - [x] Присутствие в шапке: точка online/away вместо текста, offline и пустой subtitle скрыты
 - [x] Пузыри: два оттенка (диагональный градиент) под тёмные стандартные обои, свои stroke-цвета, белый текст на исходящих
 - [x] Мини-приложения: кнопка «свернуть», живой WebView в фоне (1 сессия), док-плашка с анимацией, переносом между экранами и подъёмом над композером и панелью запуска; сессия переживает уход с исходного экрана
+- [x] Мини-приложения: до 5 свёрнутых сессий, горизонтальная лента-карусель, тап — развернуть, крестик — закрыть одну, 6-е вытесняет самое старое, повторный запуск разворачивает существующую сессию, лента скрыта под активным окном
+- [x] Стрелка «вниз»: при свёрнутых мини-приложениях слева над лентой, без них — справа
+- [x] Защита запуска мини-приложения от `RuntimeException` (сообщение вместо падения приложения)
 - [x] Проверка bubbles/minimize: CI run 51664518400, эмулятор hydra-light-1 (light/AMOLED), скриншоты в `docs/screenshots/bubbles/`
+- [x] Проверка карусели/стрелки: CI run 51767123087 (ветка `fix/miniapp-dock-carousel`), эмулятор hydra-light-1, скриншоты в `docs/screenshots/miniapp/`
 
 ## Как продолжить
 
-- Репозиторий: worktree `/tmp/opencode/hydra-bubble`, ветка `design/bubbles-presence` (remote `https://github.com/HakunaMaruna/hydra-mobile-app.git`).
+- Репозиторий: worktree `/tmp/opencode/hydra-spaces`, ветка `fix/miniapp-dock-carousel` (remote `https://github.com/HakunaMaruna/hydra-mobile-app.git`).
 - APK локально **не собирать**. После push:
-  `gh workflow run build-apk.yml --ref design/bubbles-presence`, затем `gh run list --workflow=build-apk.yml` и скачать артефакт `hydra-apks-<run>`.
+  `gh workflow run build-apk.yml --ref fix/miniapp-dock-carousel`, затем `gh run list --workflow=build-apk.yml` и скачать артефакт `hydra-apks-<run>`.
 - Эмулятор: preflight `free -h; uptime; /usr/local/bin/hydra-emu.sh status`, запуск только 1: `/usr/local/bin/hydra-emu.sh start hydra-light-1 5554` (добавить `-dns-server 8.8.8.8,1.1.1.1` для логина), аккаунт `emu_smoke_1713`, host `xmpp.hydrachat.online:5222`. После тестов `hydra-emu.sh stop all`.
 - Не трогать `/tmp/opencode/hydra-design` (чужие незакоммиченные файлы).
 - Строки — в `strings.xml` (RU/EN), существующие токены `hg_*`, `chats_*`; комментарии в коде на русском/понятные.

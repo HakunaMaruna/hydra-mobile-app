@@ -35,7 +35,7 @@
 | 1. Безопасность | ✅ Закрыт | OMEMO/логи/секреты/rate-limit/приватность закрыты по чеклисту |
 | 2. Архитектура | ✅ Закрыт (базово) | Выделены менеджеры/сторы/holder'ы; монолиты всё ещё большие |
 | 3. Тестирование | 🟡 Частично | 3.1/3.2/3.4 закрыты; 3.3 (Espresso) требует эмулятор |
-| 4. Real-time sync | 🟡 Частично | События/дедуп/optimistic готовы; FCM заблокирован |
+| 4. Real-time sync | 🟡 Частично | События/дедуп/optimistic готовы; FCM подключён для push моста, room_events пока без FCM-триггера |
 | 5. Производительность | ✅ Закрыт | TTL/пагинация/без N+1/фон/батч |
 | 6. Платформы | ⏸ Отложено | По решению: новые платформы сейчас не делаем |
 | 7. DevOps/CI | ✅ Закрыт (базово) | Нужен стабильный зелёный gate и nightly integration |
@@ -204,15 +204,16 @@
 
 ### 4.3. Оффлайн-доставка
 - [x] **4.3.1.** `mod_offline` уже в конфиге ejabberd — события доставляются при следующем подключении ✅
-- [ ] **4.3.2.** Добавить FCM (Firebase Cloud Messaging) для wake-up в фоне
-  - Блокер: Firebase-проект, `google-services.json`, согласованный package/applicationId.
+- [x] **4.3.2.** Добавить FCM (Firebase Cloud Messaging) для wake-up в фоне
+  - Firebase-проект `hydra-chat-b2890`, все раскатываемые applicationId зарегистрированы в `google-services.json` и `HydraFirebase`.
   - Реализация: зависимость FCM, `FirebaseMessagingService` (Kotlin), сохранение/обновление token, регистрация token на сервере (привязка к аккаунту/устройству), обработка revoke.
   - Тест: unit на парсинг payload + ручной smoke на устройстве с FCM.
-- [ ] **4.3.3.** Серверный endpoint/воркер FCM в `hg-server-admin-api`
-  - Блокер: server key / service account credentials (секрет в env/secret store, не в git).
+- [x] **4.3.3.** Серверный endpoint/воркер FCM в `hg-server-admin-api`
+  - `/api/me/push/fcm` + `/api/me/push/fcm/unregister`, таблица `bridge_fcm_tokens`, отправка через FCM HTTP v1 с `/etc/haligali/fcm-service-account.json` (вне git).
   - Реализация: endpoint регистрации токена, endpoint/внутренний вызов отправки push при `destroy/ban/role_changed/settings` (минимум — destroy/ban), rate-limit, audit log без токена в логах.
   - Тест: unittest на формирование payload, auth/rate-limit, no-token/no-op.
-- [ ] **4.3.4.** Клиент: обработка FCM push → принудительная сверка
+- [~] **4.3.4.** Клиент: обработка FCM push → принудительная сверка
+  - Готово: `HydraPushService` показывает нотификацию и выставляет `rooms_refresh_needed`, `ChatsActivity.onResume` сверяет каталог. Осталось: триггер FCM на сервере для `destroy/ban/role_changed`.
   - Реализация: при data-push (`room_event`/`catalog_sync`) запускать forced refresh каталога/room status; дедуп по `ts/event id`; не показывать лишнюю пользовательскую нотификацию для технического sync.
   - Тест: unit на маппинг payload→action; интеграционный smoke: фон → push → открыть приложение → комната исчезла/помечена banned.
 

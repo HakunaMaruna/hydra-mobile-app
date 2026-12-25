@@ -4915,6 +4915,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             com.haligali.messenger.util.OmemoTrustStore.addListener(trustListener);
             bindEncryptionUi();
             bindHeaderStatus();
+            com.haligali.messenger.miniapp.MiniAppHost.updateJumpBottom(this);
             // MAM is synced on login/reconnect; don't re-read the archive on every
             // onResume — that used to re-add old messages and bury new ones.
             ChatStore.setOwnLocal(xmpp.ownBareJid() != null ? xmpp.ownBareJid().split("@")[0] : null);
@@ -6262,22 +6263,9 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             if (jumpBottom == null || adapter == null) return;
             boolean show = adapter.getItemCount() > 0 && !isNearBottom();
             jumpBottom.setVisibility(show ? View.VISIBLE : View.GONE);
-            // Keep the arrow clear of the composer: the layout's fixed 96dp
-            // bottom margin ended up under the (taller) DM composer bars,
-            // so the button was effectively missing in direct chats.
-            try {
-                View host = findViewById(R.id.composerHost);
-                if (host != null && host.getHeight() > 0
-                        && jumpBottom.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
-                    android.widget.FrameLayout.LayoutParams lp =
-                            (android.widget.FrameLayout.LayoutParams) jumpBottom.getLayoutParams();
-                    int want = host.getHeight() + dp(12);
-                    if (lp.bottomMargin != want) {
-                        lp.bottomMargin = want;
-                        jumpBottom.setLayoutParams(lp);
-                    }
-                }
-            } catch (Throwable ignored) {}
+            // Стрелка держится над композером и переезжает влево, пока
+            // внизу справа открыта лента свёрнутых мини-приложений.
+            com.haligali.messenger.miniapp.MiniAppHost.updateJumpBottom(this);
         }
 
         private void scrollToBottom() {
