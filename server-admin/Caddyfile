@@ -62,6 +62,12 @@ hydra.h2onetwork.pro {
 		reverse_proxy 172.17.0.1:8081
 	}
 
+	# Phone-book mutual discovery (hashed phone identifiers only, no raw numbers).
+	@phonebook path /phonebook/*
+	handle @phonebook {
+		reverse_proxy 172.17.0.1:8095
+	}
+
 	# Публичный API (каталог/рейтинги мини-приложений и др.) — проксируем в server-admin.
 	@publicapi path /api/public/*
 	handle @publicapi {
@@ -142,6 +148,11 @@ hydrachat.online {
 	@media path /upload /files/*
 	handle @media {
 		reverse_proxy 172.17.0.1:8081
+	}
+	# Phone-book mutual discovery (hashed phone identifiers only, no raw numbers).
+	@phonebook path /phonebook/*
+	handle @phonebook {
+		reverse_proxy 172.17.0.1:8095
 	}
 	# Публичный API (каталог/рейтинги мини-приложений и др.) — проксируем в server-admin.
 	@publicapi path /api/public/*
