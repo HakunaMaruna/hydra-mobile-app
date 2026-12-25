@@ -3953,7 +3953,7 @@ public class XmppManager {
         return com.haligali.messenger.util.OmemoSupport.get().peerKeys(bare(peerBare));
     }
 
-    public boolean isOmemoAvailable() { return com.haligali.messenger.util.OmemoSupport.get().available; }
+    public boolean isOmemoAvailable() { return com.haligali.messenger.util.OmemoSupport.get().isAvailable(); }
 
     // ---------------- profile avatars (XEP-0054 vCard-temp) ----------------
 
@@ -5208,7 +5208,7 @@ public class XmppManager {
             // HGENC1 layer — they do not support OMEMO. Respect the probe so those peers take
             // the HGENC1 fallback instead of receiving unreadable OMEMO ciphertext.
             try {
-                if (encryptOn && com.haligali.messenger.util.OmemoSupport.get().available
+                if (encryptOn && com.haligali.messenger.util.OmemoSupport.get().isAvailable()
                         && com.haligali.messenger.util.OmemoSupport.get().contactSupportsOmemo(peer)) {
                     String stanzaId = java.util.UUID.randomUUID().toString();
                     Msg outOmemo = new Msg(peer, true, text, true);
@@ -6295,20 +6295,28 @@ public class XmppManager {
     /** Timestamp of the last key reply per peer (prevents announce ping-pong). */
     private final java.util.concurrent.ConcurrentHashMap<String, Long> keyReplyAt =
             new java.util.concurrent.ConcurrentHashMap<>();
+    /** Whether the last key we sent to this peer was itself a reply. */
+    private final java.util.concurrent.ConcurrentHashMap<String, Boolean> lastKeyAnnounceWasReply =
+            new java.util.concurrent.ConcurrentHashMap<>();
     private static final long KEY_REPLY_INTERVAL_MS = 10_000L;
+    /** Proactive key shares are rare; key loss is handled by forced paths. */
+    private static final long KEY_ANNOUNCE_INTERVAL_MS = 10L * 60L * 1000L;
 
     /**
-     * Answer a peer's key announcement even if our regular 60s announce
-     * throttle is still active: without this a lost reply could leave the
-     * peer waiting for our key for up to a minute while sends are blocked.
+     * Answer a peer's key announcement only if our previous message to them
+     * was not itself a reply. Without this both sides answered every unchanged
+     * announcement forever (10s loop), flooding the archive and MAM replay.
+     * Forced announces (missing key, decrypt failure, key change) reset the
+     * flag so a genuine lost-key request still gets an answer.
      */
+    boolean shouldReplyKeyAnnouncement(@Nullable String peerBare) {
+        if (peerBare == null || peerBare.isEmpty()) return false;
+        return !Boolean.TRUE.equals(lastKeyAnnounceWasReply.get(peerBare));
+    }
+
     void announceKeyReply(String peerBare) {
         if (peerBare == null || peerBare.isEmpty()) return;
-        // The throttle itself lives in announceKey(force): every forced
-        // announce (decrypt-failure recovery, missing-key sends, key-change
-        // replies) goes through the same 10s floor, so no caller can spin
-        // an unthrottled announce ping-pong with the peer.
-        announceKey(peerBare, true);
+        announceKeyInternal(peerBare, true, true);
     }
 
     /**
@@ -6609,6 +6617,10 @@ public class XmppManager {
      * which also buried real history in MAM pages).</p>
      */
     public void announceKey(@NonNull String peerBare, boolean force) {
+        announceKeyInternal(peerBare, force, false);
+    }
+
+    private void announceKeyInternal(@Nullable String peerBare, boolean force, boolean isReply) {
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return;
         if (!crypto.isReady()) {
@@ -6618,17 +6630,18 @@ public class XmppManager {
         // Key announcements are 1:1 only. Sending HGKEY1 to a MUC/groupchat leaks
         // a visible control message to all participants (and MUC OMEMO uses device
         // lists, not HGKEY1 chat messages).
-        if (isConferenceJid(peerBare)) return;
+        if (peerBare == null || isConferenceJid(peerBare)) return;
         long now = System.currentTimeMillis();
         if (!force) {
             Long last = keyAnnounceAt.get(peerBare);
-            if (last != null && now - last < 60000L) return;
+            if (last != null && now - last < KEY_ANNOUNCE_INTERVAL_MS) return;
         } else {
             Long lastReply = keyReplyAt.get(peerBare);
             if (lastReply != null && now - lastReply < KEY_REPLY_INTERVAL_MS) return;
         }
         keyAnnounceAt.put(peerBare, now);
         keyReplyAt.put(peerBare, now);
+        lastKeyAnnounceWasReply.put(peerBare, isReply);
         try {
             Message key = c.getStanzaFactory().buildMessageStanza()
                     .to(JidCreate.entityBareFrom(peerBare))

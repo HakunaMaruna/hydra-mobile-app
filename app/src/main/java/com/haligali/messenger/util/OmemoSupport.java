@@ -655,6 +655,66 @@ public final class OmemoSupport {
         }
     }
 
+    /** True when OMEMO initialized; retries a previous init failure when due. */
+    public boolean isAvailable() {
+        retryIfNeeded();
+        return available;
+    }
+
+    /**
+     * OMEMO encrypts for every device in the peer's PEP device list. Old
+     * reinstalls leave dead device ids behind; Smack skips their devices with
+     * exceptions like ReadOnlyDeviceException / CannotEstablishOmemoSessionException
+     * and still produces a valid ciphertext for the remaining devices.
+     *
+     * <p>Treating any skipped device as a fatal failure made OMEMO fall back to
+     * HGENC1 permanently whenever one stale device existed. Only abort when
+     * every intended device was skipped, or when a skipped device has an
+     * untrusted/changed identity (that one must stay fail-closed).</p>
+     */
+    static boolean canUseEncryptedMessage(int intendedDevices, int skippedDevices, boolean untrustedSkipped) {
+        if (untrustedSkipped) return false;
+        if (intendedDevices <= 0) return false;
+        return skippedDevices < intendedDevices;
+    }
+
+    /**
+     * Inspect Smack's skipped-device map, log every reason once, and decide
+     * whether the produced ciphertext is usable.
+     */
+    private static boolean hasUsableRecipients(@Nullable OmemoMessage.Sent sent, @NonNull String context) {
+        if (sent == null) {
+            DiagLog.w("Omemo", context + ": no encrypted message was produced");
+            return false;
+        }
+        int intended = sent.getIntendedDevices() == null ? 0 : sent.getIntendedDevices().size();
+        java.util.Map<OmemoDevice, Throwable> skipped = sent.getSkippedDevices();
+        boolean untrusted = false;
+        int skippedCount = skipped == null ? 0 : skipped.size();
+        if (skipped != null && !skipped.isEmpty()) {
+            for (java.util.Map.Entry<OmemoDevice, Throwable> e : skipped.entrySet()) {
+                OmemoDevice dev = e.getKey();
+                Throwable cause = e.getValue();
+                boolean isUntrusted = cause instanceof
+                        org.jivesoftware.smackx.omemo.exceptions.UntrustedOmemoIdentityException;
+                if (isUntrusted) untrusted = true;
+                DiagLog.w("Omemo", "skipped device context=" + context
+                        + " device=" + (dev == null ? "?" : dev.getJid() + "#" + dev.getDeviceId())
+                        + " reason=" + (cause == null ? "?" : cause.getClass().getSimpleName() + ": " + cause.getMessage())
+                        + " untrusted=" + isUntrusted);
+            }
+        }
+        boolean usable = canUseEncryptedMessage(intended, skippedCount, untrusted);
+        if (!usable) {
+            DiagLog.w("Omemo", "send impossible context=" + context + " intended=" + intended
+                    + " skipped=" + skippedCount + " untrusted=" + untrusted);
+        } else if (skippedCount > 0) {
+            DiagLog.i("Omemo", "sending despite stale skipped devices context=" + context
+                    + " intended=" + intended + " skipped=" + skippedCount);
+        }
+        return usable;
+    }
+
     /** True if OMEMO initialized AND the contact has an OMEMO-capable device. */
     public boolean contactSupportsOmemo(@Nullable String peerBare) {
         retryIfNeeded();
@@ -736,14 +796,11 @@ public final class OmemoSupport {
                 }
             }
             OmemoMessage.Sent sent = m.encrypt(to, text);
-            if (sent == null || sent.isMissingRecipients()) {
-                // Smack silently skips devices whose identity is untrusted (for
-                // example a changed fingerprint) and still returns a Sent object.
-                // Do not send an OMEMO stanza that the peer's device cannot
-                // decrypt: report failure so the caller fails closed / uses an
-                // explicitly pinned transport instead.
-                DiagLog.w("Omemo", "sendOmemo aborted: untrusted or skipped recipient devices peer="
-                        + peerBare + " skipped=" + (sent == null ? 0 : sent.getSkippedDevices().size()));
+            if (!hasUsableRecipients(sent, "direct peer=" + peerBare)) {
+                // Keep fail-closed semantics for untrusted identities and for the
+                // case where no recipient device received a key at all; the caller
+                // then falls back to HGENC1 / reports an error instead of leaving
+                // an unreadable "sent" bubble.
                 return false;
             }
             MessageBuilder mb = conn.getStanzaFactory().buildMessageStanza()
@@ -879,9 +936,7 @@ public final class OmemoSupport {
                 }
             }
             OmemoMessage.Sent sent = m.encrypt(muc, text);
-            if (sent == null || sent.isMissingRecipients()) {
-                DiagLog.w("Omemo", "sendOmemoToMuc aborted: untrusted or skipped occupant devices room="
-                        + muc.getRoom() + " skipped=" + (sent == null ? 0 : sent.getSkippedDevices().size()));
+            if (!hasUsableRecipients(sent, "muc room=" + muc.getRoom())) {
                 return false;
             }
             // Do NOT use Sent.buildMessage() here: it forces Message.Type.chat
