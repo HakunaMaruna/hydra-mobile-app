@@ -21,6 +21,17 @@
         android:layout_marginStart="@dimen/hg_menu_pad_h" android:layout_marginEnd="@dimen/hg_menu_pad_h"
         android:layout_marginBottom="4dp" android:background="@color/hg_outline" />
 
+    <LinearLayout android:id="@+id/actionMarkRead" android:layout_width="match_parent"
+        android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h"
+        android:visibility="gone">
+        <ImageView android:layout_width="@dimen/hg_menu_icon" android:layout_height="@dimen/hg_menu_icon"
+            android:src="@drawable/ic_notif_check" android:tint="@color/text_primary" android:contentDescription="@null"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/hg_menu_icon_gap" android:text="@string/chat_mark_read"
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.Body"/>
+    </LinearLayout>
+
     <LinearLayout android:id="@+id/actionPin" android:layout_width="match_parent"
         android:layout_height="@dimen/hg_menu_row_h" android:orientation="horizontal" android:gravity="center_vertical"
         android:background="@drawable/tab_ripple" android:paddingStart="@dimen/hg_menu_pad_h" android:paddingEnd="@dimen/hg_menu_pad_h">

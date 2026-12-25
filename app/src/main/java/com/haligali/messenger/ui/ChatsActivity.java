@@ -226,6 +226,17 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                     : (c.peer != null ? c.peer : getString(R.string.chat_menu_title)));
         }
 
+        View markReadAction = menu.findViewById(R.id.actionMarkRead);
+        boolean hasUnread = com.haligali.messenger.data.ChatStore.unreadCount(c.peer) > 0;
+        if (markReadAction != null) {
+            markReadAction.setVisibility(hasUnread ? View.VISIBLE : View.GONE);
+            markReadAction.setOnClickListener(v -> {
+                popup.dismiss();
+                com.haligali.messenger.data.ChatStore.markRead(c.peer);
+                ui.post(this::refresh);
+            });
+        }
+
         TextView tArchive = menu.findViewById(R.id.textArchive);
         boolean archived = com.haligali.messenger.util.ChatFolders.isArchived(this, c.peer);
         tArchive.setText(archived ? R.string.chat_unarchive : R.string.chat_archive);

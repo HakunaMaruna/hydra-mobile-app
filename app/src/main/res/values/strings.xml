@@ -890,6 +890,7 @@
     <string name="menu_notify_timed">Выключить на время</string>
     <string name="menu_settings">Настройки</string>
     <string name="muted_chat">Без звука</string>
+    <string name="chat_mark_read">Отметить прочитанным</string>
     <string name="chat_pin">Закрепить чат</string>
     <string name="chat_unpin">Открепить чат</string>
     <string name="chat_pinned">Чат закреплён</string>

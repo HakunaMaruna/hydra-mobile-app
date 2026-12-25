@@ -677,4 +677,5 @@ cache</string>
     <string name="font_marck_script">Marck Script</string>
     <string name="font_pacifico">Pacifico</string>
     <string name="attach_limit_photos">You can send up to %1$d photos</string>
+    <string name="chat_mark_read">Mark as read</string>
 </resources>
