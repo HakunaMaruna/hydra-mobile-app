@@ -2198,7 +2198,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         });
     }
 
-    /** Mosaic widths (dp ratio) tuned for up to five photos, Telegram style. */
+    /** Seamless Telegram-style mosaic: one clipped block, no gaps, rounded outer corners. */
     private void bindAlbum(H h, Msg m) {
         if (h.albumContainer == null) return;
         java.util.List<String> urls = m.albumMediaUrls;
@@ -2207,11 +2207,25 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.albumContainer.removeAllViews();
         h.albumContainer.setOrientation(android.widget.LinearLayout.VERTICAL);
         h.albumContainer.setClipToPadding(false);
+        if (h.albumContainer instanceof RoundedLinearLayout) {
+            ((RoundedLinearLayout) h.albumContainer).setClipRadiusPx(dp(h, 10));
+        }
+        // BubbleDrawable reserves 8dp for the tail on the sender side. Without
+        // that extra inset the album edge sits on the contour and looks cut off
+        // (right on outgoing, left on incoming). Keep an even 4dp gutter from
+        // the visible bubble edge on both sides and from the top.
+        if (!showsQuote(m)) {
+            int gutter = dp(h, 4);
+            int tailInset = dp(h, 8);
+            int padL = gutter + (m.outgoing ? 0 : tailInset);
+            int padR = gutter + (m.outgoing ? tailInset : 0);
+            h.bubble.setPadding(padL, gutter, padR, 0);
+        }
         Context ctx = h.itemView.getContext();
-        int screenW = ctx.getResources().getDisplayMetrics().widthPixels;
-        int containerW = Math.min(dp(h, 300), screenW - dp(h, 40));
-        if (containerW < dp(h, 160)) containerW = dp(h, 160);
-        int gap = dp(h, 3);
+        // Respect the real row width (list padding + bubble padding), otherwise
+        // the right edge of the mosaic is clipped on outgoing and the left on incoming.
+        int containerW = Math.min(dp(h, 300), mediaMaxWidth(h, wallMode ? 0.95f : 0.75f));
+        if (containerW < dp(h, 120)) containerW = dp(h, 120);
         int n = urls.size();
         int show = Math.min(n, com.haligali.messenger.util.MediaStore.MAX_ALBUM_PHOTOS);
         // Kick off decryption for remote AES blobs; ChatStore notifies when each
@@ -2229,26 +2243,19 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         if (needDl) com.haligali.messenger.util.MediaStore.downloadAlbumAsync(ctx, m);
 
-        int cellW = (containerW - gap) / 2;
-        int rowH;
-        if (show == 1) rowH = containerW;
-        else if (show == 2) rowH = cellW;
-        else if (show == 3) rowH = (int) (containerW * 0.74f);
-        else if (show == 4) rowH = (containerW - gap) / 2;
-        else rowH = (containerW - gap) / 2; // two large cells on top
+        int halfW = containerW / 2;
+        int thirdW = containerW / 3;
         int containerH;
-        if (show == 3) containerH = rowH;
-        else if (show == 5) {
-            int topH = (containerW - gap) / 2;
-            int botH = (containerW - 2 * gap) / 3;
-            containerH = topH + gap + botH;
-        } else containerH = show == 1 ? containerW
-                : show == 2 ? rowH
-                : rowH * 2 + gap;
+        if (show == 2) containerH = halfW;
+        else if (show == 3) containerH = containerW;
+        else if (show == 4) containerH = containerW;
+        else if (show == 5) containerH = halfW + thirdW;
+        else containerH = containerW;
         android.widget.LinearLayout.LayoutParams cLp = (android.widget.LinearLayout.LayoutParams) h.albumContainer.getLayoutParams();
         if (cLp != null) {
             cLp.width = containerW;
             cLp.height = containerH;
+            cLp.gravity = m.outgoing ? Gravity.END : Gravity.START;
             h.albumContainer.setLayoutParams(cLp);
         }
         h.albumContainer.setPadding(0, 0, 0, 0);
@@ -2260,68 +2267,56 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             return;
         }
         if (show == 2) {
-            android.widget.LinearLayout row = albumRow(ctx);
-            row.addView(makeAlbumCell(ctx, h, m, 0, cellW, rowH, false, 0));
-            row.addView(albumSpacer(ctx, gap, rowH));
-            row.addView(makeAlbumCell(ctx, h, m, 1, cellW, rowH, false, 0));
+            android.widget.LinearLayout row = albumRow(ctx, containerW, containerH);
+            row.addView(makeAlbumCell(ctx, h, m, 0, halfW, containerH, false, 0));
+            row.addView(makeAlbumCell(ctx, h, m, 1, containerW - halfW, containerH, false, 0));
             h.albumContainer.addView(row);
             return;
         }
         if (show == 3) {
-            int topH = (int) (containerH * 0.58f);
-            int botH = containerH - topH - gap;
+            int topH = halfW;
+            int botH = containerH - topH;
             h.albumContainer.addView(makeAlbumCell(ctx, h, m, 0, containerW, topH, false, 0));
-            h.albumContainer.addView(albumSpacer(ctx, containerW, gap));
-            android.widget.LinearLayout row = albumRow(ctx);
-            row.addView(makeAlbumCell(ctx, h, m, 1, cellW, botH, false, 0));
-            row.addView(albumSpacer(ctx, gap, botH));
-            row.addView(makeAlbumCell(ctx, h, m, 2, cellW, botH, false, 0));
+            android.widget.LinearLayout row = albumRow(ctx, containerW, botH);
+            row.addView(makeAlbumCell(ctx, h, m, 1, halfW, botH, false, 0));
+            row.addView(makeAlbumCell(ctx, h, m, 2, containerW - halfW, botH, false, 0));
             h.albumContainer.addView(row);
             return;
         }
         if (show == 4) {
-            android.widget.LinearLayout top = albumRow(ctx);
-            top.addView(makeAlbumCell(ctx, h, m, 0, cellW, rowH, false, 0));
-            top.addView(albumSpacer(ctx, gap, rowH));
-            top.addView(makeAlbumCell(ctx, h, m, 1, cellW, rowH, false, 0));
+            int rowH = containerH / 2;
+            android.widget.LinearLayout top = albumRow(ctx, containerW, rowH);
+            top.addView(makeAlbumCell(ctx, h, m, 0, halfW, rowH, false, 0));
+            top.addView(makeAlbumCell(ctx, h, m, 1, containerW - halfW, rowH, false, 0));
             h.albumContainer.addView(top);
-            h.albumContainer.addView(albumSpacer(ctx, containerW, gap));
-            android.widget.LinearLayout bot = albumRow(ctx);
-            bot.addView(makeAlbumCell(ctx, h, m, 2, cellW, rowH, false, 0));
-            bot.addView(albumSpacer(ctx, gap, rowH));
-            bot.addView(makeAlbumCell(ctx, h, m, 3, cellW, rowH, overlayLast, remaining));
+            int botH = containerH - rowH;
+            android.widget.LinearLayout bot = albumRow(ctx, containerW, botH);
+            bot.addView(makeAlbumCell(ctx, h, m, 2, halfW, botH, false, 0));
+            bot.addView(makeAlbumCell(ctx, h, m, 3, containerW - halfW, botH, overlayLast, remaining));
             h.albumContainer.addView(bot);
             return;
         }
-        // Five (or more): Telegram-style 2 large on top, 3 compact below.
-        int topH = (containerW - gap) / 2;
-        int botH = (containerW - 2 * gap) / 3;
-        int botW = (containerW - 2 * gap) / 3;
-        android.widget.LinearLayout top = albumRow(ctx);
-        top.addView(makeAlbumCell(ctx, h, m, 0, cellW, topH, false, 0));
-        top.addView(albumSpacer(ctx, gap, topH));
-        top.addView(makeAlbumCell(ctx, h, m, 1, cellW, topH, false, 0));
+        // Five (or more): two large cells on top, three compact below, no seams.
+        int topH = halfW;
+        int botH = containerH - topH;
+        android.widget.LinearLayout top = albumRow(ctx, containerW, topH);
+        top.addView(makeAlbumCell(ctx, h, m, 0, halfW, topH, false, 0));
+        top.addView(makeAlbumCell(ctx, h, m, 1, containerW - halfW, topH, false, 0));
         h.albumContainer.addView(top);
-        h.albumContainer.addView(albumSpacer(ctx, containerW, gap));
-        android.widget.LinearLayout bot = albumRow(ctx);
-        bot.addView(makeAlbumCell(ctx, h, m, 2, botW, botH, false, 0));
-        bot.addView(albumSpacer(ctx, gap, botH));
-        bot.addView(makeAlbumCell(ctx, h, m, 3, botW, botH, false, 0));
-        bot.addView(albumSpacer(ctx, gap, botH));
-        bot.addView(makeAlbumCell(ctx, h, m, 4, botW, botH, overlayLast, remaining));
+        android.widget.LinearLayout bot = albumRow(ctx, containerW, botH);
+        bot.addView(makeAlbumCell(ctx, h, m, 2, thirdW, botH, false, 0));
+        bot.addView(makeAlbumCell(ctx, h, m, 3, thirdW, botH, false, 0));
+        bot.addView(makeAlbumCell(ctx, h, m, 4, containerW - 2 * thirdW, botH, overlayLast, remaining));
         h.albumContainer.addView(bot);
     }
 
-    private android.widget.LinearLayout albumRow(Context ctx) {
+    private android.widget.LinearLayout albumRow(Context ctx, int w, int hh) {
         android.widget.LinearLayout row = new android.widget.LinearLayout(ctx);
         row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        row.setLayoutParams(new android.widget.LinearLayout.LayoutParams(w, hh));
+        row.setClipChildren(true);
+        row.setClipToPadding(true);
         return row;
-    }
-
-    private android.view.View albumSpacer(Context ctx, int w, int hh) {
-        android.view.View v = new android.view.View(ctx);
-        v.setLayoutParams(new android.widget.LinearLayout.LayoutParams(w, hh));
-        return v;
     }
 
     /** Voter identity used to show this user's own choice. */
@@ -3492,24 +3487,16 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final android.widget.FrameLayout frame = new android.widget.FrameLayout(ctx);
         android.widget.FrameLayout.LayoutParams fLp = new android.widget.FrameLayout.LayoutParams(w, hh);
         frame.setLayoutParams(fLp);
-        // Same rounded frame as a single photo: the shape gives the outline
-        // that clipToOutline uses, otherwise the cells stay square.
-        frame.setBackgroundResource(R.drawable.bg_photo_rounded);
-        frame.setClipToOutline(true);
-        frame.setOutlineProvider(new android.view.ViewOutlineProvider() {
-            @Override public void getOutline(android.view.View view, android.graphics.Outline outline) {
-                int r = (int) (14f * ctx.getResources().getDisplayMetrics().density);
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), r);
-            }
-        });
-        android.widget.ImageView iv = new RoundImageView(ctx);
-        ((RoundImageView) iv).setCornerRadiusPx(12f * ctx.getResources().getDisplayMetrics().density);
-        roundFrame(iv, 14);
+        // Cells are square and transparent: the parent RoundedLinearLayout clips
+        // only the outer corners, so internal seams disappear into one block and
+        // no square placeholder peeks out behind rounded corners.
+        frame.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        android.widget.ImageView iv = new android.widget.ImageView(ctx);
         android.widget.FrameLayout.LayoutParams ivLp = new android.widget.FrameLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT);
         iv.setLayoutParams(ivLp);
         iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-        iv.setBackgroundColor(0x22000000);
+        iv.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         String local = com.haligali.messenger.util.MediaStore.albumLocalSource(m, index);
         String url = (m.albumMediaUrls != null && index < m.albumMediaUrls.size())
                 ? m.albumMediaUrls.get(index) : null;
