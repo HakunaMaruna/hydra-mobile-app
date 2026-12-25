@@ -91,3 +91,13 @@ CryptoFailedException: Transported key could not be decrypted, since no suitable
 - `app/src/test/java/com/haligali/messenger/util/CryptoTwoDeviceTest.java`
 - `app/src/test/java/com/haligali/messenger/util/OmemoDiagTest.java`
 - `docs/REMEDIATION_PLAN.md` (раздел 1.1)
+
+## Дополнение 25.12.2026 (2): stale device без bundle — `UndecidedOmemoIdentityException`
+
+- В PEP-списках бывают device id без bundle-ноды (у bob: `1533751420`, `1028667945`). Smack при `encrypt()` пытается скачать их bundle, молча пропускает ошибку, а затем `getFingerprint()` не находит identity key и бросает `UndecidedOmemoIdentityException` **до** создания `OmemoMessage.Sent`.
+- Поэтому `hasUsableRecipients()`/`skippedDevices` не помогали: OMEMO падал целиком в обоих направлениях (у bob — из-за собственных stale-устройств) и уходил в HGENC1.
+- Теперь `OmemoSupport.encryptPruningStale()` ловит `UndecidedOmemoIdentityException`, проверяет, что у устройства реально нет identity key (`store.loadOmemoIdentityKey(...) == null`), переводит только такие device id в inactive в локальном кэше и повторяет `encrypt()` (до 4 попыток). Устройства с реальным identity key/untrusted остаются fail-closed.
+- `pruneKnownStale()` не даёт PEP-refresh'у вернуть недавно мёртвые device id в active (TTL 10 минут).
+- Для direct-чата добавлена проверка `hasIntendedRecipient()`: среди intended-устройств должно быть хотя бы одно устройство самого peer, иначе OMEMO не отправляется (после prune можно было бы зашифровать только для своих других устройств).
+- `smack-omemo-signal` объявляет libsignal только в runtime-scope; добавлена явная зависимость `org.whispersystems:signal-protocol-java:2.8.1` для компиляции вызова `loadOmemoIdentityKey()`.
+- Unit-тест: `OmemoSendPolicyTest.directSendNeedsAtLeastOnePeerDevice`.

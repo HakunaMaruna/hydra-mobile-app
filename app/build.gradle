@@ -346,6 +346,9 @@ dependencies {
     // ---- XEP-0384 OMEMO end-to-end encryption (Signal protocol) ----
     implementation 'org.igniterealtime.smack:smack-omemo:4.5.0'
     implementation 'org.igniterealtime.smack:smack-omemo-signal:4.5.0'
+    // smack-omemo-signal declares libsignal as runtime-only, but our stale-device
+    // pruning calls OmemoStore.loadOmemoIdentityKey() which returns IdentityKey.
+    implementation 'org.whispersystems:signal-protocol-java:2.8.1'
 
     // ---- Local DB (Room) ----
     implementation "androidx.room:room-runtime:2.6.1"
