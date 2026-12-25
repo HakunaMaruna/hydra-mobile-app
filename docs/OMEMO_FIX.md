@@ -101,3 +101,9 @@ CryptoFailedException: Transported key could not be decrypted, since no suitable
 - Для direct-чата добавлена проверка `hasIntendedRecipient()`: среди intended-устройств должно быть хотя бы одно устройство самого peer, иначе OMEMO не отправляется (после prune можно было бы зашифровать только для своих других устройств).
 - `smack-omemo-signal` объявляет libsignal только в runtime-scope; добавлена явная зависимость `org.whispersystems:signal-protocol-java:2.8.1` для компиляции вызова `loadOmemoIdentityKey()`.
 - Unit-тест: `OmemoSendPolicyTest.directSendNeedsAtLeastOnePeerDevice`.
+
+## Дополнение 25.12.2026 (3): экран «это устройство» и OTA-зеркала
+
+- `KeyVerificationActivity` показывал «Ключ ещё не готов. Попробуйте позже.» без автообновления: если экран открыли во время reconnect/инициализации OMEMO или публикации bundle, сообщение оставалось до ручного нажатия «Обновить». Теперь экран опрашивает `ownFingerprint()` каждые 1.5 с, пока ключ не станет доступен, и затем сам обновляет список ключей.
+- `OmemoSupport.ownFingerprint()` теперь пишет в `DiagLog` причину, по которой ключ временно недоступен (`ownFingerprint unavailable: ...`, с троттлингом раз в 15 с), чтобы отличить офлайн/незавершённую инициализацию от повреждённого ключа.
+- Зеркала OTA `backup.h2onetwork.pro` и `hydrachat.online` отставали (1925/1850), поэтому устройства без доступа к GitHub не получали сборку 1926 с prune stale-устройств. Оба зеркала обновлены до 1926, а `sync-updates.py` теперь синхронизирует и `hydrachat.online/updates/latest.json`.

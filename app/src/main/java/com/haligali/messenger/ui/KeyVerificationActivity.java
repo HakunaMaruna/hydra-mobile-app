@@ -39,6 +39,10 @@ public class KeyVerificationActivity extends BaseActivity {
     private LinearLayout peerKeysList;
     private TextView refreshButton;
     private boolean loading;
+    /** Poll interval while our own OMEMO key is still being published/initialized. */
+    private static final long OWN_KEY_RETRY_MS = 1500;
+    private final android.os.Handler ownKeyRetryHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable ownKeyRetryRunnable;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -65,6 +69,56 @@ public class KeyVerificationActivity extends BaseActivity {
         if (refreshButton != null) refreshButton.setOnClickListener(v -> loadKeys(true));
 
         loadKeys(true);
+    }
+
+    @Override protected void onDestroy() {
+        cancelOwnKeyRetry();
+        super.onDestroy();
+    }
+
+    /** Stop polling once the screen is gone or the key has been rendered. */
+    private void cancelOwnKeyRetry() {
+        if (ownKeyRetryRunnable != null) {
+            ownKeyRetryHandler.removeCallbacks(ownKeyRetryRunnable);
+            ownKeyRetryRunnable = null;
+        }
+    }
+
+    /**
+     * While OMEMO initialization/PEP publish finishes (or the socket is being
+     * reconnected) the fingerprint is temporarily null. Poll in the background
+     * instead of leaving "key is not ready" on screen until the user guesses
+     * to press refresh.
+     */
+    private void scheduleOwnKeyRetry() {
+        if (isFinishing() || isDestroyed() || ownKeyRetryRunnable != null) return;
+        final Context app = getApplicationContext();
+        ownKeyRetryRunnable = new Runnable() {
+            @Override public void run() {
+                ownKeyRetryRunnable = null;
+                if (isFinishing() || isDestroyed()) return;
+                new Thread(() -> {
+                    String fp = null;
+                    try {
+                        fp = XmppManager.get(app).omemoFingerprint();
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("KEYVERIFY", "own key retry failed: " + t);
+                    }
+                    final String found = fp;
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        if (found != null && !found.isEmpty()) {
+                            renderOwn(found);
+                            // Refresh peer devices too now that the manager is usable.
+                            loadKeys(true);
+                        } else {
+                            scheduleOwnKeyRetry();
+                        }
+                    });
+                }, "own-key-retry").start();
+            }
+        };
+        ownKeyRetryHandler.postDelayed(ownKeyRetryRunnable, OWN_KEY_RETRY_MS);
     }
 
     /** Tiny local init wrapper so this screen can be opened even before a chat list loaded. */
@@ -118,8 +172,10 @@ public class KeyVerificationActivity extends BaseActivity {
         if (view == null) return;
         if (fp == null || fp.isEmpty()) {
             view.setText(R.string.key_verification_unavailable);
+            scheduleOwnKeyRetry();
             return;
         }
+        cancelOwnKeyRetry();
         view.setText(formatFingerprint(fp));
         final String raw = fp;
         View copy = findViewById(R.id.copyOwnFingerprint);

@@ -1208,11 +1208,25 @@ public final class OmemoSupport {
     }
 
     /** Own OMEMO fingerprint (for display / verification), or null. */
+    private volatile long lastOwnFpErrorLogAt;
+    private volatile String lastOwnFpError = "";
+
     @Nullable public String ownFingerprint() {
         retryIfNeeded();
         OmemoManager m = omemoManager;
         if (!available || m == null) return null;
         try { OmemoFingerprint fp = m.getOwnFingerprint(); return fp != null ? fp.toString() : null; }
-        catch (Throwable t) { return null; }
+        catch (Throwable t) {
+            // Keep the cause visible in DiagLog, but throttle repeated polls from
+            // the verification screen while the connection is still settling.
+            long now = System.currentTimeMillis();
+            String msg = String.valueOf(t);
+            if (!msg.equals(lastOwnFpError) || now - lastOwnFpErrorLogAt > 15000) {
+                lastOwnFpError = msg;
+                lastOwnFpErrorLogAt = now;
+                DiagLog.w("Omemo", "ownFingerprint unavailable: " + msg);
+            }
+            return null;
+        }
     }
 }
