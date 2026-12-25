@@ -107,3 +107,10 @@ CryptoFailedException: Transported key could not be decrypted, since no suitable
 - `KeyVerificationActivity` показывал «Ключ ещё не готов. Попробуйте позже.» без автообновления: если экран открыли во время reconnect/инициализации OMEMO или публикации bundle, сообщение оставалось до ручного нажатия «Обновить». Теперь экран опрашивает `ownFingerprint()` каждые 1.5 с, пока ключ не станет доступен, и затем сам обновляет список ключей.
 - `OmemoSupport.ownFingerprint()` теперь пишет в `DiagLog` причину, по которой ключ временно недоступен (`ownFingerprint unavailable: ...`, с троттлингом раз в 15 с), чтобы отличить офлайн/незавершённую инициализацию от повреждённого ключа.
 - Зеркала OTA `backup.h2onetwork.pro` и `hydrachat.online` отставали (1925/1850), поэтому устройства без доступа к GitHub не получали сборку 1926 с prune stale-устройств. Оба зеркала обновлены до 1926, а `sync-updates.py` теперь синхронизирует и `hydrachat.online/updates/latest.json`.
+
+## Дополнение 25.12.2026 (4): повреждённый локальный OMEMO-store
+
+- `FileBasedOmemoStore` Smack пишет файлы ключей не атомарно. Если процесс убили во время генерации ключей, в `<filesDir>/omemo/OMEMO_Store/<jid>/<deviceId>/` остаётся пустой/обрезанный `identityKeyPair` (или каталог без него). `localDeviceIdsOf()` всё равно возвращает этот deviceId, Smack выбирает **наименьший** id, `loadOmemoIdentityKeyPair()` бросает `CorruptedOmemoKeyException`, и `initialize()` падает навсегда: bundle не публикуется, eigene ключ не готов, а PEP-listener продолжает републиковать мёртвый deviceId в devicelist.
+- Перед созданием `OmemoManager` (важно: он выбирает deviceId в конструкторе) `OmemoSupport` проверяет все локальные device-каталоги. Каталоги с отсутствующим или повреждённым identity key переименовываются в `<id>.broken-<timestamp>` (данные не удаляются) и фиксируются в `DiagLog`. После этого Smack выбирает здоровый локальный id или генерирует новый и публикует bundle.
+- `OMEMO init failed` теперь логирует stack trace; добавлен лог `local OMEMO device ids=[...]` и `init start ...`.
+- Unit-тест: `OmemoStoreRepairTest`.

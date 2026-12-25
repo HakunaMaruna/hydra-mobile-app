@@ -14,6 +14,7 @@ import org.jivesoftware.smackx.omemo.OmemoManager;
 import org.jivesoftware.smackx.omemo.OmemoMessage;
 import org.jivesoftware.smackx.omemo.OmemoService;
 import org.jivesoftware.smackx.omemo.element.OmemoElement;
+import org.jivesoftware.smackx.omemo.exceptions.CorruptedOmemoKeyException;
 import org.jivesoftware.smackx.omemo.exceptions.UndecidedOmemoIdentityException;
 import org.jivesoftware.smackx.omemo.internal.OmemoCachedDeviceList;
 import org.jivesoftware.smackx.muc.MultiUserChat;
@@ -152,6 +153,84 @@ public final class OmemoSupport {
         return children != null && children.length > 0;
     }
 
+    /**
+     * Quarantine local device directories whose identity key is missing or
+     * corrupted. Smack always picks the smallest local device id, so one broken
+     * leftover directory disables OMEMO initialization forever ("key not
+     * ready") while its PEP listener keeps re-publishing that dead id. Renaming
+     * the directory preserves the bytes for diagnosis and lets Smack fall back
+     * to another healthy device id (or generate a fresh one).
+     */
+    static int repairBrokenLocalStores(@NonNull File storeDir, @NonNull BareJid ownJid,
+                                       @NonNull SignalFileBasedOmemoStore st) {
+        if (ownJid == null || st == null) return 0;
+        java.util.SortedSet<Integer> ids;
+        try {
+            ids = st.localDeviceIdsOf(ownJid);
+        } catch (Throwable t) {
+            DiagLog.w("Omemo", "local device id scan failed: " + t);
+            return 0;
+        }
+        if (ids == null || ids.isEmpty()) return 0;
+        DiagLog.i("Omemo", "local OMEMO device ids=" + ids);
+        int moved = 0;
+        for (Integer id : ids) {
+            if (id == null || id <= 0) continue;
+            OmemoDevice dev = new OmemoDevice(ownJid, id);
+            boolean broken = false;
+            String reason = "";
+            try {
+                Object identity = st.loadOmemoIdentityKeyPair(dev);
+                if (identity == null) {
+                    broken = true;
+                    reason = "missing identity key";
+                }
+            } catch (CorruptedOmemoKeyException e) {
+                broken = true;
+                reason = "corrupted identity key: " + e;
+            } catch (Throwable t) {
+                // An IO/storage error is not proof of a broken key: keep fail-closed
+                // and do not move the user's keys.
+                DiagLog.w("Omemo", "identity check failed device=" + id + ": " + t);
+                continue;
+            }
+            if (!broken) continue;
+            if (quarantineDeviceDir(storeDir, id)) {
+                moved++;
+                DiagLog.w("Omemo", "quarantined broken local OMEMO device id=" + id
+                        + " reason=" + reason);
+            } else {
+                DiagLog.w("Omemo", "broken local OMEMO device id=" + id
+                        + " but directory not found/renamed (" + reason + ")");
+            }
+        }
+        return moved;
+    }
+
+    private static boolean quarantineDeviceDir(@NonNull File storeDir, int id) {
+        File root = new File(storeDir, "OMEMO_Store");
+        File[] users = root.listFiles();
+        if (users == null) return false;
+        boolean movedAny = false;
+        for (File user : users) {
+            if (user == null || !user.isDirectory()) continue;
+            File devDir = new File(user, Integer.toString(id));
+            if (!devDir.isDirectory()) continue;
+            long now = System.currentTimeMillis();
+            File backup = new File(user, id + ".broken-" + now);
+            int n = 1;
+            while (backup.exists()) {
+                backup = new File(user, id + ".broken-" + now + "-" + (n++));
+            }
+            if (devDir.renameTo(backup)) {
+                movedAny = true;
+            } else {
+                DiagLog.w("Omemo", "failed to rename broken OMEMO dir " + devDir + " -> " + backup);
+            }
+        }
+        return movedAny;
+    }
+
     public synchronized void setup(@Nullable AbstractXMPPConnection conn, @Nullable Context ctx, @Nullable final Receiver receiver) {
         if (conn == null) { available = false; return; }
         this.lastConn = conn;
@@ -212,6 +291,21 @@ public final class OmemoSupport {
                 // на лету опаснее, чем переиспользование уже выбранного store.
                 DiagLog.i("Omemo", "OMEMO store backend already configured (process reuse)");
                 if (this.store == null) this.store = newStore;
+            }
+
+            // Repair the local store BEFORE creating the manager: Smack chooses
+            // the smallest local device id in the OmemoManager constructor.
+            SignalFileBasedOmemoStore activeStore = this.store != null ? this.store : newStore;
+            BareJid ownJid = null;
+            try {
+                ownJid = conn.getUser() == null ? null : conn.getUser().asBareJid();
+            } catch (Throwable t) {
+                DiagLog.w("Omemo", "own jid unavailable during init: " + t);
+            }
+            if (ownJid != null) {
+                int repaired = repairBrokenLocalStores(dir, ownJid, activeStore);
+                DiagLog.i("Omemo", "init start dir=" + dir + " own=" + ownJid
+                        + " quarantined=" + repaired);
             }
 
             OmemoManager manager = OmemoManager.getInstanceFor(conn);
@@ -358,7 +452,8 @@ public final class OmemoSupport {
             this.omemoManager = null;
             this.available = false;
             this.boundConn = null;
-            com.haligali.messenger.util.DiagLog.w("Omemo", "OMEMO init failed, will retry: " + t);
+            com.haligali.messenger.util.DiagLog.w("Omemo", "OMEMO init failed, will retry: " + t
+                    + "\n" + stackTrace(t));
         }
     }
 
