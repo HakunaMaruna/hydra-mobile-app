@@ -160,8 +160,8 @@ hydrachat.online {
 		reverse_proxy 172.17.0.1:8787
 	}
 
-	# Новый API каталога (/api/v1/catalog*) тоже живёт в server-admin (8787).
-	@catalogapi path /api/v1/catalog /api/v1/catalog/*
+	# Новый API каталога (/api/v1/catalog*) и приложения комнат тоже живут в server-admin (8787).
+	@catalogapi path /api/v1/catalog /api/v1/catalog/* /api/v1/rooms/apps
 	handle @catalogapi {
 		reverse_proxy 172.17.0.1:8787
 	}
