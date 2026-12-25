@@ -2,6 +2,8 @@ package com.haligali.messenger.miniapp
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -125,13 +127,18 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url?.toString() ?: return true
-                // Разрешаем только загрузку того же origin, что и манифест.
-                val allowedHost = try { java.net.URL(manifest.url).host } catch (t: Throwable) { null }
-                val reqHost = try { java.net.URL(url).host } catch (t: Throwable) { null }
                 val scheme = try { java.net.URL(url).protocol } catch (t: Throwable) { "" }
                 if (scheme != "https" && scheme != "http") return true
-                if (allowedHost != null && reqHost != allowedHost) return true
-                return false
+                val allowedHost = try { java.net.URL(manifest.url).host?.lowercase() } catch (t: Throwable) { null }
+                val reqHost = try { java.net.URL(url).host?.lowercase() } catch (t: Throwable) { null } ?: return true
+                if (allowedHost != null && isAllowedNavigationHost(allowedHost, reqHost)) return false
+                // Внешние ссылки (документация, оплата и т.п.) открываем в браузере,
+                // а не молча блокируем переход.
+                try {
+                    view?.context?.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (_: Exception) {
+                }
+                return true
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
@@ -152,7 +159,9 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
             }
 
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
-                super.onReceivedError(view, request, error)
+                // Ошибка subresource (картинка/скрипт рекламы и т.п.) не должна
+                // закрывать всё мини-приложение экраном ошибки.
+                if (request?.isForMainFrame != true) return
                 activity.runOnUiThread {
                     progress.visibility = View.GONE
                     errorView.visibility = View.VISIBLE
@@ -192,7 +201,12 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
         initThread.start()
         try { initThread.join(2000) } catch (_: InterruptedException) {}
 
-        webView.settings.userAgentString = webView.settings.userAgentString + " HydraApp/1.0"
+        // Маскируем WebView-маркер (`; wv` / Version/4.0): многие внешние сайты
+        // (например MAX) блокируют вход из WebView, но оставляем HydraApp для Caddy.
+        val baseUa = webView.settings.userAgentString
+            .replace("; wv", "")
+            .replace(Regex(" Version/[0-9.]+"), "")
+        webView.settings.userAgentString = baseUa + " HydraApp/1.0"
         val url = manifest.url
         if (url.isNotEmpty()) {
             webView.loadUrl(url)
@@ -208,6 +222,18 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
         }
 
         return root
+    }
+
+    private fun isAllowedNavigationHost(allowedHost: String, reqHost: String): Boolean {
+        val allowed = allowedHost.lowercase().removePrefix("www.")
+        val req = reqHost.lowercase().removePrefix("www.")
+        val root = if (allowed.count { it == '.' } >= 2) allowed.substringAfter('.') else allowed
+        if (req == root || req.endsWith(".$root")) return true
+        if (root == "max.ru" || root == "oneme.ru" || root == "vk.ru" || root == "vk.com") {
+            val extra = listOf("max.ru", "oneme.ru", "vk.ru", "vk.com", "ok.ru", "mail.ru")
+            return extra.any { req == it || req.endsWith(".$it") }
+        }
+        return false
     }
 
     override fun createWidget(context: Context): View {

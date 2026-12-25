@@ -30,7 +30,7 @@ button{background:#4A90D9;color:#fff;border:none;border-radius:10px;padding:10px
 <body>
 <div class="card">
   <div class="title">Курс валют</div>
-  <div class="sub">Актуальный курс по данным ЕЦБ</div>
+  <div class="sub">Актуальный курс валют онлайн</div>
   <div class="row">
     <select id="from"></select>
     <span>→</span>
@@ -63,20 +63,23 @@ async function load(){
   ls('from', from); ls('to', to);
   document.getElementById('err').textContent='';
   try{
-    const r = await fetch('https://api.frankfurter.app/latest?from='+from+'&to='+to);
+    const r = await fetch('https://open.er-api.com/v6/latest/' + encodeURIComponent(from));
     const j = await r.json();
-    const rate = j.rates[to];
+    if (!j || j.result !== 'success' || !j.rates || j.rates[to] == null) {
+      throw new Error('Не удалось получить курс');
+    }
+    const rate = Number(j.rates[to]);
     document.getElementById('rate').textContent = rate.toFixed(4)+' '+to;
     document.getElementById('desc').textContent = '1 '+from+' = '+rate.toFixed(4)+' '+to;
     document.getElementById('result').style.display='block';
     // дополнительные курсы
-    const r2 = await fetch('https://api.frankfurter.app/latest?from='+from);
-    const j2 = await r2.json();
     const list = document.getElementById('list');
     list.innerHTML='';
-    Object.keys(j2.rates).slice(0,8).forEach(k=>{
+    Object.keys(j.rates).filter(k => k !== from && currencies.includes(k)).slice(0,8).forEach(k=>{
+      const val = Number(j.rates[k]);
+      if (!Number.isFinite(val)) return;
       const div=document.createElement('div');div.className='item';
-      div.innerHTML='<span>'+k+'</span><span>'+j2.rates[k].toFixed(4)+'</span>';
+      div.innerHTML='<span>'+k+'</span><span>'+val.toFixed(4)+'</span>';
       list.appendChild(div);
     });
     try{
