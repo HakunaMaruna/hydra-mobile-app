@@ -98,7 +98,19 @@ object MiniAppRegistry {
         val normalized = normalizeId(id)
         val app = byId(normalized) ?: return
         install(context, normalized)
-        app.open(context)
+        // Защита от падения экрана приложения при запуске мини-аппа
+        // (например, если WebView/манифест вернули неожиданное состояние):
+        // лучше показать сообщение и остаться в чате, чем закрыть приложение.
+        try {
+            app.open(context)
+        } catch (e: RuntimeException) {
+            com.haligali.messenger.util.DiagLog.w("MINIAPP", "open failed id=$normalized: $e")
+            android.widget.Toast.makeText(
+                context.applicationContext,
+                com.haligali.messenger.R.string.miniapp_open_failed,
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     /** Обновляет каталог в фоне (не блокирует UI): сначала кэш, затем сеть. */
