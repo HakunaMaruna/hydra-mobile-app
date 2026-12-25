@@ -52,8 +52,11 @@ object MiniAppHost {
     fun show(activity: Activity, app: MiniApp, bottomSheet: Boolean = false) {
         val content = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
         // Открытие нового мини-приложения закрывает только активный оверлей:
-        // свёрнутые сессии остаются в ленте-карусели.
+        // Свёрнутые сессии остаются в ленте-карусели.
         closeActiveOnly()
+        // Пока открыто новое мини-приложение, лента не должна висеть поверх него;
+        // вернём её при закрытии/сворачивании окна.
+        detachDock()
 
         var callbackHost: Activity = activity
         lateinit var backCallback: OnBackPressedCallback
