@@ -7346,7 +7346,7 @@ public class XmppManager {
                 if (ref != null) {
                     msgObj.replyPreview = buildReplyPreview(ref, peer);
                 } else if (hgPreview != null && !hgPreview.trim().isEmpty()) {
-                    msgObj.replyPreview = normalizeIncomingReplyPreview(hgPreview, msgObj.outgoing, peer);
+                    msgObj.replyPreview = normalizeIncomingReplyPreview(hgPreview, msgObj.outgoing, peer, msgObj.author);
                 } else {
                     msgObj.replyPreview = com.haligali.messenger.util.Str.get(R.string.xmpp_reply_default_author) + "\u241F" + com.haligali.messenger.util.Str.get(R.string.msg_reply_message);
                 }
@@ -7491,9 +7491,30 @@ public class XmppManager {
         return mgr || own;
     }
 
+    /**
+     * Display name of the sender of a replied message. Room JIDs (especially
+     * Telegram bridge rooms like hydra-tg-s123) are not people: showing the
+     * room localpart as "@hydra-tg-s123" in quote cards is wrong. Prefer the
+     * stored sender name/occupant nick and only fall back to the peer JID in
+     * one-to-one chats.
+     */
+    @NonNull
+    public static String replyAuthorName(@Nullable Msg ref, @Nullable String peer) {
+        if (ref == null) return com.haligali.messenger.util.Str.get(R.string.msg_reply_quote);
+        if (ref.outgoing) return com.haligali.messenger.util.Str.get(R.string.msg_reply_you);
+        String a = ref.author != null ? ref.author.trim() : "";
+        if (!a.isEmpty()) {
+            if (com.haligali.messenger.data.ChatStore.isBridgePeer(peer)) return a;
+            if (a.contains("@") || a.contains("/")) return displayName(a);
+            return a;
+        }
+        if (isConferenceJid(peer)) return com.haligali.messenger.util.Str.get(R.string.msg_reply_quote);
+        return atNameOrDisplay(peer == null ? "" : peer);
+    }
+
     private String buildReplyPreview(Msg ref, String peer) {
         if (ref == null) return com.haligali.messenger.util.Str.get(R.string.xmpp_reply_default_author) + "\u241F" + com.haligali.messenger.util.Str.get(R.string.msg_reply_message);
-        String author = ref.outgoing ? "Вы" : com.haligali.messenger.XmppManager.atNameOrDisplay(peer);
+        String author = replyAuthorName(ref, peer);
         String text;
         if (ref.deletedForAll) {
             text = com.haligali.messenger.util.Str.get(R.string.msg_reply_message);
@@ -7514,7 +7535,7 @@ public class XmppManager {
         return author + "\u241F" + text;
     }
 
-    private String normalizeIncomingReplyPreview(String raw, boolean outgoingMsg, String peer) {
+    private String normalizeIncomingReplyPreview(String raw, boolean outgoingMsg, String peer, String senderAuthor) {
         if (raw == null) return com.haligali.messenger.util.Str.get(R.string.xmpp_reply_default_author) + "\u241F" + com.haligali.messenger.util.Str.get(R.string.msg_reply_message);
         int sep = raw.indexOf('\u241F');
         if (sep < 0) sep = raw.indexOf('\u001F');
@@ -7524,7 +7545,14 @@ public class XmppManager {
         // Sender encoded from its own perspective: "Вы" means "original was mine".
         // For an incoming reply, "mine" (sender's own) should be shown as sender name.
         if (!outgoingMsg && "Вы".equals(author)) {
-            author = com.haligali.messenger.XmppManager.atNameOrDisplay(peer);
+            String sa = senderAuthor != null ? senderAuthor.trim() : "";
+            if (!sa.isEmpty()) {
+                author = com.haligali.messenger.data.ChatStore.isBridgePeer(peer) ? sa : displayName(sa);
+            } else if (isConferenceJid(peer)) {
+                author = com.haligali.messenger.util.Str.get(R.string.msg_reply_quote);
+            } else {
+                author = atNameOrDisplay(peer);
+            }
         }
         // For outgoing synced copy (rare), keep as-is.
         if (author == null || author.trim().isEmpty()) author = com.haligali.messenger.util.Str.get(R.string.xmpp_reply_default_author);

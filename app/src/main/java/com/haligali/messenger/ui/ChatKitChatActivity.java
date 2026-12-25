@@ -2064,8 +2064,13 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         private String replyAuthor(Msg msg) {
             if (msg == null) return getString(R.string.msg_reply_quote);
             if (msg.outgoing) return getString(R.string.you_sender);
-            if (titleBase != null && !titleBase.isEmpty()) return titleBase;
-            if (peer != null) return XmppManager.displayName(peer);
+            if (msg.author != null && !msg.author.trim().isEmpty()) {
+                return XmppManager.replyAuthorName(msg, peer);
+            }
+            if (peer != null && !XmppManager.isConferenceJid(peer)) {
+                if (titleBase != null && !titleBase.isEmpty()) return titleBase;
+                return XmppManager.displayName(peer);
+            }
             return getString(R.string.msg_reply_quote);
         }
 

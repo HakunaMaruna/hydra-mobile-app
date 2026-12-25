@@ -4935,7 +4935,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
     private static String fullReplyPreview(Msg ref, String peer) {
         if (ref == null) return null;
-        String author = ref.outgoing ? com.haligali.messenger.util.Str.get(R.string.msg_reply_you) : com.haligali.messenger.XmppManager.atNameOrDisplay(peer);
+        String author = com.haligali.messenger.XmppManager.replyAuthorName(ref, peer);
         String text;
         if (ref.deletedForAll) {
             text = com.haligali.messenger.util.Str.get(R.string.msg_reply_message);

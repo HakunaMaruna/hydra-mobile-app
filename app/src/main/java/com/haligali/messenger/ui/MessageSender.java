@@ -181,8 +181,7 @@ public class MessageSender {
 
     private String replyAuthor(Msg msg) {
         if (msg == null) return ctx.getString(R.string.msg_reply_quote);
-        if (msg.outgoing) return ctx.getString(R.string.you_sender);
-        return XmppManager.displayName(peer);
+        return XmppManager.replyAuthorName(msg, peer);
     }
 
     private String msgPreview(Msg msg) {
