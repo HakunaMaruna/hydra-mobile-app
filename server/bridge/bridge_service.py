@@ -23,8 +23,10 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import sys
 import threading
+import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -84,6 +86,38 @@ def _json(handler: BaseHTTPRequestHandler, code: int, payload: dict) -> None:
 def _run(coro):
     """Run async tg client call from sync HTTP handler."""
     return asyncio.run(coro)
+
+
+AVATAR_DIR = os.environ.get("HG_BRIDGE_AVATAR_DIR", "/var/lib/hydra-bridge/avatars")
+AVATAR_TTL_SEC = 7 * 86400
+
+
+def _avatar_path(account_id: Any, chat_id: str) -> str:
+    safe_id = re.sub(r"[^0-9_-]", "", str(account_id or "0")) or "0"
+    safe_chat = re.sub(r"[^0-9_-]", "", str(chat_id or "")) or "0"
+    return os.path.join(AVATAR_DIR, f"{safe_id}_{safe_chat}.img")
+
+
+def _image_mime(raw: bytes) -> str:
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if raw.startswith(b"RIFF") and raw[8:12] == b"WEBP":
+        return "image/webp"
+    if raw.startswith(b"GIF87a") or raw.startswith(b"GIF89a"):
+        return "image/gif"
+    return "image/jpeg"
+
+
+def _send_image(handler: BaseHTTPRequestHandler, raw: bytes, cache: str = "private, max-age=3600") -> None:
+    try:
+        handler.send_response(200)
+        handler.send_header("Content-Type", _image_mime(raw))
+        handler.send_header("Cache-Control", cache)
+        handler.send_header("Content-Length", str(len(raw)))
+        handler.end_headers()
+        handler.wfile.write(raw)
+    except (BrokenPipeError, ConnectionResetError):
+        return
 
 
 def _owner_provider(data: dict[str, Any], qs: dict[str, list[str]] | None = None) -> tuple[str, str]:
@@ -306,14 +340,57 @@ class Handler(BaseHTTPRequestHandler):
                 if not acc:
                     return _json(self, 404, {"ok": False, "error": "account_not_found"})
                 refresh = (qs.get("refresh") or ["0"])[0].strip().lower() in ("1", "true", "yes")
+                dialogs = list_dialog_cache(int(acc["id"]), limit=int((qs.get("limit") or ["100"])[0]))
+                missing_photo_flag = sum(1 for d in dialogs if "has_photo" not in d)
+                if not refresh and dialogs and missing_photo_flag > max(5, len(dialogs) // 5):
+                    # Old cache entries predate has_photo; refresh once so the
+                    # mini-app knows which chats can show Telegram photos.
+                    refresh = True
                 if refresh:
                     with _TG_OP_LOCK:
                         client = _load_client_for_account(acc)
                         dialogs = _run(client.list_dialogs(limit=int((qs.get("limit") or ["50"])[0])))
                         upsert_dialog_cache(int(acc["id"]), dialogs)
-                dialogs = list_dialog_cache(int(acc["id"]), limit=int((qs.get("limit") or ["100"])[0]))
+                    dialogs = list_dialog_cache(int(acc["id"]), limit=int((qs.get("limit") or ["100"])[0]))
                 mappings = list_room_mappings(int(acc["id"]))
                 return _json(self, 200, {"ok": True, "account": _safe_account(acc), "dialogs": dialogs, "mappings": mappings})
+            if parsed.path == "/dialogs/avatar":
+                owner, provider = _owner_provider({}, qs)
+                ok, err = _require_owner_provider(owner, provider)
+                if not ok:
+                    return _json(self, 400, err)
+                acc = get_account_for_owner(owner, provider)
+                if not acc:
+                    return _json(self, 404, {"ok": False, "error": "account_not_found"})
+                chat_id = str((qs.get("chat_id") or [""])[0] or "").strip()
+                if not re.fullmatch(r"-?\d{1,20}", chat_id):
+                    return _json(self, 400, {"ok": False, "error": "chat_id_required"})
+                path = _avatar_path(acc["id"], chat_id)
+                try:
+                    if os.path.isfile(path) and (time.time() - os.path.getmtime(path)) < AVATAR_TTL_SEC:
+                        with open(path, "rb") as f:
+                            raw = f.read()
+                        if raw:
+                            return _send_image(self, raw)
+                except OSError:
+                    pass
+                with _TG_OP_LOCK:
+                    try:
+                        client = _load_client_for_account(acc)
+                        photo = _run(client.get_chat_photo(chat_id))
+                    except Exception:
+                        photo = None
+                if not photo:
+                    return _json(self, 404, {"ok": False, "error": "avatar_not_found"})
+                try:
+                    os.makedirs(AVATAR_DIR, exist_ok=True)
+                    tmp = path + ".tmp"
+                    with open(tmp, "wb") as f:
+                        f.write(photo)
+                    os.replace(tmp, path)
+                except OSError:
+                    pass
+                return _send_image(self, photo)
             return _json(self, 404, {"ok": False, "error": "not_found"})
         except (TgClientError, TgAuthError, BridgeCryptoError) as e:
             return _json(self, 400, {"ok": False, "error": str(e)})

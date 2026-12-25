@@ -266,7 +266,8 @@ class TelegramBridgeClient:
                 "title": str(title),
                 "handle": str(handle),
                 "last_msg_ts": last_ts,
-                "meta": {},
+                "has_photo": bool(getattr(entity, "photo", None)),
+                "meta": {"has_photo": bool(getattr(entity, "photo", None))},
             })
         return dialogs
 
@@ -414,6 +415,39 @@ class TelegramBridgeClient:
                     "type": "supergroup" if megagroup else "channel"}
         except Exception as e:
             raise TgClientError(str(e) or "create_failed") from e
+
+    async def get_chat_photo(self, chat_id: str) -> bytes | None:
+        """Download a small profile photo for a Telegram dialog (chat_id)."""
+        cid = str(chat_id or "").strip()
+        if not cid:
+            return None
+        if self.mock:
+            return None
+        client = self._ensure_real_client()
+        await client.connect()
+        entity = None
+        try:
+            async for d in client.iter_dialogs(limit=300):
+                e = getattr(d, "entity", None)
+                if e is not None and str(getattr(e, "id", "")) == cid:
+                    entity = e
+                    break
+        except Exception:
+            entity = None
+        if entity is None:
+            try:
+                entity = await client.get_entity(int(cid))
+            except Exception:
+                entity = None
+        if entity is None:
+            return None
+        try:
+            data = await client.download_profile_photo(entity, file=bytes, download_big=False)
+        except Exception:
+            return None
+        if isinstance(data, (bytes, bytearray)) and data:
+            return bytes(data)
+        return None
 
     async def get_profile_photo(self) -> dict[str, Any]:
         """Return the account's Telegram profile photo as base64 for the space icon."""

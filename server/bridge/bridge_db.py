@@ -577,6 +577,8 @@ def list_dialog_cache(account_id: int, limit: int = 100) -> list[dict[str, Any]]
                 d["meta"] = json.loads(d.get("meta_json") or "{}")
             except Exception:
                 d["meta"] = {}
+            if isinstance(d.get("meta"), dict) and "has_photo" in d["meta"]:
+                d["has_photo"] = bool(d["meta"].get("has_photo"))
             out.append(d)
         return out
 

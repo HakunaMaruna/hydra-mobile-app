@@ -315,7 +315,21 @@
 
       const avatar = document.createElement('div');
       avatar.className = 'chat-avatar type-' + (chat.kind || 'group');
-      avatar.textContent = chat.avatar || (chat.title || '?').slice(0, 1).toUpperCase();
+      const fallback = document.createElement('span');
+      fallback.className = 'chat-avatar-fallback';
+      fallback.textContent = chat.avatar || (chat.title || '?').slice(0, 1).toUpperCase();
+      avatar.appendChild(fallback);
+      if (chat.hasPhoto && state.mode === 'backend') {
+        const img = document.createElement('img');
+        img.className = 'chat-avatar-img';
+        img.alt = '';
+        img.loading = 'lazy';
+        img.src = API_BASE + '/telegram/avatar?chat_id=' + encodeURIComponent(chat.id)
+          + '&initData=' + encodeURIComponent(hydraInitData());
+        img.addEventListener('load', () => avatar.classList.add('has-img'));
+        img.addEventListener('error', () => { img.remove(); });
+        avatar.appendChild(img);
+      }
 
       const body = document.createElement('div');
       body.className = 'chat-body';
@@ -336,25 +350,30 @@
       top.appendChild(name);
       top.appendChild(st);
 
+      const metaRow = document.createElement('div');
+      metaRow.className = 'chat-meta-row';
+
       const meta = document.createElement('p');
       meta.className = 'chat-meta';
       meta.textContent = chat.meta || describeKind(chat.kind);
 
+      metaRow.appendChild(meta);
+      if (state.status === 'connected') {
+        const leaveBtn = document.createElement('button');
+        leaveBtn.type = 'button';
+        leaveBtn.className = 'btn btn-ghost btn-small chat-leave';
+        leaveBtn.dataset.action = 'leave';
+        leaveBtn.dataset.id = chat.id;
+        leaveBtn.textContent = 'Выйти';
+        metaRow.appendChild(leaveBtn);
+      }
+
       body.appendChild(top);
-      body.appendChild(meta);
+      body.appendChild(metaRow);
 
       item.appendChild(check);
       item.appendChild(avatar);
       item.appendChild(body);
-      if (state.status === 'connected') {
-        const leaveBtn = document.createElement('button');
-        leaveBtn.type = 'button';
-        leaveBtn.className = 'btn btn-ghost btn-small';
-        leaveBtn.dataset.action = 'leave';
-        leaveBtn.dataset.id = chat.id;
-        leaveBtn.textContent = 'Выйти';
-        item.appendChild(leaveBtn);
-      }
       chatListEl.appendChild(item);
     });
 
@@ -514,6 +533,7 @@
       kind: raw.kind || raw.type || 'group',
       meta: String(raw.meta || raw.subtitle || ''),
       avatar: String(raw.avatar || '').slice(0, 2).toUpperCase(),
+      hasPhoto: Boolean(raw.has_photo),
       selected: Boolean(raw.selected),
       synced: Boolean(raw.synced)
     };

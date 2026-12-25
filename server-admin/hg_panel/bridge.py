@@ -179,6 +179,7 @@ def _normalize_chats(payload: dict[str, Any]) -> tuple[list[dict[str, Any]], lis
             "type": raw_kind,
             "meta": meta,
             "handle": handle,
+            "has_photo": bool(d.get("has_photo")),
             "selected": selected,
             "synced": synced,
         })
@@ -395,3 +396,23 @@ def telegram_leave(owner_jid: str, body: dict[str, Any] | None = None) -> tuple[
 
 def telegram_create(owner_jid: str, body: dict[str, Any] | None = None) -> tuple[dict[str, Any], int]:
     return _telegram_chat_action("create", owner_jid, body)
+
+
+def telegram_avatar(owner_jid: str, chat_id: str) -> tuple[bytes | None, str, int]:
+    """Fetch a cached Telegram dialog photo from the local bridge service."""
+    qs = urllib.parse.urlencode({"owner_jid": owner_jid, "provider": "telegram", "chat_id": str(chat_id or "")})
+    url = _base_url() + "/dialogs/avatar?" + qs
+    req = urllib.request.Request(url, headers={"Accept": "image/*"})
+    try:
+        with urllib.request.urlopen(req, timeout=BRIDGE_TIMEOUT) as resp:
+            raw = resp.read()
+            mime = resp.headers.get("Content-Type") or "image/jpeg"
+            return raw, mime, int(resp.status or 200)
+    except urllib.error.HTTPError as e:
+        return None, "", int(getattr(e, "code", 404) or 404)
+    except urllib.error.URLError as e:
+        if isinstance(getattr(e, "reason", None), TimeoutError):
+            return None, "", 504
+        return None, "", 503
+    except Exception:
+        return None, "", 500

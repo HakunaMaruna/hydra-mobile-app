@@ -695,8 +695,8 @@ button {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  min-height: 320px;
-  max-height: 460px;
+  min-height: 240px;
+  max-height: min(64vh, 580px);
   overflow: auto;
   padding-right: 4px;
 }
@@ -716,6 +716,10 @@ button {
   display: flex;
   align-items: center;
   gap: 12px;
+  /* Keep every row at its natural height: flex-column parents otherwise
+     compress rows when the list has many chats and names/photos disappear. */
+  flex: 0 0 auto;
+  min-height: 68px;
   padding: 12px 12px;
   background: #14171D;
   border: 1px solid #2A2E37;
@@ -738,18 +742,41 @@ button {
 }
 
 .chat-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
   flex: 0 0 auto;
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 800;
   color: #ECF6FF;
   background: linear-gradient(180deg, #3A7FC2, #245A94);
   border: 1px solid rgba(127, 182, 232, 0.25);
+}
+
+.chat-avatar-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.chat-avatar-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #1A1D24;
+}
+
+.chat-avatar.has-img .chat-avatar-fallback {
+  visibility: hidden;
 }
 
 .chat-avatar.type-channel {
@@ -767,39 +794,64 @@ button {
 
 .chat-top {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
 }
 
 .chat-name {
   margin: 0;
+  min-width: 0;
   font-size: 15px;
   font-weight: 650;
+  line-height: 1.25;
   color: var(--text);
-  white-space: nowrap;
+  white-space: normal;
   overflow: hidden;
-  text-overflow: ellipsis;
+  text-overflow: clip;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
 .chat-state {
   flex: 0 0 auto;
-  font-size: 12px;
+  margin-top: 2px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--muted-2);
+  white-space: nowrap;
 }
 
 .chat-state.is-on {
   color: #7ED9A8;
 }
 
+.chat-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
 .chat-meta {
-  margin: 4px 0 0;
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.chat-leave {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  font-size: 12px;
+  line-height: 1.2;
 }
 
 .empty-state {
@@ -872,7 +924,7 @@ button {
     grid-template-columns: 1fr;
   }
   .chat-list {
-    max-height: 420px;
+    max-height: min(68vh, 520px);
     min-height: 220px;
   }
 }

@@ -788,6 +788,20 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": _uerr}, 401)
                 payload, status = bridge_api.get_accounts(_me)
                 return self.send_json(payload, status)
+            if path == "/api/me/bridge/telegram/avatar":
+                if not _rate_hit("me_bridge_avatar", self.client_ip(), 600, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me, _uerr = self._bridge_uid()
+                if _uerr:
+                    return self.send_json({"error": _uerr}, 401)
+                qs = urllib.parse.parse_qs(parsed.query)
+                chat_id = str((qs.get("chat_id") or [""])[0] or "").strip()
+                if not chat_id or len(chat_id) > 24 or not all(c.isdigit() or (c == "-" and i == 0) for i, c in enumerate(chat_id)):
+                    return self.send_json({"error": "chat_id_required"}, 400)
+                raw, mime, status = bridge_api.telegram_avatar(_me, chat_id)
+                if not raw or status >= 400:
+                    return self.send_json({"error": "avatar_not_found"}, 404)
+                return self.send_image(raw, mime, "private, max-age=3600")
             if path.startswith("/api/me/bridge/telegram/dialogs"):
                 if not _rate_hit("me_bridge", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
