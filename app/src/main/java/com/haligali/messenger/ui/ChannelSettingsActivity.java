@@ -366,10 +366,12 @@ public class ChannelSettingsActivity extends BaseActivity {
             channelQrRow.setOnClickListener(v -> {
                 String slug = ChannelAddress.username(this, roomJid);
                 if (slug.isEmpty()) return;
+                boolean group = ChatStore.typeOf(roomJid) == com.haligali.messenger.model.ChatType.GROUP;
+                String handle = com.haligali.messenger.util.DeepLinks.channelHandle(slug, group);
                 String nm = XmppManager.displayName(roomJid);
                 com.haligali.messenger.util.QrUtil.show(this,
-                        nm != null && !nm.isEmpty() ? nm : "@" + slug,
-                        "https://hydrachat.online/c/" + slug);
+                        nm != null && !nm.isEmpty() ? nm : "@" + handle,
+                        ChannelAddress.publicLink(this, roomJid));
             });
         }
         findViewById(R.id.copyPublicLink).setOnClickListener(
@@ -982,10 +984,13 @@ public class ChannelSettingsActivity extends BaseActivity {
         // part from the JID.
         String address;
         if (!username.isEmpty()) {
-            address = "@" + username;
+            boolean group = ChatStore.typeOf(roomJid) == com.haligali.messenger.model.ChatType.GROUP;
+            address = "@" + com.haligali.messenger.util.DeepLinks.channelHandle(username, group);
         } else {
             String[] parts = roomJid.split("@");
-            address = (parts.length > 0) ? ("@" + parts[0]) : "@" + roomJid;
+            String base = (parts.length > 0) ? parts[0] : roomJid;
+            boolean group = ChatStore.typeOf(roomJid) == com.haligali.messenger.model.ChatType.GROUP;
+            address = "@" + com.haligali.messenger.util.DeepLinks.channelHandle(base, group);
         }
         if (channelUsername != null) {
             channelUsername.setText(address);

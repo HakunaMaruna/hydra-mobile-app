@@ -5,20 +5,24 @@
 
 ## Сущности (внутренние диплинки)
 
-| Тип | Схема | Web | Subdomain | @префикс |
-|-----|-------|-----|-----------|----------|
-| Канал/Группа | `hydra://c/<name>` | `/c/<name>` | `<name>.channel.hydrachat.online` | — |
-| Пользователь | `hydra://u/<name>` / `hydra://chat/<name>` | `/chat/<name>` | `<name>.member.hydrachat.online` | — |
-| Бот | `hydra://b/<name>` | `/b/<name>` | `<name>.bot.hydrachat.online` | — |
-| Приглашение | `hydra://join/<name>?t=<token>` | `/join/<name>?t=<token>` | — | — |
-| Пространство | `hydra://my_space/<name>_space` | `/my_space/<name>_space` | — | `@<name>_space` |
+| Тип | Диплинк | Web | @хэндл |
+|-----|---------|-----|--------|
+| Канал | `hydra://@<name>_channel` | `https://hydrachat.online/<name>_channel` | `@<name>_channel` |
+| Группа | `hydra://@<name>_group` | `https://hydrachat.online/<name>_group` | `@<name>_group` |
+| Пользователь | `hydra://@<name>` | `https://hydrachat.online/<name>` | `@<name>` |
+| Бот | `hydra://@<name>_bot` | `https://hydrachat.online/<name>_bot` | `@<name>_bot` |
+| Mini App | `hydra://@<id>_app` | `https://hydrachat.online/<id>_app` | `@<id>_app` |
+| Пространство | `hydra://@<name>_space` | `https://hydrachat.online/<name>_space` | `@<name>_space` |
+| Приглашение | `hydra://@<name>_channel?t=<token>` | `https://hydrachat.online/<name>_channel?t=<token>` | — |
+
+Старые пути (`/c/`, `/join/`, `/chat/`, `/u/`, `/b/`, `/my_space/`, `hydra://c/...`) и субдомены остаются для совместимости. Внешняя ссылка в браузере открывает переходник `link.html` с превью сущности и кнопками «Открыть в приложении» / «Установить приложение».
 
 ### Пространства
 
 - Название `auto` получает канонический alias `auto_space`, по аналогии с `_bot`.
 - Старые ссылки вида `hydra://my_space/auto` тоже приводятся к `auto_space`.
-- Открытая ссылка: `hydra://my_space/auto_space`.
-- Приватная ссылка: `hydra://my_space/auto_space?t=<invite-token>`; токен можно отозвать выпуском нового.
+- Открытая ссылка: `https://hydrachat.online/auto_space` (диплинк `hydra://@auto_space`).
+- Приватная ссылка: `https://hydrachat.online/auto_space?t=<invite-token>` (диплинк `hydra://@auto_space?t=<invite-token>`); токен можно отозвать выпуском нового.
 - Пространства синхронизируются через сервер. В сообщении URL сокращается до `@<slug>`.
 - Открытая ссылка показывает только публичные каналы/группы; личные чаты и закрытые комнаты не публикуются.
 - Приватное пространство показывает полный список участников только по ссылке-приглашению; сообщения и права доступа к отдельным чатам не передаются. Вступление в пространство требует подтверждения.

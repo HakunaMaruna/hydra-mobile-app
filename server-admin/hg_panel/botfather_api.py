@@ -166,7 +166,7 @@ def _created_ts(rec):
 
 
 def profile_url(name):
-    return PUBLIC_BASE.rstrip("/") + "/b/" + str(name or "")
+    return PUBLIC_BASE.rstrip("/") + "/" + str(name or "")
 
 
 def _masked(token):

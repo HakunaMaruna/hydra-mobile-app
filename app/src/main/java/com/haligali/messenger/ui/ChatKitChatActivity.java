@@ -4242,7 +4242,9 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                         sub.setText(R.string.room_section_participants);
                     } else {
                         String uname = com.haligali.messenger.util.ChannelAddress.username(peer);
-                        String at = uname.isEmpty() ? "" : "@" + uname;
+                        String at = uname.isEmpty() ? "" : "@" + com.haligali.messenger.util.DeepLinks.channelHandle(
+                                uname, com.haligali.messenger.data.ChatStore.typeOf(peer)
+                                        == com.haligali.messenger.model.ChatType.GROUP);
                         if (!at.isEmpty()) {
                             sub.setText(at);
                         } else {

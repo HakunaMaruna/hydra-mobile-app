@@ -533,14 +533,14 @@ public final class SpaceCloudSync {
     @NonNull public static String deeplink(@NonNull String slug, @Nullable String token) {
         String canonical = Usernames.spaceSlug(slug);
         if (canonical.isEmpty()) return "";
-        return "hydra://my_space/" + canonical
+        return "hydra://@" + canonical
                 + (token == null || token.isEmpty() ? "" : "?t=" + token);
     }
 
     @NonNull public static String webLink(@NonNull String slug, @Nullable String token) {
         String canonical = Usernames.spaceSlug(slug);
         if (canonical.isEmpty()) return "";
-        return "https://hydrachat.online/my_space/" + canonical
+        return "https://hydrachat.online/" + canonical
                 + (token == null || token.isEmpty() ? "" : "?t=" + token);
     }
 }

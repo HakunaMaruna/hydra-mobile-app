@@ -56,6 +56,14 @@ public final class EntityLinks {
     private static final Pattern SUBDOMAIN = Pattern.compile(
             "https?://" + NAME + "\\.(channel|member|bot|sticker|app|emoji)\\.hydrachat\\.online\\b",
             Pattern.CASE_INSENSITIVE);
+    /** Canonical top-level public handle: https://hydrachat.online/<handle> or /@<handle>. */
+    private static final Pattern WEB_HANDLE = Pattern.compile(
+            "https?://(?:hydrachat\\.online|panel\\.hydrachat\\.online|(?:hydra|xmpp)\\.h2onetwork\\.pro)/(?:@)?([a-z][a-z0-9_]{1,63})(?:\\?t=([0-9a-zA-Z_-]+))?(?![a-zA-Z0-9_./-])",
+            Pattern.CASE_INSENSITIVE);
+    /** Canonical in-app handle deep link: hydra://@<handle> or hydra://<handle>. */
+    private static final Pattern HYDRA_HANDLE = Pattern.compile(
+            "(?:hydra|haligali)://@?([a-z][a-z0-9_]{1,63})(?:\\?t=([0-9a-zA-Z_-]+))?(?![a-zA-Z0-9_./-])",
+            Pattern.CASE_INSENSITIVE);
 
     /** First entity link in the text, or null. */
     @Nullable public static Entity find(@Nullable String text) {
@@ -64,9 +72,31 @@ public final class EntityLinks {
         if (m.find()) return fromParts(m.group(1), m.group(2), m.group(), m.group(3));
         m = HYDRA.matcher(text);
         if (m.find()) return fromParts(m.group(1), m.group(2), m.group(), m.group(3));
+        m = WEB_HANDLE.matcher(text);
+        while (m.find()) {
+            Entity e = fromHandle(m.group(1), m.group(), m.group(2));
+            if (e != null) return e;
+        }
+        m = HYDRA_HANDLE.matcher(text);
+        while (m.find()) {
+            Entity e = fromHandle(m.group(1), m.group(), m.group(2));
+            if (e != null) return e;
+        }
         m = SUBDOMAIN.matcher(text);
         if (m.find()) return fromParts(sectionForSuffix(m.group(2)), m.group(1), m.group(), "");
         return null;
+    }
+
+    @Nullable private static Entity fromHandle(String rawHandle, String link, String token) {
+        DeepLinks.Handle h = DeepLinks.parseHandle(rawHandle);
+        if (h == null) return null;
+        String section = h.section;
+        String name = h.name;
+        if ("c".equals(section)) {
+            String[] cand = DeepLinks.roomCandidates(h.name);
+            name = cand.length > 1 ? cand[1] : h.name;
+        }
+        return fromParts(section, name, link, token);
     }
 
     /** Parse a link already extracted by the generic link finder. */
@@ -90,7 +120,7 @@ public final class EntityLinks {
         if ("my_space".equals(s)) s = "space";
         if (!(s.equals("c") || s.equals("u") || s.equals("b") || s.equals("chat")
                 || s.equals("join") || s.equals("sticker") || s.equals("app") || s.equals("emoji")
-                || s.equals("space"))) {
+                || s.equals("a") || s.equals("s") || s.equals("e") || s.equals("space"))) {
             return null;
         }
         String canonicalName = "space".equals(s)
@@ -105,10 +135,10 @@ public final class EntityLinks {
         if (name == null || name.isEmpty()) return "";
         if ("b".equals(section)) return ChannelAddress.botLink(name);
         if ("c".equals(section)) return ChannelAddress.publicLink(name + "@conference.localhost");
-        if ("s".equals(section)) return "hydra://sticker/" + name;
-        if ("a".equals(section)) return "hydra://app/" + name;
-        if ("e".equals(section)) return "hydra://emoji/" + name;
-        if ("space".equals(section)) return com.haligali.messenger.util.SpaceCloudSync.deeplink(name, null);
-        return "https://hydrachat.online/chat/" + name;
+        if ("s".equals(section)) return DeepLinks.publicLink("s", name);
+        if ("a".equals(section)) return ChannelAddress.appLink(name);
+        if ("e".equals(section)) return DeepLinks.publicLink("e", name);
+        if ("space".equals(section)) return DeepLinks.publicLink("space", name);
+        return DeepLinks.publicLink("u", name);
     }
 }

@@ -64,16 +64,53 @@
   <div class="packGrid" id="packGrid" style="display:none"></div>
   <a id="openApp" class="btn primary" href="hydra://">Открыть в приложении</a>
   <a id="joinBtn" class="btn primary" href="#" style="display:none">Войти в канал</a>
-  <a class="btn secondary" href="https://github.com/HakunaMaruna/hydra-mobile-app/releases/download/apk-latest/app-alice-debug.apk">Скачать приложение</a>
+  <a class="btn secondary" href="https://github.com/HakunaMaruna/hydra-mobile-app/releases/latest">Установить приложение</a>
   <div class="hint">Если приложения ещё нет — установите его и нажмите «Открыть в приложении» ещё раз.</div>
-  <div class="foot"><a href="https://hydra.h2onetwork.pro/">hydra.h2onetwork.pro</a></div>
+  <div class="foot"><a href="https://hydrachat.online/">hydrachat.online</a></div>
 </div>
 <script>
 (function(){
   var parts = location.pathname.split('/').filter(Boolean);
-  var kind = parts[0] || '';
-  var name = (parts[1] || '').replace(/^@/, '');
   var params = new URLSearchParams(location.search);
+  var token = params.get('t') || '';
+  var legacyKind = parts.length >= 2 ? parts[0] : '';
+  var legacySections = ['c','join','chat','u','b','s','my_space'];
+  var kind = '';
+  var name = '';
+  var handle = '';
+  var isJoin = false;
+
+  function decodePart(v){
+    try { return decodeURIComponent(v || '').replace(/^@/, '').toLowerCase(); }
+    catch(e) { return (v || '').replace(/^@/, '').toLowerCase(); }
+  }
+  if (legacySections.indexOf(legacyKind) >= 0) {
+    kind = legacyKind;
+    name = decodePart(parts[1] || '');
+    isJoin = (kind === 'join');
+    if (kind === 'c' || kind === 'join') {
+      handle = /_(channel|group)$/.test(name) ? name : (name + '_channel');
+    } else if (kind === 'my_space') {
+      handle = /_space$/.test(name) ? name : (name + '_space');
+    } else {
+      handle = name;
+    }
+  } else if (parts.length === 1) {
+    handle = decodePart(parts[0]);
+    if (/_channel$/.test(handle)) { kind = 'c'; name = handle.replace(/_channel$/, ''); }
+    else if (/_group$/.test(handle)) { kind = 'c'; name = handle.replace(/_group$/, ''); }
+    else if (/_space$/.test(handle)) { kind = 'my_space'; name = handle; }
+    else if (/_app$/.test(handle)) { kind = 'a'; name = handle; }
+    else if (/_bot$/.test(handle)) { kind = 'b'; name = handle; }
+    else if (/_sticker$/.test(handle)) { kind = 's'; name = handle.replace(/_sticker$/, ''); }
+    else if (/_emoji$/.test(handle)) { kind = 'e'; name = handle.replace(/_emoji$/, ''); }
+    else { kind = 'u'; name = handle; }
+  } else if (parts.length > 1) {
+    kind = legacyKind;
+    name = decodePart(parts[1] || '');
+    handle = name;
+  }
+
   var title = document.getElementById('title');
   var desc = document.getElementById('desc');
   var statsEl = document.getElementById('stats');
@@ -84,13 +121,17 @@
   var pillText = document.getElementById('usernameText');
   var letter = document.getElementById('avatarLetter');
   var img = document.getElementById('avatarImg');
-  var BOTS_URL = 'https://backup.h2onetwork.pro/bots/catalog.json';
-  var ROOMS_URL = 'https://xmpp.h2onetwork.pro/api/public/rooms';
-  var AVATAR_BASE = 'https://xmpp.h2onetwork.pro/api/public/bots/';
-  var STICKERS_URL = 'https://xmpp.h2onetwork.pro/api/public/stickers/';
+  var BOTS_URL = '/api/public/bots';
+  var ROOMS_URL = '/api/public/rooms';
+  var STICKERS_URL = '/api/public/stickers/';
+  var AVATAR_BASE = '/api/public/bots/';
   var packGrid = document.getElementById('packGrid');
 
   function deeplink(path){ return 'hydra://' + path; }
+  function handleLink(h, extraToken){
+    var t = (extraToken === undefined ? token : extraToken);
+    return deeplink('@' + encodeURIComponent(h || handle) + (t ? '?t=' + encodeURIComponent(t) : ''));
+  }
   function setLetter(text){
     letter.textContent = (text || 'H').trim().charAt(0).toUpperCase() || 'H';
     letter.style.display = '';
@@ -127,21 +168,38 @@
     try { document.execCommand('copy'); } catch(e) {}
     document.body.removeChild(ta);
   }
+  function fetchJson(url){
+    return fetch(url, {headers:{'Accept':'application/json'}}).then(function(r){
+      if (!r.ok) throw new Error('http ' + r.status);
+      return r.json();
+    });
+  }
+  function listFrom(data, key){
+    if (!data) return [];
+    if (Array.isArray(data)) return data;
+    if (Array.isArray(data[key])) return data[key];
+    if (Array.isArray(data.items)) return data.items;
+    return [];
+  }
   function renderBot(bot){
-    var display = bot.displayName || bot.name;
+    var bp = bot.name || name;
+    var bh = /_bot$/.test(bp) || bp === 'botfather' || bp === 'support' || bp === 'tokenbot' ? bp : bp;
+    handle = bh;
+    var display = bot.displayName || bp;
     badge.textContent = 'Бот';
     title.textContent = display;
     desc.textContent = bot.description || bot.about || 'Бот Hydra.';
     setLetter(display);
-    setPhoto(AVATAR_BASE + encodeURIComponent(bot.name) + '/avatar', display);
-    setPill('@' + bot.name);
+    setPhoto(AVATAR_BASE + encodeURIComponent(bp) + '/avatar', display);
+    setPill('@' + bh);
     var st = bot.stats || {}, rating = bot.rating || {};
-    var parts = [];
+    var bits = [];
     var installs = st.installs || st.users;
-    if (installs) parts.push(installs + ' польз.');
-    if (rating.count) parts.push('★ ' + Number(rating.avg).toFixed(1) + ' (' + rating.count + ')');
-    statsEl.textContent = parts.join(' · ');
-    openApp.href = deeplink('b/' + encodeURIComponent(bot.name));
+    if (installs) bits.push(installs + ' польз.');
+    if (rating.count) bits.push('★ ' + Number(rating.avg).toFixed(1) + ' (' + rating.count + ')');
+    statsEl.textContent = bits.join(' · ');
+    openApp.href = handleLink(bh);
+    joinBtn.style.display = 'none';
   }
   function renderPack(id){
     badge.textContent = 'Набор стикеров';
@@ -149,16 +207,17 @@
     desc.textContent = 'Загружаем набор…';
     setLetter('H');
     pill.style.display = 'none';
-    openApp.href = deeplink('stickerpack?id=' + encodeURIComponent(id));
+    openApp.href = /_sticker$/.test(handle) ? handleLink(handle) : deeplink('stickerpack?id=' + encodeURIComponent(id));
     fetchJson(STICKERS_URL + encodeURIComponent(id)).then(function(pack){
       var items = pack.items || [];
       title.textContent = pack.name || 'Набор стикеров';
       desc.textContent = pack.description || ('Набор из ' + items.length + ' стикеров');
-      var parts = [];
-      if (items.length) parts.push(items.length + ' стикеров');
-      if (pack.installs) parts.push(pack.installs + ' установок');
-      statsEl.textContent = parts.join(' · ');
-      openApp.href = deeplink('stickerpack?id=' + encodeURIComponent(pack.id || id));
+      var bits = [];
+      if (items.length) bits.push(items.length + ' стикеров');
+      if (pack.installs) bits.push(pack.installs + ' установок');
+      statsEl.textContent = bits.join(' · ');
+      openApp.href = /_sticker$/.test(handle) ? handleLink(handle) :
+        deeplink('stickerpack?id=' + encodeURIComponent(pack.id || id));
       var shown = 0;
       packGrid.innerHTML = '';
       for (var i = 0; i < items.length && shown < 12; i++) {
@@ -168,9 +227,9 @@
         if (it.type === 'emoji' && it.value) {
           cell.textContent = it.value;
         } else if (it.url) {
-          var img = document.createElement('img');
-          img.src = it.url; img.alt = ''; img.loading = 'lazy';
-          cell.appendChild(img);
+          var el = document.createElement('img');
+          el.src = it.url; el.alt = ''; el.loading = 'lazy';
+          cell.appendChild(el);
         } else { continue; }
         packGrid.appendChild(cell);
         shown++;
@@ -181,78 +240,146 @@
       statsEl.textContent = '';
     });
   }
-  function fetchJson(url){
-    return fetch(url, {headers:{'Accept':'application/json'}}).then(function(r){
-      if (!r.ok) throw new Error('http ' + r.status);
-      return r.json();
-    });
+  function appCandidates(h){
+    var c = [h];
+    if (/_app$/.test(h)) c.push(h.replace(/_app$/, ''));
+    return c;
+  }
+  function renderApp(){
+    badge.textContent = 'Мини-приложение';
+    title.textContent = '@' + handle;
+    desc.textContent = 'Мини-приложение Hydra. Откройте в приложении.';
+    setLetter(handle);
+    setPill('@' + handle);
+    openApp.href = handleLink(handle);
+    var cands = appCandidates(name);
+    (function next(i){
+      if (i >= cands.length) return;
+      fetchJson('/api/v1/catalog/' + encodeURIComponent(cands[i])).then(function(data){
+        var item = data && (data.item || data);
+        if (!item || !item.id) throw new Error('not_found');
+        title.textContent = item.title || ('@' + handle);
+        desc.textContent = item.description || 'Мини-приложение Hydra.';
+        var photo = item.photo || item.icon || '';
+        if (photo) setPhoto(photo, item.title || handle); else setLetter(item.title || handle);
+        var st = item.stats || {};
+        var bits = [];
+        if (st.installs_count) bits.push(st.installs_count + ' установок');
+        if (st.rating_count) bits.push('★ ' + Number(st.rating_avg || 0).toFixed(1) + ' (' + st.rating_count + ')');
+        statsEl.textContent = bits.join(' · ');
+      }).catch(function(){ next(i + 1); });
+    })(0);
   }
   function renderUserOrBot(){
     badge.textContent = 'Пользователь';
-    title.textContent = '@' + name;
+    title.textContent = '@' + handle;
     desc.textContent = 'Пользователь Hydra. Откройте диалог в приложении.';
-    setLetter(name);
-    setPill('@' + name);
-    openApp.href = deeplink('chat/' + encodeURIComponent(name));
-    // If this username is actually a bot, upgrade the page to the bot card.
+    setLetter(handle);
+    setPill('@' + handle);
+    openApp.href = handleLink(handle);
     fetchJson(BOTS_URL).then(function(data){
-      var bot = (data.bots || []).filter(function(b){ return b.name === name; })[0];
+      var bots = listFrom(data, 'bots');
+      var bot = bots.filter(function(b){
+        return b.name === name || b.name === handle || b.username === name;
+      })[0];
       if (bot) renderBot(bot);
     }).catch(function(){});
   }
-  function renderRoom(room, isJoin){
+  function roomCandidates(h){
+    var c = [h];
+    if (/_(channel|group)$/.test(h)) c.push(h.replace(/_(channel|group)$/, ''));
+    else c.push(h + '_channel', h + '_group');
+    return c;
+  }
+  function renderRoom(room, joinMode){
     var isChannel = !!room.moderated;
-    badge.textContent = isChannel ? 'Канал' : 'Группа';
-    title.textContent = room.title || ('@' + name);
+    if (!/_(channel|group)$/.test(handle)) {
+      handle = name + (isChannel ? '_channel' : '_group');
+    }
+    badge.textContent = joinMode ? 'Приглашение' : (isChannel ? 'Канал' : 'Группа');
+    title.textContent = room.title || ('@' + handle);
     desc.textContent = room.description || (isChannel ? 'Канал Hydra.' : 'Группа Hydra.');
-    setLetter(room.title || name);
-    setPill('@' + name);
+    setLetter(room.title || handle);
+    setPill('@' + handle);
     if (room.occupants) statsEl.textContent = room.occupants + (isChannel ? ' подписчиков' : ' участников');
-    var t = params.get('t');
-    var dl = deeplink((isJoin ? 'join/' : 'c/') + encodeURIComponent(name) + (t ? '?t=' + encodeURIComponent(t) : ''));
+    var dl = handleLink(handle);
     openApp.href = dl;
-    if (isJoin) {
+    if (joinMode || token) {
       joinBtn.href = dl;
       joinBtn.style.display = 'block';
-      joinBtn.textContent = 'Войти в ' + (isChannel ? 'канал' : 'группу') + ' @' + name;
+      joinBtn.textContent = 'Войти в ' + (isChannel ? 'канал' : 'группу') + ' @' + handle;
     }
   }
+  function renderSpace(){
+    badge.textContent = 'Пространство';
+    title.textContent = '@' + handle;
+    desc.textContent = 'Пространство Hydra. Откройте в приложении.';
+    setLetter(handle);
+    setPill('@' + handle);
+    openApp.href = handleLink(handle);
+    var url = '/api/public/spaces/' + encodeURIComponent(handle) + (token ? '?t=' + encodeURIComponent(token) : '');
+    fetchJson(url).then(function(data){
+      var sp = data && (data.space || data);
+      if (!sp) return;
+      title.textContent = sp.name || ('@' + handle);
+      desc.textContent = sp.description || 'Пространство Hydra.';
+      if (sp.photo) setPhoto(sp.photo, sp.name || handle);
+      var n = sp.membersCount || sp.members_count || sp.members;
+      if (typeof n === 'number') statsEl.textContent = n + ' участников';
+      if (token) {
+        joinBtn.href = openApp.href;
+        joinBtn.style.display = 'block';
+        joinBtn.textContent = 'Войти в пространство @' + handle;
+      }
+    }).catch(function(){});
+  }
 
-  if ((kind === 'b' || kind === 'u' || kind === 'chat') && name) {
-    if (kind === 'b') {
-      badge.textContent = 'Бот';
-      title.textContent = '@' + name;
-      desc.textContent = 'Бот Hydra.';
-      setLetter(name);
-      setPill('@' + name);
-      setPhoto(AVATAR_BASE + encodeURIComponent(name) + '/avatar', name);
-      openApp.href = deeplink('b/' + encodeURIComponent(name));
-      fetchJson(BOTS_URL).then(function(data){
-        var bot = (data.bots || []).filter(function(b){ return b.name === name; })[0];
-        if (bot) renderBot(bot);
-      }).catch(function(){});
-    } else {
-      renderUserOrBot();
-    }
-  } else if ((kind === 'c' || kind === 'join') && name) {
-    badge.textContent = kind === 'join' ? 'Приглашение' : 'Канал';
-    title.textContent = '@' + name;
-    desc.textContent = 'Откройте ' + (kind === 'join' ? 'канал по приглашению' : 'канал') + ' в приложении Hydra.';
-    setLetter(name);
-    setPill('@' + name);
-    var t0 = params.get('t');
-    openApp.href = deeplink(kind + '/' + encodeURIComponent(name) + (t0 ? '?t=' + encodeURIComponent(t0) : ''));
-    if (kind === 'join') {
+  if (kind === 'b' && name) {
+    badge.textContent = 'Бот';
+    title.textContent = '@' + handle;
+    desc.textContent = 'Бот Hydra.';
+    setLetter(handle);
+    setPill('@' + handle);
+    setPhoto(AVATAR_BASE + encodeURIComponent(name) + '/avatar', handle);
+    openApp.href = handleLink(handle);
+    fetchJson(BOTS_URL).then(function(data){
+      var bots = listFrom(data, 'bots');
+      var bot = bots.filter(function(b){ return b.name === name || b.name === handle; })[0];
+      if (bot) renderBot(bot);
+    }).catch(function(){});
+  } else if (kind === 'u' || kind === 'chat') {
+    renderUserOrBot();
+  } else if (kind === 'c' || kind === 'join') {
+    badge.textContent = isJoin ? 'Приглашение' : 'Канал';
+    title.textContent = '@' + handle;
+    desc.textContent = 'Откройте ' + (isJoin ? 'канал по приглашению' : 'канал') + ' в приложении Hydra.';
+    setLetter(handle);
+    setPill('@' + handle);
+    openApp.href = handleLink(handle);
+    if (isJoin || token) {
       joinBtn.href = openApp.href;
       joinBtn.style.display = 'block';
-      joinBtn.textContent = 'Войти в канал @' + name;
+      joinBtn.textContent = 'Войти в канал @' + handle;
     }
     fetchJson(ROOMS_URL).then(function(data){
-      var room = (data.rooms || []).filter(function(r){ return r.name === name; })[0];
-      if (room) renderRoom(room, kind === 'join');
+      var rooms = listFrom(data, 'rooms');
+      var cands = roomCandidates(name);
+      var room = rooms.filter(function(r){ return cands.indexOf(r.name) >= 0; })[0];
+      if (room) renderRoom(room, isJoin);
     }).catch(function(){});
+  } else if (kind === 'a' || kind === 'app') {
+    renderApp();
+  } else if (kind === 'my_space') {
+    renderSpace();
   } else if (kind === 's' && name) {
     renderPack(name);
+  } else if (kind === 'e' && name) {
+    badge.textContent = 'Эмодзи-пак';
+    title.textContent = '@' + handle;
+    desc.textContent = 'Эмодзи-пак Hydra. Откройте в приложении.';
+    setLetter(handle);
+    setPill('@' + handle);
+    openApp.href = handleLink(handle);
   } else if (kind === 'share') {
     var text = params.get('text') || '';
     badge.textContent = 'Поделиться';

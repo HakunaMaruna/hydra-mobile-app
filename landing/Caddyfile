@@ -7,10 +7,19 @@ hydra.h2onetwork.pro {
 	encode zstd gzip
 	root * /srv/landing
 
-	@link path /c/* /join/* /chat/* /u/* /b/* /share
+	@link path /c/* /join/* /chat/* /u/* /b/* /s/* /my_space/* /share
 	handle @link {
 		# Admin API renders the landing page with per-entity OpenGraph tags
 		# (preview unfurl) and serves the same link.html UI to browsers.
+		reverse_proxy 172.17.0.1:8787
+	}
+	# Canonical public handles: /mychannel_channel, /mybot_bot, /myapp_app,
+	# /myname, /@myname. Static sections stay on the file server.
+	@handle {
+		path_regexp entity_handle ^/@?[a-zA-Z0-9_]{2,64}$
+		not path /docs /docs/* /miniapps /miniapps/* /bots /bots/* /updates /updates/* /apk /apk/* /api/* /files/* /upload /index.html /link.html /privacy.html /support.html /styles.css /tokens.css
+	}
+	handle @handle {
 		reverse_proxy 172.17.0.1:8787
 	}
 

@@ -18,6 +18,7 @@ from hg_panel.core import BACKUP_DIR  # noqa: F401
 # stdlib для блоков, ещё оставшихся в этом файле (core их уже импортировал,
 # но import * модули не переносит)
 import hashlib
+import html as _html
 import io
 import json
 import secrets
@@ -310,6 +311,137 @@ def _miniapp_error_code(code):
         "quota_exceeded": 429,
         "register_failed": 502,
     }.get(str(code or ""), 400)
+
+
+# ---------------- Public entity landing pages ----------------
+_LANDING_STATIC_NAMES = {
+    "docs", "miniapps", "bots", "updates", "apk", "api", "files", "upload",
+    "index", "index.html", "link.html", "privacy", "privacy.html", "support",
+    "support.html", "styles.css", "tokens.css", "share", "download",
+}
+
+
+def _landing_parse(path, query=""):
+    """Return (section, lookup_name, handle, token) for a public link path."""
+    p = urllib.parse.unquote((path or "").strip("/"))
+    if not p:
+        return None
+    qs = urllib.parse.parse_qs(query or "")
+    token = (qs.get("t") or [""])[0]
+    parts = p.split("/")
+    if len(parts) == 2 and parts[0] in ("c", "join", "chat", "u", "b", "s", "my_space", "app"):
+        kind, name = parts[0], parts[1].strip().lower().lstrip("@")
+        if not name:
+            return None
+        if kind == "app":
+            kind = "a"
+        return kind, name, name, token
+    if len(parts) != 1:
+        return None
+    h = parts[0].strip().lower().lstrip("@")
+    if not h or not re.fullmatch(r"[a-z0-9_]{2,64}", h):
+        return None
+    if h.endswith("_channel"):
+        return "c", h[:-len("_channel")], h, token
+    if h.endswith("_group"):
+        return "c", h[:-len("_group")], h, token
+    if h.endswith("_bot"):
+        return "b", h, h, token
+    if h.endswith("_app"):
+        return "a", h, h, token
+    if h.endswith("_space"):
+        return "my_space", h, h, token
+    if h.endswith("_sticker"):
+        return "s", h[:-len("_sticker")], h, token
+    if h.endswith("_emoji"):
+        return "e", h[:-len("_emoji")], h, token
+    return "u", h, h, token
+
+
+def _landing_meta(section, name, handle, token=""):
+    """(title, description, image_url) for the public landing/OpenGraph page."""
+    lname = (name or "").strip().lower()
+    h = (handle or lname).strip().lower()
+    if section in ("c", "join"):
+        try:
+            rooms = public_rooms().get("rooms", [])
+        except Exception:
+            rooms = []
+        cands = [lname]
+        for suf in ("_channel", "_group"):
+            if lname.endswith(suf):
+                cands.append(lname[:-len(suf)])
+        for room in rooms:
+            if (room.get("name") or "").lower() in cands:
+                title = room.get("title") or ("@" + h)
+                desc = room.get("description") or ("Канал Hydra." if room.get("moderated") else "Группа Hydra.")
+                return title, desc, ""
+        return "@" + h, "Откройте канал в приложении Hydra.", ""
+    if section in ("b", "u", "chat"):
+        try:
+            bots = public_bots().get("bots", [])
+        except Exception:
+            bots = []
+        cands = [lname]
+        if lname.endswith("_bot"):
+            cands.append(lname[:-len("_bot")])
+        for bot in bots:
+            if (bot.get("name") or "").lower() in cands:
+                bn = bot.get("name") or lname
+                image = "https://hydrachat.online/api/public/bots/%s/avatar" % urllib.parse.quote(bn)
+                return (bot.get("displayName") or bn,
+                        bot.get("description") or bot.get("about") or "Бот Hydra.", image)
+        if section == "b" or lname.endswith("_bot"):
+            return "@" + h, "Бот Hydra. Откройте диалог в приложении.", ""
+        return "@" + h, "Пользователь Hydra. Откройте диалог в приложении.", ""
+    if section in ("a", "app"):
+        cands = [lname]
+        if lname.endswith("_app"):
+            cands.append(lname[:-len("_app")])
+        for cand in cands:
+            try:
+                data = catalog_get(cand)
+            except Exception:
+                data = None
+            item = (data or {}).get("item") if isinstance(data, dict) else None
+            if item:
+                image = item.get("photo") or item.get("icon") or ""
+                return (item.get("title") or "@" + h,
+                        item.get("description") or "Мини-приложение Hydra.", image)
+        return "@" + h, "Мини-приложение Hydra. Откройте в приложении.", ""
+    if section in ("my_space", "space"):
+        try:
+            space, _err = get_space_for_link(lname, token)
+        except Exception:
+            space = None
+        if space:
+            return (space.get("name") or "@" + h,
+                    space.get("description") or "Пространство Hydra.", "")
+        return "@" + h, "Пространство Hydra. Откройте в приложении.", ""
+    if section == "s":
+        try:
+            packs = public_sticker_list().get("stickers", [])
+        except Exception:
+            packs = []
+        for pack in packs:
+            if (pack.get("id") or "").lower() == lname or (pack.get("name") or "").lower() == lname:
+                return (pack.get("name") or "Набор стикеров",
+                        pack.get("description") or "Набор стикеров Hydra.", "")
+        return "Набор стикеров", "Набор стикеров Hydra. Откройте в приложении.", ""
+    return "Hydra", "Откройте ссылку в приложении Hydra.", ""
+
+
+def _is_landing_path(path):
+    p = (path or "").strip("/")
+    if not p:
+        return False
+    if p == "share":
+        return True
+    if re.fullmatch(r"(c|join|chat|u|b|s|my_space|app)/[^/]+", p):
+        return True
+    if re.fullmatch(r"@?[a-zA-Z0-9_]{2,64}", p):
+        return p.lower() not in _LANDING_STATIC_NAMES
+    return False
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -653,6 +785,57 @@ class Handler(BaseHTTPRequestHandler):
         if REQUIRE_SECURE_COOKIE:
             parts.append("Secure")
         return "; ".join(parts)
+
+    def serve_landing(self, path, query=""):
+        """Landing page with per-entity OpenGraph tags and app open/install buttons."""
+        parsed_link = _landing_parse(path, query)
+        if parsed_link:
+            section, name, handle, token = parsed_link
+            title, desc, image = _landing_meta(section, name, handle, token)
+        else:
+            title, desc, image = ("Hydra", "Откройте ссылку в приложении Hydra.", "")
+        template = None
+        for cand in (os.path.join(os.path.dirname(STATIC_ROOT), "landing", "link.html"),
+                     os.path.join(STATIC_ROOT, "landing", "link.html"),
+                     os.path.join(STATIC_ROOT, "link.html"),
+                     "/opt/haligali-server-admin/landing/link.html"):
+            try:
+                with open(cand, encoding="utf-8") as f:
+                    template = f.read()
+                break
+            except OSError:
+                continue
+        if template is None:
+            template = ("<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\">"
+                        "<title>Hydra</title></head><body><h1>Hydra</h1>"
+                        "<p>Откройте ссылку в приложении Hydra.</p></body></html>")
+        metas = [
+            '<meta property="og:type" content="website">',
+            '<meta property="og:site_name" content="Hydra">',
+            '<meta property="og:title" content="%s">' % _html.escape(title, quote=True),
+            '<meta property="og:description" content="%s">' % _html.escape(desc, quote=True),
+            '<meta name="description" content="%s">' % _html.escape(desc, quote=True),
+            '<meta name="twitter:card" content="summary">',
+            '<meta name="twitter:title" content="%s">' % _html.escape(title, quote=True),
+            '<meta name="twitter:description" content="%s">' % _html.escape(desc, quote=True),
+        ]
+        if image:
+            metas.append('<meta property="og:image" content="%s">' % _html.escape(image, quote=True))
+            metas.append('<meta name="twitter:image" content="%s">' % _html.escape(image, quote=True))
+        head = "<title>%s — Hydra</title>\n%s" % (_html.escape(title), "\n".join(metas))
+        if "<title>Hydra — открыть ссылку</title>" in template:
+            out = template.replace("<title>Hydra — открыть ссылку</title>", head, 1)
+        elif "</head>" in template:
+            out = template.replace("</head>", head + "\n</head>", 1)
+        else:
+            out = head + template
+        body = out.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "public, max-age=60")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def serve_static(self, path):
         if not SERVE_STATIC:
@@ -1426,6 +1609,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(_data)
                 return
             elif path.startswith("/api/"): self.send_json({"error":"not_found","path":path},404)
+            elif _is_landing_path(path):
+                self.serve_landing(path, parsed.query)
             elif SERVE_STATIC: self.serve_static(path)
             else: self.send_json({"error":"not_found","path":path},404)
         except Exception as e: self.send_json({"error": str(e)},500)

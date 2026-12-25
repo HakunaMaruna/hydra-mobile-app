@@ -1671,10 +1671,135 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
             android.net.Uri uri = intent.getData();
             String host = uri.getHost();
             String path = uri.getPath() == null ? "" : uri.getPath();
+            String scheme = uri.getScheme();
             if ("my_space".equalsIgnoreCase(host)) {
                 String slug = path.replaceFirst("^/", "").split("/", 2)[0];
                 openSpaceDeepLink(slug, uri.getQueryParameter("t"));
                 return;
+            }
+            // Canonical handle links: hydra://@mychannel_channel, hydra://myname,
+            // https://hydrachat.online/mychannel_channel, /mybot_bot, /myapp_app...
+            String rawHandle = null;
+            if (scheme != null && scheme.equalsIgnoreCase("hydra")) {
+                String h0 = host == null ? "" : host.toLowerCase(java.util.Locale.ROOT);
+                boolean legacyHost = "c".equals(h0) || "u".equals(h0) || "b".equals(h0)
+                        || "chat".equals(h0) || "join".equals(h0) || "my_space".equals(h0)
+                        || "app".equals(h0) || "sticker".equals(h0) || "emoji".equals(h0)
+                        || "s".equals(h0) || "stickerpack".equals(h0) || "download".equals(h0)
+                        || "share".equals(h0);
+                boolean atHost = h0.startsWith("@");
+                if (atHost || !legacyHost) {
+                    String raw = uri.toString();
+                    int idx = raw.indexOf("://");
+                    if (idx >= 0) raw = raw.substring(idx + 3);
+                    int q = raw.indexOf('?');
+                    if (q >= 0) raw = raw.substring(0, q);
+                    rawHandle = raw;
+                }
+            } else if (host != null && (host.equalsIgnoreCase("hydrachat.online")
+                    || host.equalsIgnoreCase("www.hydrachat.online")
+                    || host.equalsIgnoreCase("hydra.h2onetwork.pro"))) {
+                String[] hs = path.split("/");
+                if (hs.length == 2 && !hs[1].isEmpty()) {
+                    String first = hs[1].toLowerCase(java.util.Locale.ROOT);
+                    boolean legacySection = "c".equals(first) || "join".equals(first)
+                            || "chat".equals(first) || "u".equals(first) || "b".equals(first)
+                            || "s".equals(first) || "my_space".equals(first)
+                            || "share".equals(first) || "download".equals(first);
+                    if (!legacySection) rawHandle = first;
+                }
+            }
+            if (rawHandle != null) {
+                com.haligali.messenger.util.DeepLinks.Handle h =
+                        com.haligali.messenger.util.DeepLinks.parseHandle(rawHandle);
+                if (h != null) {
+                    String hSection = h.section;
+                    String hArg = h.name;
+                    if ("c".equals(hSection)) {
+                        String[] cand = com.haligali.messenger.util.DeepLinks.roomCandidates(h.name);
+                        hArg = cand[cand.length - 1];
+                        for (String c : cand) {
+                            try {
+                                if (com.haligali.messenger.data.ChatStore.hasThread(c + "@conference.localhost")) {
+                                    hArg = c;
+                                    break;
+                                }
+                            } catch (Throwable t) {
+                                com.haligali.messenger.util.DiagLog.w("DEEPLINK", "room handle check failed: " + t);
+                            }
+                        }
+                    } else if ("space".equals(hSection)) {
+                        hSection = "my_space";
+                        hArg = com.haligali.messenger.util.Usernames.spaceSlug(hArg);
+                    }
+                    if ("space".equals(h.section) || "my_space".equals(hSection)) {
+                        openSpaceDeepLink(hArg, uri.getQueryParameter("t"));
+                        return;
+                    }
+                    if ("c".equals(hSection) && !hArg.isEmpty()) {
+                        final String roomName = hArg.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9._-]", "");
+                        if (roomName.isEmpty()) return;
+                        final String room = roomName + "@conference.localhost";
+                        final String inviteToken = uri.getQueryParameter("t");
+                        confirmDeeplinkJoin(roomName, () -> {
+                            new Thread(() -> {
+                                try {
+                                    XmppManager xm = XmppManager.get(ChatsActivity.this);
+                                    if (inviteToken != null && !inviteToken.trim().isEmpty()) {
+                                        xm.redeemServerInvite(room, inviteToken.trim());
+                                    }
+                                    xm.acceptChannelInvite(room, com.haligali.messenger.model.ChatType.CHANNEL);
+                                } catch (Throwable t) {
+                                    com.haligali.messenger.util.DiagLog.w("DEEPLINK", "handle join failed room=" + room + ": " + t);
+                                }
+                            }, "deeplink-join").start();
+                            Intent i = new Intent(ChatsActivity.this, ChatKitChatActivity.class);
+                            i.putExtra(ChatActivity.EXTRA_PEER, room);
+                            i.putExtra(ChatActivity.EXTRA_TITLE, roomName);
+                            startActivity(i);
+                        });
+                        return;
+                    }
+                    if ("a".equals(hSection) && !hArg.isEmpty()) {
+                        for (String cand : com.haligali.messenger.util.DeepLinks.appCandidates(hArg)) {
+                            com.haligali.messenger.miniapp.MiniApp app =
+                                    com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.byId(cand);
+                            if (app != null) { app.open(this); return; }
+                        }
+                        return;
+                    }
+                    if (("b".equals(hSection) || "u".equals(hSection)) && !hArg.isEmpty()) {
+                        String user = hArg.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9._-]", "");
+                        if (user.isEmpty()) return;
+                        final String jid = user + "@localhost";
+                        final String title = XmppManager.displayName(jid);
+                        new Thread(() -> {
+                            boolean exists;
+                            try { exists = XmppManager.get(ChatsActivity.this).userExists(jid); }
+                            catch (Throwable t) {
+                                com.haligali.messenger.util.DiagLog.w("DEEPLINK", "user exists check failed: " + t);
+                                exists = false;
+                            }
+                            if (!exists) {
+                                runOnUiThread(() -> Toast.makeText(ChatsActivity.this,
+                                        Str.get(R.string.err_user_not_found), Toast.LENGTH_SHORT).show());
+                                return;
+                            }
+                            runOnUiThread(() -> {
+                                Intent i = new Intent(ChatsActivity.this, chatActivityClass());
+                                i.putExtra(ChatActivity.EXTRA_PEER, jid);
+                                i.putExtra(ChatActivity.EXTRA_TITLE, title);
+                                startActivity(i);
+                            });
+                        }, "deeplink-user").start();
+                        return;
+                    }
+                    if (("s".equals(hSection) || "e".equals(hSection)) && !hArg.isEmpty()) {
+                        String packId = hArg.replaceAll("[^A-Za-z0-9_-]", "");
+                        if (!packId.isEmpty()) StickerPreview.showLink(this, "hydra://stickerpack?id=" + packId, null);
+                        return;
+                    }
+                }
             }
             // Sticker packs: hydra://stickerpack?id=... (published) or ?d=...
             if ("stickerpack".equalsIgnoreCase(host)) {
@@ -1735,6 +1860,12 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                                     : R.string.deeplink_join_failed,
                             Toast.LENGTH_SHORT).show());
                 }, "deeplink-join").start());
+            } else if (("a".equals(section) || "app".equals(section)) && !arg.isEmpty()) {
+                for (String cand : com.haligali.messenger.util.DeepLinks.appCandidates(arg)) {
+                    com.haligali.messenger.miniapp.MiniApp app =
+                            com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.byId(cand);
+                    if (app != null) { app.open(this); return; }
+                }
             } else if (("chat".equals(section) || "u".equals(section) || "b".equals(section)) && !arg.isEmpty()) {
                 String user = arg.split("@")[0].toLowerCase(java.util.Locale.ROOT)
                         .replaceAll("[^a-z0-9._-]", "");

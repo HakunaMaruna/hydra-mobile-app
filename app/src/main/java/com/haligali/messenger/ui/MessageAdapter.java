@@ -919,14 +919,21 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
     }
 
-    // Own entity URLs: https://hydrachat.online/(c|join|chat|u|b|s)/<name> (old
-    // hydra/xmpp.h2onetwork.pro links still recognised), external subdomain
-    // links (<name>.member/.channel/.bot/.app.hydrachat.online) and hydra://
-    // forms. Inside the app every one of them reads as @name; the deep link
-    // underneath stays exactly as designed.
+    // Own entity URLs: canonical https://hydrachat.online/<handle> and
+    // hydra://@<handle>, plus legacy path forms (/c/, /b/, /chat/, ...),
+    // external subdomain links and hydra://c/<name> forms. Inside the app
+    // every one of them reads as @name; the deep link underneath stays as
+    // designed.
     private static final java.util.regex.Pattern ENTITY_URL_RE = java.util.regex.Pattern.compile(
             "^(?:https?://)?(?:hydrachat\\.online|panel\\.hydrachat\\.online|(?:hydra|xmpp)\\.h2onetwork\\.pro)/(c|join|chat|u|b|s|my_space)/([a-z0-9._-]+)"
-                    + "|^hydra://(c|join|chat|u|b|s|my_space)/([a-z0-9._-]+)",
+                    + "|^hydra://(c|join|chat|u|b|s|my_space)/([a-z0-9._-]+)"
+                    + "|^(?:https?://)?(?:hydrachat\\.online|panel\\.hydrachat\\.online|(?:hydra|xmpp)\\.h2onetwork\\.pro)/(?:@)?([a-z][a-z0-9_]{1,63})(?:\\?[^\\s]*)?$"
+                    + "|^(?:hydra|haligali)://@?([a-z][a-z0-9_]{1,63})(?:\\?[^\\s]*)?$",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    private static final java.util.regex.Pattern ENTITY_HANDLE_TEXT_RE = java.util.regex.Pattern.compile(
+            "(?:https?://)?(?:hydrachat\\.online|panel\\.hydrachat\\.online|(?:hydra|xmpp)\\.h2onetwork\\.pro)/(?:@)?([a-z][a-z0-9_]{1,63})(?:\\?t=([0-9a-zA-Z_-]+))?(?![a-zA-Z0-9_./-])"
+                    + "|(?:hydra|haligali)://@?([a-z][a-z0-9_]{1,63})(?:\\?t=([0-9a-zA-Z_-]+))?(?![a-zA-Z0-9_./-])",
             java.util.regex.Pattern.CASE_INSENSITIVE);
 
     private static final java.util.regex.Pattern ENTITY_TEXT_RE = java.util.regex.Pattern.compile(
@@ -974,6 +981,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         }
         java.util.regex.Matcher m = ENTITY_URL_RE.matcher(trimmed);
         if (!m.find()) return null;
+        if (m.group(5) != null && !m.group(5).isEmpty()) {
+            return "@" + m.group(5).toLowerCase(Locale.ROOT);
+        }
+        if (m.group(6) != null && !m.group(6).isEmpty()) {
+            return "@" + m.group(6).toLowerCase(Locale.ROOT);
+        }
         String name = m.group(2) != null ? m.group(2) : m.group(4);
         if (name == null || name.isEmpty()) return null;
         return "@" + name.toLowerCase(Locale.ROOT);
@@ -1020,7 +1033,25 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         } catch (Throwable ignored) {}
         text = shortenEntityText(text, ENTITY_TEXT_RE, true);
         text = shortenEntityText(text, ENTITY_SUBDOMAIN_TEXT_RE, false);
+        text = shortenHandleText(text);
         return text;
+    }
+
+    /** Replace canonical https://hydrachat.online/<handle> and hydra://@<handle>
+     *  with @handle; reserved paths (/docs, /share, /download...) are kept. */
+    private static String shortenHandleText(String text) {
+        java.util.regex.Matcher m = ENTITY_HANDLE_TEXT_RE.matcher(text);
+        StringBuffer sb = null;
+        while (m.find()) {
+            String handle = m.group(1) != null ? m.group(1) : m.group(3);
+            if (handle == null || com.haligali.messenger.util.DeepLinks.parseHandle(handle) == null) continue;
+            if (sb == null) sb = new StringBuffer();
+            m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(
+                    "@" + handle.toLowerCase(Locale.ROOT)));
+        }
+        if (sb == null) return text;
+        m.appendTail(sb);
+        return sb.toString();
     }
 
     private static String shortenEntityText(String text, java.util.regex.Pattern pattern, boolean twoGroups) {
@@ -2569,6 +2600,21 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             java.util.regex.Matcher mt = MENTION_RE.matcher(plain);
             while (mt.find()) {
                 String name = mt.group(1).toLowerCase(Locale.ROOT);
+                if (name.endsWith("_channel") || name.endsWith("_group")) {
+                    String base = name.endsWith("_channel")
+                            ? name.substring(0, name.length() - "_channel".length())
+                            : name.substring(0, name.length() - "_group".length());
+                    String room = base + "@conference.localhost";
+                    if (com.haligali.messenger.data.ChatStore.hasThread(room)) {
+                        return com.haligali.messenger.util.ChannelAddress.publicLink(room);
+                    }
+                }
+                if (name.endsWith("_app")) {
+                    return com.haligali.messenger.util.ChannelAddress.appLink(name);
+                }
+                if (name.endsWith("_space")) {
+                    return com.haligali.messenger.util.DeepLinks.publicLink("space", name);
+                }
                 String room = name + "@conference.localhost";
                 if (com.haligali.messenger.data.ChatStore.hasThread(room)) {
                     return com.haligali.messenger.util.ChannelAddress.publicLink(room);
@@ -2579,6 +2625,28 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             }
         } catch (Throwable ignored) {}
         return null;
+    }
+
+    /** Resolve a canonical public @handle to the legacy {section, arg} pair. */
+    @Nullable private static String[] resolveHandle(String rawHandle) {
+        com.haligali.messenger.util.DeepLinks.Handle h = com.haligali.messenger.util.DeepLinks.parseHandle(rawHandle);
+        if (h == null) return null;
+        if ("c".equals(h.section)) {
+            String[] cand = com.haligali.messenger.util.DeepLinks.roomCandidates(h.name);
+            String roomName = cand[cand.length - 1];
+            for (String c : cand) {
+                try {
+                    if (com.haligali.messenger.data.ChatStore.hasThread(c + "@conference.localhost")) {
+                        roomName = c;
+                        break;
+                    }
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("ENTITY", "room handle check failed: " + t);
+                }
+            }
+            return new String[]{"c", roomName};
+        }
+        return new String[]{h.section, h.name};
     }
 
     /** Open own entity links (web hosts and hydra:// deep links) inside the app. */
@@ -2592,9 +2660,26 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             String arg;
             if (scheme != null && scheme.equalsIgnoreCase("hydra")) {
                 // hydra://c/<name>, hydra://u/<user>, hydra://b/<bot> ...
-                section = host == null ? "" : host.toLowerCase(Locale.ROOT);
-                String[] hseg = path.split("/");
-                arg = hseg.length > 1 ? hseg[1].split("@")[0].toLowerCase(Locale.ROOT) : "";
+                String h0 = host == null ? "" : host.toLowerCase(Locale.ROOT);
+                boolean legacyHost = "c".equals(h0) || "u".equals(h0) || "b".equals(h0)
+                        || "chat".equals(h0) || "join".equals(h0) || "my_space".equals(h0)
+                        || "app".equals(h0) || "sticker".equals(h0) || "emoji".equals(h0)
+                        || "s".equals(h0) || "stickerpack".equals(h0) || "download".equals(h0)
+                        || "share".equals(h0);
+                if (!legacyHost && link.contains("://")) {
+                    // Canonical handles: hydra://@mychannel_channel, hydra://mybot_bot...
+                    String raw = link.substring(link.indexOf("://") + 3);
+                    int q = raw.indexOf('?');
+                    if (q >= 0) raw = raw.substring(0, q);
+                    String[] resolved = resolveHandle(raw);
+                    if (resolved == null) return false;
+                    section = resolved[0];
+                    arg = resolved[1];
+                } else {
+                    section = h0;
+                    String[] hseg = path.split("/");
+                    arg = hseg.length > 1 ? hseg[1].split("@")[0].toLowerCase(Locale.ROOT) : "";
+                }
                 if ("stickerpack".equals(section)) {
                     String id = u.getQueryParameter("id");
                     arg = id != null ? id.toLowerCase(Locale.ROOT) : "";
@@ -2630,9 +2715,22 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         || host.equalsIgnoreCase("hydra.h2onetwork.pro")
                         || host.equalsIgnoreCase("xmpp.h2onetwork.pro"))) return false;
                 String[] seg = path.split("/");
-                if (seg.length < 3) return false;
-                section = seg[1];
-                arg = seg[2].split("@")[0].toLowerCase(Locale.ROOT);
+                if (seg.length < 2) return false;
+                String first = seg[1] == null ? "" : seg[1].toLowerCase(Locale.ROOT);
+                boolean legacySection = "c".equals(first) || "join".equals(first)
+                        || "chat".equals(first) || "u".equals(first) || "b".equals(first)
+                        || "s".equals(first) || "my_space".equals(first);
+                if (legacySection) {
+                    if (seg.length < 3) return false;
+                    section = first;
+                    arg = seg[2].split("@")[0].toLowerCase(Locale.ROOT);
+                } else {
+                    if (first.isEmpty()) return false;
+                    String[] resolved = resolveHandle(first);
+                    if (resolved == null) return false;
+                    section = resolved[0];
+                    arg = resolved[1];
+                }
             }
             if (arg.isEmpty()) return false;
             if ("s".equals(section)) {
@@ -2643,7 +2741,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 }
                 return false;
             }
-            if ("my_space".equals(section)) {
+            if ("my_space".equals(section) || "space".equals(section)) {
                 Intent i = new Intent(ctx, ChatsActivity.class);
                 i.setAction(Intent.ACTION_VIEW);
                 i.setData(Uri.parse(link));
@@ -2677,9 +2775,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 return true;
             }
             if ("a".equals(section) || "app".equals(section)) {
-                com.haligali.messenger.miniapp.MiniApp app =
-                        com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.byId(arg);
-                if (app != null) { app.open(ctx); return true; }
+                for (String candidate : com.haligali.messenger.util.DeepLinks.appCandidates(arg)) {
+                    com.haligali.messenger.miniapp.MiniApp app =
+                            com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.byId(candidate);
+                    if (app != null) { app.open(ctx); return true; }
+                }
             }
             if ("b".equals(section) || "u".equals(section) || "chat".equals(section)) {
                 String user = arg + "@localhost";
@@ -2788,7 +2888,43 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         String token = "private".equals(space.visibility) ? space.inviteToken : null;
                         return new com.haligali.messenger.util.EntityLinks.Entity(
                                 "space", name,
-                                com.haligali.messenger.util.SpaceCloudSync.deeplink(name, token), "");
+                                com.haligali.messenger.util.SpaceCloudSync.webLink(name, token), token);
+                    }
+                }
+                if (name.endsWith("_channel") || name.endsWith("_group")) {
+                    String base = name.endsWith("_channel")
+                            ? name.substring(0, name.length() - "_channel".length())
+                            : name.substring(0, name.length() - "_group".length());
+                    if (!base.isEmpty()) {
+                        String room = base + "@conference.localhost";
+                        return new com.haligali.messenger.util.EntityLinks.Entity(
+                                "c", base, com.haligali.messenger.util.ChannelAddress.publicLink(room), "");
+                    }
+                }
+                if (name.endsWith("_app")) {
+                    String appId = name;
+                    try {
+                        for (String cand : com.haligali.messenger.util.DeepLinks.appCandidates(name)) {
+                            if (com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.byId(cand) != null) {
+                                appId = cand; break;
+                            }
+                        }
+                    } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("ENTITY", "app lookup failed: " + t); }
+                    return new com.haligali.messenger.util.EntityLinks.Entity(
+                            "a", appId, com.haligali.messenger.util.ChannelAddress.appLink(appId), "");
+                }
+                if (name.endsWith("_sticker")) {
+                    String packName = name.substring(0, name.length() - "_sticker".length());
+                    if (!packName.isEmpty()) {
+                        return new com.haligali.messenger.util.EntityLinks.Entity(
+                                "s", packName, com.haligali.messenger.util.DeepLinks.publicLink("s", packName), "");
+                    }
+                }
+                if (name.endsWith("_emoji")) {
+                    String packName = name.substring(0, name.length() - "_emoji".length());
+                    if (!packName.isEmpty()) {
+                        return new com.haligali.messenger.util.EntityLinks.Entity(
+                                "e", packName, com.haligali.messenger.util.DeepLinks.publicLink("e", packName), "");
                     }
                 }
                 // Special @sticker_<name> → sticker pack entity

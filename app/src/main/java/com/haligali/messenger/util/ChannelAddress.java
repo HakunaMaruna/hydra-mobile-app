@@ -37,48 +37,74 @@ public final class ChannelAddress {
         return username(roomJid);
     }
 
-    /** https://host/c/<username> with alias override, or empty if unusable. */
+    private static boolean isGroupRoom(@Nullable android.content.Context ctx, @NonNull String roomJid) {
+        try {
+            if (ctx != null) com.haligali.messenger.data.ChatStore.init(ctx);
+            return com.haligali.messenger.data.ChatStore.typeOf(roomJid)
+                    == com.haligali.messenger.model.ChatType.GROUP;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** https://hydrachat.online/<name>_channel (or _group) with alias override. */
     @NonNull public static String publicLink(@NonNull android.content.Context ctx, @NonNull String roomJid) {
         String u = username(ctx, roomJid);
-        return u.isEmpty() ? "" : BASE + "/c/" + u;
+        if (u.isEmpty()) return "";
+        return BASE + "/" + DeepLinks.channelHandle(u, isGroupRoom(ctx, roomJid));
     }
 
-    /** https://host/c/<username>, or an empty string for an unusable JID. */
+    /** https://hydrachat.online/<name>_channel, or empty for an unusable JID. */
     @NonNull public static String publicLink(@NonNull String roomJid) {
         String u = username(roomJid);
-        return u.isEmpty() ? "" : BASE + "/c/" + u;
+        if (u.isEmpty()) return "";
+        return BASE + "/" + DeepLinks.channelHandle(u, isGroupRoom(null, roomJid));
     }
 
-    /** https://host/join/<username>?t=<token> */
+    /** https://hydrachat.online/<name>_channel?t=<token> */
     @NonNull public static String inviteLink(@NonNull String roomJid, @Nullable String token) {
         String u = username(roomJid);
         if (u.isEmpty() || token == null || token.isEmpty()) return "";
-        return BASE + "/join/" + u + "?t=" + token;
+        return BASE + "/" + DeepLinks.channelHandle(u, isGroupRoom(null, roomJid))
+                + "?t=" + token;
     }
 
-    /** In-app deeplink to the room (second variant for shares). */
+    /** Canonical in-app deeplink to the room: hydra://@<name>_channel. */
     @NonNull public static String deeplink(@NonNull String roomJid) {
         String u = username(roomJid);
-        return u.isEmpty() ? "" : "hydra://c/" + u;
+        if (u.isEmpty()) return "";
+        return handleDeeplink(DeepLinks.channelHandle(u, isGroupRoom(null, roomJid)));
     }
 
-    /** External (web) link to a bot or user profile: https://host/b/<username>. */
+    /** External (web) link to a bot or user profile: https://hydrachat.online/<username>. */
     @NonNull public static String botLink(@NonNull String jidOrName) {
         String u = username(jidOrName);
-        return u.isEmpty() ? "" : BASE + "/b/" + u;
+        return u.isEmpty() ? "" : BASE + "/" + DeepLinks.botHandle(u);
     }
 
-    /** In-app deeplink to a bot/user chat: hydra://b/<username>. */
+    /** External (web) link to a Mini App: https://hydrachat.online/<id>_app. */
+    @NonNull public static String appLink(@Nullable String appId) {
+        if (appId == null || appId.isEmpty()) return "";
+        return BASE + "/" + DeepLinks.appHandle(appId);
+    }
+
+    /** Canonical @handle deep link accepted by Hydra (hydra://@<handle>). */
+    @NonNull public static String handleDeeplink(@Nullable String handle) {
+        String h = handle == null ? "" : handle.trim().replaceFirst("^@+", "");
+        return h.isEmpty() ? "" : "hydra://@" + h;
+    }
+
+    /** Canonical in-app deeplink to a bot/user chat: hydra://@<username>. */
     @NonNull public static String botDeeplink(@NonNull String jidOrName) {
         String u = username(jidOrName);
-        return u.isEmpty() ? "" : "hydra://b/" + u;
+        return u.isEmpty() ? "" : handleDeeplink(DeepLinks.botHandle(u));
     }
 
-    /** In-app invite deeplink with token (second variant for shares). */
+    /** Canonical invite deeplink with token: hydra://@<name>_channel?t=<token>. */
     @NonNull public static String inviteDeeplink(@NonNull String roomJid, @Nullable String token) {
         String u = username(roomJid);
         if (u.isEmpty() || token == null || token.isEmpty()) return "";
-        return "hydra://join/" + u + "?t=" + token;
+        return handleDeeplink(DeepLinks.channelHandle(u, isGroupRoom(null, roomJid))) + "?t=" + token;
     }
 
     /** In-app deeplink to a sticker pack by name: hydra://sticker/<name>. */
@@ -87,10 +113,10 @@ public final class ChannelAddress {
         return "hydra://sticker/" + name;
     }
 
-    /** In-app deeplink to a Mini App by ID: hydra://app/<app_id>. */
+    /** Canonical in-app deeplink to a Mini App: hydra://@<id>_app. */
     @NonNull public static String appDeeplink(@Nullable String appId) {
         if (appId == null || appId.isEmpty()) return "";
-        return "hydra://app/" + appId;
+        return handleDeeplink(DeepLinks.appHandle(appId));
     }
 
     /** In-app deeplink to an emoji pack by name: hydra://emoji/<pack_name>. */
