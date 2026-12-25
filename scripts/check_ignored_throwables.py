@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "app" / "src" / "main" / "java"
 # Baseline as of 2026-12-21 (audit). Reduce this number when cleaning up.
 # Baseline as of 2026-12-21 (ratchet tightened after bind-fallback fix).
-BASELINE = 730
+BASELINE = 729
 PATTERN = re.compile(r"catch\s*\(\s*Throwable\s+ignored\s*\)")
 
 

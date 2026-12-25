@@ -135,6 +135,12 @@ public class XmppManager {
         this.host = XmppDefaults.XMPP_HOST;
         this.port = XmppDefaults.XMPP_PORT;
         this.prefs = ctx.getSharedPreferences("haligali_prefs", Context.MODE_PRIVATE);
+        String savedUser = prefs.getString("username", "");
+        if (savedUser != null && !savedUser.trim().isEmpty()) {
+            String selfJid = savedUser.trim().contains("@")
+                    ? savedUser.trim() : savedUser.trim() + "@" + domain;
+            com.haligali.messenger.util.ProfileNameStore.setSelfJid(selfJid);
+        }
         this.keyPrefs = ctx.getSharedPreferences("haligali_keys", Context.MODE_PRIVATE);
         // Migrate installs that still remember an older server address.
         this.prefs.edit()
@@ -169,7 +175,11 @@ public class XmppManager {
     /** Epoch millis of the most recent successful (re)connect; used to ignore
      *  call offers that arrive during the initial sync window. */
     public static volatile long lastConnectedAt = 0L;
-    void emitConnected(String jid) { lastConnectedAt = System.currentTimeMillis(); for (XmppListener l : listeners) safe(() -> l.onConnected(jid)); }
+    void emitConnected(String jid) {
+        lastConnectedAt = System.currentTimeMillis();
+        com.haligali.messenger.util.ProfileNameStore.setSelfJid(jid);
+        for (XmppListener l : listeners) safe(() -> l.onConnected(jid));
+    }
     void emitDisconnected(String r) { for (XmppListener l : listeners) safe(() -> l.onDisconnected(r)); }
     void emitMessage(Msg m) { for (XmppListener l : listeners) safe(() -> l.onMessage(m)); }
     void emitKeyUpdate(String p) { for (XmppListener l : listeners) safe(() -> l.onKeyUpdate(p)); }
@@ -3553,7 +3563,10 @@ public class XmppManager {
         if (jid == null) return "";
         String b = bare(jid);
         int at = b.indexOf('@');
-        return at >= 0 ? b.substring(0, at) : b;
+        String local = at >= 0 ? b.substring(0, at) : b;
+        String custom = com.haligali.messenger.util.ProfileNameStore.cached(b);
+        if (custom != null && !custom.trim().isEmpty()) return custom.trim();
+        return local;
     }
 
     /**
@@ -4128,10 +4141,13 @@ public class XmppManager {
             String about = com.haligali.messenger.util.ProfilePrefs.about(ctx);
             // Smack VCard-temp: NOTE is the standard bio/description field.
             vc.setField("NOTE", about == null ? "" : about.trim());
-            // Keep nickname aligned with visible app name when available.
+            // User-editable display name; fall back to the JID localpart.
             String own = ownBareJid();
-            String nick = XmppManager.displayName(own);
-            if (nick != null && !nick.trim().isEmpty()) vc.setNickName(nick.trim());
+            String nick = com.haligali.messenger.util.ProfilePrefs.displayName(ctx);
+            if (nick == null || nick.trim().isEmpty()) nick = displayName(own);
+            nick = nick == null ? "" : nick.trim();
+            vc.setNickName(nick);
+            vc.setField("FN", nick);
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("PROFILE", "applyOwnProfileFields failed: " + t);
         }
@@ -4288,12 +4304,22 @@ public class XmppManager {
                     String oldBio = com.haligali.messenger.util.ProfileBioStore.get(ctx, peerBare);
                     com.haligali.messenger.util.ProfileBioStore.put(ctx, peerBare, note);
                     String newBio = com.haligali.messenger.util.ProfileBioStore.get(ctx, peerBare);
-                    if ((oldBio == null ? "" : oldBio).equals(newBio == null ? "" : newBio)) {
-                        // no bio change
-                    } else {
-                        nudgeRebind(peerBare);
+                    boolean changed = !(oldBio == null ? "" : oldBio).equals(newBio == null ? "" : newBio);
+                    // Cache public display name (FN preferred, then NICKNAME).
+                    String fn = vc.getField("FN");
+                    if (fn == null || fn.trim().isEmpty()) fn = vc.getNickName();
+                    String shownName = com.haligali.messenger.util.ProfileNameStore.clean(fn);
+                    if (!shownName.isEmpty()) {
+                        String oldName = com.haligali.messenger.util.ProfileNameStore.get(ctx, peerBare);
+                        if (!shownName.equals(oldName)) {
+                            com.haligali.messenger.util.ProfileNameStore.put(ctx, peerBare, shownName);
+                            changed = true;
+                        }
                     }
-                } catch (Throwable ignored) {}
+                    if (changed) nudgeRebind(peerBare);
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("PROFILE", "bio parse failed for " + peerBare, t);
+                }
                 byte[] img = vc.getAvatar();
                 if (img != null && img.length > 0) {
                     com.haligali.messenger.util.AvatarStore.save(ctx, peerBare, img);
@@ -4622,6 +4648,9 @@ public class XmppManager {
             String status = com.haligali.messenger.util.PresenceRosterHelper.statusForPresence(typeName, modeName);
             if (status == null) return; // subscribe/unsubscribe/error/probe/etc
             com.haligali.messenger.data.ChatStore.setStatus(fromBare, status);
+            if (com.haligali.messenger.data.ChatStore.STATUS_OFFLINE.equals(status) && ctx != null) {
+                com.haligali.messenger.util.LastSeenStore.markOffline(ctx, fromBare);
+            }
         } catch (Throwable ignored) {}
     };
 

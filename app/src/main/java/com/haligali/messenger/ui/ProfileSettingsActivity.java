@@ -37,6 +37,7 @@ public class ProfileSettingsActivity extends BaseActivity {
     private TextView photoAudienceValue;
     private TextView onlineAudienceValue;
     private TextView blockedInfo;
+    private TextView nameValue;
     private TextView aboutValue;
     private TextView phoneValue;
     private SwitchCompat phoneDiscoverySwitch;
@@ -84,6 +85,10 @@ public class ProfileSettingsActivity extends BaseActivity {
         aboutValue = findViewById(R.id.aboutValue);
         phoneValue = findViewById(R.id.phoneValue);
         phoneDiscoverySwitch = findViewById(R.id.phoneDiscoverySwitch);
+        nameValue = findViewById(R.id.nameValue);
+
+        View nameRow = findViewById(R.id.nameRow);
+        if (nameRow != null) nameRow.setOnClickListener(v -> showNameDialog());
 
         findViewById(R.id.photoAudienceRow).setOnClickListener(v -> showAudiencePicker(true));
         findViewById(R.id.onlineAudienceRow).setOnClickListener(v -> showAudiencePicker(false));
@@ -135,8 +140,49 @@ public class ProfileSettingsActivity extends BaseActivity {
         refreshPhoto();
         refreshAudiences();
         refreshBlockedInfo();
+        refreshName();
         refreshAbout();
         refreshPhone();
+    }
+
+    private void refreshName() {
+        if (nameValue == null) return;
+        String own = XmppManager.get(this).ownBareJid();
+        String local = own == null ? "" : own.split("@")[0];
+        String custom = com.haligali.messenger.util.ProfilePrefs.displayName(this);
+        if (custom == null || custom.trim().isEmpty()) {
+            nameValue.setText(local);
+            nameValue.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        } else {
+            nameValue.setText(custom.trim());
+            nameValue.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        }
+    }
+
+    private void showNameDialog() {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setText(com.haligali.messenger.util.ProfilePrefs.displayName(this));
+        input.setSelection(input.getText() == null ? 0 : input.getText().length());
+        input.setHint(R.string.profile_name_hint);
+        input.setSingleLine(true);
+        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(64)});
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(input);
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.profile_name_title)
+                .setView(box)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.save, (d, w) -> {
+                    String v = input.getText() == null ? "" : input.getText().toString();
+                    com.haligali.messenger.util.ProfilePrefs.setDisplayName(this, v);
+                    com.haligali.messenger.util.ProfileNameStore.setSelfJid(XmppManager.get(this).ownBareJid());
+                    refreshName();
+                    XmppManager.get(this).publishOwnProfileBio();
+                    Toast.makeText(this, R.string.profile_name_saved, Toast.LENGTH_SHORT).show();
+                })
+                .show();
     }
 
     private void refreshPhoto() {
@@ -294,7 +340,7 @@ public class ProfileSettingsActivity extends BaseActivity {
                     String v = input.getText() == null ? "" : input.getText().toString().trim();
                     com.haligali.messenger.util.ProfilePrefs.setAbout(this, v);
                     refreshAbout();
-                    try { XmppManager.get(this).publishOwnProfileBio(); } catch (Throwable ignored) {}
+                    XmppManager.get(this).publishOwnProfileBio();
                 })
                 .show();
     }
@@ -326,7 +372,9 @@ public class ProfileSettingsActivity extends BaseActivity {
                 .setPositiveButton(R.string.save, (d, w) -> {
                     String raw = input.getText() == null ? "" : input.getText().toString().trim();
                     String norm = com.haligali.messenger.util.ProfilePrefs.normalizePhone(raw);
+                    String oldPhone = com.haligali.messenger.util.ProfilePrefs.phone(this);
                     if (raw.isEmpty()) {
+                        forgetPhoneOnServer(oldPhone);
                         com.haligali.messenger.util.ProfilePrefs.clearPhone(this);
                         refreshPhone();
                         Toast.makeText(this, R.string.profile_phone_removed, Toast.LENGTH_SHORT).show();
@@ -336,18 +384,35 @@ public class ProfileSettingsActivity extends BaseActivity {
                         Toast.makeText(this, R.string.profile_phone_invalid, Toast.LENGTH_LONG).show();
                         return;
                     }
+                    String oldNorm = com.haligali.messenger.util.ProfilePrefs.normalizePhone(oldPhone);
+                    if (!oldNorm.isEmpty() && !oldNorm.equals(norm)) {
+                        // Old hash must not stay enrolled on the matching service.
+                        forgetPhoneOnServer(oldNorm);
+                    }
                     com.haligali.messenger.util.ProfilePrefs.setPhone(this, norm);
                     refreshPhone();
                     Toast.makeText(this, R.string.profile_phone_saved, Toast.LENGTH_SHORT).show();
                 });
         if (!com.haligali.messenger.util.ProfilePrefs.phone(this).isEmpty()) {
             b.setNeutralButton(R.string.profile_phone_remove, (d, w) -> {
+                forgetPhoneOnServer(com.haligali.messenger.util.ProfilePrefs.phone(this));
                 com.haligali.messenger.util.ProfilePrefs.clearPhone(this);
                 refreshPhone();
                 Toast.makeText(this, R.string.profile_phone_removed, Toast.LENGTH_SHORT).show();
             });
         }
         b.show();
+    }
+
+    /** Remove hashed enrollment from the matching service when user removes the number or opts out. */
+    private void forgetPhoneOnServer(String phone) {
+        if (phone == null || phone.trim().isEmpty()) return;
+        try {
+            com.haligali.messenger.util.PhoneContactsMatcher.forgetAsync(
+                    XmppManager.get(this).ownBareJid(), phone);
+        } catch (Exception e) {
+            com.haligali.messenger.util.DiagLog.w("PHONEBOOK", "forget request failed", e);
+        }
     }
 
     private void onPhoneDiscoveryToggled(boolean checked) {
@@ -368,6 +433,9 @@ public class ProfileSettingsActivity extends BaseActivity {
             }
         }
         com.haligali.messenger.util.ProfilePrefs.setPhoneDiscoveryEnabled(this, checked);
+        if (!checked) {
+            forgetPhoneOnServer(phone);
+        }
         refreshPhone();
         if (checked) {
             openContactsSync();

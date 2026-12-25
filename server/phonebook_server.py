@@ -32,6 +32,11 @@ PORT = int(os.environ.get("PHONEBOOK_PORT", "8095"))
 MAX_CONTACTS = 5000
 
 _lock = threading.Lock()
+_rate_lock = threading.Lock()
+_rate_buckets = {}
+RATE_LIMIT_WINDOW = 600
+RATE_LIMIT_MAX = 120
+MAX_BODY_BYTES = 1024 * 1024
 
 
 def _db():
@@ -51,6 +56,11 @@ def _bare(jid):
     jid = str(jid).strip().lower()
     if "/" in jid:
         jid = jid.split("/", 1)[0]
+    if len(jid) > 255 or jid.count("@") != 1:
+        return ""
+    local, domain = jid.split("@", 1)
+    if not local or not domain or " " in jid:
+        return ""
     return jid
 
 
@@ -114,6 +124,21 @@ def delete(jid, phone_hash):
 
 
 class Handler(BaseHTTPRequestHandler):
+    def _rate_ok(self):
+        ip = self.client_address[0] if self.client_address else "?"
+        now = time.time()
+        with _rate_lock:
+            bucket = [t for t in _rate_buckets.get(ip, []) if now - t < RATE_LIMIT_WINDOW]
+            if len(bucket) >= RATE_LIMIT_MAX:
+                _rate_buckets[ip] = bucket
+                return False
+            bucket.append(now)
+            _rate_buckets[ip] = bucket
+            if len(_rate_buckets) > 4096:
+                for k in list(_rate_buckets.keys())[:2048]:
+                    _rate_buckets.pop(k, None)
+            return True
+
     def _send(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
@@ -124,14 +149,20 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
+        if not self._rate_ok():
+            return self._send(429, {"ok": False, "error": "rate_limited"})
         try:
             n = int(self.headers.get("Content-Length", "0"))
         except Exception:
             n = 0
-        raw = self.rfile.read(max(0, min(n, 2 * 1024 * 1024)))
+        if n < 0 or n > MAX_BODY_BYTES:
+            return self._send(413, {"ok": False, "error": "too_large"})
+        raw = self.rfile.read(n)
         try:
             data = json.loads(raw.decode("utf-8") or "{}")
         except Exception:
+            return self._send(400, {"ok": False, "error": "bad_json"})
+        if not isinstance(data, dict):
             return self._send(400, {"ok": False, "error": "bad_json"})
 
         if self.path == "/phonebook/sync":

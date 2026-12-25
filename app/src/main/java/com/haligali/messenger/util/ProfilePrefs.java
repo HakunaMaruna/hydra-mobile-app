@@ -36,6 +36,19 @@ public final class ProfilePrefs {
         return sp(c).getString("about", "");
     }
 
+    /** Optional display name override; empty means fall back to the JID localpart. */
+    @NonNull public static String displayName(@NonNull Context c) {
+        return sp(c).getString("display_name", "");
+    }
+
+    public static void setDisplayName(@NonNull Context c, @Nullable String name) {
+        String v = ProfileNameStore.clean(name);
+        if (v.isEmpty()) sp(c).edit().remove("display_name").apply();
+        else sp(c).edit().putString("display_name", v).apply();
+        // Keep the static displayName() cache in sync immediately.
+        ProfileNameStore.setSelfName(v);
+    }
+
     public static void setAbout(@NonNull Context c, @Nullable String about) {
         String v = about == null ? "" : about.trim();
         // Keep bio short and safe for profile card rendering.

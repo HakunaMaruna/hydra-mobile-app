@@ -34,8 +34,9 @@ import java.util.Set;
  * which matches the product requirement ("у меня есть Вася, у Васи есть я").
  */
 public final class PhoneContactsMatcher {
-    // Default endpoint (can be moved to config). Kept explicit and HTTPS-only.
-    private static final String DEFAULT_ENDPOINT = "https://hydra.h2onetwork.pro/phonebook/sync";
+    // Default endpoints (HTTPS-only). Kept explicit and in one place.
+    private static final String SYNC_ENDPOINT = "https://hydra.h2onetwork.pro/phonebook/sync";
+    private static final String DELETE_ENDPOINT = "https://hydra.h2onetwork.pro/phonebook/delete";
 
     public static final class Match {
         public final String jid;
@@ -95,9 +96,14 @@ public final class PhoneContactsMatcher {
             }
         } catch (SecurityException se) {
             throw se;
-        } catch (Throwable ignored) {
+        } catch (Exception e) {
+            com.haligali.messenger.util.DiagLog.w("PHONEBOOK", "contacts read failed", e);
         } finally {
-            if (c != null) try { c.close(); } catch (Throwable ignored) {}
+            if (c != null) {
+                try { c.close(); } catch (Exception e) {
+                    com.haligali.messenger.util.DiagLog.w("PHONEBOOK", "cursor close failed", e);
+                }
+            }
         }
     }
 
@@ -112,32 +118,7 @@ public final class PhoneContactsMatcher {
         for (int i = 0; i < max; i++) arr.put(contactHashes.get(i));
         body.put("contacts", arr);
 
-        HttpURLConnection conn = (HttpURLConnection) new URL(DEFAULT_ENDPOINT).openConnection();
-        conn.setRequestMethod("POST");
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(20000);
-        conn.setDoOutput(true);
-        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        conn.setRequestProperty("Accept", "application/json");
-        byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
-        conn.setFixedLengthStreamingMode(payload.length);
-        OutputStream os = conn.getOutputStream();
-        try { os.write(payload); } finally { try { os.close(); } catch (Throwable ignored) {} }
-
-        int code = conn.getResponseCode();
-        java.io.InputStream is = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
-        StringBuilder sb = new StringBuilder();
-        if (is != null) {
-            BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));
-            try {
-                String line;
-                while ((line = br.readLine()) != null) sb.append(line);
-            } finally { try { br.close(); } catch (Throwable ignored) {} }
-        }
-        if (code < 200 || code >= 300) {
-            throw new IllegalStateException("phonebook sync HTTP " + code);
-        }
-        JSONObject resp = new JSONObject(sb.toString());
+        JSONObject resp = postJson(SYNC_ENDPOINT, body);
         JSONArray matches = resp.optJSONArray("matches");
         LinkedHashSet<String> out = new LinkedHashSet<>();
         if (matches != null) {
@@ -147,6 +128,65 @@ public final class PhoneContactsMatcher {
             }
         }
         return out;
+    }
+
+    /** Fire-and-forget removal of own hashed enrollment (number removed / discovery off). */
+    public static void forgetAsync(@NonNull String ownJid, @NonNull String phoneNormalized) {
+        final String jid = bare(ownJid);
+        final String hash = ProfilePrefs.phoneHash(phoneNormalized);
+        if (jid.isEmpty() || hash.isEmpty()) return;
+        new Thread(() -> {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("jid", jid);
+                body.put("phone_hash", hash);
+                postJson(DELETE_ENDPOINT, body);
+            } catch (Exception e) {
+                com.haligali.messenger.util.DiagLog.w("PHONEBOOK", "server delete failed", e);
+            }
+        }, "phonebook-delete").start();
+    }
+
+    @NonNull
+    private static JSONObject postJson(String endpoint, JSONObject body) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(endpoint).openConnection();
+        try {
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(20000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            conn.setRequestProperty("Accept", "application/json");
+            byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
+            conn.setFixedLengthStreamingMode(payload.length);
+            OutputStream os = conn.getOutputStream();
+            try { os.write(payload); } finally {
+                try { os.close(); } catch (Exception e) {
+                    com.haligali.messenger.util.DiagLog.w("PHONEBOOK", "output close failed", e);
+                }
+            }
+
+            int code = conn.getResponseCode();
+            java.io.InputStream is = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
+            StringBuilder sb = new StringBuilder();
+            if (is != null) {
+                BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));
+                try {
+                    String line;
+                    while ((line = br.readLine()) != null) sb.append(line);
+                } finally {
+                    try { br.close(); } catch (Exception e) {
+                        com.haligali.messenger.util.DiagLog.w("PHONEBOOK", "reader close failed", e);
+                    }
+                }
+            }
+            if (code < 200 || code >= 300) {
+                throw new IllegalStateException("phonebook HTTP " + code);
+            }
+            return new JSONObject(sb.toString());
+        } finally {
+            conn.disconnect();
+        }
     }
 
     private static String bare(String jid) {

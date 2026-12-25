@@ -15,6 +15,7 @@ public class App extends Application {
         DiagLog.init(this); // on-device diagnostic log (Settings -> Diagnostics)
         com.haligali.messenger.util.Str.init(this); // строки для статических утилит без Context
         com.haligali.messenger.util.Notifier.init(this); // incoming message notifications
+        com.haligali.messenger.util.ProfileNameStore.preload(this); // cached profile display names
         ThemePrefs.apply(this); // apply persisted "Noir" dark theme
         // FCM: ручная инициализация Firebase только для поддерживаемого flavor/package.
         try { com.haligali.messenger.push.HydraFirebase.init(this); } catch (Throwable t) { DiagLog.w("APP", "Firebase init failed: " + t); }

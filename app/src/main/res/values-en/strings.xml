@@ -333,6 +333,9 @@
     <string name="profile_about_empty">Add a bio</string>
     <string name="profile_about_edit">Edit</string>
     <string name="profile_name_title">Name</string>
+    <string name="profile_name_hint">How others see you</string>
+    <string name="profile_name_saved">Name saved</string>
+    <string name="profile_last_seen">last seen %1$s</string>
     <string name="profile_phone_title">Phone</string>
     <string name="profile_phone_hint">Optional</string>
     <string name="profile_phone_add">Add number</string>

@@ -21,17 +21,19 @@ public class ProfileActivity extends BaseActivity {
 
     private boolean profileSelf;
     private String profileJid = "";
+    private String profileFallbackTitle = "";
 
     /** Own photo/bio may change in ProfileSettings while this screen is paused. */
     @Override protected void onResume() {
         super.onResume();
+        bindName();
         bindAbout();
-        if (!self) {
+        if (!profileSelf) {
             // Pull latest public profile (avatar + bio NOTE) in background.
-            try { XmppManager.get(this).fetchAvatar(jid); } catch (Throwable ignored) {}
+            XmppManager.get(this).fetchAvatar(profileJid);
         } else {
             // Ensure own bio is published (idempotent) so contacts can see it.
-            try { XmppManager.get(this).publishOwnProfileBio(); } catch (Throwable ignored) {}
+            XmppManager.get(this).publishOwnProfileBio();
         }
         if (!profileSelf) return;
         ImageView photo = findViewById(R.id.avatarPhoto);
@@ -46,6 +48,16 @@ public class ProfileActivity extends BaseActivity {
             photo.setVisibility(View.GONE);
             avatar.setVisibility(View.VISIBLE);
         }
+    }
+
+    private void bindName() {
+        TextView nameView = findViewById(R.id.name);
+        if (nameView == null) return;
+        String name = profileSelf
+                ? com.haligali.messenger.util.ProfilePrefs.displayName(this)
+                : com.haligali.messenger.util.ProfileNameStore.get(this, profileJid);
+        if (name == null || name.trim().isEmpty()) name = profileFallbackTitle;
+        nameView.setText(name);
     }
 
     private void bindAbout() {
@@ -104,6 +116,12 @@ public class ProfileActivity extends BaseActivity {
         boolean self = bare(own).equalsIgnoreCase(bare(jid));
         profileSelf = self;
         profileJid = jid;
+        profileFallbackTitle = title;
+        String customName = com.haligali.messenger.util.ProfileNameStore.get(this, jid);
+        if (customName != null && !customName.trim().isEmpty()) {
+            title = customName.trim();
+            ((TextView) findViewById(R.id.name)).setText(title);
+        }
 
         // Own profile: gear opens profile settings (photo, privacy, blocked,
         // logout). App settings stay behind the island Settings tab.
@@ -208,7 +226,7 @@ public class ProfileActivity extends BaseActivity {
 
         TextView status = findViewById(R.id.status);
         String st = ChatStore.getStatus(jid);
-        status.setText(statusLabel(st));
+        status.setText(statusLabel(jid, st));
         bindAbout();
 
         // OMEMO fingerprint (informational)
@@ -344,9 +362,17 @@ public class ProfileActivity extends BaseActivity {
         return slash >= 0 ? jid.substring(0, slash) : jid;
     }
 
-    private String statusLabel(String st) {
+    private String statusLabel(String jid, String st) {
         if (ChatStore.STATUS_ONLINE.equals(st)) return Str.get(R.string.status_online);
         if (ChatStore.STATUS_AWAY.equals(st)) return Str.get(R.string.status_away);
+        if (!profileSelf) {
+            long seen = com.haligali.messenger.util.LastSeenStore.lastSeen(this, jid);
+            if (seen > 0) {
+                CharSequence rel = android.text.format.DateUtils.getRelativeTimeSpanString(
+                        seen, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS);
+                return getString(R.string.profile_last_seen, rel);
+            }
+        }
         return Str.get(R.string.status_offline);
     }
 

@@ -548,6 +548,9 @@
     <string name="profile_about_empty">Добавить информацию о себе</string>
     <string name="profile_about_edit">Изменить</string>
     <string name="profile_name_title">Имя</string>
+    <string name="profile_name_hint">Как вас увидят другие</string>
+    <string name="profile_name_saved">Имя сохранено</string>
+    <string name="profile_last_seen">был(а) в сети %1$s</string>
     <string name="profile_phone_title">Телефон</string>
     <string name="profile_phone_hint">Необязательно</string>
     <string name="profile_phone_add">Добавить номер</string>
