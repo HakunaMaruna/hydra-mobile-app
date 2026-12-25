@@ -23,6 +23,63 @@
           "other_platform_oauth_client": []
         }
       }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:933966452616:android:83fde6716c1f3b954e8c3d",
+        "android_client_info": {
+          "package_name": "com.haligali.messenger.alice"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCRyo7m07dVDtUqN2RkvYlO_I_r0wekMtg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:933966452616:android:401720ad2d9641fb4e8c3d",
+        "android_client_info": {
+          "package_name": "com.haligali.messenger.bob"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCRyo7m07dVDtUqN2RkvYlO_I_r0wekMtg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:933966452616:android:c61ed161020ba38f4e8c3d",
+        "android_client_info": {
+          "package_name": "com.haligali.messenger.hydrabeta"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCRyo7m07dVDtUqN2RkvYlO_I_r0wekMtg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
     }
   ],
   "configuration_version": "1"

@@ -801,6 +801,15 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         BottomIsland.updateBadges(this);
         com.haligali.messenger.util.Notifier.refreshSummary(this);
         try { com.haligali.messenger.push.HydraUnifiedPush.ensureRegistered(this); } catch (Throwable t) { android.util.Log.w("HG", "UnifiedPush init failed", t); }
+        try { com.haligali.messenger.push.HydraFcmRegistration.ensureRegistered(this); } catch (Throwable t) { android.util.Log.w("HG", "FCM register failed", t); }
+        // FCM room_event триггерит сверку публичного каталога, но только если флаг выставлен.
+        if (com.haligali.messenger.push.HydraPushStore.consumeRoomsRefreshNeeded(this)) {
+            final XmppManager xmpp = x;
+            new Thread(() -> {
+                try { xmpp.refreshPublicRooms(); }
+                catch (Throwable t) { android.util.Log.w("HG", "FCM rooms refresh failed", t); }
+            }, "hydra-fcm-rooms").start();
+        }
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
