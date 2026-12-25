@@ -1,0 +1,106 @@
+name: notify-release-telegram
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (build-1919 or v1.0.30)"
+        required: true
+        type: string
+      title:
+        description: "Title shown in message"
+        required: true
+        type: string
+      notes:
+        description: "Notes"
+        required: false
+        type: string
+        default: ""
+permissions:
+  contents: read
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_TITLE: ${{ inputs.title }}
+          RELEASE_NOTES: ${{ inputs.notes }}
+          REPO_URL: https://github.com/${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHANNEL_ID:-}" ]; then
+            echo "Telegram secrets not configured"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, os, urllib.request, re
+
+          token = os.environ["TELEGRAM_BOT_TOKEN"]
+          chat_id = os.environ["TELEGRAM_CHANNEL_ID"]
+          tag = os.environ["RELEASE_TAG"]
+          title = os.environ["RELEASE_TITLE"]
+          repo = os.environ["REPO_URL"]
+          notes = (os.environ.get("RELEASE_NOTES") or "").strip()
+          release_url = f"{repo}/releases/tag/{tag}"
+          apk_url = release_url
+          try:
+              api = f"https://api.github.com/repos/{repo.replace('https://github.com/','')}/releases/tags/{tag}"
+              req = urllib.request.Request(api, headers={"User-Agent":"hydra-release-bot/1.0","Accept":"application/vnd.github+json"})
+              with urllib.request.urlopen(req, timeout=15) as resp:
+                  data = json.loads(resp.read().decode("utf-8"))
+              for a in data.get("assets") or []:
+                  n=(a.get("name") or "")
+                  if n.endswith('.apk') and 'hydra-beta' in n:
+                      apk_url = a.get("browser_download_url") or apk_url
+                      break
+              else:
+                  for a in data.get("assets") or []:
+                      n=(a.get("name") or "")
+                      if n.endswith('.apk'):
+                          apk_url = a.get("browser_download_url") or apk_url
+                          break
+              if not notes:
+                  notes = (data.get("body") or "").strip()
+          except Exception as e:
+              print("release fetch failed:", e)
+          notes = re.sub(r"```.*?```", "", notes, flags=re.S)
+          notes = re.sub(r"`([^`]+)`", r"\1", notes)
+          notes = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r"\1", notes)
+          notes = re.sub(r"^#{1,6}\s*", "", notes, flags=re.M)
+          notes = re.sub(r"[*_~]+", "", notes)
+          notes = re.sub(r"\n{3,}", "\n\n", notes).strip()
+          notes = notes[:700] if notes else "Обновление Hydra."
+
+          text = (
+              f"<b>🚀 {title}</b>\n\n"
+              f"<b>Что нового:</b>\n{notes}\n\n"
+              f"<a href=\"{apk_url}\">Скачать APK</a>\n"
+              f"<a href=\"{release_url}\">Релиз на GitHub</a>\n"
+              f"<a href=\"https://t.me/hydrachat_online\">Канал Hydra в Telegram</a>\n"
+              f"<a href=\"https://hydrachat.online\">Сайт hydrachat.online</a>"
+          )
+          keyboard = {
+              "inline_keyboard": [
+                  [{"text": "⬇ Скачать APK", "url": apk_url},
+                   {"text": "📦 Релиз", "url": release_url}],
+                  [{"text": "🌐 Сайт hydrachat.online", "url": "https://hydrachat.online"}],
+              ]
+          }
+          payload = {"chat_id": chat_id, "text": text, "parse_mode": "HTML", "disable_web_page_preview": False, "reply_markup": keyboard}
+          data = json.dumps(payload).encode("utf-8")
+          req = urllib.request.Request(
+              f"https://api.telegram.org/bot{token}/sendMessage",
+              data=data,
+              headers={"Content-Type": "application/json", "User-Agent": "hydra-release-bot/1.0"},
+          )
+          with urllib.request.urlopen(req, timeout=30) as resp:
+              res = json.loads(resp.read().decode("utf-8"))
+          print("telegram ok:", res.get("ok"))
+          if not res.get("ok"):
+              print(res)
+              raise SystemExit(1)
+          PY
