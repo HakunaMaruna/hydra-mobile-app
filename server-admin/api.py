@@ -1115,6 +1115,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_header("Location", target)
                     self.send_header("Content-Length", "0")
                     self.end_headers()
+                    return
                 elif rest.startswith("miniapps/") and rest.endswith("/ratings"):
                     # Public ratings summary; cheap but still rate-limited to
                     # prevent scraping/noisy polling.
