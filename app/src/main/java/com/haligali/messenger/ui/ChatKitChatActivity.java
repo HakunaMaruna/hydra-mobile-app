@@ -5042,7 +5042,8 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     (android.widget.ImageView) chatWallpaper);
             try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
             applyChannelPermissions();
-            refreshRoomApps(false);
+            // Force on resume: owner may have just added/removed an app in settings.
+            refreshRoomApps(true);
             updateRoomSecurityBanner();
             updateKeyChangeBanner();
             com.haligali.messenger.util.OmemoTrustStore.addListener(trustListener);
