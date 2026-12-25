@@ -64,6 +64,11 @@ textarea{resize:vertical;min-height:64px}
 .bot-desc{font-size:13px;margin-top:8px;color:#D8DADF}
 .bot-token{margin-top:10px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12.5px;color:var(--muted);font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
 .bot-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.pub-preview{display:flex;gap:10px;align-items:flex-start;margin-top:10px;padding:10px;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:rgba(255,255,255,.03)}
+.pub-preview img{width:56px;height:56px;object-fit:cover;border-radius:10px;flex:0 0 auto}
+.pub-preview-body{min-width:0}
+.pub-preview-title{font-weight:600;font-size:14px}
+.pub-preview-desc{font-size:12px;color:var(--muted);margin-top:3px;white-space:pre-wrap}
 .pill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
 .pill.on{background:#1E3A2A;color:var(--ok);border:1px solid #2C5A40}
 .pill.off{background:#2A2D34;color:var(--muted);border:1px solid #3A3D44}
@@ -137,7 +142,7 @@ textarea{resize:vertical;min-height:64px}
       <div class="label">Теги (через запятую)</div>
       <input id="pub-tags" placeholder="бот, помощник, утилита" autocomplete="off">
       <button class="btn block" type="submit">Отправить на модерацию</button>
-      <div class="hint">Заявка попадёт на модерацию в каталог Hydra. Статус смотрите во вкладке «Мои публикации».</div>
+      <div class="hint">Сервер проверит, что приложение открывается по HTTPS-ссылке, и сразу добавит рабочую ссылку с превью в заявку на модерацию. Статус смотрите во вкладке «Мои публикации».</div>
     </form>
   </section>
 
@@ -278,6 +283,10 @@ textarea{resize:vertical;min-height:64px}
     not_found:'Не найдено.',
     no_token:'У бота ещё нет токена.',
     bad_url:'Некорректная ссылка — нужен рабочий HTTPS-адрес.',
+    url_unreachable:'Приложение по этой ссылке не открывается. Проверьте URL и повторите.',
+    url_private:'Ссылка ведёт на локальный или приватный адрес — нужен публичный HTTPS-адрес.',
+    url_redirect:'Ссылка слишком долго перенаправляет или редирект без адреса.',
+    url_too_many_redirects:'Слишком много перенаправлений по ссылке.',
     bad_title:'Некорректное название приложения.',
     bad_signature:'Не удалось проверить вход. Откройте приложение из Hydra.',
     bad_user:'Пользователь не распознан. Откройте приложение из Hydra.',
@@ -285,6 +294,9 @@ textarea{resize:vertical;min-height:64px}
   };
   function errorText(code, status, serverMsg){
     if(code && ERR[code]) return ERR[code];
+    if(code && String(code).indexOf('url_http_') === 0){
+      return 'Приложение ответило ошибкой HTTP ' + String(code).slice('url_http_'.length) + '. Проверьте, что ссылка открывается без входа.';
+    }
     if(serverMsg) return serverMsg;                 // сервер иногда даёт свой текст
     if(status === 403) return ERR.bad_signature;
     if(status === 401) return ERR.bad_user;
@@ -572,16 +584,49 @@ textarea{resize:vertical;min-height:64px}
       if(st === 'pending'){ actions = '<button class="btn sm ghost" type="button" data-mact="withdraw" data-id="' + id + '">Отозвать</button>'; }
       if(st === 'rejected'){ actions = '<button class="btn sm ghost" type="button" data-mact="appeal" data-id="' + id + '">Оспорить</button>'; }
       if(st === 'published'){ actions = ''; }
+      var rawUrl = it.url || '';
+      var absUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : ('https://hydrachat.online' + (rawUrl.charAt(0) === '/' ? '' : '/') + rawUrl);
+      var pv = (it.preview && typeof it.preview === 'object') ? it.preview : {};
+      var pvImg = pv.image || pv.icon || '';
+      var pvTitle = pv.title || it.title || it.id;
+      var pvDesc = pv.description || '';
+      var previewHtml = (pvImg || pvTitle || pvDesc)
+        ? '<div class="pub-preview">'
+          + (pvImg ? '<img src="' + esc(pvImg) + '" alt="" onerror="this.style.display=\'none\'">' : '')
+          + '<div class="pub-preview-body"><div class="pub-preview-title">' + esc(pvTitle) + '</div>'
+          + (pvDesc ? '<div class="pub-preview-desc">' + esc(pvDesc) + '</div>' : '')
+          + '</div></div>'
+        : '';
+      var linkActions = rawUrl
+        ? '<a class="btn sm ghost" href="' + esc(absUrl) + '" target="_blank" rel="noopener">Открыть</a>'
+          + '<button class="btn sm ghost" type="button" data-mact="copy" data-url="' + esc(absUrl) + '">Копировать ссылку</button>'
+        : '';
       return '<div class="card">'
         + '<div class="bot-head"><div class="bot-name">' + esc(it.title || it.name || it.id) + '</div>'
         + '<span class="pill st st-' + esc(st) + '">' + esc(statusLabel(st)) + '</span></div>'
-        + (it.url ? '<div class="bot-meta">' + esc(it.url) + '</div>' : '')
+        + previewHtml
+        + (rawUrl ? '<div class="bot-meta">' + esc(rawUrl) + '</div>' : '')
         + (it.review_note ? '<div class="bot-desc">Замечание: ' + esc(it.review_note) + '</div>' : '')
-        + '<div class="bot-actions">' + actions + '</div></div>';
+        + '<div class="bot-actions">' + actions + linkActions + '</div></div>';
     }).join('');
     box.innerHTML = html;
   }
 
+  function copyText(t){
+    t = String(t || '');
+    if(!t) return;
+    try {
+      if(navigator && navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(t);
+      } else {
+        var ta = document.createElement('textarea');
+        ta.value = t; document.body.appendChild(ta); ta.select();
+        try { document.execCommand && document.execCommand('copy'); } catch(e){}
+        document.body.removeChild(ta);
+      }
+      toast('Ссылка скопирована');
+    } catch(e){ toast('Не удалось скопировать', 'err'); }
+  }
   function mineAction(id, act){
     hapticSelection();
     var msg = { submit:'Отправлено на модерацию', withdraw:'Заявка отозвана', appeal:'Апелляция отправлена' }[act] || 'Готово';
@@ -629,6 +674,7 @@ textarea{resize:vertical;min-height:64px}
       botAction(act, node.getAttribute('data-name'), node.getAttribute('data-public'));
     });
     delegate('mine-list','data-mact', function(act, node){
+      if(act === 'copy'){ copyText(node.getAttribute('data-url')); return; }
       mineAction(node.getAttribute('data-id'), act);
     });
   }

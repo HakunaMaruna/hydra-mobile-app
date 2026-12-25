@@ -230,6 +230,7 @@ HELP_HTML = """🤖 <b>BotFather — справка</b>
 <b>Все команды</b>
 <code>/newbot</code> — создать бота (до 5, не более 3 в сутки)
 <code>/mybots</code> — список ваших ботов
+<code>/publishapp</code> — опубликовать мини-приложение (ссылка + превью на проверку)
 <code>/show</code> — показать токен бота
 <code>/token</code> — выпустить новый токен
 <code>/setname</code> — название бота
@@ -282,6 +283,7 @@ DIALOG_BUTTONS = [
 
 MENU_BUTTONS = [
     [{"text": "🆕 Создать бота", "data": "/newbot"}],
+    [{"text": "📱 Опубликовать мини-приложение", "data": "/publishapp"}],
     [{"text": "📋 Мои боты", "data": "/mybots"}],
     [{"text": "🔑 Показать токен", "data": "/show"}],
     [{"text": "🔄 Новый токен", "data": "/token"}],
@@ -334,6 +336,27 @@ def save_json(path, data):
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, path)
+
+
+def _publish_miniapp(owner, payload):
+    """Публикация мини-приложения через общий hg_panel.botfather_api.
+
+    BotFather живёт в /opt/botfather и не видит пакет панели, поэтому путь
+    добавляется лениво. Вызов синхронный (проверка URL до 6 с) — команда
+    /publishapp выполняется редко, блокировка event loop на это время
+    допустима. В тестах функция подменяется.
+    """
+    import sys
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        "/opt/haligali-server-admin",
+        os.path.abspath(os.path.join(here, "..", "..", "server-admin")),
+    ]
+    for path in candidates:
+        if os.path.isdir(path) and path not in sys.path:
+            sys.path.insert(0, path)
+    from hg_panel import botfather_api
+    return botfather_api.publish_app(owner, payload)
 
 
 def ejabberdctl(*args):
@@ -793,6 +816,9 @@ class BotFather(slixmpp.ClientXMPP):
                 return
             self.cmd_newbot(bare, parts)
             return
+        if cmd == "/publishapp":
+            self.cmd_publishapp(bare, parts)
+            return
         if cmd in WIZARD_CMDS and self.begin_wizard(bare, cmd, parts, text):
             return
         if cmd == "/mybots":
@@ -831,6 +857,93 @@ class BotFather(slixmpp.ClientXMPP):
 
     def _my_bots(self, bare):
         return sorted(n for n, rec in self.bots.items() if (rec or {}).get("owner") == bare)
+
+    # --- публикация мини-приложений (/publishapp) --------------------------
+
+    def cmd_publishapp(self, bare, parts):
+        """Начать диалог публикации мини-приложения: URL -> название -> описание."""
+        if len(parts) >= 2:
+            url = parts[1].strip()
+            if not url.lower().startswith("https://"):
+                self.send_with_buttons(bare, "❌ Нужна HTTPS-ссылка вида <code>https://example.com/app</code>. Отправьте адрес приложения ещё раз.", DIALOG_BUTTONS)
+                pending_set(bare, flow="publishapp", step="url")
+                self.push_state(bare, "/publishapp")
+                return
+            self._publishapp_step(bare, url, {"flow": "publishapp", "step": "url"})
+            return
+        pending_set(bare, flow="publishapp", step="url")
+        self.push_state(bare, "/publishapp")
+        self.send_with_buttons(
+            bare,
+            "📱 <b>Публикация мини-приложения</b>\n\n"
+            "Отправьте HTTPS-ссылку на <b>рабочее приложение</b> (например <code>https://example.com/app</code>).\n"
+            "Я проверю, что страница открывается, и добавлю ссылку с превью в заявку на модерацию.\n\n"
+            "Отмена — /cancel",
+            DIALOG_BUTTONS)
+
+    def _publishapp_step(self, bare, text, st):
+        step = st.get("step") or "url"
+        raw = str(text or "").strip()
+        if step == "url":
+            if not raw.lower().startswith("https://"):
+                pending_set(bare, flow="publishapp", step="url")
+                self.push_state(bare, "/publishapp")
+                self.send_with_buttons(bare, "❌ Нужна HTTPS-ссылка (начинается с https://). Отправьте адрес приложения ещё раз.", DIALOG_BUTTONS)
+                return
+            pending_set(bare, flow="publishapp", step="title", url=raw)
+            self.push_state(bare, "/publishapp")
+            self.send_with_buttons(bare, "Теперь отправьте название приложения (до 64 символов).", DIALOG_BUTTONS)
+            return
+        if step == "title":
+            title = raw[:64]
+            if not title.strip():
+                pending_set(bare, flow="publishapp", step="title", url=st.get("url"))
+                self.send_with_buttons(bare, "Название не должно быть пустым. Отправьте название приложения.", DIALOG_BUTTONS)
+                return
+            pending_set(bare, flow="publishapp", step="desc", url=st.get("url"), title=title.strip())
+            self.push_state(bare, "/publishapp")
+            self.send_with_buttons(bare, "Отправьте короткое описание приложения (до 512 символов) или «-», чтобы пропустить.", DIALOG_BUTTONS)
+            return
+        # step == "desc"
+        desc = "" if raw in ("-", "—", "skip", "/skip") else raw[:512]
+        pending_clear(bare)
+        res, err = _publish_miniapp(bare, {
+            "title": st.get("title") or "",
+            "url": st.get("url") or "",
+            "description": desc,
+        })
+        if err:
+            if str(err).startswith("url_http_"):
+                reason = "Приложение ответило ошибкой HTTP %s. Проверьте, что ссылка открывается без входа." % str(err).split("_")[-1]
+            else:
+                reason = {
+                    "bad_url": "Нужна корректная HTTPS-ссылка.",
+                    "url_private": "Ссылка ведёт на локальный или приватный адрес — нужен публичный HTTPS-адрес.",
+                    "url_unreachable": "Не удалось открыть ссылку. Проверьте, что приложение доступно с сервера и не требует входа.",
+                    "url_redirect": "Ссылка редиректит без адреса назначения — проверьте адрес приложения.",
+                    "url_too_many_redirects": "Слишком много редиректов по ссылке — укажите прямой адрес приложения.",
+                    "bad_title": "Некорректное название приложения.",
+                    "exists": "Приложение с таким именем/id уже существует.",
+                }.get(str(err), "Не удалось отправить приложение: " + str(err))
+            self.send_with_buttons(bare, "❌ " + esc(reason) + "\n\nПопробовать ещё раз: /publishapp", DIALOG_BUTTONS)
+            return
+        preview = (res or {}).get("preview") or {}
+        lines = [
+            "✅ <b>Заявка отправлена на модерацию</b>",
+            "",
+            "Название: " + esc(str((res or {}).get("id") or "")),
+        ]
+        if preview.get("title"):
+            lines.append("Заголовок со страницы: " + esc(str(preview.get("title"))))
+        if preview.get("description"):
+            lines.append("Описание: " + esc(str(preview.get("description"))[:200]))
+        lines += [
+            "Ссылка на приложение: " + esc(str(st.get("url") or "")),
+            "",
+            "Модератор сразу видит рабочую ссылку и превью.",
+            "Открыть предпросмотр для проверки: " + esc(str((res or {}).get("review_url") or "")),
+        ]
+        self.send_text(bare, "\n".join(lines))
 
     def start_newbot(self, bare):
         pending_set(bare, flow="newbot")
@@ -949,6 +1062,8 @@ class BotFather(slixmpp.ClientXMPP):
                 self.cmd_revoke(bare, ["/revoke", st.get("bot")])
             else:
                 self.send_with_buttons(bare, "Отменено, бот @%s не тронут." % st.get("bot"), DIALOG_BUTTONS)
+        elif flow == "publishapp":
+            self._publishapp_step(bare, text, st)
         else:
             pending_clear(bare)
 

@@ -80,6 +80,7 @@ hydra.h2onetwork.pro {
 	@miniapp_browser {
 		path /miniapps/*
 		not header_regexp User-Agent (?i)Hydra
+		not header_regexp Cookie (?i)(^|;\s*)hg_preview=[A-Za-z0-9_-]{16,}
 	}
 	handle @miniapp_browser {
 		header Content-Type "text/html; charset=utf-8"
@@ -181,6 +182,7 @@ hydrachat.online {
 	@miniapp_browser {
 		path /miniapps/*
 		not header_regexp User-Agent (?i)Hydra
+		not header_regexp Cookie (?i)(^|;\s*)hg_preview=[A-Za-z0-9_-]{16,}
 	}
 	handle @miniapp_browser {
 		header Content-Type "text/html; charset=utf-8"

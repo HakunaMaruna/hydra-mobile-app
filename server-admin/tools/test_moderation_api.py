@@ -86,6 +86,9 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(400, api._miniapp_error_code("bad_title"))
         self.assertEqual(400, api._miniapp_error_code("note_required"))
         self.assertEqual(400, api._miniapp_error_code(""))
+        self.assertEqual(502, api._miniapp_error_code("url_http_404"))
+        self.assertEqual(502, api._miniapp_error_code("url_unreachable"))
+        self.assertEqual(400, api._miniapp_error_code("url_private"))
 
 
 class AuthAllowlistTest(unittest.TestCase):

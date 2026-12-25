@@ -16,12 +16,17 @@ import contextlib
 import fcntl
 import hashlib
 import hmac
+import html
+import ipaddress
 import json
 import os
 import re
 import secrets
+import socket
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 import uuid
 
 from . import catalog
@@ -382,6 +387,148 @@ def _registered_locals():
         return set()
 
 
+URL_PROBE_TIMEOUT = 6
+URL_PROBE_MAX_BYTES = 256 * 1024
+URL_PROBE_MAX_REDIRECTS = 4
+URL_PROBE_UA = "HydraApp/1.0"
+
+
+def _public_http_url(url):
+    """Проверить, что URL ведёт на публичный HTTPS-хост (защита от SSRF)."""
+    try:
+        parsed = urllib.parse.urlsplit(str(url or "").strip())
+    except Exception:
+        return False, "bad_url"
+    if parsed.scheme != "https" or not parsed.hostname:
+        return False, "bad_url"
+    if parsed.username or parsed.password:
+        return False, "bad_url"
+    host = parsed.hostname.lower().rstrip(".")
+    if host in ("localhost",) or host.endswith(".localhost") or host.endswith(".local"):
+        return False, "url_private"
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
+    except Exception:
+        return False, "url_unreachable"
+    if not infos:
+        return False, "url_unreachable"
+    for info in infos:
+        try:
+            ip = ipaddress.ip_address(info[4][0])
+        except ValueError:
+            return False, "url_private"
+        if (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast
+                or ip.is_unspecified or ip.is_reserved or getattr(ip, "is_site_local", False)):
+            return False, "url_private"
+    return True, ""
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _meta_content(page, key, is_name=False):
+    attr = "name" if is_name else "property"
+    pats = (
+        r'<meta[^>]+' + attr + r'\s*=\s*["\']' + re.escape(key) + r'["\'][^>]+content\s*=\s*["\']([^"\']*)',
+        r'<meta[^>]+content\s*=\s*["\']([^"\']*)["\'][^>]+' + attr + r'\s*=\s*["\']' + re.escape(key) + r'["\']',
+    )
+    for pat in pats:
+        m = re.search(pat, page, re.I | re.S)
+        if m:
+            return html.unescape(m.group(1)).strip()
+    return ""
+
+
+def _parse_app_preview(page, final_url):
+    title = _meta_content(page, "og:title") or ""
+    if not title:
+        m = re.search(r"<title[^>]*>(.*?)</title>", page, re.I | re.S)
+        title = html.unescape(re.sub(r"<[^>]+>", " ", m.group(1))).strip() if m else ""
+    description = (_meta_content(page, "og:description")
+                   or _meta_content(page, "description", is_name=True)
+                   or _meta_content(page, "twitter:description", is_name=True))
+    image = (_meta_content(page, "og:image")
+             or _meta_content(page, "twitter:image", is_name=True))
+    if image:
+        image = urllib.parse.urljoin(final_url, image)
+    icon = ""
+    m = re.search(r'<link[^>]+rel\s*=\s*["\'][^"\']*icon[^"\']*["\'][^>]+href\s*=\s*["\']([^"\']+)', page, re.I | re.S)
+    if not m:
+        m = re.search(r'<link[^>]+href\s*=\s*["\']([^"\']+)["\'][^>]+rel\s*=\s*["\'][^"\']*icon[^"\']*["\']', page, re.I | re.S)
+    if m:
+        icon = urllib.parse.urljoin(final_url, html.unescape(m.group(1)).strip())
+    else:
+        icon = urllib.parse.urljoin(final_url, "/favicon.ico")
+    return {
+        "title": re.sub(r"\s+", " ", title).strip()[:120],
+        "description": re.sub(r"\s+", " ", description).strip()[:300],
+        "image": image[:1000],
+        "icon": icon[:1000],
+    }
+
+
+def _probe_app_url(url):
+    """Проверить доступность приложения и собрать OG-превью для ревью.
+
+    Возвращает {ok, status, final_url, title, description, image, icon,
+    checked_at, error}. Сеть синхронная (таймаут 6с), вызывается из
+    publish_app и в тестах подменяется.
+    """
+    current = str(url or "").strip()
+    checked_at = int(time.time())
+    opener = urllib.request.build_opener(_NoRedirect)
+    for _ in range(URL_PROBE_MAX_REDIRECTS + 1):
+        ok, err = _public_http_url(current)
+        if not ok:
+            return {"ok": False, "status": 0, "final_url": current,
+                    "title": "", "description": "", "image": "", "icon": "",
+                    "checked_at": checked_at, "error": err}
+        req = urllib.request.Request(current, headers={
+            "User-Agent": URL_PROBE_UA,
+            "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
+        }, method="GET")
+        try:
+            with opener.open(req, timeout=URL_PROBE_TIMEOUT) as resp:
+                status = int(getattr(resp, "status", 200) or 200)
+                ctype = str(resp.headers.get("Content-Type") or "").lower()
+                raw = resp.read(URL_PROBE_MAX_BYTES)
+                final_url = resp.geturl() or current
+        except urllib.error.HTTPError as e:
+            status = int(e.code or 0)
+            if status in (301, 302, 303, 307, 308):
+                loc = e.headers.get("Location") if e.headers else None
+                if not loc:
+                    return {"ok": False, "status": status, "final_url": current,
+                            "title": "", "description": "", "image": "", "icon": "",
+                            "checked_at": checked_at, "error": "url_redirect"}
+                current = urllib.parse.urljoin(current, loc.strip())
+                continue
+            return {"ok": False, "status": status, "final_url": current,
+                    "title": "", "description": "", "image": "", "icon": "",
+                    "checked_at": checked_at, "error": "url_http_%d" % status}
+        except Exception:
+            return {"ok": False, "status": 0, "final_url": current,
+                    "title": "", "description": "", "image": "", "icon": "",
+                    "checked_at": checked_at, "error": "url_unreachable"}
+        if not (200 <= status < 300):
+            return {"ok": False, "status": status, "final_url": current,
+                    "title": "", "description": "", "image": "", "icon": "",
+                    "checked_at": checked_at, "error": "url_http_%d" % status}
+        page = raw.decode("utf-8", "replace") if ("html" in ctype or not ctype or "xml" in ctype) else ""
+        meta = _parse_app_preview(page, final_url) if page else {
+            "title": "", "description": "", "image": "", "icon": "",
+        }
+        return {"ok": True, "status": status, "final_url": final_url,
+                "title": meta.get("title", ""), "description": meta.get("description", ""),
+                "image": meta.get("image", ""), "icon": meta.get("icon", ""),
+                "checked_at": checked_at, "error": ""}
+    return {"ok": False, "status": 0, "final_url": current,
+            "title": "", "description": "", "image": "", "icon": "",
+            "checked_at": checked_at, "error": "url_too_many_redirects"}
+
+
 def publish_app(owner, payload):
     """Опубликовать мини-приложение: черновик + отправка на модерацию.
 
@@ -397,6 +544,11 @@ def publish_app(owner, payload):
     url = str(payload.get("url") or "").strip()
     if not url.startswith("https://"):
         return None, "bad_url"
+    # Проверяем, что приложение реально открывается, и сразу собираем превью
+    # для модератора: в заявку попадает рабочая ссылка, а не только манифест.
+    preview = _probe_app_url(url)
+    if not preview.get("ok"):
+        return None, str(preview.get("error") or "url_unreachable")
     # short_name/id опциональны в форме: генерируем, если не пришли. id должен
     # подходить под ITEM_ID_RE каталога (^[a-z0-9_]{1,64}$), поэтому в префикс
     # добавляем суффикс _app.
@@ -412,18 +564,40 @@ def publish_app(owner, payload):
         "title": title,
         "url": url,
         "short_name": short_name,
-        "description": payload.get("description") or "",
-        "icon": payload.get("icon") or "",
+        "description": payload.get("description") or preview.get("description") or "",
+        "icon": payload.get("icon") or preview.get("icon") or "",
+        "photo": payload.get("photo") or preview.get("image") or "",
         "category": payload.get("category") or "",
         "tags": payload.get("tags") or [],
     }
     item, err = submissions.create_draft(uid, draft)
     if err:
         return None, err
+    preview_saved = {
+        "ok": True,
+        "status": int(preview.get("status") or 0),
+        "final_url": str(preview.get("final_url") or url),
+        "title": str(preview.get("title") or ""),
+        "description": str(preview.get("description") or ""),
+        "image": str(preview.get("image") or ""),
+        "icon": str(preview.get("icon") or ""),
+        "checked_at": int(preview.get("checked_at") or int(time.time())),
+    }
+    submissions.set_url_preview(item["id"], preview_saved)
+    item["preview"] = preview_saved
     submission, err = submissions.submit(uid, item["id"])
     if err:
         return None, err
-    return {"id": item["id"], "status": "pending", "item": item, "submission": submission}, None
+    public_base = PUBLIC_BASE.rstrip("/")
+    return {
+        "id": item["id"],
+        "status": "pending",
+        "item": item,
+        "submission": submission,
+        "preview": preview_saved,
+        "app_url": "%s/app/%s" % (public_base, item["id"]),
+        "review_url": submissions._review_url(submission),
+    }, None
 
 
 # --- initData signing (P3.5) -------------------------------------------------

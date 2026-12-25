@@ -301,6 +301,8 @@ def _miniapp_error_code(code):
     маппинг в каждом хендлере. Неизвестные и валидационные коды (bad_*, empty,
     note_required, …) — 400.
     """
+    if str(code or "").startswith("url_http_"):
+        return 502
     return {
         "not_found": 404,
         "forbidden": 403,
@@ -314,6 +316,10 @@ def _miniapp_error_code(code):
         "bad_bot_name": 400,
         "quota_exceeded": 429,
         "register_failed": 502,
+        "url_unreachable": 502,
+        "url_private": 400,
+        "url_redirect": 502,
+        "url_too_many_redirects": 502,
     }.get(str(code or ""), 400)
 
 
@@ -1086,6 +1092,29 @@ class Handler(BaseHTTPRequestHandler):
                     if pack is None:
                         return self.send_json({"error": "not_found"}, 404)
                     self.send_json(pack)
+                elif rest.startswith("miniapps/review/"):
+                    # Одноразовая ссылка ревьюера: проверяем токен заявки,
+                    # ставим короткий cookie для Caddy/JS-гейта и открываем
+                    # рабочее приложение даже в обычном браузере.
+                    if not _rate_hit("public_miniapp_review", self.client_ip(), 120, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    token = urllib.parse.unquote(rest[len("miniapps/review/"):].strip("/"))
+                    _sub, _item = submissions.find_review_token(token)
+                    if not _item:
+                        self.send_json({"error": "not_found"}, 404)
+                        return
+                    target = str(_item.get("url") or "").strip()
+                    if target.startswith("/"):
+                        target = "https://hydrachat.online" + target
+                    if target.startswith("https://hydrachat.online/miniapps/"):
+                        sep = "&" if "?" in target else "?"
+                        target += sep + "hg_preview=1"
+                    self.send_response(302)
+                    self.send_header("Set-Cookie", "hg_preview=%s; Path=/; Max-Age=3600; HttpOnly; SameSite=Lax" % token)
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Location", target)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
                 elif rest.startswith("miniapps/") and rest.endswith("/ratings"):
                     # Public ratings summary; cheap but still rate-limited to
                     # prevent scraping/noisy polling.

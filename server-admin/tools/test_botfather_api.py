@@ -11,6 +11,7 @@
 """
 import hashlib
 import os
+import socket
 import tempfile
 import time
 import unittest
@@ -268,6 +269,19 @@ class UpdateBotTest(BaseCase):
 
 
 class PublishAppTest(BaseCase):
+    def setUp(self):
+        super().setUp()
+        self.probe = {
+            "ok": True, "status": 200, "final_url": "https://example.com/app",
+            "title": "Example App", "description": "Превью приложения",
+            "image": "https://example.com/og.png", "icon": "https://example.com/icon.png",
+            "checked_at": 1700000000, "error": "",
+        }
+        self._probe_patch = mock.patch.object(
+            botfather_api, "_probe_app_url", side_effect=lambda url: dict(self.probe, final_url=url))
+        self._probe_patch.start()
+        self.addCleanup(self._probe_patch.stop)
+
     def test_publish_creates_draft_and_submits_it(self):
         res, err = botfather_api.publish_app("a@localhost", {
             "title": "Мой сервис", "url": "https://example.com/app",
@@ -278,10 +292,45 @@ class PublishAppTest(BaseCase):
         items = catalog._load_items_locked()
         self.assertEqual("pending", items[res["id"]]["status"])
         self.assertEqual("a@localhost", items[res["id"]]["owner"])
-        # Заявка действительно создана.
+        # Заявка действительно создана и содержит рабочую ссылку + превью.
         subs, _err2 = submissions.list_mine("a@localhost")
         self.assertEqual(1, len(subs))
         self.assertEqual("pending", subs[0]["submission"]["status"])
+        self.assertEqual("https://example.com/app", subs[0]["submission"]["payload"]["url"])
+        self.assertEqual("Example App", subs[0]["submission"]["payload"]["preview"]["title"])
+        self.assertIn("/api/public/miniapps/review/", res["review_url"])
+        self.assertTrue(res["review_url"].startswith("https://"))
+        self.assertEqual("https://hydrachat.online/app/" + res["id"], res["app_url"])
+        # В очереди модерации есть ссылка открытия и превью.
+        queue = submissions.queue_list(status="pending", kind="submission")
+        entry = queue["entries"][0]
+        self.assertEqual(res["review_url"], entry["review_url"])
+        self.assertEqual("Превью приложения", entry["preview"]["description"])
+
+    def test_preview_fills_missing_description_and_icon(self):
+        res, err = botfather_api.publish_app("a@localhost", {
+            "title": "App", "url": "https://example.com/app",
+        })
+        self.assertIsNone(err)
+        items = catalog._load_items_locked()
+        self.assertEqual("Превью приложения", items[res["id"]]["description"])
+        self.assertEqual("https://example.com/icon.png", items[res["id"]]["icon"])
+        self.assertEqual("https://example.com/og.png", items[res["id"]]["photo"])
+
+    def test_unreachable_url_rejected(self):
+        self.probe = {"ok": False, "error": "url_unreachable", "status": 0}
+        self.assertEqual((None, "url_unreachable"),
+                         botfather_api.publish_app("a@localhost", {
+                             "title": "App", "url": "https://example.com/app",
+                         }))
+        self.assertEqual({}, catalog._load_items_locked())
+
+    def test_public_url_blocks_private_and_non_https(self):
+        self.assertEqual((False, "bad_url"), botfather_api._public_http_url("http://example.com"))
+        self.assertEqual((False, "url_private"), botfather_api._public_http_url("https://localhost/app"))
+        fake = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 443))]
+        with mock.patch.object(botfather_api.socket, "getaddrinfo", return_value=fake):
+            self.assertEqual((False, "url_private"), botfather_api._public_http_url("https://evil.test/app"))
 
     def test_publish_uses_provided_short_name_as_id(self):
         res, err = botfather_api.publish_app("a@localhost", {

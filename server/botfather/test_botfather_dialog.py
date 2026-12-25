@@ -494,5 +494,49 @@ class FormattingTest(DialogTest):
         self.assertNotIn("Здравствуйте", out)
 
 
+    def test_publishapp_wizard_sends_url_and_preview(self):
+        from unittest import mock
+        calls = []
+        res = {
+            "id": "app_test", "status": "pending",
+            "preview": {"title": "Example App", "description": "Краткое описание"},
+            "app_url": "https://hydrachat.online/app/app_test",
+            "review_url": "https://hydrachat.online/api/public/miniapps/review/tok123",
+        }
+        def fake_publish(owner, payload):
+            calls.append((owner, payload))
+            return res, None
+        with mock.patch.object(bf, "_publish_miniapp", side_effect=fake_publish):
+            out = self.b.say("/publishapp")
+            self.assertIn("HTTPS", out)
+            out = self.b.say("http://example.com/app")
+            self.assertIn("HTTPS", out)
+            out = self.b.say("https://example.com/app")
+            self.assertIn("название", out.lower())
+            out = self.b.say("Example App")
+            self.assertIn("описание", out.lower())
+            out = self.b.say("-")
+        self.assertEqual(1, len(calls))
+        owner, payload = calls[0]
+        self.assertEqual(USER, owner)
+        self.assertEqual("https://example.com/app", payload["url"])
+        self.assertEqual("Example App", payload["title"])
+        self.assertEqual("", payload["description"])
+        self.assertIn("Example App", out)
+        self.assertIn("https://example.com/app", out)
+        self.assertIn("review/tok123", out)
+        self.assertIsNone(bf.pending_get(USER))
+
+    def test_publishapp_error_is_reported(self):
+        from unittest import mock
+        with mock.patch.object(bf, "_publish_miniapp", return_value=(None, "url_unreachable")):
+            self.b.say("/publishapp")
+            self.b.say("https://example.com/app")
+            self.b.say("Example App")
+            out = self.b.say("desc")
+        self.assertIn("Не удалось открыть", out)
+        self.assertIsNone(bf.pending_get(USER))
+
+
 if __name__ == "__main__":
     unittest.main()

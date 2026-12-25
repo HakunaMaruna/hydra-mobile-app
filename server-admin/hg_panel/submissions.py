@@ -11,6 +11,7 @@
 """
 import os
 import re
+import secrets
 import time
 
 from . import catalog
@@ -30,6 +31,8 @@ DESCRIPTION_MAX = 512
 TAGS_MAX = 10
 TAG_MAX = 32
 APPEAL_TEXT_MAX = 500
+REVIEW_TOKEN_TTL_SEC = 14 * 86400
+PUBLIC_BASE_URL = "https://hydrachat.online"
 SHORT_NAME_RE = re.compile(r"^[a-z0-9_]{3,32}$")
 
 # Поля метаданных, которые владелец может задавать/менять в черновике.
@@ -176,6 +179,9 @@ def _snapshot(item):
         "category": item.get("category", ""),
         "tags": list(item.get("tags") or []),
         "short_name": item.get("short_name", ""),
+        # Результат серверной проверки URL и OG-превью. Владелец не может
+        # подменить его через create/update: поле пишет только publish_app.
+        "preview": dict(item.get("preview") or {}),
     }
 
 
@@ -359,6 +365,10 @@ def submit(owner, item_id):
             "reviewer": "",
             "review_note": "",
             "revision": revision,
+            # Одноразовая ссылка для проверки приложения вне Hydra: сервер
+            # проверяет токен, ставит короткий cookie и редиректит в приложение.
+            "review_token": secrets.token_urlsafe(18),
+            "review_expires_at": int(time.time()) + REVIEW_TOKEN_TTL_SEC,
         }
         subs[sub_id] = submission
         catalog._save_json(SUBMISSIONS_FILE, subs)
@@ -468,6 +478,54 @@ def _brief(text, n=80):
     return str(text or "").strip()[:n]
 
 
+def _review_url(record):
+    """Ссылка ревьюера: валидирует токен, ставит cookie и открывает приложение."""
+    token = str((record or {}).get("review_token") or "").strip()
+    if not token:
+        return ""
+    return "%s/api/public/miniapps/review/%s" % (PUBLIC_BASE_URL, token)
+
+
+def set_url_preview(item_id, preview):
+    """Сохранить результат серверной проверки URL (только из publish_app)."""
+    with catalog._CATALOG_LOCK:
+        items = catalog._load_items_locked()
+        item = items.get(str(item_id or ""))
+        if not item:
+            return None, "not_found"
+        item["preview"] = dict(preview or {})
+        item["updated_at"] = catalog._now()
+        items[item["id"]] = item
+        catalog._save_json(catalog.CATALOG_ITEMS_FILE, items)
+        return item, None
+
+
+def find_review_token(token):
+    """Найти активную заявку по токену ревью. -> (submission, item) | (None, None)."""
+    token = str(token or "").strip()
+    if not token:
+        return None, None
+    now = int(time.time())
+    with catalog._CATALOG_LOCK:
+        subs = _load_map(SUBMISSIONS_FILE)
+        items = catalog._load_items_locked()
+    for sub in subs.values():
+        if str(sub.get("review_token") or "") != token:
+            continue
+        if sub.get("status") not in ("pending", "approved", "rejected"):
+            continue
+        try:
+            exp = int(sub.get("review_expires_at") or 0)
+        except (TypeError, ValueError):
+            exp = 0
+        if exp and now > exp:
+            continue
+        item = items.get(str(sub.get("item_id")))
+        if item:
+            return sub, item
+    return None, None
+
+
 def _queue_entry(kind, record, item=None):
     """Нормализованная запись очереди модерации.
 
@@ -508,6 +566,9 @@ def _queue_entry(kind, record, item=None):
             "reviewer": record.get("reviewer", ""),
             "review_note": record.get("review_note", ""),
             "item_status": item.get("status", ""),
+            "preview": dict(payload.get("preview") or item.get("preview") or {}),
+            "review_url": _review_url(record),
+            "app_url": "%s/app/%s" % (PUBLIC_BASE_URL, record.get("item_id", "")),
         }
     if kind == "appeal":
         return {

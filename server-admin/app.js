@@ -869,6 +869,7 @@
       const isComment = e.kind === 'comment';
       const details = e.kind==='appeal' ? 'Апелляция' : (e.url ? esc(e.url) : '');
       const openBtn = `<button class="btn btnSm" data-mact="open" data-mid="${esc(e.id)}">Подробнее</button>`;
+      const appBtn = e.kind === 'submission' ? modOpenApp(e.review_url, 'Открыть') : '';
       const modActions = e.status==='pending' || e.status==='open'
         ? `<button class="btn btnSm btnPrimary" data-mact="approve" data-mkind="${esc(e.kind)}" data-mid="${esc(e.id)}">Одобрить</button>
           <button class="btn btnSm" data-mact="reject" data-mkind="${esc(e.kind)}" data-mid="${esc(e.id)}">Отклонить</button>`
@@ -882,7 +883,7 @@
         <td class="mono muted">${esc(e.item_id||'—')}</td>
         <td class="muted">${esc(fmtDateTime(e.created_at))}</td>
         <td>${modStatusPill(e.status)}</td>
-        <td class="actions">${openBtn} ${modActions}</td>
+        <td class="actions">${openBtn} ${appBtn} ${modActions}</td>
       </tr>`;
     }).join('') : '<tr><td colspan="7" class="empty">В очереди пусто</td></tr>';
     const countsLine = `Заявки: ${counts.submission||0} · Отзывы: ${counts.comment||0} · Апелляции: ${counts.appeal||0} · Всего: ${(d&&d.total)||0}`;
@@ -1048,6 +1049,25 @@
     if(!/^https?:\/\//i.test(href)) return esc(href);
     return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" style="color:#9ecbff;word-break:break-all">${esc(label||href)}</a>`;
   }
+  function modOpenApp(url, label){
+    const href = String(url||'').trim();
+    if(!/^https?:\/\//i.test(href)) return '';
+    return `<a class="btn btnSm btnPrimary" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label||'Открыть приложение')}</a>`;
+  }
+  function modPreviewHtml(p){
+    const v = (p && typeof p === 'object') ? p : {};
+    const img = v.image || v.icon || '';
+    const title = v.title || '';
+    const desc = v.description || '';
+    if(!img && !title && !desc) return '—';
+    return `<div style="display:flex;gap:10px;align-items:flex-start;max-width:620px">
+      ${img?`<img src="${esc(img)}" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line,#263248);background:#111827" onerror="this.style.display='none'"/>`:''}
+      <div style="min-width:0">
+        ${title?`<div style="font-weight:600">${esc(title)}</div>`:''}
+        ${desc?`<div class="muted" style="white-space:pre-wrap;font-size:12px;margin-top:2px">${esc(desc)}</div>`:''}
+        ${v.final_url?`<div class="mono muted" style="font-size:11px;word-break:break-all;margin-top:4px">${esc(v.final_url)}</div>`:''}
+      </div></div>`;
+  }
   function modLinks(list){
     const arr = Array.isArray(list) ? list : [];
     if(!arr.length) return '—';
@@ -1071,7 +1091,11 @@
     if(e.kind === 'submission'){
       rows.push(modDetailRow('Подзаголовок', esc(e.subtitle || '—')));
       rows.push(modDetailRow('Описание', `<div style="white-space:pre-wrap">${esc(e.description || '—')}</div>`));
-      rows.push(modDetailRow('URL', modLink(e.url)));
+      rows.push(modDetailRow('Рабочая ссылка', modLink(e.url) + (e.review_url ? ' ' + modOpenApp(e.review_url, 'Открыть приложение') : '')));
+      rows.push(modDetailRow('Превью', modPreviewHtml(e.preview)));
+      if(e.preview && e.preview.final_url && e.preview.final_url !== e.url){
+        rows.push(modDetailRow('URL после редиректов', modLink(e.preview.final_url)));
+      }
       rows.push(modDetailRow('Категория', esc(e.category || '—')));
       rows.push(modDetailRow('Теги', modTags(e.tags)));
       rows.push(modDetailRow('Короткое имя', e.short_name ? `<span class="mono">/${esc(e.short_name)}</span>` : '—'));
