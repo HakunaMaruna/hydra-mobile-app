@@ -159,6 +159,15 @@ public final class OmemoSupport {
         try {
             // Smack requires explicitly accepting the libsignal license in OMEMO-Signal.
             SignalOmemoService.acknowledgeLicense();
+            // A device that has not replied after 400 outgoing messages is marked
+            // "read-only" and skipped, which kills OMEMO for one-way chats and
+            // makes stale device lists block sends. Never skip a device for that;
+            // real errors/untrusted identities are handled by hasUsableRecipients.
+            org.jivesoftware.smackx.omemo.OmemoConfiguration.setIgnoreReadOnlyDevices(false);
+            // Do not attach the plaintext "your client doesn't support OMEMO"
+            // hint body: this client handles OMEMO natively and the hint leaked
+            // into chats/notifications when decryption failed.
+            org.jivesoftware.smackx.omemo.OmemoConfiguration.setAddOmemoHintBody(false);
 
             Context useCtx = this.appCtx;
             if (useCtx == null) throw new IllegalStateException("no context for OMEMO store");
