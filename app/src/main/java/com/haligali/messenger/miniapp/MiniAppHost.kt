@@ -57,6 +57,13 @@ object MiniAppHost {
         // Пока открыто новое мини-приложение, лента не должна висеть поверх него;
         // вернём её при закрытии/сворачивании окна.
         detachDock()
+        // Если это приложение уже свёрнуто — разворачиваем его же сессию,
+        // сохраняя состояние WebView, вместо создания дубля в ленте.
+        val existing = minimizedSessions.firstOrNull { it.app.id == app.id }
+        if (existing != null) {
+            restoreMinimized(existing, activity)
+            return
+        }
 
         var callbackHost: Activity = activity
         lateinit var backCallback: OnBackPressedCallback
@@ -489,10 +496,10 @@ object MiniAppHost {
     }
 
     /** Возвращает свёрнутое приложение на экран без перезагрузки WebView. */
-    private fun restoreMinimized(session: MinimizedSession) {
+    private fun restoreMinimized(session: MinimizedSession, hostActivity: Activity? = null) {
         if (!minimizedSessions.remove(session)) return
         val fallback = session.originActivity
-        var activity = dockHost ?: session.host
+        var activity = hostActivity ?: dockHost ?: session.host
         if (activity.isFinishing || activity.isDestroyed) {
             activity = if (fallback != null && !fallback.isFinishing && !fallback.isDestroyed) fallback else session.host
         }
@@ -737,7 +744,11 @@ object MiniAppHost {
         lp.leftMargin = if (docked) dp(activity, 12) else 0
         lp.rightMargin = if (docked) 0 else dp(activity, 10)
         val composerHost = activity.findViewById<View>(com.haligali.messenger.R.id.composerHost)
-        lp.bottomMargin = if (composerHost != null && composerHost.height > 0) {
+        // При открытой ленте стрелка уходит влево и поднимается над лентой,
+        // чтобы карусель (до 5 приложений, почти на всю ширину) её не перекрывала.
+        lp.bottomMargin = if (docked) {
+            dockBottomMargin(activity) + dp(activity, 56)
+        } else if (composerHost != null && composerHost.height > 0) {
             composerHost.height + dp(activity, 12)
         } else {
             dp(activity, 96)
