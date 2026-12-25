@@ -17,7 +17,7 @@
 | 4.2.3 | Обработка `role_changed` | `RoomStatusStore.setOwnRole` — роль применяется, если событие новее |
 | 4.2.4 | Идемпотентность по `ts` | `RoomEventRules.isNewer` + последний `ts` на комнату |
 | 4.2.5 | Буферизация для фона | Статус/счётчик/роль переживают смерть процесса (SharedPreferences) |
-| 4.3.2–4.3.4 | FCM push | Заблокировано: нужен проект Firebase и `google-services.json` |
+| 4.3.2–4.3.4 | FCM push | Подключён для push по входящим сообщениям моста: токен регистрируется на `/api/me/push/fcm`, сервер шлёт FCM HTTP v1 (`hydra-chat-b2890`); общие XMPP room_events FCM пока не покрывает |
 | 4.4.2 | Optimistic rename/description/role/ban | Rename и описание: локально сразу + откат при ошибке сервера |
 | 4.5.1 | Версия/`updated_at` комнаты в API | `/api/public/rooms`: поля `version`, `updatedAt` |
 | 4.5.2 | Клиент сравнивает версии | `ChannelSettings.catalogVersion`, неизменённые комнаты не перезаписываются |
@@ -87,5 +87,8 @@ docker restart haligali-ejabberd
   известны; событие из `room_destroyed` гасится ключом дедупликации
   `{destroy, RoomJid}`. Если комнату удаляют не через IQ (сбой процесса), в
   журнале останется строка `op=destroy ... recipients=0`.
-- FCM не подключён: push требует проекта Firebase, файла `google-services.json`
-  и ключа сервера. Без них пункты 4.3.2–4.3.4 не сделать.
+- FCM подключён для входящих сообщений Telegram-моста: `HydraFcmRegistration`
+  отправляет токен на `/api/me/push/fcm`, воркер моста шлёт FCM HTTP v1 от
+  сервисного аккаунта `/etc/haligali/fcm-service-account.json`. Для общих
+  XMPP room_events (`destroy/ban/role_changed`) серверный триггер пока не
+  добавлен — они по-прежнему доходят через XMPP/archive.
