@@ -43,6 +43,7 @@ class CatalogTest(unittest.TestCase):
             "CATALOG_USER_ITEMS_FILE": os.path.join(d, "user_items.json"),
             "CATALOG_REPORTS_FILE": os.path.join(d, "reports.json"),
             "CATALOG_CATEGORIES_FILE": os.path.join(d, "categories.json"),
+            "CATALOG_ROOM_APPS_FILE": os.path.join(d, "room_apps.json"),
         }
         self._saved = {}
         for name, val in self._patches.items():
@@ -178,6 +179,52 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(2, admin["total"])
         self.assertEqual(2, admin["counts"]["open"])
         self.assertIsNone(catalog.catalog_get("weather_app"))
+
+    def test_room_apps_attach_detach_and_visibility(self):
+        room = "news@conference.localhost"
+        self.assertEqual((None, "bad_room"),
+                         catalog.catalog_room_app_add("bad room", "weather_app", "alice@localhost"))
+        res, err = catalog.catalog_room_app_add(room, "weather_app", "alice@localhost")
+        self.assertIsNone(err)
+        self.assertEqual(["weather_app"], [a["id"] for a in res["apps"]])
+        self.assertEqual(1, res["total"])
+
+        # Idempotent add and insertion order preserved.
+        res, err = catalog.catalog_room_app_add(room, "weather_app", "alice@localhost")
+        self.assertIsNone(err)
+        self.assertEqual(["weather_app"], [a["id"] for a in res["apps"]])
+        res, err = catalog.catalog_room_app_add(room, "currency_app", "alice@localhost")
+        self.assertIsNone(err)
+        self.assertEqual(["weather_app", "currency_app"], [a["id"] for a in res["apps"]])
+
+        # Unpublished / unknown items cannot be attached.
+        _, err = catalog.catalog_room_app_add(room, "hidden_app", "alice@localhost")
+        self.assertEqual("not_found", err)
+        _, err = catalog.catalog_room_app_add(room, "missing_app", "alice@localhost")
+        self.assertEqual("not_found", err)
+
+        # Viewer state comes from the catalog; can_manage is passed by the API.
+        catalog.catalog_install("bob@localhost", "weather_app")
+        got = catalog.catalog_room_apps(room, viewer_uid="bob@localhost", can_manage=True)
+        self.assertTrue(got["can_manage"])
+        by_id = {a["id"]: a for a in got["apps"]}
+        self.assertTrue(by_id["weather_app"]["viewer"]["installed"])
+        self.assertEqual(981, by_id["weather_app"]["stats"]["installs_count"])
+
+        # If an item is unpublished after being attached, it disappears from the room.
+        items = catalog._load_json(catalog.CATALOG_ITEMS_FILE)
+        items["currency_app"]["status"] = "moderation"
+        catalog._save_json(catalog.CATALOG_ITEMS_FILE, items)
+        got = catalog.catalog_room_apps(room)
+        self.assertEqual(["weather_app"], [a["id"] for a in got["apps"]])
+
+        res, err = catalog.catalog_room_app_remove(room, "weather_app", "alice@localhost")
+        self.assertIsNone(err)
+        self.assertEqual([], res["apps"])
+        # Removing an absent item is harmless.
+        res, err = catalog.catalog_room_app_remove(room, "weather_app", "alice@localhost")
+        self.assertIsNone(err)
+        self.assertEqual([], res["apps"])
 
     def test_missing_seed_editorial_item_is_preserved(self):
         # Случайно пропавшая из landing seed запись не должна исчезать из API.

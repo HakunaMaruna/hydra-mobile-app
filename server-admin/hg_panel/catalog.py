@@ -33,10 +33,12 @@ CATALOG_COMMENTS_FILE = os.path.join(CATALOG_DATA_DIR, "catalog_comments.json")
 CATALOG_USER_ITEMS_FILE = os.path.join(CATALOG_DATA_DIR, "catalog_user_items.json")
 CATALOG_REPORTS_FILE = os.path.join(CATALOG_DATA_DIR, "catalog_reports.json")
 CATALOG_CATEGORIES_FILE = os.path.join(CATALOG_DATA_DIR, "catalog_categories.json")
+CATALOG_ROOM_APPS_FILE = os.path.join(CATALOG_DATA_DIR, "catalog_room_apps.json")
 
 _CATALOG_LOCK = threading.Lock()
 
 ITEM_ID_RE = re.compile(r"^[a-z0-9_]{1,64}$")
+ROOM_JID_RE = re.compile(r"^[a-z0-9._-]{1,64}@[a-z0-9.-]{1,128}$")
 USER_ID_RE = re.compile(r"^[a-z0-9._-]{1,64}(@[a-z0-9.-]{1,128})?$")
 REASONS = ("spam", "illegal", "fraud", "other")
 
@@ -954,3 +956,123 @@ def catalog_admin_reports(status=None, limit=50, offset=0):
     total = len(reports)
     page = reports[offset:offset + limit]
     return {"reports": page, "total": total, "limit": limit, "offset": offset, "counts": counts}
+
+
+def catalog_valid_room(room_jid):
+    """Validate a canonical room JID (localpart@muc-service)."""
+    room = str(room_jid or "").strip().lower()
+    return room if ROOM_JID_RE.match(room) else ""
+
+
+def _room_apps_locked():
+    data = _load_json(CATALOG_ROOM_APPS_FILE)
+    return data if isinstance(data, dict) else {}
+
+
+def _room_entry_apps_locked(room):
+    raw = _room_apps_locked().get(room)
+    if isinstance(raw, dict):
+        ids = raw.get("apps")
+    elif isinstance(raw, list):
+        ids = raw
+    else:
+        ids = []
+    out = []
+    seen = set()
+    for value in (ids if isinstance(ids, list) else []):
+        item_id = str(value or "").strip().lower()
+        if catalog_valid_item_id(item_id) and item_id not in seen:
+            out.append(item_id)
+            seen.add(item_id)
+    return out
+
+
+def catalog_room_apps(room_jid, viewer_uid=None, can_manage=False):
+    """Return published mini-apps attached to a room, in insertion order.
+
+    Only published mini-applications are exposed; stale ids are skipped so a
+    removed/unpublished catalog item disappears from the room without leaving
+    a broken launch button behind.
+    """
+    room = catalog_valid_room(room_jid)
+    if not room:
+        return None
+    uid = catalog_valid_user(viewer_uid)
+    with _CATALOG_LOCK:
+        items = _load_items_locked()
+        ids = _room_entry_apps_locked(room)
+        stats = _load_stats_locked(items)
+        ratings = _load_json(CATALOG_RATINGS_FILE) or {}
+        user_items = _load_json(CATALOG_USER_ITEMS_FILE) or {}
+        if not isinstance(ratings, dict):
+            ratings = {}
+        if not isinstance(user_items, dict):
+            user_items = {}
+        bot_favs = _bot_favorites_for(uid) if uid else set()
+        apps = []
+        for item_id in ids:
+            item = items.get(item_id)
+            if not isinstance(item, dict):
+                continue
+            if str(item.get("type") or "").lower() != "miniapp":
+                continue
+            if item.get("status") != "published":
+                continue
+            apps.append(_item_public(item, stats, user_items, ratings, uid=uid,
+                                     bot_favorites=bot_favs))
+    return {
+        "room": room,
+        "apps": apps,
+        "total": len(apps),
+        "can_manage": bool(can_manage),
+    }
+
+
+def _save_room_apps_locked(room, ids, actor):
+    data = _room_apps_locked()
+    data[room] = {
+        "apps": list(ids),
+        "updated_at": _now(),
+        "updated_by": catalog_valid_user(actor) or "",
+    }
+    _save_json(CATALOG_ROOM_APPS_FILE, data)
+
+
+def catalog_room_app_add(room_jid, item_id, actor):
+    """Attach a published mini-app to a room (idempotent)."""
+    room = catalog_valid_room(room_jid)
+    if not room:
+        return None, "bad_room"
+    item_id = str(item_id or "").strip().lower()
+    if not catalog_valid_item_id(item_id):
+        return None, "bad_item"
+    with _CATALOG_LOCK:
+        items = _load_items_locked()
+        item = items.get(item_id)
+        if not isinstance(item, dict):
+            return None, "not_found"
+        if item.get("status") != "published":
+            return None, "not_found"
+        if str(item.get("type") or "").lower() != "miniapp":
+            return None, "not_miniapp"
+        ids = _room_entry_apps_locked(room)
+        if item_id not in ids:
+            ids.append(item_id)
+            _save_room_apps_locked(room, ids, actor)
+    return catalog_room_apps(room, None, False), None
+
+
+def catalog_room_app_remove(room_jid, item_id, actor):
+    """Detach a mini-app from a room (idempotent)."""
+    room = catalog_valid_room(room_jid)
+    if not room:
+        return None, "bad_room"
+    item_id = str(item_id or "").strip().lower()
+    if not catalog_valid_item_id(item_id):
+        return None, "bad_item"
+    with _CATALOG_LOCK:
+        ids = _room_entry_apps_locked(room)
+        if item_id in ids:
+            ids = [x for x in ids if x != item_id]
+            _save_room_apps_locked(room, ids, actor)
+    return catalog_room_apps(room, None, False), None

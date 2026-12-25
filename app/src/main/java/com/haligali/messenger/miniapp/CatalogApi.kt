@@ -76,6 +76,11 @@ object CatalogApi {
         @JvmField val ratingDistribution: Map<Int, Int>
     )
 
+    data class RoomApps(
+        @JvmField val apps: List<CatalogItem>,
+        @JvmField val canManage: Boolean
+    )
+
     data class RequestResult(@JvmField val code: Int, @JvmField val body: String)
 
     // ---------------- pure parsing (unit-tested) ----------------
@@ -215,6 +220,24 @@ object CatalogApi {
         }
     }
 
+    @JvmStatic
+    fun parseRoomApps(body: String): RoomApps? {
+        return try {
+            val root = JSONObject(body)
+            val arr = root.optJSONArray("apps") ?: return null
+            val items = ArrayList<CatalogItem>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                parseItem(o)?.let {
+                    if (it.type == "miniapp") items.add(it)
+                }
+            }
+            RoomApps(items, root.optBoolean("can_manage", false))
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     // ---------------- auth / identity ----------------
 
     private fun ownUserId(context: Context): String {
@@ -349,6 +372,24 @@ object CatalogApi {
         val res = request(context, "GET", "/api/v1/catalog$q")
         if (res.code !in 200..299) return emptyList()
         return parsePage(res.body)?.items ?: emptyList()
+    }
+
+    /** Приложения, добавленные в канал/группу (GET, Basic XMPP для viewer-состояния). */
+    @JvmStatic
+    fun fetchRoomAppsSync(context: Context, roomJid: String): RoomApps? {
+        val res = request(context, "GET", "/api/v1/rooms/apps?room=${queryParam(roomJid)}")
+        if (res.code !in 200..299) return null
+        return parseRoomApps(res.body)
+    }
+
+    /** Добавить/убрать приложение комнаты. Сервер проверяет роль owner/admin. */
+    @JvmStatic
+    fun setRoomAppSync(context: Context, roomJid: String, itemId: String, add: Boolean): RequestResult {
+        val payload = JSONObject()
+            .put("room", roomJid)
+            .put("item_id", itemId)
+            .put("action", if (add) "add" else "remove")
+        return request(context, "POST", "/api/v1/rooms/apps", payload)
     }
 
     // ---------------- async API ----------------

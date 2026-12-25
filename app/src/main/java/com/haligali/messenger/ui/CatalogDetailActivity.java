@@ -707,7 +707,9 @@ public class CatalogDetailActivity extends BaseActivity {
             sendingReview = false;
             if (destroyed) return;
             if (ok) {
-                Toast.makeText(this, R.string.review_added, Toast.LENGTH_SHORT).show();
+                // Сервер принимает отзыв в статус pending (пре-модерация),
+                // поэтому честно сообщаем об отправке, а не о публикации.
+                Toast.makeText(this, R.string.review_pending, Toast.LENGTH_SHORT).show();
                 loadDetail(true);
             } else {
                 Toast.makeText(this, R.string.detail_review_failed, Toast.LENGTH_SHORT).show();
