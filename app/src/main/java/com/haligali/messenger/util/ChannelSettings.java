@@ -68,8 +68,6 @@ public final class ChannelSettings {
     public static boolean commentsEnabled(@NonNull Context ctx, @Nullable String peer) {
         // Imported Telegram bridge rooms are ordinary groups, not channels.
         if (com.haligali.messenger.data.ChatStore.isBridgePeer(peer)) return false;
-        // Hydra News always has comments enabled.
-        if (peer != null && peer.toLowerCase().contains("hydranews")) return true;
         return sp(ctx).getBoolean(k(peer, "comments"), false);
     }
     /**

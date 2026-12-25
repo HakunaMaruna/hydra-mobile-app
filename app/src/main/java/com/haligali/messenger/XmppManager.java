@@ -518,7 +518,7 @@ public class XmppManager {
                 // unmoderated or give voice to subscribers, and its members
                 // still have role participant. The bug that inferred GROUP
                 // from "participant" silently turned public channels into
-                // groups (hydranews and other channels) after every join.
+                // groups after every join.
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.w("MUC", "room repair failed " + room + ": " + t);
             } finally {
@@ -671,7 +671,6 @@ public class XmppManager {
 
     public void joinChannels() {
         ChatStore.init(ctx);
-        repairLegacyRoomKinds();
         repairRoomKindsV2();
         repairRoomKindsV4();
         repairRoomKindsV5();
@@ -1022,24 +1021,6 @@ public class XmppManager {
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("MUC", "catalog local merge failed: " + t);
         }
-        // Always expose Hydra News in the catalog even if it never appeared in
-        // the conference service listing (empty/offline rooms).
-        try {
-            String newsJid = "hydranews@conference." + domain;
-            boolean known = false;
-            for (Channel ch : out) {
-                if (ch != null && ch.jid != null && ch.jid.equalsIgnoreCase(newsJid)) { known = true; break; }
-            }
-            if (!known) {
-                Channel ch = new Channel();
-                ch.jid = newsJid;
-                ch.name = "Hydra News";
-                try { ch.subscribed = isRoomMember(newsJid); } catch (Throwable ignored) { ch.subscribed = false; }
-                String d = com.haligali.messenger.util.ChannelSettings.description(ctx, ch.jid);
-                if (d != null && !d.trim().isEmpty()) ch.description = d.trim();
-                out.add(ch);
-            }
-        } catch (Throwable ignored) {}
         return out;
     }
 
@@ -2944,71 +2925,12 @@ public class XmppManager {
     }
 
     /**
-     * One-time repair for rooms that the old "participant means GROUP"
-     * heuristic retyped from CHANNEL to GROUP. Only the seeded Hydra News
-     * channel is forced back to CHANNEL.
-     *
-     * IMPORTANT: do NOT flip GROUP->CHANNEL based on "moderated on server".
-     * A group can be moderated on the server because of legacy broken config
-     * or because admins-only mode is enabled (adminsOnly). Flipping it here
-     * poisons real groups into read-only channels for non-manager members.
-     * Runs once per install, background only.
-     */
-    private void repairLegacyRoomKinds() {
-        if (ctx == null || prefs == null) return;
-        if (prefs.getBoolean("room_kind_repair_v1", false)) return;
-        prefs.edit().putBoolean("room_kind_repair_v1", true).apply();
-        final Context appCtx = ctx;
-        final String newsJid = "hydranews@conference." + domain;
-        // Make sure Hydra News exists locally even if the user never opened it.
-        try {
-            boolean hasNews = false;
-            for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {
-                if (c != null && c.peer != null && c.peer.equalsIgnoreCase(newsJid)) { hasNews = true; break; }
-            }
-            if (!hasNews) {
-                ChatStore.ensureThread(newsJid, "Hydra News", com.haligali.messenger.model.ChatType.CHANNEL);
-                ChatStore.setType(newsJid, com.haligali.messenger.model.ChatType.CHANNEL);
-            }
-        } catch (Throwable t) {
-            // Hydra News exists on the server but would be missing locally.
-            com.haligali.messenger.util.DiagLog.w("MUC",
-                    "Hydra News thread not ensured: " + t);
-        }
-        new Thread(() -> {
-            try {
-                for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {
-                    if (c == null || c.peer == null || !isConferenceJid(c.peer)) continue;
-                    if (c.type == com.haligali.messenger.model.ChatType.CHANNEL) continue;
-                    boolean forceNews = c.peer.equalsIgnoreCase(newsJid)
-                            || c.peer.equalsIgnoreCase("hydranews@conference.localhost");
-                    // Do not auto-convert moderated groups to channels: moderated
-                    // may mean admins-only group or a misconfigured legacy group.
-                    if (forceNews) {
-                        ChatStore.setType(c.peer, com.haligali.messenger.model.ChatType.CHANNEL);
-                        try {
-                            joinChannel(c.peer);
-                        } catch (Throwable t) {
-                            com.haligali.messenger.util.DiagLog.w("MUC",
-                                    "rejoin after kind repair failed room=" + c.peer + ": " + t);
-                        }
-                        com.haligali.messenger.util.DiagLog.i("MUC",
-                                "room kind repaired to channel room=" + c.peer);
-                    }
-                }
-            } catch (Throwable t) {
-                com.haligali.messenger.util.DiagLog.w("MUC", "room kind repair failed: " + t);
-            }
-        }, "room-kind-repair").start();
-    }
-
-    /**
      * One-time repair for rooms poisoned to CHANNEL by the old ensureThread
      * default. A stored CHANNEL whose server config is explicitly
      * unmoderated (owner disco / config form answered FALSE, not merely
      * unknown) and which is not an admins-only room is a group: channels
      * are created moderated, so an authoritatively unmoderated room can
-     * never be a channel. Hydra News is always kept a channel.
+     * never be a channel.
      *
      * v3: rerun once after detect/repair heuristics fix (v1/v2 may have missed
      * poisoned groups when disco was unavailable at the time).
@@ -3018,14 +2940,11 @@ public class XmppManager {
         if (prefs.getBoolean("room_kind_repair_v3", false)) return;
         prefs.edit().putBoolean("room_kind_repair_v3", true).apply();
         final Context appCtx = ctx;
-        final String newsJid = "hydranews@conference." + domain;
         new Thread(() -> {
             try {
                 for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {
                     if (c == null || c.peer == null || !isConferenceJid(c.peer)) continue;
                     if (c.type != com.haligali.messenger.model.ChatType.CHANNEL) continue;
-                    if (c.peer.equalsIgnoreCase(newsJid)
-                            || c.peer.equalsIgnoreCase("hydranews@conference.localhost")) continue;
                     if (com.haligali.messenger.util.ChannelSettings.adminsOnly(appCtx, c.peer)) continue;
                     // Invite kind is explicit evidence from the inviter.
                     String invitedKind = "";
@@ -3059,14 +2978,11 @@ public class XmppManager {
         if (prefs.getBoolean("room_kind_repair_v4", false)) return;
         prefs.edit().putBoolean("room_kind_repair_v4", true).apply();
         final Context appCtx = ctx;
-        final String newsJid = "hydranews@conference." + domain;
         new Thread(() -> {
             try {
                 for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {
                     if (c == null || c.peer == null || !isConferenceJid(c.peer)) continue;
                     if (c.type != com.haligali.messenger.model.ChatType.GROUP) continue;
-                    if (c.peer.equalsIgnoreCase(newsJid)
-                            || c.peer.equalsIgnoreCase("hydranews@conference.localhost")) continue;
                     if (com.haligali.messenger.util.ChannelSettings.adminsOnly(appCtx, c.peer)) continue;
                     // Invite kind is explicit evidence from the inviter.
                     String invitedKind = "";
@@ -3183,10 +3099,6 @@ public class XmppManager {
      * should avoid poisoning stored type when evidence is weak.
      */
     @NonNull public com.haligali.messenger.model.ChatType detectRoomType(@Nullable String roomJid) {
-        // Hydra News is always a channel, regardless of server disco flags.
-        if (roomJid != null && roomJid.toLowerCase().contains("hydranews")) {
-            return com.haligali.messenger.model.ChatType.CHANNEL;
-        }
         // Imported Telegram bridge rooms are always plain groups (writable, no comments).
         if (com.haligali.messenger.data.ChatStore.isBridgePeer(roomJid)) {
             try {
@@ -3947,20 +3859,16 @@ public class XmppManager {
                 com.haligali.messenger.model.ChatType rt = ChatStore.typeOf(room);
                 if (rt != com.haligali.messenger.model.ChatType.CHANNEL
                         && rt != com.haligali.messenger.model.ChatType.GROUP) {
-                    if (room.toLowerCase().contains("hydranews")) {
-                        ChatStore.setType(room, com.haligali.messenger.model.ChatType.CHANNEL);
-                    } else {
-                        final String rj = room;
-                        new Thread(() -> {
-                            try {
-                                com.haligali.messenger.model.ChatType detected = detectRoomType(rj);
-                                ChatStore.setType(rj, detected);
-                            } catch (Throwable t) {
-                                com.haligali.messenger.util.DiagLog.w("MUC",
-                                        "room type detect failed room=" + rj + ": " + t);
-                            }
-                        }, "room-type-detect-omemo").start();
-                    }
+                    final String rj = room;
+                    new Thread(() -> {
+                        try {
+                            com.haligali.messenger.model.ChatType detected = detectRoomType(rj);
+                            ChatStore.setType(rj, detected);
+                        } catch (Throwable t) {
+                            com.haligali.messenger.util.DiagLog.w("MUC",
+                                    "room type detect failed room=" + rj + ": " + t);
+                        }
+                    }, "room-type-detect-omemo").start();
                 }
             } catch (Throwable ignored) {}
             String sid = null;
