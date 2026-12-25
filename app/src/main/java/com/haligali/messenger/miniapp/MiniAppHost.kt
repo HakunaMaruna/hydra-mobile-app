@@ -136,10 +136,28 @@ object MiniAppHost {
         actionsIsland.setPadding(dp(activity, 4), dp(activity, 4), dp(activity, 4), dp(activity, 4))
         actionsIsland.elevation = dp(activity, 6).toFloat()
 
-        val addBtn = ImageButton(activity)
-        addBtn.setImageResource(com.haligali.messenger.R.drawable.ic_plus)
         val ripple = android.util.TypedValue()
         activity.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)
+
+        val copyBtn = ImageButton(activity)
+        copyBtn.setImageResource(com.haligali.messenger.R.drawable.ic_link)
+        copyBtn.setBackgroundResource(ripple.resourceId)
+        copyBtn.setColorFilter(activity.getColor(com.haligali.messenger.R.color.chats_text_primary))
+        copyBtn.contentDescription = activity.getString(com.haligali.messenger.R.string.miniapp_host_copy_link)
+        copyBtn.setPadding(dp(activity, 9), dp(activity, 9), dp(activity, 9), dp(activity, 9))
+        copyBtn.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+        copyBtn.layoutParams = LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 44))
+        copyBtn.setOnClickListener {
+            com.haligali.messenger.util.UiHaptics.tap(copyBtn)
+            val url = miniAppShareUrl(app)
+            val cm = activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("Hydra mini app", url))
+            android.widget.Toast.makeText(activity, com.haligali.messenger.R.string.miniapp_link_copied, android.widget.Toast.LENGTH_SHORT).show()
+        }
+        actionsIsland.addView(copyBtn)
+
+        val addBtn = ImageButton(activity)
+        addBtn.setImageResource(com.haligali.messenger.R.drawable.ic_plus)
         addBtn.setBackgroundResource(ripple.resourceId)
         addBtn.setColorFilter(activity.getColor(com.haligali.messenger.R.color.chats_text_primary))
         addBtn.contentDescription = activity.getString(com.haligali.messenger.R.string.miniapp_host_add_to_self)
@@ -805,5 +823,13 @@ object MiniAppHost {
                 android.util.Log.w(TAG, "submitReview failed", t)
             }
         }.start()
+    }
+
+    private fun miniAppShareUrl(app: MiniApp): String {
+        val raw = (app as? WebMiniApp)?.manifest?.url?.trim().orEmpty()
+        if (raw.startsWith("http://") || raw.startsWith("https://")) return raw
+        if (raw.startsWith("/")) return "https://hydrachat.online" + raw
+        if (raw.isNotEmpty()) return "https://hydrachat.online/" + raw
+        return "https://hydrachat.online/app/" + app.id
     }
 }

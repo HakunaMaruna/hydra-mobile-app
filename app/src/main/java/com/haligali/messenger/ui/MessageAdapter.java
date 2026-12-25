@@ -3239,8 +3239,100 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.linkImage.setVisibility(View.VISIBLE);
     }
 
-    /** Mini App preview card (@app_<name>). */
+    /** Mini App preview card (@app_<name> / /miniapps/<folder>/...): rich site-like card. */
     private void bindAppPreviewCard(H h, Msg m, com.haligali.messenger.util.EntityLinks.Entity ent) {
+        Context ctx = h.itemView.getContext();
+        final int bindPos = h.getBindingAdapterPosition();
+        String key = ent.name == null ? "" : ent.name.toLowerCase(Locale.ROOT);
+        java.util.List<com.haligali.messenger.miniapp.MiniAppManifest> cached =
+                com.haligali.messenger.miniapp.MiniAppCatalog.loadCached(ctx, true);
+        com.haligali.messenger.miniapp.MiniAppManifest manifest = findMiniAppManifest(cached, key, ent.link);
+        if (manifest != null) {
+            bindAppPreviewCardResolved(h, m, ent, manifest, bindPos);
+            return;
+        }
+        bindAppPreviewCardResolved(h, m, ent, null, bindPos);
+        new Thread(() -> {
+            try {
+                java.util.List<com.haligali.messenger.miniapp.MiniAppManifest> fetched =
+                        com.haligali.messenger.miniapp.MiniAppCatalog.fetch(ctx);
+                com.haligali.messenger.miniapp.MiniAppManifest found = findMiniAppManifest(fetched, key, ent.link);
+                if (found == null) return;
+                h.itemView.post(() -> {
+                    if (h.getBindingAdapterPosition() != bindPos) return;
+                    bindAppPreviewCardResolved(h, m, ent, found, bindPos);
+                });
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("MINIAPP", "preview fetch failed: " + t);
+            }
+        }).start();
+    }
+
+    private static String miniAppFolder(String url) {
+        if (url == null) return "";
+        String u = url.toLowerCase(Locale.ROOT);
+        int idx = u.indexOf("/miniapps/");
+        if (idx < 0) return "";
+        String rest = u.substring(idx + "/miniapps/".length());
+        int slash = rest.indexOf('/');
+        if (slash >= 0) rest = rest.substring(0, slash);
+        int q = rest.indexOf('?');
+        if (q >= 0) rest = rest.substring(0, q);
+        return rest;
+    }
+
+    private static String normalizeMiniAppKey(String key) {
+        if (key == null) return "";
+        switch (key.toLowerCase(Locale.ROOT)) {
+            case "weather": return "weather_app";
+            case "currency": return "currency_app";
+            case "vps": return "xytor_vps";
+            case "max": return "max_web";
+            case "botfather": return "botfather_app";
+            default: return key.toLowerCase(Locale.ROOT);
+        }
+    }
+
+    private static com.haligali.messenger.miniapp.MiniAppManifest findMiniAppManifest(
+            java.util.List<com.haligali.messenger.miniapp.MiniAppManifest> list, String key, String link) {
+        if (list == null) return null;
+        String norm = normalizeMiniAppKey(key);
+        String l = link == null ? "" : link.toLowerCase(Locale.ROOT);
+        for (com.haligali.messenger.miniapp.MiniAppManifest item : list) {
+            if (item == null) continue;
+            String id = item.getId() == null ? "" : item.getId().toLowerCase(Locale.ROOT);
+            if (id.equals(norm) || id.equals(key)) return item;
+            String folder = miniAppFolder(item.getUrl());
+            if (!folder.isEmpty() && folder.equals(key)) return item;
+            String url = item.getUrl() == null ? "" : item.getUrl().toLowerCase(Locale.ROOT);
+            if (!url.isEmpty() && (url.equals(l) || (!l.isEmpty() && l.contains("/miniapps/" + folder)))) return item;
+        }
+        return null;
+    }
+
+    private static String pluralRu(int n, String one, String few, String many) {
+        int mod10 = Math.abs(n) % 10;
+        int mod100 = Math.abs(n) % 100;
+        if (mod10 == 1 && mod100 != 11) return one;
+        if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+        return many;
+    }
+
+    private static String miniAppStatsLine(com.haligali.messenger.miniapp.MiniAppManifest mf) {
+        if (mf == null) return "";
+        java.util.ArrayList<String> parts = new java.util.ArrayList<>();
+        if (mf.getRatingAvg() > 0) {
+            String r = String.format(Locale.US, "★ %.1f", mf.getRatingAvg());
+            if (mf.getRatingCount() > 0) r += " (" + mf.getRatingCount() + ")";
+            parts.add(r);
+        }
+        parts.add(mf.getInstalls() + " " + pluralRu(mf.getInstalls(), "установка", "установки", "установок"));
+        parts.add(mf.getCommentsCount() + " " + pluralRu(mf.getCommentsCount(), "комментарий", "комментария", "комментариев"));
+        return android.text.TextUtils.join(" · ", parts);
+    }
+
+    private void bindAppPreviewCardResolved(H h, Msg m, com.haligali.messenger.util.EntityLinks.Entity ent,
+            com.haligali.messenger.miniapp.MiniAppManifest manifest, int bindPos) {
         Context ctx = h.itemView.getContext();
         h.linkPreview.setVisibility(View.VISIBLE);
         LinearLayout.LayoutParams bubbleLpLink = (LinearLayout.LayoutParams) h.bubble.getLayoutParams();
@@ -3249,37 +3341,95 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.linkPreview.setBackgroundResource(m.outgoing
                 ? R.drawable.bg_link_preview_out : R.drawable.bg_link_preview_in);
         if (h.entityRow != null) h.entityRow.setVisibility(View.GONE);
+        if (h.linkTextBlock != null) h.linkTextBlock.setVisibility(View.VISIBLE);
+        String title = manifest != null && manifest.getTitle() != null && !manifest.getTitle().trim().isEmpty()
+                ? manifest.getTitle().trim() : ("@" + ent.name);
         if (h.linkTitle != null) {
             h.linkTitle.setVisibility(View.VISIBLE);
-            h.linkTitle.setText("@" + ent.name);
+            h.linkTitle.setText(title);
             h.linkTitle.setTextColor(ContextCompat.getColor(ctx,
                     m.outgoing ? R.color.hg_bubble_out_text : R.color.text_primary));
         }
+        String desc = "";
+        if (manifest != null) {
+            String d = manifest.getDescription() == null ? "" : manifest.getDescription().trim();
+            if (d.isEmpty() && manifest.getSubtitle() != null) d = manifest.getSubtitle().trim();
+            String stats = miniAppStatsLine(manifest);
+            if (!d.isEmpty() && !stats.isEmpty()) desc = d + "\n" + stats;
+            else if (!d.isEmpty()) desc = d;
+            else desc = stats;
+        } else {
+            desc = ctx.getString(R.string.entity_app);
+        }
         if (h.linkDesc != null) {
             h.linkDesc.setVisibility(View.VISIBLE);
-            h.linkDesc.setText(ctx.getString(R.string.entity_app));
+            h.linkDesc.setMaxLines(3);
+            h.linkDesc.setText(desc);
             h.linkDesc.setTextColor(ContextCompat.getColor(ctx,
                     m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
         }
         if (h.linkDomain != null) {
             h.linkDomain.setVisibility(View.VISIBLE);
-            h.linkDomain.setText(ent.link);
+            String domain = "Мини-приложение";
+            if (manifest != null && manifest.getUrl() != null && !manifest.getUrl().trim().isEmpty()) {
+                try {
+                    String host = Uri.parse(manifest.getUrl()).getHost();
+                    if (host != null && !host.isEmpty()) domain = "Мини-приложение · " + host;
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("MINIAPP", "preview url parse failed: " + t);
+                }
+            }
+            h.linkDomain.setText(domain);
             h.linkDomain.setTextColor(ContextCompat.getColor(ctx,
                     m.outgoing ? R.color.hg_tick_on_primary_dim : R.color.hg_primary_text));
         }
         if (h.linkImage != null) {
             h.linkImage.setImageDrawable(null);
             h.linkImage.setVisibility(View.GONE);
+            h.linkImage.setTag(null);
+            String img = "";
+            if (manifest != null) {
+                String p = manifest.getPhoto() == null ? "" : manifest.getPhoto().trim();
+                if (p.startsWith("http") && !p.toLowerCase(Locale.ROOT).endsWith(".svg")) img = p;
+                if (img.isEmpty() && manifest.getScreenshots() != null) {
+                    for (String sc : manifest.getScreenshots()) {
+                        if (sc != null && sc.startsWith("http") && !sc.toLowerCase(Locale.ROOT).endsWith(".svg")) {
+                            img = sc;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!img.isEmpty()) {
+                final String imageUrl = img;
+                h.linkImage.setTag(imageUrl);
+                com.haligali.messenger.util.LinkPreviewFetcher.loadImage(imageUrl, 900, bmp -> {
+                    if (bmp == null) return;
+                    h.itemView.post(() -> {
+                        if (h.getBindingAdapterPosition() != bindPos) return;
+                        if (!imageUrl.equals(h.linkImage.getTag())) return;
+                        h.linkImage.setImageBitmap(bmp);
+                        h.linkImage.setVisibility(View.VISIBLE);
+                    });
+                });
+            }
         }
         h.linkPreview.setOnClickListener(v -> {
             try {
+                if (manifest != null) {
+                    com.haligali.messenger.miniapp.MiniAppRegistry.openManifest(v.getContext(), manifest);
+                    return;
+                }
+                if (openInternalLink(v.getContext(), "hydra://app/" + ent.name)) return;
                 if (openInternalLink(v.getContext(), ent.link)) return;
                 String safe = normalizeExternalUrl(ent.link);
                 if (safe == null) return;
                 Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(safe));
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 v.getContext().startActivity(i);
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("MINIAPP", "preview click failed: " + t);
+            }
         });
     }
 

@@ -50,6 +50,9 @@ public final class EntityLinks {
             "https?://(?:hydrachat\\.online|panel\\.hydrachat\\.online|(?:hydra|xmpp)\\.h2onetwork\\.pro)"
                     + "/(c|chat|u|b|join|sticker|app|emoji|my_space)/" + NAME + "(?:\\?t=([0-9a-zA-Z_-]+))?",
             Pattern.CASE_INSENSITIVE);
+    private static final Pattern MINIAPP_WEB = Pattern.compile(
+            "https?://(?:hydrachat\\.online|(?:hydra|xmpp)\\.h2onetwork\\.pro)/miniapps/" + NAME + "(?:/[^\\s]*)?",
+            Pattern.CASE_INSENSITIVE);
     private static final Pattern HYDRA = Pattern.compile(
             "(?:hydra|haligali)://(c|u|b|chat|join|sticker|app|emoji|my_space)/" + NAME + "(?:\\?t=([0-9a-zA-Z_-]+))?",
             Pattern.CASE_INSENSITIVE);
@@ -60,7 +63,9 @@ public final class EntityLinks {
     /** First entity link in the text, or null. */
     @Nullable public static Entity find(@Nullable String text) {
         if (text == null || text.isEmpty()) return null;
-        Matcher m = WEB.matcher(text);
+        Matcher m = MINIAPP_WEB.matcher(text);
+        if (m.find()) return fromParts("a", m.group(1), m.group(), "");
+        m = WEB.matcher(text);
         if (m.find()) return fromParts(m.group(1), m.group(2), m.group(), m.group(3));
         m = HYDRA.matcher(text);
         if (m.find()) return fromParts(m.group(1), m.group(2), m.group(), m.group(3));

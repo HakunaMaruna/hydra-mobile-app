@@ -192,6 +192,7 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
         initThread.start()
         try { initThread.join(2000) } catch (_: InterruptedException) {}
 
+        webView.settings.userAgentString = webView.settings.userAgentString + " HydraApp/1.0"
         val url = manifest.url
         if (url.isNotEmpty()) {
             webView.loadUrl(url)

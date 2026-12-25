@@ -257,9 +257,9 @@
         "network"
       ],
       "icon": "bridge",
-      "photo": "https://hydrachat.online/miniapps/bridge/icon.svg",
+      "photo": "https://hydrachat.online/miniapps/bridge/preview.png",
       "screenshots": [
-        "https://hydrachat.online/miniapps/bridge/preview.svg"
+        "https://hydrachat.online/miniapps/bridge/preview.png"
       ],
       "featured": false,
       "is_featured": false,

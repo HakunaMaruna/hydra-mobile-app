@@ -101,6 +101,12 @@ object MiniAppRegistry {
         app.open(context)
     }
 
+    /** Открывает мини-приложение по манифесту, даже если каталог ещё не попал в manifests. */
+    fun openManifest(context: Context, manifest: MiniAppManifest) {
+        install(context, manifest.id)
+        WebMiniApp(manifest).open(context)
+    }
+
     /** Обновляет каталог в фоне (не блокирует UI): сначала кэш, затем сеть. */
     fun refreshCatalog(context: Context) {
         refreshCatalog(context, force = false, onUpdated = null)

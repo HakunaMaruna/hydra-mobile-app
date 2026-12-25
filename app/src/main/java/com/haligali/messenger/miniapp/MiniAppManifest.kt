@@ -25,6 +25,7 @@ data class MiniAppManifest(
     // Рейтинг и аудитория (по аналогии с ботами).
     val ratingAvg: Double = -1.0,
     val ratingCount: Int = 0,
+    val commentsCount: Int = 0,
     val users: Int = 0,
     val installs: Int = 0,
     // Минимальные настройки приложения (ключи/поля, которые оно использует).

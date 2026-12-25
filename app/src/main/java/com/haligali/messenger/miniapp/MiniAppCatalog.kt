@@ -51,6 +51,7 @@ object MiniAppCatalog {
                 if (pa != null) {
                     for (j in 0 until pa.length()) perms.add(pa.optString(j))
                 }
+                val stats = o.optJSONObject("stats")
                 val settings = mutableListOf<String>()
                 val sa = o.optJSONArray("settings")
                 if (sa != null) {
@@ -69,10 +70,18 @@ object MiniAppCatalog {
                     recommended = o.optBoolean("recommended", false),
                         icon = o.optString("icon", ""),
                         photo = o.optString("photo", ""),
-                        ratingAvg = if (o.isNull("ratingAvg")) -1.0 else o.optDouble("ratingAvg", -1.0),
-                        ratingCount = o.optInt("ratingCount", 0),
-                        users = o.optInt("users", 0),
-                        installs = o.optInt("installs", 0),
+                        ratingAvg = if (!o.isNull("ratingAvg")) o.optDouble("ratingAvg", -1.0)
+                            else if (stats != null && !stats.isNull("ratingAvg")) stats.optDouble("ratingAvg", -1.0)
+                            else if (stats != null && !stats.isNull("rating_avg")) stats.optDouble("rating_avg", -1.0)
+                            else -1.0,
+                        ratingCount = if (o.has("ratingCount")) o.optInt("ratingCount", 0)
+                            else stats?.optInt("ratingCount", stats?.optInt("rating_count", 0) ?: 0) ?: 0,
+                        commentsCount = if (o.has("commentsCount")) o.optInt("commentsCount", 0)
+                            else stats?.optInt("commentsCount", stats?.optInt("comments_count", 0) ?: 0) ?: 0,
+                        users = if (o.has("users")) o.optInt("users", 0)
+                            else stats?.optInt("users", stats?.optInt("users_count", 0) ?: 0) ?: 0,
+                        installs = if (o.has("installs")) o.optInt("installs", 0)
+                            else stats?.optInt("installs", stats?.optInt("installs_count", 0) ?: 0) ?: 0,
                         settings = settings,
                         fullscreen = o.optBoolean("fullscreen", true),
                         category = o.optString("category", ""),
@@ -94,6 +103,7 @@ object MiniAppCatalog {
             conn.connectTimeout = 15000
             conn.readTimeout = 20000
             conn.setRequestProperty("Accept", "application/json")
+            conn.setRequestProperty("User-Agent", "HydraApp/1.0")
             if (conn.responseCode !in 200..299) return fallback()
             val text = conn.inputStream.bufferedReader().use { it.readText() }
             parse(text)
@@ -119,6 +129,7 @@ object MiniAppCatalog {
             conn.connectTimeout = 15000
             conn.readTimeout = 20000
             conn.setRequestProperty("Accept", "application/json")
+            conn.setRequestProperty("User-Agent", "HydraApp/1.0")
             conn.setRequestProperty("Cache-Control", "no-cache")
             if (conn.responseCode !in 200..299) return loadCached(context, allowStale = true) ?: fallback()
             val text = conn.inputStream.bufferedReader().use { it.readText() }

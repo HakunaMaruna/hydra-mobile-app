@@ -1801,4 +1801,6 @@ Fingerprint: %2$s</string>
     <string name="mini_app_currency_subtitle">Актуальный курс</string>
     <string name="mini_app_currency_desc">Мини-приложение: курс валют</string>
     <string name="mini_app_currency_desc2">Мини-приложение: актуальный курс валют</string>
+    <string name="miniapp_host_copy_link">Скопировать ссылку</string>
+    <string name="miniapp_link_copied">Ссылка скопирована</string>
 </resources>
