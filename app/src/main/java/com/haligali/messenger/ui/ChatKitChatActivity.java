@@ -278,6 +278,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        try {
         com.haligali.messenger.data.ChatStore.init(this);
         setContentView(R.layout.chatkit_activity_chat);
         callPermissionLauncher = registerForActivityResult(
@@ -888,6 +889,17 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         String focusId = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_FOCUS_ID);
         if (focusId != null && !focusId.isEmpty() && list != null) {
             list.postDelayed(() -> jumpToMessage(focusId), 300);
+        }
+        } catch (Throwable t) {
+            // Opening a chat (from the list or a notification) must never crash the app.
+            try { com.haligali.messenger.util.DiagLog.e("CHAT", "open failed peer=" + peer + ": " + t, t); } catch (Throwable logErr) {}
+            try { Toast.makeText(this, R.string.msg_render_failed, Toast.LENGTH_SHORT).show(); } catch (Throwable toastErr) {}
+            try {
+                Intent fallback = new Intent(this, ChatsActivity.class);
+                fallback.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                startActivity(fallback);
+            } catch (Throwable fallbackErr) {}
+            finish();
         }
     }
 
@@ -4900,6 +4912,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
 
         @Override protected void onResume() {
             super.onResume();
+            try {
             // Entering a chat must never pop the message menu by itself. For
             // the first 800ms any action-menu request is treated as a stray
             // touch from the previous screen and dropped.
@@ -5005,6 +5018,9 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     }
                 } catch (Throwable ignored) {}
             }, "displayed-on-open").start();
+            } catch (Throwable t) {
+                try { com.haligali.messenger.util.DiagLog.e("CHAT", "resume failed peer=" + peer + ": " + t, t); } catch (Throwable logErr) {}
+            }
         }
 
         @Override protected void onPause() {

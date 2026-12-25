@@ -52,7 +52,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
     private String renderedSignature = null;
     /** Signature of the pending-invites strip. */
     private String renderedInvites = null;
-    /** Cached channel/group audience sizes for chat rows (0 = attempted, unknown). */
+    /** Cached channel/group audience sizes for chat rows (-1 = attempted, unknown). */
     private final java.util.Map<String, Integer> memberCounts =
             new java.util.concurrent.ConcurrentHashMap<>();
     private volatile boolean memberCountsFetching;
@@ -144,7 +144,12 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
             Intent i = new Intent(this, chatActivityClass());
             i.putExtra(ChatActivity.EXTRA_PEER, c.peer);
             i.putExtra(ChatActivity.EXTRA_TITLE, c.title);
-            startActivity(i);
+            try {
+                startActivity(i);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.e("CHATS", "open chat failed peer=" + c.peer + ": " + t, t);
+                Toast.makeText(this, R.string.msg_render_failed, Toast.LENGTH_SHORT).show();
+            }
         });
         list.setOnItemLongClickListener((parent, view, position, id) -> {
             Conversation c = adapter.conversationAt(position);
@@ -787,7 +792,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         if (me != null) me.setText(getString(R.string.my_jid, XmppManager.displayName(x.ownBareJid())));
         renderedSignature = null;
         // Counts that came back empty (e.g. fetched while offline) get a retry.
-        memberCounts.entrySet().removeIf(e -> e.getValue() == 0);
+        memberCounts.entrySet().removeIf(e -> e.getValue() == null || e.getValue() <= 0);
         refresh();
         // Bot logos live in vCard photos; re-fetch them so rows pick up new photos.
         try {
@@ -1002,6 +1007,8 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                     continue;
                 }
             }
+            // -1 means "already tried, count unknown": never retry in a loop
+            // for rooms that return item-not-found / have no accessible roster.
             if (!memberCounts.containsKey(c.peer) || memberCounts.get(c.peer) == 0) missing.add(c.peer);
         }
         if (missing.isEmpty()) return;
@@ -1038,7 +1045,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                         } catch (Throwable ignored) {}
                     }
                     int fallbackCount = audience.size();
-                    if (fallbackCount > 0) memberCounts.put(peer, fallbackCount);
+                    memberCounts.put(peer, fallbackCount > 0 ? fallbackCount : -1);
                 }
             } catch (Throwable ignored) {
             } finally {

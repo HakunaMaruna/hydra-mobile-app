@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="300dp" android:layout_height="wrap_content"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
     android:orientation="vertical" android:background="@drawable/bg_glass_dialog"
     android:padding="20dp">
     <LinearLayout android:id="@+id/qrHeader" android:layout_width="match_parent"
@@ -23,15 +23,17 @@
         android:layout_height="wrap_content" android:layout_marginTop="12dp"
         android:gravity="center" android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="16dp" android:orientation="horizontal">
-        <TextView android:id="@+id/qrCancel" android:layout_width="0dp" android:layout_height="44dp"
-            android:layout_weight="1" android:gravity="center"
-            android:background="@drawable/bg_modal_button" android:text="@android:string/cancel"
-            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
-        <View android:layout_width="10dp" android:layout_height="1dp"/>
-        <TextView android:id="@+id/qrShare" android:layout_width="0dp" android:layout_height="44dp"
-            android:layout_weight="1" android:gravity="center"
+        android:layout_marginTop="16dp" android:orientation="vertical">
+        <TextView android:id="@+id/qrShare" android:layout_width="match_parent" android:layout_height="46dp"
+            android:gravity="center" android:paddingStart="12dp" android:paddingEnd="12dp"
+            android:maxLines="1" android:ellipsize="end"
             android:background="@drawable/bg_modal_button_primary" android:text="@string/profile_qr_share"
             android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
+        <View android:layout_width="match_parent" android:layout_height="10dp"/>
+        <TextView android:id="@+id/qrCancel" android:layout_width="match_parent" android:layout_height="44dp"
+            android:gravity="center" android:paddingStart="12dp" android:paddingEnd="12dp"
+            android:maxLines="1" android:ellipsize="end"
+            android:background="@drawable/bg_modal_button" android:text="@android:string/cancel"
+            android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
     </LinearLayout>
 </LinearLayout>
