@@ -59,6 +59,14 @@ public final class MessageProcessor {
         if (m.getType() == Message.Type.error) {
             com.haligali.messenger.util.DiagLog.w("SEND", "stanza error from=" + m.getFrom()
                     + " id=" + m.getStanzaId() + " err=" + m.getError() + " body=" + m.getBody());
+            // A rejected stanza must not keep looking "sent" (single ✓): mark the
+            // local outgoing copy failed so the UI shows "!" and the user can retry.
+            String failedId = m.getStanzaId();
+            if (failedId != null && !failedId.isEmpty()) {
+                boolean marked = com.haligali.messenger.data.ChatStore.markFailedById(failedId);
+                com.haligali.messenger.util.DiagLog.w("SEND", "delivery rejected id=" + failedId
+                        + " markedFailed=" + marked);
+            }
             return;
         }
         // Chat markers: <displayed xmlns='urn:xmpp:chat-markers:0' id='...'/>
@@ -621,11 +629,10 @@ public final class MessageProcessor {
                     // Reciprocate exactly once; never answer replay traffic.
                     if (!archivedKey) xmpp.announceKey(peer, true);
                     xmpp.emitKeyUpdate(peer);
-                } else if (!archivedKey) {
+                } else if (!archivedKey && xmpp.shouldReplyKeyAnnouncement(peer)) {
                     // The peer may have lost *our* key while theirs is unchanged
-                    // here, so a silent skip deadlocks the exchange (each side
-                    // waits for the other's announcement). Answer back too;
-                    // announceKeyReply's 10s per-peer throttle prevents a ping-pong loop.
+                    // here, so answer back once; the 5-minute floor and 10s
+                    // per-peer throttle prevent an endless announcement ping-pong.
                     // NOTE: do not trigger an archive resync from here. The
                     // archive is full of historical HGKEY1 announcements, and
                     // rewinding mam_since on each one replays up to 1000

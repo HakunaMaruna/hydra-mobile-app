@@ -139,6 +139,7 @@ from hg_panel.catalog import (  # noqa: F401
     catalog_add_comment, catalog_admin_reports, catalog_categories, catalog_get, catalog_get_comments,
     catalog_install, catalog_list, catalog_rating, catalog_report,
     catalog_uninstall, catalog_valid_user,
+    catalog_room_apps, catalog_room_app_add, catalog_room_app_remove,
 )
 
 # P1: конвейер публикации/модерации мини-приложений. Импортируем модуль целиком
@@ -219,6 +220,46 @@ def _invite_bare(value):
 def _invite_token_ok(token):
     t = (token or "").strip().lower()
     return t if (_INVITE_TOKEN_RE.match(t) or _INVITE_HASH_RE.match(t)) else ""
+
+
+_ROOM_APP_LOCAL_RE = re.compile(r"^[a-z0-9._-]{1,64}$")
+
+
+def _normalize_room_app_jid(raw):
+    """Return canonical room@MUC JID or '' for an invalid/foreign room."""
+    v = urllib.parse.unquote(str(raw or "")).strip().lower()
+    if not v:
+        return ""
+    if "@" not in v:
+        v = v + "@" + MUC_SERVICE.lower()
+    local, _, host = v.partition("@")
+    if host != MUC_SERVICE.lower() or not _ROOM_APP_LOCAL_RE.match(local):
+        return ""
+    return local + "@" + MUC_SERVICE.lower()
+
+
+def _room_app_role(me, room):
+    """Resolve the caller's affiliation in a MUC room via ejabberdctl.
+
+    Fail closed: an ejabberd error or an unknown line format returns '' so
+    nobody is treated as a manager without positive evidence.
+    """
+    if not me or not room:
+        return ""
+    local = room.split("@", 1)[0]
+    try:
+        out = ej(["get_room_affiliations", local, MUC_SERVICE])
+    except Exception:
+        return ""
+    roles = ("owner", "admin", "member", "outcast", "none")
+    for ln in lines(out or ""):
+        toks = ln.lower().replace(":", " ").split()
+        if me.lower() not in toks:
+            continue
+        for tok in toks:
+            if tok in roles:
+                return tok
+    return ""
 
 
 def _catalog_item_title(item_id):
@@ -515,6 +556,9 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET" and re.fullmatch(r"/api/v1/catalog/[a-z0-9_]+(/comments)?", path):
             return True
         if method in ("POST", "DELETE") and re.fullmatch(r"/api/v1/catalog/[a-z0-9_]+/(install|rating|comments|report)", path):
+            return True
+        # Room apps: public read, self-authenticated write (Basic XMPP + room role).
+        if method in ("GET", "POST") and path == "/api/v1/rooms/apps":
             return True
         # --- Catalog v1 miniapps (P1): owner-scoped endpoints authenticate
         # inside the handlers (Basic XMPP creds or signed initData), so no admin
@@ -1308,6 +1352,26 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/health":
                 st = cached("status", 30, status_snapshot, allow_stale=False)
                 self.send_json({"ok": bool(st.get("ok")), "checkedAt": st.get("checkedAt"), "problems": len(st.get("problems") or [])})
+            if path == "/api/v1/rooms/apps":
+                if not _rate_hit("room_apps_get", self.client_ip(), 120, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _rqs = urllib.parse.parse_qs(parsed.query)
+                _room = _normalize_room_app_jid((_rqs.get("room") or [""])[0])
+                if not _room:
+                    return self.send_json({"error": "bad_room"}, 400)
+                _rme = ""
+                try:
+                    _rme = self._me_user_bare() or ""
+                except Exception:
+                    _rme = ""
+                _rrole = _room_app_role(_rme, _room) if _rme else ""
+                _ruid = _rme or catalog_valid_user((_rqs.get("user_id") or [""])[0])
+                _rdata = catalog_room_apps(_room, viewer_uid=_ruid,
+                                           can_manage=_rrole in ("owner", "admin"))
+                if _rdata is None:
+                    return self.send_json({"error": "bad_room"}, 400)
+                return self.send_json(_rdata)
+
             if path == "/api/v1/catalog":
                 if not _rate_hit("catalog_list", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
@@ -2003,7 +2067,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "rate_limited"}, 429)
                 app_id = _ma_rating_match.group(1)
                 init_data = body.get("initData") or body.get("init_data") or ""
-                ok, parsed = verify_init_data(init_data)
+                ok, parsed = verify_init_data(init_data, expected_app_id=app_id)
                 if not ok:
                     return self.send_json({"error": "bad_init_data"}, 401)
                 user_id = parsed.get("user")
@@ -2018,7 +2082,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "rate_limited"}, 429)
                 app_id = _ma_review_match.group(1)
                 init_data = body.get("initData") or body.get("init_data") or ""
-                ok, parsed = verify_init_data(init_data)
+                ok, parsed = verify_init_data(init_data, expected_app_id=app_id)
                 if not ok:
                     return self.send_json({"error": "bad_init_data"}, 401)
                 user_id = parsed.get("user")
@@ -2034,6 +2098,42 @@ class Handler(BaseHTTPRequestHandler):
                 if not ok:
                     return self.send_json({"ok": False, "error": "bad_signature"}, 401)
                 return self.send_json({"ok": True, "user": parsed.get("user"), "data": parsed})
+            if path == "/api/v1/rooms/apps":
+                _rme = ""
+                try:
+                    _rme = self._me_user_bare() or ""
+                except Exception:
+                    _rme = ""
+                if not _rme:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                _rqs = urllib.parse.parse_qs(parsed.query)
+                _room = _normalize_room_app_jid(body.get("room") or (_rqs.get("room") or [""])[0])
+                if not _room:
+                    return self.send_json({"error": "bad_room"}, 400)
+                _rrole = _room_app_role(_rme, _room)
+                if _rrole not in ("owner", "admin"):
+                    return self.send_json({"error": "forbidden"}, 403)
+                if not _rate_hit("room_apps_set", self.client_ip(), 30, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _raction = str(body.get("action") or "add").strip().lower()
+                _ritem = str(body.get("item_id") or body.get("item") or "").strip().lower()
+                if not _ritem:
+                    return self.send_json({"error": "bad_item"}, 400)
+                if _raction == "add":
+                    _rres, _rerr = catalog_room_app_add(_room, _ritem, _rme)
+                elif _raction == "remove":
+                    _rres, _rerr = catalog_room_app_remove(_room, _ritem, _rme)
+                else:
+                    return self.send_json({"error": "bad_action"}, 400)
+                if _rerr == "not_found":
+                    return self.send_json({"error": "not_found"}, 404)
+                if _rerr == "not_miniapp":
+                    return self.send_json({"error": "not_miniapp"}, 400)
+                if _rerr:
+                    return self.send_json({"error": _rerr}, 400)
+                _rres = catalog_room_apps(_room, viewer_uid=_rme, can_manage=True)
+                return self.send_json(_rres or {"room": _room, "apps": [], "total": 0, "can_manage": True})
+
             _ca_match = re.fullmatch(r"/api/v1/catalog/([a-z0-9_]+)/(install|rating|comments|report)", path)
             if _ca_match:
                 _item_id = _ca_match.group(1)
@@ -2110,9 +2210,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "unauthorized"}, 401)
                 if not _rate_hit("miniapps_initdata", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
-                _res, _err = botfather_api.sign_init_data(_me, auth_date=body.get("auth_date"))
+                _res, _err = botfather_api.sign_init_data(
+                    _me, auth_date=body.get("auth_date"),
+                    bot=body.get("bot") or body.get("bot_id"),
+                    app_id=body.get("app_id") or body.get("appId") or "")
                 if _err == "bad_user":
                     return self.send_json({"error": _err}, 401)
+                if _err == "forbidden":
+                    return self.send_json({"error": _err}, 403)
                 if _err:
                     return self.send_json({"error": _err}, 500)
                 return self.send_json(_res)
@@ -2750,15 +2855,27 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send_json({"error": "bad_owner"}, 400)
                 elif not valid_localpart(owner):
                     return self.send_json({"error": "bad_owner"}, 400)
-                token = secrets.token_urlsafe(32)
-                ej_secret(["register", name, DOMAIN], token, timeout=15)
+                _bs = getattr(botfather_api, "botsecrets", None)
+                xmpp_password = secrets.token_urlsafe(32)
+                api_token = _bs.generate_api_token(name) if _bs else secrets.token_urlsafe(32)
+                ej_secret(["register", name, DOMAIN], xmpp_password, timeout=15)
                 if name not in lines(ej(["registered_users", DOMAIN], timeout=15)):
                     return self.send_json({"error": "register_failed"}, 502)
-                bots[name] = {"owner": owner, "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "token": token, "token_sha256": hashlib.sha256(token.encode()).hexdigest(), "webhook_url": None, "webhook_secret": None}
+                if _bs:
+                    try:
+                        _bs.set_bot_secret(name, xmpp_password=xmpp_password,
+                                           api_token=api_token)
+                    except Exception:
+                        return self.send_json({"error": "secret_store_failed"}, 500)
+                bots[name] = {"owner": owner, "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                              "token_sha256": hashlib.sha256(api_token.encode()).hexdigest(),
+                              "api_token_sha256": hashlib.sha256(api_token.encode()).hexdigest(),
+                              "xmpp_pass_sha256": hashlib.sha256(xmpp_password.encode()).hexdigest(),
+                              "webhook_url": None, "webhook_secret": None}
                 bots_save(bots)
                 _dns_sync_batch("bot", [name])
                 self.audit("bot.create", name)
-                return self.send_json({"ok": True, "name": name, "jid": name + "@" + DOMAIN, "token": token})
+                return self.send_json({"ok": True, "name": name, "jid": name + "@" + DOMAIN, "token": api_token})
 
             if path == "/api/users":
                 user = (body.get("user") or body.get("localpart") or "").strip().lower(); password = body.get("password") or ""

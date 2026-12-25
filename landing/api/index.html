@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hydra Bot API — документация</title>
+<meta name="description" content="Hydra Bot API и Mini Apps API: отправка сообщений, webhook, long polling, мини-приложения и безопасность.">
+<meta name="theme-color" content="#0b1020">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b1020;--surface:#111827;--surface2:#0f1624;--line:#22304a;--text:#e8eefc;--muted:#9fb0cc;--accent:#6ea8ff;--accent2:#7ef0c0;--warn:#ffd479;--danger:#ff8b8b}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(900px 500px at 85% -10%,#1b2b52 0,transparent 60%),var(--bg);color:var(--text);font-family:Manrope,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.65}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+code,pre{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+header{position:sticky;top:0;z-index:20;backdrop-filter:blur(14px);background:rgba(11,16,32,.82);border-bottom:1px solid var(--line)}
+.nav{max-width:1180px;margin:0 auto;padding:14px 20px;display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.brand{font-weight:800;letter-spacing:-.02em;font-size:19px;color:var(--text)}
+.brand span{color:var(--accent)}
+.nav-links{display:flex;gap:16px;flex-wrap:wrap;font-size:14px}
+.nav-links a{color:var(--muted)}
+.wrap{max-width:1180px;margin:0 auto;padding:34px 20px 90px;display:grid;grid-template-columns:240px minmax(0,1fr);gap:34px}
+aside{position:sticky;top:78px;align-self:start;max-height:calc(100vh - 100px);overflow:auto;border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:16px}
+aside h4{margin:14px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+aside h4:first-child{margin-top:0}
+aside a{display:block;padding:5px 8px;border-radius:8px;color:var(--muted);font-size:14px}
+aside a:hover{background:var(--surface2);color:var(--text);text-decoration:none}
+main{min-width:0}
+.hero{padding:8px 0 26px;border-bottom:1px solid var(--line);margin-bottom:26px}
+.hero h1{font-size:clamp(30px,4.6vw,46px);line-height:1.1;letter-spacing:-.03em;margin:0 0 12px}
+.hero p{color:var(--muted);max-width:760px;margin:0 0 16px;font-size:17px}
+.pill{display:inline-flex;gap:8px;align-items:center;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:13px;color:var(--muted);margin:0 8px 8px 0}
+.pill b{color:var(--accent2);font-weight:600}
+section{scroll-margin-top:86px;margin:0 0 34px}
+h2{font-size:26px;letter-spacing:-.02em;margin:0 0 14px}
+h3{font-size:18px;margin:24px 0 8px}
+p,li{color:var(--muted)}
+p{margin:8px 0}
+ul,ol{margin:8px 0 8px 20px;padding:0}
+li{margin:4px 0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px 22px;margin:14px 0}
+.card h3:first-child{margin-top:0}
+code{background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:.9em;color:#d9e6ff}
+pre{background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow:auto;font-size:13px;line-height:1.55;color:#d9e6ff;position:relative}
+pre code{background:none;border:0;padding:0;font-size:inherit}
+.note{border-left:3px solid var(--accent);background:#101a2e;padding:12px 14px;border-radius:10px;margin:12px 0;color:#c8d5e6}
+.warn{border-left-color:var(--warn);background:#221c10}
+.danger{border-left-color:var(--danger);background:#241316}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top;color:var(--muted)}
+th{background:var(--surface2);color:var(--text);font-weight:600}
+td code{white-space:nowrap}
+.method{border:1px solid var(--line);border-radius:14px;background:var(--surface);margin:14px 0;overflow:hidden}
+.method-head{display:flex;gap:10px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--surface2);flex-wrap:wrap}
+.method-head b{font-family:"JetBrains Mono",monospace;color:#d9e6ff;font-size:14px}
+.method-body{padding:14px 16px}
+.tag{font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.tag.get{color:var(--accent2);border-color:#1f5a47}
+.tag.post{color:var(--accent);border-color:#274a80}
+.tag.legacy{color:var(--warn);border-color:#5c4a1f}
+footer{border-top:1px solid var(--line);padding:22px 20px;color:var(--muted);font-size:13px;text-align:center}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}aside{position:static;max-height:none;order:2}}
+</style>
+</head>
+<body>
+<header>
+  <div class="nav">
+    <a class="brand" href="/">Hydra <span>API</span></a>
+    <nav class="nav-links">
+      <a href="#quickstart">Быстрый старт</a>
+      <a href="#auth">Авторизация</a>
+      <a href="#methods">Методы</a>
+      <a href="#webhook">Webhook</a>
+      <a href="#miniapps">Mini Apps</a>
+      <a href="#security">Безопасность</a>
+      <a href="/openapi.yaml">OpenAPI</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap">
+<aside>
+  <h4>Начало</h4>
+  <a href="#quickstart">Быстрый старт</a>
+  <a href="#auth">Авторизация</a>
+  <a href="#errors">Ошибки и лимиты</a>
+  <h4>Bot API</h4>
+  <a href="#updates">Получение обновлений</a>
+  <a href="#methods">Справочник методов</a>
+  <a href="#send">Отправка сообщений</a>
+  <a href="#media">Медиа</a>
+  <a href="#keyboards">Кнопки и callbacks</a>
+  <a href="#webhook">Webhook</a>
+  <h4>Mini Apps</h4>
+  <a href="#miniapps">Обзор</a>
+  <a href="#initdata">initData v2</a>
+  <a href="#bridge">JS-мост window.Hydra</a>
+  <a href="#verify">Проверка на сервере</a>
+  <h4>Дополнительно</h4>
+  <a href="#security">Безопасность</a>
+  <a href="#migration">Переход с Telegram</a>
+  <a href="#changelog">Changelog</a>
+</aside>
+<main>
+<div class="hero">
+  <h1>Hydra Bot API</h1>
+  <p>HTTP API для ботов и мини-приложений Hydra. Привычная модель Telegram Bot API поверх XMPP-инфраструктуры Hydra: long polling, webhook, сообщения, медиа, inline-кнопки и подписанные initData для WebView.</p>
+  <div>
+    <span class="pill">Base URL <b>https://api.hydrachat.online</b></span>
+    <span class="pill">Версия <b>1.0</b></span>
+    <span class="pill">Формат <b>JSON / multipart</b></span>
+    <span class="pill">OpenAPI <b><a href="/openapi.yaml">openapi.yaml</a></b></span>
+  </div>
+</div>
+
+<section id="quickstart">
+<h2>Быстрый старт</h2>
+<ol>
+  <li>Откройте в Hydra бота <code>@botfather_bot</code> и создайте бота командой <code>/newbot</code> (имя должно заканчиваться на <code>_bot</code>).</li>
+  <li>Скопируйте <b>Bot API токен</b> вида <code>hbot_имя_...</code>. Он показывается один раз; повторно — <code>/show</code>, перевыпуск — <code>/token</code>.</li>
+  <li>Проверьте токен запросом <code>getMe</code>.</li>
+</ol>
+<pre><code>curl -s https://api.hydrachat.online/v1/bot/getMe \
+  -H "Authorization: Bearer $HYDRA_BOT_TOKEN"</code></pre>
+<pre><code>{
+  "ok": true,
+  "result": {
+    "id": "my_bot@localhost",
+    "is_bot": true,
+    "first_name": "my_bot",
+    "username": "my_bot",
+    "api_version": "1.0"
+  }
+}</code></pre>
+<div class="note">Токен — секрет. Не храните его в клиентском коде (APK/JS мини-приложения), не коммитьте в git и не передавайте в URL новых интеграций. Используйте заголовок <code>Authorization</code>.</div>
+</section>
+
+<section id="auth">
+<h2>Авторизация</h2>
+<p>Канонический способ — заголовок:</p>
+<pre><code>Authorization: Bearer hbot_my_bot_xxxxxxxxxxxxxxxx</code></pre>
+<p>Также поддерживается <code>X-Bot-Token: hbot_...</code>. Старый путь <code>/bot&lt;TOKEN&gt;/&lt;method&gt;</code> работает в режиме совместимости на переходный период, но токен в URL может попасть в логи прокси — не используйте его в новых проектах.</p>
+<table>
+<tr><th>Способ</th><th>Пример</th><th>Статус</th></tr>
+<tr><td>Bearer-заголовок</td><td><code>GET /v1/bot/getMe</code></td><td>рекомендуется</td></tr>
+<tr><td>X-Bot-Token</td><td><code>GET /v1/bot/getMe</code></td><td>поддерживается</td></tr>
+<tr><td>Токен в пути</td><td><code>POST /bot&lt;TOKEN&gt;/sendMessage</code></td><td>legacy, будет отключён</td></tr>
+</table>
+<p>Токен выпускается BotFather и хранится на сервере только в виде SHA-256 хеша; сам токен лежит в шифрованном хранилище. При <code>/token</code> старый токен и XMPP-сессия бота отзываются сразу.</p>
+</section>
+
+<section id="errors">
+<h2>Ошибки и лимиты</h2>
+<pre><code>{
+  "ok": false,
+  "error_code": 400,
+  "description": "Bad Request: chat_id and text are required"
+}</code></pre>
+<table>
+<tr><th>HTTP</th><th>Значение</th></tr>
+<tr><td>400</td><td>Неверные параметры запроса</td></tr>
+<tr><td>401</td><td>Неизвестный или отозванный токен</td></tr>
+<tr><td>404</td><td>Неизвестный метод</td></tr>
+<tr><td>409</td><td>Конфликт: <code>getUpdates</code> при установленном webhook</td></tr>
+<tr><td>429</td><td>Превышен лимит запросов (по токену)</td></tr>
+<tr><td>502 / 503</td><td>Ошибка медиа-сервиса / бот подключается, повторите позже</td></tr>
+</table>
+<p>Базовый лимит: 120 запросов в минуту на бота. Размер файла — до 100 МБ. Таймаут long polling — до 30 секунд.</p>
+</section>
+
+<section id="updates">
+<h2>Получение обновлений</h2>
+<p>Два взаимоисключающих способа: <code>getUpdates</code> (long polling) или <code>setWebhook</code>. Пока webhook установлен, <code>getUpdates</code> возвращает 409.</p>
+<h3>getUpdates</h3>
+<p>Параметры: <code>offset</code> (вернуть обновления с <code>update_id &gt;= offset</code>), <code>timeout</code> (0–30 c), <code>limit</code> (по умолчанию 100).</p>
+<pre><code>curl -s "https://api.hydrachat.online/v1/bot/getUpdates?timeout=25&amp;offset=$OFFSET" \
+  -H "Authorization: Bearer $HYDRA_BOT_TOKEN"</code></pre>
+<pre><code>{
+  "ok": true,
+  "result": [
+    {
+      "update_id": 42,
+      "message": {
+        "message_id": "7f3c...",
+        "from": {"id": "alice@localhost", "type": "user"},
+        "chat": {"id": "alice@localhost", "type": "private"},
+        "date": 1790000000,
+        "text": "Привет, бот"
+      }
+    }
+  ]
+}</code></pre>
+<h3>Типы обновлений</h3>
+<table>
+<tr><th>Поле</th><th>Описание</th></tr>
+<tr><td><code>message</code></td><td>Входящее личное сообщение пользователя боту</td></tr>
+<tr><td><code>callback_query</code></td><td>Нажатие inline-кнопки; содержит <code>id</code>, <code>data</code>, <code>from</code>, <code>message</code></td></tr>
+</table>
+</section>
+
+<section id="methods">
+<h2>Справочник методов</h2>
+<p>Все методы вызываются как <code>GET</code> или <code>POST</code> на <code>https://api.hydrachat.online/v1/bot/&lt;method&gt;</code>. Параметры можно передавать в JSON-теле, query string или <code>multipart/form-data</code> (для файлов).</p>
+
+<div class="method"><div class="method-head"><span class="tag get">GET</span><b>getMe</b></div><div class="method-body">
+<p>Информация о боте: <code>id</code>, <code>username</code>, <code>first_name</code>, <code>description</code>, <code>about_text</code>, <code>api_version</code>.</p>
+</div></div>
+
+<div class="method"><div class="method-head"><span class="tag get">GET</span><b>getUpdates</b></div><div class="method-body">
+<p><code>offset</code>, <code>timeout</code>, <code>limit</code>. Возвращает массив обновлений с <code>update_id</code>.</p>
+</div></div>
+
+<div class="method"><div class="method-head"><span class="tag post">POST</span><b>setWebhook</b></div><div class="method-body">
+<p><code>url</code> — только HTTPS, публичный адрес (SSRF-защита); <code>secret_token</code> — 1–256 символов <code>[A-Za-z0-9_-]</code>, будет приходить в заголовке.</p>
+</div></div>
+
+<div class="method"><div class="method-head"><span class="tag get">GET</span><b>getWebhookInfo</b></div><div class="method-body">
+<p>Возвращает <code>url</code> и <code>pending_update_count</code>.</p>
+</div></div>
+
+<div class="method"><div class="method-head"><span class="tag post">POST</span><b>deleteWebhook</b></div><div class="method-body">
+<p>Снимает webhook и очищает <code>secret_token</code>.</p>
+</div></div>
+
+<div class="method"><div class="method-head"><span class="tag get">GET</span><b>getMyCommands</b></div><div class="method-body">
+<p>Список команд бота: <code>[{"command":"start","description":"..."}]</code>.</p>
+</div></div>
+
+<div class="method"><div class="method-head"><span class="tag post">POST</span><b>setMyCommands</b></div><div class="method-body">
+<p><code>commands</code> — массив до 100 объектов <code>{command, description}</code>. Имя команды: <code>[a-z0-9_]{1,32}</code>, описание до 256 символов.</p>
+</div></div>
+
+<div class="method"><div class="method-head"><span class="tag post">POST</span><b>deleteMyCommands</b></div><div class="method-body">
+<p>Очищает список команд.</p>
+</div></div>
+
+<div class="method"><div class="method-head"><span class="tag post">POST</span><b>sendMessage</b></div><div class="method-body">
+<p><code>chat_id</code> (JID пользователя или имя без домена), <code>text</code>, опционально <code>reply_markup</code> с <code>inline_keyboard</code>. Возвращает объект сообщения с <code>message_id</code>.</p>
+</div></div>
+
+<div class="method"><div class="method-head"><span class="tag post">POST</span><b>editMessageText</b></div><div class="method-body">
+<p><code>chat_id</code>, <code>message_id</code>, <code>text</code>. Отправляет клиенту команду редактирования.</p>
+</div></div>
+
+<div class="method"><div class="method-head"><span class="tag post">POST</span><b>deleteMessage</b></div><div class="method-body">
+<p><code>chat_id</code>, <code>message_id</code>. Удаляет сообщение у пользователя.</p>
+</div></div>
+
+<div class="method"><div class="method-head"><span class="tag post">POST</span><b>forwardMessage</b></div><div class="method-body">
+<p><code>chat_id</code> (куда), <code>message_id</code> (исходное сообщение бота, хранится 30 дней).</p>
+</div></div>
+
+<div class="method"><div class="method-head"><span class="tag post">POST</span><b>sendPhoto</b></div><div class="method-body">
+<p><code>chat_id</code>, файл в поле <code>photo</code> (multipart) или <code>photo_url</code>, опционально <code>caption</code>. Максимум 100 МБ.</p>
+</div></div>
+
+<div class="method"><div class="method-head"><span class="tag post">POST</span><b>sendDocument</b></div><div class="method-body">
+<p><code>chat_id</code>, файл в поле <code>document</code> или <code>document_url</code>, опционально <code>caption</code>.</p>
+</div></div>
+
+<div class="method"><div class="method-head"><span class="tag post">POST</span><b>answerCallbackQuery</b></div><div class="method-body">
+<p><code>callback_query_id</code>, опционально <code>text</code> — ответ пользователю на нажатие кнопки.</p>
+</div></div>
+
+<div class="method"><div class="method-head"><span class="tag post">POST</span><b>sendChatAction</b></div><div class="method-body">
+<p><code>chat_id</code>, <code>action</code>: <code>typing</code>, <code>upload_photo</code>, <code>upload_document</code>, <code>upload_video</code>, <code>upload_voice</code>, <code>record_video</code>, <code>record_voice</code>, <code>choose_sticker</code>, <code>find_location</code>, <code>edit_message_text</code>.</p>
+</div></div>
+
+<div class="method"><div class="method-head"><span class="tag get">GET</span><b>healthz</b></div><div class="method-body">
+<p><code>https://api.hydrachat.online/healthz</code> — проверка доступности шлюза, без авторизации.</p>
+</div></div>
+
+<div class="note">Методы, требующие новых возможностей XMPP-протокола и Android-клиента (опросы, реакции, inline-режим, платежи, стикеры-паки и т.п.), в v1 не заявлены. Список выше — фактически поддерживаемый контракт.</div>
+</section>
+
+<section id="send">
+<h2>Отправка сообщений</h2>
+<pre><code>curl -s https://api.hydrachat.online/v1/bot/sendMessage \
+  -H "Authorization: Bearer $HYDRA_BOT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"chat_id":"alice@localhost","text":"Привет из Bot API!"}'</code></pre>
+<pre><code>{
+  "ok": true,
+  "result": {
+    "message_id": "9c1e...",
+    "from": {"id": "my_bot@localhost"},
+    "chat": {"id": "alice@localhost", "type": "private"},
+    "date": 1790000000,
+    "text": "Привет из Bot API!"
+  }
+}</code></pre>
+</section>
+
+<section id="media">
+<h2>Медиа</h2>
+<pre><code>curl -s https://api.hydrachat.online/v1/bot/sendPhoto \
+  -H "Authorization: Bearer $HYDRA_BOT_TOKEN" \
+  -F chat_id=alice@localhost \
+  -F caption="Скриншот" \
+  -F photo=@photo.png</code></pre>
+<p>Файл шифруется ключом получателя и загружается в медиасервис Hydra. В ответе возвращается <code>file_id</code> / <code>file_url</code>. Альтернатива загрузке — <code>photo_url</code>/<code>document_url</code> (только публичные HTTPS-адреса, SSRF-проверка).</p>
+</section>
+
+<section id="keyboards">
+<h2>Кнопки и callbacks</h2>
+<pre><code>{
+  "chat_id": "alice@localhost",
+  "text": "Выберите действие",
+  "reply_markup": {
+    "inline_keyboard": [[
+      {"text": "Открыть", "callback_data": "open"},
+      {"text": "Помощь", "callback_data": "help"}
+    ]]
+  }
+}</code></pre>
+<p>Нажатие приходит обновлением <code>callback_query</code> с <code>id</code> и <code>data</code>. Ответьте <code>answerCallbackQuery</code> с <code>callback_query_id</code>.</p>
+</section>
+
+<section id="webhook">
+<h2>Webhook</h2>
+<p>Установите HTTPS-адрес:</p>
+<pre><code>curl -s https://api.hydrachat.online/v1/bot/setWebhook \
+  -H "Authorization: Bearer $HYDRA_BOT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://example.com/hydra/webhook","secret_token":"my-secret-123"}'</code></pre>
+<p>Каждый POST содержит JSON-обновление (как элемент <code>getUpdates</code>) и заголовки:</p>
+<table>
+<tr><th>Заголовок</th><th>Назначение</th></tr>
+<tr><td><code>X-Hydra-Bot-Api-Secret-Token</code></td><td>Ваш <code>secret_token</code> (если задан)</td></tr>
+<tr><td><code>X-Hydra-Timestamp</code></td><td>Unix-время отправки</td></tr>
+<tr><td><code>X-Hydra-Signature</code></td><td><code>sha256=HMAC_SHA256(key, timestamp + "." + raw_body)</code></td></tr>
+</table>
+<p>Ключ подписи: <code>secret_token</code>, если он задан, иначе токен бота. Проверяйте подпись и свежесть timestamp (±5 минут), не полагайтесь только на secret-заголовок.</p>
+<pre><code>import hashlib, hmac, time
+
+def verify_webhook(secret: str, timestamp: str, body: bytes, signature: str) -> bool:
+    if abs(time.time() - int(timestamp)) &gt; 300:
+        return False
+    expected = "sha256=" + hmac.new(
+        secret.encode(), timestamp.encode() + b"." + body, hashlib.sha256
+    ).hexdigest()
+    return hmac.compare_digest(expected, signature)</code></pre>
+<p>Доставка: до 3 попыток с паузой, таймаут 10 секунд, ответ 2xx считается успехом. URL проверяется на публичность (private/loopback/link-local запрещены), разрешён только HTTPS.</p>
+</section>
+
+<section id="miniapps">
+<h2>Mini Apps API</h2>
+<p>Мини-приложение — обычная веб-страница, открываемая в WebView Hydra. Клиент внедряет JS-объект <code>window.Hydra</code> и передаёт подписанный <code>initData</code>. Секреты бота никогда не попадают в WebView.</p>
+<h3 id="initdata">initData v2 (подпись на бота)</h3>
+<p>Платформа подписывает данные пользователя ключом конкретного бота:</p>
+<pre><code>secret_key = HMAC_SHA256(key=b"WebAppData", msg=bot_token)
+data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(fields))
+hash = HMAC_SHA256(key=secret_key, msg=data_check_string).hexdigest()</code></pre>
+<p>Поля: <code>user</code>, <code>bot</code>, <code>app_id</code>, <code>auth_date</code>, <code>query_id</code>, <code>signature_version=2</code>. Строка <code>initData</code> URL-encoded, как в Telegram. <code>auth_date</code> действителен 5 минут; привязывайте проверку к <code>bot</code> и <code>app_id</code>.</p>
+<div class="note">Переходный период: старый формат с общим секретом ещё принимается сервером (dual-mode), но новые приложения должны использовать v2. После завершения миграции legacy-формат будет отключён.</div>
+<h3 id="bridge">JS-мост window.Hydra</h3>
+<table>
+<tr><th>Метод</th><th>Описание</th></tr>
+<tr><td><code>Hydra.initData()</code></td><td>Подписанная строка initData</td></tr>
+<tr><td><code>Hydra.initDataUnsafe()</code></td><td>Непроверенные данные пользователя (только для UI)</td></tr>
+<tr><td><code>Hydra.getUserId()</code></td><td>JID пользователя</td></tr>
+<tr><td><code>Hydra.getChatId()</code></td><td>Идентификатор чата, если открыто из чата</td></tr>
+<tr><td><code>Hydra.themeParams()</code>, <code>Hydra.colorScheme()</code></td><td>Тема клиента</td></tr>
+<tr><td><code>Hydra.hasPermission(permission)</code></td><td>Проверка разрешения мини-приложения</td></tr>
+<tr><td><code>Hydra.hapticImpact/Selection/Notification()</code></td><td>Тактильная обратная связь</td></tr>
+<tr><td><code>Hydra.mainButtonSetText/Show/Hide()</code>, <code>Hydra.backButtonShow/Hide()</code></td><td>Кнопки управления</td></tr>
+<tr><td><code>Hydra.openLink(url)</code>, <code>Hydra.close()</code></td><td>Внешняя ссылка / закрыть мини-приложение</td></tr>
+<tr><td><code>Hydra.setWidgetData/getWidgetData</code></td><td>Данные виджета на главной</td></tr>
+<tr><td><code>Hydra.cloudStorageGet/Set/Remove</code></td><td>Облачное хранилище приложения</td></tr>
+</table>
+<h3 id="verify">Проверка initData на сервере</h3>
+<pre><code>import hashlib, hmac, time, urllib.parse
+
+def verify_init_data(init_data: str, bot_token: str, app_id: str = "", max_age: int = 300):
+    pairs = dict(urllib.parse.parse_qsl(init_data, keep_blank_values=True))
+    provided = pairs.pop("hash", "")
+    if not provided:
+        return None
+    dcs = "\n".join(f"{k}={pairs[k]}" for k in sorted(pairs))
+    secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
+    expected = hmac.new(secret, dcs.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, provided):
+        return None
+    if pairs.get("signature_version") != "2":
+        return None
+    if app_id and pairs.get("app_id") != app_id:
+        return None
+    if abs(time.time() - int(pairs.get("auth_date", "0"))) &gt; max_age:
+        return None
+    return pairs</code></pre>
+<p>Получайте initData в мини-приложении через <code>window.Hydra.initData()</code> и передавайте на свой backend в теле POST-запроса (не в query string, чтобы не попадало в логи).</p>
+</section>
+
+<section id="security">
+<h2>Безопасность</h2>
+<ul>
+  <li><b>Токены:</b> 256 бит энтропии, в <code>bots.json</code> только SHA-256, значения — в AES-256-GCM хранилище (0600). Ротация через BotFather отзывает старый токен и XMPP-сессию.</li>
+  <li><b>XMPP-пароль отделён от API-токена</b> и доступен только шлюзу.</li>
+  <li><b>Webhook:</b> только HTTPS, SSRF-защита с проверкой всех адресов и редиректов, HMAC-подпись, secret-заголовок, таймауты и ограниченные ретраи.</li>
+  <li><b>Mini Apps:</b> per-bot ключ подписи, аудитория <code>bot</code>/<code>app_id</code>, короткий TTL, JS-мост только с whitelisted методами, без доступа к токенам.</li>
+  <li><b>Изоляция:</b> шлюз слушает только внутренний интерфейс <code>172.17.0.1:8789</code>; наружу — Caddy с TLS. Админ-панель ботам недоступна.</li>
+  <li><b>Логи:</b> access-log шлюза отключён, legacy-путь с токеном в URL исключён из логов Caddy; токены не пишутся в ошибки.</li>
+  <li><b>Лимиты:</b> 120 запросов/мин на бота, лимит размера тела и файлов, rate-limit по токену.</li>
+</ul>
+</section>
+
+<section id="migration">
+<h2>Переход с Telegram Bot API</h2>
+<table>
+<tr><th>Telegram</th><th>Hydra</th></tr>
+<tr><td><code>https://api.telegram.org/bot&lt;TOKEN&gt;/&lt;method&gt;</code></td><td><code>https://api.hydrachat.online/v1/bot/&lt;method&gt;</code> + <code>Authorization: Bearer &lt;TOKEN&gt;</code></td></tr>
+<tr><td><code>chat_id</code> — числовой ID</td><td><code>chat_id</code> — JID (<code>user@localhost</code>) или имя пользователя</td></tr>
+<tr><td><code>message_id</code> — число</td><td><code>message_id</code> — строка (UUID)</td></tr>
+<tr><td>Webhook secret header <code>X-Telegram-Bot-Api-Secret-Token</code></td><td><code>X-Hydra-Bot-Api-Secret-Token</code> (+ старый заголовок для совместимости), плюс <code>X-Hydra-Signature</code></td></tr>
+<tr><td><code>initData</code> HMAC от токена бота</td><td>Та же схема (<code>HMAC("WebAppData", token)</code>) в v2</td></tr>
+<tr><td>Формат ответа <code>{ok,result}</code></td><td>Совпадает; ошибки <code>{ok:false,error_code,description}</code></td></tr>
+</table>
+<p>Часть методов Telegram (<code>sendPoll</code>, <code>sendSticker</code>, inline-режим, платежи, реакции) в Hydra v1 отсутствует — проверяйте <a href="#methods">справочник</a>.</p>
+</section>
+
+<section id="changelog">
+<h2>Changelog</h2>
+<ul>
+  <li><b>1.0</b> — публичный запуск <code>api.hydrachat.online</code>: Bearer-авторизация, раздельные API-токен и XMPP-пароль, шифрованное хранилище секретов, HMAC-подпись webhook, HTTPS-only webhook, <code>initData v2</code> с dual-mode, документация и OpenAPI.</li>
+</ul>
+</section>
+</main>
+</div>
+<footer>Hydra API · <a href="/openapi.yaml">OpenAPI 3.1</a> · <a href="https://hydrachat.online/docs/ru/">Документация Hydra</a> · <a href="https://hydrachat.online/privacy.html">Конфиденциальность</a></footer>
+</body>
+</html>

@@ -1271,6 +1271,11 @@ public class BotsActivity extends BaseActivity {
         if (inst > 0) {
             metaParts.add(getString(R.string.catalog_installs_short, inst));
         }
+        // Mini-app cards always show the comment count (even 0) so the catalog
+        // has a single, predictable stats line: rating · installs · comments.
+        if (b.commentsCount > 0 || "miniapp".equalsIgnoreCase(b.type)) {
+            metaParts.add(getString(R.string.bots_stats_comments, b.commentsCount));
+        }
         if (stats != null) {
             android.text.SpannableStringBuilder meta = new android.text.SpannableStringBuilder();
             if (!at.isEmpty()) {

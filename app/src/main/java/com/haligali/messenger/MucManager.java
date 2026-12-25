@@ -618,19 +618,15 @@ public final class MucManager {
                         com.haligali.messenger.model.ChatType rt = ChatStore.typeOf(roomJid);
                         if (rt != com.haligali.messenger.model.ChatType.CHANNEL
                                 && rt != com.haligali.messenger.model.ChatType.GROUP) {
-                            if (roomJid.toLowerCase().contains("hydranews")) {
-                                ChatStore.setType(roomJid, com.haligali.messenger.model.ChatType.CHANNEL);
-                            } else {
-                                final String rj = roomJid;
-                                new Thread(() -> {
-                                    try {
-                                        com.haligali.messenger.model.ChatType detected = xmpp.detectRoomType(rj);
-                                        ChatStore.setType(rj, detected);
-                                    } catch (Throwable t) {
-                                        DiagLog.w("MUC", "room type detect failed room=" + rj + ": " + t);
-                                    }
-                                }, "room-type-detect").start();
-                            }
+                            final String rj = roomJid;
+                            new Thread(() -> {
+                                try {
+                                    com.haligali.messenger.model.ChatType detected = xmpp.detectRoomType(rj);
+                                    ChatStore.setType(rj, detected);
+                                } catch (Throwable t) {
+                                    DiagLog.w("MUC", "room type detect failed room=" + rj + ": " + t);
+                                }
+                            }, "room-type-detect").start();
                         }
                     } catch (Throwable t) {
                         DiagLog.w("MUC", "room type ensure failed room=" + roomJid + ": " + t);

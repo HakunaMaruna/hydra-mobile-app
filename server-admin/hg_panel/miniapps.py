@@ -14,9 +14,20 @@ import json
 import os
 import re
 import secrets
+import sys
 import threading
 import time
 import urllib.parse
+import uuid
+
+for _p in ("/opt/botapi",
+           os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "server", "botapi"))):
+    if os.path.isdir(_p) and _p not in sys.path:
+        sys.path.insert(0, _p)
+try:
+    import botsecrets
+except Exception:  # pragma: no cover
+    botsecrets = None
 
 MINIAPP_RATINGS_FILE = os.environ.get(
     "MINIAPP_RATINGS_FILE", "/var/lib/hg-server-admin/miniapp_ratings.json")
@@ -135,14 +146,54 @@ def miniapp_ratings_get(app_id):
     }
 
 
-def verify_init_data(init_data, secret=None):
+def derive_initdata_secret(bot_token):
+    """Ключ подписи initData для конкретного бота (Telegram-схема).
+
+    secret_key = HMAC_SHA256(key="WebAppData", msg=bot_token).
+    Утечка/компрометация одного бота не позволяет подписывать данные
+    для других ботов.
+    """
+    return hmac.new(b"WebAppData", str(bot_token or "").encode("utf-8"),
+                    hashlib.sha256).digest()
+
+
+def _initdata_dcs(data):
+    return "\n".join("%s=%s" % (k, data[k]) for k in sorted(data.keys()))
+
+
+def sign_init_data_v2(bot_token, user, bot, app_id="", auth_date=None,
+                      query_id=None):
+    """Подписать initData per-bot ключом. -> (initData, data_dict)."""
+    if auth_date is None:
+        auth_date = int(time.time())
+    query_id = str(query_id or uuid.uuid4().hex)
+    data = {
+        "user": str(user),
+        "bot": str(bot),
+        "auth_date": str(int(auth_date)),
+        "query_id": query_id,
+        "signature_version": "2",
+    }
+    if app_id:
+        data["app_id"] = str(app_id)
+    dcs = _initdata_dcs(data)
+    calc = hmac.new(derive_initdata_secret(bot_token),
+                    dcs.encode("utf-8"), hashlib.sha256).hexdigest()
+    pairs = [(k, data[k]) for k in sorted(data.keys())] + [("hash", calc)]
+    return urllib.parse.urlencode(pairs), data
+
+
+def verify_init_data(init_data, secret=None, expected_app_id=None,
+                     expected_bot=None, max_age=86400):
     """Verify a Telegram-style initData string. Returns (ok, parsed_dict).
 
     Security: hash is mandatory; missing/invalid signature fails closed.
+    Поддерживает два формата (dual-mode переходного периода):
+      * v2 — подпись per-bot ключом, обязательны поля ``bot`` и
+        ``signature_version=2``; ключ берётся из секретов бота;
+      * legacy — общий MINIAPP_SECRET (будет отключён после перехода).
+    expected_app_id/expected_bot привязывают подпись к аудитории.
     """
-    secret = MINIAPP_SECRET if secret is None else str(secret).strip()
-    if not secret or secret == "HydraMiniAppSecret":
-        return False, {}
     if not isinstance(init_data, str) or not init_data.strip():
         return False, {}
     try:
@@ -158,15 +209,37 @@ def verify_init_data(init_data, secret=None):
             data[k] = v
     if not provided_hash:
         return False, data
-    # data_check_string: sorted keys, "key=value", joined by "\n"
-    dcs = "\n".join("%s=%s" % (k, data[k]) for k in sorted(data.keys()))
-    calc = hmac.new(secret.encode("utf-8"), dcs.encode("utf-8"), hashlib.sha256).hexdigest()
+    dcs = _initdata_dcs(data)
+    is_v2 = str(data.get("signature_version") or "") == "2" or "bot" in data
+    if is_v2:
+        bot = str(data.get("bot") or "").strip().lower()
+        if not bot or botsecrets is None:
+            return False, data
+        try:
+            bot_token = botsecrets.get_api_token(bot)
+        except Exception:
+            bot_token = ""
+        if not bot_token:
+            return False, data
+        calc = hmac.new(derive_initdata_secret(bot_token),
+                        dcs.encode("utf-8"), hashlib.sha256).hexdigest()
+        max_age = min(int(max_age), 300)
+    else:
+        sec = MINIAPP_SECRET if secret is None else str(secret).strip()
+        if not sec or sec == "HydraMiniAppSecret":
+            return False, data
+        calc = hmac.new(sec.encode("utf-8"), dcs.encode("utf-8"),
+                        hashlib.sha256).hexdigest()
     if not hmac.compare_digest(calc, provided_hash):
         return False, data
-    # Optional: check auth_date freshness (1 day).
+    # Audience binding: если приложение/бот ожидаются — они должны совпасть.
+    if expected_app_id and str(data.get("app_id") or "") != str(expected_app_id):
+        return False, data
+    if expected_bot and str(data.get("bot") or "").strip().lower() != str(expected_bot).strip().lower():
+        return False, data
     try:
         auth_date = int(data.get("auth_date", "0"))
-        if auth_date and abs(time.time() - auth_date) > 86400:
+        if auth_date and abs(time.time() - auth_date) > max_age:
             return False, data
     except Exception:
         pass

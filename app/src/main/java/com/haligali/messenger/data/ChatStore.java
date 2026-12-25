@@ -570,6 +570,33 @@ public final class ChatStore {
         if (changed) notifyChanged();
     }
 
+    /**
+     * Mark an outgoing message failed when the server rejects its stanza.
+     * Errors may arrive from the peer or from the server, so the thread is
+     * found by message id rather than by the error stanza's from field.
+     */
+    public static synchronized boolean markFailedById(@Nullable String id) {
+        if (id == null || id.isEmpty()) return false;
+        boolean changed = false;
+        for (List<Msg> list : threads.values()) {
+            for (Msg m : list) {
+                if (m != null && id.equals(m.id) && m.outgoing && m.status <= 0) {
+                    m.status = -1;
+                    changed = true;
+                    if (appCtx != null) {
+                        final Context ctx = appCtx;
+                        final String mid = m.id;
+                        dbExecute("markFailed", () -> {
+                            try { AppDatabase.get(ctx).messages().updateStatus(mid, -1); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("STORE", "markFailed persist failed id=" + mid + ": " + t); }
+                        });
+                    }
+                }
+            }
+        }
+        if (changed) notifyChanged();
+        return changed;
+    }
+
     public static synchronized void markReadById(@Nullable String id) {
         if (id == null || id.isEmpty()) return;
         boolean changed = false;

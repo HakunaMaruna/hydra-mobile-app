@@ -19,6 +19,7 @@ import re
 import secrets
 import ssl
 import subprocess
+import sys
 import threading
 import time
 from datetime import datetime, timezone
@@ -27,6 +28,12 @@ import slixmpp
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+# Общий модуль секретов ботов лежит рядом с Bot API gateway (/opt/botapi).
+for _p in ("/opt/botapi", os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "botapi"))):
+    if os.path.isdir(_p) and _p not in sys.path:
+        sys.path.insert(0, _p)
+import botsecrets  # noqa: E402
 
 BASE_DIR = "/opt/botfather"
 HOST_CONNECT = "127.0.0.1"          # ejabberd container is on host network
@@ -1123,16 +1130,26 @@ class BotFather(slixmpp.ClientXMPP):
             # token could not be delivered.
             self.notice_plain(bare, "🔒 Токен отправляю только в защищённом чате. Откройте защищённый чат со мной в приложении Hydra (напишите любое сообщение, ключ подхватится автоматически), затем отправьте имя бота ещё раз.")
             return False
-        token = secrets.token_urlsafe(32)
-        _rc, out = ejabberdctl("register", name, DOMAIN, token)
+        # XMPP-пароль и API-токен — разные секреты. В bots.json только хеши,
+        # сами значения лежат в шифрованном хранилище gateway (botsecrets).
+        xmpp_password = secrets.token_urlsafe(32)
+        api_token = botsecrets.generate_api_token(name)
+        _rc, out = ejabberdctl("register", name, DOMAIN, xmpp_password)
         if name not in registered_users():
             self.send_text(bare, "❌ Не удалось зарегистрировать бота: " + (out[:200] or "ejabberdctl error"))
+            return True
+        try:
+            botsecrets.set_bot_secret(name, xmpp_password=xmpp_password,
+                                      api_token=api_token)
+        except Exception as e:
+            self.send_text(bare, "❌ Не удалось сохранить секреты бота: " + str(e)[:120])
             return True
         new_rec = {
             "owner": bare,
             "created": datetime.now(timezone.utc).isoformat(),
-            "token": token,
-            "token_sha256": hashlib.sha256(token.encode()).hexdigest(),
+            "token_sha256": botsecrets.token_sha256(api_token),
+            "api_token_sha256": botsecrets.token_sha256(api_token),
+            "xmpp_pass_sha256": botsecrets.token_sha256(xmpp_password),
             "webhook_url": None,
             "webhook_secret": None,
             # Private by default: a new bot enters the public catalog only
@@ -1146,17 +1163,18 @@ class BotFather(slixmpp.ClientXMPP):
             "🎉 <b>Бот создан!</b>\n\n"
             f"<b>Адрес:</b> @{esc(name)}\n"
             f"<b>Профиль:</b> https://hydrachat.online/b/{esc(name)}\n\n"
-            "🔑 <b>Токен</b> — нажмите, чтобы скопировать:\n"
-            f"{code(token)}\n\n"
+            "🔑 <b>Bot API токен</b> — нажмите, чтобы скопировать:\n"
+            f"{code(api_token)}\n\n"
             "<b>Подключение</b>\n"
-            f"Сервер: {code('%s:%s' % (HOST_PUBLIC, PORT))}\n"
-            f"Логин: адрес бота @{esc(name)}, пароль — токен\n\n"
-            "⚠️ Токен — пароль бота, никому его не передавайте. "
-            f"Потеряли? <code>/show {esc(name)}</code> покажет его снова, "
-            f"<code>/token {esc(name)}</code> выпустит новый.\n"
+            f"База API: {code('https://api.hydrachat.online/v1/bot')}\n"
+            "Заголовок: <code>Authorization: Bearer &lt;токен&gt;</code>\n"
+            "Пример: <code>GET /getMe</code>\n\n"
+            "⚠️ Токен никому не передавайте. "
+            f"<code>/show {esc(name)}</code> покажет его снова, "
+            f"<code>/token {esc(name)}</code> выпустит новый (старый сразу перестанет работать).\n"
             "🔒 Бот <b>не опубликован</b> в каталоге: его видно только вам в /mybots. "
             f"Чтобы показать всем, отправьте <code>/public {esc(name)} on</code> или включите публикацию на странице бота в приложении.\n"
-            "Как оживить бота: https://hydrachat.online/docs/ru/bots.html#create"
+            "Документация: https://api.hydrachat.online/"
         )
         self.send_secret(bare, reply)
         return True
@@ -1169,7 +1187,9 @@ class BotFather(slixmpp.ClientXMPP):
         lines = ["🤖 <b>Ваши боты</b> (%d)" % len(mine)]
         for n in mine:
             rec = self.bots[n]
-            facts = ["токен " + masked(rec.get("token")), "создан " + str(rec.get("created", "?"))[:10]]
+            _tok = botsecrets.get_api_token(n)
+            facts = ["токен " + (masked(_tok) if _tok else "скрыт"),
+                     "создан " + str(rec.get("created", "?"))[:10]]
             # Publish state must be visible here: private is the default.
             facts.append("🌐 в каталоге" if rec.get("public") else "🔒 скрыт из каталога")
             if rec.get("commands"):
@@ -1186,16 +1206,17 @@ class BotFather(slixmpp.ClientXMPP):
         name, rec = self._owned_bot(bare, parts, "Укажите бота: /show <имя>")
         if not name:
             return False
-        token = rec.get("token") or ""
+        token = botsecrets.get_api_token(name)
         if not token:
-            self.send_text(bare, f"❌ У бота @{name} нет сохранённого токена (только хэш). Перевыпустите: /token {name}")
+            self.send_text(bare, f"❌ У бота @{name} нет сохранённого токена. Перевыпустите: /token {name}")
             return False
         return bool(self.send_secret(bare, (
-            f"🔑 <b>Токен бота @{esc(name)}</b>\n"
+            f"🔑 <b>Bot API токен @{esc(name)}</b>\n"
             "Нажмите на токен, чтобы скопировать:\n"
             f"{code(token)}\n\n"
-            f"Сервер: {code('%s:%s' % (HOST_PUBLIC, PORT))}\n"
-            "⚠️ Токен — пароль бота. Никому его не передавайте."
+            f"API: {code('https://api.hydrachat.online/v1/bot')}\n"
+            "Заголовок: <code>Authorization: Bearer &lt;токен&gt;</code>\n"
+            "⚠️ Токен никому не передавайте."
         )))
 
     def cmd_public(self, bare, parts):
@@ -1286,25 +1307,30 @@ class BotFather(slixmpp.ClientXMPP):
         if self.shared_key(bare) is None:
             self.notice_plain(bare, "🔒 Токен отправляю только в защищённом чате. Напишите мне любое сообщение из приложения Hydra (ключ подхватится автоматически), затем повторите /token.")
             return
-        token = secrets.token_urlsafe(32)
-        _rc, out = ejabberdctl("change_password", name, DOMAIN, token)
-        _rc2, out2 = ejabberdctl("check_password", name, DOMAIN, token)
+        xmpp_password = secrets.token_urlsafe(32)
+        api_token = botsecrets.generate_api_token(name)
+        _rc, out = ejabberdctl("change_password", name, DOMAIN, xmpp_password)
+        _rc2, out2 = ejabberdctl("check_password", name, DOMAIN, xmpp_password)
         # ejabberdctl check_password prints nothing on success (rc=0),
         # "Error: false" with rc=1 on mismatch — verify by returncode.
         if _rc2 != 0:
             self.send_text(bare, "❌ Не удалось сменить токен: " + ((out2 or out)[:200] or "ejabberdctl error"))
             return
+        botsecrets.set_bot_secret(name, xmpp_password=xmpp_password,
+                                  api_token=api_token)
         def _apply(bots):
             fresh = bots.get(name) or rec
-            fresh["token"] = token
-            fresh["token_sha256"] = hashlib.sha256(token.encode()).hexdigest()
+            fresh["api_token_sha256"] = botsecrets.token_sha256(api_token)
+            fresh["token_sha256"] = botsecrets.token_sha256(api_token)
+            fresh["xmpp_pass_sha256"] = botsecrets.token_sha256(xmpp_password)
+            fresh.pop("token", None)
             bots[name] = fresh
         self._mutate_bots(_apply)
         self.send_secret(bare, (
-            f"🔄 <b>Новый токен для @{esc(name)}</b>\n"
+            f"🔄 <b>Новый Bot API токен для @{esc(name)}</b>\n"
             "Нажмите на токен, чтобы скопировать:\n"
-            f"{code(token)}\n\n"
-            "Старый токен больше не работает. Шлюз Bot API подхватит новый автоматически."
+            f"{code(api_token)}\n\n"
+            "Старый токен больше не работает. Шлюз Bot API переподключится автоматически."
         ))
         return True
 
@@ -1620,11 +1646,21 @@ class BotFather(slixmpp.ClientXMPP):
             self.send_text(bare, "❌ Не удалось удалить бота: " + (out[:200] or "ejabberdctl error"))
             return
         self._mutate_bots(lambda bots: bots.pop(name, None))
+        try:
+            botsecrets.delete_bot_secret(name)
+        except Exception:
+            pass
         self.send_text(bare, f"🗑 Бот @{name} удалён, токен больше не работает.")
         return True
 
 
 def main():
+    try:
+        moved = botsecrets.migrate_legacy_bots(BOTS_FILE)
+        if moved:
+            log("migrated legacy bot secrets:", moved)
+    except Exception as e:
+        log("migrate legacy bots failed:", repr(e))
     with open(CREDS_FILE, "r", encoding="utf-8") as f:
         password = f.read().strip().splitlines()[0].strip()
     current = {}

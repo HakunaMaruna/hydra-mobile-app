@@ -115,6 +115,12 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final java.util.concurrent.atomic.AtomicBoolean refreshPending = new java.util.concurrent.atomic.AtomicBoolean(false);
     private final Runnable refreshRunnable = () -> { refreshPending.set(false); refresh(); };
+
+    // Mini-apps attached to this channel/group (server-side room_apps list).
+    private volatile java.util.List<com.haligali.messenger.miniapp.CatalogApi.CatalogItem> roomApps =
+            new java.util.ArrayList<>();
+    private volatile long roomAppsFetchedAt = 0L;
+    private volatile boolean roomAppsLoading = false;
     private final Runnable trustListener = () -> ui.post(() -> updateKeyChangeBanner());
 
     // recording state
@@ -278,6 +284,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        try {
         com.haligali.messenger.data.ChatStore.init(this);
         setContentView(R.layout.chatkit_activity_chat);
         callPermissionLauncher = registerForActivityResult(
@@ -368,6 +375,8 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         });
         View chatMenu = findViewById(R.id.chatMenu);
         if (chatMenu != null) chatMenu.setOnClickListener(v -> showChatMenu(v));
+        View roomAppsBtn = findViewById(R.id.roomApps);
+        if (roomAppsBtn != null) roomAppsBtn.setOnClickListener(v -> showRoomAppsSheet());
         View unreadJump = findViewById(R.id.unreadJump);
         if (unreadJump != null) unreadJump.setOnClickListener(v -> jumpToFirstUnread());
         // Multi-select top bar: download, forward, share, delete.
@@ -888,6 +897,17 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         String focusId = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_FOCUS_ID);
         if (focusId != null && !focusId.isEmpty() && list != null) {
             list.postDelayed(() -> jumpToMessage(focusId), 300);
+        }
+        } catch (Throwable t) {
+            // Opening a chat (from the list or a notification) must never crash the app.
+            try { com.haligali.messenger.util.DiagLog.e("CHAT", "open failed peer=" + peer + ": " + t, t); } catch (Throwable logErr) {}
+            try { Toast.makeText(this, R.string.msg_render_failed, Toast.LENGTH_SHORT).show(); } catch (Throwable toastErr) {}
+            try {
+                Intent fallback = new Intent(this, ChatsActivity.class);
+                fallback.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                startActivity(fallback);
+            } catch (Throwable fallbackErr) {}
+            finish();
         }
     }
 
@@ -4586,6 +4606,117 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             startActivity(i);
         }
 
+        // ---------------- room mini-apps ----------------
+
+        /** Load mini-apps attached to this room; throttled unless force=true. */
+        private void refreshRoomApps(boolean force) {
+            if (peer == null || !(ChatStore.isChannel(peer)
+                    || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP)) {
+                updateRoomAppsButton();
+                return;
+            }
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (!force && (roomAppsLoading || (roomAppsFetchedAt > 0L && now - roomAppsFetchedAt < 15000L))) {
+                return;
+            }
+            roomAppsLoading = true;
+            final String room = peer;
+            new Thread(() -> {
+                com.haligali.messenger.miniapp.CatalogApi.RoomApps res = null;
+                try {
+                    res = com.haligali.messenger.miniapp.CatalogApi.fetchRoomAppsSync(
+                            getApplicationContext(), room);
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("ROOM_APPS", "chat load failed: " + t);
+                }
+                final com.haligali.messenger.miniapp.CatalogApi.RoomApps loaded = res;
+                runOnUiThread(() -> {
+                    roomAppsLoading = false;
+                    if (isFinishing() || isDestroyed()) return;
+                    if (peer == null || !peer.equals(room)) return;
+                    if (loaded != null) {
+                        roomApps = new java.util.ArrayList<>(loaded.apps);
+                        roomAppsFetchedAt = android.os.SystemClock.elapsedRealtime();
+                    }
+                    updateRoomAppsButton();
+                });
+            }, "room-apps-chat").start();
+        }
+
+        private void updateRoomAppsButton() {
+            View btn = findViewById(R.id.roomApps);
+            if (btn == null) return;
+            boolean room = false;
+            try {
+                room = peer != null && (ChatStore.isChannel(peer)
+                        || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("ROOM_APPS", "room check failed: " + t);
+            }
+            boolean show = room && roomApps != null && !roomApps.isEmpty();
+            btn.setVisibility(show ? View.VISIBLE : View.GONE);
+        }
+
+        /** App buttons sheet: every attached mini-app is one tap away. */
+        private void showRoomAppsSheet() {
+            java.util.List<com.haligali.messenger.miniapp.CatalogApi.CatalogItem> apps = roomApps;
+            if (apps == null || apps.isEmpty()) {
+                refreshRoomApps(true);
+                return;
+            }
+            final int pad = dp(12);
+            android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+            box.setOrientation(android.widget.LinearLayout.VERTICAL);
+            box.setPadding(pad, dp(4), pad, dp(4));
+            for (final com.haligali.messenger.miniapp.CatalogApi.CatalogItem item : apps) {
+                if (item == null) continue;
+                android.widget.TextView btn = new android.widget.TextView(this);
+                String title = item.title == null || item.title.trim().isEmpty()
+                        ? item.id : item.title.trim();
+                StringBuilder label = new StringBuilder(title);
+                StringBuilder meta = new StringBuilder();
+                if (item.ratingCount > 0 && item.ratingAvg > 0) {
+                    meta.append(getString(R.string.bots_rating,
+                            String.format(java.util.Locale.getDefault(), "%.1f", item.ratingAvg)));
+                }
+                if (item.installsCount > 0) {
+                    if (meta.length() > 0) meta.append(" · ");
+                    meta.append(getString(R.string.catalog_installs_short, item.installsCount));
+                }
+                if (meta.length() > 0) label.append("\n").append(meta);
+                btn.setText(label);
+                btn.setTextColor(getColor(R.color.hg_primary_text));
+                btn.setTextSize(15);
+                btn.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                btn.setPadding(dp(14), dp(10), dp(14), dp(10));
+                btn.setBackgroundResource(R.drawable.bg_btn_secondary);
+                btn.setClickable(true);
+                btn.setFocusable(true);
+                android.widget.LinearLayout.LayoutParams lp =
+                        new android.widget.LinearLayout.LayoutParams(
+                                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.setMargins(0, dp(3), 0, dp(3));
+                btn.setLayoutParams(lp);
+                btn.setOnClickListener(v -> {
+                    try {
+                        com.haligali.messenger.miniapp.MiniAppRegistry.openCatalogItem(
+                                ChatKitChatActivity.this, item);
+                    } catch (Throwable t) {
+                        com.haligali.messenger.util.DiagLog.w("ROOM_APPS", "open failed: " + t);
+                    }
+                });
+                box.addView(btn);
+            }
+            android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+            scroll.addView(box);
+            new androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle(R.string.room_apps_title)
+                    .setView(scroll)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+        }
+
         /** Opens the owner/member channel screen, optionally straight into "invite friends". */
         private void openChannelSettings(boolean invite) {
             android.content.Intent i = new android.content.Intent(this, ChannelSettingsActivity.class);
@@ -4905,6 +5036,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
 
         @Override protected void onResume() {
             super.onResume();
+            try {
             // Entering a chat must never pop the message menu by itself. For
             // the first 800ms any action-menu request is treated as a stray
             // touch from the previous screen and dropped.
@@ -4915,6 +5047,8 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     (android.widget.ImageView) chatWallpaper);
             try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
             applyChannelPermissions();
+            // Force on resume: owner may have just added/removed an app in settings.
+            refreshRoomApps(true);
             updateRoomSecurityBanner();
             updateKeyChangeBanner();
             com.haligali.messenger.util.OmemoTrustStore.addListener(trustListener);
@@ -5010,6 +5144,9 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     }
                 } catch (Throwable ignored) {}
             }, "displayed-on-open").start();
+            } catch (Throwable t) {
+                try { com.haligali.messenger.util.DiagLog.e("CHAT", "resume failed peer=" + peer + ": " + t, t); } catch (Throwable logErr) {}
+            }
         }
 
         @Override protected void onPause() {

@@ -119,6 +119,39 @@ object MiniAppRegistry {
         WebMiniApp(manifest).open(context)
     }
 
+    /** Собрать манифест из серверного элемента каталога (для кнопок запуска в комнате). */
+    @JvmStatic
+    fun manifestFromCatalog(item: CatalogApi.CatalogItem): MiniAppManifest {
+        return MiniAppManifest(
+            id = item.id,
+            title = item.title.ifBlank { item.id },
+            subtitle = item.subtitle,
+            description = item.description,
+            type = if (item.type == "miniapp") "web" else item.type,
+            url = item.url,
+            featured = item.isFeatured,
+            recommended = item.isRecommended,
+            icon = item.icon,
+            photo = item.photo,
+            ratingAvg = item.ratingAvg,
+            ratingCount = item.ratingCount,
+            commentsCount = item.commentsCount,
+            users = item.usersCount,
+            installs = item.installsCount,
+            fullscreen = true,
+            category = item.category,
+            tags = item.tags,
+            badges = item.badges,
+            screenshots = item.screenshots
+        )
+    }
+
+    /** Запуск приложения из каталога/комнаты без опоры на локальный manifests. */
+    @JvmStatic
+    fun openCatalogItem(context: Context, item: CatalogApi.CatalogItem) {
+        openManifest(context, manifestFromCatalog(item))
+    }
+
     /** Обновляет каталог в фоне (не блокирует UI): сначала кэш, затем сеть. */
     fun refreshCatalog(context: Context) {
         refreshCatalog(context, force = false, onUpdated = null)

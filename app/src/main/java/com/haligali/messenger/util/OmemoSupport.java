@@ -14,6 +14,9 @@ import org.jivesoftware.smackx.omemo.OmemoManager;
 import org.jivesoftware.smackx.omemo.OmemoMessage;
 import org.jivesoftware.smackx.omemo.OmemoService;
 import org.jivesoftware.smackx.omemo.element.OmemoElement;
+import org.jivesoftware.smackx.omemo.exceptions.CorruptedOmemoKeyException;
+import org.jivesoftware.smackx.omemo.exceptions.UndecidedOmemoIdentityException;
+import org.jivesoftware.smackx.omemo.internal.OmemoCachedDeviceList;
 import org.jivesoftware.smackx.muc.MultiUserChat;
 import org.jivesoftware.smackx.omemo.internal.OmemoDevice;
 import org.jivesoftware.smackx.omemo.listener.OmemoMessageListener;
@@ -60,6 +63,12 @@ public final class OmemoSupport {
 
     private OmemoManager omemoManager;
     public volatile boolean available;
+    /** Backend store we installed; used to prune devices that have no bundle/identity. */
+    private volatile SignalFileBasedOmemoStore store;
+    /** Devices recently proven to be stale (no bundle/identity), with expiry epoch ms. */
+    private final java.util.concurrent.ConcurrentHashMap<String, Long> staleDeviceUntil =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long STALE_DEVICE_TTL_MS = 10 * 60_000L;
 
     /** Connection the current OMEMO manager is bound to (null if unbound). */
     private volatile AbstractXMPPConnection boundConn;
@@ -144,6 +153,84 @@ public final class OmemoSupport {
         return children != null && children.length > 0;
     }
 
+    /**
+     * Quarantine local device directories whose identity key is missing or
+     * corrupted. Smack always picks the smallest local device id, so one broken
+     * leftover directory disables OMEMO initialization forever ("key not
+     * ready") while its PEP listener keeps re-publishing that dead id. Renaming
+     * the directory preserves the bytes for diagnosis and lets Smack fall back
+     * to another healthy device id (or generate a fresh one).
+     */
+    static int repairBrokenLocalStores(@NonNull File storeDir, @NonNull BareJid ownJid,
+                                       @NonNull SignalFileBasedOmemoStore st) {
+        if (ownJid == null || st == null) return 0;
+        java.util.SortedSet<Integer> ids;
+        try {
+            ids = st.localDeviceIdsOf(ownJid);
+        } catch (Throwable t) {
+            DiagLog.w("Omemo", "local device id scan failed: " + t);
+            return 0;
+        }
+        if (ids == null || ids.isEmpty()) return 0;
+        DiagLog.i("Omemo", "local OMEMO device ids=" + ids);
+        int moved = 0;
+        for (Integer id : ids) {
+            if (id == null || id <= 0) continue;
+            OmemoDevice dev = new OmemoDevice(ownJid, id);
+            boolean broken = false;
+            String reason = "";
+            try {
+                Object identity = st.loadOmemoIdentityKeyPair(dev);
+                if (identity == null) {
+                    broken = true;
+                    reason = "missing identity key";
+                }
+            } catch (CorruptedOmemoKeyException e) {
+                broken = true;
+                reason = "corrupted identity key: " + e;
+            } catch (Throwable t) {
+                // An IO/storage error is not proof of a broken key: keep fail-closed
+                // and do not move the user's keys.
+                DiagLog.w("Omemo", "identity check failed device=" + id + ": " + t);
+                continue;
+            }
+            if (!broken) continue;
+            if (quarantineDeviceDir(storeDir, id)) {
+                moved++;
+                DiagLog.w("Omemo", "quarantined broken local OMEMO device id=" + id
+                        + " reason=" + reason);
+            } else {
+                DiagLog.w("Omemo", "broken local OMEMO device id=" + id
+                        + " but directory not found/renamed (" + reason + ")");
+            }
+        }
+        return moved;
+    }
+
+    private static boolean quarantineDeviceDir(@NonNull File storeDir, int id) {
+        File root = new File(storeDir, "OMEMO_Store");
+        File[] users = root.listFiles();
+        if (users == null) return false;
+        boolean movedAny = false;
+        for (File user : users) {
+            if (user == null || !user.isDirectory()) continue;
+            File devDir = new File(user, Integer.toString(id));
+            if (!devDir.isDirectory()) continue;
+            long now = System.currentTimeMillis();
+            File backup = new File(user, id + ".broken-" + now);
+            int n = 1;
+            while (backup.exists()) {
+                backup = new File(user, id + ".broken-" + now + "-" + (n++));
+            }
+            if (devDir.renameTo(backup)) {
+                movedAny = true;
+            } else {
+                DiagLog.w("Omemo", "failed to rename broken OMEMO dir " + devDir + " -> " + backup);
+            }
+        }
+        return movedAny;
+    }
+
     public synchronized void setup(@Nullable AbstractXMPPConnection conn, @Nullable Context ctx, @Nullable final Receiver receiver) {
         if (conn == null) { available = false; return; }
         this.lastConn = conn;
@@ -159,6 +246,15 @@ public final class OmemoSupport {
         try {
             // Smack requires explicitly accepting the libsignal license in OMEMO-Signal.
             SignalOmemoService.acknowledgeLicense();
+            // A device that has not replied after 400 outgoing messages is marked
+            // "read-only" and skipped, which kills OMEMO for one-way chats and
+            // makes stale device lists block sends. Never skip a device for that;
+            // real errors/untrusted identities are handled by hasUsableRecipients.
+            org.jivesoftware.smackx.omemo.OmemoConfiguration.setIgnoreReadOnlyDevices(false);
+            // Do not attach the plaintext "your client doesn't support OMEMO"
+            // hint body: this client handles OMEMO natively and the hint leaked
+            // into chats/notifications when decryption failed.
+            org.jivesoftware.smackx.omemo.OmemoConfiguration.setAddOmemoHintBody(false);
 
             Context useCtx = this.appCtx;
             if (useCtx == null) throw new IllegalStateException("no context for OMEMO store");
@@ -186,12 +282,30 @@ public final class OmemoSupport {
             OmemoService service = OmemoService.getInstance();
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
+            SignalFileBasedOmemoStore newStore = new SignalFileBasedOmemoStore(dir);
             try {
-                service.setOmemoStoreBackend(new SignalFileBasedOmemoStore(dir));
+                service.setOmemoStoreBackend(newStore);
+                this.store = newStore;
             } catch (IllegalStateException alreadyConfigured) {
                 // Backend уже задан в этом процессе. Не меняем его: смена пути
                 // на лету опаснее, чем переиспользование уже выбранного store.
                 DiagLog.i("Omemo", "OMEMO store backend already configured (process reuse)");
+                if (this.store == null) this.store = newStore;
+            }
+
+            // Repair the local store BEFORE creating the manager: Smack chooses
+            // the smallest local device id in the OmemoManager constructor.
+            SignalFileBasedOmemoStore activeStore = this.store != null ? this.store : newStore;
+            BareJid ownJid = null;
+            try {
+                ownJid = conn.getUser() == null ? null : conn.getUser().asBareJid();
+            } catch (Throwable t) {
+                DiagLog.w("Omemo", "own jid unavailable during init: " + t);
+            }
+            if (ownJid != null) {
+                int repaired = repairBrokenLocalStores(dir, ownJid, activeStore);
+                DiagLog.i("Omemo", "init start dir=" + dir + " own=" + ownJid
+                        + " quarantined=" + repaired);
             }
 
             OmemoManager manager = OmemoManager.getInstanceFor(conn);
@@ -338,7 +452,8 @@ public final class OmemoSupport {
             this.omemoManager = null;
             this.available = false;
             this.boundConn = null;
-            com.haligali.messenger.util.DiagLog.w("Omemo", "OMEMO init failed, will retry: " + t);
+            com.haligali.messenger.util.DiagLog.w("Omemo", "OMEMO init failed, will retry: " + t
+                    + "\n" + stackTrace(t));
         }
     }
 
@@ -655,6 +770,200 @@ public final class OmemoSupport {
         }
     }
 
+    /** True when OMEMO initialized; retries a previous init failure when due. */
+    public boolean isAvailable() {
+        retryIfNeeded();
+        return available;
+    }
+
+    /**
+     * OMEMO encrypts for every device in the peer's PEP device list. Old
+     * reinstalls leave dead device ids behind; Smack skips their devices with
+     * exceptions like ReadOnlyDeviceException / CannotEstablishOmemoSessionException
+     * and still produces a valid ciphertext for the remaining devices.
+     *
+     * <p>Treating any skipped device as a fatal failure made OMEMO fall back to
+     * HGENC1 permanently whenever one stale device existed. Only abort when
+     * every intended device was skipped, or when a skipped device has an
+     * untrusted/changed identity (that one must stay fail-closed).</p>
+     */
+    static boolean canUseEncryptedMessage(int intendedDevices, int skippedDevices, boolean untrustedSkipped) {
+        if (untrustedSkipped) return false;
+        if (intendedDevices <= 0) return false;
+        return skippedDevices < intendedDevices;
+    }
+
+    /**
+     * Direct chats additionally require at least one intended device that
+     * actually belongs to the peer. After pruning stale devices Smack would
+     * otherwise happily encrypt only for our own other devices, producing an
+     * unreadable "sent" bubble for the recipient.
+     */
+    static boolean canUseDirectEncryptedMessage(int intendedDevices, int skippedDevices,
+                                                boolean untrustedSkipped, boolean hasRecipientDevice) {
+        return hasRecipientDevice
+                && canUseEncryptedMessage(intendedDevices, skippedDevices, untrustedSkipped);
+    }
+
+    private static boolean hasIntendedRecipient(@Nullable OmemoMessage.Sent sent, @NonNull BareJid recipient) {
+        if (sent == null || recipient == null) return false;
+        java.util.Set<OmemoDevice> intended = sent.getIntendedDevices();
+        if (intended == null) return false;
+        for (OmemoDevice d : intended) {
+            if (d != null && d.getJid() != null && recipient.equals(d.getJid().asBareJid())) return true;
+        }
+        return false;
+    }
+
+    /** Encrypt callback so direct and MUC sends can share stale-device pruning. */
+    private interface EncryptCall {
+        OmemoMessage.Sent call() throws Exception;
+    }
+
+    /**
+     * Smack throws {@link UndecidedOmemoIdentityException} before producing
+     * any ciphertext when a device in a PEP device list has no locally cached
+     * identity key. That happens for dead/reinstalled devices whose bundle
+     * node is gone (stale ids left in the list). Prune only those devices
+     * (identity key truly absent), never devices with a real undecided or
+     * untrusted identity, and retry.
+     */
+    private OmemoMessage.Sent encryptPruningStale(@NonNull OmemoManager m, @NonNull String context,
+                                                  @NonNull EncryptCall call) throws Exception {
+        for (int attempt = 0; attempt < 4; attempt++) {
+            try {
+                return call.call();
+            } catch (UndecidedOmemoIdentityException e) {
+                int pruned = pruneStaleUndecidedDevices(m, e);
+                if (pruned <= 0) throw e;
+                DiagLog.w("Omemo", "pruned stale devices without bundle context=" + context
+                        + " count=" + pruned + " attempt=" + (attempt + 1));
+            }
+        }
+        return call.call();
+    }
+
+    private int pruneStaleUndecidedDevices(@NonNull OmemoManager m,
+                                           @NonNull UndecidedOmemoIdentityException e) {
+        SignalFileBasedOmemoStore st = store;
+        if (st == null) return 0;
+        OmemoDevice own = m.getOwnDevice();
+        java.util.Map<BareJid, java.util.Set<Integer>> byContact = new java.util.HashMap<>();
+        int count = 0;
+        for (OmemoDevice d : e.getUndecidedDevices()) {
+            if (d == null) continue;
+            try {
+                // Our trust callback never returns undecided, so being listed
+                // here means getFingerprint() found no identity key: the bundle
+                // could not be fetched (dead device / missing bundle node).
+                if (st.loadOmemoIdentityKey(own, d) != null) continue;
+                BareJid contact = d.getJid().asBareJid();
+                byContact.computeIfAbsent(contact, k -> new java.util.HashSet<>()).add(d.getDeviceId());
+                staleDeviceUntil.put(contact + "#" + d.getDeviceId(),
+                        System.currentTimeMillis() + STALE_DEVICE_TTL_MS);
+                count++;
+            } catch (Throwable t) {
+                // Corrupted/IO error is not proof of a dead device: keep fail-closed.
+                DiagLog.w("Omemo", "stale device check failed device=" + d + ": " + t);
+            }
+        }
+        if (byContact.isEmpty()) return 0;
+        synchronized (this) {
+            for (java.util.Map.Entry<BareJid, java.util.Set<Integer>> en : byContact.entrySet()) {
+                try {
+                    OmemoCachedDeviceList cached = st.loadCachedDeviceList(own, en.getKey());
+                    if (cached == null) cached = new OmemoCachedDeviceList();
+                    for (Integer id : en.getValue()) cached.addInactiveDevice(id);
+                    st.storeCachedDeviceList(own, en.getKey(), cached);
+                    DiagLog.w("Omemo", "marked stale devices inactive contact=" + en.getKey()
+                            + " ids=" + en.getValue());
+                } catch (Throwable t) {
+                    DiagLog.w("Omemo", "failed to mark stale devices inactive contact=" + en.getKey() + ": " + t);
+                }
+            }
+        }
+        return count;
+    }
+
+    /** Remove recently proven dead device ids that a PEP refresh may have re-added as active. */
+    private void pruneKnownStale(@Nullable OmemoManager m, @Nullable BareJid contact) {
+        SignalFileBasedOmemoStore st = store;
+        if (st == null || m == null || contact == null) return;
+        try {
+            OmemoDevice own = m.getOwnDevice();
+            long now = System.currentTimeMillis();
+            OmemoCachedDeviceList cached = st.loadCachedDeviceList(own, contact);
+            if (cached == null) return;
+            java.util.List<Integer> remove = new java.util.ArrayList<>();
+            for (Integer id : new java.util.HashSet<>(cached.getActiveDevices())) {
+                String key = contact + "#" + id;
+                Long until = staleDeviceUntil.get(key);
+                if (until == null) continue;
+                if (until <= now) {
+                    staleDeviceUntil.remove(key, until);
+                    continue;
+                }
+                remove.add(id);
+            }
+            if (remove.isEmpty()) return;
+            synchronized (this) {
+                OmemoCachedDeviceList fresh = st.loadCachedDeviceList(own, contact);
+                if (fresh == null) fresh = new OmemoCachedDeviceList();
+                for (Integer id : remove) fresh.addInactiveDevice(id);
+                st.storeCachedDeviceList(own, contact, fresh);
+            }
+            DiagLog.i("Omemo", "re-pruned known stale devices contact=" + contact + " ids=" + remove);
+        } catch (Throwable t) {
+            DiagLog.w("Omemo", "pruneKnownStale failed contact=" + contact + ": " + t);
+        }
+    }
+
+    /**
+     * Inspect Smack's skipped-device map, log every reason once, and decide
+     * whether the produced ciphertext is usable.
+     */
+    private static boolean hasUsableRecipients(@Nullable OmemoMessage.Sent sent, @NonNull String context) {
+        return hasUsableRecipients(sent, context, null);
+    }
+
+    private static boolean hasUsableRecipients(@Nullable OmemoMessage.Sent sent, @NonNull String context,
+                                               @Nullable BareJid requiredRecipient) {
+        if (sent == null) {
+            DiagLog.w("Omemo", context + ": no encrypted message was produced");
+            return false;
+        }
+        int intended = sent.getIntendedDevices() == null ? 0 : sent.getIntendedDevices().size();
+        java.util.Map<OmemoDevice, Throwable> skipped = sent.getSkippedDevices();
+        boolean untrusted = false;
+        int skippedCount = skipped == null ? 0 : skipped.size();
+        if (skipped != null && !skipped.isEmpty()) {
+            for (java.util.Map.Entry<OmemoDevice, Throwable> e : skipped.entrySet()) {
+                OmemoDevice dev = e.getKey();
+                Throwable cause = e.getValue();
+                boolean isUntrusted = cause instanceof
+                        org.jivesoftware.smackx.omemo.exceptions.UntrustedOmemoIdentityException;
+                if (isUntrusted) untrusted = true;
+                DiagLog.w("Omemo", "skipped device context=" + context
+                        + " device=" + (dev == null ? "?" : dev.getJid() + "#" + dev.getDeviceId())
+                        + " reason=" + (cause == null ? "?" : cause.getClass().getSimpleName() + ": " + cause.getMessage())
+                        + " untrusted=" + isUntrusted);
+            }
+        }
+        boolean hasPeer = requiredRecipient == null || hasIntendedRecipient(sent, requiredRecipient);
+        boolean usable = requiredRecipient == null
+                ? canUseEncryptedMessage(intended, skippedCount, untrusted)
+                : canUseDirectEncryptedMessage(intended, skippedCount, untrusted, hasPeer);
+        if (!usable) {
+            DiagLog.w("Omemo", "send impossible context=" + context + " intended=" + intended
+                    + " skipped=" + skippedCount + " untrusted=" + untrusted
+                    + " peerDevice=" + hasPeer);
+        } else if (skippedCount > 0) {
+            DiagLog.i("Omemo", "sending despite stale skipped devices context=" + context
+                    + " intended=" + intended + " skipped=" + skippedCount);
+        }
+        return usable;
+    }
+
     /** True if OMEMO initialized AND the contact has an OMEMO-capable device. */
     public boolean contactSupportsOmemo(@Nullable String peerBare) {
         retryIfNeeded();
@@ -735,15 +1044,18 @@ public final class OmemoSupport {
                     return false;
                 }
             }
-            OmemoMessage.Sent sent = m.encrypt(to, text);
-            if (sent == null || sent.isMissingRecipients()) {
-                // Smack silently skips devices whose identity is untrusted (for
-                // example a changed fingerprint) and still returns a Sent object.
-                // Do not send an OMEMO stanza that the peer's device cannot
-                // decrypt: report failure so the caller fails closed / uses an
-                // explicitly pinned transport instead.
-                DiagLog.w("Omemo", "sendOmemo aborted: untrusted or skipped recipient devices peer="
-                        + peerBare + " skipped=" + (sent == null ? 0 : sent.getSkippedDevices().size()));
+            // A PEP refresh merges the full published list back into the local
+            // cache, including devices we already know are dead. Drop them again
+            // before encrypt() so we do not refetch missing bundles every time.
+            pruneKnownStale(m, m.getOwnJid());
+            pruneKnownStale(m, to);
+            OmemoMessage.Sent sent = encryptPruningStale(m, "direct peer=" + peerBare,
+                    () -> m.encrypt(to, text));
+            if (!hasUsableRecipients(sent, "direct peer=" + peerBare, to)) {
+                // Keep fail-closed semantics for untrusted identities and for the
+                // case where no recipient device received a key at all; the caller
+                // then falls back to HGENC1 / reports an error instead of leaving
+                // an unreadable "sent" bubble.
                 return false;
             }
             MessageBuilder mb = conn.getStanzaFactory().buildMessageStanza()
@@ -878,10 +1190,10 @@ public final class OmemoSupport {
                     return false;
                 }
             }
-            OmemoMessage.Sent sent = m.encrypt(muc, text);
-            if (sent == null || sent.isMissingRecipients()) {
-                DiagLog.w("Omemo", "sendOmemoToMuc aborted: untrusted or skipped occupant devices room="
-                        + muc.getRoom() + " skipped=" + (sent == null ? 0 : sent.getSkippedDevices().size()));
+            pruneKnownStale(m, m.getOwnJid());
+            OmemoMessage.Sent sent = encryptPruningStale(m, "muc room=" + muc.getRoom(),
+                    () -> m.encrypt(muc, text));
+            if (!hasUsableRecipients(sent, "muc room=" + muc.getRoom())) {
                 return false;
             }
             // Do NOT use Sent.buildMessage() here: it forces Message.Type.chat
@@ -991,11 +1303,25 @@ public final class OmemoSupport {
     }
 
     /** Own OMEMO fingerprint (for display / verification), or null. */
+    private volatile long lastOwnFpErrorLogAt;
+    private volatile String lastOwnFpError = "";
+
     @Nullable public String ownFingerprint() {
         retryIfNeeded();
         OmemoManager m = omemoManager;
         if (!available || m == null) return null;
         try { OmemoFingerprint fp = m.getOwnFingerprint(); return fp != null ? fp.toString() : null; }
-        catch (Throwable t) { return null; }
+        catch (Throwable t) {
+            // Keep the cause visible in DiagLog, but throttle repeated polls from
+            // the verification screen while the connection is still settling.
+            long now = System.currentTimeMillis();
+            String msg = String.valueOf(t);
+            if (!msg.equals(lastOwnFpError) || now - lastOwnFpErrorLogAt > 15000) {
+                lastOwnFpError = msg;
+                lastOwnFpErrorLogAt = now;
+                DiagLog.w("Omemo", "ownFingerprint unavailable: " + msg);
+            }
+            return null;
+        }
     }
 }

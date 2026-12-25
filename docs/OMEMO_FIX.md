@@ -72,6 +72,15 @@ CryptoFailedException: Transported key could not be decrypted, since no suitable
 - Реальный wire-level интеграционный тест с двумя живыми XMPP-аккаунтами/OMEMO-стеками не автоматизирован в CI; покрытие — JVM-тесты логики + ручная проверка на устройствах.
 - Ошибки, не связанные с повторной расшифровкой (реально отсутствующий ключ, повреждённый payload, несовместимое устройство), по-прежнему будут видны в логах — и это правильно.
 
+## Дополнение 25.12.2026: почему OMEMO перестал отправляться
+
+- `OmemoMessage.Sent.isMissingRecipients()` в Smack 4.5 означает «пропущено хотя бы одно устройство получателя», а не «нет получателей». В PEP-списках накопились старые device id от переустановок; любой пропуск (read-only/недоступный bundle) отменял весь OMEMO-отправку и уводил чат в HGENC1 навсегда.
+- Теперь `OmemoSupport.hasUsableRecipients()` логирует причину по каждому пропущенному устройству и отменяет отправку только если пропущены все устройства либо среди них есть untrusted/changed identity. Один мёртвый старый device больше не блокирует OMEMO.
+- `OmemoSupport.isAvailable()` повторяет инициализацию, если она ещё не завершилась/упала; условие выбора OMEMO в `XmppManager.sendMessage` больше не читает `available` напрямую (раньше short-circuit не давал выполнить retry).
+- `HGKEY1`-пинг-понг остановлен: ответ на unchanged key отправляется только если наше предыдущее сообщение этому пиру не было ответом; обычное проактивное объявление ключа троттлится 10 минутами. Раньше обе стороны отвечали каждые 10 секунд, забивая архив и MAM.
+- Ошибка доставки (`<message type='error'>`) теперь помечает локальное исходящее сообщение как failed (`status=-1`, «!»), а не оставляет вечную «✓».
+- Unit-тест: `OmemoSendPolicyTest`.
+
 ## Связанные файлы
 
 - `app/src/main/java/com/haligali/messenger/util/OmemoSupport.java`
@@ -82,3 +91,26 @@ CryptoFailedException: Transported key could not be decrypted, since no suitable
 - `app/src/test/java/com/haligali/messenger/util/CryptoTwoDeviceTest.java`
 - `app/src/test/java/com/haligali/messenger/util/OmemoDiagTest.java`
 - `docs/REMEDIATION_PLAN.md` (раздел 1.1)
+
+## Дополнение 25.12.2026 (2): stale device без bundle — `UndecidedOmemoIdentityException`
+
+- В PEP-списках бывают device id без bundle-ноды (у bob: `1533751420`, `1028667945`). Smack при `encrypt()` пытается скачать их bundle, молча пропускает ошибку, а затем `getFingerprint()` не находит identity key и бросает `UndecidedOmemoIdentityException` **до** создания `OmemoMessage.Sent`.
+- Поэтому `hasUsableRecipients()`/`skippedDevices` не помогали: OMEMO падал целиком в обоих направлениях (у bob — из-за собственных stale-устройств) и уходил в HGENC1.
+- Теперь `OmemoSupport.encryptPruningStale()` ловит `UndecidedOmemoIdentityException`, проверяет, что у устройства реально нет identity key (`store.loadOmemoIdentityKey(...) == null`), переводит только такие device id в inactive в локальном кэше и повторяет `encrypt()` (до 4 попыток). Устройства с реальным identity key/untrusted остаются fail-closed.
+- `pruneKnownStale()` не даёт PEP-refresh'у вернуть недавно мёртвые device id в active (TTL 10 минут).
+- Для direct-чата добавлена проверка `hasIntendedRecipient()`: среди intended-устройств должно быть хотя бы одно устройство самого peer, иначе OMEMO не отправляется (после prune можно было бы зашифровать только для своих других устройств).
+- `smack-omemo-signal` объявляет libsignal только в runtime-scope; добавлена явная зависимость `org.whispersystems:signal-protocol-java:2.8.1` для компиляции вызова `loadOmemoIdentityKey()`.
+- Unit-тест: `OmemoSendPolicyTest.directSendNeedsAtLeastOnePeerDevice`.
+
+## Дополнение 25.12.2026 (3): экран «это устройство» и OTA-зеркала
+
+- `KeyVerificationActivity` показывал «Ключ ещё не готов. Попробуйте позже.» без автообновления: если экран открыли во время reconnect/инициализации OMEMO или публикации bundle, сообщение оставалось до ручного нажатия «Обновить». Теперь экран опрашивает `ownFingerprint()` каждые 1.5 с, пока ключ не станет доступен, и затем сам обновляет список ключей.
+- `OmemoSupport.ownFingerprint()` теперь пишет в `DiagLog` причину, по которой ключ временно недоступен (`ownFingerprint unavailable: ...`, с троттлингом раз в 15 с), чтобы отличить офлайн/незавершённую инициализацию от повреждённого ключа.
+- Зеркала OTA `backup.h2onetwork.pro` и `hydrachat.online` отставали (1925/1850), поэтому устройства без доступа к GitHub не получали сборку 1926 с prune stale-устройств. Оба зеркала обновлены до 1926, а `sync-updates.py` теперь синхронизирует и `hydrachat.online/updates/latest.json`.
+
+## Дополнение 25.12.2026 (4): повреждённый локальный OMEMO-store
+
+- `FileBasedOmemoStore` Smack пишет файлы ключей не атомарно. Если процесс убили во время генерации ключей, в `<filesDir>/omemo/OMEMO_Store/<jid>/<deviceId>/` остаётся пустой/обрезанный `identityKeyPair` (или каталог без него). `localDeviceIdsOf()` всё равно возвращает этот deviceId, Smack выбирает **наименьший** id, `loadOmemoIdentityKeyPair()` бросает `CorruptedOmemoKeyException`, и `initialize()` падает навсегда: bundle не публикуется, eigene ключ не готов, а PEP-listener продолжает републиковать мёртвый deviceId в devicelist.
+- Перед созданием `OmemoManager` (важно: он выбирает deviceId в конструкторе) `OmemoSupport` проверяет все локальные device-каталоги. Каталоги с отсутствующим или повреждённым identity key переименовываются в `<id>.broken-<timestamp>` (данные не удаляются) и фиксируются в `DiagLog`. После этого Smack выбирает здоровый локальный id или генерирует новый и публикует bundle.
+- `OMEMO init failed` теперь логирует stack trace; добавлен лог `local OMEMO device ids=[...]` и `init start ...`.
+- Unit-тест: `OmemoStoreRepairTest`.

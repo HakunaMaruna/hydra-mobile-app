@@ -35,6 +35,12 @@ class BaseCase(unittest.TestCase):
 
         patch(botfather_api, "BOTS_FILE", os.path.join(d, "bots.json"))
         patch(botfather_api, "BOTS_LOCK", os.path.join(d, "bots.json.lock"))
+        # Секреты ботов — тоже во временный каталог, не в /opt/botapi.
+        _bs = getattr(botfather_api, "botsecrets", None)
+        if _bs is not None:
+            patch(_bs, "SECRETS_FILE", os.path.join(d, "secrets.json"))
+            patch(_bs, "MASTER_KEY_FILE", os.path.join(d, "master.key"))
+            patch(_bs, "LOCK_FILE", os.path.join(d, "secrets.json.lock"))
         self.dns_calls = []
         patch(botfather_api, "_sync_dns", lambda name, delete=False: self.dns_calls.append((name, delete)))
         patch(botfather_api, "registered_users", lambda: [])
@@ -229,9 +235,13 @@ class TokenTest(BaseCase):
         import json
         with open(botfather_api.BOTS_FILE, encoding="utf-8") as f:
             bots = json.load(f)
-        bots["tst_bot"].pop("token")
+        bots["tst_bot"].pop("token", None)
+        bots["tst_bot"].pop("api_token_sha256", None)
         with open(botfather_api.BOTS_FILE, "w", encoding="utf-8") as f:
             json.dump(bots, f)
+        _bs = getattr(botfather_api, "botsecrets", None)
+        if _bs is not None:
+            _bs.delete_bot_secret("tst_bot")
         self.assertEqual((None, "no_token"), botfather_api.bot_token("a@localhost", "tst_bot"))
 
     def test_reissue_requires_ownership(self):

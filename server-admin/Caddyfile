@@ -62,6 +62,12 @@ hydra.h2onetwork.pro {
 		reverse_proxy 172.17.0.1:8081
 	}
 
+	# Phone-book mutual discovery (hashed phone identifiers only, no raw numbers).
+	@phonebook path /phonebook/*
+	handle @phonebook {
+		reverse_proxy 172.17.0.1:8095
+	}
+
 	# Публичный API (каталог/рейтинги мини-приложений и др.) — проксируем в server-admin.
 	@publicapi path /api/public/*
 	handle @publicapi {
@@ -143,14 +149,19 @@ hydrachat.online {
 	handle @media {
 		reverse_proxy 172.17.0.1:8081
 	}
+	# Phone-book mutual discovery (hashed phone identifiers only, no raw numbers).
+	@phonebook path /phonebook/*
+	handle @phonebook {
+		reverse_proxy 172.17.0.1:8095
+	}
 	# Публичный API (каталог/рейтинги мини-приложений и др.) — проксируем в server-admin.
 	@publicapi path /api/public/*
 	handle @publicapi {
 		reverse_proxy 172.17.0.1:8787
 	}
 
-	# Новый API каталога (/api/v1/catalog*) тоже живёт в server-admin (8787).
-	@catalogapi path /api/v1/catalog /api/v1/catalog/*
+	# Новый API каталога (/api/v1/catalog*) и приложения комнат тоже живут в server-admin (8787).
+	@catalogapi path /api/v1/catalog /api/v1/catalog/* /api/v1/rooms/apps
 	handle @catalogapi {
 		reverse_proxy 172.17.0.1:8787
 	}
@@ -191,6 +202,31 @@ hydrachat.online {
 
 
 	handle {
+		file_server
+	}
+	encode zstd gzip
+}
+
+api.hydrachat.online {
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+	@bot path /v1/bot /v1/bot/* /bot*
+	# Токены в legacy-пути не должны попадать в access log.
+	log_skip @bot
+	handle @bot {
+		reverse_proxy 172.17.0.1:8789
+	}
+	@health path /healthz /v1/healthz
+	handle @health {
+		reverse_proxy 172.17.0.1:8789
+	}
+	handle {
+		root * /srv/landing/api
+		try_files {path} /index.html
 		file_server
 	}
 	encode zstd gzip

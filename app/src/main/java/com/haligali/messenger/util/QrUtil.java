@@ -47,6 +47,11 @@ public final class QrUtil {
         d.show();
         if (d.getWindow() != null) {
             d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            // Keep the card comfortably inside narrow screens and stable across font scales.
+            int screenW = act.getResources().getDisplayMetrics().widthPixels;
+            int maxW = (int) (360 * act.getResources().getDisplayMetrics().density);
+            int width = Math.min(maxW, screenW - (int) (32 * act.getResources().getDisplayMetrics().density));
+            d.getWindow().setLayout(Math.max(0, width), android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
         }
     }
 
