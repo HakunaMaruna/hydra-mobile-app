@@ -183,7 +183,7 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
         // не задерживать открытие: если не успели — грузим страницу с dev-фолбэком,
         // а подпись донесём в JS, когда она придёт (страница уже загружена).
         val initThread = Thread {
-            val signed = try { CatalogApi.fetchSignedInitData(activity) } catch (_: Throwable) { "" }
+            val signed = try { CatalogApi.fetchSignedInitData(activity, manifest.id) } catch (_: Throwable) { "" }
             if (signed.isNotEmpty()) {
                 signedInitData = signed
                 if (pageLoaded) pushInitData(activity, webView, signed)

@@ -2067,7 +2067,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "rate_limited"}, 429)
                 app_id = _ma_rating_match.group(1)
                 init_data = body.get("initData") or body.get("init_data") or ""
-                ok, parsed = verify_init_data(init_data)
+                ok, parsed = verify_init_data(init_data, expected_app_id=app_id)
                 if not ok:
                     return self.send_json({"error": "bad_init_data"}, 401)
                 user_id = parsed.get("user")
@@ -2082,7 +2082,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "rate_limited"}, 429)
                 app_id = _ma_review_match.group(1)
                 init_data = body.get("initData") or body.get("init_data") or ""
-                ok, parsed = verify_init_data(init_data)
+                ok, parsed = verify_init_data(init_data, expected_app_id=app_id)
                 if not ok:
                     return self.send_json({"error": "bad_init_data"}, 401)
                 user_id = parsed.get("user")
@@ -2210,9 +2210,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "unauthorized"}, 401)
                 if not _rate_hit("miniapps_initdata", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
-                _res, _err = botfather_api.sign_init_data(_me, auth_date=body.get("auth_date"))
+                _res, _err = botfather_api.sign_init_data(
+                    _me, auth_date=body.get("auth_date"),
+                    bot=body.get("bot") or body.get("bot_id"),
+                    app_id=body.get("app_id") or body.get("appId") or "")
                 if _err == "bad_user":
                     return self.send_json({"error": _err}, 401)
+                if _err == "forbidden":
+                    return self.send_json({"error": _err}, 403)
                 if _err:
                     return self.send_json({"error": _err}, 500)
                 return self.send_json(_res)
@@ -2850,15 +2855,27 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send_json({"error": "bad_owner"}, 400)
                 elif not valid_localpart(owner):
                     return self.send_json({"error": "bad_owner"}, 400)
-                token = secrets.token_urlsafe(32)
-                ej_secret(["register", name, DOMAIN], token, timeout=15)
+                _bs = getattr(botfather_api, "botsecrets", None)
+                xmpp_password = secrets.token_urlsafe(32)
+                api_token = _bs.generate_api_token(name) if _bs else secrets.token_urlsafe(32)
+                ej_secret(["register", name, DOMAIN], xmpp_password, timeout=15)
                 if name not in lines(ej(["registered_users", DOMAIN], timeout=15)):
                     return self.send_json({"error": "register_failed"}, 502)
-                bots[name] = {"owner": owner, "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "token": token, "token_sha256": hashlib.sha256(token.encode()).hexdigest(), "webhook_url": None, "webhook_secret": None}
+                if _bs:
+                    try:
+                        _bs.set_bot_secret(name, xmpp_password=xmpp_password,
+                                           api_token=api_token)
+                    except Exception:
+                        return self.send_json({"error": "secret_store_failed"}, 500)
+                bots[name] = {"owner": owner, "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                              "token_sha256": hashlib.sha256(api_token.encode()).hexdigest(),
+                              "api_token_sha256": hashlib.sha256(api_token.encode()).hexdigest(),
+                              "xmpp_pass_sha256": hashlib.sha256(xmpp_password.encode()).hexdigest(),
+                              "webhook_url": None, "webhook_secret": None}
                 bots_save(bots)
                 _dns_sync_batch("bot", [name])
                 self.audit("bot.create", name)
-                return self.send_json({"ok": True, "name": name, "jid": name + "@" + DOMAIN, "token": token})
+                return self.send_json({"ok": True, "name": name, "jid": name + "@" + DOMAIN, "token": api_token})
 
             if path == "/api/users":
                 user = (body.get("user") or body.get("localpart") or "").strip().lower(); password = body.get("password") or ""

@@ -31,6 +31,8 @@ import uuid
 
 import slixmpp
 from aiohttp import web
+
+import botsecrets
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -123,14 +125,21 @@ class Registry:
             self.bots = load_json(BOTS_FILE, {}) or {}
 
     def by_token(self, token):
+        """Найти бота по токену.
+
+        Основной путь — ``api_token_sha256`` (новый API-токен hbot_...).
+        ``token_sha256`` оставлен для старых ботов до ротации токена.
+        Сравнение constant-time по каждому кандидату.
+        """
         self.reload()
-        digest = hashlib.sha256(token.encode()).hexdigest()
+        digest = hashlib.sha256(str(token or "").encode()).hexdigest()
         with self.lock:
             items = list(self.bots.items())
         for name, rec in items:
-            stored = rec.get("token_sha256") or ""
-            if stored and hmac.compare_digest(stored, digest):
-                return name, rec
+            for field in ("api_token_sha256", "token_sha256"):
+                stored = rec.get(field) or ""
+                if stored and hmac.compare_digest(stored, digest):
+                    return name, rec
         return None, None
 
     def get(self, name):
@@ -285,19 +294,40 @@ class DB:
 DBI = DB()
 
 
+def _webhook_sign(secret, timestamp, body):
+    """HMAC-SHA256 подпись доставки: hex(hmac(secret, "<ts>." + body))."""
+    msg = str(timestamp).encode("ascii") + b"." + body
+    return hmac.new(str(secret).encode("utf-8"), msg, hashlib.sha256).hexdigest()
+
+
 def deliver_webhook(bot_name, update):
     rec = REG.get(bot_name) or {}
     url = rec.get("webhook_url")
     if not url:
         return
     body = json.dumps(update, ensure_ascii=False).encode("utf-8")
-    headers = {"Content-Type": "application/json"}
-    secret = rec.get("webhook_secret")
+    timestamp = str(int(time.time()))
+    headers = {"Content-Type": "application/json",
+               "User-Agent": "HydraBotAPI/1.0",
+               "X-Hydra-Timestamp": timestamp}
+    secret = rec.get("webhook_secret") or ""
     if secret:
+        headers["X-Hydra-Bot-Api-Secret-Token"] = secret
+        # Совместимость с прежним заголовком Telegram-стиля.
         headers["X-Telegram-Bot-Api-Secret-Token"] = secret
+        signing_key = secret
+    else:
+        # Без secret_token подписываем самим токеном бота: получатель может
+        # проверить подпись, не передавая секрет по сети.
+        signing_key = botsecrets.get_api_token(bot_name) or rec.get("token") or ""
+    if signing_key:
+        headers["X-Hydra-Signature"] = "sha256=" + _webhook_sign(
+            signing_key, timestamp, body)
     for attempt in range(3):
         try:
             _assert_public_url(url)
+            if urllib.parse.urlparse(url).scheme != "https":
+                raise ValueError("webhook url must be https")
             req = urllib.request.Request(url, data=body, headers=headers, method="POST")
             with _guarded_opener().open(req, timeout=10) as resp:
                 if 200 <= resp.status < 300:
@@ -311,11 +341,13 @@ def deliver_webhook(bot_name, update):
 
 # --- per-bot XMPP runtime ---------------------------------------------------
 class BotRuntime:
-    def __init__(self, name, token):
+    def __init__(self, name, xmpp_password, cred_hash=None):
         self.name = name
         self.jid = "%s@%s" % (name, DOMAIN)
-        self.token = token
-        self.token_hash = hashlib.sha256(token.encode()).hexdigest()
+        # XMPP-пароль нужен только TRANSPORT-у (slixmpp), наружу не отдаётся.
+        self.token = xmpp_password
+        self.cred_hash = cred_hash or hashlib.sha256(
+            xmpp_password.encode()).hexdigest()
         self.client = None
         self.thread = None
         self.connected = threading.Event()
@@ -582,20 +614,29 @@ RUNTIMES = {}
 RUNTIMES_LOCK = threading.Lock()
 
 
-def ensure_runtime(name, token):
+def bot_xmpp_password(name, rec=None):
+    """XMPP-пароль бота из шифрованного хранилища (или legacy-поля)."""
+    pw = botsecrets.get_xmpp_password(name)
+    if pw:
+        return pw
+    rec = rec if isinstance(rec, dict) else (REG.get(name) or {})
+    return str(rec.get("token") or "")
+
+
+def ensure_runtime(name, xmpp_password):
     REG.reload()
     rec = REG.get(name)
-    if not rec:
+    if not rec or not xmpp_password:
         return None
-    want_hash = rec.get("token_sha256") or ""
+    want_hash = hashlib.sha256(xmpp_password.encode()).hexdigest()
     with RUNTIMES_LOCK:
         rt = RUNTIMES.get(name)
-        if rt is not None and rt.token_hash != want_hash:
+        if rt is not None and rt.cred_hash != want_hash:
             rt.stop()
             del RUNTIMES[name]
             rt = None
         if rt is None:
-            rt = BotRuntime(name, token)
+            rt = BotRuntime(name, xmpp_password, cred_hash=want_hash)
             RUNTIMES[name] = rt
             rt.start()
     return rt
@@ -693,8 +734,19 @@ async def parse_params(request):
     return params, None
 
 
+def _request_token(request):
+    """Токен из заголовка (канонический путь) или legacy-пути /bot<token>/."""
+    auth = request.headers.get("Authorization", "") or ""
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip()
+    hdr = (request.headers.get("X-Bot-Token") or "").strip()
+    if hdr:
+        return hdr
+    return request.match_info.get("token", "")
+
+
 async def bot_method(request):
-    token = request.match_info.get("token", "")
+    token = _request_token(request)
     method = request.match_info.get("method", "")
     name, rec = REG.by_token(token)
     if name is None:
@@ -710,7 +762,7 @@ async def bot_method(request):
         me = {"id": "%s@%s" % (name, DOMAIN), "is_bot": True,
               "first_name": name, "username": name,
               "can_join_groups": False, "can_read_all_group_messages": False,
-              "supports_inline_queries": True}
+              "supports_inline_queries": True, "api_version": "1.0"}
         if rec.get("description"):
             me["description"] = rec["description"]
         if rec.get("about_text"):
@@ -773,6 +825,8 @@ async def bot_method(request):
 
     if method == "setWebhook":
         url = params.get("url") or ""
+        if not str(url).startswith("https://"):
+            return err(400, "Bad Request: webhook URL must use https")
         try:
             _assert_public_url(url)
         except Exception as e:
@@ -793,9 +847,10 @@ async def bot_method(request):
         return ok({"url": rec.get("webhook_url") or "",
                    "pending_update_count": DBI.pending_count("%s@%s" % (name, DOMAIN))})
 
-    rt = ensure_runtime(name, token)
+    xmpp_password = bot_xmpp_password(name, rec)
+    rt = ensure_runtime(name, xmpp_password)
     if rt is None:
-        return err(401, "Unauthorized: invalid token")
+        return err(503, "Bot credentials are not configured")
     if not rt.connected.wait(timeout=0):
         # give the lazy connection a moment
         for _ in range(30):
@@ -947,11 +1002,28 @@ async def bot_method(request):
     return err(404, "Not Found: unknown method")
 
 
+async def healthz(request):
+    return web.json_response({"ok": True, "service": "hydra-bot-api",
+                              "version": "1.0"})
+
+
 def main():
+    # Перенести legacy-токены из bots.json в шифрованное хранилище.
+    try:
+        moved = botsecrets.migrate_legacy_bots(BOTS_FILE)
+        if moved:
+            log("migrated legacy bot secrets:", moved)
+    except Exception as e:
+        log("migrate legacy bots failed:", repr(e))
     # Cap the whole request body slightly above the max file size so an
     # oversized upload is rejected by the framework, not buffered (audit #18).
     app = web.Application(client_max_size=MAX_FILE_BYTES + 10 * 1024 * 1024)
+    # Канонический путь: Authorization: Bearer hbot_... (токена нет в URL).
+    app.router.add_route("*", "/v1/bot/{method}", bot_method)
+    # Legacy-совместимость: /bot<TOKEN>/<method> (токен в пути, log_skip в Caddy).
     app.router.add_route("*", "/bot{token}/{method}", bot_method)
+    app.router.add_get("/healthz", healthz)
+    app.router.add_get("/v1/healthz", healthz)
 
     async def _prune_task():
         while True:
@@ -970,7 +1042,9 @@ def main():
     app.on_startup.append(_kick)
     # Bind only to the docker bridge gateway: external clients reach the API
     # through Caddy (https://xmpp.h2onetwork.pro/bot<token>/...), never directly.
-    web.run_app(app, host="172.17.0.1", port=8789, print=None)
+    # access_log=None: legacy-путь /bot<token>/... не должен попадать в логи.
+    web.run_app(app, host="172.17.0.1", port=8789, print=None,
+                access_log=None)
 
 
 if __name__ == "__main__":

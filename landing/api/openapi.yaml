@@ -1,0 +1,189 @@
+openapi: 3.1.0
+info:
+  title: Hydra Bot API
+  version: "1.0"
+  description: |
+    HTTP API для ботов Hydra поверх XMPP-инфраструктуры.
+    Авторизация: `Authorization: Bearer <bot_token>` (или `X-Bot-Token`).
+    Legacy-путь `/bot<token>/<method>` поддерживается на переходный период.
+servers:
+  - url: https://api.hydrachat.online
+    description: Production
+security:
+  - BearerAuth: []
+paths:
+  /healthz:
+    get:
+      summary: Проверка доступности
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: {type: boolean}
+                  service: {type: string}
+                  version: {type: string}
+  /v1/bot/{method}:
+    parameters:
+      - name: method
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+            - getMe
+            - getUpdates
+            - setWebhook
+            - deleteWebhook
+            - getWebhookInfo
+            - getMyCommands
+            - setMyCommands
+            - deleteMyCommands
+            - sendMessage
+            - editMessageText
+            - deleteMessage
+            - forwardMessage
+            - sendPhoto
+            - sendDocument
+            - answerCallbackQuery
+            - sendChatAction
+    get:
+      summary: Вызов метода Bot API (GET)
+      description: Параметры передаются в query string. Для загрузки файлов используйте POST multipart/form-data.
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        "400": {description: Неверные параметры}
+        "401": {description: Неавторизованный токен}
+        "404": {description: Неизвестный метод}
+        "409": {description: Конфликт (getUpdates при установленном webhook)}
+        "429": {description: Превышен лимит}
+        "503": {description: Бот подключается, повторите позже}
+    post:
+      summary: Вызов метода Bot API (POST)
+      description: JSON-тело или multipart/form-data (sendPhoto/sendDocument).
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        "400": {description: Неверные параметры}
+        "401": {description: Неавторизованный токен}
+        "404": {description: Неизвестный метод}
+        "409": {description: Конфликт (getUpdates при установленном webhook)}
+        "429": {description: Превышен лимит}
+        "502": {description: Ошибка медиа-сервиса}
+        "503": {description: Бот подключается, повторите позже}
+  /bot{token}/{method}:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema: {type: string}
+        description: Legacy: токен бота в пути (не рекомендуется, будет отключён)
+      - name: method
+        in: path
+        required: true
+        schema: {type: string}
+    get:
+      summary: Legacy-вызов метода с токеном в пути
+      deprecated: true
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+    post:
+      summary: Legacy-вызов метода с токеном в пути
+      deprecated: true
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: "Bot API токен вида hbot_<имя>_<секрет>, выдаётся BotFather"
+    BotTokenHeader:
+      type: apiKey
+      in: header
+      name: X-Bot-Token
+  schemas:
+    ApiResponse:
+      type: object
+      required: [ok]
+      properties:
+        ok: {type: boolean}
+        result: {}
+        error_code: {type: integer}
+        description: {type: string}
+    User:
+      type: object
+      properties:
+        id: {type: string, description: JID пользователя}
+        type: {type: string, enum: [user]}
+    Chat:
+      type: object
+      properties:
+        id: {type: string}
+        type: {type: string, enum: [private]}
+    Message:
+      type: object
+      properties:
+        message_id: {type: string}
+        from: {$ref: "#/components/schemas/User"}
+        chat: {$ref: "#/components/schemas/Chat"}
+        date: {type: integer}
+        text: {type: string}
+        caption: {type: string}
+    Update:
+      type: object
+      properties:
+        update_id: {type: integer}
+        message: {$ref: "#/components/schemas/Message"}
+        callback_query:
+          type: object
+          properties:
+            id: {type: string}
+            from: {$ref: "#/components/schemas/User"}
+            message: {$ref: "#/components/schemas/Message"}
+            data: {type: string}
+    WebhookInfo:
+      type: object
+      properties:
+        url: {type: string}
+        pending_update_count: {type: integer}
+    BotCommand:
+      type: object
+      required: [command, description]
+      properties:
+        command: {type: string, pattern: "^[a-z0-9_]{1,32}$"}
+        description: {type: string, maxLength: 256}

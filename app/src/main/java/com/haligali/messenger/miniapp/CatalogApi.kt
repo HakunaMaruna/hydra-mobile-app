@@ -293,7 +293,7 @@ object CatalogApi {
      * при недоступности сервера возвращаем "" — вызывающий использует dev-фолбэк.
      */
     @JvmStatic
-    fun fetchSignedInitData(context: Context): String {
+    fun fetchSignedInitData(context: Context, appId: String = ""): String {
         val auth = basicAuth(context) ?: return ""
         var conn: HttpURLConnection? = null
         return try {
@@ -306,7 +306,9 @@ object CatalogApi {
             conn.setRequestProperty("User-Agent", "Hydra-Catalog/1.0")
             conn.setRequestProperty("Authorization", auth)
             conn.doOutput = true
-            conn.outputStream.use { it.write("{}".toByteArray(StandardCharsets.UTF_8)) }
+            val reqBody = JSONObject()
+            if (appId.isNotEmpty()) reqBody.put("app_id", appId)
+            conn.outputStream.use { it.write(reqBody.toString().toByteArray(StandardCharsets.UTF_8)) }
             val code = conn.responseCode
             if (code !in 200..299) return ""
             val text = conn.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }

@@ -35,6 +35,16 @@ from . import submissions
 from .core import BOTS_FILE, DOMAIN, ej_secret_result, invalidate_caches, registered_users
 from .public_api import normalize_tags
 
+import sys
+for _p in ("/opt/botapi",
+           os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "server", "botapi"))):
+    if os.path.isdir(_p) and _p not in sys.path:
+        sys.path.insert(0, _p)
+try:
+    import botsecrets
+except Exception:  # pragma: no cover - деплой без модуля не должен ломать импорт
+    botsecrets = None
+
 BOTS_LOCK = BOTS_FILE + ".lock"
 # Публичный базовый адрес для ссылок «профиль бота».
 PUBLIC_BASE = os.environ.get("MINIAPP_PUBLIC_BASE", "https://hydrachat.online")
@@ -193,7 +203,13 @@ def _commands_count(rec):
 def bot_view(name, rec):
     """Публичное представление бота. Токен НЕ отдаётся (только маска и флаг)."""
     rec = rec or {}
-    token = str(rec.get("token") or "")
+    token = ""
+    if botsecrets is not None:
+        try:
+            token = botsecrets.get_api_token(name) or ""
+        except Exception:
+            token = ""
+    token = token or str(rec.get("token") or "")
     return {
         "name": name,
         "jid": name + "@" + DOMAIN,
@@ -207,7 +223,7 @@ def bot_view(name, rec):
         "public": rec.get("public") is True,
         "created": rec.get("created") or "",
         "profile_url": profile_url(name),
-        "has_token": bool(token or rec.get("token_sha256")),
+        "has_token": bool(token or rec.get("token_sha256") or rec.get("api_token_sha256")),
         "token_masked": _masked(token),
         "commands_count": _commands_count(rec),
     }
@@ -269,21 +285,28 @@ def create_bot(owner, name, description=""):
         if code:
             return None, code
 
-    token = secrets.token_urlsafe(32)
-    _out, _err, rc = ej_secret_result(["register", name, DOMAIN], token, timeout=15)
+    xmpp_password = secrets.token_urlsafe(32)
+    api_token = botsecrets.generate_api_token(name)
+    _out, _err, rc = ej_secret_result(["register", name, DOMAIN], xmpp_password, timeout=15)
     if rc != 0:
         return None, "register_failed"
     # Проверяем rc-ом check_password, а не списком пользователей: список
     # кэшируется/может быть неконсистентным сразу после register.
-    _out, _err, rc = ej_secret_result(["check_password", name, DOMAIN], token, timeout=15)
+    _out, _err, rc = ej_secret_result(["check_password", name, DOMAIN], xmpp_password, timeout=15)
     if rc != 0:
+        return None, "register_failed"
+    try:
+        botsecrets.set_bot_secret(name, xmpp_password=xmpp_password,
+                                  api_token=api_token)
+    except Exception:
         return None, "register_failed"
 
     rec = {
         "owner": uid,
         "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "token": token,
-        "token_sha256": hashlib.sha256(token.encode()).hexdigest(),
+        "token_sha256": botsecrets.token_sha256(api_token),
+        "api_token_sha256": botsecrets.token_sha256(api_token),
+        "xmpp_pass_sha256": botsecrets.token_sha256(xmpp_password),
         "webhook_url": None,
         "webhook_secret": None,
         # Приватный по умолчанию: создание != публикация в каталоге.
@@ -306,7 +329,7 @@ def create_bot(owner, name, description=""):
         "name": name,
         "jid": name + "@" + DOMAIN,
         "profile_url": profile_url(name),
-        "token": token,
+        "token": api_token,
         "bot": bot_view(name, rec),
     }, None
 
@@ -322,27 +345,40 @@ def bot_token(owner, name, reissue=False):
     if str(rec.get("owner") or "") != uid:
         return None, "forbidden"
     if not reissue:
-        token = str(rec.get("token") or "")
-        # У части ботов хранится только token_sha256 (наследие TokenBot):
-        # показать нечего, честнее попросить перевыпуск.
+        token = ""
+        if botsecrets is not None:
+            try:
+                token = botsecrets.get_api_token(name) or ""
+            except Exception:
+                token = ""
+        token = token or str(rec.get("token") or "")
+        # У части ботов хранится только хеш — честнее попросить перевыпуск.
         if not token:
             return None, "no_token"
         return {"name": name, "token": token}, None
-    token = secrets.token_urlsafe(32)
-    _out, _err, rc = ej_secret_result(["change_password", name, DOMAIN], token, timeout=15)
+    xmpp_password = secrets.token_urlsafe(32)
+    api_token = botsecrets.generate_api_token(name)
+    _out, _err, rc = ej_secret_result(["change_password", name, DOMAIN], xmpp_password, timeout=15)
     if rc != 0:
         return None, "register_failed"
-    _out, _err, rc = ej_secret_result(["check_password", name, DOMAIN], token, timeout=15)
+    _out, _err, rc = ej_secret_result(["check_password", name, DOMAIN], xmpp_password, timeout=15)
     if rc != 0:
+        return None, "register_failed"
+    try:
+        botsecrets.set_bot_secret(name, xmpp_password=xmpp_password,
+                                  api_token=api_token)
+    except Exception:
         return None, "register_failed"
     with _bots_lock():
         bots = _read_bots()
         rec = bots.get(name) or rec
-        rec["token"] = token
-        rec["token_sha256"] = hashlib.sha256(token.encode()).hexdigest()
+        rec["api_token_sha256"] = botsecrets.token_sha256(api_token)
+        rec["token_sha256"] = botsecrets.token_sha256(api_token)
+        rec["xmpp_pass_sha256"] = botsecrets.token_sha256(xmpp_password)
+        rec.pop("token", None)
         bots[name] = rec
         _write_bots(bots)
-    return {"name": name, "token": token}, None
+    return {"name": name, "token": api_token}, None
 
 
 def update_bot(owner, name, payload):
@@ -602,31 +638,58 @@ def publish_app(owner, payload):
 
 # --- initData signing (P3.5) -------------------------------------------------
 
-def sign_init_data(user, auth_date=None, query_id=None):
-    """Подписать Telegram-style initData серверным секретом.
+def sign_init_data(user, auth_date=None, query_id=None, bot=None, app_id=""):
+    """Подписать Telegram-style initData для мини-приложения.
 
-    Клиент не должен хранить MINIAPP_SECRET, поэтому строку подписи выдаёт
-    сервер (модель Telegram: платформа подписывает данные для мини-приложения).
+    Два режима (dual-mode переходного периода):
+      * ``bot`` указан — per-bot подпись (signature_version=2, ключ из
+        API-токена бота, аудитория ``bot``/``app_id``). Требует, чтобы
+        пользователь был владельцем бота.
+      * ``bot`` не указан — legacy-подпись общим MINIAPP_SECRET (с
+        добавленным ``app_id``, если клиент его передал).
 
-    -> ({"initData","auth_date","user"}, None) | (None, 'no_secret'|'bad_user')
+    -> ({"initData","auth_date","user",...}, None)
+       | (None, 'no_secret'|'bad_user'|'forbidden')
     """
-    secret = str(miniapps.MINIAPP_SECRET or "").strip()
-    if not secret or secret == "HydraMiniAppSecret":
-        return None, "no_secret"
     uid = catalog.catalog_valid_user(user)
     if not uid:
         return None, "bad_user"
     auth_date = int(auth_date if auth_date is not None else time.time())
     query_id = str(query_id or uuid.uuid4().hex)
+    bot_name = str(bot or "").strip().lower()
+    app = str(app_id or "").strip()[:64]
+    if bot_name:
+        with _bots_lock():
+            rec = _read_bots().get(bot_name)
+        if not rec or str(rec.get("owner") or "") != uid:
+            return None, "forbidden"
+        bot_token = ""
+        if botsecrets is not None:
+            try:
+                bot_token = botsecrets.get_api_token(bot_name) or ""
+            except Exception:
+                bot_token = ""
+        if not bot_token:
+            return None, "no_secret"
+        init_data, data = miniapps.sign_init_data_v2(
+            bot_token, uid, bot_name, app_id=app,
+            auth_date=auth_date, query_id=query_id)
+        return {"initData": init_data, "auth_date": auth_date, "user": uid,
+                "bot": bot_name, "app_id": app, "signature_version": 2}, None
+    secret = str(miniapps.MINIAPP_SECRET or "").strip()
+    if not secret or secret == "HydraMiniAppSecret":
+        return None, "no_secret"
     data = {"user": uid, "auth_date": str(auth_date), "query_id": query_id}
+    if app:
+        data["app_id"] = app
     # data_check_string: "key=value" по отсортированным ключам через \n —
     # ровно то, что проверяет miniapps.verify_init_data.
     dcs = "\n".join("%s=%s" % (k, data[k]) for k in sorted(data))
     digest = hmac.new(secret.encode("utf-8"), dcs.encode("utf-8"), hashlib.sha256).hexdigest()
-    init_data = urllib.parse.urlencode([
-        ("user", data["user"]),
-        ("auth_date", data["auth_date"]),
-        ("query_id", data["query_id"]),
-        ("hash", digest),
-    ])
-    return {"initData": init_data, "auth_date": auth_date, "user": uid}, None
+    pairs = [(k, data[k]) for k in sorted(data)] + [("hash", digest)]
+    init_data = urllib.parse.urlencode(pairs)
+    out = {"initData": init_data, "auth_date": auth_date, "user": uid,
+           "signature_version": 1}
+    if app:
+        out["app_id"] = app
+    return out, None
