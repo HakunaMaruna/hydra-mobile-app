@@ -96,6 +96,7 @@ hydra.h2onetwork.pro {
 
 
 	handle {
+		header /miniapps/* Cache-Control "no-store"
 		file_server
 	}
 
@@ -202,6 +203,7 @@ hydrachat.online {
 
 
 	handle {
+		header /miniapps/* Cache-Control "no-store"
 		file_server
 	}
 	encode zstd gzip

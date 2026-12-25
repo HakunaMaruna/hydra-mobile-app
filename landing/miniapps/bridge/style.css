@@ -789,7 +789,9 @@ button {
 
 .chat-body {
   min-width: 0;
-  flex: 1 1 auto;
+  width: 100%;
+  /* 0% basis forces the text column to use all remaining row width. */
+  flex: 1 1 0%;
 }
 
 .chat-top {
@@ -797,22 +799,20 @@ button {
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
 }
 
 .chat-name {
   margin: 0;
+  flex: 1 1 auto;
   min-width: 0;
   font-size: 15px;
   font-weight: 650;
   line-height: 1.25;
   color: var(--text);
   white-space: normal;
-  overflow: hidden;
-  text-overflow: clip;
+  overflow-wrap: anywhere;
   word-break: break-word;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
 }
 
 .chat-state {
