@@ -2208,7 +2208,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.albumContainer.setOrientation(android.widget.LinearLayout.VERTICAL);
         h.albumContainer.setClipToPadding(false);
         if (h.albumContainer instanceof RoundedLinearLayout) {
-            ((RoundedLinearLayout) h.albumContainer).setClipRadiusPx(dp(h, 12));
+            ((RoundedLinearLayout) h.albumContainer).setClipRadiusPx(dp(h, 10));
+        }
+        // BubbleDrawable reserves 8dp for the tail on the sender side. Without
+        // that extra inset the album edge sits on the contour and looks cut off
+        // (right on outgoing, left on incoming). Keep an even 4dp gutter from
+        // the visible bubble edge on both sides and from the top.
+        if (!showsQuote(m)) {
+            int gutter = dp(h, 4);
+            int tailInset = dp(h, 8);
+            int padL = gutter + (m.outgoing ? 0 : tailInset);
+            int padR = gutter + (m.outgoing ? tailInset : 0);
+            h.bubble.setPadding(padL, gutter, padR, 0);
         }
         Context ctx = h.itemView.getContext();
         // Respect the real row width (list padding + bubble padding), otherwise
