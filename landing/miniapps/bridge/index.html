@@ -11,7 +11,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <meta name="color-scheme" content="dark">
   <title>Мосты — Hydra</title>
-  <link rel="stylesheet" href="./style.css?v=3">
+  <link rel="stylesheet" href="./style.css?v=4">
 </head>
 <body>
   <div class="page">
@@ -40,8 +40,15 @@
       </div>
     </header>
 
-    <main class="layout">
-      <section class="card" aria-labelledby="connectTitle">
+    <nav class="bridge-tabs" id="bridgeTabs" role="tablist" aria-label="Разделы моста">
+      <button type="button" class="bridge-tab is-active" data-tab="chats" role="tab" aria-selected="true">
+        Чаты Telegram <span class="tab-count" id="tabChatsCount"></span>
+      </button>
+      <button type="button" class="bridge-tab" data-tab="account" role="tab" aria-selected="false">Подключение</button>
+    </nav>
+
+    <main class="layout" id="bridgePanels">
+      <section class="card" id="accountPanel" data-tab-panel="account" aria-labelledby="connectTitle">
         <div class="card-head">
           <div>
             <p class="card-kicker">Telegram</p>
@@ -65,7 +72,7 @@
           </div>
         </div>
 
-        <div class="form-grid">
+        <div class="form-grid" id="loginForm">
           <label class="field" for="phoneInput">
             <span class="field-label">Номер телефона</span>
             <input id="phoneInput" class="input" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 900 123-45-67">
@@ -112,7 +119,7 @@
         </div>
       </section>
 
-      <section class="card" aria-labelledby="chatsTitle">
+      <section class="card" id="chatsPanel" data-tab-panel="chats" aria-labelledby="chatsTitle">
         <div class="card-head card-head-row">
           <div>
             <p class="card-kicker">Синхронизация</p>
@@ -179,6 +186,6 @@
     </footer>
   </div>
 
-  <script src="./app.js?v=3"></script>
+  <script src="./app.js?v=4"></script>
 </body>
 </html>

@@ -43,6 +43,12 @@
   const newChatKind = document.getElementById('newChatKind');
   const createChatBtn = document.getElementById('createChatBtn');
   const manageFeedback = document.getElementById('manageFeedback');
+  const bridgeTabsEl = document.getElementById('bridgeTabs');
+  const accountPanelEl = document.getElementById('accountPanel');
+  const chatsPanelEl = document.getElementById('chatsPanel');
+  const tabChatsCountEl = document.getElementById('tabChatsCount');
+  const loginFormEl = document.getElementById('loginForm');
+  const tabButtons = bridgeTabsEl ? Array.from(bridgeTabsEl.querySelectorAll('.bridge-tab')) : [];
 
 
   // --- Config / storage ---
@@ -97,7 +103,8 @@
     lastSyncAt: null,
     busy: false,
     filter: '',
-    kindFilter: 'all'
+    kindFilter: 'all',
+    activeTab: ''
   };
 
   // --- Helpers ---
@@ -257,6 +264,7 @@
     // Make the primary action obvious for the current step.
     connectBtn.style.display = connected ? 'none' : 'inline-flex';
     confirmCodeBtn.style.display = connected ? 'none' : 'inline-flex';
+    if (loginFormEl) loginFormEl.style.display = connected ? 'none' : '';
   }
 
   function getFilteredChats() {
@@ -390,6 +398,7 @@
     const total = state.chats.length;
     const selected = state.selectedIds.size;
     selectedCounterEl.textContent = selected + ' из ' + total;
+    if (tabChatsCountEl) tabChatsCountEl.textContent = selected ? String(selected) : '';
   }
 
   function renderSyncInfo() {
@@ -403,7 +412,32 @@
     }
   }
 
+  function renderTabs() {
+    if (!bridgeTabsEl) return;
+    if (state.activeTab !== 'chats' && state.activeTab !== 'account') {
+      state.activeTab = state.status === 'connected' ? 'chats' : 'account';
+    }
+    const active = state.activeTab;
+    tabButtons.forEach((btn) => {
+      const on = btn.dataset.tab === active;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+    if (accountPanelEl) accountPanelEl.hidden = active !== 'account';
+    if (chatsPanelEl) chatsPanelEl.hidden = active !== 'chats';
+    if (tabChatsCountEl) {
+      const selected = state.selectedIds ? state.selectedIds.size : 0;
+      tabChatsCountEl.textContent = selected ? String(selected) : '';
+    }
+  }
+
+  function setActiveTab(tab) {
+    state.activeTab = tab === 'chats' ? 'chats' : 'account';
+    renderTabs();
+  }
+
   function renderAll() {
+    renderTabs();
     renderStatus();
     renderChats();
     renderSyncInfo();
@@ -598,7 +632,10 @@
         if (s === 'password_needed' || s === '2fa') state.status = 'password_needed';
         else if (s === 'connected') state.status = 'connected';
         else state.status = 'code_sent';
-        if (state.status === 'connected') await loadChats({ refresh: true, selectAllIfNone: true });
+        if (state.status === 'connected') {
+          state.activeTab = 'chats';
+          await loadChats({ refresh: true, selectAllIfNone: true });
+        }
         setFeedback('Код отправлен. Проверьте Telegram и введите код подтверждения.', 'info');
       } catch (err) {
         state.status = 'error';
@@ -695,6 +732,7 @@
           };
           codeInput.value = '';
           passwordInput.value = '';
+          state.activeTab = 'chats';
           await loadChats({ refresh: true, selectAllIfNone: true });
           setFeedback('Telegram подключён. Теперь выберите чаты для синхронизации.', 'ok');
         } else {
@@ -727,6 +765,7 @@
     // If password field is empty we still connect; if provided we "accept" it too.
     state.status = 'connected';
     state.account = { phone, name: 'Telegram (демо)' };
+    state.activeTab = 'chats';
     ensureDemoChats();
     // Do not keep code/password in UI after successful connect.
     codeInput.value = '';
@@ -755,6 +794,7 @@
 
     // Reset local state.
     state.status = 'disconnected';
+    state.activeTab = 'account';
     state.account = null;
     state.selectedIds = new Set();
     state.syncedIds = new Set();
@@ -942,6 +982,11 @@ async function handleSync() {
   }
 
   function bindEvents() {
+  if (bridgeTabsEl) bridgeTabsEl.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('.bridge-tab') : null;
+    if (!btn) return;
+    setActiveTab(btn.dataset.tab);
+  });
   if (joinChatBtn) joinChatBtn.addEventListener('click', handleJoinChat);
   if (createChatBtn) createChatBtn.addEventListener('click', handleCreateChat);
   if (joinTargetInput) joinTargetInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); handleJoinChat(); } });

@@ -239,15 +239,62 @@ button {
 
 /* Layout */
 .layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-  gap: 16px;
-  align-items: stretch;
+  display: block;
+  max-width: 900px;
+  margin: 0 auto;
 }
 
 .layout > .card {
   padding: 22px;
   min-width: 0;
+}
+
+[data-tab-panel][hidden] {
+  display: none !important;
+}
+
+.bridge-tabs {
+  display: flex;
+  gap: 6px;
+  max-width: 900px;
+  margin: 0 auto 14px;
+  padding: 5px;
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.bridge-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 650;
+  transition: background-color var(--transition), color var(--transition);
+}
+
+.bridge-tab:hover {
+  color: var(--text);
+}
+
+.bridge-tab.is-active {
+  background: var(--accent-soft);
+  color: #ECF6FF;
+  box-shadow: inset 0 0 0 1px rgba(127, 182, 232, 0.25);
+}
+
+.tab-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: #9CC8EC;
 }
 
 .card-head {
