@@ -3240,7 +3240,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         final int bindPos = h.getBindingAdapterPosition();
         String key = ent.name == null ? "" : ent.name.toLowerCase(Locale.ROOT);
         java.util.List<com.haligali.messenger.miniapp.MiniAppManifest> cached =
-                com.haligali.messenger.miniapp.MiniAppCatalog.loadCached(ctx, true);
+                com.haligali.messenger.miniapp.MiniAppCatalog.INSTANCE.loadCached(ctx, true);
         com.haligali.messenger.miniapp.MiniAppManifest manifest = findMiniAppManifest(cached, key, ent.link);
         if (manifest != null) {
             bindAppPreviewCardResolved(h, m, ent, manifest, bindPos);
@@ -3250,7 +3250,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         new Thread(() -> {
             try {
                 java.util.List<com.haligali.messenger.miniapp.MiniAppManifest> fetched =
-                        com.haligali.messenger.miniapp.MiniAppCatalog.fetch(ctx);
+                        com.haligali.messenger.miniapp.MiniAppCatalog.INSTANCE.fetch(ctx);
                 com.haligali.messenger.miniapp.MiniAppManifest found = findMiniAppManifest(fetched, key, ent.link);
                 if (found == null) return;
                 h.itemView.post(() -> {
@@ -3412,7 +3412,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         h.linkPreview.setOnClickListener(v -> {
             try {
                 if (manifest != null) {
-                    com.haligali.messenger.miniapp.MiniAppRegistry.openManifest(v.getContext(), manifest);
+                    com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.openManifest(v.getContext(), manifest);
                     return;
                 }
                 if (openInternalLink(v.getContext(), "hydra://app/" + ent.name)) return;

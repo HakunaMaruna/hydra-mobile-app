@@ -10,6 +10,8 @@ data class MiniAppManifest(
     val id: String,
     val title: String,
     val subtitle: String = "",
+    // Описание из каталога (для карточки-превью и деталей).
+    val description: String = "",
     val version: String = "1.0",
     // Тип приложения: "native" (Kotlin, встроено в APK) или "web" (HTML/JS по URL).
     val type: String = "native",

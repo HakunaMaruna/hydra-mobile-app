@@ -19,7 +19,7 @@ object MiniAppCatalog {
         return loadCached(context, allowStale = false)
     }
 
-    internal fun loadCached(context: android.content.Context, allowStale: Boolean): List<MiniAppManifest>? {
+    fun loadCached(context: android.content.Context, allowStale: Boolean): List<MiniAppManifest>? {
         val sp = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
         val json = sp.getString(KEY_JSON, null) ?: return null
         val ts = sp.getLong(KEY_TS, 0L)
@@ -62,6 +62,7 @@ object MiniAppCatalog {
                         id = id,
                         title = o.optString("title", id),
                         subtitle = o.optString("subtitle", ""),
+                        description = o.optString("description", ""),
                         version = o.optString("version", "1.0"),
                         type = o.optString("type", "native"),
                         url = o.optString("url", ""),
