@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Locale;
 
 public class ContactsActivity extends BaseActivity {
+    public static final String EXTRA_PHONE_SYNC = "phone_sync";
 
     private EditText search;
     private ProgressBar progress;
@@ -36,6 +37,7 @@ public class ContactsActivity extends BaseActivity {
     private final List<String> shown = new ArrayList<>();
     private final List<String> deviceContacts = new ArrayList<>();
     private ContactAdapter adapter;
+    private boolean phoneSyncMode = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -65,12 +67,18 @@ public class ContactsActivity extends BaseActivity {
         search.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (phoneSyncMode) { filterShown(s == null ? "" : s.toString()); return; }
                 load(s == null ? "" : s.toString());
             }
             @Override public void afterTextChanged(android.text.Editable s) {}
         });
 
-        load("");
+        phoneSyncMode = getIntent().getBooleanExtra(EXTRA_PHONE_SYNC, false);
+        if (phoneSyncMode) {
+            startPhoneSync();
+        } else {
+            load("");
+        }
     }
 
     private void loadDeviceContacts() {
@@ -145,6 +153,105 @@ public class ContactsActivity extends BaseActivity {
     private void hideStatus() {
         if (status == null) return;
         status.setVisibility(View.GONE);
+    }
+
+    private static final int REQ_READ_CONTACTS = 7201;
+    private final List<String> allMatches = new ArrayList<>();
+
+    private void startPhoneSync() {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.READ_CONTACTS)
+                != PackageManager.PERMISSION_GRANTED) {
+            showStatus(getString(R.string.contacts_sync_permission));
+            requestPermissions(new String[]{android.Manifest.permission.READ_CONTACTS}, REQ_READ_CONTACTS);
+            return;
+        }
+        runPhoneSync();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_READ_CONTACTS) {
+            boolean granted = grantResults != null && grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (granted) {
+                runPhoneSync();
+            } else {
+                progress.setVisibility(View.GONE);
+                showStatus(getString(R.string.contacts_sync_permission));
+            }
+        }
+    }
+
+    private void runPhoneSync() {
+        final String own = XmppManager.get(this).ownBareJid();
+        final String phone = com.haligali.messenger.util.ProfilePrefs.phone(this);
+        if (phone == null || phone.trim().isEmpty()) {
+            showStatus(getString(R.string.contacts_sync_no_phone));
+            return;
+        }
+        if (!com.haligali.messenger.util.ProfilePrefs.isPhoneDiscoveryEnabled(this)) {
+            // User came here manually; keep it explicit but allow one-shot sync only when enabled.
+            showStatus(getString(R.string.contacts_sync_off));
+            return;
+        }
+        progress.setVisibility(View.VISIBLE);
+        showStatus(getString(R.string.contacts_sync_in_progress));
+        new Thread(() -> {
+            try {
+                final java.util.List<com.haligali.messenger.util.PhoneContactsMatcher.Match> matches =
+                        com.haligali.messenger.util.PhoneContactsMatcher.syncAndMatch(this, own, phone);
+                final List<String> jids = new ArrayList<>();
+                for (com.haligali.messenger.util.PhoneContactsMatcher.Match m : matches) {
+                    if (m != null && m.jid != null && !m.jid.isEmpty() && !jids.contains(m.jid)) jids.add(m.jid);
+                }
+                ui.post(() -> {
+                    progress.setVisibility(View.GONE);
+                    allMatches.clear();
+                    allMatches.addAll(jids);
+                    shown.clear();
+                    shown.addAll(jids);
+                    adapter.notifyDataSetChanged();
+                    if (jids.isEmpty()) {
+                        showStatus(getString(R.string.contacts_sync_empty) + "\n\n" + getString(R.string.contacts_sync_footer));
+                    } else {
+                        showStatus(getString(R.string.contacts_sync_done, jids.size()) + "\n" + getString(R.string.contacts_sync_footer));
+                    }
+                });
+            } catch (SecurityException se) {
+                ui.post(() -> {
+                    progress.setVisibility(View.GONE);
+                    showStatus(getString(R.string.contacts_sync_permission));
+                });
+            } catch (Throwable t) {
+                ui.post(() -> {
+                    progress.setVisibility(View.GONE);
+                    showStatus(getString(R.string.contacts_sync_error) + "\n\n" + getString(R.string.contacts_sync_footer));
+                });
+            }
+        }, "phonebook-sync").start();
+    }
+
+    private void filterShown(String q) {
+        String query = q == null ? "" : q.trim().toLowerCase(Locale.getDefault());
+        shown.clear();
+        if (query.isEmpty()) {
+            shown.addAll(allMatches);
+        } else {
+            for (String jid : allMatches) {
+                String name = XmppManager.displayName(jid);
+                String hay = ((name == null ? "" : name) + " " + jid).toLowerCase(Locale.getDefault());
+                if (hay.contains(query)) shown.add(jid);
+            }
+        }
+        adapter.notifyDataSetChanged();
+        if (shown.isEmpty()) {
+            showStatus(query.isEmpty()
+                    ? getString(R.string.contacts_sync_empty) + "\n\n" + getString(R.string.contacts_sync_footer)
+                    : getString(R.string.contacts_empty));
+        } else {
+            hideStatus();
+        }
     }
 
     private class ContactAdapter extends BaseAdapter {

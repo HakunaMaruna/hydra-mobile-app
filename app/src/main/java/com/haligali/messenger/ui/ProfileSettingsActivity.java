@@ -37,6 +37,9 @@ public class ProfileSettingsActivity extends BaseActivity {
     private TextView photoAudienceValue;
     private TextView onlineAudienceValue;
     private TextView blockedInfo;
+    private TextView aboutValue;
+    private TextView phoneValue;
+    private SwitchCompat phoneDiscoverySwitch;
 
     private final ActivityResultLauncher<String> pickImage =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
@@ -78,11 +81,25 @@ public class ProfileSettingsActivity extends BaseActivity {
         photoAudienceValue = findViewById(R.id.photoAudienceValue);
         onlineAudienceValue = findViewById(R.id.onlineAudienceValue);
         blockedInfo = findViewById(R.id.blockedInfo);
+        aboutValue = findViewById(R.id.aboutValue);
+        phoneValue = findViewById(R.id.phoneValue);
+        phoneDiscoverySwitch = findViewById(R.id.phoneDiscoverySwitch);
 
         findViewById(R.id.photoAudienceRow).setOnClickListener(v -> showAudiencePicker(true));
         findViewById(R.id.onlineAudienceRow).setOnClickListener(v -> showAudiencePicker(false));
         findViewById(R.id.blockedRow).setOnClickListener(v ->
                 startActivity(new Intent(this, BlockedUsersActivity.class)));
+
+        View aboutRow = findViewById(R.id.aboutRow);
+        if (aboutRow != null) aboutRow.setOnClickListener(v -> showAboutDialog());
+        View phoneRow = findViewById(R.id.phoneRow);
+        if (phoneRow != null) phoneRow.setOnClickListener(v -> showPhoneDialog());
+        View syncRow = findViewById(R.id.syncContactsRow);
+        if (syncRow != null) syncRow.setOnClickListener(v -> openContactsSync());
+        if (phoneDiscoverySwitch != null) {
+            styleSwitch(phoneDiscoverySwitch);
+            phoneDiscoverySwitch.setOnCheckedChangeListener((b, checked) -> onPhoneDiscoveryToggled(checked));
+        }
 
         SwitchCompat receipts = findViewById(R.id.receiptsSwitch);
         styleSwitch(receipts);
@@ -118,6 +135,8 @@ public class ProfileSettingsActivity extends BaseActivity {
         refreshPhoto();
         refreshAudiences();
         refreshBlockedInfo();
+        refreshAbout();
+        refreshPhone();
     }
 
     private void refreshPhoto() {
@@ -221,5 +240,167 @@ public class ProfileSettingsActivity extends BaseActivity {
                     finish();
                 })
                 .show();
+    }
+
+    private void refreshAbout() {
+        if (aboutValue == null) return;
+        String about = com.haligali.messenger.util.ProfilePrefs.about(this);
+        if (about == null || about.trim().isEmpty()) {
+            aboutValue.setText(R.string.profile_about_empty);
+            aboutValue.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        } else {
+            aboutValue.setText(about.trim());
+            aboutValue.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        }
+    }
+
+    private void refreshPhone() {
+        if (phoneValue == null) return;
+        String phone = com.haligali.messenger.util.ProfilePrefs.phone(this);
+        if (phone == null || phone.trim().isEmpty()) {
+            phoneValue.setText(R.string.profile_phone_add);
+            phoneValue.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        } else {
+            phoneValue.setText(com.haligali.messenger.util.ProfilePrefs.maskedPhone(phone));
+            phoneValue.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        }
+        if (phoneDiscoverySwitch != null) {
+            boolean enabled = com.haligali.messenger.util.ProfilePrefs.isPhoneDiscoveryEnabled(this);
+            phoneDiscoverySwitch.setOnCheckedChangeListener(null);
+            phoneDiscoverySwitch.setChecked(enabled);
+            phoneDiscoverySwitch.setEnabled(phone != null && !phone.trim().isEmpty());
+            phoneDiscoverySwitch.setAlpha(phoneDiscoverySwitch.isEnabled() ? 1f : 0.5f);
+            phoneDiscoverySwitch.setOnCheckedChangeListener((b, checked) -> onPhoneDiscoveryToggled(checked));
+        }
+    }
+
+    private void showAboutDialog() {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setText(com.haligali.messenger.util.ProfilePrefs.about(this));
+        input.setSelection(input.getText() == null ? 0 : input.getText().length());
+        input.setHint(R.string.profile_about_hint);
+        input.setMinLines(2);
+        input.setMaxLines(5);
+        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(280)});
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(input);
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.profile_about_title)
+                .setView(box)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.save, (d, w) -> {
+                    String v = input.getText() == null ? "" : input.getText().toString().trim();
+                    com.haligali.messenger.util.ProfilePrefs.setAbout(this, v);
+                    refreshAbout();
+                    try { XmppManager.get(this).publishOwnProfileBio(); } catch (Throwable ignored) {}
+                })
+                .show();
+    }
+
+    private void showPhoneDialog() {
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad / 2, pad, 0);
+
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setHint("+79991234567");
+        input.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+        input.setText(com.haligali.messenger.util.ProfilePrefs.phone(this));
+        input.setSelection(input.getText() == null ? 0 : input.getText().length());
+        box.addView(input);
+
+        TextView note = new TextView(this);
+        note.setText(R.string.profile_phone_privacy_text);
+        note.setTextSize(13);
+        note.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        note.setPadding(0, pad / 2, 0, 0);
+        box.addView(note);
+
+        androidx.appcompat.app.AlertDialog.Builder b = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.profile_phone_title)
+                .setView(box)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.save, (d, w) -> {
+                    String raw = input.getText() == null ? "" : input.getText().toString().trim();
+                    String norm = com.haligali.messenger.util.ProfilePrefs.normalizePhone(raw);
+                    if (raw.isEmpty()) {
+                        com.haligali.messenger.util.ProfilePrefs.clearPhone(this);
+                        refreshPhone();
+                        Toast.makeText(this, R.string.profile_phone_removed, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (norm.isEmpty()) {
+                        Toast.makeText(this, R.string.profile_phone_invalid, Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    com.haligali.messenger.util.ProfilePrefs.setPhone(this, norm);
+                    refreshPhone();
+                    Toast.makeText(this, R.string.profile_phone_saved, Toast.LENGTH_SHORT).show();
+                });
+        if (!com.haligali.messenger.util.ProfilePrefs.phone(this).isEmpty()) {
+            b.setNeutralButton(R.string.profile_phone_remove, (d, w) -> {
+                com.haligali.messenger.util.ProfilePrefs.clearPhone(this);
+                refreshPhone();
+                Toast.makeText(this, R.string.profile_phone_removed, Toast.LENGTH_SHORT).show();
+            });
+        }
+        b.show();
+    }
+
+    private void onPhoneDiscoveryToggled(boolean checked) {
+        String phone = com.haligali.messenger.util.ProfilePrefs.phone(this);
+        if (checked && (phone == null || phone.trim().isEmpty())) {
+            if (phoneDiscoverySwitch != null) phoneDiscoverySwitch.setChecked(false);
+            Toast.makeText(this, R.string.contacts_sync_no_phone, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (checked) {
+            // Ask for contacts permission before enabling discovery.
+            if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.READ_CONTACTS)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                if (phoneDiscoverySwitch != null) phoneDiscoverySwitch.setChecked(false);
+                pendingEnableDiscovery = true;
+                requestPermissions(new String[]{android.Manifest.permission.READ_CONTACTS}, REQ_CONTACTS);
+                return;
+            }
+        }
+        com.haligali.messenger.util.ProfilePrefs.setPhoneDiscoveryEnabled(this, checked);
+        refreshPhone();
+        if (checked) {
+            openContactsSync();
+        }
+    }
+
+    private boolean pendingEnableDiscovery = false;
+    private static final int REQ_CONTACTS = 7101;
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_CONTACTS) {
+            boolean granted = grantResults != null && grantResults.length > 0
+                    && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            if (granted && pendingEnableDiscovery) {
+                com.haligali.messenger.util.ProfilePrefs.setPhoneDiscoveryEnabled(this, true);
+                refreshPhone();
+                openContactsSync();
+            } else if (!granted) {
+                Toast.makeText(this, R.string.contacts_sync_permission, Toast.LENGTH_LONG).show();
+                refreshPhone();
+            }
+            pendingEnableDiscovery = false;
+        }
+    }
+
+    private void openContactsSync() {
+        String phone = com.haligali.messenger.util.ProfilePrefs.phone(this);
+        if (phone == null || phone.trim().isEmpty()) {
+            Toast.makeText(this, R.string.contacts_sync_no_phone, Toast.LENGTH_LONG).show();
+            return;
+        }
+        startActivity(new Intent(this, ContactsActivity.class).putExtra(ContactsActivity.EXTRA_PHONE_SYNC, true));
     }
 }

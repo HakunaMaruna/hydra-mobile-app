@@ -22,9 +22,17 @@ public class ProfileActivity extends BaseActivity {
     private boolean profileSelf;
     private String profileJid = "";
 
-    /** Own photo may change in ProfileSettings while this screen is paused. */
+    /** Own photo/bio may change in ProfileSettings while this screen is paused. */
     @Override protected void onResume() {
         super.onResume();
+        bindAbout();
+        if (!self) {
+            // Pull latest public profile (avatar + bio NOTE) in background.
+            try { XmppManager.get(this).fetchAvatar(jid); } catch (Throwable ignored) {}
+        } else {
+            // Ensure own bio is published (idempotent) so contacts can see it.
+            try { XmppManager.get(this).publishOwnProfileBio(); } catch (Throwable ignored) {}
+        }
         if (!profileSelf) return;
         ImageView photo = findViewById(R.id.avatarPhoto);
         TextView avatar = findViewById(R.id.avatar);
@@ -37,6 +45,23 @@ public class ProfileActivity extends BaseActivity {
         } else {
             photo.setVisibility(View.GONE);
             avatar.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void bindAbout() {
+        View card = findViewById(R.id.aboutCard);
+        TextView about = findViewById(R.id.aboutText);
+        if (card == null || about == null) return;
+        String text = profileSelf
+                ? com.haligali.messenger.util.ProfilePrefs.about(this)
+                : com.haligali.messenger.util.ProfileBioStore.get(this, profileJid);
+        if (text == null) text = "";
+        text = text.trim();
+        if (text.isEmpty()) {
+            card.setVisibility(View.GONE);
+        } else {
+            about.setText(text);
+            card.setVisibility(View.VISIBLE);
         }
     }
 
@@ -184,6 +209,7 @@ public class ProfileActivity extends BaseActivity {
         TextView status = findViewById(R.id.status);
         String st = ChatStore.getStatus(jid);
         status.setText(statusLabel(st));
+        bindAbout();
 
         // OMEMO fingerprint (informational)
         try {
