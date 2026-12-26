@@ -312,7 +312,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:gravity="top">
 
             <!-- Left-aligned header: back island, then the name pill right
                  beside it; actions stay pinned to the right edge. -->
@@ -332,14 +332,16 @@
                     android:contentDescription="@string/back"/>
             </FrameLayout>
 
+            <!-- wrap_content: под пилюлей имени есть строка статуса/счётчика
+                 подписчиков, фиксированные 48dp её обрезали (видна была только верхушка). -->
             <FrameLayout
                 android:layout_width="0dp"
-                android:layout_height="48dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1">
                 <LinearLayout android:id="@+id/headerProfile"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="start|center_vertical"
+                    android:layout_gravity="start"
                     android:layout_marginStart="8dp"
                     android:layout_marginEnd="40dp"
                     android:orientation="vertical"
