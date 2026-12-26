@@ -387,26 +387,53 @@ object MiniAppWidgets {
     ) {
         val touchSlop = android.view.ViewConfiguration.get(activity).scaledTouchSlop
         var downRawX = 0f
+        var downRawY = 0f
         var dragging = false
         var startIndex = 0
         var targetIndex = 0
+        // Собственный таймер долгого нажатия: системный longClick ненадёжен,
+        // если под прозрачным overlay лежит WebView/скролл-контейнер.
+        var longFired = false
+        val longPressHandler = Handler(Looper.getMainLooper())
+        val longPressRunnable = Runnable {
+            if (editMode) return@Runnable
+            longFired = true
+            touch.isPressed = false
+            touch.parent?.requestDisallowInterceptTouchEvent(true)
+            touch.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            enterEditMode()
+        }
 
         touch.setOnTouchListener { v, ev ->
-            if (!editMode) return@setOnTouchListener false
             when (ev.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
                     downRawX = ev.rawX
+                    downRawY = ev.rawY
                     dragging = false
-                    startIndex = row.indexOfChild(container).coerceAtLeast(0)
-                    targetIndex = startIndex
-                    // В режиме правки тянем виджет, а не скроллим ряд.
-                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                    longFired = false
+                    if (editMode) {
+                        startIndex = row.indexOfChild(container).coerceAtLeast(0)
+                        targetIndex = startIndex
+                        // В режиме правки тянем виджет, а не скроллим ряд.
+                        v.parent?.requestDisallowInterceptTouchEvent(true)
+                    } else {
+                        longPressHandler.removeCallbacks(longPressRunnable)
+                        longPressHandler.postDelayed(longPressRunnable, 450L)
+                    }
                     false // короткий тап без движения должен дойти до click
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
                     val dx = ev.rawX - downRawX
+                    val dy = ev.rawY - downRawY
+                    if (!editMode) {
+                        if (!longFired && (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop)) {
+                            longPressHandler.removeCallbacks(longPressRunnable)
+                        }
+                        return@setOnTouchListener longFired
+                    }
                     if (!dragging && kotlin.math.abs(dx) > touchSlop) {
                         dragging = true
+                        longFired = false
                         // Начали перетаскивание: поднимаем виджет и гасим его тряску.
                         stopShakeFor(container)
                         container.animate().cancel()
@@ -431,17 +458,31 @@ object MiniAppWidgets {
                         }
                         true
                     } else {
-                        false
+                        longFired
                     }
                 }
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
-                    if (dragging) {
-                        // Сбрасываем флаг ДО фиксации: removeView внутри commitDrag
-                        // рассылает синтетический ACTION_CANCEL, и без сброса мы бы
-                        // вошли в commitDrag рекурсивно (StackOverflowError).
-                        dragging = false
-                        v.isPressed = false // не даём click сработать после перетаскивания
-                        commitDrag(activity, row, startIndex, targetIndex)
+                    longPressHandler.removeCallbacks(longPressRunnable)
+                    if (editMode) {
+                        if (dragging) {
+                            // Сбрасываем флаг ДО фиксации: removeView внутри commitDrag
+                            // рассылает синтетический ACTION_CANCEL, и без сброса мы бы
+                            // вошли в commitDrag рекурсивно (StackOverflowError).
+                            dragging = false
+                            longFired = false
+                            v.isPressed = false // не даём click сработать после перетаскивания
+                            commitDrag(activity, row, startIndex, targetIndex)
+                            true
+                        } else if (longFired) {
+                            longFired = false
+                            v.isPressed = false
+                            true
+                        } else {
+                            false
+                        }
+                    } else if (longFired) {
+                        longFired = false
+                        v.isPressed = false
                         true
                     } else {
                         false
