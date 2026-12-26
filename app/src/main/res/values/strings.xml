@@ -67,6 +67,8 @@
     <string name="cta_added">Добавлено</string>
     <string name="cta_added_to_mine_short">Добавлено к себе</string>
     <string name="cta_added_to_mine">В моих приложениях</string>
+    <string name="cta_widget_add">Добавить виджет</string>
+    <string name="cta_widget_remove">Убрать виджет</string>
     <string name="retry">Повторить</string>
     <string name="shelf_all">Вся лента</string>
     <string name="shelf_recommended">Рекомендуемое</string>

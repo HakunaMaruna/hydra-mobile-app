@@ -28,6 +28,9 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.haligali.messenger.R;
 import com.haligali.messenger.miniapp.CatalogApi;
 import com.haligali.messenger.miniapp.MiniAppRegistry;
+import com.haligali.messenger.miniapp.MiniAppWidgets;
+import com.haligali.messenger.miniapp.WidgetManifest;
+import com.haligali.messenger.miniapp.WidgetRegistry;
 import com.haligali.messenger.util.BotFavorites;
 import com.haligali.messenger.util.DiagLog;
 
@@ -68,7 +71,9 @@ public class CatalogDetailActivity extends BaseActivity {
     private ImageView photoView;
     private LinearLayout badgesRow, ratingRow, tagsRow, screenshotsRow, reviewsContainer;
     private HorizontalScrollView tagsScroll, screenshotsScroll;
-    private Button cta, btnAdd;
+    private Button cta, btnAdd, btnWidget;
+    // Один раз догружаем каталог виджетов, если его ещё нет в памяти.
+    private boolean widgetsRefreshRequested;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -107,6 +112,7 @@ public class CatalogDetailActivity extends BaseActivity {
         screenshotsScroll = findViewById(R.id.screenshotsScroll);
         cta = findViewById(R.id.cta);
         btnAdd = findViewById(R.id.btnAdd);
+        btnWidget = findViewById(R.id.btnWidget);
 
         findViewById(R.id.back).setOnClickListener(v -> finish());
         findViewById(R.id.btnShare).setOnClickListener(v -> shareItem());
@@ -477,16 +483,16 @@ public class CatalogDetailActivity extends BaseActivity {
 
     private void bindCta() {
         if (entry == null || destroyed) return;
+        btnWidget.setVisibility(View.GONE);
+        btnWidget.setOnClickListener(null);
         boolean isApp = isMiniapp();
         if (isWidget()) {
             // Виджет открывается как мини-приложение (WebView с JS-мостом Hydra).
             btnAdd.setVisibility(View.GONE);
             cta.setText(R.string.cta_run);
-            cta.setOnClickListener(v -> com.haligali.messenger.miniapp.WidgetRegistry.openOrFallback(
+            cta.setOnClickListener(v -> WidgetRegistry.openOrFallback(
                     this, entry.name, displayName(), entry.openUrl, entry.url));
-            return;
-        }
-        if (isApp) {
+        } else if (isApp) {
             boolean installed = MiniAppRegistry.INSTANCE.isInstalled(this, entry.name) || entry.installed;
             btnAdd.setVisibility(View.VISIBLE);
             cta.setText(R.string.cta_run);
@@ -515,28 +521,79 @@ public class CatalogDetailActivity extends BaseActivity {
                     bindCta();
                 });
             }
-            return;
-        }
-
-        // Бот: основное действие — открыть чат; если ещё не добавлен — «Добавить».
-        boolean added = entry.installed || BotFavorites.isFavorite(this, entry.name);
-        btnAdd.setVisibility(View.GONE);
-        if (added) {
-            cta.setText(R.string.cta_open);
-            cta.setOnClickListener(v -> openBotChat());
         } else {
-            cta.setText(R.string.cta_add);
-            cta.setOnClickListener(v -> {
-                if (!BotFavorites.isFavorite(this, entry.name)) {
-                    BotFavorites.toggle(this, entry.name);
-                    final String n = entry.name;
-                    new Thread(() -> BotFavorites.setOnServer(this, n, true), "bot-fav-sync").start();
-                }
-                entry.installed = true;
-                bindCta();
-                openBotChat();
-            });
+            // Бот: основное действие — открыть чат; если ещё не добавлен — «Добавить».
+            boolean added = entry.installed || BotFavorites.isFavorite(this, entry.name);
+            btnAdd.setVisibility(View.GONE);
+            if (added) {
+                cta.setText(R.string.cta_open);
+                cta.setOnClickListener(v -> openBotChat());
+            } else {
+                cta.setText(R.string.cta_add);
+                cta.setOnClickListener(v -> {
+                    if (!BotFavorites.isFavorite(this, entry.name)) {
+                        BotFavorites.toggle(this, entry.name);
+                        final String n = entry.name;
+                        new Thread(() -> BotFavorites.setOnServer(this, n, true), "bot-fav-sync").start();
+                    }
+                    entry.installed = true;
+                    bindCta();
+                    openBotChat();
+                });
+            }
         }
+        bindWidgetButton();
+    }
+
+    /**
+     * Кнопка «Добавить виджет» под основной кнопкой «Запустить».
+     * Показывается для самостоятельного виджета и для мини-приложения,
+     * у которого в каталоге есть привязанный виджет.
+     */
+    private void bindWidgetButton() {
+        btnWidget.setVisibility(View.GONE);
+        btnWidget.setOnClickListener(null);
+        String widgetId = null;
+        if (isWidget()) {
+            widgetId = entry.name;
+        } else if (isMiniapp()) {
+            WidgetRegistry.INSTANCE.loadCached(this);
+            WidgetManifest w = WidgetRegistry.INSTANCE.widgetForMiniapp(entry.name);
+            if (w != null) widgetId = w.getId();
+            // Если каталог виджетов ещё не загружен — подтянем один раз и перерисуем кнопку.
+            if (widgetId == null && WidgetRegistry.INSTANCE.getWidgets().isEmpty() && !widgetsRefreshRequested) {
+                widgetsRefreshRequested = true;
+                WidgetRegistry.INSTANCE.refresh(this, false, () -> {
+                    ui.post(() -> {
+                        if (!destroyed) bindCta();
+                    });
+                    return kotlin.Unit.INSTANCE;
+                });
+            }
+        }
+        if (TextUtils.isEmpty(widgetId)) return;
+
+        final String id = widgetId;
+        final boolean isApp = isMiniapp();
+        boolean onHome = MiniAppWidgets.INSTANCE.isWidgetVisible(this, id);
+        btnWidget.setVisibility(View.VISIBLE);
+        btnWidget.setText(onHome ? R.string.cta_widget_remove : R.string.cta_widget_add);
+        btnWidget.setOnClickListener(v -> {
+            if (MiniAppWidgets.INSTANCE.isWidgetVisible(this, id)) {
+                MiniAppWidgets.INSTANCE.removeWidget(this, id);
+            } else {
+                if (isApp) {
+                    // Виджет мини-приложения имеет смысл только вместе с установленным приложением.
+                    MiniAppRegistry.INSTANCE.install(this, entry.name);
+                    if (!entry.installed) {
+                        CatalogApi.INSTANCE.install(this, entry.name, (ok, body) -> { });
+                        entry.installed = true;
+                    }
+                }
+                MiniAppWidgets.INSTANCE.addWidget(this, id);
+            }
+            bindCta();
+        });
     }
 
     private void openBotChat() {

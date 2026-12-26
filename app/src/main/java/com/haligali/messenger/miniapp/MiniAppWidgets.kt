@@ -66,6 +66,9 @@ object MiniAppWidgets {
 
     private var activityRef: Activity? = null
     private var rowRef: LinearLayout? = null
+    // Изменения (добавить/убрать виджет) могли прийти с другого экрана,
+    // пока главная на паузе: пересоберём ленту при возврате в onResume.
+    private var needsRepopulate = false
 
     private val handler = Handler(Looper.getMainLooper())
     private val refreshRunnable = object : Runnable {
@@ -97,6 +100,10 @@ object MiniAppWidgets {
         val hidden = isHidden(activity)
         bindToggle(activity, hidden)
         if (row == null) return
+        needsRepopulate = false
+        // Пересборка ленты всегда сбрасывает режим правки, чтобы он не залипал
+        // после возврата на экран или обновления каталога.
+        if (editMode) exitEditMode()
 
         // Скрытые виджеты убираем полностью (GONE), чтобы список чатов занимал место.
         val hsv = row.parent as? android.widget.HorizontalScrollView
@@ -128,12 +135,14 @@ object MiniAppWidgets {
             params.setMargins(0, 0, marginPx, 0)
             container.layoutParams = params
 
-            // Контент виджета не должен перехватывать тапы: открытие/удаление обрабатывает контейнер.
+            // Контент виджета (WebView) не должен перехватывать тапы.
             widget.isClickable = false
             widget.isLongClickable = false
             container.addView(widget)
 
-            // Прозрачный overlay для надёжного клика/долгого тапа поверх содержимого виджета.
+            // Прозрачный overlay поверх WebView для надёжного клика/долгого тапа.
+            // WebWidgetView имеет elevation 4dp, поэтому overlay поднимаем выше (6dp),
+            // иначе WebView получает касание первым и «съедает» жест.
             val touch = android.view.View(activity)
             touch.layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -141,25 +150,33 @@ object MiniAppWidgets {
             )
             touch.isClickable = true
             touch.isLongClickable = true
+            touch.elevation = dp(activity, 6).toFloat()
+            val longPressed = BooleanArray(1)
             touch.setOnClickListener {
-                if (editMode) exitEditMode() else WidgetRegistry.open(activity, manifest)
+                // Тап всегда открывает приложение/виджет. Если были в режиме правки —
+                // заодно выходим из него, не заставляя тапать второй раз.
+                if (editMode) exitEditMode()
+                com.haligali.messenger.util.UiHaptics.tap(it)
+                WidgetRegistry.open(activity, manifest)
             }
             touch.setOnLongClickListener {
                 // Удерживаем жест за собой: после long-press сразу можно тянуть виджет,
                 // не давая HorizontalScrollView перехватить движение как скролл.
+                longPressed[0] = true
                 it.parent?.requestDisallowInterceptTouchEvent(true)
+                com.haligali.messenger.util.UiHaptics.longPress(it)
                 enterEditMode()
                 true
             }
             // Зажатие+перетаскивание в режиме правки меняет порядок виджетов.
-            attachDragHandler(activity, row, container, touch)
+            attachDragHandler(activity, row, container, touch, longPressed)
             container.addView(touch)
 
-            // Красный крестик удаления: тонкий, в круге, в правом верхнем углу.
+            // Красный крестик удаления: в правом верхнем углу, удобная тап-зона 30dp.
             val close = ImageButton(activity)
             close.setImageResource(R.drawable.ic_close)
             close.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-            close.setPadding(dp(activity, 5), dp(activity, 5), dp(activity, 5), dp(activity, 5))
+            close.setPadding(dp(activity, 7), dp(activity, 7), dp(activity, 7), dp(activity, 7))
             close.setColorFilter(android.graphics.Color.WHITE)
             val closeBg = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
@@ -168,20 +185,14 @@ object MiniAppWidgets {
             close.background = closeBg
             close.contentDescription = activity.getString(R.string.miniapp_widgets_remove)
             close.visibility = if (editMode) android.view.View.VISIBLE else android.view.View.GONE
-            val closeSize = dp(activity, 24)
+            val closeSize = dp(activity, 30)
             val closeParams = FrameLayout.LayoutParams(closeSize, closeSize)
             closeParams.gravity = android.view.Gravity.TOP or android.view.Gravity.END
-            closeParams.setMargins(0, dp(activity, 2), dp(activity, 2), 0)
+            closeParams.setMargins(0, dp(activity, 1), dp(activity, 1), 0)
             close.layoutParams = closeParams
-            close.elevation = dp(activity, 4).toFloat()
+            close.elevation = dp(activity, 8).toFloat()
             close.setOnClickListener { confirmRemove(activity, id, manifest.title) }
             container.addView(close)
-
-            container.isLongClickable = true
-            container.setOnLongClickListener {
-                enterEditMode()
-                true
-            }
 
             if (editMode) startShake(container)
 
@@ -292,6 +303,7 @@ object MiniAppWidgets {
         visibleIds.remove(id)
         saveVisible(activity)
         Toast.makeText(activity, activity.getString(R.string.miniapp_widget_removed), Toast.LENGTH_SHORT).show()
+        refreshHomeIfCurrent(activity)
     }
 
     /**
@@ -301,7 +313,14 @@ object MiniAppWidgets {
      */
     fun removeWidgetQuietly(activity: Activity, id: String) {
         loadVisible(activity)
-        if (visibleIds.remove(id)) saveVisible(activity)
+        if (visibleIds.remove(id)) {
+            saveVisible(activity)
+            // Пересоберём главную при следующем возврате на неё.
+            needsRepopulate = true
+            if (activityRef === activity && rowRef != null) {
+                refreshHomeIfCurrent(activity)
+            }
+        }
     }
 
     /** Добавляет привязанный к мини-приложению виджет, если он опубликован в API. */
@@ -325,7 +344,24 @@ object MiniAppWidgets {
             saveVisible(activity)
         }
         Toast.makeText(activity, activity.getString(R.string.miniapp_widget_added), Toast.LENGTH_SHORT).show()
-        populate(activity, rowRef)
+        refreshHomeIfCurrent(activity)
+    }
+
+    /**
+     * Обновляет ленту виджетов на главной. Если вызов пришёл с другого экрана
+     * (каталог/детальная карточка), просто помечаем главную к пересборке в onResume,
+     * чтобы не трогать view чужой activity.
+     */
+    private fun refreshHomeIfCurrent(activity: Activity) {
+        needsRepopulate = true
+        val targetRow = activity.findViewById<LinearLayout>(R.id.miniAppWidgetsRow)
+        if (targetRow != null) {
+            rowRef = targetRow
+            activityRef = activity
+            populate(activity, targetRow)
+        } else if (activityRef === activity && rowRef != null) {
+            populate(activity, rowRef)
+        }
     }
 
     private fun removeWidget(id: String) {
@@ -383,7 +419,8 @@ object MiniAppWidgets {
         activity: Activity,
         row: LinearLayout,
         container: FrameLayout,
-        touch: android.view.View
+        touch: android.view.View,
+        longPressed: BooleanArray
     ) {
         val touchSlop = android.view.ViewConfiguration.get(activity).scaledTouchSlop
         var downRawX = 0f
@@ -392,18 +429,25 @@ object MiniAppWidgets {
         var targetIndex = 0
 
         touch.setOnTouchListener { v, ev ->
-            if (!editMode) return@setOnTouchListener false
             when (ev.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
                     downRawX = ev.rawX
                     dragging = false
+                    longPressed[0] = false
                     startIndex = row.indexOfChild(container).coerceAtLeast(0)
                     targetIndex = startIndex
-                    // В режиме правки тянем виджет, а не скроллим ряд.
-                    v.parent?.requestDisallowInterceptTouchEvent(true)
-                    false // короткий тап без движения должен дойти до click
+                    if (editMode) {
+                        // В режиме правки тянем виджет, а не скроллим ряд.
+                        v.parent?.requestDisallowInterceptTouchEvent(true)
+                        true
+                    } else {
+                        // В обычном режиме не вмешиваемся: пусть работают
+                        // click, longClick и горизонтальный скролл ряда.
+                        false
+                    }
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
+                    if (!editMode) return@setOnTouchListener false
                     val dx = ev.rawX - downRawX
                     if (!dragging && kotlin.math.abs(dx) > touchSlop) {
                         dragging = true
@@ -431,10 +475,12 @@ object MiniAppWidgets {
                         }
                         true
                     } else {
-                        false
+                        // В режиме правки удерживаем жест, чтобы скролл ряда не перехватил тап.
+                        true
                     }
                 }
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    if (!editMode) return@setOnTouchListener false
                     if (dragging) {
                         // Сбрасываем флаг ДО фиксации: removeView внутри commitDrag
                         // рассылает синтетический ACTION_CANCEL, и без сброса мы бы
@@ -443,8 +489,16 @@ object MiniAppWidgets {
                         v.isPressed = false // не даём click сработать после перетаскивания
                         commitDrag(activity, row, startIndex, targetIndex)
                         true
+                    } else if (longPressed[0]) {
+                        // Это отпускание после долгого тапа: не открываем приложение.
+                        longPressed[0] = false
+                        v.isPressed = false
+                        true
                     } else {
-                        false
+                        // Короткий тап в режиме правки — открываем приложение/виджет.
+                        v.isPressed = false
+                        if (ev.actionMasked == android.view.MotionEvent.ACTION_UP) v.performClick()
+                        true
                     }
                 }
                 else -> false
@@ -593,14 +647,25 @@ object MiniAppWidgets {
 
     /**
      * Вызывается из ChatsActivity.onResume: виджет VPN должен обновиться
-     * сразу после возврата в приложение (пользователь мог включить/выключить VPN).
+     * сразу после возврата в приложение (пользователь мог включить/выключить VPN),
+     * а изменения из каталога (добавили/убрали виджет) — сразу появиться на главной.
      */
     fun onResume(activity: Activity) {
         if (activityRef !== activity || rowRef == null) return
-        if (editMode || isHidden(activity)) return
+        if (needsRepopulate) {
+            needsRepopulate = false
+            exitEditMode()
+            populate(activity, rowRef)
+        } else if (editMode) {
+            // Не оставляем «трясущийся» режим правки после ухода с экрана.
+            exitEditMode()
+        }
+        if (isHidden(activity)) return
         try {
             WidgetRegistry.refresh(activity, force = false) {
-                activity.runOnUiThread { if (activityRef === activity && rowRef != null) populate(activity, rowRef) }
+                activity.runOnUiThread {
+                    if (activityRef === activity && rowRef != null && !editMode) populate(activity, rowRef)
+                }
             }
         } catch (_: Throwable) {}
         refreshAll()

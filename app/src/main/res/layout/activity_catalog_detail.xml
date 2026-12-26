@@ -292,6 +292,22 @@
                     android:paddingEnd="12dp" />
             </LinearLayout>
 
+            <Button
+                android:id="@+id/btnWidget"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:minWidth="0dp"
+                android:background="@drawable/bg_btn_outline"
+                android:text="@string/cta_widget_add"
+                android:textColor="@color/hg_primary"
+                android:textAppearance="@style/TextAppearance.HG.BodyStrong"
+                android:textStyle="bold"
+                android:textAllCaps="false"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:visibility="gone" />
+
             <!-- Оценка -->
             <TextView
                 android:id="@+id/ratingLabel"

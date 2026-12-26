@@ -14,6 +14,7 @@
     .avatarWrap img{width:100%;height:100%;object-fit:cover;display:none}
     .avatarLetter{font-size:38px;font-weight:800;color:#dff3ff}
     .kind{display:inline-block;padding:3px 10px;border-radius:999px;border:1px solid #2b3a55;background:#171f31;color:#9ec7ff;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+    .kind.kind-widget{border-color:#2b6c9e;background:#0f2f4a;color:#8fd3ff}
     h1{margin:10px 0 6px;font-size:23px;letter-spacing:-.01em;word-break:break-word}
     .pill{display:inline-flex;align-items:center;gap:7px;margin:2px auto 10px;padding:7px 14px;border-radius:999px;border:1px solid #2b3a55;background:#171f31;color:#edf1f7;font-size:14px;font-weight:700;cursor:pointer;text-decoration:none}
     .pill:hover{border-color:#3a4d70}
@@ -205,6 +206,7 @@
   }
   function renderBot(bot){
     var display = bot.displayName || bot.name;
+    badge.classList.remove('kind-widget');
     badge.textContent = 'Бот';
     title.textContent = display;
     desc.textContent = bot.description || bot.about || 'Бот Hydra.';
@@ -224,6 +226,7 @@
   function renderCatalogItem(it){
     var isWidget = it.type === 'widget';
     badge.textContent = isWidget ? 'Виджет' : 'Мини-приложение';
+    badge.classList.toggle('kind-widget', isWidget);
     title.textContent = it.title || it.id;
     desc.textContent = it.description || it.subtitle || (isWidget ? 'Виджет Hydra.' : 'Мини-приложение Hydra.');
     setLetter(it.title || it.id);
@@ -384,7 +387,9 @@
       if (room) renderRoom(room, kind === 'join');
     }).catch(function(){});
   } else if (kind === 'app' && name) {
-    badge.textContent = name.slice(-6) === '_wiget' ? 'Виджет' : 'Мини-приложение';
+    var shortWidget = name.slice(-6) === '_wiget';
+    badge.textContent = shortWidget ? 'Виджет' : 'Мини-приложение';
+    badge.classList.toggle('kind-widget', shortWidget);
     title.textContent = '@' + name;
     desc.textContent = 'Откройте в приложении Hydra.';
     setLetter(name);
