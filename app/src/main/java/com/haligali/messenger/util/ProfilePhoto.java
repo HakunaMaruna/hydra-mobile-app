@@ -42,6 +42,51 @@ public final class ProfilePhoto {
         return new File(dir, FILE);
     }
 
+    private static File gifFile(Context ctx) {
+        File dir = new File(ctx.getFilesDir(), "profile");
+        if (!dir.exists()) dir.mkdirs();
+        return new File(dir, "avatar.gif");
+    }
+
+    /** True when the user's own avatar is an animated GIF. */
+    public static boolean hasGif(@NonNull Context ctx) {
+        try { return gifFile(ctx).exists(); } catch (Throwable t) { return false; }
+    }
+
+    /** @return raw GIF bytes of the own animated avatar, or null. */
+    @Nullable public static byte[] loadGifBytes(@NonNull Context ctx) {
+        try {
+            File f = gifFile(ctx);
+            if (!f.exists()) return null;
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            try (java.io.InputStream in = new java.io.FileInputStream(f)) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) >= 0) bos.write(buf, 0, n);
+            }
+            return bos.toByteArray();
+        } catch (Throwable t) { return null; }
+    }
+
+    /** Saves an animated GIF as the own avatar (no cropping: GIF plays as-is). */
+    public static boolean saveGif(@NonNull Context ctx, byte[] gif) {
+        try {
+            if (!AvatarStore.isGifBytes(gif)) return false;
+            File out = gifFile(ctx);
+            try (FileOutputStream os = new FileOutputStream(out)) {
+                os.write(gif);
+                os.flush();
+            }
+            File jpg = file(ctx);
+            if (jpg.exists()) jpg.delete();
+            prefs(ctx).edit().putString(KEY_PATH, out.getAbsolutePath()).putBoolean(KEY_REMOVED, false).commit();
+            return true;
+        } catch (Throwable t) {
+            DiagLog.w("PROFILE", "saveGif failed: " + t);
+            return false;
+        }
+    }
+
     private static SharedPreferences prefs(Context ctx) {
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
@@ -66,6 +111,8 @@ public final class ProfilePhoto {
                 os.flush();
             }
             bmp.recycle();
+            File oldGif = gifFile(ctx);
+            if (oldGif.exists()) oldGif.delete();
             // commit(), not apply(): a process kill (e.g. during an APK update
             // install moments later) must not lose the path while the file stays.
             prefs(ctx).edit().putString(KEY_PATH, out.getAbsolutePath()).putBoolean(KEY_REMOVED, false).commit();
@@ -79,6 +126,9 @@ public final class ProfilePhoto {
     /** @return the stored photo, or null if none. */
     @Nullable public static Bitmap load(@NonNull Context ctx) {
         try {
+            // Animated avatar: static preview is the first frame.
+            File gif = gifFile(ctx);
+            if (gif.exists()) return BitmapFactory.decodeFile(gif.getAbsolutePath());
             String path = prefs(ctx).getString(KEY_PATH, null);
             File f = (path != null && !path.isEmpty()) ? new File(path) : null;
             if (f == null || !f.exists()) {
@@ -101,11 +151,14 @@ public final class ProfilePhoto {
     public static boolean saveBytes(@NonNull Context ctx, byte[] bytes) {
         try {
             if (bytes == null || bytes.length == 0) return false;
-            File out = file(ctx);
+            boolean gif = AvatarStore.isGifBytes(bytes);
+            File out = gif ? gifFile(ctx) : file(ctx);
             try (FileOutputStream os = new FileOutputStream(out)) {
                 os.write(bytes);
                 os.flush();
             }
+            File other = gif ? file(ctx) : gifFile(ctx);
+            if (other.exists()) other.delete();
             prefs(ctx).edit().putString(KEY_PATH, out.getAbsolutePath()).putBoolean(KEY_REMOVED, false).commit();
             return true;
         } catch (Throwable t) {
@@ -119,6 +172,16 @@ public final class ProfilePhoto {
      *  login-time publish believe there was no photo and wipe the server's. */
     public static byte[] readBytes(@NonNull Context ctx) {
         try {
+            File gif = gifFile(ctx);
+            if (gif.exists()) {
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                try (java.io.InputStream in = new java.io.FileInputStream(gif)) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) >= 0) bos.write(buf, 0, n);
+                }
+                return bos.toByteArray();
+            }
             String path = prefs(ctx).getString(KEY_PATH, null);
             File f = (path != null && !path.isEmpty()) ? new File(path) : null;
             if (f == null || !f.exists()) {
@@ -143,6 +206,8 @@ public final class ProfilePhoto {
         try {
             File f = file(ctx);
             if (f.exists()) f.delete();
+            File g = gifFile(ctx);
+            if (g.exists()) g.delete();
             prefs(ctx).edit().remove(KEY_PATH).putBoolean(KEY_REMOVED, true).apply();
         } catch (Throwable ignored) {}
     }

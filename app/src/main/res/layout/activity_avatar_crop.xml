@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="#000000">
+
+    <com.haligali.messenger.ui.AvatarCropView
+        android:id="@+id/cropView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"/>
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="top" android:orientation="horizontal"
+        android:gravity="center_vertical" android:padding="12dp">
+        <TextView
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:text="@string/avatar_crop_title"
+            android:textColor="#FFFFFF" android:textAppearance="@style/TextAppearance.HG.Title"/>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="bottom" android:orientation="horizontal"
+        android:padding="16dp" android:gravity="end">
+        <TextView
+            android:id="@+id/cropCancel"
+            android:layout_width="wrap_content" android:layout_height="44dp"
+            android:gravity="center" android:paddingStart="20dp" android:paddingEnd="20dp"
+            android:text="@android:string/cancel" android:textColor="#FFFFFF"
+            android:textAppearance="@style/TextAppearance.HG.BodyStrong"
+            android:background="?attr/selectableItemBackgroundBorderless"/>
+        <TextView
+            android:id="@+id/cropDone"
+            android:layout_width="wrap_content" android:layout_height="44dp"
+            android:layout_marginStart="8dp"
+            android:gravity="center" android:paddingStart="24dp" android:paddingEnd="24dp"
+            android:text="@string/avatar_crop_done" android:textColor="@color/hg_on_primary"
+            android:textAppearance="@style/TextAppearance.HG.BodyStrong"
+            android:background="@drawable/bg_cat_chip_active"/>
+    </LinearLayout>
+</FrameLayout>

@@ -54,11 +54,19 @@ public class NewGroupActivity extends BaseActivity {
     private boolean unameTouched;
     private boolean applyingSuggestion;
     private Uri pickedPhotoUri;
+    private byte[] pickedGifBytes;
     private ImageView photoPreview;
 
     private final ActivityResultLauncher<String> pickPhoto =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
-                if (uri != null) onPhotoPicked(uri);
+                if (uri != null) onPickedInput(uri);
+            });
+
+    private final ActivityResultLauncher<android.content.Intent> cropLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), res -> {
+                if (res.getResultCode() != RESULT_OK || res.getData() == null) return;
+                String path = res.getData().getStringExtra(AvatarCropActivity.EXTRA_OUT_PATH);
+                if (path != null && !path.isEmpty()) onPhotoPicked(android.net.Uri.fromFile(new java.io.File(path)));
             });
 
     @Override
@@ -112,8 +120,47 @@ public class NewGroupActivity extends BaseActivity {
         nameInput.requestFocus();
     }
 
+    private void onPickedInput(Uri uri) {
+        byte[] raw = readRaw(uri);
+        if (raw != null && com.haligali.messenger.util.AvatarStore.isGifBytes(raw)) {
+            pickedGifBytes = raw;
+            pickedPhotoUri = uri;
+            if (photoPreview != null) {
+                try { photoPreview.setImageDrawable(new com.haligali.messenger.util.GifDrawable(raw)); }
+                catch (Exception ignored) {}
+                photoPreview.setVisibility(View.VISIBLE);
+            }
+            return;
+        }
+        String p = uri == null ? "" : String.valueOf(uri.getPath());
+        if (p != null && !p.contains("/avatar_crop/")) {
+            try {
+                android.content.Intent crop = new android.content.Intent(this, AvatarCropActivity.class);
+                crop.putExtra(AvatarCropActivity.EXTRA_URI, uri.toString());
+                cropLauncher.launch(crop);
+                return;
+            } catch (Exception ignored) {}
+        }
+        onPhotoPicked(uri);
+    }
+
+    private byte[] readRaw(Uri uri) {
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) return null;
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                bos.write(buf, 0, n);
+                if (bos.size() > 4 * 1024 * 1024) return null;
+            }
+            return bos.toByteArray();
+        } catch (Throwable t) { return null; }
+    }
+
     /** Creation-flow photo (etalon: avatar + camera, optional, applied at create). */
     private void onPhotoPicked(Uri uri) {
+        pickedGifBytes = null;
         pickedPhotoUri = uri;
         if (photoPreview == null) return;
         try {
@@ -190,9 +237,9 @@ public class NewGroupActivity extends BaseActivity {
                 // right away; members fetch it on join.
                 if (pickedPhotoUri != null) {
                     try {
-                        byte[] jpeg = readImageBytes(pickedPhotoUri);
-                        if (jpeg != null && xm.publishRoomAvatar(createdRoom, jpeg)) {
-                            AvatarStore.save(this, createdRoom, jpeg);
+                        byte[] img = pickedGifBytes != null ? pickedGifBytes : readImageBytes(pickedPhotoUri);
+                        if (img != null && xm.publishRoomAvatar(createdRoom, img)) {
+                            AvatarStore.save(this, createdRoom, img);
                             ChannelSettings.setAvatar(this, createdRoom, "vcard");
                         }
                     } catch (Throwable ignored) {}

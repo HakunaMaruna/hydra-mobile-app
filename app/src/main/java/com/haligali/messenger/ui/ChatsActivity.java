@@ -901,7 +901,23 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         return c.type == com.haligali.messenger.model.ChatType.CHANNEL;
     }
 
+    private void bindOwnStatus() {
+        android.widget.TextView status = findViewById(R.id.chatsStatus);
+        if (status == null) return;
+        String st = com.haligali.messenger.util.ProfilePrefs.status(this);
+        if (st == null || st.trim().isEmpty()) {
+            status.setVisibility(View.GONE);
+            status.setText("");
+        } else {
+            status.setText(st.trim());
+            status.setVisibility(View.VISIBLE);
+            status.setOnClickListener(v -> startActivity(
+                    new Intent(this, ProfileSettingsActivity.class)));
+        }
+    }
+
     private void refresh() {
+        bindOwnStatus();
         renderTypeFilters();
         renderInvites();
         List<Conversation> convs = ChatStore.conversations();
@@ -1472,7 +1488,9 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                 int sysAvatar = c.isShop ? 0
                         : com.haligali.messenger.util.AvatarStore.systemBotAvatarRes(c.peer);
                 if (av != null) {
-                    avatarPhoto.setImageBitmap(av);
+                    if (!com.haligali.messenger.util.AvatarStore.setImage(avatarPhoto, getContext(), c.peer)) {
+                        avatarPhoto.setImageBitmap(av);
+                    }
                     avatarPhoto.setVisibility(View.VISIBLE);
                     avatar.setVisibility(View.GONE);
                 } else if (sysAvatar != 0) {

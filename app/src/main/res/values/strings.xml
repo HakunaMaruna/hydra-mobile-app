@@ -23,6 +23,7 @@
     <string name="catalog_badge_new">НОВЫЙ</string>
     <string name="catalog_badge_bot">БОТ</string>
     <string name="catalog_badge_app">APP</string>
+    <string name="catalog_badge_widget">WIDGET</string>
     <!-- Короткая мета: «980 уст.» рядом с рейтингом в серой строке. -->
     <string name="catalog_installs_short">%1$d уст.</string>
     <string name="catalog_delete_app_title">Удалить приложение?</string>
@@ -160,6 +161,7 @@
     <string name="detail_report">Пожаловаться</string>
     <string name="detail_type_bot">Бот</string>
     <string name="detail_type_miniapp">Приложение</string>
+    <string name="detail_type_widget">Виджет</string>
     <string name="screen_catalog_detail">Карточка приложения</string>
     <string name="bots_no_results">Ничего не найдено</string>
     <string name="bots_try_other">Попробуйте другой запрос или категорию</string>
@@ -1855,4 +1857,11 @@ Fingerprint: %2$s</string>
     <string name="mini_app_currency_desc2">Мини-приложение: актуальный курс валют</string>
     <string name="miniapp_host_copy_link">Скопировать ссылку</string>
     <string name="miniapp_link_copied">Ссылка скопирована</string>
+    <string name="avatar_crop_title">Выберите область фото</string>
+    <string name="avatar_crop_done">Готово</string>
+    <string name="profile_status_title">Статус</string>
+    <string name="profile_status_hint">Например: на связи</string>
+    <string name="profile_status_empty">Добавить статус</string>
+    <string name="profile_status_saved">Статус сохранён</string>
+    <string name="avatar_gif_saved">GIF-аватар установлен</string>
 </resources>

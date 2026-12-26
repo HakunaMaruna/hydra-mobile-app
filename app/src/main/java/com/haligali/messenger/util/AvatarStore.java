@@ -42,21 +42,80 @@ public final class AvatarStore {
         return s.replaceAll("[^a-zA-Z0-9._-]", "_");
     }
 
-    public static void save(@NonNull Context ctx, @NonNull String jid, byte[] jpeg) {
+    /** True for GIF87a/GIF89a header bytes. */
+    public static boolean isGifBytes(@Nullable byte[] data) {
+        if (data == null || data.length < 6) return false;
+        return data[0] == 'G' && data[1] == 'I' && data[2] == 'F' && data[3] == '8'
+                && (data[4] == '7' || data[4] == '9') && data[5] == 'a';
+    }
+
+    public static void save(@NonNull Context ctx, @NonNull String jid, byte[] bytes) {
         try {
-            File f = new File(dir(ctx), key(jid) + ".jpg");
+            if (bytes == null || bytes.length == 0) return;
+            boolean gif = isGifBytes(bytes);
+            File f = new File(dir(ctx), key(jid) + (gif ? ".gif" : ".jpg"));
             try (FileOutputStream os = new FileOutputStream(f)) {
-                os.write(jpeg);
+                os.write(bytes);
                 os.flush();
             }
+            // Only one format is current: a new static photo replaces an old
+            // GIF avatar and vice versa.
+            new File(dir(ctx), key(jid) + (gif ? ".jpg" : ".gif")).delete();
             // Purge any stale pre-fix cache entry for this JID.
             new File(dir(ctx), legacyKey(jid) + ".jpg").delete();
             // A changed photo appends to the profile history instead of
             // replacing the only copy (Telegram-style photo history).
-            recordHistory(ctx, jid, jpeg);
+            if (!gif) recordHistory(ctx, jid, bytes);
         } catch (Throwable t) {
             DiagLog.w("AVATAR", "cache save failed for " + jid + ": " + t);
         }
+    }
+
+    /** Saves an animated GIF avatar (keeps animation; replaces any static photo). */
+    public static void saveGif(@NonNull Context ctx, @NonNull String jid, byte[] gif) {
+        if (isGifBytes(gif)) save(ctx, jid, gif);
+    }
+
+    /** @return bytes of the cached animated GIF avatar, or null. */
+    @Nullable public static byte[] loadGifBytes(@NonNull Context ctx, @NonNull String jid) {
+        try {
+            File f = new File(dir(ctx), key(jid) + ".gif");
+            if (!f.exists()) return null;
+            try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+                byte[] chunk = new byte[16 * 1024];
+                int n;
+                while ((n = in.read(chunk)) > 0) buf.write(chunk, 0, n);
+                return buf.toByteArray();
+            }
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    public static boolean hasGif(@NonNull Context ctx, @NonNull String jid) {
+        try { return new File(dir(ctx), key(jid) + ".gif").exists(); }
+        catch (Throwable t) { return false; }
+    }
+
+    /**
+     * Binds an avatar ImageView: animated GIF when the peer/entity has one,
+     * otherwise the cached bitmap. Returns true when an image was set.
+     */
+    public static boolean setImage(@NonNull android.widget.ImageView view,
+                                   @NonNull Context ctx, @NonNull String jid) {
+        try {
+            byte[] gif = loadGifBytes(ctx, jid);
+            if (gif != null) {
+                try {
+                    view.setImageDrawable(new GifDrawable(gif));
+                    return true;
+                } catch (Exception ignored) {}
+            }
+            Bitmap bmp = load(ctx, jid);
+            if (bmp != null) { view.setImageBitmap(bmp); return true; }
+        } catch (Exception ignored) {}
+        return false;
     }
 
     // ---- profile photo history (all photos this client has seen) ----
@@ -148,6 +207,7 @@ public final class AvatarStore {
     public static void delete(@NonNull Context ctx, @NonNull String jid) {
         try {
             new File(dir(ctx), key(jid) + ".jpg").delete();
+            new File(dir(ctx), key(jid) + ".gif").delete();
             new File(dir(ctx), legacyKey(jid) + ".jpg").delete();
         } catch (Throwable t) {
             DiagLog.w("AVATAR", "cache delete failed for " + jid + ": " + t);
@@ -224,7 +284,8 @@ public final class AvatarStore {
     public static long lastModified(@NonNull Context ctx, @NonNull String jid) {
         try {
             File f = new File(dir(ctx), key(jid) + ".jpg");
-            return f.exists() ? f.lastModified() : 0L;
+            File g = new File(dir(ctx), key(jid) + ".gif");
+            return Math.max(f.exists() ? f.lastModified() : 0L, g.exists() ? g.lastModified() : 0L);
         } catch (Throwable t) { return 0L; }
     }
 
@@ -244,7 +305,13 @@ public final class AvatarStore {
     @Nullable public static Bitmap load(@NonNull Context ctx, @NonNull String jid) {
         try {
             File f = new File(dir(ctx), key(jid) + ".jpg");
-            if (!f.exists()) return null;
+            if (!f.exists()) {
+                File g = new File(dir(ctx), key(jid) + ".gif");
+                if (!g.exists()) return null;
+                // GIF fallback for callers that still draw a static Bitmap:
+                // BitmapFactory returns the first frame.
+                f = g;
+            }
             String cacheKey = f.getAbsolutePath() + '|' + f.lastModified() + '|' + f.length();
             Bitmap cached = LOAD_CACHE.get(cacheKey);
             if (cached != null) return cached;
@@ -260,7 +327,11 @@ public final class AvatarStore {
     public static byte[] loadBytes(@NonNull Context ctx, @NonNull String jid) {
         try {
             File f = new File(dir(ctx), key(jid) + ".jpg");
-            if (!f.exists()) return null;
+            if (!f.exists()) {
+                byte[] gif = loadGifBytes(ctx, jid);
+                if (gif != null) return gif;
+                return null;
+            }
             try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
                 java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
                 byte[] chunk = new byte[16 * 1024];

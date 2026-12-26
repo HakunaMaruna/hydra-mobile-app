@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ярлык типа «WIDGET» рядом с названием (голубая капсула, отличается от бота и приложения). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/hg_cat_badge_widget"/>
+    <corners android:radius="6dp"/>
+</shape>

@@ -127,10 +127,12 @@ class MyMiniAppsActivity : BaseActivity() {
 
         v.findViewById<TextView>(R.id.name).text = title
 
-        // Ярлык типа сразу после названия. На этом экране всё — мини-приложения.
+        // Ярлык типа: «WIDGET» для виджетов (голубой), «APP» для мини-приложений (янтарный).
+        WidgetRegistry.loadCached(this)
+        val isWidget = WidgetRegistry.byId(app.id) != null || app.id.endsWith("_widget")
         v.findViewById<TextView>(R.id.typeBadge).apply {
-            setText(R.string.catalog_badge_app)
-            setBackgroundResource(R.drawable.bg_cat_badge_app)
+            setText(if (isWidget) R.string.catalog_badge_widget else R.string.catalog_badge_app)
+            setBackgroundResource(if (isWidget) R.drawable.bg_cat_badge_widget else R.drawable.bg_cat_badge_app)
             visibility = View.VISIBLE
         }
 
@@ -256,7 +258,7 @@ class MyMiniAppsActivity : BaseActivity() {
         // 1) Готовый кэш — показываем сразу, без сети.
         val cached: Bitmap? = AvatarStore.load(this, cacheKey)
         if (cached != null) {
-            photo.setImageBitmap(cached)
+            if (!AvatarStore.setImage(photo, this, cacheKey)) photo.setImageBitmap(cached)
             photo.visibility = View.VISIBLE
             photo.clipToOutline = true
             letter.visibility = View.GONE

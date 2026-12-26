@@ -56,6 +56,17 @@ public final class ProfilePrefs {
         sp(c).edit().putString("about", v).apply();
     }
 
+    /** Custom status shown under the name (e.g. «на связи»). Empty means none. */
+    @NonNull public static String status(@NonNull Context c) {
+        return sp(c).getString("custom_status", "");
+    }
+
+    public static void setStatus(@NonNull Context c, @Nullable String status) {
+        String v = status == null ? "" : status.replace('\n', ' ').replace('\r', ' ').trim();
+        if (v.length() > 40) v = v.substring(0, 40).trim();
+        sp(c).edit().putString("custom_status", v).apply();
+    }
+
     /** Local phone number in normalized form (+digits) or empty. Never shown publicly. */
     @NonNull public static String phone(@NonNull Context c) {
         return sp(c).getString("phone", "");

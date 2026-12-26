@@ -91,6 +91,15 @@ Display 28 · H1 22 · H2 18 · Title 16 · TitleLarge 17 · Body 15 · BodyStro
 - Стек «переезжает» на активный экран через `BaseActivity.onResume` → `MiniAppHost.onActivityResume`. Свёрнутые сессии переживают уничтожение исходной Activity (back из чата в список чатов): `onActivityDestroyed` отцепляет контейнер/док от умирающего окна, WebView остаются живыми, следующая Activity получает стек в `onResume`. Back в развёрнутом окне закрывает приложение.
 - Стрелка «вниз» (`jumpBottom`) при наличии свёрнутых мини-приложений переезжает влево (`Gravity.BOTTOM|START`, `marginStart 12dp`) и поднимается над стеком (`bottomMargin = dockBottomMargin + 52dp`); без свёрнутых возвращается вправо (`BOTTOM|END`, `marginEnd 10dp`). Позицию обновляют `MiniAppHost.updateJumpBottom(activity)` из `attachDock/detachDock` и `ChatKitChatActivity.updateJumpBottom()/onResume()`.
 
+### Аватары: GIF, кадрирование, иконка моста и статус
+
+- **Кадрирование (`AvatarCropActivity`, `AvatarCropView`)**: после выбора обычной фотографии открывается тёмный экран с квадратной/круглой областью, drag + pinch-zoom (до 6x), сетка третей; «Готово» отдаёт JPEG 512px в `cache/avatar_crop/`. Подключено к фото профиля, групп/каналов (`ChannelSettingsActivity`, `NewGroupActivity`), ботов (`BotProfileActivity`), пространств (`CommunitiesActivity`, `CommunityActivity`) и каталога мини-приложений.
+- **GIF-аватары**: если выбран файл с сигнатурой `GIF87a/GIF89a`, он сохраняется без перекодирования и проигрывается через `util/GifDrawable` (`Movie`, center-crop, 25 fps, без зависимостей). `AvatarStore` хранит `.gif` рядом с `.jpg` (взаимоисключающе, `isGifBytes/saveGif/loadGifBytes/setImage`), `ProfilePhoto` — `avatar.gif`; vCard/комнатный/бот-аватар публикуется теми же байтами. Анимированные аватары показываются в списке чатов, профиле, шапке, настройках групп/каналов, ботах, пространствах и карточках приложений.
+- **Иконка моста**: если у Telegram-пространства (`slug` вида `tg_<id>_space` или описание «Telegram … мост») нет фото, вместо буквы показывается контурный самолётик `ic_bridge` (тин `hg_primary_text`) в списках пространств и настройках.
+- **Кастомный статус**: поле «Статус» в настройках профиля (до 40 символов, хранится в `ProfilePrefs.status`). Отображается: под заголовком «Чаты» на главной (тап открывает настройки профиля), в профиле (своём и контакта), в шапке личного чата под именем (вместо пустого/модератора; «печатает…» приоритетнее). Публикуется как XMPP presence `<status>` в `applyOnlinePrivacy()`, входящий статус сохраняется в `ChatStore.setCustomStatus()` из presence-listener.
+
+- **Ярлык виджетов в каталоге**: виджеты показываются как отдельный тип карточки (`type=widget`) в «Боты и приложения»/деталке/«Мои мини-приложения», а не скрываются. Ярлык `WIDGET` (голубая капсула `#8CC8FF`, `bg_cat_badge_widget`/`tag_widget`) отличается от `БОТ` (зелёный) и `APP` (янтарный). В BotFather web-публикации виджета показывается та же голубая пилюля `WIDGET`. Открытие виджета из каталога идёт через `WidgetRegistry.openOrFallback(...)` (WebView с JS-мостом Hydra).
+
 ## Чеклист статусов
 
 - [x] Исследование текущего UI, токенов и ограничений (ветка `origin/main` bc7160fa)
@@ -122,9 +131,9 @@ Display 28 · H1 22 · H2 18 · Title 16 · TitleLarge 17 · Body 15 · BodyStro
 
 ## Как продолжить
 
-- Репозиторий: клон `/tmp/opencode/hydra-bubble2`, ветка `design/miniapp-bubble-stack` (remote `https://github.com/HakunaMaruna/hydra-mobile-app.git`).
+- Репозиторий: worktree `/tmp/opencode/hydra-avatars`, ветка `feat/avatars-gif-crop-status` (remote `https://github.com/HakunaMaruna/hydra-mobile-app.git`).
 - APK локально **не собирать**. После push:
-  `gh workflow run build-apk.yml --ref design/miniapp-bubble-stack`, затем `gh run list --workflow=build-apk.yml` и скачать артефакт `hydra-apks-<run>`.
+  `gh workflow run build-apk.yml --ref feat/avatars-gif-crop-status`, затем `gh run list --workflow=build-apk.yml` и скачать артефакт `hydra-apks-<run>`.
 - Эмулятор: preflight `free -h; uptime; /usr/local/bin/hydra-emu.sh status`, запуск только 1: `/usr/local/bin/hydra-emu.sh start hydra-light-1 5554` (добавить `-dns-server 8.8.8.8,1.1.1.1` для логина), аккаунт `emu_smoke_1713`, host `xmpp.hydrachat.online:5222`. После тестов `hydra-emu.sh stop all`.
 - Не трогать `/tmp/opencode/hydra-design` (чужие незакоммиченные файлы).
 - Строки — в `strings.xml` (RU/EN), существующие токены `hg_*`, `chats_*`; комментарии в коде на русском/понятные.

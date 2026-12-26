@@ -82,6 +82,13 @@ public class BotProfileActivity extends BaseActivity {
                 if (uri != null) onPhotoPicked(uri);
             });
 
+    private final ActivityResultLauncher<Intent> cropLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), res -> {
+                if (res.getResultCode() != RESULT_OK || res.getData() == null) return;
+                String path = res.getData().getStringExtra(AvatarCropActivity.EXTRA_OUT_PATH);
+                if (path != null && !path.isEmpty()) onPhotoPicked(Uri.fromFile(new java.io.File(path)));
+            });
+
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_bot_profile);
@@ -387,7 +394,7 @@ public class BotProfileActivity extends BaseActivity {
         Bitmap bmp = AvatarStore.load(this, botJid);
         int sysAvatar = BotsActivity.systemBotAvatarRes(botName);
         if (bmp != null && avatarPhoto != null) {
-            avatarPhoto.setImageBitmap(bmp);
+            if (!AvatarStore.setImage(avatarPhoto, this, botJid)) avatarPhoto.setImageBitmap(bmp);
             avatarPhoto.setVisibility(View.VISIBLE);
             if (avatarLetter != null) avatarLetter.setVisibility(View.GONE);
         } else if (sysAvatar != 0 && avatarPhoto != null) {
@@ -487,6 +494,29 @@ public class BotProfileActivity extends BaseActivity {
     }
 
     private void onPhotoPicked(Uri uri) {
+        byte[] picked = readPickedBytes(uri);
+        if (picked != null && AvatarStore.isGifBytes(picked)) {
+            new Thread(() -> {
+                AvatarStore.saveGif(this, botJid, picked);
+                String b64 = Base64.encodeToString(picked, Base64.NO_WRAP);
+                boolean ok = XmppManager.get(this).sendBotFatherCommand("/setphoto " + botName + " " + b64);
+                ui.post(() -> {
+                    bindAvatar();
+                    Toast.makeText(this, ok ? R.string.avatar_gif_saved : R.string.err_no_connection,
+                            Toast.LENGTH_LONG).show();
+                });
+            }, "bot-gif-photo").start();
+            return;
+        }
+        String p = uri == null ? "" : String.valueOf(uri.getPath());
+        if (p != null && !p.contains("/avatar_crop/")) {
+            try {
+                Intent crop = new Intent(this, AvatarCropActivity.class);
+                crop.putExtra(AvatarCropActivity.EXTRA_URI, uri.toString());
+                cropLauncher.launch(crop);
+                return;
+            } catch (Exception ignored) {}
+        }
         new Thread(() -> {
             byte[] jpeg = compressPickedImage(uri);
             if (jpeg == null || jpeg.length == 0) {
@@ -502,6 +532,20 @@ public class BotProfileActivity extends BaseActivity {
                         Toast.LENGTH_LONG).show();
             });
         }, "bot-photo").start();
+    }
+
+    private byte[] readPickedBytes(Uri uri) {
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) return null;
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                bos.write(buf, 0, n);
+                if (bos.size() > 4 * 1024 * 1024) return null;
+            }
+            return bos.toByteArray();
+        } catch (Throwable t) { return null; }
     }
 
     private byte[] compressPickedImage(Uri uri) {
