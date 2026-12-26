@@ -79,7 +79,7 @@
             android:layout_marginTop="2dp"
             android:textColor="@color/text_secondary"
             android:textAppearance="@style/TextAppearance.HG.BodySmall"
-            android:maxLines="3"
+            android:maxLines="4"
             android:ellipsize="end" />
 
         <TextView

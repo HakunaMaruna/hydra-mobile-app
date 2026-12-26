@@ -929,6 +929,11 @@ public class XmppManager {
                     if (rawCatalogName.toLowerCase(java.util.Locale.ROOT).contains("(private")) continue;
                     String catalogJid = r.getJid().toString();
                     if (ChatStore.isBridgePeer(catalogJid)) continue;
+                    // Служебные комнаты комментариев (*_comments@conference.*) — не каналы каталога.
+                    String bareLower = catalogJid.trim().toLowerCase(java.util.Locale.ROOT);
+                    int atPos = bareLower.indexOf('@');
+                    String localLower = atPos > 0 ? bareLower.substring(0, atPos) : bareLower;
+                    if (localLower.endsWith("_comments") && bareLower.contains("@conference.")) continue;
                     Channel ch = new Channel();
                     ch.jid = catalogJid;
                     String nm = r.getName();
