@@ -179,7 +179,15 @@ public class ChannelSettingsActivity extends BaseActivity {
         if (editAddressBtn != null) editAddressBtn.setOnClickListener(v -> showAddressDialog());
 
         findViewById(R.id.changePhoto).setVisibility(View.GONE);
-        findViewById(R.id.changePhoto).setOnClickListener(v -> pickPhoto.launch("image/*"));
+        findViewById(R.id.changePhoto).setOnClickListener(v -> {
+            try {
+                pickPhoto.launch("image/*");
+            } catch (Throwable t) {
+                // No picker app installed: fail with a message, not a crash.
+                DiagLog.w("CHANNEL", "photo picker launch failed: " + t);
+                Toast.makeText(this, R.string.room_photo_failed, Toast.LENGTH_SHORT).show();
+            }
+        });
         android.view.View removePhotoView = findViewById(R.id.removePhoto);
         if (removePhotoView != null) removePhotoView.setOnClickListener(v -> removePhoto());
 
@@ -264,6 +272,17 @@ public class ChannelSettingsActivity extends BaseActivity {
             if (omemoHint != null) omemoHint.setText(R.string.group_encryption_hint);
             TextView privateTitle = findViewById(R.id.privateTitle);
             if (privateTitle != null) privateTitle.setText(R.string.group_private);
+            // A stale GROUP must not label a moderated channel as a group:
+            // confirm the kind with the server and reopen the screen as a channel.
+            new Thread(() -> {
+                com.haligali.messenger.model.ChatType confirmed;
+                try { confirmed = xmpp.reconcileRoomType(roomJid); } catch (Throwable t) { return; }
+                if (confirmed == com.haligali.messenger.model.ChatType.CHANNEL) {
+                    runOnUiThread(() -> {
+                        if (!isFinishing()) recreate();
+                    });
+                }
+            }, "room-kind-confirm").start();
         }
         styleSwitch(privateSwitch);
         styleSwitch(omemoSwitch);
@@ -466,25 +485,42 @@ public class ChannelSettingsActivity extends BaseActivity {
         }, "room-photo-remove").start();
     }
 
+    /**
+     * A picked photo can be large or live in the cloud, so the full read runs
+     * off the UI thread. Doing it inline froze the main thread long enough for
+     * Android to kill the app while the channel photo was being added, and a
+     * kill leaves no crash record in the diagnostics log.
+     */
     private void onPhotoPicked(Uri uri) {
-        if (!roomOwner) return;
-        byte[] picked = readPickedBytes(uri);
-        if (picked != null && com.haligali.messenger.util.AvatarStore.isGifBytes(picked)) {
-            saveGifPhoto(picked);
-            return;
-        }
-        String p = uri == null ? "" : String.valueOf(uri.getPath());
-        if (p != null && p.contains("/avatar_crop/")) {
-            savePhoto(uri);
-            return;
-        }
-        try {
-            android.content.Intent crop = new android.content.Intent(this, AvatarCropActivity.class);
-            crop.putExtra(AvatarCropActivity.EXTRA_URI, uri.toString());
-            cropLauncher.launch(crop);
-        } catch (Throwable t) {
-            savePhoto(uri);
-        }
+        if (!roomOwner || uri == null) return;
+        final Uri pickedUri = uri;
+        String path = pickedUri.getPath();
+        DiagLog.i("CHANNEL", "photo picked room=" + roomJid + " path=" + path);
+        new Thread(() -> {
+            final byte[] picked = readPickedBytes(pickedUri);
+            final boolean gif = picked != null
+                    && com.haligali.messenger.util.AvatarStore.isGifBytes(picked);
+            final boolean cropped = path != null && path.contains("/avatar_crop/");
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (gif) {
+                    saveGifPhoto(picked);
+                    return;
+                }
+                if (cropped) {
+                    savePhoto(pickedUri);
+                    return;
+                }
+                try {
+                    android.content.Intent crop = new android.content.Intent(this, AvatarCropActivity.class);
+                    crop.putExtra(AvatarCropActivity.EXTRA_URI, pickedUri.toString());
+                    cropLauncher.launch(crop);
+                } catch (Throwable t) {
+                    DiagLog.w("CHANNEL", "photo crop launch failed: " + t);
+                    savePhoto(pickedUri);
+                }
+            });
+        }, "channel-photo-read").start();
     }
 
     private byte[] readPickedBytes(Uri uri) {
@@ -533,11 +569,12 @@ public class ChannelSettingsActivity extends BaseActivity {
     }
 
     private void savePhoto(Uri uri) {
-        if (!roomOwner) return;
+        if (!roomOwner || uri == null) return;
         new Thread(() -> {
             boolean ok = false;
             try {
                 ok = storePhoto(uri);
+                DiagLog.i("CHANNEL", "photo saved room=" + roomJid + " ok=" + ok);
             } catch (Throwable t) {
                 DiagLog.w("CHANNEL", "photo save failed: " + t);
             }

@@ -5796,9 +5796,19 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             updateChannelMuteButton();
         }
 
-        /** Bottom bar of a channel subscriber: the label names the action. */
+        /**
+         * Bottom bar of a channel subscriber: one search pill. The search runs
+         * over this channel's posts only (see showSearchInChat).
+         */
         private void updateChannelMuteButton() {
-            // Channel mute bar removed per user request.
+            // Channel mute control was removed per user request; keep the bar as
+            // the subscriber's search entry point.
+            android.view.View search = findViewById(R.id.channelSearchButton);
+            if (search == null) return;
+            search.setOnClickListener(v -> {
+                com.haligali.messenger.util.UiHaptics.tap(v);
+                showSearchInChat();
+            });
         }
 
         private void onQuickLike(Msg msg, View anchor) {
@@ -6113,7 +6123,10 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     | android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
             PopupKit.close(root, popup::dismiss);
             TextView title = root.findViewById(R.id.menuTitle);
-            if (title != null) title.setText(R.string.menu_search);
+            boolean channelRoom = ChatStore.isChannel(peer)
+                    || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
+            if (title != null) title.setText(channelRoom
+                    ? R.string.menu_channel_search : R.string.menu_search);
             android.widget.LinearLayout items = root.findViewById(R.id.menuItems);
             if (items == null) return;
             final EditText field = new EditText(this);

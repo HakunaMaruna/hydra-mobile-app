@@ -579,11 +579,8 @@ public class GlobalSearchActivity extends BaseActivity {
     private void openChannel(com.haligali.messenger.model.Channel ch) {
         String roomJid = ch.jid;
         new Thread(() -> {
-            com.haligali.messenger.model.ChatType storedType = ChatStore.typeOf(roomJid);
             com.haligali.messenger.model.ChatType detectedType =
-                    (storedType == com.haligali.messenger.model.ChatType.CHANNEL
-                            || storedType == com.haligali.messenger.model.ChatType.GROUP)
-                            ? storedType : XmppManager.get(this).detectRoomType(roomJid);
+                    XmppManager.get(this).reconcileRoomType(roomJid);
             ChatStore.ensureThread(roomJid, ch.name == null || ch.name.isEmpty() ? roomJid : ch.name, detectedType);
             ChatStore.setType(roomJid, detectedType);
             ui.post(() -> {

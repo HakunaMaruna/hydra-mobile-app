@@ -198,10 +198,30 @@
                 android:clickable="true" android:focusable="true"/>
         </LinearLayout>
 
-        <!-- channel mute bar removed per user request -->
+        <!-- Channel subscribers: one pill with a search button. Search runs only
+             inside this channel (local posts of the room). -->
         <LinearLayout android:id="@+id/channelMuteBar"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:visibility="gone"/>
+            android:layout_gravity="bottom" android:orientation="vertical"
+            android:background="@android:color/transparent"
+            android:visibility="gone">
+            <TextView android:id="@+id/channelSearchButton"
+                android:layout_width="match_parent" android:layout_height="52dp"
+                android:layout_marginStart="16dp" android:layout_marginEnd="16dp"
+                android:layout_marginBottom="14dp"
+                android:gravity="center"
+                android:background="@drawable/bg_chats_action_pill"
+                android:elevation="10dp"
+                android:drawableStart="@drawable/ic_search"
+                android:drawablePadding="10dp"
+                android:drawableTint="@color/chats_accent"
+                android:fontFamily="@font/inter_medium"
+                android:text="@string/menu_channel_search"
+                android:textColor="@color/chats_text_primary" android:textAppearance="@style/TextAppearance.HG.Body"
+                android:singleLine="true"
+                android:clickable="true" android:focusable="true"
+                android:contentDescription="@string/menu_channel_search"/>
+        </LinearLayout>
 
         <!-- Channel dock: attached mini-apps and widgets, one tap away.
              Sits above the composer/read-only bar; hidden when empty. -->

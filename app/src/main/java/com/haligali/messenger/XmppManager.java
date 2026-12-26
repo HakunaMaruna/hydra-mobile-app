@@ -3037,6 +3037,38 @@ public class XmppManager {
         return mucManager.ownOccupant(roomJid);
     }
 
+    /**
+     * Server-confirmed room kind for an existing room.
+     *
+     * <p>{@link #detectRoomType(String)} trusts a stored CHANNEL/GROUP in some
+     * places and is only called for untyped rooms, so a stale GROUP on a
+     * moderated channel stayed forever (settings said "group" for a channel).
+     * This method always re-checks, except for a stored CHANNEL, and persists
+     * the server answer. Call from a background thread.</p>
+     */
+    @NonNull public com.haligali.messenger.model.ChatType reconcileRoomType(@Nullable String roomJid) {
+        com.haligali.messenger.model.ChatType stored = ChatStore.typeOf(roomJid);
+        if (roomJid == null || roomJid.trim().isEmpty()
+                || com.haligali.messenger.data.ChatStore.isBridgePeer(roomJid)) {
+            return stored;
+        }
+        try {
+            com.haligali.messenger.model.ChatType detected = detectRoomType(roomJid);
+            if (detected != stored
+                    && (detected == com.haligali.messenger.model.ChatType.CHANNEL
+                        || detected == com.haligali.messenger.model.ChatType.GROUP)) {
+                ChatStore.setType(roomJid, detected);
+                com.haligali.messenger.util.DiagLog.i("MUC",
+                        "room kind reconciled room=" + roomJid + " from=" + stored + " to=" + detected);
+            }
+            return detected;
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("MUC",
+                    "room kind reconcile failed room=" + roomJid + ": " + t);
+            return stored;
+        }
+    }
+
     /** True when this account currently speaks in the room as a participant. */
     public boolean isOwnParticipant(@NonNull String roomJid) {
         return mucManager.isOwnParticipant(roomJid);

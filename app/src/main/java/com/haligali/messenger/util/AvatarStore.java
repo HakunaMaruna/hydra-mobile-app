@@ -118,11 +118,13 @@ public final class AvatarStore {
                 try {
                     view.setImageDrawable(new GifDrawable(gif));
                     return true;
-                } catch (Exception ignored) {}
+                } catch (Throwable ignored) {}
             }
             Bitmap bmp = load(ctx, jid);
             if (bmp != null) { view.setImageBitmap(bmp); return true; }
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
+        // A failed avatar bind must never take the calling screen down
+        // (large GIF/photo decode can fail with an Error, not an Exception).
         return false;
     }
 
