@@ -107,6 +107,11 @@ public class ChannelSettingsActivity extends BaseActivity {
     private LinearLayout roomAppsList;
     private TextView addRoomAppButton;
     private final List<CatalogApi.CatalogItem> roomApps = new ArrayList<>();
+    // Room widgets: only the creator (owner) may attach/remove them.
+    private View roomWidgetsCard;
+    private LinearLayout roomWidgetsList;
+    private TextView addRoomWidgetButton;
+    private final List<CatalogApi.CatalogItem> roomWidgets = new ArrayList<>();
 
     private final ActivityResultLauncher<String> pickPhoto =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
@@ -335,6 +340,13 @@ public class ChannelSettingsActivity extends BaseActivity {
         if (roomAppsCard != null) roomAppsCard.setVisibility(View.GONE);
         if (addRoomAppButton != null) {
             addRoomAppButton.setOnClickListener(v -> showAddRoomAppDialog());
+        }
+        roomWidgetsCard = findViewById(R.id.roomWidgetsCard);
+        roomWidgetsList = findViewById(R.id.roomWidgetsList);
+        addRoomWidgetButton = findViewById(R.id.addRoomWidgetButton);
+        if (roomWidgetsCard != null) roomWidgetsCard.setVisibility(View.GONE);
+        if (addRoomWidgetButton != null) {
+            addRoomWidgetButton.setOnClickListener(v -> showAddRoomWidgetDialog());
         }
         if (signatureSwitch != null) {
             signatureSwitch.setChecked(ChannelSettings.signatureEnabled(this, roomJid));
@@ -851,11 +863,17 @@ public class ChannelSettingsActivity extends BaseActivity {
                 if (roomAppsCard != null) {
                     roomAppsCard.setVisibility(admin ? View.VISIBLE : View.GONE);
                 }
+                if (roomWidgetsCard != null) {
+                    // Виджеты в канале/группе добавляет только создатель.
+                    roomWidgetsCard.setVisibility(owner ? View.VISIBLE : View.GONE);
+                }
                 if (admin) {
-                    loadRoomApps();
+                    loadRoomItems();
                 } else {
                     roomApps.clear();
+                    roomWidgets.clear();
                     renderRoomApps();
+                    renderRoomWidgets();
                 }
                 // A plain member does not browse the member list of a channel.
                 // In groups every member sees the member list.
@@ -1537,8 +1555,8 @@ public class ChannelSettingsActivity extends BaseActivity {
 
     // ---------------- room mini-apps ----------------
 
-    /** Load apps attached to this room from the server catalog API. */
-    private void loadRoomApps() {
+    /** Load apps and widgets attached to this room from the server API. */
+    private void loadRoomItems() {
         final String room = roomJid;
         new Thread(() -> {
             CatalogApi.RoomApps res = null;
@@ -1549,11 +1567,15 @@ public class ChannelSettingsActivity extends BaseActivity {
                 if (isFinishing() || isDestroyed()) return;
                 if (loaded == null) {
                     renderRoomApps();
+                    renderRoomWidgets();
                     return;
                 }
                 roomApps.clear();
                 roomApps.addAll(loaded.apps);
+                roomWidgets.clear();
+                roomWidgets.addAll(loaded.widgets);
                 renderRoomApps();
+                renderRoomWidgets();
             });
         }, "room-apps-load").start();
     }
@@ -1620,11 +1642,113 @@ public class ChannelSettingsActivity extends BaseActivity {
             remove.setOnClickListener(v -> changeRoomApp(item.id, false));
             row.addView(remove);
             row.setOnClickListener(v -> {
-                try { MiniAppRegistry.openCatalogItem(ChannelSettingsActivity.this, item); }
+                try { openRoomItem(item); }
                 catch (Throwable t) { DiagLog.w("ROOM_APPS", "open failed: " + t); }
             });
             roomAppsList.addView(row);
         }
+    }
+
+    /** Draw attached widgets as tappable rows; owner also gets a remove action. */
+    private void renderRoomWidgets() {
+        if (roomWidgetsList == null) return;
+        roomWidgetsList.removeAllViews();
+        if (roomWidgets.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(R.string.room_widgets_empty);
+            empty.setTextColor(getColor(R.color.text_secondary));
+            empty.setTextSize(13);
+            empty.setPadding(0, 4, 0, 4);
+            roomWidgetsList.addView(empty);
+            return;
+        }
+        final int pad = (int) (8 * getResources().getDisplayMetrics().density);
+        for (final CatalogApi.CatalogItem item : roomWidgets) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(0, pad, 0, pad);
+            row.setClickable(true);
+            row.setFocusable(true);
+
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            TextView title = new TextView(this);
+            title.setText(item.title == null || item.title.trim().isEmpty() ? item.id : item.title);
+            title.setTextColor(getColor(R.color.text_primary));
+            title.setTextAppearance(R.style.TextAppearance_HG_BodyStrong);
+            title.setSingleLine(true);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            col.addView(title);
+            TextView meta = new TextView(this);
+            meta.setText(R.string.detail_type_widget);
+            meta.setTextColor(getColor(R.color.text_secondary));
+            meta.setTextAppearance(R.style.TextAppearance_HG_BodySmall);
+            meta.setSingleLine(true);
+            col.addView(meta);
+            row.addView(col, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView remove = new TextView(this);
+            remove.setText(R.string.room_apps_remove);
+            remove.setTextColor(getColor(R.color.hg_primary_text));
+            remove.setTextSize(13);
+            remove.setPadding(pad * 2, pad, 0, pad);
+            remove.setOnClickListener(v -> changeRoomItem(item.id, false, true));
+            row.addView(remove);
+            row.setOnClickListener(v -> {
+                try { openRoomItem(item); }
+                catch (Throwable t) { DiagLog.w("ROOM_APPS", "widget open failed: " + t); }
+            });
+            roomWidgetsList.addView(row);
+        }
+    }
+
+    /** Launch an attached mini-app or widget. Widgets use their openUrl when present. */
+    private void openRoomItem(CatalogApi.CatalogItem item) {
+        if (item == null) return;
+        String title = item.title == null || item.title.trim().isEmpty() ? item.id : item.title.trim();
+        if ("widget".equalsIgnoreCase(item.type)) {
+            com.haligali.messenger.miniapp.WidgetRegistry.openOrFallback(
+                    this, item.id, title, item.openUrl, item.url);
+        } else {
+            MiniAppRegistry.openCatalogItem(this, item);
+        }
+    }
+
+    /** Pick a published widget from the catalog and attach it to this room. */
+    private void showAddRoomWidgetDialog() {
+        new Thread(() -> {
+            List<CatalogApi.CatalogItem> all = new ArrayList<>();
+            try { all = CatalogApi.fetchWidgetsSync(getApplicationContext(), 100); }
+            catch (Throwable t) { DiagLog.w("ROOM_APPS", "widget catalog failed: " + t); }
+            final List<CatalogApi.CatalogItem> widgets = new ArrayList<>();
+            for (CatalogApi.CatalogItem it : all) {
+                if (it != null && "widget".equalsIgnoreCase(it.type)) widgets.add(it);
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (widgets.isEmpty()) {
+                    Toast.makeText(this, R.string.room_widgets_catalog_empty, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String[] labels = new String[widgets.size()];
+                for (int i = 0; i < widgets.size(); i++) {
+                    CatalogApi.CatalogItem it = widgets.get(i);
+                    String title = it.title == null || it.title.trim().isEmpty() ? it.id : it.title.trim();
+                    boolean added = false;
+                    for (CatalogApi.CatalogItem cur : roomWidgets) {
+                        if (cur != null && cur.id.equals(it.id)) { added = true; break; }
+                    }
+                    labels[i] = (added ? "✓ " : "") + title;
+                }
+                new AlertDialog.Builder(ChannelSettingsActivity.this)
+                        .setTitle(R.string.room_widgets_add)
+                        .setItems(labels, (d, which) -> changeRoomItem(widgets.get(which).id, true, true))
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show();
+            });
+        }, "room-widgets-catalog").start();
     }
 
     /** Pick a published mini-app from the catalog and attach it to this room. */
@@ -1662,7 +1786,7 @@ public class ChannelSettingsActivity extends BaseActivity {
         }, "room-apps-catalog").start();
     }
 
-    private void changeRoomApp(final String itemId, final boolean add) {
+    private void changeRoomItem(final String itemId, final boolean add, final boolean isWidget) {
         final String room = roomJid;
         new Thread(() -> {
             CatalogApi.RequestResult res = null;
@@ -1672,14 +1796,21 @@ public class ChannelSettingsActivity extends BaseActivity {
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 if (done != null && done.code >= 200 && done.code < 300) {
-                    Toast.makeText(this, add ? R.string.room_apps_added : R.string.room_apps_removed,
-                            Toast.LENGTH_SHORT).show();
-                    loadRoomApps();
+                    int msg = isWidget
+                            ? (add ? R.string.room_widgets_added : R.string.room_widgets_removed)
+                            : (add ? R.string.room_apps_added : R.string.room_apps_removed);
+                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+                    loadRoomItems();
                 } else {
-                    Toast.makeText(this, R.string.room_apps_failed, Toast.LENGTH_SHORT).show();
+                    int msg = isWidget ? R.string.room_widgets_failed : R.string.room_apps_failed;
+                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
                 }
             });
         }, "room-apps-change").start();
+    }
+
+    private void changeRoomApp(final String itemId, final boolean add) {
+        changeRoomItem(itemId, add, false);
     }
 
     private void loadMembers() {

@@ -446,6 +446,28 @@
                     android:clickable="true" android:focusable="true"/>
             </LinearLayout>
 
+            <!-- Owner (creator) only: widgets attached to this channel/group. -->
+            <LinearLayout android:id="@+id/roomWidgetsCard" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="20dp"
+                android:orientation="vertical" android:background="@drawable/bg_card"
+                android:padding="16dp" android:visibility="gone">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/room_widgets_title" android:textColor="@color/text_primary"
+                    android:textAppearance="@style/TextAppearance.HG.BodyStrong"/>
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp" android:text="@string/room_widgets_hint"
+                    android:textColor="@color/text_secondary" android:textAppearance="@style/TextAppearance.HG.BodySmall"/>
+                <LinearLayout android:id="@+id/roomWidgetsList" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                    android:orientation="vertical"/>
+                <TextView android:id="@+id/addRoomWidgetButton" android:layout_width="match_parent"
+                    android:layout_height="44dp" android:layout_marginTop="10dp" android:gravity="center"
+                    android:text="@string/room_widgets_add" android:textColor="@color/text_primary"
+                    android:textAppearance="@style/TextAppearance.HG.BodyStrong"
+                    android:background="@drawable/bg_btn_secondary"
+                    android:clickable="true" android:focusable="true"/>
+            </LinearLayout>
+
             <!-- Owner/admin: invite links with expiry, usage limit and revocation. -->
             <LinearLayout android:id="@+id/inviteLinksCard" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:layout_marginTop="20dp"

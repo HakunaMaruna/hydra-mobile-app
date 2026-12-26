@@ -116,8 +116,10 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
     private final java.util.concurrent.atomic.AtomicBoolean refreshPending = new java.util.concurrent.atomic.AtomicBoolean(false);
     private final Runnable refreshRunnable = () -> { refreshPending.set(false); refresh(); };
 
-    // Mini-apps attached to this channel/group (server-side room_apps list).
+    // Mini-apps and widgets attached to this channel/group (server-side list).
     private volatile java.util.List<com.haligali.messenger.miniapp.CatalogApi.CatalogItem> roomApps =
+            new java.util.ArrayList<>();
+    private volatile java.util.List<com.haligali.messenger.miniapp.CatalogApi.CatalogItem> roomWidgets =
             new java.util.ArrayList<>();
     private volatile long roomAppsFetchedAt = 0L;
     private volatile boolean roomAppsLoading = false;
@@ -702,6 +704,10 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         View joinBar = findViewById(R.id.channelJoinBar);
         if (joinBar != null) {
             joinBar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListBottomPadding());
+        }
+        View roomDock = findViewById(R.id.roomAppsBar);
+        if (roomDock != null) {
+            roomDock.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> refreshChatListBottomPadding());
         }
         View joinBtn = findViewById(R.id.joinChannelBtn);
         if (joinBtn != null) joinBtn.setOnClickListener(v -> {
@@ -2110,13 +2116,22 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             View readOnly = findViewById(R.id.channelReadOnly);
             View muteBar = findViewById(R.id.channelMuteBar);
             View joinBar = findViewById(R.id.channelJoinBar);
+            View dock = findViewById(R.id.roomAppsBar);
             int overlayH = 0;
             if (composer != null && composer.getVisibility() != View.GONE) overlayH = Math.max(overlayH, composer.getHeight());
             View selBar = findViewById(R.id.selectionBottomBar);
             if (selBar != null && selBar.getVisibility() != View.GONE) overlayH = Math.max(overlayH, selBar.getHeight());
             if (readOnly != null && readOnly.getVisibility() != View.GONE) overlayH = Math.max(overlayH, readOnly.getHeight());
             if (muteBar != null && muteBar.getVisibility() != View.GONE) overlayH = Math.max(overlayH, muteBar.getHeight());
-            if (joinBar != null && joinBar.getVisibility() != View.GONE) overlayH = Math.max(overlayH, joinBar.getHeight());
+            if (joinBar != null && joinBar.getVisibility() != View.GONE) overlayH = Math.max(overlayH, joinBar.getHeight() + dp(14));
+            // The dock is anchored to the bottom like the composer; lift it above
+            // whichever bottom bar is currently visible and add its own height
+            // to the message list inset so the last bubble stays readable.
+            if (dock != null) {
+                boolean dockVisible = dock.getVisibility() != View.GONE;
+                dock.setTranslationY(-overlayH);
+                if (dockVisible) overlayH += dock.getHeight();
+            }
             list.setPadding(list.getPaddingStart(), list.getPaddingTop(), list.getPaddingEnd(), overlayH + dp(12));
             list.setClipToPadding(false);
         }
@@ -4678,6 +4693,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     if (peer == null || !peer.equals(room)) return;
                     if (loaded != null) {
                         roomApps = new java.util.ArrayList<>(loaded.apps);
+                        roomWidgets = new java.util.ArrayList<>(loaded.widgets);
                         roomAppsFetchedAt = android.os.SystemClock.elapsedRealtime();
                     }
                     updateRoomAppsButton();
@@ -4695,14 +4711,99 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             } catch (Throwable t) {
                 com.haligali.messenger.util.DiagLog.w("ROOM_APPS", "room check failed: " + t);
             }
-            boolean show = room && roomApps != null && !roomApps.isEmpty();
+            boolean hasApps = roomApps != null && !roomApps.isEmpty();
+            boolean hasWidgets = roomWidgets != null && !roomWidgets.isEmpty();
+            boolean show = room && (hasApps || hasWidgets);
             btn.setVisibility(show ? View.VISIBLE : View.GONE);
+            renderRoomDock();
         }
 
-        /** App buttons sheet: every attached mini-app is one tap away. */
+        /** Horizontal dock of attached apps/widgets above the composer. */
+        private void renderRoomDock() {
+            View bar = findViewById(R.id.roomAppsBar);
+            android.widget.LinearLayout row = findViewById(R.id.roomAppsRow);
+            if (bar == null || row == null) return;
+            row.removeAllViews();
+            boolean room = false;
+            try {
+                room = peer != null && (ChatStore.isChannel(peer)
+                        || ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP);
+            } catch (Throwable ignored) {}
+            java.util.List<com.haligali.messenger.miniapp.CatalogApi.CatalogItem> apps =
+                    roomApps != null ? roomApps : java.util.Collections.emptyList();
+            java.util.List<com.haligali.messenger.miniapp.CatalogApi.CatalogItem> widgets =
+                    roomWidgets != null ? roomWidgets : java.util.Collections.emptyList();
+            boolean show = room && (!apps.isEmpty() || !widgets.isEmpty());
+            bar.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (!show) {
+                refreshChatListBottomPadding();
+                return;
+            }
+            for (com.haligali.messenger.miniapp.CatalogApi.CatalogItem item : apps) {
+                if (item != null) row.addView(roomDockChip(item, false));
+            }
+            for (com.haligali.messenger.miniapp.CatalogApi.CatalogItem item : widgets) {
+                if (item != null) row.addView(roomDockChip(item, true));
+            }
+            refreshChatListBottomPadding();
+        }
+
+        private android.widget.TextView roomDockChip(
+                final com.haligali.messenger.miniapp.CatalogApi.CatalogItem item,
+                boolean widget) {
+            android.widget.TextView chip = new android.widget.TextView(this);
+            String title = item.title == null || item.title.trim().isEmpty()
+                    ? item.id : item.title.trim();
+            chip.setText(title);
+            chip.setTextColor(getColor(R.color.hg_primary_text));
+            chip.setTextSize(13);
+            chip.setSingleLine(true);
+            chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            chip.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            chip.setBackgroundResource(R.drawable.bg_btn_secondary);
+            chip.setPadding(dp(12), dp(8), dp(12), dp(8));
+            chip.setCompoundDrawablesWithIntrinsicBounds(
+                    widget ? R.drawable.ic_widget_on : R.drawable.ic_apps, 0, 0, 0);
+            chip.setCompoundDrawablePadding(dp(6));
+            androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(chip,
+                    android.content.res.ColorStateList.valueOf(getColor(R.color.hg_primary_text)));
+            chip.setClickable(true);
+            chip.setFocusable(true);
+            android.widget.LinearLayout.LayoutParams lp =
+                    new android.widget.LinearLayout.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                            android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMarginEnd(dp(6));
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(v -> {
+                try { openRoomItem(item); }
+                catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("ROOM_APPS", "dock open failed: " + t);
+                }
+            });
+            return chip;
+        }
+
+        /** Launch an attached mini-app or widget. */
+        private void openRoomItem(com.haligali.messenger.miniapp.CatalogApi.CatalogItem item) {
+            if (item == null) return;
+            String title = item.title == null || item.title.trim().isEmpty()
+                    ? item.id : item.title.trim();
+            if ("widget".equalsIgnoreCase(item.type)) {
+                com.haligali.messenger.miniapp.WidgetRegistry.openOrFallback(
+                        this, item.id, title, item.openUrl, item.url);
+            } else {
+                com.haligali.messenger.miniapp.MiniAppRegistry.openCatalogItem(this, item);
+            }
+        }
+
+        /** Full sheet with every attached mini-app and widget. */
         private void showRoomAppsSheet() {
-            java.util.List<com.haligali.messenger.miniapp.CatalogApi.CatalogItem> apps = roomApps;
-            if (apps == null || apps.isEmpty()) {
+            java.util.List<com.haligali.messenger.miniapp.CatalogApi.CatalogItem> apps =
+                    roomApps != null ? roomApps : java.util.Collections.emptyList();
+            java.util.List<com.haligali.messenger.miniapp.CatalogApi.CatalogItem> widgets =
+                    roomWidgets != null ? roomWidgets : java.util.Collections.emptyList();
+            if (apps.isEmpty() && widgets.isEmpty()) {
                 refreshRoomApps(true);
                 return;
             }
@@ -4710,7 +4811,29 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             android.widget.LinearLayout box = new android.widget.LinearLayout(this);
             box.setOrientation(android.widget.LinearLayout.VERTICAL);
             box.setPadding(pad, dp(4), pad, dp(4));
-            for (final com.haligali.messenger.miniapp.CatalogApi.CatalogItem item : apps) {
+            addRoomSheetSection(box, getString(R.string.room_apps_title), apps, false);
+            addRoomSheetSection(box, getString(R.string.room_widgets_title), widgets, true);
+            android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+            scroll.addView(box);
+            new androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle(R.string.room_items_title)
+                    .setView(scroll)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+        }
+
+        private void addRoomSheetSection(android.widget.LinearLayout box, String heading,
+                java.util.List<com.haligali.messenger.miniapp.CatalogApi.CatalogItem> items,
+                boolean widget) {
+            if (items == null || items.isEmpty()) return;
+            final int pad = dp(12);
+            android.widget.TextView header = new android.widget.TextView(this);
+            header.setText(heading);
+            header.setTextColor(getColor(R.color.text_secondary));
+            header.setTextSize(12);
+            header.setPadding(dp(4), dp(8), dp(4), dp(4));
+            box.addView(header);
+            for (final com.haligali.messenger.miniapp.CatalogApi.CatalogItem item : items) {
                 if (item == null) continue;
                 android.widget.TextView btn = new android.widget.TextView(this);
                 String title = item.title == null || item.title.trim().isEmpty()
@@ -4741,22 +4864,13 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 lp.setMargins(0, dp(3), 0, dp(3));
                 btn.setLayoutParams(lp);
                 btn.setOnClickListener(v -> {
-                    try {
-                        com.haligali.messenger.miniapp.MiniAppRegistry.openCatalogItem(
-                                ChatKitChatActivity.this, item);
-                    } catch (Throwable t) {
+                    try { openRoomItem(item); }
+                    catch (Throwable t) {
                         com.haligali.messenger.util.DiagLog.w("ROOM_APPS", "open failed: " + t);
                     }
                 });
                 box.addView(btn);
             }
-            android.widget.ScrollView scroll = new android.widget.ScrollView(this);
-            scroll.addView(box);
-            new androidx.appcompat.app.AlertDialog.Builder(this)
-                    .setTitle(R.string.room_apps_title)
-                    .setView(scroll)
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
         }
 
         /** Opens the owner/member channel screen, optionally straight into "invite friends". */

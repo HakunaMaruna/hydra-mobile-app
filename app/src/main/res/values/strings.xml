@@ -161,6 +161,15 @@
     <string name="room_apps_load_failed">Не удалось загрузить приложения</string>
     <string name="room_apps_catalog_empty">В каталоге нет доступных приложений</string>
     <string name="room_apps_launch">Запустить</string>
+    <string name="room_widgets_title">Виджеты</string>
+    <string name="room_widgets_hint">Виджеты из каталога для участников чата. Добавлять и убирать их может только создатель.</string>
+    <string name="room_widgets_empty">Пока нет виджетов</string>
+    <string name="room_widgets_add">Добавить виджет</string>
+    <string name="room_widgets_added">Виджет добавлен</string>
+    <string name="room_widgets_removed">Виджет убран</string>
+    <string name="room_widgets_failed">Не удалось изменить виджеты (только создатель)</string>
+    <string name="room_widgets_catalog_empty">В каталоге нет доступных виджетов</string>
+    <string name="room_items_title">Приложения и виджеты</string>
     <string name="detail_share">Поделиться</string>
     <string name="detail_report">Пожаловаться</string>
     <string name="detail_type_bot">Бот</string>

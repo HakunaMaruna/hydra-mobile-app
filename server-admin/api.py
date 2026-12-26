@@ -141,6 +141,7 @@ from hg_panel.catalog import (  # noqa: F401
     catalog_install, catalog_list, catalog_rating, catalog_report,
     catalog_uninstall, catalog_valid_user,
     catalog_room_apps, catalog_room_app_add, catalog_room_app_remove,
+    catalog_room_item_type,
 )
 
 # P1: конвейер публикации/модерации мини-приложений. Импортируем модуль целиком
@@ -1504,8 +1505,10 @@ class Handler(BaseHTTPRequestHandler):
                     _rme = ""
                 _rrole = _room_app_role(_rme, _room) if _rme else ""
                 _ruid = _rme or catalog_valid_user((_rqs.get("user_id") or [""])[0])
-                _rdata = catalog_room_apps(_room, viewer_uid=_ruid,
-                                           can_manage=_rrole in ("owner", "admin"))
+                _rdata = catalog_room_apps(
+                    _room, viewer_uid=_ruid,
+                    can_manage=_rrole in ("owner", "admin"),
+                    can_manage_widgets=(_rrole == "owner"))
                 if _rdata is None:
                     return self.send_json({"error": "bad_room"}, 400)
                 return self.send_json(_rdata)
@@ -2332,6 +2335,12 @@ class Handler(BaseHTTPRequestHandler):
                 _ritem = str(body.get("item_id") or body.get("item") or "").strip().lower()
                 if not _ritem:
                     return self.send_json({"error": "bad_item"}, 400)
+                # Виджеты в канале/группе может добавлять и убирать только
+                # создатель комнаты (owner). Мини-приложениями управляют
+                # owner и admin, как и раньше.
+                _ritem_type, _ = catalog_room_item_type(_ritem)
+                if _ritem_type == "widget" and _rrole != "owner":
+                    return self.send_json({"error": "forbidden"}, 403)
                 if _raction == "add":
                     _rres, _rerr = catalog_room_app_add(_room, _ritem, _rme)
                 elif _raction == "remove":
@@ -2344,8 +2353,15 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "not_miniapp"}, 400)
                 if _rerr:
                     return self.send_json({"error": _rerr}, 400)
-                _rres = catalog_room_apps(_room, viewer_uid=_rme, can_manage=True)
-                return self.send_json(_rres or {"room": _room, "apps": [], "total": 0, "can_manage": True})
+                _rres = catalog_room_apps(
+                    _room, viewer_uid=_rme,
+                    can_manage=_rrole in ("owner", "admin"),
+                    can_manage_widgets=(_rrole == "owner"))
+                return self.send_json(_rres or {
+                    "room": _room, "apps": [], "widgets": [], "total": 0,
+                    "can_manage": _rrole in ("owner", "admin"),
+                    "can_manage_widgets": _rrole == "owner",
+                })
 
             _ca_match = re.fullmatch(r"/api/v1/catalog/([a-z0-9_]+)/(install|rating|comments|report)", path)
             if _ca_match:

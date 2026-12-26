@@ -1053,11 +1053,13 @@ def _room_apps_locked():
     return data if isinstance(data, dict) else {}
 
 
-def _room_entry_apps_locked(room):
+def _room_entry_ids_locked(room, kind):
+    """Read the normalized id list for one room item kind (apps/widgets)."""
     raw = _room_apps_locked().get(room)
     if isinstance(raw, dict):
-        ids = raw.get("apps")
-    elif isinstance(raw, list):
+        ids = raw.get(kind)
+    elif isinstance(raw, list) and kind == "apps":
+        # Старый формат хранил только список приложений.
         ids = raw
     else:
         ids = []
@@ -1071,12 +1073,33 @@ def _room_entry_apps_locked(room):
     return out
 
 
-def catalog_room_apps(room_jid, viewer_uid=None, can_manage=False):
-    """Return published mini-apps attached to a room, in insertion order.
+def _room_entry_apps_locked(room):
+    return _room_entry_ids_locked(room, "apps")
 
-    Only published mini-applications are exposed; stale ids are skipped so a
-    removed/unpublished catalog item disappears from the room without leaving
-    a broken launch button behind.
+
+def _room_entry_widgets_locked(room):
+    return _room_entry_ids_locked(room, "widgets")
+
+
+def catalog_room_item_type(item_id):
+    """Return (type, status) of a catalog item for permission checks."""
+    item_id = str(item_id or "").strip().lower()
+    if not catalog_valid_item_id(item_id):
+        return "", ""
+    with _CATALOG_LOCK:
+        item = _load_items_locked().get(item_id)
+        if not isinstance(item, dict):
+            return "", ""
+        return str(item.get("type") or "").lower(), str(item.get("status") or "")
+
+
+def catalog_room_apps(room_jid, viewer_uid=None, can_manage=False,
+                      can_manage_widgets=False):
+    """Return published mini-apps and widgets attached to a room.
+
+    Apps and widgets are stored separately per room so the API can expose
+    them as distinct sections while keeping insertion order. Unpublished or
+    missing items are skipped so no broken launch button is left behind.
     """
     room = catalog_valid_room(room_jid)
     if not room:
@@ -1084,7 +1107,8 @@ def catalog_room_apps(room_jid, viewer_uid=None, can_manage=False):
     uid = catalog_valid_user(viewer_uid)
     with _CATALOG_LOCK:
         items = _load_items_locked()
-        ids = _room_entry_apps_locked(room)
+        app_ids = _room_entry_apps_locked(room)
+        widget_ids = _room_entry_widgets_locked(room)
         stats = _load_stats_locked(items)
         ratings = _load_json(CATALOG_RATINGS_FILE) or {}
         user_items = _load_json(CATALOG_USER_ITEMS_FILE) or {}
@@ -1093,29 +1117,38 @@ def catalog_room_apps(room_jid, viewer_uid=None, can_manage=False):
         if not isinstance(user_items, dict):
             user_items = {}
         bot_favs = _bot_favorites_for(uid) if uid else set()
-        apps = []
-        for item_id in ids:
-            item = items.get(item_id)
-            if not isinstance(item, dict):
-                continue
-            if str(item.get("type") or "").lower() != "miniapp":
-                continue
-            if item.get("status") != "published":
-                continue
-            apps.append(_item_public(item, stats, user_items, ratings, uid=uid,
-                                     bot_favorites=bot_favs))
+
+        def _collect(ids, want_type):
+            out = []
+            for item_id in ids:
+                item = items.get(item_id)
+                if not isinstance(item, dict):
+                    continue
+                if str(item.get("type") or "").lower() != want_type:
+                    continue
+                if item.get("status") != "published":
+                    continue
+                out.append(_item_public(item, stats, user_items, ratings, uid=uid,
+                                        bot_favorites=bot_favs))
+            return out
+
+        apps = _collect(app_ids, "miniapp")
+        widgets = _collect(widget_ids, "widget")
     return {
         "room": room,
         "apps": apps,
-        "total": len(apps),
+        "widgets": widgets,
+        "total": len(apps) + len(widgets),
         "can_manage": bool(can_manage),
+        "can_manage_widgets": bool(can_manage_widgets),
     }
 
 
-def _save_room_apps_locked(room, ids, actor):
+def _save_room_apps_locked(room, apps, widgets, actor):
     data = _room_apps_locked()
     data[room] = {
-        "apps": list(ids),
+        "apps": list(apps),
+        "widgets": list(widgets),
         "updated_at": _now(),
         "updated_by": catalog_valid_user(actor) or "",
     }
@@ -1123,7 +1156,7 @@ def _save_room_apps_locked(room, ids, actor):
 
 
 def catalog_room_app_add(room_jid, item_id, actor):
-    """Attach a published mini-app to a room (idempotent)."""
+    """Attach a published mini-app or widget to a room (idempotent)."""
     room = catalog_valid_room(room_jid)
     if not room:
         return None, "bad_room"
@@ -1137,17 +1170,20 @@ def catalog_room_app_add(room_jid, item_id, actor):
             return None, "not_found"
         if item.get("status") != "published":
             return None, "not_found"
-        if str(item.get("type") or "").lower() != "miniapp":
+        item_type = str(item.get("type") or "").lower()
+        if item_type not in ("miniapp", "widget"):
             return None, "not_miniapp"
-        ids = _room_entry_apps_locked(room)
-        if item_id not in ids:
-            ids.append(item_id)
-            _save_room_apps_locked(room, ids, actor)
+        app_ids = _room_entry_apps_locked(room)
+        widget_ids = _room_entry_widgets_locked(room)
+        target = app_ids if item_type == "miniapp" else widget_ids
+        if item_id not in target:
+            target.append(item_id)
+            _save_room_apps_locked(room, app_ids, widget_ids, actor)
     return catalog_room_apps(room, None, False), None
 
 
 def catalog_room_app_remove(room_jid, item_id, actor):
-    """Detach a mini-app from a room (idempotent)."""
+    """Detach a mini-app or widget from a room (idempotent)."""
     room = catalog_valid_room(room_jid)
     if not room:
         return None, "bad_room"
@@ -1155,8 +1191,15 @@ def catalog_room_app_remove(room_jid, item_id, actor):
     if not catalog_valid_item_id(item_id):
         return None, "bad_item"
     with _CATALOG_LOCK:
-        ids = _room_entry_apps_locked(room)
-        if item_id in ids:
-            ids = [x for x in ids if x != item_id]
-            _save_room_apps_locked(room, ids, actor)
+        app_ids = _room_entry_apps_locked(room)
+        widget_ids = _room_entry_widgets_locked(room)
+        changed = False
+        if item_id in app_ids:
+            app_ids = [x for x in app_ids if x != item_id]
+            changed = True
+        if item_id in widget_ids:
+            widget_ids = [x for x in widget_ids if x != item_id]
+            changed = True
+        if changed:
+            _save_room_apps_locked(room, app_ids, widget_ids, actor)
     return catalog_room_apps(room, None, False), None

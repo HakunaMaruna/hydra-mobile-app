@@ -89,7 +89,9 @@ object CatalogApi {
 
     data class RoomApps(
         @JvmField val apps: List<CatalogItem>,
-        @JvmField val canManage: Boolean
+        @JvmField val widgets: List<CatalogItem>,
+        @JvmField val canManage: Boolean,
+        @JvmField val canManageWidgets: Boolean
     )
 
     data class RequestResult(@JvmField val code: Int, @JvmField val body: String)
@@ -249,7 +251,25 @@ object CatalogApi {
                     if (it.type == "miniapp") items.add(it)
                 }
             }
-            RoomApps(items, root.optBoolean("can_manage", false))
+            // Виджеты — отдельный список в ответе сервера. Старые серверы
+            // поле не отдают, поэтому пустой массив — нормальный фолбэк.
+            val widgets = ArrayList<CatalogItem>()
+            val wArr = root.optJSONArray("widgets")
+            if (wArr != null) {
+                for (i in 0 until wArr.length()) {
+                    val o = wArr.optJSONObject(i) ?: continue
+                    parseItem(o)?.let {
+                        if (it.type == "widget") widgets.add(it)
+                    }
+                }
+            }
+            val canManage = root.optBoolean("can_manage", false)
+            RoomApps(
+                apps = items,
+                widgets = widgets,
+                canManage = canManage,
+                canManageWidgets = root.optBoolean("can_manage_widgets", canManage)
+            )
         } catch (_: Exception) {
             null
         }
@@ -425,7 +445,7 @@ object CatalogApi {
         return parseRoomApps(res.body)
     }
 
-    /** Добавить/убрать приложение комнаты. Сервер проверяет роль owner/admin. */
+    /** Добавить/убрать приложение или виджет комнаты. Сервер проверяет роль: приложения — owner/admin, виджеты — только owner. */
     @JvmStatic
     fun setRoomAppSync(context: Context, roomJid: String, itemId: String, add: Boolean): RequestResult {
         val payload = JSONObject()

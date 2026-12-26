@@ -227,6 +227,45 @@ class CatalogTest(unittest.TestCase):
         self.assertIsNone(err)
         self.assertEqual([], res["apps"])
 
+    def test_room_widgets_attach_detach_and_separate_from_apps(self):
+        wfile = os.path.join(self.tmp.name, "widgets.json")
+        with open(wfile, "w", encoding="utf-8") as f:
+            json.dump({"widgets": [
+                {"id": "vpn_widget", "title": "VPN",
+                 "url": "https://hydrachat.online/widgets/vpn/index.html"},
+                {"id": "weather_widget", "title": "Погода",
+                 "miniapp_id": "weather_app",
+                 "url": "https://hydrachat.online/widgets/weather/index.html"},
+            ]}, f)
+        catalog.LANDING_WIDGETS_JSON = wfile
+        catalog._ITEMS_CACHE = None
+        room = "news@conference.localhost"
+
+        res, err = catalog.catalog_room_app_add(room, "vpn_widget", "alice@localhost")
+        self.assertIsNone(err)
+        self.assertEqual([], [a["id"] for a in res["apps"]])
+        self.assertEqual(["vpn_widget"], [w["id"] for w in res["widgets"]])
+        self.assertEqual(1, res["total"])
+
+        res, err = catalog.catalog_room_app_add(room, "weather_app", "alice@localhost")
+        self.assertIsNone(err)
+        self.assertEqual(["weather_app"], [a["id"] for a in res["apps"]])
+        self.assertEqual(["vpn_widget"], [w["id"] for w in res["widgets"]])
+        self.assertEqual(2, res["total"])
+        self.assertEqual("widget", catalog.catalog_room_item_type("vpn_widget")[0])
+        self.assertEqual("miniapp", catalog.catalog_room_item_type("weather_app")[0])
+
+        got = catalog.catalog_room_apps(room, viewer_uid="alice@localhost",
+                                        can_manage=True, can_manage_widgets=True)
+        self.assertTrue(got["can_manage"])
+        self.assertTrue(got["can_manage_widgets"])
+        self.assertEqual(["vpn_widget"], [w["id"] for w in got["widgets"]])
+
+        res, err = catalog.catalog_room_app_remove(room, "vpn_widget", "alice@localhost")
+        self.assertIsNone(err)
+        self.assertEqual([], [w["id"] for w in res["widgets"]])
+        self.assertEqual(["weather_app"], [a["id"] for a in res["apps"]])
+
     def test_missing_seed_editorial_item_is_preserved(self):
         # Случайно пропавшая из landing seed запись не должна исчезать из API.
         items = catalog._load_json(catalog.CATALOG_ITEMS_FILE)
