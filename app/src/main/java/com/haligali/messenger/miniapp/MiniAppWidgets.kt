@@ -40,8 +40,11 @@ object MiniAppWidgets {
     // Кнопки управления виджетами — 48dp, чтобы цель касания была комфортной (a11y).
     private const val BTN_SIZE_DP = 48
     private const val REFRESH_MS = 5 * 60 * 1000L
+    // Один раз добавляем VPN-индикатор существующим пользователям;
+    // после ручного удаления флаг не даёт вернуть его снова.
+    private const val KEY_VPN_SEEDED = "vpn_indicator_seeded"
 
-    private val defaultVisible = listOf("weather_app", "currency_app")
+    private val defaultVisible = listOf("weather_app", "currency_app", "vpn_indicator")
 
     private var editMode = false
     // Защита от повторного входа в commitDrag: removeView() рассылает
@@ -251,8 +254,8 @@ object MiniAppWidgets {
 
     private fun loadVisible(activity: Activity) {
         visibleIds.clear()
-        val raw = activity.getSharedPreferences(prefsName(activity), android.content.Context.MODE_PRIVATE)
-            .getString(KEY_VISIBLE, defaultVisible.joinToString(","))
+        val sp = activity.getSharedPreferences(prefsName(activity), android.content.Context.MODE_PRIVATE)
+        val raw = sp.getString(KEY_VISIBLE, defaultVisible.joinToString(","))
         raw?.split(",")?.forEach { id ->
             var v = id.trim()
             // Миграция старого id "weather" -> "weather_app".
@@ -260,6 +263,13 @@ object MiniAppWidgets {
             if (v.isNotEmpty()) visibleIds.add(v)
         }
         if (visibleIds.isEmpty()) visibleIds.addAll(defaultVisible)
+        if (!sp.getBoolean(KEY_VPN_SEEDED, false)) {
+            if (!visibleIds.contains("vpn_indicator")) {
+                visibleIds.add("vpn_indicator")
+                saveVisible(activity)
+            }
+            sp.edit().putBoolean(KEY_VPN_SEEDED, true).apply()
+        }
     }
 
     private fun saveVisible(activity: Activity) {
@@ -562,6 +572,17 @@ object MiniAppWidgets {
                 populate(activity, rowRef)
             }
             .show()
+    }
+
+    /**
+     * Вызывается из ChatsActivity.onResume: виджет VPN должен обновиться
+     * сразу после возврата в приложение (пользователь мог включить/выключить VPN).
+     */
+    fun onResume(activity: Activity) {
+        if (activityRef !== activity || rowRef == null) return
+        if (editMode || isHidden(activity)) return
+        refreshAll()
+        startAutoRefresh()
     }
 
     private fun startAutoRefresh() {

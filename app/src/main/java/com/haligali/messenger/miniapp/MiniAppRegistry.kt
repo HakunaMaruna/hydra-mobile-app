@@ -129,6 +129,7 @@ object MiniAppRegistry {
             description = item.description,
             type = if (item.type == "miniapp") "web" else item.type,
             url = item.url,
+            permissions = item.permissions,
             featured = item.isFeatured,
             recommended = item.isRecommended,
             icon = item.icon,

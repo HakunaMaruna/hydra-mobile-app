@@ -81,7 +81,7 @@
       <tr><td><code>version</code></td><td>строка</td><td>Версия приложения, например <code>1.0</code>. Поле справочное.</td></tr>
       <tr><td><code>type</code></td><td>строка</td><td>Всегда <code>web</code>.</td></tr>
       <tr><td><code>url</code></td><td>строка</td><td>HTTPS-адрес страницы. Его домен становится единственным разрешённым доменом для переходов внутри приложения.</td></tr>
-      <tr><td><code>permissions</code></td><td>список</td><td>Какие данные нужны: <code>network</code>, <code>storage</code>, <code>chat</code>. Проверяются методом <code>Hydra.hasPermission()</code>.</td></tr>
+      <tr><td><code>permissions</code></td><td>список</td><td>Какие данные нужны: <code>network</code>, <code>storage</code>, <code>chat</code>, <code>vpn_status</code> (только локальный ответ «да/нет», включён ли VPN). Проверяются методом <code>Hydra.hasPermission()</code>.</td></tr>
       <tr><td><code>featured</code></td><td>да/нет</td><td><code>true</code> — показывать в каталоге. Для пользовательских приложений видимость определяется статусом <code>published</code> после модерации; флаг ставит модератор.</td></tr>
       <tr><td><code>recommended</code></td><td>да/нет</td><td><code>true</code> — бейдж «Рекомендовано Hydra»; ставит модератор.</td></tr>
       <tr><td><code>icon</code> / <code>photo</code></td><td>строка</td><td>Значок и фото карточки.</td></tr>
@@ -114,7 +114,8 @@
       <tr><th>Метод</th><th>Что делает</th></tr>
       <tr><td><code>getUserId()</code></td><td>Идентификатор пользователя строкой или <code>null</code>.</td></tr>
       <tr><td><code>getChatId()</code></td><td>Идентификатор чата. Сейчас всегда <code>null</code>: приложение пока не передаёт чат.</td></tr>
-      <tr><td><code>hasPermission(name)</code></td><td><code>true</code>, если разрешение указано в манифесте. Допустимые имена: <code>network</code>, <code>storage</code>, <code>chat</code>.</td></tr>
+      <tr><td><code>hasPermission(name)</code></td><td><code>true</code>, если разрешение указано в манифесте. Допустимые имена: <code>network</code>, <code>storage</code>, <code>chat</code>, <code>vpn_status</code>.</td></tr>
+      <tr><td><code>getVpnStatus()</code></td><td><code>true</code>, если на устройстве есть активный VPN. Работает только при разрешении <code>vpn_status</code> и только для доверенного origin. Возвращает один boolean; статус не отправляется на сервер.</td></tr>
       <tr><td><code>initData()</code></td><td>Строка параметров для запросов к серверу: <code>user</code>, <code>chat</code>, <code>auth_date</code>, <code>query_id</code>. В WebView подпись <code>hash=</code> появляется асинхронно: дождитесь подписанного значения в <code>window.__HYDRA_INIT_DATA</code> или <code>Hydra.initData()</code> (обычно до 8 с) и только потом отправляйте её на сервер.</td></tr>
       <tr><td><code>initDataUnsafe()</code></td><td>Те же данные одной JSON-строкой.</td></tr>
       <tr><td><code>themeParams()</code></td><td>JSON-строка с цветами: <code>bg_color</code>, <code>text_color</code>, <code>hint_color</code>, <code>link_color</code>, <code>button_color</code>, <code>button_text_color</code>, <code>secondary_bg_color</code>.</td></tr>
@@ -181,6 +182,11 @@ Hydra.setWidgetData(JSON.stringify({
 // Курс валют
 Hydra.setWidgetData(JSON.stringify({
   from: "USD", to: "RUB", rate: "1 USD = 92.50 RUB"
+}));
+
+// VPN-индикатор (статус читается локально, см. getVpnStatus)
+Hydra.setWidgetData(JSON.stringify({
+  title: "VPN", value: "Включён", tone: "ok"
 }));</code></pre>
     <h3>Как это работает</h3>
     <ul>
@@ -193,8 +199,9 @@ Hydra.setWidgetData(JSON.stringify({
       <li>Для остальных приложений данные обновляет сама страница: держите её открытой или вызывайте <code>setWidgetData</code> при каждом удобном случае.</li>
     </ul>
     <h3>Если нужны свои поля</h3>
-    <p>Готовый виджет умеет рисовать только поля <code>city/temp/desc/code</code> и <code>from/to/rate</code>. Для других данных код отрисовки живёт в клиенте (<code>WebMiniApp.createWidget</code> и <code>applyWidgetData</code>), поэтому его нужно добавить и выпустить новую версию приложения. В запросе на такое изменение укажите: <code>id</code> приложения, какие поля вы передаёте и что должно быть на двух строках карточки.</p>
+    <p>Готовый виджет умеет рисовать поля <code>city/temp/desc/code</code>, <code>from/to/rate</code> и универсальные <code>title/value/tone</code> (<code>tone</code>: <code>ok</code>, <code>bad</code>, <code>warn</code>). Для VPN-индикатора (<code>vpn_indicator</code>) статус дополнительно обновляется нативно из <code>VpnStatus</code>, поэтому карточка актуальна даже без открытой страницы. Для остальных нестандартных данных код отрисовки живёт в клиенте (<code>WebMiniApp.createWidget</code> и <code>applyWidgetData</code>), поэтому его нужно добавить и выпустить новую версию приложения. В запросе на такое изменение укажите: <code>id</code> приложения, какие поля вы передаёте и что должно быть на двух строках карточки.</p>
     <div class="note">Виджет — это витрина, а не экран данных. Держите значения короткими: название до 16 символов, значение до 20. Длинный текст обрезается многоточием.</div>
+    <div class="note">Безопасность VPN-индикатора: разрешение <code>vpn_status</code> даёт только логический ответ «включён/выключен». Приложение не получает IP, имена сетей, список приложений или серверы VPN; статус не уходит на сервер и не хранится в облаке.</div>
   </section>
 
   <section class="doc-card">

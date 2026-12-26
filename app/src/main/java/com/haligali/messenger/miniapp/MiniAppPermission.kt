@@ -7,7 +7,10 @@ package com.haligali.messenger.miniapp
 enum class MiniAppPermission(val key: String) {
     NETWORK("network"),
     STORAGE("storage"),
-    CHAT("chat");
+    CHAT("chat"),
+    // Локальный факт наличия активного VPN на устройстве (только boolean).
+    // Сервер и веб-страница не получают IP, имена сетей или список приложений.
+    VPN_STATUS("vpn_status");
 
     companion object {
         fun fromKey(key: String?): MiniAppPermission? =

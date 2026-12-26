@@ -285,6 +285,45 @@
         "ratingCount": 0,
         "commentsCount": 0
       }
+    },
+    {
+      "id": "vpn_indicator",
+      "title": "VPN-индикатор",
+      "subtitle": "Включён ли VPN на устройстве",
+      "description": "Показывает, включён ли VPN на устройстве.\n\nКак работает:\n• Проверяет только системный признак активного VPN-подключения на этом устройстве\n• Ничего не отправляет на сервер: ни IP-адреса, ни имена сетей, ни список приложений\n• Данные не покидают устройство\n• Виджет на главном экране обновляется при возврате в приложение\n\nПриложению нужно разрешение vpn_status — только логический ответ «да/нет».",
+      "version": "1.0.0",
+      "type": "web",
+      "url": "https://hydrachat.online/miniapps/vpn/index.html",
+      "fullscreen": true,
+      "permissions": [
+        "vpn_status"
+      ],
+      "icon": "vpn",
+      "photo": "",
+      "screenshots": [],
+      "featured": false,
+      "is_featured": false,
+      "is_recommended": false,
+      "category": "utilities",
+      "tags": [
+        "vpn",
+        "безопасность",
+        "сеть",
+        "индикатор"
+      ],
+      "badges": [],
+      "settings": [],
+      "ratingAvg": 0,
+      "ratingCount": 0,
+      "users": 0,
+      "installs": 0,
+      "stats": {
+        "installs": 0,
+        "users": 0,
+        "ratingAvg": 0,
+        "ratingCount": 0,
+        "commentsCount": 0
+      }
     }
   ]
 }

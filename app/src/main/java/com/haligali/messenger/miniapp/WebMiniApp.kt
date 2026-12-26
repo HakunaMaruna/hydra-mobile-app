@@ -295,12 +295,40 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
         container.addView(subTv)
 
         root.addView(container)
-        applyWidgetData(context, root)
+        if (id == "vpn_indicator") {
+            applyVpnStatusWidget(context, root)
+        } else {
+            applyWidgetData(context, root)
+        }
         return root
     }
 
     override fun refreshWidget(context: Context, view: View) {
-        applyWidgetData(context, view)
+        if (id == "vpn_indicator") {
+            applyVpnStatusWidget(context, view)
+        } else {
+            applyWidgetData(context, view)
+        }
+    }
+
+    /**
+     * VPN-индикатор обновляется нативно, без открытой веб-страницы:
+     * статус читается локально из ConnectivityManager, поэтому виджет
+     * остаётся актуальным после включения/выключения VPN.
+     */
+    private fun applyVpnStatusWidget(context: Context, view: View) {
+        val active = VpnStatus.isActive(context)
+        val titleTv = view.findViewWithTag<TextView>("title")
+        val subTv = view.findViewWithTag<TextView>("subtitle")
+        titleTv?.text = context.getString(R.string.vpn_widget_title)
+        subTv?.text = context.getString(
+            if (active) R.string.vpn_widget_on else R.string.vpn_widget_off
+        )
+        subTv?.setTextColor(if (active) 0xFF4CD964.toInt() else 0xFFFF6B6B.toInt())
+        // Цветная рамка карточки усиливает считываемость статуса.
+        val border = if (active) 0x994CD964.toInt() else 0x99FF6B6B.toInt()
+        (view.background as? android.graphics.drawable.GradientDrawable)
+            ?.setStroke(dp(context, 1), border)
     }
 
     private fun applyWidgetData(context: Context, view: View) {
@@ -351,9 +379,29 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
             if (from.isNotEmpty() && to.isNotEmpty()) {
                 if (titleTv != null) titleTv.text = "$from → $to"
                 if (subTv != null && rate.isNotEmpty()) subTv.text = rate
+                return
+            }
+
+            // Универсальный формат для простых индикаторов:
+            // {title, value, tone: "ok"|"bad"|"warn"}. Позволяет делать
+            // текстовые виджеты без отдельной отрисовки под каждый id.
+            val value = o.optString("value", "")
+            if (value.isNotEmpty()) {
+                if (titleTv != null) titleTv.text = o.optString("title", title)
+                if (subTv != null) {
+                    subTv.text = value
+                    subTv.setTextColor(widgetToneColor(o.optString("tone", "")))
+                }
             }
         } catch (t: Throwable) {
         }
+    }
+
+    private fun widgetToneColor(tone: String): Int = when (tone.lowercase()) {
+        "ok", "on", "success" -> 0xFF4CD964.toInt()
+        "bad", "off", "error" -> 0xFFFF6B6B.toInt()
+        "warn", "warning" -> 0xFFFFB020.toInt()
+        else -> 0xFFFFFFFF.toInt()
     }
 
     /** Фолбэк: угадываем код погоды по русскому описанию (для старых сохранённых данных). */
@@ -430,10 +478,29 @@ class WebMiniAppBridge(
         return null
     }
 
+    private fun hasAppPermission(permission: MiniAppPermission): Boolean {
+        // Манифест, с которым открыто приложение (важно для запуска из комнаты),
+        // плюс актуальный каталог — permissions могли появиться после открытия.
+        return MiniAppPermissions.has(app.manifest, permission) ||
+            MiniAppPermissions.has(MiniAppRegistry.manifest(app.id), permission)
+    }
+
     @JavascriptInterface
     fun hasPermission(permission: String): Boolean {
         val p = MiniAppPermission.fromKey(permission) ?: return false
-        return MiniAppPermissions.has(MiniAppRegistry.manifest(app.id), p)
+        return hasAppPermission(p)
+    }
+
+    /**
+     * Локальный статус VPN: true/false. Доступен только доверенному origin
+     * и только при разрешении vpn_status в манифесте. Наружу отдаётся
+     * единственный бит, без идентификаторов сетей и адресов.
+     */
+    @JavascriptInterface
+    fun getVpnStatus(): Boolean {
+        if (!isTrustedOrigin()) return false
+        if (!hasAppPermission(MiniAppPermission.VPN_STATUS)) return false
+        return VpnStatus.isActive(context)
     }
 
     // ---------- initData (подписанная строка) ----------

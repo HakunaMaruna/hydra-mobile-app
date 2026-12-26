@@ -591,6 +591,9 @@
     <string name="weather_thunder_hail">Thunderstorm with hail</string>
     <string name="weather_default_city">Moscow</string>
     <string name="miniapp_widgets_all_added">All widgets are already added</string>
+    <string name="vpn_widget_title">VPN</string>
+    <string name="vpn_widget_on">On</string>
+    <string name="vpn_widget_off">Off</string>
     <string name="miniapp_no_url">No URL</string>
     <string name="newchat_friends">Friends</string>
     <string name="newchat_friends_empty">Your friends list is empty. Use the search above.</string>

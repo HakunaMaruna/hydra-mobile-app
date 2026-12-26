@@ -1638,6 +1638,9 @@
     <string name="miniapp_widgets_remove_confirm">Удалить</string>
     <string name="miniapp_widget_removed">Виджет убран</string>
     <string name="miniapp_widget_added">Добавлено на главный экран</string>
+    <string name="vpn_widget_title">VPN</string>
+    <string name="vpn_widget_on">Включён</string>
+    <string name="vpn_widget_off">Выключен</string>
 
     <!-- HG Aurora: settings screen copy (extracted from activity_settings.xml hardcode) -->
     <string name="settings_wallpaper">Обои чатов</string>

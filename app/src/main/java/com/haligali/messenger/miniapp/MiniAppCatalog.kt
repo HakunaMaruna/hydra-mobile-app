@@ -92,6 +92,11 @@ object MiniAppCatalog {
                     )
                 )
             }
+            // VPN-индикатор встроен в клиент: даже старый кэш каталога
+            // не должен прятать уже добавленный виджет.
+            if (out.none { it.id == "vpn_indicator" }) {
+                fallback().firstOrNull { it.id == "vpn_indicator" }?.let { out.add(it) }
+            }
             if (out.isEmpty()) fallback() else out
         } catch (t: Throwable) {
             fallback()
@@ -258,6 +263,27 @@ object MiniAppCatalog {
             settings = emptyList(),
             category = "utilities",
             tags = listOf("боты", "публикация"),
+            badges = emptyList(),
+            screenshots = emptyList()
+        ),
+        MiniAppManifest(
+            id = "vpn_indicator",
+            title = "VPN-индикатор",
+            subtitle = "Включён ли VPN на устройстве",
+            type = "web",
+            url = "https://hydrachat.online/miniapps/vpn/index.html",
+            fullscreen = true,
+            permissions = listOf("vpn_status"),
+            featured = false,
+            icon = "vpn",
+            photo = "",
+            ratingAvg = -1.0,
+            ratingCount = 0,
+            users = 0,
+            installs = 0,
+            settings = emptyList(),
+            category = "utilities",
+            tags = listOf("vpn", "безопасность", "сеть"),
             badges = emptyList(),
             screenshots = emptyList()
         )

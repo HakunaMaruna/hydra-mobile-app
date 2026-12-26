@@ -22,6 +22,7 @@ public class CatalogApiTest {
                 + "\"status\":\"published\",\"category\":\"utilities\","
                 + "\"tags\":[\"погода\",\"город\",\"\"],\"badges\":[\"featured\",\"featured\"],"
                 + "\"is_recommended\":true,\"is_featured\":true,"
+                + "\"permissions\":[\"network\",\"vpn_status\"],"
                 + "\"screenshots\":[\"https://hydrachat.online/s1.png\",\"https://hydrachat.online/s2.png\"],"
                 + "\"stats\":{\"installs_count\":981,\"users_count\":781,\"rating_avg\":4.28,"
                 + "\"rating_count\":66,\"comments_count\":11},"
@@ -40,6 +41,8 @@ public class CatalogApiTest {
         assertEquals(2, it.tags.size());
         assertEquals(1, it.badges.size());
         assertEquals(2, it.screenshots.size());
+        assertEquals(2, it.permissions.size());
+        assertTrue(it.permissions.contains("vpn_status"));
         assertEquals(981, it.installsCount);
         assertEquals(781, it.usersCount);
         assertEquals(4.28, it.ratingAvg, 0.0001);

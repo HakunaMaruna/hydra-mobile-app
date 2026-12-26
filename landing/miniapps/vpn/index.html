@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta property="og:title" content="VPN-индикатор — Hydra">
+<meta property="og:description" content="Показывает, включён ли VPN на устройстве. Статус проверяется локально, данные не отправляются на сервер.">
+<meta name="description" content="Показывает, включён ли VPN на устройстве. Статус проверяется локально, данные не отправляются на сервер.">
+<script src="/miniapps/hydra-gate.js"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>VPN-индикатор</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#111318;--card:#1A1D24;--line:#2A2D34;--muted:#A9ABB1;--ok:#4CD964;--bad:#FF6B6B;--warn:#FFB020;--accent:#4A90D9}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:#fff;min-height:100vh;padding:16px 16px 32px}
+.wrap{max-width:520px;margin:0 auto}
+.head{display:flex;align-items:center;gap:12px;margin:4px 0 18px}
+.icon{width:46px;height:46px;border-radius:14px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.icon svg{width:26px;height:26px;display:block}
+h1{font-size:21px;font-weight:700;letter-spacing:-.2px}
+.sub{color:var(--muted);font-size:12.5px;margin-top:3px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;transition:border-color .2s ease,background .2s ease}
+.card.ok{border-color:rgba(76,217,100,.45);background:linear-gradient(180deg,rgba(76,217,100,.08),rgba(26,29,36,0) 70%),var(--card)}
+.card.bad{border-color:rgba(255,107,107,.45);background:linear-gradient(180deg,rgba(255,107,107,.08),rgba(26,29,36,0) 70%),var(--card)}
+.card.warn{border-color:rgba(255,176,32,.45)}
+.status-row{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;font-weight:600;letter-spacing:.4px;text-transform:uppercase}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted);box-shadow:0 0 0 4px rgba(169,171,177,.12);flex:0 0 auto}
+.dot.ok{background:var(--ok);box-shadow:0 0 0 4px rgba(76,217,100,.14)}
+.dot.bad{background:var(--bad);box-shadow:0 0 0 4px rgba(255,107,107,.14)}
+.dot.warn{background:var(--warn);box-shadow:0 0 0 4px rgba(255,176,32,.14)}
+.state{font-size:34px;font-weight:800;letter-spacing:-.6px;margin:14px 0 6px;line-height:1.1}
+.state.ok{color:var(--ok)}
+.state.bad{color:var(--bad)}
+.state.warn{color:var(--warn)}
+.hint{color:var(--muted);font-size:13.5px;line-height:1.5;min-height:40px}
+button{width:100%;margin-top:18px;background:var(--accent);color:#fff;border:none;border-radius:12px;padding:13px 16px;font-size:14.5px;font-weight:700;cursor:pointer;font-family:inherit;transition:opacity .15s ease,transform .1s ease}
+button:active{opacity:.8;transform:scale(.99)}
+.meta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;color:var(--muted);font-size:11.5px}
+.privacy{margin-top:14px;background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:14px;padding:13px 14px;color:var(--muted);font-size:12.5px;line-height:1.5}
+.privacy b{color:#D8DADF;font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="head">
+    <div class="icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#4A90D9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3l7 3v5c0 4.6-2.9 8.2-7 10-4.1-1.8-7-5.4-7-10V6l7-3z"/>
+        <path d="M9 12l2 2 4-4"/>
+      </svg>
+    </div>
+    <div>
+      <h1>VPN-индикатор</h1>
+      <p class="sub">Проверка локально на устройстве</p>
+    </div>
+  </header>
+
+  <main class="card" id="card">
+    <div class="status-row">
+      <span class="dot" id="dot"></span>
+      <span>Статус VPN</span>
+    </div>
+    <div class="state" id="state">Проверяем…</div>
+    <p class="hint" id="hint">Читаем системный признак активного VPN-подключения.</p>
+    <button type="button" id="refresh">Обновить</button>
+    <div class="meta">
+      <span>Автообновление каждые 4 секунды</span>
+      <span id="updated"></span>
+    </div>
+  </main>
+
+  <div class="privacy">
+    <b>Что видит приложение.</b> Только ответ «да/нет»: есть ли на устройстве активный VPN-транспорт.
+    Оно не получает IP-адреса, имена сетей, список приложений или серверы VPN и ничего не отправляет в сеть.
+  </div>
+</div>
+
+<script>
+(function () {
+  var card = document.getElementById('card');
+  var dot = document.getElementById('dot');
+  var state = document.getElementById('state');
+  var hint = document.getElementById('hint');
+  var updated = document.getElementById('updated');
+  var refresh = document.getElementById('refresh');
+
+  function hasHydra() {
+    return !!(window.Hydra && typeof window.Hydra === 'object');
+  }
+
+  function isSupported() {
+    return hasHydra()
+      && typeof window.Hydra.getVpnStatus === 'function'
+      && typeof window.Hydra.hasPermission === 'function';
+  }
+
+  function setView(tone, title, text, cardTone) {
+    card.className = 'card' + (cardTone ? ' ' + cardTone : '');
+    dot.className = 'dot' + (tone ? ' ' + tone : '');
+    state.className = 'state' + (tone ? ' ' + tone : '');
+    state.textContent = title;
+    hint.textContent = text;
+  }
+
+  function saveWidget(supported, active) {
+    if (!hasHydra() || typeof window.Hydra.setWidgetData !== 'function') return;
+    var payload;
+    if (!supported) {
+      payload = { title: 'VPN', value: 'Нет доступа', tone: 'warn' };
+    } else {
+      payload = {
+        title: 'VPN',
+        value: active ? 'Включён' : 'Выключен',
+        tone: active ? 'ok' : 'bad'
+      };
+    }
+    try { window.Hydra.setWidgetData(JSON.stringify(payload)); } catch (e) {}
+  }
+
+  function update() {
+    if (!hasHydra()) {
+      setView('warn', 'Нет доступа', 'Откройте страницу внутри приложения Hydra.', 'warn');
+      return;
+    }
+    if (!isSupported()) {
+      setView('warn', 'Нужно обновить Hydra', 'Метод Hydra.getVpnStatus появится в новой версии приложения.', 'warn');
+      saveWidget(false, false);
+      return;
+    }
+    var allowed = false;
+    try { allowed = !!window.Hydra.hasPermission('vpn_status'); } catch (e) {}
+    if (!allowed) {
+      setView('warn', 'Нет разрешения', 'Приложению не выдано разрешение vpn_status.', 'warn');
+      saveWidget(false, false);
+      return;
+    }
+
+    var active = false;
+    try { active = !!window.Hydra.getVpnStatus(); } catch (e) {}
+    if (active) {
+      setView('ok', 'Включён', 'На устройстве есть активное VPN-подключение.', 'ok');
+    } else {
+      setView('bad', 'Выключен', 'Активное VPN-подключение на устройстве не найдено.', 'bad');
+    }
+    saveWidget(true, active);
+    var now = new Date();
+    updated.textContent = 'обновлено ' + now.toTimeString().slice(0, 8);
+  }
+
+  refresh.addEventListener('click', update);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) update();
+  });
+  update();
+  setInterval(function () {
+    if (!document.hidden) update();
+  }, 4000);
+})();
+</script>
+</body>
+</html>

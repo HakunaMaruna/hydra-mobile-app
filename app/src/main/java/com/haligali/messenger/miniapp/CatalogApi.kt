@@ -40,6 +40,9 @@ object CatalogApi {
         @JvmField val tags: List<String>,
         @JvmField val screenshots: List<String>,
         @JvmField val badges: List<String>,
+        // Разрешения из манифеста (network, storage, chat, vpn_status).
+        // Нужны, чтобы запуск из комнаты/каталога не терял права мини-аппа.
+        @JvmField val permissions: List<String>,
         @JvmField val isRecommended: Boolean,
         @JvmField val isFeatured: Boolean,
         @JvmField val installsCount: Int,
@@ -123,6 +126,7 @@ object CatalogApi {
             tags = stringList(o.optJSONArray("tags")),
             screenshots = stringList(o.optJSONArray("screenshots")),
             badges = badges,
+            permissions = stringList(o.optJSONArray("permissions")),
             isRecommended = recommended,
             isFeatured = o.optBoolean("is_featured", false),
             installsCount = stats.optInt("installs_count", 0),

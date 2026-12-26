@@ -235,6 +235,7 @@ def _seed_items_from_landing():
             "is_recommended": bool(app.get("is_recommended") or app.get("recommended")),
             "is_featured": bool(app.get("is_featured") or app.get("featured")),
             "badges": _badges_for(app),
+            "permissions": [str(p).strip() for p in (app.get("permissions") or []) if str(p).strip()],
             "screenshots": [str(s) for s in (app.get("screenshots") or []) if str(s).strip()],
             "stats": app.get("stats") if isinstance(app.get("stats"), dict) else {},
             "created_at": _now(),
@@ -265,7 +266,7 @@ def _load_items_locked():
         # while preserving moderation status and timestamps.
         for field in ("screenshots", "badges", "is_recommended", "is_featured",
                       "description", "subtitle", "title", "photo", "url", "category",
-                      "tags", "icon", "owner", "stats"):
+                      "tags", "icon", "owner", "stats", "permissions"):
             if field in seeded and stored.get(field) != seeded.get(field):
                 # Never overwrite an already-populated screenshots list with an empty one.
                 if field == "screenshots" and stored.get("screenshots") and not seeded.get("screenshots"):
@@ -434,6 +435,7 @@ def _item_public(item, stats, user_items, ratings, uid=None, bot_favorites=None)
         "is_recommended": bool(item.get("is_recommended")),
         "is_featured": bool(item.get("is_featured")),
         "badges": item.get("badges") or [],
+        "permissions": [str(p) for p in (item.get("permissions") or []) if str(p).strip()],
         "stats": {
             "installs_count": int(st.get("installs_count", 0)),
             "users_count": int(st.get("users_count", 0)),

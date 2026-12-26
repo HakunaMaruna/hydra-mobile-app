@@ -780,6 +780,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
 
     @Override protected void onResume() {
         super.onResume();
+        try { com.haligali.messenger.miniapp.MiniAppWidgets.INSTANCE.onResume(this); } catch (Exception ignored) {}
         try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
         // The archive is synced on connect/login. Re-reading it on every return to
         // this screen re-imported up to a thousand old messages and rewrote their

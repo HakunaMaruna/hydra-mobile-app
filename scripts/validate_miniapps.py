@@ -26,6 +26,7 @@ REQUIRED_APP_IDS = (
     "botfather_app",
     "bridge",
     "max_web",
+    "vpn_indicator",
 )
 
 
