@@ -18,9 +18,11 @@ public class MiniAppCatalogTest {
                 + "{\"id\":\"notes\",\"title\":\"Заметки\"}"
                 + "]}";
         List<MiniAppManifest> apps = MiniAppCatalog.INSTANCE.parse(json);
-        assertEquals(2, apps.size());
+        // VPN-индикатор встраивается в клиент, даже если его нет в старом каталоге.
+        assertEquals(3, apps.size());
         assertEquals("weather", apps.get(0).getId());
         assertTrue(apps.get(0).getPermissions().contains("network"));
+        assertTrue(apps.stream().anyMatch(a -> "vpn_indicator".equals(a.getId())));
     }
 
     @Test
