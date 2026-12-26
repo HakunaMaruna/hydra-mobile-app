@@ -304,13 +304,16 @@ tasks.register("jacocoCriticalCoverageReport", JacocoReport) {
     executionData.setFrom(jacocoExecData)
 }
 
-// libsignal (smack-omemo-signal) is generated against protobuf-javalite 3.10.
-// Any protobuf-java (full runtime, 4.x) on the classpath breaks libsignal
-// serialization (ArrayIndexOutOfBoundsException in MessageSchema) and OMEMO
-// cannot initialize. Exclude the full runtime everywhere; Tink for Android
-// shades its own protobuf and libsignal keeps the lite runtime.
+// libsignal (smack-omemo-signal) is generated against protobuf 3.10. A newer
+// protobuf runtime (3.21+/4.x) breaks libsignal serialization
+// (ArrayIndexOutOfBoundsException in MessageSchema) and OMEMO cannot init.
+// Force the whole build onto the 3.10 runtime, both the full and the lite
+// artifact, so generated code and runtime agree.
 configurations.configureEach {
-    exclude group: 'com.google.protobuf', module: 'protobuf-java'
+    resolutionStrategy {
+        force 'com.google.protobuf:protobuf-java:3.10.0'
+        force 'com.google.protobuf:protobuf-javalite:3.10.0'
+    }
 }
 
 dependencies {
@@ -391,10 +394,4 @@ dependencies {
     }
     implementation 'com.google.crypto.tink:tink-android:1.17.0'
 
-    constraints {
-        // Keep the lite runtime compatible with libsignal 2.8.1 generated code.
-        implementation('com.google.protobuf:protobuf-javalite:3.10.0') {
-            because 'libsignal 2.8.1 is generated against protobuf-javalite 3.10'
-        }
-    }
 }
