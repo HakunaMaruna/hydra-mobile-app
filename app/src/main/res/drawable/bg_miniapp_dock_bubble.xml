@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Кольцо-подложка вокруг круглой плашки свёрнутого мини-приложения. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/hg_surface" />
+</shape>
