@@ -311,7 +311,7 @@ public class ProfileSettingsActivity extends BaseActivity {
                     if (ownJid != null && !ownJid.isEmpty()) {
                         com.haligali.messenger.util.AvatarStore.saveGif(this, ownJid, picked);
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {}
             }
             refreshPhoto();
             if (gifOk) {

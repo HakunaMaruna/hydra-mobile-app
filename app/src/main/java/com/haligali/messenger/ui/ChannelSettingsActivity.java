@@ -520,7 +520,7 @@ public class ChannelSettingsActivity extends BaseActivity {
                 try {
                     com.haligali.messenger.data.ChatStore.setStatus(
                             roomJid, com.haligali.messenger.data.ChatStore.getStatus(roomJid));
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {}
             } catch (Throwable t) {
                 DiagLog.w("CHANNEL", "gif photo save failed: " + t);
             }
@@ -610,7 +610,7 @@ public class ChannelSettingsActivity extends BaseActivity {
             try {
                 com.haligali.messenger.data.ChatStore.setStatus(
                         roomJid, com.haligali.messenger.data.ChatStore.getStatus(roomJid));
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {}
             return true;
         } catch (Throwable t) {
             DiagLog.w("CHANNEL", "photo encode failed: " + t);
@@ -795,7 +795,7 @@ public class ChannelSettingsActivity extends BaseActivity {
             try { xmpp.joinChannel(roomJid); } catch (Throwable ignored) {}
             // Refresh the room photo (throttled in XmppManager) so a change
             // made by the owner on another device is picked up here too.
-            try { xmpp.fetchRoomAvatar(roomJid); } catch (Throwable ignored) {}
+            try { xmpp.fetchRoomAvatar(roomJid); } catch (Throwable t) {}
             String role = "";
             List<String> admins = new ArrayList<>();
             try { role = xmpp.channelRole(roomJid); } catch (Throwable ignored) {}

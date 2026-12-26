@@ -295,7 +295,7 @@ public class ChannelCatalogActivity extends BaseActivity {
                 if (!pt.isEmpty()) ch.tags = new ArrayList<>(pt);
                 int subs = ChannelSettings.panelSubscribers(this, ch.jid);
                 if (subs >= 0) ch.subscriberCount = subs;
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {}
         }
     }
 
@@ -475,7 +475,7 @@ public class ChannelCatalogActivity extends BaseActivity {
             // Tags live in their own compact block so long descriptions can
             // never push them out of sight.
             List<String> shownTags = new ArrayList<>();
-            try { shownTags = SearchTokens.withExtracted(ch.tags, d); } catch (Throwable ignored) {}
+            try { shownTags = SearchTokens.withExtracted(ch.tags, d); } catch (Throwable t) {}
             if (tagsView != null) {
                 if (!shownTags.isEmpty()) {
                     tagsView.setText(SearchTokens.displayTags(shownTags));

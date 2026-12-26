@@ -306,7 +306,7 @@ public final class ChannelSettings {
                 e.put("updatedAt", System.currentTimeMillis());
                 all.put(key, e);
                 sp(ctx).edit().putString(PANEL_CACHE_KEY, all.toString()).commit();
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {}
         }
     }
 

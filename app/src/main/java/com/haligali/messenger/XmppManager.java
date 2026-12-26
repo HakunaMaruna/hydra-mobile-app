@@ -982,7 +982,7 @@ public class XmppManager {
                 if (!pt.isEmpty()) ch.tags = new java.util.ArrayList<>(pt);
                 int subs = com.haligali.messenger.util.ChannelSettings.panelSubscribers(ctx, ch.jid);
                 if (subs >= 0) ch.subscriberCount = subs;
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {}
         }
         return list;
     }
