@@ -3,7 +3,6 @@ package com.haligali.messenger.miniapp
 import android.app.Activity
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -558,117 +557,100 @@ object MiniAppHost {
         updateJumpBottom(activity)
     }
 
-    /** Строит (или перестраивает) стеклянную ленту-карусель свёрнутых приложений. */
+    /** Строит (или перестраивает) компактный «стек» круглых плашек свёрнутых приложений. */
     private fun attachDock(activity: Activity, animate: Boolean = false) {
         val content = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
         detachDock()
         if (minimizedSessions.isEmpty()) return
-        val tray = FrameLayout(activity)
-        tray.background = activity.getDrawable(com.haligali.messenger.R.drawable.bg_chat_header_island)
-        tray.elevation = dp(activity, 10).toFloat()
-        tray.clipToOutline = true
-        tray.tag = TAG_DOCK
+        val size = dp(activity, 44)
+        val stride = dp(activity, 34)
+        val count = minimizedSessions.size
+        val totalW = size + stride * (count - 1)
 
-        val scroll = HorizontalScrollView(activity)
-        scroll.isHorizontalScrollBarEnabled = false
-        scroll.overScrollMode = View.OVER_SCROLL_NEVER
-        val row = LinearLayout(activity)
-        row.orientation = LinearLayout.HORIZONTAL
-        row.gravity = android.view.Gravity.CENTER_VERTICAL
-        row.setPadding(dp(activity, 4), 0, dp(activity, 4), 0)
+        // Прозрачный контейнер без «полосы»: только круглые плашки, наложенные
+        // друг на друга веером, как стопка чат-хедов. Правые (более новые) выше по z.
+        val dock = FrameLayout(activity)
+        dock.tag = TAG_DOCK
+        dock.clipChildren = false
+        dock.clipToPadding = false
 
-        for (session in minimizedSessions) {
-            val item = LinearLayout(activity)
-            item.orientation = LinearLayout.HORIZONTAL
-            item.gravity = android.view.Gravity.CENTER_VERTICAL
-            item.setPadding(dp(activity, 4), 0, dp(activity, 2), 0)
-            item.background = activity.getDrawable(com.haligali.messenger.R.drawable.bg_tab_ripple)
-            item.isClickable = true
-            item.setOnClickListener {
-                com.haligali.messenger.util.UiHaptics.tap(item)
+        for ((index, session) in minimizedSessions.withIndex()) {
+            val wrap = FrameLayout(activity)
+            wrap.clipChildren = false
+
+            val bubble = FrameLayout(activity)
+            bubble.background = activity.getDrawable(com.haligali.messenger.R.drawable.bg_miniapp_dock_bubble)
+            bubble.elevation = dp(activity, 6).toFloat()
+            bubble.setPadding(dp(activity, 2), dp(activity, 2), dp(activity, 2), dp(activity, 2))
+            bubble.isClickable = true
+            bubble.contentDescription = session.app.title
+            bubble.setOnClickListener {
+                com.haligali.messenger.util.UiHaptics.tap(bubble)
                 restoreMinimized(session)
             }
-            PressScale.attach(item)
+            // Долгое нажатие — быстрый способ закрыть плашку, не разворачивая приложение.
+            bubble.setOnLongClickListener {
+                com.haligali.messenger.util.UiHaptics.longPress(bubble)
+                dismissSession(session, activity)
+                true
+            }
+            PressScale.attach(bubble)
 
             val badge = TextView(activity)
-            badge.layoutParams = LinearLayout.LayoutParams(dp(activity, 28), dp(activity, 28))
             badge.gravity = android.view.Gravity.CENTER
             badge.background = activity.getDrawable(com.haligali.messenger.R.drawable.avatar_bg)
             badge.text = session.app.title.trim().take(1).uppercase().ifEmpty { "?" }
-            badge.textSize = 12f
+            badge.textSize = 16f
             badge.setTextColor(0xFFFFFFFF.toInt())
             badge.setTypeface(badge.typeface, android.graphics.Typeface.BOLD)
             AvatarPalette.tint(badge, activity, session.app.id)
-            item.addView(badge)
-
-            val label = TextView(activity)
-            val labelLp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            labelLp.marginStart = dp(activity, 6)
-            labelLp.marginEnd = dp(activity, 4)
-            label.layoutParams = labelLp
-            label.text = session.app.title.trim().ifEmpty { "Мини-приложение" }
-            label.textSize = 13f
-            label.maxLines = 1
-            label.ellipsize = android.text.TextUtils.TruncateAt.END
-            label.maxWidth = dp(activity, 92)
-            label.setTextColor(activity.getColor(com.haligali.messenger.R.color.chats_text_primary))
-            label.setTypeface(label.typeface, android.graphics.Typeface.BOLD)
-            item.addView(label)
+            bubble.addView(badge, FrameLayout.LayoutParams(
+                dp(activity, 40), dp(activity, 40), android.view.Gravity.CENTER
+            ))
+            wrap.addView(bubble, FrameLayout.LayoutParams(size, size))
 
             val dismiss = ImageButton(activity)
             dismiss.setImageResource(com.haligali.messenger.R.drawable.ic_close)
-            dismiss.setBackgroundResource(android.R.color.transparent)
-            dismiss.setColorFilter(activity.getColor(com.haligali.messenger.R.color.chats_text_secondary))
+            dismiss.setBackgroundResource(com.haligali.messenger.R.drawable.bg_miniapp_dock_close)
+            dismiss.setColorFilter(activity.getColor(com.haligali.messenger.R.color.hg_text_2))
             dismiss.contentDescription = activity.getString(com.haligali.messenger.R.string.close)
-            dismiss.setPadding(dp(activity, 8), dp(activity, 8), dp(activity, 8), dp(activity, 8))
+            dismiss.setPadding(dp(activity, 5), dp(activity, 5), dp(activity, 5), dp(activity, 5))
             dismiss.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+            dismiss.elevation = dp(activity, 8).toFloat()
             dismiss.setOnClickListener {
                 com.haligali.messenger.util.UiHaptics.tap(dismiss)
                 dismissSession(session, activity)
             }
-            dismiss.layoutParams = LinearLayout.LayoutParams(dp(activity, 30), dp(activity, 30))
-            item.addView(dismiss)
+            wrap.addView(dismiss, FrameLayout.LayoutParams(
+                dp(activity, 22), dp(activity, 22),
+                android.view.Gravity.TOP or android.view.Gravity.START
+            ))
 
-            item.layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(activity, 40)
-            )
-            row.addView(item)
+            val lp = FrameLayout.LayoutParams(size, size)
+            lp.leftMargin = index * stride
+            dock.addView(wrap, lp)
         }
 
-        scroll.addView(row, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        val screenW = activity.resources.displayMetrics.widthPixels
-        val maxW = (screenW - dp(activity, 24)).coerceAtLeast(dp(activity, 96))
-        row.measure(
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-            View.MeasureSpec.makeMeasureSpec(dp(activity, 48), View.MeasureSpec.EXACTLY)
-        )
-        val trayW = row.measuredWidth.coerceIn(dp(activity, 96), maxW)
-        tray.addView(scroll, FrameLayout.LayoutParams(trayW, FrameLayout.LayoutParams.MATCH_PARENT))
-
         val dockLp = FrameLayout.LayoutParams(
-            trayW,
-            dp(activity, 48),
+            totalW,
+            size,
             android.view.Gravity.BOTTOM or android.view.Gravity.END
         )
         dockLp.setMargins(0, 0, dp(activity, 12), dockBottomMargin(activity))
-        tray.layoutParams = dockLp
-        content.addView(tray, dockLp)
-        dockView = tray
+        dock.layoutParams = dockLp
+        content.addView(dock, dockLp)
+        dockView = dock
         dockHost = activity
         for (session in minimizedSessions) {
             session.host = activity
             session.callbackHost = activity
         }
         if (animate) {
-            tray.alpha = 0f
-            tray.scaleX = 0.9f
-            tray.scaleY = 0.9f
-            tray.translationY = dp(activity, 16).toFloat()
-            tray.animate()
+            dock.alpha = 0f
+            dock.scaleX = 0.9f
+            dock.scaleY = 0.9f
+            dock.translationY = dp(activity, 16).toFloat()
+            dock.animate()
                 .alpha(1f)
                 .scaleX(1f)
                 .scaleY(1f)
@@ -765,7 +747,7 @@ object MiniAppHost {
         // При открытой ленте стрелка уходит влево и поднимается над лентой,
         // чтобы карусель (до 5 приложений, почти на всю ширину) её не перекрывала.
         lp.bottomMargin = if (docked) {
-            dockBottomMargin(activity) + dp(activity, 56)
+            dockBottomMargin(activity) + dp(activity, 52)
         } else if (composerHost != null && composerHost.height > 0) {
             composerHost.height + dp(activity, 12)
         } else {
