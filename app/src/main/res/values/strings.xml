@@ -1639,6 +1639,7 @@
     <string name="miniapp_widgets_show">Показать виджеты</string>
     <string name="miniapp_widgets_hide">Скрыть виджеты</string>
     <string name="miniapp_widgets_add">Добавить виджет</string>
+    <string name="miniapp_widgets_add_title">Добавить виджет</string>
     <string name="miniapp_widgets_remove">Удалить виджет</string>
     <string name="miniapp_widgets_remove_title">Удалить виджет?</string>
     <string name="miniapp_widgets_remove_message">Виджет «%1$s» будет убран с главного экрана.</string>

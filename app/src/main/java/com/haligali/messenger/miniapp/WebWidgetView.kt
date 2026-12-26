@@ -60,7 +60,12 @@ class WebWidgetView(
         webView.isLongClickable = false
 
         val miniApp = WebMiniApp(widget.toMiniAppManifest())
-        val bridge = WebMiniAppBridge(host, miniApp, webView)
+        val bridge = WebMiniAppBridge(
+            host,
+            miniApp,
+            webView,
+            widget.miniappId.ifBlank { widget.id }
+        )
         webView.addJavascriptInterface(bridge, "Hydra")
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true

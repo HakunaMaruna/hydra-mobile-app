@@ -24,6 +24,7 @@ public final class AvatarCropView extends View {
     private final Paint dimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint circlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path dimPath = new Path();
     private final RectF cropRect = new RectF();
 
@@ -45,6 +46,9 @@ public final class AvatarCropView extends View {
         gridPaint.setColor(0x66FFFFFF);
         gridPaint.setStyle(Paint.Style.STROKE);
         gridPaint.setStrokeWidth(dp(1));
+        circlePaint.setColor(0xCCFFFFFF);
+        circlePaint.setStyle(Paint.Style.STROKE);
+        circlePaint.setStrokeWidth(dp(2));
         setBackgroundColor(Color.BLACK);
     }
 
@@ -106,6 +110,8 @@ public final class AvatarCropView extends View {
         canvas.drawPath(dimPath, dimPaint);
 
         canvas.drawRect(cropRect, borderPaint);
+        // Круглая рамка — превью того, как аватар будет выглядеть в чате/профиле (как в Telegram).
+        canvas.drawCircle(cropRect.centerX(), cropRect.centerY(), cropRect.width() / 2f, circlePaint);
         // Subtle rule-of-thirds grid for framing.
         for (int i = 1; i <= 2; i++) {
             float x = cropRect.left + cropRect.width() * i / 3f;

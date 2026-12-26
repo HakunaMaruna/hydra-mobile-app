@@ -333,18 +333,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         }
         String title = getIntent().getStringExtra(EXTRA_TITLE);
         if (title == null || title.isEmpty()) title = peer;
-        titleBase = XmppManager.displayName(title);
-        try {
-            if (com.haligali.messenger.data.ChatStore.isBridgePeer(peer)) {
-                String stored = com.haligali.messenger.data.ChatStore.titleFor(peer);
-                if (stored != null && !stored.trim().isEmpty()) {
-                    titleBase = XmppManager.displayName(stored.trim());
-                }
-            }
-        } catch (Throwable t) {
-            com.haligali.messenger.util.DiagLog.w("CHAT",
-                    "bridge title resolve failed peer=" + peer + ": " + t);
-        }
+        titleBase = resolveHeaderTitle(peer, title);
         inviteLink = getIntent().getBooleanExtra(EXTRA_INVITE_LINK, false);
         joinBarShown = false;
         // Clean up legacy leaked key/encryption control messages in group/channel chats.
@@ -356,16 +345,16 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             com.haligali.messenger.util.DiagLog.w("CHAT",
                     "leaked control purge failed peer=" + peer + ": " + t);
         }
-        String shownTitle = titleBase;
-        try {
-            boolean fav = com.haligali.messenger.data.ChatStore.isFavoritesPeer(peer);
-            boolean shop = com.haligali.messenger.data.ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.SHOP;
-            if (!fav && !shop && !com.haligali.messenger.data.ChatStore.isBridgePeer(peer)) {
-                String at = com.haligali.messenger.util.Usernames.atName(peer);
-                if (!at.isEmpty()) shownTitle = at;
-            }
-        } catch (Throwable ignored) {}
-        ((TextView) findViewById(R.id.title)).setText(shownTitle);
+        TextView headerTitle = findViewById(R.id.title);
+        TextView headerSubtitle = findViewById(R.id.subtitle);
+        // Ограничиваем ширину имени/статуса, чтобы капсула не расползалась
+        // под длинным названием и не наезжала на правые кнопки.
+        int maxHeaderWidth = (int) (getResources().getDisplayMetrics().widthPixels * 0.56f);
+        if (headerTitle != null) {
+            headerTitle.setMaxWidth(maxHeaderWidth);
+            headerTitle.setText(titleBase);
+        }
+        if (headerSubtitle != null) headerSubtitle.setMaxWidth(maxHeaderWidth);
         bindHeaderStatus();
         View header = findViewById(R.id.headerProfile);
         if (header != null) header.setOnClickListener(v -> openPeerProfile());
@@ -884,7 +873,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
         if (attachBtn != null) attachBtn.setOnClickListener(v -> showAttachMenu());
         if (emojiBtn != null) emojiBtn.setOnClickListener(v -> showEmojiPicker());
 
-        ChatStore.ensureThread(peer, title);
+        ChatStore.ensureThread(peer, titleBase);
         loadMentionCandidates();
         handleIncomingShare(getIntent());
         refresh();
@@ -4401,6 +4390,56 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             dialog.show();
         }
 
+        /** Адрес/username/@-хэндл — не человеческое имя для заголовка. */
+        private static boolean looksLikeAddress(String value, String peer) {
+            if (value == null) return true;
+            String t = value.trim();
+            if (t.isEmpty()) return true;
+            if (t.startsWith("@")) return true;
+            if (t.indexOf('@') >= 0 && t.indexOf(' ') < 0) return true;
+            return peer != null && t.equalsIgnoreCase(peer);
+        }
+
+        private static String cleanHumanTitle(String peer, String raw) {
+            if (raw == null) return "";
+            String cleaned = XmppManager.cleanRoomDisplayName(raw).trim();
+            if (cleaned.isEmpty() || looksLikeAddress(cleaned, peer)) return "";
+            return cleaned;
+        }
+
+        /** Имя для шапки: всегда человеческое имя, а не @username/JID. */
+        private String resolveHeaderTitle(String peer, String extra) {
+            String best = "";
+            boolean room = false;
+            try {
+                room = XmppManager.isConferenceJid(peer)
+                        || com.haligali.messenger.data.ChatStore.isChannel(peer)
+                        || com.haligali.messenger.data.ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.GROUP;
+            } catch (Exception ignored) {}
+            try {
+                if (room) {
+                    best = cleanHumanTitle(peer, com.haligali.messenger.data.ChatStore.titleFor(peer));
+                    if (best.isEmpty()) best = cleanHumanTitle(peer, extra);
+                } else {
+                    String cached = com.haligali.messenger.util.ProfileNameStore.cached(peer);
+                    if (cached != null && !cached.trim().isEmpty() && !looksLikeAddress(cached, peer)) {
+                        best = cached.trim();
+                    }
+                    if (best.isEmpty()) best = cleanHumanTitle(peer, extra);
+                    if (best.isEmpty()) best = cleanHumanTitle(peer, com.haligali.messenger.data.ChatStore.titleFor(peer));
+                }
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("CHAT",
+                        "header title resolve failed peer=" + peer + ": " + t);
+            }
+            if (best.isEmpty()) {
+                best = XmppManager.displayName(peer);
+                while (best.startsWith("@")) best = best.substring(1);
+            }
+            if (best.trim().isEmpty()) best = XmppManager.displayName(peer);
+            return best.trim();
+        }
+
         /** Counts subscribers/members like the chat list and channel settings. */
         private void ensureRoomAudience() {
             if (peer == null || roomAudienceFetching) return;
@@ -4463,27 +4502,19 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 // В группах и каналах точка присутствия не нужна: там счётчик участников.
                 applyHeaderPresence(false, false);
                 if (sub != null) {
-                    sub.setVisibility(View.VISIBLE);
                     sub.setTextColor(ContextCompat.getColor(this, R.color.chats_text_secondary));
+                    sub.setText("");
+                    sub.setVisibility(View.GONE);
                 }
                 ensureRoomAudience();
                 if (sub != null) {
                     boolean isCh = ChatStore.typeOf(peer) == com.haligali.messenger.model.ChatType.CHANNEL;
-                    if (peer.equals(roomAudiencePeer) && roomAudienceCount >= 0) {
+                    // Показываем счётчик только когда он реально известен и больше нуля:
+                    // «0 подписчиков» и @username под именем выглядят некрасиво.
+                    if (peer.equals(roomAudiencePeer) && roomAudienceCount > 0) {
                         sub.setText(getResources().getQuantityString(
                                 isCh ? R.plurals.channel_subscribers_count : R.plurals.channel_members_count,
                                 roomAudienceCount, roomAudienceCount));
-                    } else if (!isCh) {
-                        sub.setText(R.string.room_section_participants);
-                    } else {
-                        String uname = com.haligali.messenger.util.ChannelAddress.username(peer);
-                        String at = uname.isEmpty() ? "" : "@" + uname;
-                        if (!at.isEmpty()) {
-                            sub.setText(at);
-                        } else {
-                            sub.setText(getString(com.haligali.messenger.util.ChannelSettings.encrypted(this, peer)
-                                    ? R.string.channel_status_encrypted : R.string.channel_status_plain));
-                        }
                     }
                     // Long-press the subtitle to copy the clean external channel link.
                     sub.setOnLongClickListener(v -> {
@@ -4501,6 +4532,9 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                         return false;
                     });
                     appendAutoDeleteStatus(sub);
+                    CharSequence subText = sub.getText();
+                    sub.setVisibility(subText != null && subText.toString().trim().length() > 0
+                            ? View.VISIBLE : View.GONE);
                 }
                 return;
             }

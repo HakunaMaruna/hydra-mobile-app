@@ -26,7 +26,7 @@ public final class GifDrawable extends Drawable implements Animatable {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
         @Override public void run() {
-            if (!running) return;
+            if (!running || !isVisible()) return;
             invalidateSelf();
             handler.postDelayed(this, 40L);
         }
@@ -34,7 +34,7 @@ public final class GifDrawable extends Drawable implements Animatable {
     private boolean running;
     private long startedAt;
     private int alpha = 255;
-    private int colorFilter;
+    @Nullable private ColorFilter colorFilter;
 
     public GifDrawable(@NonNull byte[] bytes) {
         this.movie = Movie.decodeByteArray(bytes, 0, bytes.length);
@@ -58,16 +58,21 @@ public final class GifDrawable extends Drawable implements Animatable {
         if (duration <= 0) duration = 1000;
         int t = running ? (int) ((SystemClock.uptimeMillis() - startedAt) % duration) : 0;
         movie.setTime(t);
+        paint.setAlpha(alpha);
+        paint.setColorFilter(colorFilter);
         int save = canvas.save();
         canvas.translate(dx, dy);
         canvas.scale(scale, scale);
-        movie.draw(canvas, 0, 0);
+        movie.draw(canvas, 0f, 0f, paint);
         canvas.restoreToCount(save);
     }
 
-    @Override public void setAlpha(int a) { alpha = a; invalidateSelf(); }
+    @Override public void setAlpha(int a) {
+        alpha = Math.max(0, Math.min(255, a));
+        invalidateSelf();
+    }
     @Override public void setColorFilter(@Nullable ColorFilter cf) {
-        // Avatar icons are never tinted; keep a simple no-op for compatibility.
+        colorFilter = cf;
         invalidateSelf();
     }
     @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }

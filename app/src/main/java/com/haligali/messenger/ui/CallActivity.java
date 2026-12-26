@@ -164,9 +164,10 @@ public class CallActivity extends BaseActivity {
         String peer = calls.peer();
         String shown = peer == null ? "" : peer;
         try {
-            shown = XmppManager.displayName(ChatStore.titleFor(peer));
-            String at = com.haligali.messenger.util.Usernames.atName(peer);
-            if (!at.isEmpty()) shown = at;
+            String titleCandidate = ChatStore.titleFor(peer);
+            if (titleCandidate == null || titleCandidate.trim().isEmpty()) titleCandidate = peer;
+            shown = XmppManager.displayName(titleCandidate);
+            if (shown == null || shown.trim().isEmpty()) shown = XmppManager.displayName(peer);
         } catch (Throwable ignored) {}
         if (name != null) name.setText(shown);
         if (letter != null) {
@@ -174,11 +175,12 @@ public class CallActivity extends BaseActivity {
             letter.setText(mono);
             letter.setTextSize(mono.codePointCount(0, mono.length()) >= 2 ? 40f : 52f);
         }
-        Bitmap avatar = null;
-        try { avatar = AvatarStore.load(this, peer); } catch (Throwable ignored) {}
+        boolean hasAvatar = false;
+        if (photo != null && peer != null) {
+            try { hasAvatar = AvatarStore.setImage(photo, this, peer); } catch (Exception ignored) {}
+        }
         if (photo != null && letter != null) {
-            if (avatar != null) {
-                photo.setImageBitmap(avatar);
+            if (hasAvatar) {
                 photo.setVisibility(View.VISIBLE);
                 letter.setVisibility(View.GONE);
             } else {

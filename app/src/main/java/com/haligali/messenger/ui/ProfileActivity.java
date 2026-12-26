@@ -39,9 +39,7 @@ public class ProfileActivity extends BaseActivity {
         ImageView photo = findViewById(R.id.avatarPhoto);
         TextView avatar = findViewById(R.id.avatar);
         if (photo == null || avatar == null) return;
-        android.graphics.Bitmap bmp = com.haligali.messenger.util.ProfilePhoto.load(this);
-        if (bmp != null) {
-            photo.setImageBitmap(bmp);
+        if (com.haligali.messenger.util.ProfilePhoto.setImage(photo, this)) {
             photo.setVisibility(View.VISIBLE);
             avatar.setVisibility(View.GONE);
         } else {
