@@ -895,7 +895,8 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
     private boolean matchesTypeFilter(Conversation c) {
         if (c == null || "all".equals(typeFilter) || "archive".equals(typeFilter)) return true;
         if ("direct".equals(typeFilter)) {
-            return c.type == com.haligali.messenger.model.ChatType.DIRECT && !c.isShop;
+            return c.type == com.haligali.messenger.model.ChatType.DIRECT && !c.isShop
+                    && !com.haligali.messenger.XmppManager.isConferenceJid(c.peer);
         }
         if ("group".equals(typeFilter)) return c.type == com.haligali.messenger.model.ChatType.GROUP;
         return c.type == com.haligali.messenger.model.ChatType.CHANNEL;
@@ -930,6 +931,9 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
             // "Избранное" is not a list item: it opens from the star button only.
             if (c.type == com.haligali.messenger.model.ChatType.FAVORITES
                     || ChatStore.isFavoritesPeer(c.peer)) continue;
+            // "events" is a service peer that delivers room lifecycle notices;
+            // its JSON must never surface as a chat.
+            if ("events".equals(com.haligali.messenger.util.Usernames.localpart(c.peer))) continue;
             boolean archived = com.haligali.messenger.util.ChatFolders.isArchived(this, c.peer);
             if (archiveOnly) {
                 if (!archived) continue;

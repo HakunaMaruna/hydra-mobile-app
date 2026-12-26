@@ -45,6 +45,12 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
     @Volatile
     private var pageLoaded = false
 
+    // JS calls arrive on a WebView thread. Reading WebView.getUrl() there is a
+    // StrictMode violation (and not thread-safe), so the trusted-origin flag is
+    // computed on the UI thread and only read from the bridge.
+    @Volatile
+    private var bridge: WebMiniAppBridge? = null
+
     override fun open(activity: Activity) {
         // Полноэкранный режим или bottom sheet по настройке манифеста.
         MiniAppHost.show(activity, this, bottomSheet = !manifest.fullscreen)
@@ -153,6 +159,7 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 pageLoaded = true
+                bridge?.refreshTrust()
                 activity.runOnUiThread { progress.visibility = View.GONE }
                 // Если подпись уже получена — отдаём её странице после загрузки.
                 signedInitData?.takeIf { it.isNotEmpty() }?.let { pushInitData(activity, webView, it) }
@@ -185,6 +192,7 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
         }
 
         val bridge = WebMiniAppBridge(activity, this, webView)
+        this.bridge = bridge
         webView.addJavascriptInterface(bridge, "Hydra")
 
         // initData подписывает только сервер (см. CONTRACT): секрет MINIAPP_SECRET
@@ -279,7 +287,19 @@ class WebMiniAppBridge(
         }
     }
 
-    private fun isTrustedOrigin(): Boolean {
+    @Volatile
+    private var trustedOrigin = false
+
+    /** Recomputes the trusted-origin flag; must run on the UI thread. */
+    fun refreshTrust() {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            activity.runOnUiThread { refreshTrust() }
+            return
+        }
+        trustedOrigin = computeTrustedOrigin()
+    }
+
+    private fun computeTrustedOrigin(): Boolean {
         val url = webView?.url ?: return false
         val host = try { java.net.URL(url).host?.lowercase() } catch (t: Throwable) { null } ?: return false
         val allowedHost = try { java.net.URL(app.manifest.url).host?.lowercase() } catch (t: Throwable) { null }
@@ -288,6 +308,9 @@ class WebMiniAppBridge(
         val trusted = listOf("hydrachat.online", "vps.cluster.h2onetwork.pro", "h2onetwork.pro")
         return trusted.any { host == it || host.endsWith(".$it") }
     }
+
+    /** Fail-closed on a cold call from the JS thread: the flag is primed on load. */
+    private fun isTrustedOrigin(): Boolean = trustedOrigin
 
     @JavascriptInterface
     fun getChatId(): String? {

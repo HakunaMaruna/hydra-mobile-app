@@ -87,11 +87,23 @@ public final class BottomIsland {
         set(root, R.id.btnSettings, () -> open(a, SettingsActivity.class));
 
         applyBadges(root);
-        // Long-press the chats badge: show exactly which peers make up the
-        // unread total (diagnostics for a badge that will not clear).
+        // The unread counter is drawn over the Chats icon. A clickable or
+        // long-clickable badge swallows taps in the middle of the tab, so the
+        // diagnostic long-press lives on the tab itself, not on the badge.
         View badge = root.findViewById(R.id.badgeChats);
         if (badge != null) {
-            badge.setOnLongClickListener(v -> {
+            badge.setClickable(false);
+            badge.setLongClickable(false);
+            badge.setFocusable(false);
+            if (badge.getParent() instanceof View) {
+                View holder = (View) badge.getParent();
+                holder.setClickable(false);
+                holder.setLongClickable(false);
+            }
+        }
+        View chatsTab = root.findViewById(R.id.tabChats);
+        if (chatsTab != null) {
+            chatsTab.setOnLongClickListener(v -> {
                 com.haligali.messenger.util.UiHaptics.longPress(v);
                 String text = com.haligali.messenger.data.ChatStore.unreadBreakdown();
                 android.widget.Toast.makeText(a,

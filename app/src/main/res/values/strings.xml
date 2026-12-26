@@ -1679,7 +1679,7 @@
     <string name="miniapp_host_rating_label">Рейтинг: %1$s · отзывов: %2$d</string>
     <string name="miniapp_host_rating_loading">Загрузка…</string>
     <string name="miniapp_host_rating_error">Не удалось загрузить рейтинг</string>
-    <string name="miniapp_host_dialog_title">Оценка %1$s</string>
+    <string name="miniapp_host_dialog_title">Оценка: %1$s</string>
     <string name="miniapp_host_load_error">Не удалось загрузить приложение: %1$s</string>
     <string name="miniapp_host_retry">Повторить</string>
     <string name="miniapp_host_minimize">Свернуть</string>

@@ -162,7 +162,7 @@
             <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="match_parent"
                 android:divider="@null" android:dividerHeight="0dp" android:background="@color/chats_bg"
                 android:scrollbars="none" android:clipToPadding="false"
-                android:paddingTop="0dp" android:paddingBottom="96dp"/>
+                android:paddingTop="0dp" android:paddingBottom="132dp"/>
 
             <include layout="@layout/include_empty_state"
                 android:id="@+id/empty"

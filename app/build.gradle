@@ -304,11 +304,12 @@ tasks.register("jacocoCriticalCoverageReport", JacocoReport) {
     executionData.setFrom(jacocoExecData)
 }
 
-// UnifiedPush connector pulls Tink (protobuf-java 4.x); an older transitive
-// protobuf-javalite would otherwise duplicate every com.google.protobuf class.
-configurations.configureEach {
-    exclude group: 'com.google.protobuf', module: 'protobuf-javalite'
-}
+// libsignal (smack-omemo-signal) is generated against protobuf-javalite 3.10.
+// The JVM "tink" artifact from UnifiedPush pulls protobuf-java 4.x, and both
+// artifacts contain com.google.protobuf.* — a 4.x runtime breaks libsignal
+// serialization (ArrayIndexOutOfBoundsException in MessageSchema) and OMEMO
+// cannot initialize for a new device. Use the Android Tink build: it shades
+// protobuf and does not pull protobuf-java, so the javalite runtime stays.
 
 dependencies {
     // Kotlin stdlib (remediation 2.2.1): enables mixing .kt with existing .java.
@@ -383,5 +384,15 @@ dependencies {
     // 1.9.23, and connector 3.0.10 bytecode metadata (1.7) is compatible.
     implementation('org.unifiedpush.android:connector:3.0.10') {
         exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib'
+        // Android Tink is added below; the JVM tink would bring protobuf-java 4.x.
+        exclude group: 'com.google.crypto.tink', module: 'tink'
+    }
+    implementation 'com.google.crypto.tink:tink-android:1.17.0'
+
+    constraints {
+        // Keep the lite runtime compatible with libsignal 2.8.1 generated code.
+        implementation('com.google.protobuf:protobuf-javalite:3.10.0') {
+            because 'libsignal 2.8.1 is generated against protobuf-javalite 3.10'
+        }
     }
 }

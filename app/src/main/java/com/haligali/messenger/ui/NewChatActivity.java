@@ -119,6 +119,8 @@ public class NewChatActivity extends BaseActivity {
         List<String> friends = FriendsStore.list(this);
         List<String> filteredFriends = new ArrayList<>();
         for (String jid : friends) {
+            // Phonebook hides bots and rooms; the New chat list must match.
+            if (com.haligali.messenger.util.Usernames.isBotOrRoom(jid)) continue;
             String name = XmppManager.displayName(jid);
             if (lower.isEmpty() || name.toLowerCase(Locale.getDefault()).contains(lower)
                     || jid.toLowerCase(Locale.getDefault()).contains(lower)) {

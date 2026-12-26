@@ -459,7 +459,11 @@ public class GlobalSearchActivity extends BaseActivity {
                 });
             } else if (o instanceof String) {
                 String jid = (String) o;
-                String name = XmppManager.displayName(jid);
+                String name = com.haligali.messenger.util.Usernames.displayLabel(XmppManager.displayName(jid));
+                if (name == null || name.isEmpty()) {
+                    name = com.haligali.messenger.util.Usernames.displayLabel(
+                            com.haligali.messenger.util.Usernames.localpart(jid));
+                }
                 if (name == null || name.isEmpty()) name = getString(R.string.user_placeholder);
                 final String displayTitle = name;
                 bindChatLike(h, jid, displayTitle);

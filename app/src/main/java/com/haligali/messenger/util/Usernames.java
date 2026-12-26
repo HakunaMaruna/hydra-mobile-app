@@ -79,7 +79,10 @@ public final class Usernames {
     /** Bot accounts: mandatory _bot suffix (legacy system botfather account exempt). */
     public static boolean isBot(@NonNull String jid) {
         String lp = localpart(jid);
+        // "events" is the service peer that delivers room lifecycle notices;
+        // it is not a person and must stay out of phonebook/search/forward lists.
         return lp.equals("botfather") || lp.equals("botfather_bot") || lp.equals("tokenbot") || lp.equals("support")
+                || lp.equals("events")
                 || lp.endsWith("_bot");
     }
 
