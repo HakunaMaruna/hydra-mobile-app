@@ -118,7 +118,7 @@ Display 28 · H1 22 · H2 18 · Title 16 · TitleLarge 17 · Body 15 · BodyStro
 - [x] Защита запуска мини-приложения от `RuntimeException` (сообщение вместо падения приложения)
 - [x] Проверка bubbles/minimize: CI run 51664518400, эмулятор hydra-light-1 (light/AMOLED), скриншоты в `docs/screenshots/bubbles/`
 - [x] Проверка карусели/стрелки: CI run 51767123087 (ветка `fix/miniapp-dock-carousel`), эмулятор hydra-light-1, скриншоты в `docs/screenshots/miniapp/`
-- [x] Альтернатива ленте: плавающий стек круглых плашек-чат-хедов (без полосы), CI run 51921353095 (ветка `design/miniapp-bubble-stack`)
+- [x] Альтернатива ленте: плавающий стек круглых плашек-чат-хедов (без полосы), CI run 51921353095 (ветка `design/miniapp-bubble-stack`), проверено на эмуляторе, скриншоты в `docs/screenshots/miniapp/`
 
 ## Как продолжить
 
