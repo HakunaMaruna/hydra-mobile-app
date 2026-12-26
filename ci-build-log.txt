@@ -1,0 +1,97 @@
+
+Welcome to Gradle 8.7!
+
+Here are the highlights of this release:
+ - Compiling and testing with Java 22
+ - Cacheable Groovy script compilation
+ - New methods in lazy collection properties
+
+For more details see https://docs.gradle.org/8.7/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.7/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:checkKotlinGradlePluginConfigurationErrors
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preAliceDebugBuild UP-TO-DATE
+> Task :app:generateAliceDebugBuildConfig FROM-CACHE
+> Task :app:generateAliceDebugResValues FROM-CACHE
+> Task :app:checkAliceDebugAarMetadata
+> Task :app:mapAliceDebugSourceSetPaths
+> Task :app:generateAliceDebugResources
+> Task :app:packageAliceDebugResources
+> Task :app:createAliceDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksAliceDebug FROM-CACHE
+> Task :app:mergeAliceDebugResources
+> Task :app:parseAliceDebugLocalResources
+> Task :app:processAliceDebugMainManifest
+> Task :app:processAliceDebugManifest
+> Task :app:javaPreCompileAliceDebug FROM-CACHE
+> Task :app:preAliceDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileAliceDebugUnitTest FROM-CACHE
+> Task :app:processAliceDebugManifestForPackage
+> Task :app:generateAliceDebugJacocoPropertiesFile
+> Task :app:processAliceDebugResources
+> Task :app:kaptGenerateStubsAliceDebugKotlin
+> Task :app:kaptAliceDebugKotlin
+
+> Task :app:compileAliceDebugKotlin
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/CatalogApi.kt:263:30 Unnecessary safe call on a non-null receiver of type String
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/CatalogApi.kt:273:41 Unnecessary safe call on a non-null receiver of type String
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/CatalogApi.kt:274:41 Elvis operator (?:) always returns the left operand of non-nullable type String
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:375:13 Variable 'appUrl' is never used
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:388:31 Unnecessary safe call on a non-null receiver of type WebViewClient
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:393:31 Unnecessary safe call on a non-null receiver of type WebViewClient
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:401:74 Unnecessary safe call on a non-null receiver of type WebResourceRequest?
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:403:31 Unnecessary safe call on a non-null receiver of type WebViewClient
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:407:30 This declaration overrides deprecated member but not marked as deprecated itself. Please add @Deprecated annotation or suppress. See https://youtrack.jetbrains.com/issue/KT-47902 for details
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:411:31 Unnecessary safe call on a non-null receiver of type WebViewClient
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:420:79 Unnecessary safe call on a non-null receiver of type WebResourceRequest?
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:422:31 Unnecessary safe call on a non-null receiver of type WebViewClient
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:427:38 Unnecessary safe call on a non-null receiver of type WebViewClient
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:427:80 Elvis operator (?:) always returns the left operand of non-nullable type Boolean
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:431:30 This declaration overrides deprecated member but not marked as deprecated itself. Please add @Deprecated annotation or suppress. See https://youtrack.jetbrains.com/issue/KT-47902 for details
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:432:38 Unnecessary safe call on a non-null receiver of type WebViewClient
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:432:76 Elvis operator (?:) always returns the left operand of non-nullable type Boolean
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:848:49 Parameter 'app' is never used
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppHost.kt:852:107 Elvis operator (?:) always returns the left operand of non-nullable type String
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppRatingStore.kt:158:41 Unnecessary safe call on a non-null receiver of type String
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppRatingStore.kt:159:41 Elvis operator (?:) always returns the left operand of non-nullable type String
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppWidgets.kt:622:13 Variable 'activity' is never used
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/MiniAppWidgets.kt:623:37 Parameter 'index' is never used, could be renamed to _
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/VpnStatus.kt:22:20 'getter for allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/VpnStatus.kt:28:34 Unnecessary safe call on a non-null receiver of type Array<(out) NetworkInfo!>
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/WebMiniApp.kt:472:27 Parameter 'text' is never used
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/WebMiniApp.kt:499:22 Parameter 'style' is never used
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/miniapp/WebMiniApp.kt:509:28 Parameter 'type' is never used
+w: file:///home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/util/MamArchiveHelper.kt:23:53 No cast needed
+
+> Task :app:compileAliceDebugJavaWithJavac
+/home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/ui/GlobalSearchActivity.java:470: error: local variables referenced from a lambda expression must be final or effectively final
+                    i.putExtra(ProfileActivity.EXTRA_TITLE, name == null || name.isEmpty() ? jid : name);
+                                                            ^
+/home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/ui/GlobalSearchActivity.java:470: error: local variables referenced from a lambda expression must be final or effectively final
+                    i.putExtra(ProfileActivity.EXTRA_TITLE, name == null || name.isEmpty() ? jid : name);
+                                                                            ^
+/home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/ui/GlobalSearchActivity.java:470: error: local variables referenced from a lambda expression must be final or effectively final
+                    i.putExtra(ProfileActivity.EXTRA_TITLE, name == null || name.isEmpty() ? jid : name);
+                                                                                                   ^
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: /home/runner/work/hydra-mobile-app/hydra-mobile-app/app/src/main/java/com/haligali/messenger/util/OmemoSupport.java uses unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+3 errors
+
+> Task :app:compileAliceDebugJavaWithJavac FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileAliceDebugJavaWithJavac'.
+> Compilation failed; see the compiler error output for details.
+
+* Try:
+> Run with --info option to get more log output.
+> Run with --scan to get full insights.
+
+BUILD FAILED in 56s
+22 actionable tasks: 17 executed, 5 from cache
