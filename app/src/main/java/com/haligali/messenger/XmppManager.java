@@ -1145,23 +1145,12 @@ public class XmppManager {
                     com.haligali.messenger.util.DiagLog.w("MUC",
                             "OMEMO MUC send threw " + roomJid + ": " + t);
                 }
-                if (!groupRoom) {
-                    com.haligali.messenger.util.DiagLog.w("MUC",
-                            "OMEMO unavailable for " + roomJid + ", channel encryption required, post not sent");
-                    if (errorOut != null && errorOut.length > 0) {
-                        errorOut[0] = com.haligali.messenger.util.Str.get(R.string.xmpp_channel_enc_unavailable);
-                    }
-                    return false;
-                }
-                // Group chat: fail closed. Do not downgrade to plaintext and do
-                // not clear the room flag: a negative disco probe is often stale
-                // after reconnect and clearing it kept the room unencrypted forever.
+                // The room has no OMEMO support (common for groups and channels
+                // created without it). Do not block the post: send it as plain
+                // text so the user can still write. The encryption flag is kept,
+                // so a later send retries OMEMO first.
                 com.haligali.messenger.util.DiagLog.w("MUC",
-                        "OMEMO unavailable for group " + roomJid + ", text not sent");
-                if (errorOut != null && errorOut.length > 0) {
-                    errorOut[0] = com.haligali.messenger.util.Str.get(R.string.xmpp_group_enc_unavailable);
-                }
-                return false;
+                        "OMEMO unavailable for room " + roomJid + ", sending text as plain");
             }
             org.jivesoftware.smack.packet.MessageBuilder mb =
                     org.jivesoftware.smack.packet.StanzaBuilder.buildMessage(stanzaId)
@@ -5927,13 +5916,11 @@ public class XmppManager {
                 } catch (Throwable t) {
                     com.haligali.messenger.util.DiagLog.w("MUC", "OMEMO MUC media send threw " + peer + ": " + t);
                 }
-                // Group probe negative: fail closed instead of dropping the
-                // room flag and leaking the media as plaintext.
-                com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
+                // The room has no OMEMO support: send the attachment as a plain
+                // post instead of blocking it. The room flag stays on, so the
+                // next send tries OMEMO again.
                 com.haligali.messenger.util.DiagLog.w("MUC",
-                        "OMEMO unavailable for group " + peer + ", media not sent");
-                emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_group_enc_attachment));
-                return out;
+                        "OMEMO unavailable for room " + peer + ", sending media as plain");
             }
 
             org.jivesoftware.smack.packet.MessageBuilder mb =

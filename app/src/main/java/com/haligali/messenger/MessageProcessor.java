@@ -982,6 +982,13 @@ public final class MessageProcessor {
                     && !xmpp.hasKeyFor(peer)) {
                 // We have no key yet: ask for one instead of turning encryption off.
                 xmpp.announceKey(peer, true);
+            } else if (!encrypted && !wasCipher && isBotPeer(peer)) {
+                // Bots answer in plaintext and keep our key from the first
+                // exchange. After an app reinstall the bot still holds the old
+                // key, so it cannot read our encrypted commands and only sends
+                // "cannot decrypt". Send our current key back (throttled) so
+                // the next command reaches the bot.
+                xmpp.announceKeyReply(peer);
             }
         }
 
@@ -1040,6 +1047,16 @@ public final class MessageProcessor {
     public void processStanza(@NonNull Stanza stanza, @NonNull String stableId, long timestampOverride,
                               boolean archived, boolean timestampKnown, boolean archiveTimeline) {
         processStanza(stanza, stableId, timestampOverride, archived, timestampKnown, archiveTimeline, false);
+    }
+
+    /** Bot accounts answer in plaintext and never speak OMEMO. */
+    private static boolean isBotPeer(@NonNull String peer) {
+        String bare = peer;
+        int slash = bare.indexOf('/');
+        if (slash >= 0) bare = bare.substring(0, slash);
+        int at = bare.indexOf('@');
+        String local = at >= 0 ? bare.substring(0, at) : bare;
+        return local.endsWith("_bot") || local.equals("botfather") || local.equals("support");
     }
 
     /** Returns true when an OMEMO placeholder text can be replaced by a real decrypt. */
