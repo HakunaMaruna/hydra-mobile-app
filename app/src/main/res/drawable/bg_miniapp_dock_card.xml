@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Стеклянная карточка свёрнутого мини-приложения: лёгкий ripple поверх
+  полупрозрачной подложки, скругление 18dp и тонкая обводка как у островков.
+-->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/hg_ripple">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="linear"
+                android:angle="90"
+                android:startColor="@color/chat_header_glass_top"
+                android:centerColor="@color/chat_header_glass_mid"
+                android:endColor="@color/chat_header_glass_bottom"/>
+            <stroke android:width="1dp" android:color="@color/chats_island_glass_stroke"/>
+            <corners android:radius="18dp"/>
+        </shape>
+    </item>
+    <item android:id="@android:id/mask">
+        <shape android:shape="rectangle">
+            <solid android:color="#FFFFFF"/>
+            <corners android:radius="18dp"/>
+        </shape>
+    </item>
+</ripple>

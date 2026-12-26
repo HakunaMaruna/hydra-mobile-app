@@ -53,6 +53,18 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
     override val subtitle: String = manifest.subtitle
     override val permissions: List<String> = manifest.permissions
 
+    // Для карточки свёрнутого окна сначала берём официальное фото, затем
+    // иконку-URL (если каталог отдал её ссылкой), потом первый скриншот.
+    override val artworkUrl: String
+        get() = listOf(
+            manifest.photo,
+            manifest.icon,
+            manifest.screenshots.firstOrNull().orEmpty(),
+        ).firstOrNull { url ->
+            val value = url.trim()
+            value.startsWith("http://") || value.startsWith("https://")
+        }?.trim().orEmpty()
+
     override fun createView(activity: Activity): View {
         val root = FrameLayout(activity)
 

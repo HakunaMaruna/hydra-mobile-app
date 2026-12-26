@@ -14,6 +14,10 @@ interface MiniApp {
     // Разрешения, которые нужны мини-приложению (например, network).
     val permissions: List<String> get() = emptyList()
 
+    // Картинка приложения для карточки свёрнутого окна: логотип/фото из каталога.
+    // Пустая строка — картинки нет, покажем букву или живой превью-снимок.
+    val artworkUrl: String get() = ""
+
     fun open(activity: Activity) {
         // Открываем мини-приложение внутри текущего экрана (overlay),
         // а не отдельной Activity — как в Telegram Mini Apps.

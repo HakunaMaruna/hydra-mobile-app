@@ -1,19 +1,40 @@
 package com.haligali.messenger.miniapp
 
 import android.app.Activity
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.PixelCopy
 import android.view.View
-import android.widget.FrameLayout
-import android.widget.ImageButton
-import android.widget.LinearLayout
-import android.widget.TextView
-import androidx.activity.OnBackPressedCallback
-import androidx.activity.ComponentActivity
 import android.view.ViewGroup
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.webkit.WebView
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import com.haligali.messenger.R
 import com.haligali.messenger.util.AvatarPalette
+import com.haligali.messenger.util.AvatarStore
 import com.haligali.messenger.util.PressScale
+import com.haligali.messenger.util.UiHaptics
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 
 object MiniAppHost {
     private const val TAG = "miniapp_host"
@@ -33,6 +54,8 @@ object MiniAppHost {
         val callback: OnBackPressedCallback,
         var host: Activity,
         var callbackHost: Activity = originActivity!!,
+        // Живой снимок экрана приложения (128×128), снятый при сворачивании.
+        var preview: Bitmap? = null,
     )
 
     private const val MAX_MINIMIZED = 5
@@ -489,6 +512,10 @@ object MiniAppHost {
             activeCallback = null
         }
         detachDock()
+        // Снимаем кадр приложения до старта анимации сворачивания, пока WebView
+        // ещё на экране. Колбэк асинхронный: если снимок успеет к моменту
+        // появления ленты, карточка сразу покажет его.
+        capturePreview(host, session)
         container.animate().cancel()
         container.animate()
             .alpha(0f)
@@ -557,86 +584,159 @@ object MiniAppHost {
         updateJumpBottom(activity)
     }
 
-    /** Строит (или перестраивает) компактный «стек» круглых плашек свёрнутых приложений. */
+    /** Строит (или перестраивает) ленту карточек свёрнутых приложений. */
     private fun attachDock(activity: Activity, animate: Boolean = false) {
         val content = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
         detachDock()
         if (minimizedSessions.isEmpty()) return
-        val size = dp(activity, 44)
-        val stride = dp(activity, 34)
-        val count = minimizedSessions.size
-        val totalW = size + stride * (count - 1)
 
-        // Прозрачный контейнер без «полосы»: только круглые плашки, наложенные
-        // друг на друга веером, как стопка чат-хедов. Правые (более новые) выше по z.
-        val dock = FrameLayout(activity)
+        val screenW = activity.resources.displayMetrics.widthPixels
+        val sideMargin = dp(activity, 12)
+        val gap = dp(activity, 8)
+        val cardH = dp(activity, 64)
+        val pad = dp(activity, 4)
+        val maxW = (screenW - sideMargin * 2).coerceAtLeast(dp(activity, 120))
+        // На узком экране влезают две карточки; остальные доступны горизонтальным скроллом.
+        val cardW = minOf(dp(activity, 164), ((maxW - gap) / 2).coerceAtLeast(dp(activity, 112)))
+        val count = minimizedSessions.size
+        val totalW = cardW * count + gap * (count - 1)
+        val dockW = minOf(totalW, maxW) + pad * 2
+        val dockH = cardH + pad * 2
+
+        val dock = HorizontalScrollView(activity)
         dock.tag = TAG_DOCK
-        dock.clipChildren = false
+        dock.isHorizontalScrollBarEnabled = false
+        dock.overScrollMode = View.OVER_SCROLL_NEVER
         dock.clipToPadding = false
+        dock.setPadding(pad, pad, pad, pad)
+
+        val row = LinearLayout(activity)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
+        )
 
         for ((index, session) in minimizedSessions.withIndex()) {
-            val wrap = FrameLayout(activity)
-            wrap.clipChildren = false
-
-            val bubble = FrameLayout(activity)
-            bubble.background = activity.getDrawable(com.haligali.messenger.R.drawable.bg_miniapp_dock_bubble)
-            bubble.elevation = dp(activity, 6).toFloat()
-            bubble.setPadding(dp(activity, 2), dp(activity, 2), dp(activity, 2), dp(activity, 2))
-            bubble.isClickable = true
-            bubble.contentDescription = session.app.title
-            bubble.setOnClickListener {
-                com.haligali.messenger.util.UiHaptics.tap(bubble)
+            val card = FrameLayout(activity)
+            card.background = activity.getDrawable(R.drawable.bg_miniapp_dock_card)
+            card.elevation = dp(activity, 8).toFloat()
+            card.isClickable = true
+            card.contentDescription = session.app.title + " · " +
+                activity.getString(R.string.miniapp_host_minimized)
+            card.setOnClickListener {
+                UiHaptics.tap(card)
                 restoreMinimized(session)
             }
-            // Долгое нажатие — быстрый способ закрыть плашку, не разворачивая приложение.
-            bubble.setOnLongClickListener {
-                com.haligali.messenger.util.UiHaptics.longPress(bubble)
+            // Долгое нажатие — быстрый способ закрыть карточку, не разворачивая приложение.
+            card.setOnLongClickListener {
+                UiHaptics.longPress(card)
                 dismissSession(session, activity)
                 true
             }
-            PressScale.attach(bubble)
+            PressScale.attach(card)
 
-            val badge = TextView(activity)
-            badge.gravity = android.view.Gravity.CENTER
-            badge.background = activity.getDrawable(com.haligali.messenger.R.drawable.avatar_bg)
-            badge.text = session.app.title.trim().take(1).uppercase().ifEmpty { "?" }
-            badge.textSize = 16f
-            badge.setTextColor(0xFFFFFFFF.toInt())
-            badge.setTypeface(badge.typeface, android.graphics.Typeface.BOLD)
-            AvatarPalette.tint(badge, activity, session.app.id)
-            bubble.addView(badge, FrameLayout.LayoutParams(
-                dp(activity, 40), dp(activity, 40), android.view.Gravity.CENTER
+            val inner = LinearLayout(activity)
+            inner.orientation = LinearLayout.HORIZONTAL
+            inner.gravity = Gravity.CENTER_VERTICAL
+            inner.setPadding(dp(activity, 8), 0, dp(activity, 4), 0)
+            inner.layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+
+            // Квадрат 46dp: фото приложения, живой снимок экрана или буква-заглушка.
+            val art = FrameLayout(activity)
+            val artSize = dp(activity, 46)
+            art.layoutParams = LinearLayout.LayoutParams(artSize, artSize)
+
+            val photo = ImageView(activity)
+            photo.scaleType = ImageView.ScaleType.CENTER_CROP
+            photo.background = activity.getDrawable(R.drawable.bg_miniapp_dock_photo)
+            photo.clipToOutline = true
+            photo.visibility = View.GONE
+            art.addView(photo, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             ))
-            wrap.addView(bubble, FrameLayout.LayoutParams(size, size))
+
+            val letter = TextView(activity)
+            letter.gravity = Gravity.CENTER
+            letter.textSize = 18f
+            letter.setTextColor(Color.WHITE)
+            letter.setTypeface(letter.typeface, Typeface.BOLD)
+            letter.background = activity.getDrawable(R.drawable.bg_miniapp_dock_letter)
+            letter.backgroundTintList = ColorStateList.valueOf(
+                AvatarPalette.colorFor(activity, session.app.id)
+            )
+            letter.text = session.app.title.trim().take(1).uppercase().ifEmpty { "?" }
+            art.addView(letter, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+            bindDockArtwork(activity, session, photo, letter)
+            inner.addView(art)
+
+            val texts = LinearLayout(activity)
+            texts.orientation = LinearLayout.VERTICAL
+            val textsLp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            textsLp.marginStart = dp(activity, 8)
+            // Справа оставляем место под крестик в углу карточки.
+            textsLp.marginEnd = dp(activity, 22)
+            texts.layoutParams = textsLp
+
+            val title = TextView(activity)
+            title.text = session.app.title
+            title.setTextColor(activity.getColor(R.color.chats_text_primary))
+            title.textSize = 13f
+            title.setTypeface(title.typeface, Typeface.BOLD)
+            title.maxLines = 1
+            title.ellipsize = TextUtils.TruncateAt.END
+            texts.addView(title)
+
+            val subtitle = TextView(activity)
+            subtitle.text = session.app.subtitle.trim().ifEmpty {
+                activity.getString(R.string.miniapp_host_minimized)
+            }
+            subtitle.setTextColor(activity.getColor(R.color.chats_text_secondary))
+            subtitle.textSize = 11f
+            subtitle.maxLines = 1
+            subtitle.ellipsize = TextUtils.TruncateAt.END
+            texts.addView(subtitle)
+            inner.addView(texts)
+            card.addView(inner)
 
             val dismiss = ImageButton(activity)
-            dismiss.setImageResource(com.haligali.messenger.R.drawable.ic_close)
-            dismiss.setBackgroundResource(com.haligali.messenger.R.drawable.bg_miniapp_dock_close)
-            dismiss.setColorFilter(activity.getColor(com.haligali.messenger.R.color.hg_text_2))
-            dismiss.contentDescription = activity.getString(com.haligali.messenger.R.string.close)
-            dismiss.setPadding(dp(activity, 5), dp(activity, 5), dp(activity, 5), dp(activity, 5))
-            dismiss.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-            dismiss.elevation = dp(activity, 8).toFloat()
+            dismiss.setImageResource(R.drawable.ic_close)
+            dismiss.setBackgroundResource(R.drawable.bg_miniapp_dock_close)
+            dismiss.setColorFilter(activity.getColor(R.color.hg_text_2))
+            dismiss.contentDescription = activity.getString(R.string.close)
+            dismiss.setPadding(dp(activity, 7), dp(activity, 7), dp(activity, 7), dp(activity, 7))
+            dismiss.scaleType = ImageView.ScaleType.CENTER_INSIDE
+            dismiss.elevation = dp(activity, 10).toFloat()
             dismiss.setOnClickListener {
-                com.haligali.messenger.util.UiHaptics.tap(dismiss)
+                UiHaptics.tap(dismiss)
                 dismissSession(session, activity)
             }
-            wrap.addView(dismiss, FrameLayout.LayoutParams(
-                dp(activity, 22), dp(activity, 22),
-                android.view.Gravity.TOP or android.view.Gravity.START
-            ))
+            val dismissSize = dp(activity, 26)
+            val dismissLp = FrameLayout.LayoutParams(
+                dismissSize, dismissSize, Gravity.TOP or Gravity.END
+            )
+            dismissLp.topMargin = dp(activity, 3)
+            dismissLp.rightMargin = dp(activity, 3)
+            card.addView(dismiss, dismissLp)
 
-            val lp = FrameLayout.LayoutParams(size, size)
-            lp.leftMargin = index * stride
-            dock.addView(wrap, lp)
+            val cardLp = LinearLayout.LayoutParams(cardW, cardH)
+            if (index < count - 1) cardLp.marginEnd = gap
+            row.addView(card, cardLp)
         }
 
+        dock.addView(row)
         val dockLp = FrameLayout.LayoutParams(
-            totalW,
-            size,
-            android.view.Gravity.BOTTOM or android.view.Gravity.END
+            dockW,
+            dockH,
+            Gravity.BOTTOM or Gravity.END
         )
-        dockLp.setMargins(0, 0, dp(activity, 12), dockBottomMargin(activity))
+        // pad уже внутри dock, поэтому внешние отступы уменьшаем на него,
+        // чтобы видимая карточка стояла ровно в 12dp от края и на прежней высоте.
+        dockLp.setMargins(0, 0, sideMargin - pad, dockBottomMargin(activity) - pad)
         dock.layoutParams = dockLp
         content.addView(dock, dockLp)
         dockView = dock
@@ -660,6 +760,149 @@ object MiniAppHost {
                 .start()
         }
         updateJumpBottom(activity)
+    }
+
+    /**
+     * Подставляет картинку в карточку: кэш каталога → живой снимок экрана →
+     * буква-заглушка. Ссылку из каталога докачиваем в фоне и кладём в тот же
+     * кэш [AvatarStore], чтобы карточка не мигала при следующем показе.
+     */
+    private fun bindDockArtwork(
+        activity: Activity,
+        session: MinimizedSession,
+        photo: ImageView,
+        letter: TextView,
+    ) {
+        val ctx = activity.applicationContext
+        val cacheKey = session.app.id + "@localhost"
+        val cached = AvatarStore.load(ctx, cacheKey)
+        if (cached != null) {
+            photo.setImageBitmap(cached)
+            photo.visibility = View.VISIBLE
+            letter.visibility = View.GONE
+            return
+        }
+        val preview = session.preview
+        if (preview != null) {
+            photo.setImageBitmap(preview)
+            photo.visibility = View.VISIBLE
+            letter.visibility = View.GONE
+        } else {
+            photo.visibility = View.GONE
+            letter.visibility = View.VISIBLE
+        }
+        val url = session.app.artworkUrl
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return
+        photo.tag = url
+        Thread {
+            val bytes = downloadArtwork(url) ?: return@Thread
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@Thread
+            AvatarStore.save(ctx, cacheKey, bytes)
+            activity.runOnUiThread {
+                if (photo.tag != url) return@runOnUiThread
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                if (!photo.isAttachedToWindow) return@runOnUiThread
+                photo.setImageBitmap(bitmap)
+                photo.visibility = View.VISIBLE
+                letter.visibility = View.GONE
+            }
+        }.start()
+    }
+
+    /** Скачивает картинку приложения (не больше 1 МБ) для карточки в ленте. */
+    private fun downloadArtwork(url: String): ByteArray? {
+        var conn: HttpURLConnection? = null
+        try {
+            val connection = URL(url).openConnection() as HttpURLConnection
+            conn = connection
+            connection.connectTimeout = 7000
+            connection.readTimeout = 10000
+            connection.instanceFollowRedirects = true
+            if (connection.responseCode !in 200..299) return null
+            val out = ByteArrayOutputStream()
+            connection.inputStream.use { input ->
+                val buf = ByteArray(16 * 1024)
+                var total = 0
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > 1024 * 1024) return null
+                    out.write(buf, 0, n)
+                }
+            }
+            return out.toByteArray()
+        } catch (_: Throwable) {
+            return null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    /**
+     * Снимает текущий кадр WebView при сворачивании, чтобы в карточке было
+     * видно само приложение. PixelCopy работает с аппаратным рендерингом
+     * WebView (API 26+); ошибки не критичны — останется фото из каталога или буква.
+     */
+    private fun capturePreview(activity: Activity, session: MinimizedSession) {
+        val window = activity.window ?: return
+        val web = findWebView(session.container) ?: return
+        if (web.width <= 0 || web.height <= 0) return
+        try {
+            val loc = IntArray(2)
+            web.getLocationInWindow(loc)
+            val decor = window.decorView
+            val left = loc[0].coerceAtLeast(0)
+            val top = loc[1].coerceAtLeast(0)
+            val right = (loc[0] + web.width).coerceAtMost(decor.width)
+            val bottom = (loc[1] + web.height).coerceAtMost(decor.height)
+            if (right - left < 8 || bottom - top < 8) return
+            val src = Rect(left, top, right, bottom)
+            val raw = Bitmap.createBitmap(src.width(), src.height(), Bitmap.Config.ARGB_8888)
+            PixelCopy.request(window, src, raw, { result ->
+                if (result == PixelCopy.SUCCESS) {
+                    val thumb = squareThumb(raw, 128)
+                    raw.recycle()
+                    session.preview = thumb
+                    // Если лента уже на экране — перестраиваем карточку,
+                    // чтобы подставить живой снимок вместо буквы/логотипа.
+                    if (minimizedSessions.contains(session)) {
+                        val host = dockHost
+                        if (host != null && dockView != null
+                            && !host.isFinishing && !host.isDestroyed) {
+                            attachDock(host, animate = false)
+                        }
+                    }
+                } else {
+                    raw.recycle()
+                }
+            }, Handler(Looper.getMainLooper()))
+        } catch (_: Throwable) {
+            // Снимок — необязательное улучшение: при любой ошибке остаётся fallback.
+        }
+    }
+
+    /** Ищет WebView внутри контейнера сессии (он лежит в contentFrame). */
+    private fun findWebView(view: View): WebView? {
+        if (view is WebView) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                findWebView(view.getChildAt(i))?.let { return it }
+            }
+        }
+        return null
+    }
+
+    /** Вырезает квадрат по центру снимка и масштабирует в маленькую миниатюру. */
+    private fun squareThumb(src: Bitmap, size: Int): Bitmap {
+        val side = minOf(src.width, src.height)
+        val sx = (src.width - side) / 2
+        val sy = (src.height - side) / 2
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(src, Rect(sx, sy, sx + side, sy + side), Rect(0, 0, size, size), paint)
+        return out
     }
 
     private fun dockBottomMargin(activity: Activity): Int {
