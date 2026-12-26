@@ -83,6 +83,8 @@
     <string name="filter_type_all">Все</string>
     <string name="filter_type_bot">Боты</string>
     <string name="filter_type_miniapp">Мини-приложения</string>
+    <string name="filter_type_widget">Виджеты</string>
+    <string name="filter_shelf">Лента</string>
     <string name="filter_category">Категория</string>
     <string name="filter_rating_min">Рейтинг от</string>
     <string name="filter_sort">Сортировка</string>

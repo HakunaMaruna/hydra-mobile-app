@@ -75,20 +75,21 @@ class MyMiniAppsActivity : BaseActivity() {
 
     /** Меню шапки: обновить каталог, перейти в каталог и открыть мои публикации. */
     private fun showHeaderMenu(anchor: View) {
-        val pm = androidx.appcompat.widget.PopupMenu(this, anchor)
-        pm.menu.add(0, 1, 0, R.string.bots_refresh)
-        pm.menu.add(0, 2, 1, R.string.my_mini_apps_open_catalog)
-        pm.menu.add(0, 3, 2, R.string.my_mini_apps_my_publications)
-        pm.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                1 -> { MiniAppRegistry.refreshCatalogForce(this) { runOnUiThread { render() } }; true }
-                2 -> { openCatalog(); true }
+        val labels = listOf(
+            getString(R.string.bots_refresh),
+            getString(R.string.my_mini_apps_open_catalog),
+            getString(R.string.my_mini_apps_my_publications)
+        )
+        com.haligali.messenger.ui.modal.ModalUi.showListPicker(
+            this, anchor, getString(R.string.bots_menu), labels
+        ) { idx ->
+            when (idx) {
+                0 -> MiniAppRegistry.refreshCatalogForce(this) { runOnUiThread { render() } }
+                1 -> openCatalog()
                 // «Мои публикации» открываем в mini app BotFather (та же вкладка, что и публикация).
-                3 -> { MiniAppRegistry.open(this, "botfather_app"); true }
-                else -> false
+                2 -> MiniAppRegistry.open(this, "botfather_app")
             }
         }
-        pm.show()
     }
 
     private fun openCatalog() {
@@ -364,7 +365,7 @@ class MyMiniAppsActivity : BaseActivity() {
 
     /** Подтверждение удаления: убираем локально и на сервере, затем перерисовываем. */
     private fun confirmRemove(app: MiniApp, title: String) {
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        val dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
             .setTitle(R.string.catalog_delete_app_title)
             .setMessage(getString(R.string.catalog_delete_app_message, title))
             .setNegativeButton(R.string.cancel, null)
@@ -377,7 +378,8 @@ class MyMiniAppsActivity : BaseActivity() {
                 Toast.makeText(this, R.string.catalog_app_deleted, Toast.LENGTH_SHORT).show()
                 render()
             }
-            .show()
+            .create()
+        com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg)
     }
 
     /** Человекочитаемое имя категории (как в каталоге). */

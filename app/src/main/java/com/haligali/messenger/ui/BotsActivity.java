@@ -66,7 +66,8 @@ public class BotsActivity extends BaseActivity {
     private static final int CHIP_ALL = 0;
     private static final int CHIP_BOTS = 1;
     private static final int CHIP_APPS = 2;
-    private static final int CHIP_MINE = 3;
+    private static final int CHIP_WIDGET = 3;
+    private static final int CHIP_MINE = 4;
     private int currentChip = CHIP_ALL;
 
     // Режимы сортировки основной ленты.
@@ -281,26 +282,66 @@ public class BotsActivity extends BaseActivity {
         switch (currentChip) {
             case CHIP_BOTS: label = getString(R.string.catalog_tab_bots); break;
             case CHIP_APPS: label = getString(R.string.filter_type_miniapp); break;
+            case CHIP_WIDGET: label = getString(R.string.filter_type_widget); break;
             case CHIP_MINE: label = getString(R.string.bots_my_apps_short); break;
             default: label = getString(R.string.filter_type_all);
         }
         styleDropdown(dropdownType, label, currentChip != CHIP_ALL);
     }
 
-    private void showTypeMenu(View anchor) {
-        androidx.appcompat.widget.PopupMenu pm =
-                new androidx.appcompat.widget.PopupMenu(this, anchor);
-        int[] modes = { CHIP_ALL, CHIP_BOTS, CHIP_APPS, CHIP_MINE };
-        int[] labels = { R.string.filter_type_all, R.string.catalog_tab_bots,
-                R.string.filter_type_miniapp, R.string.bots_my_apps_short };
-        for (int i = 0; i < modes.length; i++) {
-            pm.getMenu().add(0, 100 + modes[i], i, labels[i]);
+    /**
+     * Выпадающее меню в общем стеклянном стиле приложения (dialog_list_menu)
+     * вместо системного PopupMenu. selected — индекс выбранного пункта или -1.
+     */
+    private void showCatalogMenu(View anchor, int titleRes, CharSequence[] labels,
+                                 int selected, java.util.function.IntConsumer onPick) {
+        View menu = getLayoutInflater().inflate(R.layout.dialog_list_menu, null, false);
+        android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                menu, ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        TextView titleView = menu.findViewById(R.id.menuTitle);
+        if (titleView != null) titleView.setText(titleRes);
+        View close = menu.findViewById(R.id.menuClose);
+        if (close != null) close.setOnClickListener(v -> popup.dismiss());
+        LinearLayout items = menu.findViewById(R.id.menuItems);
+        int padH = com.haligali.messenger.ui.modal.ModalUi.dp(this, 12);
+        int padV = com.haligali.messenger.ui.modal.ModalUi.dp(this, 11);
+        for (int i = 0; i < labels.length; i++) {
+            final int index = i;
+            boolean active = i == selected;
+            TextView row = new TextView(this);
+            row.setText(active ? labels[i] + "  ✓" : labels[i]);
+            row.setTextSize(15f);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setTextColor(getColor(active ? R.color.hg_cat_link : R.color.text_primary));
+            row.setPadding(padH, padV, padH, padV);
+            row.setBackgroundResource(R.drawable.tab_ripple);
+            row.setMinHeight(com.haligali.messenger.ui.modal.ModalUi.dp(this, 48));
+            com.haligali.messenger.util.FontPrefs.applyStyle(row,
+                    active ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            row.setOnClickListener(v -> {
+                popup.dismiss();
+                if (onPick != null) onPick.accept(index);
+            });
+            items.addView(row);
         }
-        pm.setOnMenuItemClickListener(item -> {
-            selectChip(item.getItemId() - 100);
-            return true;
-        });
-        pm.show();
+        com.haligali.messenger.ui.modal.ModalUi.bindDismiss(menu, popup);
+        com.haligali.messenger.ui.modal.ModalUi.showAnchored(this, anchor, menu, popup);
+    }
+
+    private void showTypeMenu(View anchor) {
+        final int[] modes = { CHIP_ALL, CHIP_BOTS, CHIP_APPS, CHIP_WIDGET, CHIP_MINE };
+        int[] labelRes = { R.string.filter_type_all, R.string.catalog_tab_bots,
+                R.string.filter_type_miniapp, R.string.filter_type_widget,
+                R.string.bots_my_apps_short };
+        CharSequence[] labels = new CharSequence[labelRes.length];
+        int selected = 0;
+        for (int i = 0; i < modes.length; i++) {
+            labels[i] = getString(labelRes[i]);
+            if (modes[i] == currentChip) selected = i;
+        }
+        showCatalogMenu(anchor, R.string.filter_type, labels, selected,
+                idx -> selectChip(modes[idx]));
     }
 
     /** Переключение полки: подбирает выдачу и обновляет выпадающий список. */
@@ -325,20 +366,17 @@ public class BotsActivity extends BaseActivity {
     }
 
     private void showShelfMenu(View anchor) {
-        androidx.appcompat.widget.PopupMenu pm =
-                new androidx.appcompat.widget.PopupMenu(this, anchor);
-        String[] modes = { SHELF_ALL, SHELF_RECOMMENDED, SHELF_TRENDING, SHELF_POPULAR, SHELF_NEW };
-        int[] labels = { R.string.shelf_all, R.string.shelf_recommended, R.string.shelf_trending,
+        final String[] modes = { SHELF_ALL, SHELF_RECOMMENDED, SHELF_TRENDING, SHELF_POPULAR, SHELF_NEW };
+        int[] labelRes = { R.string.shelf_all, R.string.shelf_recommended, R.string.shelf_trending,
                 R.string.shelf_popular, R.string.shelf_new };
+        CharSequence[] labels = new CharSequence[labelRes.length];
+        int selected = 0;
         for (int i = 0; i < modes.length; i++) {
-            pm.getMenu().add(0, 200 + i, i, labels[i]);
+            labels[i] = getString(labelRes[i]);
+            if (modes[i].equals(filterShelf)) selected = i;
         }
-        pm.setOnMenuItemClickListener(item -> {
-            int idx = item.getItemId() - 200;
-            if (idx >= 0 && idx < modes.length) selectShelf(modes[idx]);
-            return true;
-        });
-        pm.show();
+        showCatalogMenu(anchor, R.string.filter_shelf, labels, selected,
+                idx -> selectShelf(modes[idx]));
     }
 
     /** Обновляет подпись и вид выпадающего списка категорий. */
@@ -351,9 +389,6 @@ public class BotsActivity extends BaseActivity {
     }
 
     private void showCategoryMenu(View anchor) {
-        androidx.appcompat.widget.PopupMenu pm =
-                new androidx.appcompat.widget.PopupMenu(this, anchor);
-        pm.getMenu().add(0, 1, 0, R.string.filter_category_all);
         java.util.TreeSet<String> cats = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (BotEntry b : all) {
             if (b != null && b.category != null && !b.category.trim().isEmpty()) {
@@ -362,19 +397,19 @@ public class BotsActivity extends BaseActivity {
         }
         if (filterCategory != null && !filterCategory.trim().isEmpty()) cats.add(filterCategory.trim());
         final java.util.List<String> options = new java.util.ArrayList<>(cats);
+        CharSequence[] labels = new CharSequence[options.size() + 1];
+        labels[0] = getString(R.string.filter_category_all);
+        int selected = (filterCategory == null || filterCategory.trim().isEmpty()) ? 0 : -1;
         for (int i = 0; i < options.size(); i++) {
-            pm.getMenu().add(0, 1000 + i, i + 1, categoryLabel(options.get(i)));
-        }
-        pm.setOnMenuItemClickListener(item -> {
-            if (item.getItemId() == 1) {
-                selectCategory("");
-            } else {
-                int idx = item.getItemId() - 1000;
-                if (idx >= 0 && idx < options.size()) selectCategory(options.get(idx));
+            labels[i + 1] = categoryLabel(options.get(i));
+            if (selected < 0 && filterCategory != null && options.get(i).equalsIgnoreCase(filterCategory.trim())) {
+                selected = i + 1;
             }
-            return true;
+        }
+        showCatalogMenu(anchor, R.string.filter_category, labels, selected, idx -> {
+            if (idx == 0) selectCategory("");
+            else if (idx - 1 >= 0 && idx - 1 < options.size()) selectCategory(options.get(idx - 1));
         });
-        pm.show();
     }
 
     private void selectCategory(String category) {
@@ -399,26 +434,16 @@ public class BotsActivity extends BaseActivity {
 
     /** Меню шапки (три точки): обновление каталога, мои приложения и BotFather. */
     private void showHeaderMenu(View anchor) {
-        androidx.appcompat.widget.PopupMenu pm =
-                new androidx.appcompat.widget.PopupMenu(this, anchor);
-        pm.getMenu().add(0, 1, 0, R.string.bots_refresh);
-        pm.getMenu().add(0, 2, 1, R.string.my_apps_title);
-        pm.getMenu().add(0, 3, 2, R.string.botfather_menu_create_bot);
-        pm.getMenu().add(0, 4, 3, R.string.botfather_menu_publish_app);
-        pm.setOnMenuItemClickListener(item -> {
-            if (item.getItemId() == 1) { refreshCatalog(); return true; }
-            if (item.getItemId() == 2) {
-                startActivity(new Intent(this, MyMiniAppsActivity.class));
-                return true;
-            }
+        int[] labelRes = { R.string.bots_refresh, R.string.my_apps_title,
+                R.string.botfather_menu_create_bot, R.string.botfather_menu_publish_app };
+        CharSequence[] labels = new CharSequence[labelRes.length];
+        for (int i = 0; i < labelRes.length; i++) labels[i] = getString(labelRes[i]);
+        showCatalogMenu(anchor, R.string.bots_menu, labels, -1, idx -> {
+            if (idx == 0) refreshCatalog();
+            else if (idx == 1) startActivity(new Intent(this, MyMiniAppsActivity.class));
             // «Создать бота» и «Опубликовать приложение» ведут в один mini app BotFather.
-            if (item.getItemId() == 3 || item.getItemId() == 4) {
-                MiniAppRegistry.INSTANCE.open(this, "botfather_app");
-                return true;
-            }
-            return false;
+            else if (idx == 2 || idx == 3) MiniAppRegistry.INSTANCE.open(this, "botfather_app");
         });
-        pm.show();
     }
 
     /** Ручное обновление ленты (кнопка в шапке / «Повторить»): skeleton + перезагрузка. */
@@ -802,7 +827,9 @@ public class BotsActivity extends BaseActivity {
             case CHIP_BOTS:
                 return "bot".equalsIgnoreCase(b.type);
             case CHIP_APPS:
-                return "miniapp".equalsIgnoreCase(b.type) || "widget".equalsIgnoreCase(b.type);
+                return "miniapp".equalsIgnoreCase(b.type);
+            case CHIP_WIDGET:
+                return "widget".equalsIgnoreCase(b.type);
             case CHIP_MINE:
                 return itemInstalled(b);
             default:
@@ -905,7 +932,7 @@ public class BotsActivity extends BaseActivity {
         if (b == null) return;
         boolean isApp = "miniapp".equalsIgnoreCase(b.type) || "widget".equalsIgnoreCase(b.type);
         String title = b.displayName == null || b.displayName.isEmpty() ? b.name : b.displayName;
-        new AlertDialog.Builder(this)
+        AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setTitle(isApp ? R.string.catalog_delete_app_title : R.string.catalog_delete_bot_title)
                 .setMessage(getString(isApp ? R.string.catalog_delete_app_message
                         : R.string.catalog_delete_bot_message, title))
@@ -925,7 +952,8 @@ public class BotsActivity extends BaseActivity {
                     b.installed = false;
                     applyFilter(search.getText() == null ? "" : search.getText().toString());
                 })
-                .show();
+                .create();
+        com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
     }
 
     /** Диалог фильтров: категория, рейтинг от, сортировка, только рекомендуемые/установленные.

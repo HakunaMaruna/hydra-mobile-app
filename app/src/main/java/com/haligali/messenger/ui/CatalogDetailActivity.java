@@ -756,7 +756,7 @@ public class CatalogDetailActivity extends BaseActivity {
         wrap.addView(input, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        new AlertDialog.Builder(this)
+        AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setTitle(R.string.detail_write_review)
                 .setView(wrap)
                 .setPositiveButton(R.string.detail_send, (d, w) -> {
@@ -768,7 +768,8 @@ public class CatalogDetailActivity extends BaseActivity {
                     sendReview(text);
                 })
                 .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                .create();
+        com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
     }
 
     private void sendReview(String text) {
@@ -793,12 +794,13 @@ public class CatalogDetailActivity extends BaseActivity {
         final int[] chosen = { 0 };
         String[] labels = new String[REPORT_REASONS.length];
         for (int i = 0; i < labels.length; i++) labels[i] = getString(REPORT_LABELS[i]);
-        new AlertDialog.Builder(this)
+        AlertDialog dlg = com.haligali.messenger.ui.modal.AppDialogs.builder(this)
                 .setTitle(R.string.detail_report_title)
                 .setSingleChoiceItems(labels, 0, (d, which) -> chosen[0] = which)
                 .setPositiveButton(R.string.detail_send, (d, w) -> sendReport(REPORT_REASONS[chosen[0]]))
                 .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                .create();
+        com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg);
     }
 
     private void sendReport(String reason) {
