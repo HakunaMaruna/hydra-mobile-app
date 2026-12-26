@@ -311,6 +311,27 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
             val titleTv = view.findViewWithTag<TextView>("title")
             val subTv = view.findViewWithTag<TextView>("subtitle")
 
+            // Виджет «Мосты»: статус Telegram-аккаунта и число чатов в мосте.
+            if (id == "bridge") {
+                val status = o.optString("status", "")
+                if (status.isNotEmpty()) {
+                    val connected = status == "connected"
+                    val synced = o.optInt("synced", 0)
+                    val selected = o.optInt("selected", 0)
+                    val count = if (synced > 0) synced else selected
+                    if (titleTv != null) titleTv.text = "Мосты"
+                    if (subTv != null) {
+                        subTv.text = when {
+                            connected && count > 0 -> "✓ " + count + " " + (if (count == 1) "чат" else "чатов")
+                            connected -> "✓ Подключён"
+                            status == "connecting" || status == "code_sent" || status == "password_needed" -> "Подключение…"
+                            else -> "Не подключён"
+                        }
+                    }
+                    return
+                }
+            }
+
             val city = o.optString("city", "")
             val temp = o.optString("temp", "")
             val desc = o.optString("desc", "")

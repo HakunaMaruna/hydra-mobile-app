@@ -436,11 +436,34 @@
     renderTabs();
   }
 
+  // Готовит данные для виджета «Мосты» на главном экране: статус подключения
+  // и число синхронизированных/выбранных чатов. Вызывается после любого renderAll().
+  let lastWidgetJson = '';
+  function syncWidget() {
+    if (state.mode !== 'backend') return;
+    const H = window.Hydra;
+    if (!H || typeof H.setWidgetData !== 'function') return;
+    try {
+      const payload = {
+        status: state.status || 'disconnected',
+        chats: state.chats.length,
+        selected: state.selectedIds.size,
+        synced: state.syncedIds.size,
+        updated_at: Date.now()
+      };
+      const json = JSON.stringify(payload);
+      if (json === lastWidgetJson) return;
+      lastWidgetJson = json;
+      H.setWidgetData(json);
+    } catch (_) {}
+  }
+
   function renderAll() {
     renderTabs();
     renderStatus();
     renderChats();
     renderSyncInfo();
+    syncWidget();
   }
 
   // --- Backend API (hydra server-admin /api/me/bridge/*) ---

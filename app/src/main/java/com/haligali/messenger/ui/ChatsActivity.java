@@ -794,6 +794,8 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         // Counts that came back empty (e.g. fetched while offline) get a retry.
         memberCounts.entrySet().removeIf(e -> e.getValue() == null || e.getValue() <= 0);
         refresh();
+        // Виджеты могли обновиться, пока был открыт мини-апп (например, «Мосты»).
+        try { com.haligali.messenger.miniapp.MiniAppWidgets.INSTANCE.refreshNow(this); } catch (Throwable t) { android.util.Log.w("HG", "widgets refresh failed", t); }
         // Bot logos live in vCard photos; re-fetch them so rows pick up new photos.
         try {
             for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {

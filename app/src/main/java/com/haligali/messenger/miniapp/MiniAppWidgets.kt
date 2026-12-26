@@ -569,6 +569,12 @@ object MiniAppWidgets {
         handler.postDelayed(refreshRunnable, REFRESH_MS)
     }
 
+    /** Немедленно перечитывает сохранённые данные виджетов (например, после возврата из мини-приложения). */
+    fun refreshNow(activity: Activity) {
+        activityRef = activity
+        refreshAll()
+    }
+
     private fun refreshAll() {
         val activity = activityRef ?: return
         visibleIds.forEachIndexed { index, id ->
