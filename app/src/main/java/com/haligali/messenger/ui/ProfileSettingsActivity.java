@@ -305,6 +305,14 @@ public class ProfileSettingsActivity extends BaseActivity {
         byte[] picked = readPickedBytes(uri);
         if (picked != null && com.haligali.messenger.util.AvatarStore.isGifBytes(picked)) {
             boolean gifOk = ProfilePhoto.saveGif(this, picked);
+            if (gifOk) {
+                try {
+                    String ownJid = XmppManager.get(this).ownBareJid();
+                    if (ownJid != null && !ownJid.isEmpty()) {
+                        com.haligali.messenger.util.AvatarStore.saveGif(this, ownJid, picked);
+                    }
+                } catch (Throwable ignored) {}
+            }
             refreshPhoto();
             if (gifOk) {
                 try { XmppManager.get(this).publishAvatar(); } catch (Exception ignored) {}
@@ -333,6 +341,7 @@ public class ProfileSettingsActivity extends BaseActivity {
                 String ownJid = XmppManager.get(this).ownBareJid();
                 if (jpeg != null && ownJid != null && !ownJid.isEmpty()) {
                     com.haligali.messenger.util.AvatarStore.recordHistory(this, ownJid, jpeg);
+                    com.haligali.messenger.util.AvatarStore.save(this, ownJid, jpeg);
                 }
             } catch (Throwable ignored) {}
         }
@@ -360,7 +369,7 @@ public class ProfileSettingsActivity extends BaseActivity {
             int n;
             while ((n = in.read(buf)) > 0) {
                 bos.write(buf, 0, n);
-                if (bos.size() > 4 * 1024 * 1024) return null;
+                if (bos.size() > 20 * 1024 * 1024) return null;
             }
             return bos.toByteArray();
         } catch (Throwable t) { return null; }

@@ -55,9 +55,9 @@ hg-invite-pending   room                                      -> {pending, strin
   через `gen_iq_handler` на `ejabberd_sm` + `ejabberd_local`):
   - `create` / `list` / `pending` / `approve` / `reject` — только owner/admin
     комнаты (аффилиация проверяется через `mod_muc_room:get_state/1` +
-    `mod_muc_room:get_affiliation/2` — в ejabberd 26.09 прямого
-    `get_room_affiliation/2` нет; комната без живого процесса → отказ,
-    fail closed);
+    `mod_muc_room:get_affiliation/2` для онлайн-комнаты; если комната офлайн,
+    берутся сохранённые аффилиации из `mod_muc:restore_room/3` — владелец
+    может управлять ссылками и в пустом канале/группе);
   - `redeem` — сам себе: прямая ссылка сразу выдаёт аффилиацию `member`
     (`mod_muc_room:change_item/5`), request-needed остаётся `pending`;
   - `revoke` — создатель токена или админ комнаты;

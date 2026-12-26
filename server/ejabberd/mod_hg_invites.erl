@@ -533,14 +533,69 @@ privileged(Room, From) ->
                         A when is_atom(A) -> A;
                         _ -> none
                     end,
-                    Role = mod_muc_room:get_role(From, State),
+                    Role = catch mod_muc_room:get_role(From, State),
                     (Aff =:= owner orelse Aff =:= admin) orelse (Role =:= moderator);
                 _ ->
                     caller_affiliation(Room, From) =:= owner orelse caller_affiliation(Room, From) =:= admin
             end;
         {error, _} ->
-            false
+            %% Room is offline (no active occupant process). Invite settings
+            %% belong to the persistent room owner/admin, so read the stored
+            %% affiliations instead of denying every operation in an empty
+            %% channel/group.
+            OfflineAff = offline_affiliation(Room, From),
+            OfflineAff =:= owner orelse OfflineAff =:= admin
     end.
+
+%% Affiliation from the persistent room options (mod_muc SQL backend stores
+%% affiliations inside muc_room.opts). Works even when no room process is up.
+offline_affiliation(Room, #jid{luser = U, lserver = S})
+  when U =/= <<>>, S =/= <<>> ->
+    case split_room(Room) of
+        {Name, Service} when Name =/= <<>>, Service =/= <<>> ->
+            case catch ejabberd_router:host_of_route(Service) of
+                ServerHost when is_binary(ServerHost) ->
+                    case catch mod_muc:restore_room(ServerHost, Service, Name) of
+                        Opts when is_list(Opts) ->
+                            Affs = case lists:keyfind(affiliations, 1, Opts) of
+                                       {affiliations, A} when is_list(A) -> A;
+                                       _ -> []
+                                   end,
+                            matching_affiliation(Affs, U, S);
+                        _ -> none
+                    end;
+                _ -> none
+            end;
+        _ -> none
+    end;
+offline_affiliation(_Room, _From) ->
+    none.
+
+matching_affiliation(Affs, U, S) ->
+    lists:foldl(
+      fun({Key, Value}, Acc) ->
+              case offline_key_matches(Key, U, S) of
+                  true -> stronger_affiliation(affiliation_value(Value), Acc);
+                  false -> Acc
+              end;
+         (_, Acc) -> Acc
+      end, none, Affs).
+
+offline_key_matches({KU, KS, _}, U, S) -> KU =:= U andalso KS =:= S;
+offline_key_matches({KU, KS}, U, S) -> KU =:= U andalso KS =:= S;
+offline_key_matches(_, _, _) -> false.
+
+affiliation_value({Aff, _}) when is_atom(Aff) -> Aff;
+affiliation_value(Aff) when is_atom(Aff) -> Aff;
+affiliation_value(_) -> none.
+
+stronger_affiliation(owner, _) -> owner;
+stronger_affiliation(admin, owner) -> owner;
+stronger_affiliation(admin, _) -> admin;
+stronger_affiliation(member, owner) -> owner;
+stronger_affiliation(member, admin) -> admin;
+stronger_affiliation(member, _) -> member;
+stronger_affiliation(_, Acc) -> Acc.
 
 require_privileged(IQ, Room, From) ->
     case Room of

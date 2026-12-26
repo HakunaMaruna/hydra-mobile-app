@@ -336,6 +336,8 @@ public class XmppManager {
             java.util.Collections.synchronizedSet(new java.util.HashSet<>());
     private static final java.util.Map<String, Long> ROOM_AVATAR_MISS =
             new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<String, Long> ROOM_AVATAR_LAST_FETCH =
+            new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Map<String, Long> LAST_ADMINS_ONLY_CHANGE =
             new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Set<String> DISCUSSION_PROBE_INFLIGHT =
@@ -417,9 +419,7 @@ public class XmppManager {
         if (ChatStore.isChannel(roomJid)) discoverDiscussionRoomIfNeeded(roomJid);
         else joinDiscussionRoomIfCommentsEnabled(roomJid);
         try {
-            if (ctx != null && com.haligali.messenger.util.AvatarStore.load(ctx, roomJid) == null) {
-                fetchRoomAvatar(roomJid);
-            }
+            if (ctx != null) fetchRoomAvatar(roomJid);
         } catch (Throwable t) {
             // Cosmetic only: the room still opens, just with the initial letter.
             DiagLog.w("AVATAR", "room avatar fetch not started room=" + roomJid + ": " + t);
@@ -908,7 +908,7 @@ public class XmppManager {
     @NonNull public java.util.List<Channel> listChannelCatalog() {
         ChatStore.init(ctx);
         java.util.List<Channel> out = new java.util.ArrayList<>();
-        if (conn == null) return withLocalChannels(out);
+        if (conn == null) return applyPanelCatalogCache(withLocalChannels(out));
         try {
             org.jivesoftware.smackx.muc.MultiUserChatManager mgr =
                     org.jivesoftware.smackx.muc.MultiUserChatManager.getInstanceFor(conn);
@@ -969,7 +969,22 @@ public class XmppManager {
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("MUC", "catalog list failed: " + t);
         }
-        return withLocalChannels(out);
+        return applyPanelCatalogCache(withLocalChannels(out));
+    }
+
+    /** Overlay cached panel tags/subscriber counts on every catalog row. */
+    private java.util.List<Channel> applyPanelCatalogCache(java.util.List<Channel> list) {
+        if (ctx == null || list == null) return list;
+        for (Channel ch : list) {
+            if (ch == null || ch.jid == null) continue;
+            try {
+                java.util.List<String> pt = com.haligali.messenger.util.ChannelSettings.panelTags(ctx, ch.jid);
+                if (!pt.isEmpty()) ch.tags = new java.util.ArrayList<>(pt);
+                int subs = com.haligali.messenger.util.ChannelSettings.panelSubscribers(ctx, ch.jid);
+                if (subs >= 0) ch.subscriberCount = subs;
+            } catch (Throwable ignored) {}
+        }
+        return list;
     }
 
     /**
@@ -1649,6 +1664,10 @@ public class XmppManager {
                             // server see an attribute-less <create/> and deny
                             // every invite operation.
                             for (String[] a : attrs) xml.attribute(a[0], a[1]);
+                            // Smack expects the subclass to close the opening
+                            // tag; without it the stanza was emitted as
+                            // <create ...</create> and the server rejected it.
+                            xml.rightAngleBracket();
                             return xml;
                         }
                     };
@@ -3996,7 +4015,8 @@ public class XmppManager {
                     return;
                 }
                 if (vc == null) vc = new org.jivesoftware.smackx.vcardtemp.packet.VCard();
-                vc.setAvatar(img);
+                vc.setAvatar(img, com.haligali.messenger.util.AvatarStore.isGifBytes(img)
+                        ? "image/gif" : "image/jpeg");
                 applyOwnProfileFields(vc);
                 vm.saveVCard(vc);
                 com.haligali.messenger.util.DiagLog.i("AVATAR", "published own avatar bytes=" + img.length);
@@ -4235,10 +4255,14 @@ public class XmppManager {
                 }
                 byte[] img = vc.getAvatar();
                 if (img != null && img.length > 0) {
-                    com.haligali.messenger.util.AvatarStore.save(ctx, peerBare, img);
-                    com.haligali.messenger.util.DiagLog.i("AVATAR", "cached from " + peerBare + " bytes=" + img.length);
+                    byte[] old = com.haligali.messenger.util.AvatarStore.loadBytes(ctx, peerBare);
+                    boolean changed = old == null || !java.util.Arrays.equals(old, img);
+                    if (changed) {
+                        com.haligali.messenger.util.AvatarStore.save(ctx, peerBare, img);
+                        com.haligali.messenger.util.DiagLog.i("AVATAR", "cached from " + peerBare + " bytes=" + img.length);
+                    }
                     // Nudge store listeners so chat/catalog rows rebind and show the photo.
-                    nudgeRebind(peerBare);
+                    if (changed) nudgeRebind(peerBare);
                 } else {
                     // No server photo: drop any stale cached image (e.g. left from
                     // an old install's server vCard) so contacts show initials.
@@ -4294,12 +4318,12 @@ public class XmppManager {
     public void fetchRoomAvatar(@Nullable String roomJid) {
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated() || roomJid == null) return;
-        try {
-            if ("vcard".equals(com.haligali.messenger.util.ChannelSettings.avatar(ctx, roomJid))
-                    && com.haligali.messenger.util.AvatarStore.load(ctx, roomJid) != null) return;
-        } catch (Throwable ignored) {}
-        Long miss = ROOM_AVATAR_MISS.get(roomJid);
-        if (miss != null && System.currentTimeMillis() - miss < 10L * 60L * 1000L) return;
+        // Refresh on every join/settings/catalog open, but not more than once
+        // per minute: a room owner may change the photo from another device
+        // and the cached copy must not stay stale forever.
+        long nowMs = System.currentTimeMillis();
+        Long lastFetch = ROOM_AVATAR_LAST_FETCH.get(roomJid);
+        if (lastFetch != null && nowMs - lastFetch < 60L * 1000L) return;
         boolean added;
         synchronized (ROOM_AVATAR_INFLIGHT) { added = ROOM_AVATAR_INFLIGHT.add(roomJid); }
         if (!added) return;
@@ -4314,12 +4338,16 @@ public class XmppManager {
                 try { vc = vm.loadVCard(jid); } catch (Throwable ignored) {}
                 byte[] img = vc == null ? null : vc.getAvatar();
                 if (img != null && img.length > 0) {
-                    com.haligali.messenger.util.AvatarStore.save(ctx, room, img);
+                    byte[] old = com.haligali.messenger.util.AvatarStore.loadBytes(ctx, room);
+                    boolean changed = old == null || !java.util.Arrays.equals(old, img);
+                    if (changed) {
+                        com.haligali.messenger.util.AvatarStore.save(ctx, room, img);
+                        com.haligali.messenger.util.DiagLog.i("AVATAR",
+                                "room photo cached room=" + room + " bytes=" + img.length);
+                    }
                     com.haligali.messenger.util.ChannelSettings.setAvatar(ctx, room, "vcard");
                     ROOM_AVATAR_MISS.remove(room);
-                    com.haligali.messenger.util.DiagLog.i("AVATAR",
-                            "room photo cached room=" + room + " bytes=" + img.length);
-                    nudgeRebind(room);
+                    if (changed) nudgeRebind(room);
                 } else {
                     ROOM_AVATAR_MISS.put(room, System.currentTimeMillis());
                     // Server copy removed by the owner: drop our synced cache.
@@ -4333,6 +4361,7 @@ public class XmppManager {
                 ROOM_AVATAR_MISS.put(room, System.currentTimeMillis());
                 com.haligali.messenger.util.DiagLog.w("AVATAR", "room photo fetch failed " + room + ": " + t);
             } finally {
+                ROOM_AVATAR_LAST_FETCH.put(room, System.currentTimeMillis());
                 ROOM_AVATAR_INFLIGHT.remove(room);
             }
         }, "room-avatar-fetch").start();
@@ -4347,7 +4376,10 @@ public class XmppManager {
         try {
             org.jivesoftware.smackx.vcardtemp.packet.VCard vc =
                     new org.jivesoftware.smackx.vcardtemp.packet.VCard();
-            if (jpeg != null && jpeg.length > 0) vc.setAvatar(jpeg);
+            if (jpeg != null && jpeg.length > 0) {
+                vc.setAvatar(jpeg, com.haligali.messenger.util.AvatarStore.isGifBytes(jpeg)
+                        ? "image/gif" : "image/jpeg");
+            }
             // VCard is itself an IQ stanza; address it to the room bare JID.
             vc.setType(org.jivesoftware.smack.packet.IQ.Type.set);
             vc.setTo(JidCreate.entityBareFrom(bare(roomJid)));

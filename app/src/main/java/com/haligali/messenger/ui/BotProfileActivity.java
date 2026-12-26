@@ -542,7 +542,7 @@ public class BotProfileActivity extends BaseActivity {
             int n;
             while ((n = in.read(buf)) > 0) {
                 bos.write(buf, 0, n);
-                if (bos.size() > 4 * 1024 * 1024) return null;
+                if (bos.size() > 20 * 1024 * 1024) return null;
             }
             return bos.toByteArray();
         } catch (Throwable t) { return null; }

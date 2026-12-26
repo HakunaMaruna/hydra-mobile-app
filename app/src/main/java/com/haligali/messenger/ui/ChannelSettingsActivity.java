@@ -422,9 +422,10 @@ public class ChannelSettingsActivity extends BaseActivity {
     }
 
     private void bindAvatar() {
-        Bitmap bmp = AvatarStore.load(this, roomJid);
-        if (bmp != null) {
-            if (!AvatarStore.setImage(avatarPhoto, this, roomJid)) avatarPhoto.setImageBitmap(bmp);
+        // setImage handles animated GIFs first, then static bitmaps; relying
+        // on BitmapFactory alone could show the initial letter for a valid GIF.
+        boolean hasPhoto = AvatarStore.setImage(avatarPhoto, this, roomJid);
+        if (hasPhoto) {
             avatarPhoto.setVisibility(View.VISIBLE);
             avatarLetter.setVisibility(View.GONE);
         } else {
@@ -435,7 +436,7 @@ public class ChannelSettingsActivity extends BaseActivity {
         }
         android.view.View removePhotoView = findViewById(R.id.removePhoto);
         if (removePhotoView != null) {
-            removePhotoView.setVisibility(roomOwner && bmp != null ? View.VISIBLE : View.GONE);
+            removePhotoView.setVisibility(roomOwner && hasPhoto ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -494,7 +495,9 @@ public class ChannelSettingsActivity extends BaseActivity {
             int n;
             while ((n = in.read(buf)) > 0) {
                 bos.write(buf, 0, n);
-                if (bos.size() > 4 * 1024 * 1024) return null;
+                // GIFs from pickers are often 5-15 MB; keep animation instead
+                // of falling through to the static cropper.
+                if (bos.size() > 20 * 1024 * 1024) return null;
             }
             return bos.toByteArray();
         } catch (Throwable t) { return null; }
@@ -506,12 +509,18 @@ public class ChannelSettingsActivity extends BaseActivity {
             try {
                 AvatarStore.saveGif(this, roomJid, gif);
                 ChannelSettings.setAvatar(this, roomJid, "local");
+                ok = true;
                 boolean published = false;
                 try { published = xmpp.publishRoomAvatar(roomJid, gif); } catch (Throwable t) {
                     DiagLog.w("CHANNEL", "gif photo publish failed: " + t);
                 }
                 if (published) ChannelSettings.setAvatar(this, roomJid, "vcard");
-                ok = published;
+                // Re-emit an unchanged status so chat/catalog rows rebind the
+                // animated avatar immediately (static save already nudged).
+                try {
+                    com.haligali.messenger.data.ChatStore.setStatus(
+                            roomJid, com.haligali.messenger.data.ChatStore.getStatus(roomJid));
+                } catch (Throwable ignored) {}
             } catch (Throwable t) {
                 DiagLog.w("CHANNEL", "gif photo save failed: " + t);
             }
@@ -591,13 +600,18 @@ public class ChannelSettingsActivity extends BaseActivity {
             ChannelSettings.setAvatar(this, roomJid, "local");
             // Publish to the server room vCard so the photo shows on every
             // device/install, not only this cache. Owner-only server-side.
+            // The local save still succeeds if publishing is temporarily
+            // unavailable; the next settings open retries the migration.
             boolean published = false;
             try { published = xmpp.publishRoomAvatar(roomJid, jpeg); } catch (Throwable t) {
                 DiagLog.w("CHANNEL", "photo publish failed: " + t);
             }
             if (published) ChannelSettings.setAvatar(this, roomJid, "vcard");
-            try { com.haligali.messenger.data.ChatStore.setTitle(roomJid, title); } catch (Throwable ignored) {}
-            return published;
+            try {
+                com.haligali.messenger.data.ChatStore.setStatus(
+                        roomJid, com.haligali.messenger.data.ChatStore.getStatus(roomJid));
+            } catch (Throwable ignored) {}
+            return true;
         } catch (Throwable t) {
             DiagLog.w("CHANNEL", "photo encode failed: " + t);
             return false;
@@ -779,6 +793,9 @@ public class ChannelSettingsActivity extends BaseActivity {
     private void applyRoleUi() {
         new Thread(() -> {
             try { xmpp.joinChannel(roomJid); } catch (Throwable ignored) {}
+            // Refresh the room photo (throttled in XmppManager) so a change
+            // made by the owner on another device is picked up here too.
+            try { xmpp.fetchRoomAvatar(roomJid); } catch (Throwable ignored) {}
             String role = "";
             List<String> admins = new ArrayList<>();
             try { role = xmpp.channelRole(roomJid); } catch (Throwable ignored) {}

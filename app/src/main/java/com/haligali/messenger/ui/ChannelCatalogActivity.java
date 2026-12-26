@@ -140,15 +140,16 @@ public class ChannelCatalogActivity extends BaseActivity {
         // decoded and downloaded avatars for hundreds of rows at once.
         for (Channel ch : shown) {
             if (ch == null || ch.jid == null) continue;
-            if (AvatarStore.load(this, ch.jid) != null) continue;
-            jids.add(ch.jid);
+            if (!jids.contains(ch.jid)) jids.add(ch.jid);
         }
         if (jids.isEmpty()) return;
         new Thread(() -> {
             XmppManager xm = XmppManager.get(this);
             for (String jid : jids) {
                 try {
-                    if (AvatarStore.load(this, jid) == null) xm.fetchRoomAvatar(jid);
+                    // fetchRoomAvatar is throttled internally and refreshes
+                    // cached copies when the owner changed the photo.
+                    xm.fetchRoomAvatar(jid);
                 } catch (Throwable ignored) {}
             }
         }, "catalog-avatar-prefetch").start();
@@ -219,70 +220,82 @@ public class ChannelCatalogActivity extends BaseActivity {
         }, "channel-catalog-load").start();
     }
 
-    /** Merge panel-side room data (tags, subscriber counts) by room name.
-     *  Best-effort: on any failure the local/XMPP data still applies. */
+    /** Merge panel-side room data (tags, subscriber counts) into a local
+     *  per-room cache and apply it to the catalog rows. Best-effort: on any
+     *  failure the cached/local/XMPP data still applies. */
     private void mergePanelTags(List<Channel> channels) {
         try {
-            // Delta sync (remediation 4.5.3): ask only for rooms changed
-            // since the last successful sync. The server also sends a room
-            // version, so an unchanged room is skipped even in a full response.
-            long since = ChannelSettings.catalogSince(this);
+            // Delta sync (?since=) returns only changed rooms. Once the local
+            // cache has been seeded this is cheap; before that (fresh install
+            // or an upgrade from an older app) do a full fetch so tags and
+            // subscriber counts are not lost.
+            long since = ChannelSettings.panelCacheSeeded(this)
+                    ? ChannelSettings.catalogSince(this) : 0L;
             final String roomsUrl = "https://panel.hydrachat.online/api/public/rooms"
                     + (since > 0L ? "?since=" + since : "");
-            // One panel fetch per URL at a time for the whole app: a second
-            // screen asking for the same catalog reuses the run instead of
-            // spending a second request against the per-IP limit.
             String text = com.haligali.messenger.util.RequestGate.PANEL.call(
                     roomsUrl, () -> fetchText(roomsUrl), null);
-            if (text == null) return;
-            org.json.JSONArray arr = new org.json.JSONObject(text).optJSONArray("rooms");
-            if (arr == null) return;
-            final long[] newest = new long[] { since };
-            java.util.Map<String, List<String>> tagsByName = new java.util.HashMap<>();
-            java.util.Map<String, Integer> subsByName = new java.util.HashMap<>();
+            if (text == null) {
+                applyCachedPanel(channels);
+                return;
+            }
+            org.json.JSONObject root = new org.json.JSONObject(text);
+            org.json.JSONArray arr = root.optJSONArray("rooms");
+            if (arr == null) {
+                applyCachedPanel(channels);
+                return;
+            }
+            long newest = since;
+            long serverTime = root.optLong("serverTime", 0L);
+            if (serverTime > newest) newest = serverTime;
             for (int i = 0; i < arr.length(); i++) {
                 org.json.JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;
                 String roomJid = o.optString("jid", "");
                 String version = o.optString("version", "");
                 long updatedAt = o.optLong("updatedAt", 0L);
-                if (updatedAt > newest[0]) newest[0] = updatedAt;
-                if (!version.isEmpty()
-                        && version.equals(ChannelSettings.catalogVersion(this, roomJid))) {
-                    continue; // already applied on this device
-                }
+                if (updatedAt > newest) newest = updatedAt;
+                if (roomJid.isEmpty()) continue;
+                // Apply every returned room: live counters (subscribers) are
+                // intentionally excluded from the server version hash, and
+                // tags may need to populate an empty local cache even when the
+                // version matches a previous run.
                 ChannelSettings.setCatalogVersion(this, roomJid, version);
-                String nm = SearchTokens.fold(o.optString("name", ""));
-                if (nm.isEmpty()) {
-                    nm = SearchTokens.fold(Usernames.localpart(o.optString("jid", "")));
-                }
-                if (nm.isEmpty()) continue;
                 org.json.JSONArray ta = o.optJSONArray("tags");
+                List<String> tags = new ArrayList<>();
+                boolean hasTags = ta != null;
                 if (ta != null) {
-                    List<String> tags = new ArrayList<>();
                     for (int t = 0; t < ta.length(); t++) {
                         String tag = SearchTokens.normTag(ta.optString(t, ""));
                         if (!tag.isEmpty() && !tags.contains(tag)) tags.add(tag);
                     }
-                    if (!tags.isEmpty()) tagsByName.put(nm, tags);
                 }
-                if (o.has("subscribers") && !o.isNull("subscribers")) {
-                    subsByName.put(nm, Math.max(0, o.optInt("subscribers", 0)));
-                }
+                boolean hasSubs = o.has("subscribers") && !o.isNull("subscribers");
+                int subs = hasSubs ? Math.max(0, o.optInt("subscribers", 0)) : 0;
+                ChannelSettings.mergePanelRoom(this, roomJid, tags, hasTags, subs, hasSubs);
             }
-            for (Channel ch : channels) {
-                if (ch == null || ch.jid == null) continue;
-                String key = SearchTokens.fold(Usernames.localpart(ch.jid));
-                List<String> pt = tagsByName.get(key);
-                if (pt != null && !pt.isEmpty()) ch.tags = new ArrayList<>(pt);
-                Integer subs = subsByName.get(key);
-                if (subs != null) ch.subscriberCount = subs;
-            }
-            ChannelSettings.setCatalogSince(this, newest[0]);
+            ChannelSettings.setPanelCacheSeeded(this, true);
+            ChannelSettings.setCatalogSince(this, newest);
+            applyCachedPanel(channels);
         } catch (RuntimeException | org.json.JSONException e) {
             // Panel tags are decoration on top of the XMPP catalog; the list
             // stays usable without them.
             com.haligali.messenger.util.DiagLog.w("CATALOG", "panel tags merge failed: " + e);
+            applyCachedPanel(channels);
+        }
+    }
+
+    /** Overlay the persistent panel cache (tags + subscribers) on every row. */
+    private void applyCachedPanel(List<Channel> channels) {
+        if (channels == null) return;
+        for (Channel ch : channels) {
+            if (ch == null || ch.jid == null) continue;
+            try {
+                List<String> pt = ChannelSettings.panelTags(this, ch.jid);
+                if (!pt.isEmpty()) ch.tags = new ArrayList<>(pt);
+                int subs = ChannelSettings.panelSubscribers(this, ch.jid);
+                if (subs >= 0) ch.subscriberCount = subs;
+            } catch (Throwable ignored) {}
         }
     }
 
@@ -300,7 +313,7 @@ public class ChannelCatalogActivity extends BaseActivity {
                 byte[] buf = new byte[8192];
                 int n;
                 while ((n = in.read(buf)) != -1) {
-                    if (out.size() + n > 512 * 1024) throw new Exception("rooms too large");
+                    if (out.size() + n > 2 * 1024 * 1024) throw new Exception("rooms too large");
                     out.write(buf, 0, n);
                 }
                 return out.toString("UTF-8");
@@ -419,6 +432,7 @@ public class ChannelCatalogActivity extends BaseActivity {
             TextView name = v.findViewById(R.id.name);
             TextView visibilityBadge = v.findViewById(R.id.visibilityBadge);
             TextView desc = v.findViewById(R.id.description);
+            TextView tagsView = v.findViewById(R.id.tags);
             TextView members = v.findViewById(R.id.members);
             TextView join = v.findViewById(R.id.join);
             if (join != null) {
@@ -447,26 +461,33 @@ public class ChannelCatalogActivity extends BaseActivity {
                     ChannelCatalogActivity.this, ch.jid, ChatStore.typeOf(ch.jid));
             String d = ch.description == null ? "" : ch.description.trim();
             String at = com.haligali.messenger.util.Usernames.atName(ch.jid);
-            String tagsLine = "";
-            try {
-                List<String> shownTags = SearchTokens.normalizeTags(ch.tags);
-                if (!shownTags.isEmpty()) tagsLine = "\n" + SearchTokens.displayTags(shownTags);
-            } catch (Throwable ignored) {}
             if (d.isEmpty()) {
-                desc.setText((at.isEmpty() ? getString(R.string.channel_description_hint) : at) + tagsLine);
+                desc.setText(at.isEmpty() ? getString(R.string.channel_description_hint) : at);
             } else {
                 String html = d;
                 if (html.contains("&lt;")) {
                     html = html.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
                 }
                 desc.setText((at.isEmpty() ? "" : at + "\n")
-                        + android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY)
-                        + tagsLine);
+                        + android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY));
             }
             desc.setVisibility(View.VISIBLE);
+            // Tags live in their own compact block so long descriptions can
+            // never push them out of sight.
+            List<String> shownTags = new ArrayList<>();
+            try { shownTags = SearchTokens.withExtracted(ch.tags, d); } catch (Throwable ignored) {}
+            if (tagsView != null) {
+                if (!shownTags.isEmpty()) {
+                    tagsView.setText(SearchTokens.displayTags(shownTags));
+                    tagsView.setVisibility(View.VISIBLE);
+                } else {
+                    tagsView.setVisibility(View.GONE);
+                }
+            }
             int cnt = ch.subscriberCount < 0 ? 0 : ch.subscriberCount;
             members.setText(getResources().getQuantityString(
                     R.plurals.channel_subscribers_count, cnt, cnt));
+            members.setVisibility(View.VISIBLE);
             return v;
         }
     }

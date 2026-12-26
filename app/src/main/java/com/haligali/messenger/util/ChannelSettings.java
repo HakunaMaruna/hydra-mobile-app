@@ -226,6 +226,90 @@ public final class ChannelSettings {
                 SearchTokens.joinTags(tags == null ? java.util.Collections.<String>emptyList() : tags)).apply();
     }
 
+    // ---- panel catalog cache (tags + subscriber counts) ----
+    // public_rooms is delta-synced (?since=), so a room the user has not
+    // changed may not come back in later responses. Cache per room JID and
+    // re-apply it to every catalog render instead of relying on one response.
+    private static final String PANEL_CACHE_KEY = "panel_rooms_cache";
+    private static final Object PANEL_CACHE_LOCK = new Object();
+
+    private static String panelKey(@Nullable String peer) {
+        String v = peer == null ? "" : peer.trim().toLowerCase(java.util.Locale.ROOT);
+        int slash = v.indexOf('/');
+        return slash >= 0 ? v.substring(0, slash) : v;
+    }
+
+    private static org.json.JSONObject loadPanelCache(Context ctx) {
+        try {
+            String raw = sp(ctx).getString(PANEL_CACHE_KEY, "");
+            if (raw == null || raw.isEmpty()) return new org.json.JSONObject();
+            return new org.json.JSONObject(raw);
+        } catch (Throwable t) {
+            return new org.json.JSONObject();
+        }
+    }
+
+    public static boolean panelCacheSeeded(@NonNull Context ctx) {
+        return sp(ctx).getBoolean("panel_cache_seeded", false);
+    }
+
+    public static void setPanelCacheSeeded(@NonNull Context ctx, boolean seeded) {
+        sp(ctx).edit().putBoolean("panel_cache_seeded", seeded).apply();
+    }
+
+    @NonNull public static java.util.List<String> panelTags(@NonNull Context ctx, @Nullable String peer) {
+        synchronized (PANEL_CACHE_LOCK) {
+            try {
+                org.json.JSONObject e = loadPanelCache(ctx).optJSONObject(panelKey(peer));
+                if (e == null) return java.util.Collections.emptyList();
+                org.json.JSONArray arr = e.optJSONArray("tags");
+                if (arr == null) return java.util.Collections.emptyList();
+                java.util.List<String> raw = new java.util.ArrayList<>();
+                for (int i = 0; i < arr.length(); i++) raw.add(arr.optString(i, ""));
+                return SearchTokens.normalizeTags(raw);
+            } catch (Throwable t) {
+                return java.util.Collections.emptyList();
+            }
+        }
+    }
+
+    /** Cached subscriber count, or -1 when the panel has not reported one. */
+    public static int panelSubscribers(@NonNull Context ctx, @Nullable String peer) {
+        synchronized (PANEL_CACHE_LOCK) {
+            try {
+                org.json.JSONObject e = loadPanelCache(ctx).optJSONObject(panelKey(peer));
+                if (e == null || !e.has("subscribers")) return -1;
+                return Math.max(0, e.optInt("subscribers", -1));
+            } catch (Throwable t) {
+                return -1;
+            }
+        }
+    }
+
+    /** Merge one room from a panel response into the local catalog cache. */
+    public static void mergePanelRoom(@NonNull Context ctx, @Nullable String peer,
+                                      @Nullable java.util.List<String> tags, boolean hasTags,
+                                      int subscribers, boolean hasSubscribers) {
+        String key = panelKey(peer);
+        if (key.isEmpty()) return;
+        synchronized (PANEL_CACHE_LOCK) {
+            try {
+                org.json.JSONObject all = loadPanelCache(ctx);
+                org.json.JSONObject e = all.optJSONObject(key);
+                if (e == null) e = new org.json.JSONObject();
+                if (hasTags) {
+                    org.json.JSONArray arr = new org.json.JSONArray();
+                    for (String tag : SearchTokens.normalizeTags(tags)) arr.put(tag);
+                    e.put("tags", arr);
+                }
+                if (hasSubscribers) e.put("subscribers", Math.max(0, subscribers));
+                e.put("updatedAt", System.currentTimeMillis());
+                all.put(key, e);
+                sp(ctx).edit().putString(PANEL_CACHE_KEY, all.toString()).commit();
+            } catch (Throwable ignored) {}
+        }
+    }
+
     @NonNull public static String inviteLink(@NonNull Context ctx, @NonNull String peer) { return sp(ctx).getString(k(peer, "invite"), ""); }
     public static void setInviteLink(@NonNull Context ctx, @NonNull String peer, @Nullable String invite) { sp(ctx).edit().putString(k(peer, "invite"), invite == null ? "" : invite).apply(); }
 

@@ -98,6 +98,14 @@ public final class AvatarStore {
         catch (Throwable t) { return false; }
     }
 
+    /** True when any cached avatar file (static or animated) exists. */
+    public static boolean has(@NonNull Context ctx, @NonNull String jid) {
+        try {
+            return new File(dir(ctx), key(jid) + ".jpg").exists()
+                    || new File(dir(ctx), key(jid) + ".gif").exists();
+        } catch (Throwable t) { return false; }
+    }
+
     /**
      * Binds an avatar ImageView: animated GIF when the peer/entity has one,
      * otherwise the cached bitmap. Returns true when an image was set.

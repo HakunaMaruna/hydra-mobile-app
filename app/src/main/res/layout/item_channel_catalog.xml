@@ -83,6 +83,22 @@
             android:ellipsize="end" />
 
         <TextView
+            android:id="@+id/tags"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:background="@drawable/bg_chip_stroke"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:textColor="@color/hg_primary_text"
+            android:textAppearance="@style/TextAppearance.HG.Caption"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/members"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
