@@ -1644,8 +1644,110 @@ public class XmppManager {
         return ok;
     }
 
+    /** Minimal IQ result holder so Smack 4.5 doesn't drop unknown invite child elements. */
+    private static final class InviteResultIQ extends org.jivesoftware.smack.packet.IQ {
+        final String op;
+        final java.util.Map<String, String> attrs;
+        final java.util.List<InviteResultChild> children;
+        InviteResultIQ(String op, java.util.Map<String, String> attrs, java.util.List<InviteResultChild> children) {
+            super(op, INVITE_NS);
+            this.op = op;
+            this.attrs = attrs;
+            this.children = children;
+        }
+        @Override
+        protected org.jivesoftware.smack.packet.IQ.IQChildElementXmlStringBuilder getIQChildElementBuilder(
+                org.jivesoftware.smack.packet.IQ.IQChildElementXmlStringBuilder xml) {
+            for (java.util.Map.Entry<String, String> e : attrs.entrySet()) {
+                if (e.getKey() != null && e.getValue() != null) xml.attribute(e.getKey(), e.getValue());
+            }
+            if (children == null || children.isEmpty()) {
+                xml.setEmptyElement();
+                return xml;
+            }
+            xml.rightAngleBracket();
+            for (InviteResultChild c : children) {
+                xml.halfOpenElement(c.name);
+                for (java.util.Map.Entry<String, String> e : c.attrs.entrySet()) {
+                    if (e.getKey() != null && e.getValue() != null) xml.attribute(e.getKey(), e.getValue());
+                }
+                xml.closeEmptyElement();
+            }
+            return xml;
+        }
+    }
+
+    private static final class InviteResultChild {
+        final String name;
+        final java.util.Map<String, String> attrs;
+        InviteResultChild(String name, java.util.Map<String, String> attrs) {
+            this.name = name;
+            this.attrs = attrs;
+        }
+    }
+
+    /** Parses invite IQ result children by capturing their attributes. */
+    private static final class InviteResultIQProvider extends org.jivesoftware.smack.provider.IqProvider<InviteResultIQ> {
+        @Override
+        public InviteResultIQ parse(org.jivesoftware.smack.xml.XmlPullParser parser, int initialDepth,
+                                    org.jivesoftware.smack.packet.IqData iqData,
+                                    org.jivesoftware.smack.packet.XmlEnvironment xmlEnvironment,
+                                    org.jxmpp.JxmppContext jxmppContext)
+                throws org.jivesoftware.smack.xml.XmlPullParserException, java.io.IOException,
+                org.jivesoftware.smack.parsing.SmackParsingException, java.text.ParseException {
+            String name = parser.getName().toString();
+            java.util.Map<String, String> attrs = new java.util.LinkedHashMap<>();
+            int n = parser.getAttributeCount();
+            for (int i = 0; i < n; i++) {
+                String k = parser.getAttributeName(i).toString();
+                String v = parser.getAttributeValue(i);
+                if (k != null) attrs.put(k, v == null ? "" : v);
+            }
+            java.util.List<InviteResultChild> children = new java.util.ArrayList<>();
+            // Consume to end of this element, capturing direct child attrs.
+            while (true) {
+                org.jivesoftware.smack.xml.XmlPullParser.Event ev = parser.next();
+                if (ev == org.jivesoftware.smack.xml.XmlPullParser.Event.END_ELEMENT
+                        && parser.getDepth() == initialDepth) break;
+                if (ev == org.jivesoftware.smack.xml.XmlPullParser.Event.START_ELEMENT
+                        && parser.getDepth() == initialDepth + 1) {
+                    String cn = parser.getName().toString();
+                    java.util.Map<String, String> ca = new java.util.LinkedHashMap<>();
+                    int cnN = parser.getAttributeCount();
+                    for (int i = 0; i < cnN; i++) {
+                        String k = parser.getAttributeName(i).toString();
+                        String v = parser.getAttributeValue(i);
+                        if (k != null) ca.put(k, v == null ? "" : v);
+                    }
+                    children.add(new InviteResultChild(cn, ca));
+                }
+            }
+            return new InviteResultIQ(name, attrs, children);
+        }
+    }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean INVITE_PROVIDER_READY =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    private static void ensureInviteIqProvider() {
+        if (INVITE_PROVIDER_READY.get()) return;
+        synchronized (INVITE_PROVIDER_READY) {
+            if (INVITE_PROVIDER_READY.get()) return;
+            try {
+                InviteResultIQProvider p = new InviteResultIQProvider();
+                for (String op : new String[]{"created", "redeemed", "revoked", "invites", "pending", "approved", "rejected"}) {
+                    org.jivesoftware.smack.provider.ProviderManager.addIQProvider(op, INVITE_NS, p);
+                }
+            } catch (Throwable t) {
+                DiagLog.w("INVITE", "provider register failed: " + t);
+            }
+            INVITE_PROVIDER_READY.set(true);
+        }
+    }
+
     /** One invite IQ round-trip; returns the result stanza XML or null. */
     private String sendInviteIq(final String op, final String[][] attrs) {
+        ensureInviteIqProvider();
         if (conn == null || op == null) return null;
         connectionManager.ensureConnectedQuietly();
         AbstractXMPPConnection c = conn;
@@ -1684,7 +1786,9 @@ public class XmppManager {
             if (resp == null || resp.getType() != org.jivesoftware.smack.packet.IQ.Type.result) {
                 return null;
             }
-            return resp.toXML().toString();
+            String xmlResp = resp.toXML().toString();
+            DiagLog.i("INVITE", "iq " + op + " result len=" + xmlResp.length());
+            return xmlResp;
         } catch (Throwable t) {
             DiagLog.w("INVITE", "iq " + op + " failed: " + describe(t));
             return null;
