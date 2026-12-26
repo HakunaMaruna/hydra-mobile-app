@@ -103,6 +103,18 @@ class PublicRoomsTest(unittest.TestCase):
         self.assertEqual(["a@conference.localhost"],
                          [r["jid"] for r in changed["rooms"]])
 
+    def test_comment_threads_are_not_public_rooms(self):
+        comment_room = {"jid": "news_comments@conference.localhost", "name": "news_comments",
+                        "public": True, "description": "", "moderated": False, "membersOnly": False}
+        not_comment = {"jid": "notcomments@conference.localhost", "name": "notcomments",
+                       "public": True, "description": "", "moderated": False, "membersOnly": False}
+        with patch.object(public_api, "rooms", return_value=ROWS + [comment_room, not_comment]):
+            res = public_api.public_rooms()
+        self.assertEqual(["a@conference.localhost", "b@conference.localhost",
+                          "c@conference.localhost", "notcomments@conference.localhost"],
+                         [r["jid"] for r in res["rooms"]])
+        self.assertEqual(4, res["total"])
+
 
 if __name__ == "__main__":
     unittest.main()

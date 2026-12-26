@@ -908,7 +908,7 @@ public class XmppManager {
     @NonNull public java.util.List<Channel> listChannelCatalog() {
         ChatStore.init(ctx);
         java.util.List<Channel> out = new java.util.ArrayList<>();
-        if (conn == null) return applyPanelCatalogCache(withLocalChannels(out));
+        if (conn == null) return applyPanelCatalogCache(filterCatalogRooms(withLocalChannels(out)));
         try {
             org.jivesoftware.smackx.muc.MultiUserChatManager mgr =
                     org.jivesoftware.smackx.muc.MultiUserChatManager.getInstanceFor(conn);
@@ -929,11 +929,6 @@ public class XmppManager {
                     if (rawCatalogName.toLowerCase(java.util.Locale.ROOT).contains("(private")) continue;
                     String catalogJid = r.getJid().toString();
                     if (ChatStore.isBridgePeer(catalogJid)) continue;
-                    // Служебные комнаты комментариев (*_comments@conference.*) — не каналы каталога.
-                    String bareLower = catalogJid.trim().toLowerCase(java.util.Locale.ROOT);
-                    int atPos = bareLower.indexOf('@');
-                    String localLower = atPos > 0 ? bareLower.substring(0, atPos) : bareLower;
-                    if (localLower.endsWith("_comments") && bareLower.contains("@conference.")) continue;
                     Channel ch = new Channel();
                     ch.jid = catalogJid;
                     String nm = r.getName();
@@ -974,7 +969,25 @@ public class XmppManager {
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("MUC", "catalog list failed: " + t);
         }
-        return applyPanelCatalogCache(withLocalChannels(out));
+        return applyPanelCatalogCache(filterCatalogRooms(withLocalChannels(out)));
+    }
+
+    /**
+     * The catalog shows real channels/groups only. A channel's comments live in
+     * a sibling public room {@code <channel>_comments} (see
+     * {@link ChannelSettings#isDiscussionJid}); without this filter such a room
+     * is returned by disco#items and appears in the catalog as a separate
+     * channel/group, with its comments showing up as posts of that room.
+     */
+    @NonNull
+    static java.util.List<Channel> filterCatalogRooms(@NonNull java.util.List<Channel> rooms) {
+        java.util.List<Channel> out = new java.util.ArrayList<>(rooms.size());
+        for (Channel ch : rooms) {
+            if (ch == null || ch.jid == null) continue;
+            if (com.haligali.messenger.util.ChannelSettings.isDiscussionJid(ch.jid)) continue;
+            out.add(ch);
+        }
+        return out;
     }
 
     /** Overlay cached panel tags/subscriber counts on every catalog row. */

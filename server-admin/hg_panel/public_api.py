@@ -285,6 +285,16 @@ def _int_or_zero(value):
     except Exception:
         return 0
 
+
+def _is_comment_thread(jid):
+    """Comment threads live in <channel>_comments@conference.<service>: they are
+    storage for a channel's posts, not public rooms in their own right. The
+    mobile catalog and the public room directory must not expose them as
+    separate channels/groups (their comments would look like posts of a room)."""
+    local = (jid or "").split("@", 1)[0].strip().lower()
+    return local.endswith("_comments")
+
+
 def public_rooms(since=None, limit=None, offset=None):
     """Public room list with optional delta sync and pagination.
 
@@ -317,6 +327,8 @@ def public_rooms(since=None, limit=None, offset=None):
         if not r.get("public"):
             continue
         jid = r.get("jid") or ((r.get("name") or "") + "@" + MUC_SERVICE)
+        if _is_comment_thread(jid):
+            continue
         entry = {
             "name": r.get("name"), "title": r.get("title") or r.get("name"),
             "jid": jid,
