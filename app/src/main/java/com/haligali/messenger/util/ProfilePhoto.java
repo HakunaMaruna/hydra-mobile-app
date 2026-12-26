@@ -147,6 +147,28 @@ public final class ProfilePhoto {
         }
     }
 
+    /**
+     * Binds own avatar to an ImageView: animated GIF when installed, otherwise
+     * the static photo. Returns true when something was set.
+     */
+    public static boolean setImage(@NonNull android.widget.ImageView view, @NonNull Context ctx) {
+        try {
+            byte[] gif = loadGifBytes(ctx);
+            if (gif != null) {
+                try {
+                    view.setImageDrawable(new GifDrawable(gif));
+                    return true;
+                } catch (Exception ignored) {}
+            }
+            Bitmap bmp = load(ctx);
+            if (bmp != null) {
+                view.setImageBitmap(bmp);
+                return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
     /** Store already-encoded avatar bytes (e.g. restored from the server vCard). */
     public static boolean saveBytes(@NonNull Context ctx, byte[] bytes) {
         try {

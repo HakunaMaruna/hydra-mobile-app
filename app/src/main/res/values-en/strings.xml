@@ -715,4 +715,19 @@ cache</string>
     <string name="font_pacifico">Pacifico</string>
     <string name="attach_limit_photos">You can send up to %1$d photos</string>
     <string name="chat_mark_read">Mark as read</string>
+
+    <!-- HG Aurora: widget/crop strings -->
+    <string name="miniapp_widgets_show">Show widgets</string>
+    <string name="miniapp_widgets_hide">Hide widgets</string>
+    <string name="miniapp_widgets_add">Add widget</string>
+    <string name="miniapp_widgets_add_title">Add widget</string>
+    <string name="miniapp_widgets_remove">Remove widget</string>
+    <string name="miniapp_widgets_remove_title">Remove widget?</string>
+    <string name="miniapp_widgets_remove_message">Widget “%1$s” will be removed from the home screen.</string>
+    <string name="miniapp_widgets_remove_confirm">Remove</string>
+    <string name="miniapp_widget_removed">Widget removed</string>
+    <string name="miniapp_widget_added">Added to home screen</string>
+    <string name="avatar_crop_title">Choose the photo area</string>
+    <string name="avatar_crop_done">Done</string>
+    <string name="avatar_gif_saved">GIF avatar set</string>
 </resources>

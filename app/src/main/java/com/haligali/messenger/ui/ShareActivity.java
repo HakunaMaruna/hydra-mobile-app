@@ -200,9 +200,8 @@ public class ShareActivity extends BaseActivity {
                     photo.setVisibility(View.VISIBLE);
                     avatar.setVisibility(View.GONE);
                 } else {
-                    android.graphics.Bitmap bmp = AvatarStore.load(ShareActivity.this, it.peer);
-                    if (bmp != null) {
-                        photo.setImageBitmap(bmp);
+                    boolean hasPhoto = AvatarStore.setImage(photo, ShareActivity.this, it.peer);
+                    if (hasPhoto) {
                         photo.setVisibility(View.VISIBLE);
                         avatar.setVisibility(View.GONE);
                     } else {

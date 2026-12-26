@@ -43,6 +43,18 @@ object MiniAppWidgets {
     // Одноразовая инициализация списка виджетов значениями default_visible
     // из API. В APK нет захардкоженных id виджетов.
     private const val KEY_SEEDED = "widgets_seeded"
+    private const val KEY_SEEDED_V2 = "widgets_seeded_v2"
+    // Старые id виджетов (до выделения виджетов в отдельные сущности API).
+    private val LEGACY_WIDGET_IDS = mapOf(
+        "weather_app" to "weather_widget",
+        "weather" to "weather_widget",
+        "weather_web" to "weather_widget",
+        "currency_app" to "currency_widget",
+        "currency" to "currency_widget",
+        "vpn_indicator" to "vpn_widget",
+        "vpn" to "vpn_widget",
+        "bridge" to "bridge_widget"
+    )
 
     private var editMode = false
     // Защита от повторного входа в commitDrag: removeView() рассылает
@@ -72,49 +84,29 @@ object MiniAppWidgets {
         if (firstBind) {
             try { MiniAppRegistry.refreshCatalog(activity) } catch (t: Throwable) {}
             try { WidgetRegistry.loadCached(activity) } catch (t: Throwable) {}
+            // Старый кэш каталога (2 виджета) принудительно обновляем, чтобы
+            // вернуть пропавшие «Валюту» и «Мосты» без ожидания TTL.
+            val staleCatalog = WidgetRegistry.widgets.size < 3
+                    || WidgetRegistry.widgets.none { it.id == "bridge_widget" || it.miniappId == "bridge" }
             try {
-                WidgetRegistry.refresh(activity, force = false) {
+                WidgetRegistry.refresh(activity, force = staleCatalog) {
                     activity.runOnUiThread { if (activityRef === activity && rowRef != null) populate(activity, rowRef) }
                 }
             } catch (t: Throwable) {}
         }
-        // Обновляем прозрачность верхнего бара в зависимости от скрытия виджетов.
-        try {
-            val topOverlay = activity.findViewById<android.view.View>(
-                activity.resources.getIdentifier("chatsTopOverlay", "id", activity.packageName)
-            )
-            val hidden = isHidden(activity)
-            if (topOverlay != null) {
-                topOverlay.setBackgroundColor(
-                    if (hidden) android.graphics.Color.TRANSPARENT
-                    else activity.getColor(com.haligali.messenger.R.color.chats_bg)
-                )
-            }
-        } catch (t: Throwable) {}
-
+        val hidden = isHidden(activity)
+        bindToggle(activity, hidden)
         if (row == null) return
 
-        // Если виджеты скрыты — показываем только кнопку «показать».
-        if (isHidden(activity)) {
-            val hsv = row.parent as? android.widget.HorizontalScrollView
-            hsv?.visibility = android.view.View.VISIBLE
+        // Скрытые виджеты убираем полностью (GONE), чтобы список чатов занимал место.
+        val hsv = row.parent as? android.widget.HorizontalScrollView
+        if (hidden) {
+            hsv?.visibility = android.view.View.GONE
+            stopShake()
             row.removeAllViews()
             containers.clear()
-            val showBtn = ImageButton(activity)
-            showBtn.setImageResource(com.haligali.messenger.R.drawable.ic_eye)
-            showBtn.background = null
-            // Цвет иконки из темы HG Aurora — корректно выглядит и в светлой, и в тёмной теме.
-            showBtn.setColorFilter(activity.getColor(R.color.chats_text_primary))
-            val showParams = LinearLayout.LayoutParams(dp(activity, BTN_SIZE_DP), dp(activity, BTN_SIZE_DP))
-            showParams.setMargins(dp(activity, 4), 0, dp(activity, 4), 0)
-            showParams.gravity = android.view.Gravity.CENTER_VERTICAL
-            showBtn.layoutParams = showParams
-            showBtn.contentDescription = activity.getString(R.string.miniapp_widgets_show)
-            showBtn.setOnClickListener { setHidden(activity, false) }
-            row.addView(showBtn)
             return
         }
-        val hsv = row.parent as? android.widget.HorizontalScrollView
         hsv?.visibility = android.view.View.VISIBLE
 
         stopShake()
@@ -211,21 +203,6 @@ object MiniAppWidgets {
             }
         }
 
-        // Кнопка "скрыть виджеты" (значок без блока).
-        val hideBtn = ImageButton(activity)
-        hideBtn.setImageResource(com.haligali.messenger.R.drawable.ic_eye)
-        hideBtn.background = null
-        hideBtn.setColorFilter(activity.getColor(R.color.chats_text_primary))
-        val hideParams = LinearLayout.LayoutParams(dp(activity, BTN_SIZE_DP), dp(activity, BTN_SIZE_DP))
-        hideParams.setMargins(dp(activity, 8), 0, 0, 0)
-        hideParams.gravity = android.view.Gravity.CENTER_VERTICAL
-        hideBtn.layoutParams = hideParams
-        hideBtn.contentDescription = activity.getString(R.string.miniapp_widgets_hide)
-        hideBtn.setOnClickListener {
-            setHidden(activity, true)
-        }
-        row.addView(hideBtn)
-
         // Кнопка "+" в той же строке для добавления других виджетов.
         val plus = ImageButton(activity)
         plus.setImageResource(com.haligali.messenger.R.drawable.ic_plus)
@@ -245,6 +222,16 @@ object MiniAppWidgets {
         if (!editMode) startAutoRefresh()
     }
 
+    private fun bindToggle(activity: Activity, hidden: Boolean) {
+        val toggle = activity.findViewById<ImageButton>(R.id.widgetsToggle) ?: return
+        toggle.setImageResource(if (hidden) R.drawable.ic_eye_off else R.drawable.ic_eye)
+        toggle.setColorFilter(activity.getColor(R.color.chats_text_primary))
+        toggle.contentDescription = activity.getString(
+            if (hidden) R.string.miniapp_widgets_show else R.string.miniapp_widgets_hide
+        )
+        toggle.setOnClickListener { setHidden(activity, !isHidden(activity)) }
+    }
+
     fun isHidden(activity: Activity): Boolean {
         return activity.getSharedPreferences(prefsName(activity), android.content.Context.MODE_PRIVATE)
             .getBoolean(KEY_HIDDEN, false)
@@ -260,7 +247,8 @@ object MiniAppWidgets {
         visibleIds.clear()
         val sp = activity.getSharedPreferences(prefsName(activity), android.content.Context.MODE_PRIVATE)
         val raw = sp.getString(KEY_VISIBLE, "") ?: ""
-        val saved = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val rawIds = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val saved = rawIds.map { LEGACY_WIDGET_IDS[it] ?: it }.distinct()
         val known = WidgetRegistry.widgets.map { it.id }.toSet()
         if (known.isEmpty()) {
             visibleIds.addAll(saved)
@@ -268,13 +256,21 @@ object MiniAppWidgets {
         }
         // Оставляем только реально существующие виджеты из API.
         visibleIds.addAll(saved.filter { it in known })
-        if (!sp.getBoolean(KEY_SEEDED, false)) {
+        val migratedV2 = sp.getBoolean(KEY_SEEDED_V2, false)
+        if (!migratedV2) {
+            // Одноразовое восстановление дефолтных виджетов после миграции id
+            // (у пользователей, у которых они пропали из-за смены каталога).
             for (id in WidgetRegistry.defaultIds()) {
                 if (id !in visibleIds) visibleIds.add(id)
             }
-            sp.edit().putBoolean(KEY_SEEDED, true).apply()
+            val catalogReady = WidgetRegistry.widgets.size >= 3
+                    || WidgetRegistry.widgets.any { it.id == "currency_widget" || it.id == "bridge_widget" }
+            val editor = sp.edit()
+            if (!sp.getBoolean(KEY_SEEDED, false)) editor.putBoolean(KEY_SEEDED, true)
+            if (catalogReady) editor.putBoolean(KEY_SEEDED_V2, true)
+            editor.apply()
             saveVisible(activity)
-        } else if (visibleIds.toSet() != saved.toSet()) {
+        } else if (visibleIds.toSet() != rawIds.toSet()) {
             saveVisible(activity)
         }
     }
@@ -584,11 +580,9 @@ object MiniAppWidgets {
             Toast.makeText(activity, activity.getString(R.string.miniapp_widgets_all_added), Toast.LENGTH_SHORT).show()
             return
         }
-        val names = available.map {
-            if (it.miniappId.isNotBlank()) "${it.title} (${it.miniappId})" else it.title
-        }.toTypedArray()
+        val names = available.map { it.title }.toTypedArray()
         com.haligali.messenger.ui.modal.AppDialogs.builder(activity)
-            .setTitle("Добавить виджет")
+            .setTitle(activity.getString(R.string.miniapp_widgets_add_title))
             .setItems(names) { _, which ->
                 visibleIds.add(available[which].id)
                 saveVisible(activity)

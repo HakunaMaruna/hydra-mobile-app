@@ -189,13 +189,7 @@ public class CommunityAddChatsActivity extends BaseActivity {
 
     private String displayTitle(Conversation c) {
         String raw = c.title == null || c.title.isEmpty() ? c.peer : c.title;
-        String text = XmppManager.displayName(raw);
-        if (!c.isShop && c.type != ChatType.FAVORITES
-                && !com.haligali.messenger.data.ChatStore.isBridgePeer(c.peer)) {
-            String at = com.haligali.messenger.util.Usernames.atName(c.peer);
-            if (!at.isEmpty()) text = at;
-        }
-        return text;
+        return XmppManager.displayName(raw);
     }
 
     private final class Adapter extends BaseAdapter {
@@ -219,10 +213,9 @@ public class CommunityAddChatsActivity extends BaseActivity {
             String name = displayTitle(c);
             title.setText(name);
 
-            Bitmap bmp = AvatarStore.load(CommunityAddChatsActivity.this, c.peer);
-            int sys = AvatarStore.systemBotAvatarRes(c.peer);
-            if (bmp != null) {
-                photo.setImageBitmap(bmp);
+            boolean hasPhoto = AvatarStore.setImage(photo, CommunityAddChatsActivity.this, c.peer);
+            int sys = hasPhoto ? 0 : AvatarStore.systemBotAvatarRes(c.peer);
+            if (hasPhoto) {
                 photo.setVisibility(View.VISIBLE);
                 avatar.setVisibility(View.GONE);
             } else if (sys != 0) {

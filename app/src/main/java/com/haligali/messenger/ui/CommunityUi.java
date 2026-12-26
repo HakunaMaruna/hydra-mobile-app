@@ -304,11 +304,6 @@ public final class CommunityUi {
 
         String titleText = c.title == null || c.title.isEmpty() ? c.peer : c.title;
         titleText = XmppManager.displayName(titleText);
-        if (!c.isShop && c.type != com.haligali.messenger.model.ChatType.FAVORITES
-                && !com.haligali.messenger.data.ChatStore.isBridgePeer(c.peer)) {
-            String at = com.haligali.messenger.util.Usernames.atName(c.peer);
-            if (!at.isEmpty()) titleText = at;
-        }
         if (title != null) title.setText(titleText);
 
         String previewText = c.lastMessage == null ? ""

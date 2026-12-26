@@ -108,8 +108,8 @@ public class BotProfileActivity extends BaseActivity {
         mine = own != null && owner != null && own.equalsIgnoreCase(owner);
 
         TextView title = findViewById(R.id.profileTitle);
+        if (title != null) title.setText(displayName);
         String at = Usernames.atName(botJid);
-        if (title != null) title.setText(at.isEmpty() ? displayName : at);
         findViewById(R.id.back).setOnClickListener(v -> finish());
         // "?" opens the matching docs section in the browser for system bots.
         View helpBtn = findViewById(R.id.botHelpBtn);

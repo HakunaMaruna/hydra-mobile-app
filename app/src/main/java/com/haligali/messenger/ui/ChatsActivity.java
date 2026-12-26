@@ -1118,10 +1118,13 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
     private void bindInviteAvatar(View card, String peerJid, String fallbackName) {
         TextView letter = card.findViewById(R.id.invAvatar);
         ImageView photo = card.findViewById(R.id.invPhoto);
-        android.graphics.Bitmap bmp = peerJid == null ? null
-                : com.haligali.messenger.util.AvatarStore.load(this, peerJid);
-        if (photo != null && bmp != null) {
-            photo.setImageBitmap(bmp);
+        boolean hasPhoto = false;
+        if (photo != null && peerJid != null) {
+            try {
+                hasPhoto = com.haligali.messenger.util.AvatarStore.setImage(photo, this, peerJid);
+            } catch (Exception ignored) {}
+        }
+        if (photo != null && hasPhoto) {
             photo.setVisibility(View.VISIBLE);
             if (letter != null) letter.setVisibility(View.GONE);
             return;
@@ -1527,12 +1530,8 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                     presenceDot.setVisibility(View.GONE);
                 }
             }
-            String titleText = XmppManager.displayName(c.title.isEmpty()?c.peer:c.title);
-            if (!c.isShop && c.type != com.haligali.messenger.model.ChatType.FAVORITES
-                    && !com.haligali.messenger.data.ChatStore.isBridgePeer(c.peer)) {
-                String at = com.haligali.messenger.util.Usernames.atName(c.peer);
-                if (!at.isEmpty()) titleText = at;
-            }
+            // Всегда человеческое имя: @username/JID в списке чатов не показываем.
+            String titleText = XmppManager.displayName(c.title.isEmpty() ? c.peer : c.title);
             int audience = (c.type == com.haligali.messenger.model.ChatType.CHANNEL
                     || c.type == com.haligali.messenger.model.ChatType.GROUP)
                     ? memberCounts.getOrDefault(c.peer, 0) : 0;

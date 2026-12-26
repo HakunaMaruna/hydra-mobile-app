@@ -429,12 +429,11 @@ public class ChannelCatalogActivity extends BaseActivity {
                 });
             }
 
-            String title = (ch.name == null || ch.name.isEmpty()) ? ch.jid : ch.name;
+            String title = (ch.name == null || ch.name.isEmpty())
+                    ? XmppManager.displayName(ch.jid) : ch.name;
             String letter = title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.getDefault());
             avatar.setText(letter);
-            android.graphics.Bitmap bmp = AvatarStore.load(ChannelCatalogActivity.this, ch.jid);
-            if (bmp != null) {
-                avatarPhoto.setImageBitmap(bmp);
+            if (AvatarStore.setImage(avatarPhoto, ChannelCatalogActivity.this, ch.jid)) {
                 avatarPhoto.setVisibility(View.VISIBLE);
                 avatar.setVisibility(View.GONE);
             } else {

@@ -219,11 +219,7 @@ public class ForwardPickerActivity extends BaseActivity {
         name.setEllipsize(TextUtils.TruncateAt.END);
 
         TextView sub = new TextView(this);
-        sub.setText(it.peer);
-        sub.setTextSize(13);
-        sub.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
-        sub.setSingleLine(true);
-        sub.setEllipsize(TextUtils.TruncateAt.END);
+        sub.setVisibility(View.GONE);
 
         texts.addView(name);
         texts.addView(sub);
