@@ -364,6 +364,8 @@
     <string name="contacts_sync_footer">Matches are shown only with mutual consent: both users added a number and enabled contact discovery.</string>
     <string name="settings_my_profile">My profile</string>
     <string name="privacy_group_title">Privacy</string>
+    <string name="privacy_messages_title">Who can message me</string>
+    <string name="privacy_messages_hint">Everyone, or friends only. Friends need an accepted request first</string>
     <string name="privacy_photo_title">Profile photo</string>
     <string name="privacy_photo_hint">Who can see your profile photo</string>
     <string name="privacy_online_title">Online visibility</string>
@@ -375,9 +377,12 @@
     <string name="privacy_blocked_title">Blocked users</string>
     <string name="privacy_blocked_empty">No blocked users</string>
     <string name="privacy_blocked_hint">Their messages will not reach you</string>
-    <string name="privacy_note_server">Photo and online status are applied on the server; read receipts and typing indicators apply on this device.</string>
+    <string name="privacy_note_server">Photo, online status and message access are applied on the server; read receipts and typing indicators apply on this device.</string>
     <string name="audience_everybody">Everybody</string>
+    <string name="audience_friends">Friends</string>
     <string name="audience_nobody">Nobody</string>
+    <string name="privacy_message_request_sent">Friend request sent. You can message once it is accepted.</string>
+    <string name="privacy_message_request_pending">Friend request already sent. Wait for it to be accepted before messaging.</string>
     <string name="block_user">Block</string>
     <string name="unblock_user">Unblock</string>
     <string name="user_blocked_toast">User blocked</string>

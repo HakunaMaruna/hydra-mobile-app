@@ -594,6 +594,8 @@
     <string name="contacts_sync_footer">Совпадения показываются только при взаимном согласии: оба пользователя добавили номер и включили поиск по контактам.</string>
     <string name="settings_my_profile">Мой профиль</string>
     <string name="privacy_group_title">Приватность</string>
+    <string name="privacy_messages_title">Кто может мне писать</string>
+    <string name="privacy_messages_hint">Все или только друзья. С друзьями сначала нужна заявка</string>
     <string name="privacy_photo_title">Фото профиля</string>
     <string name="privacy_photo_hint">Кто может видеть фото вашего профиля</string>
     <string name="privacy_online_title">Видимость в сети</string>
@@ -605,9 +607,12 @@
     <string name="privacy_blocked_title">Заблокированные пользователи</string>
     <string name="privacy_blocked_empty">Нет заблокированных пользователей</string>
     <string name="privacy_blocked_hint">Их сообщения не будут доходить до вас</string>
-    <string name="privacy_note_server">Фото и статус в сети применяются на сервере, отметки о прочтении и индикатор печати действуют на этом устройстве.</string>
+    <string name="privacy_note_server">Фото, статус в сети и доступ к сообщениям применяются на сервере, отметки о прочтении и индикатор печати действуют на этом устройстве.</string>
     <string name="audience_everybody">Все</string>
+    <string name="audience_friends">Друзья</string>
     <string name="audience_nobody">Никто</string>
+    <string name="privacy_message_request_sent">Заявка в друзья отправлена. После её принятия вы сможете писать сообщения.</string>
+    <string name="privacy_message_request_pending">Заявка в друзья уже отправлена. Дождитесь её принятия, чтобы писать сообщения.</string>
     <string name="block_user">Заблокировать</string>
     <string name="unblock_user">Разблокировать</string>
     <string name="user_blocked_toast">Пользователь заблокирован</string>

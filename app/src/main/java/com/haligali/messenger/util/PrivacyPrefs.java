@@ -27,6 +27,12 @@ public final class PrivacyPrefs {
     public static final int AUDIENCE_EVERYBODY = 0;
     public static final int AUDIENCE_NOBODY = 1;
 
+    /** Who may start/publish direct messages to this account. */
+    public static final int MESSAGE_EVERYBODY = 0;
+    public static final int MESSAGE_FRIENDS = 1;
+    /** Custom vCard-temp field shared by Hydra clients (default "all"). */
+    public static final String VCARD_FIELD = "X-HYDRA-MSG-PRIVACY";
+
     private PrivacyPrefs() {}
 
     private static SharedPreferences sp(Context c) {
@@ -57,6 +63,28 @@ public final class PrivacyPrefs {
 
     public static boolean isOnlineHidden(@NonNull Context c) {
         return onlineAudience(c) == AUDIENCE_NOBODY;
+    }
+
+    /**
+     * Who may message without a friendship: EVERYBODY (default) or FRIENDS.
+     * Stored on the account vCard so all Hydra clients and the web version
+     * see the same setting; the local pref mirrors it for fast checks.
+     */
+    public static int messageAudience(@NonNull Context c) {
+        return sp(c).getInt("message_audience", MESSAGE_EVERYBODY);
+    }
+
+    public static void setMessageAudience(@NonNull Context c, int audience) {
+        sp(c).edit().putInt("message_audience", audience).apply();
+    }
+
+    public static boolean isFriendsOnlyMessages(@NonNull Context c) {
+        return messageAudience(c) == MESSAGE_FRIENDS;
+    }
+
+    /** vCard field value: "friends" or "all". */
+    @NonNull public static String messagePrivacyValue(@NonNull Context c) {
+        return isFriendsOnlyMessages(c) ? "friends" : "all";
     }
 
     /** Send XEP-0333 "displayed" chat markers (device-local). Default on. */

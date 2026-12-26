@@ -158,6 +158,18 @@ public final class MessageProcessor {
             com.haligali.messenger.util.DiagLog.i("BLOCK", "dropped incoming from blocked peer=" + peer);
             return;
         }
+        // Message privacy: when this account accepts messages from friends
+        // only, direct stanzas from non-friends are dropped before they can
+        // create a chat, call, reaction or unread badge. Groups/channels are
+        // unaffected. The sender normally asks for friendship first; this is
+        // the recipient-side enforcement for older/foreign clients.
+        if (!outgoing && !conference && ctx != null
+                && com.haligali.messenger.util.PrivacyPrefs.isFriendsOnlyMessages(ctx)
+                && !com.haligali.messenger.util.FriendsStore.isFriend(ctx, peer)) {
+            com.haligali.messenger.util.DiagLog.i("PRIVACY",
+                    "dropped incoming from non-friend peer=" + peer);
+            return;
+        }
         // Call signaling is a plaintext control body between two users. It
         // must reach the call manager and never become a chat message, an
         // unread counter or a reaction target. Only LIVE stanzas may start a
@@ -629,6 +641,9 @@ public final class MessageProcessor {
                     // Reciprocate exactly once; never answer replay traffic.
                     if (!archivedKey) xmpp.announceKey(peer, true);
                     xmpp.emitKeyUpdate(peer);
+                    // Deliver messages that were waiting for this key (e.g. a
+                    // first message to a non-friend who allows everyone to write).
+                    if (!archivedKey) xmpp.resendPendingForPeer(peer);
                 } else if (!archivedKey && xmpp.shouldReplyKeyAnnouncement(peer)) {
                     // The peer may have lost *our* key while theirs is unchanged
                     // here, so answer back once; the 5-minute floor and 10s

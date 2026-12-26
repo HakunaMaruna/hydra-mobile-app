@@ -334,6 +334,7 @@ public final class ConnectionManager {
                     }
                 }, "omemo-init").start();
                 xmpp.emitConnected(xmpp.ownBareJid());
+                xmpp.beginOwnPrivacySync();
                 xmpp.publishAvatar();
                 xmpp.applyOnlinePrivacy();
                 xmpp.refreshBlockList();

@@ -4029,11 +4029,40 @@ public class XmppManager {
         }, "profile-bio-publish").start();
     }
 
+    private volatile boolean ownMessagePrivacySynced = false;
+
+    /** Re-read own message audience from the account vCard on next profile publish. */
+    public void beginOwnPrivacySync() {
+        ownMessagePrivacySynced = false;
+    }
+
+    /** Publish the just-chosen message audience explicitly (overrides stale server copy). */
+    public void publishOwnMessagePrivacy() {
+        ownMessagePrivacySynced = true;
+        publishOwnProfileBio();
+    }
+
     private void publishOwnProfileBioInternal(org.jivesoftware.smackx.vcardtemp.VCardManager vm,
                                               org.jxmpp.jid.EntityBareJid selfJid) {
         try {
             org.jivesoftware.smackx.vcardtemp.packet.VCard vc = vm.loadVCard(selfJid);
             if (vc == null) vc = new org.jivesoftware.smackx.vcardtemp.packet.VCard();
+            // Pull the account-level setting once per connection so a value
+            // changed on the web/another device is honoured before republishing.
+            if (!ownMessagePrivacySynced && ctx != null) {
+                ownMessagePrivacySynced = true;
+                try {
+                    String serverVal = vc.getField(com.haligali.messenger.util.PrivacyPrefs.VCARD_FIELD);
+                    if (serverVal != null && !serverVal.trim().isEmpty()) {
+                        com.haligali.messenger.util.PrivacyPrefs.setMessageAudience(ctx,
+                                "friends".equalsIgnoreCase(serverVal.trim())
+                                        ? com.haligali.messenger.util.PrivacyPrefs.MESSAGE_FRIENDS
+                                        : com.haligali.messenger.util.PrivacyPrefs.MESSAGE_EVERYBODY);
+                    }
+                } catch (Throwable t) {
+                    com.haligali.messenger.util.DiagLog.w("PRIVACY", "own vCard privacy sync failed: " + t);
+                }
+            }
             applyOwnProfileFields(vc);
             // Do not erase an existing server avatar when only bio changes.
             vm.saveVCard(vc);
@@ -4056,6 +4085,10 @@ public class XmppManager {
             nick = nick == null ? "" : nick.trim();
             vc.setNickName(nick);
             vc.setField("FN", nick);
+            // Message privacy is published in the account vCard so Android,
+            // web and any future client read the same audience value.
+            vc.setField(com.haligali.messenger.util.PrivacyPrefs.VCARD_FIELD,
+                    com.haligali.messenger.util.PrivacyPrefs.messagePrivacyValue(ctx));
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("PROFILE", "applyOwnProfileFields failed: " + t);
         }
@@ -5108,6 +5141,117 @@ public class XmppManager {
         return com.haligali.messenger.util.MamArchiveHelper.stanzaKey(r);
     }
 
+    private final java.util.Map<String, String> peerMsgPrivacyCache =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<String, Long> peerMsgPrivacyCacheAt =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long PEER_MSG_PRIVACY_TTL_MS = 60_000L;
+
+    /** Read the peer's vCard message audience: "friends" or "all" (fail-open). */
+    private String peerMessagePrivacy(@NonNull String peerBare) {
+        String peer = normalizeJid(peerBare);
+        if (peer == null || peer.isEmpty()) return "all";
+        Long at = peerMsgPrivacyCacheAt.get(peer);
+        String cached = peerMsgPrivacyCache.get(peer);
+        long now = System.currentTimeMillis();
+        if (cached != null && at != null && now - at < PEER_MSG_PRIVACY_TTL_MS) return cached;
+        String value = "all";
+        try {
+            AbstractXMPPConnection c = conn;
+            if (c != null && c.isConnected() && c.isAuthenticated()) {
+                org.jivesoftware.smackx.vcardtemp.VCardManager vm =
+                        org.jivesoftware.smackx.vcardtemp.VCardManager.getInstanceFor(c);
+                org.jivesoftware.smackx.vcardtemp.packet.VCard vc =
+                        vm.loadVCard(JidCreate.entityBareFrom(peer));
+                String f = vc == null ? null : vc.getField(com.haligali.messenger.util.PrivacyPrefs.VCARD_FIELD);
+                if (f != null && "friends".equalsIgnoreCase(f.trim())) value = "friends";
+            }
+        } catch (Throwable t) {
+            // Fail open: an unreadable profile must not block normal messaging.
+            com.haligali.messenger.util.DiagLog.w("PRIVACY", "peer vCard read failed peer=" + peer + ": " + t);
+        }
+        peerMsgPrivacyCache.put(peer, value);
+        peerMsgPrivacyCacheAt.put(peer, now);
+        return value;
+    }
+
+    /** True if this peer only accepts messages from accepted friends. */
+    private boolean peerRequiresFriendship(@NonNull String peerBare) {
+        if (ctx == null) return false;
+        String peer = normalizeJid(peerBare);
+        if (peer == null || peer.isEmpty() || isConferenceJid(peer)) return false;
+        if (com.haligali.messenger.util.FriendsStore.isFriend(ctx, peer)) return false;
+        return "friends".equalsIgnoreCase(peerMessagePrivacy(peer));
+    }
+
+    /** Quiet variant used by background auto-resend (no error toasts/requests). */
+    private boolean peerAllowsDirectMessageQuiet(@NonNull String peerBare) {
+        return !peerRequiresFriendship(peerBare);
+    }
+
+    /**
+     * Gate for direct 1:1 sends. Returns true when the message may proceed;
+     * otherwise the peer's "friends only" audience triggers a friend request
+     * (or auto-accepts an incoming one) and shows the matching notice.
+     */
+    private boolean ensurePeerAllowsDirectMessage(@NonNull String peerBare) {
+        if (ctx == null) return true;
+        String peer = normalizeJid(peerBare);
+        if (peer == null || peer.isEmpty() || isConferenceJid(peer)
+                || com.haligali.messenger.data.ChatStore.isFavoritesPeer(peer)) return true;
+        if (!peerRequiresFriendship(peer)) return true;
+        boolean alreadyRequested = com.haligali.messenger.util.FriendsStore.hasOutgoing(ctx, peer);
+        if (com.haligali.messenger.util.FriendsStore.hasIncoming(ctx, peer)) {
+            // Mutual request: accepting makes both sides friends immediately.
+            requestFriend(peer);
+            if (com.haligali.messenger.util.FriendsStore.isFriend(ctx, peer)) return true;
+        } else if (!alreadyRequested) {
+            requestFriend(peer);
+        }
+        emitError(com.haligali.messenger.util.Str.get(alreadyRequested
+                ? R.string.privacy_message_request_pending
+                : R.string.privacy_message_request_sent));
+        return false;
+    }
+
+    /** Auto-resend pending messages once the peer's encryption key arrives. */
+    void resendPendingForPeer(@NonNull String peerBare) {
+        final String peer = normalizeJid(peerBare);
+        if (peer == null || peer.isEmpty()) return;
+        new Thread(() -> {
+            try { Thread.sleep(800); } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            try {
+                if (!peerAllowsDirectMessageQuiet(peer)) return;
+                AbstractXMPPConnection c = conn;
+                if (c == null || !c.isConnected() || !c.isAuthenticated()) return;
+                long recent = System.currentTimeMillis() - 30L * 60 * 1000L;
+                java.util.List<com.haligali.messenger.model.Msg> list =
+                        com.haligali.messenger.data.ChatStore.messagesFor(peer);
+                int sent = 0;
+                for (com.haligali.messenger.model.Msg m : list) {
+                    if (sent >= 10) break;
+                    if (m == null || !m.outgoing || m.status > 0 || m.timestamp < recent) continue;
+                    if (m.mediaKind != null && !m.mediaKind.isEmpty()) {
+                        if (m.mediaUrl != null && !m.mediaUrl.isEmpty()
+                                && m.mediaKey != null && !m.mediaKey.isEmpty()) {
+                            if (resendMediaDescriptor(m)) sent++;
+                        }
+                    } else if (m.text != null && !m.text.isEmpty()
+                            && !m.text.startsWith("HGMEDIA1:")) {
+                        if (sendExistingTextMessage(m)) sent++;
+                    }
+                }
+                if (sent > 0) com.haligali.messenger.util.DiagLog.i("SEND",
+                        "auto-resent " + sent + " pending message(s) to=" + peer);
+            } catch (Throwable t) {
+                com.haligali.messenger.util.DiagLog.w("SEND", "auto-resend for peer failed: " + t);
+            }
+        }, "resend-peer").start();
+    }
+
     private String missingDirectKeyError(String peer, String item) {
         try {
             if (ctx != null && !com.haligali.messenger.util.FriendsStore.isFriend(ctx, peer)
@@ -5182,9 +5326,6 @@ public class XmppManager {
                 // a timestamp after the clear and pass the filter on their own; a
                 // forgotten marker let the next MAM replay resurrect history the
                 // user explicitly cleared on this device.
-                if (!com.haligali.messenger.util.FriendsStore.isFriend(ctx, bare)) {
-                    requestFriend(bare);
-                }
             }
         } catch (Throwable ignored) {}
         try {
@@ -5207,6 +5348,9 @@ public class XmppManager {
             }
             if (c == null || !c.isConnected() || !c.isAuthenticated()) { emitError("not connected"); return false; }
             String peer = normalizeJid(toBareJid);
+            // Respect the recipient's "who can message me" audience. When it
+            // is friends-only, a friend request is sent instead of the message.
+            if (!ensurePeerAllowsDirectMessage(peer)) return false;
             // The lock in the chat header controls this flag: when it is off the
             // message goes out as plain text and no key exchange is started.
             boolean encryptOn = com.haligali.messenger.util.ChannelSettings
@@ -5263,12 +5407,21 @@ public class XmppManager {
                 }
             } else if (encryptOn) {
                 // Fail closed: no key for this peer means the message is not
-                // sent at all. Favourites never reach this branch — it is a
-                // local thread handled before any stanza is built.
-                com.haligali.messenger.util.DiagLog.w("SEND", "no key for peer, not sending plaintext");
+                // sent yet. Favourites never reach this branch — it is a
+                // local thread handled before any stanza is built. Keep an
+                // optimistic pending copy and deliver it automatically when
+                // the peer's key arrives (non-friends may write by default).
+                com.haligali.messenger.util.DiagLog.w("SEND", "no key for peer, pending until key exchange");
                 announceKey(peer, true);
-                emitError(missingDirectKeyError(peer, com.haligali.messenger.util.Str.get(R.string.xmpp_item_message)));
-                return false;
+                String pendingId = java.util.UUID.randomUUID().toString();
+                Msg pendingOut = new Msg(peer, true, text, true);
+                pendingOut.id = pendingId;
+                pendingOut.status = 0;
+                pendingOut.silent = silent;
+                pendingOut.expiresAt = messageExpiry(peer, System.currentTimeMillis());
+                if (replyToId != null) { pendingOut.replyToId = replyToId; pendingOut.replyPreview = replyPreview; }
+                com.haligali.messenger.data.ChatStore.addMessage(pendingOut);
+                return true;
             } else {
                 body = text;
             }
@@ -5604,6 +5757,10 @@ public class XmppManager {
                     if (i % 10 == 0) connectionManager.ensureConnectedBlocking();
                 }
             }
+            if (!ensurePeerAllowsDirectMessage(peer)) {
+                com.haligali.messenger.data.ChatStore.deleteMessageLocal(peer, out.id);
+                return out;
+            }
             // Upload encrypted blob first (works over HTTP even if XMPP is flaky).
             final String msgId = out.id;
             com.haligali.messenger.util.MediaStore.UploadResult up =
@@ -5841,6 +5998,10 @@ public class XmppManager {
                     if (i % 10 == 0) connectionManager.ensureConnectedBlocking();
                 }
             }
+            if (!ensurePeerAllowsDirectMessage(peer)) {
+                com.haligali.messenger.data.ChatStore.deleteMessageLocal(peer, out.id);
+                return out;
+            }
             // Upload every image.
             java.util.ArrayList<com.haligali.messenger.util.MediaStore.UploadResult> ups = new java.util.ArrayList<>();
             java.util.ArrayList<String> mimes = new java.util.ArrayList<>();
@@ -6036,6 +6197,7 @@ public class XmppManager {
                 return false;
             }
             String peer = bare(msg.peer);
+            if (!ensurePeerAllowsDirectMessage(peer)) return false;
             com.haligali.messenger.util.MediaStore.UploadResult up =
                     new com.haligali.messenger.util.MediaStore.UploadResult(msg.mediaUrl, msg.mediaKey);
             String body = com.haligali.messenger.util.MediaStore.buildMediaBody(msg.mediaKind, up, msg.mime,
@@ -6123,6 +6285,7 @@ public class XmppManager {
             AbstractXMPPConnection c = conn;
             if (c == null || !c.isConnected() || !c.isAuthenticated()) return false;
             String peer = normalizeJid(m.peer);
+            if (!peerAllowsDirectMessageQuiet(peer)) return false;
             boolean encryptOn = com.haligali.messenger.util.ChannelSettings.chatEncryption(ctx, peer);
             if (encryptOn && com.haligali.messenger.util.OmemoSupport.get().contactSupportsOmemo(peer)) {
                 String preview = m.replyPreview == null ? null : xmlSafe(m.replyPreview);
@@ -6933,6 +7096,7 @@ public class XmppManager {
     /** Send a shop order as an encrypted XMPP message. */
     public boolean sendOrder(@NonNull String shopBareJid, @NonNull String orderJson) {
         String peer = bare(shopBareJid);
+        if (!ensurePeerAllowsDirectMessage(peer)) return false;
         PublicKey recipient = contactPublicKey(normalizeJid(peer));
         String body;
         if (recipient == null) {
@@ -6989,6 +7153,9 @@ public class XmppManager {
     public void logout() {
         try { if (conn != null) { try { conn.disconnect(); } catch (Throwable ignored) {} } } catch (Throwable ignored) {}
         conn = null;
+        ownMessagePrivacySynced = false;
+        peerMsgPrivacyCache.clear();
+        peerMsgPrivacyCacheAt.clear();
         try {
             prefs.edit()
                     .putBoolean("saved", false)

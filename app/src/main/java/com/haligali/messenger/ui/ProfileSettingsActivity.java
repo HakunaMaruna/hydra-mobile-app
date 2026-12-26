@@ -34,6 +34,7 @@ public class ProfileSettingsActivity extends BaseActivity {
     private TextView photoState;
     private TextView photoRemove;
     private View photoRemoveDivider;
+    private TextView messageAudienceValue;
     private TextView photoAudienceValue;
     private TextView onlineAudienceValue;
     private TextView blockedInfo;
@@ -89,6 +90,7 @@ public class ProfileSettingsActivity extends BaseActivity {
             Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
         });
 
+        messageAudienceValue = findViewById(R.id.messageAudienceValue);
         photoAudienceValue = findViewById(R.id.photoAudienceValue);
         onlineAudienceValue = findViewById(R.id.onlineAudienceValue);
         blockedInfo = findViewById(R.id.blockedInfo);
@@ -103,6 +105,7 @@ public class ProfileSettingsActivity extends BaseActivity {
         View statusRow = findViewById(R.id.statusRow);
         if (statusRow != null) statusRow.setOnClickListener(v -> showStatusDialog());
 
+        findViewById(R.id.messageAudienceRow).setOnClickListener(v -> showMessageAudiencePicker());
         findViewById(R.id.photoAudienceRow).setOnClickListener(v -> showAudiencePicker(true));
         findViewById(R.id.onlineAudienceRow).setOnClickListener(v -> showAudiencePicker(false));
         findViewById(R.id.blockedRow).setOnClickListener(v ->
@@ -253,10 +256,34 @@ public class ProfileSettingsActivity extends BaseActivity {
     }
 
     private void refreshAudiences() {
+        if (messageAudienceValue != null) messageAudienceValue.setText(getString(
+                PrivacyPrefs.isFriendsOnlyMessages(this)
+                        ? R.string.audience_friends : R.string.audience_everybody));
         photoAudienceValue.setText(getString(PrivacyPrefs.isPhotoHidden(this)
                 ? R.string.audience_nobody : R.string.audience_everybody));
         onlineAudienceValue.setText(getString(PrivacyPrefs.isOnlineHidden(this)
                 ? R.string.audience_nobody : R.string.audience_everybody));
+    }
+
+    private void showMessageAudiencePicker() {
+        final int current = PrivacyPrefs.messageAudience(this);
+        CharSequence[] labels = {
+                getString(R.string.audience_everybody),
+                getString(R.string.audience_friends)};
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.privacy_messages_title)
+                .setSingleChoiceItems(labels, current == PrivacyPrefs.MESSAGE_FRIENDS
+                        ? PrivacyPrefs.MESSAGE_FRIENDS : PrivacyPrefs.MESSAGE_EVERYBODY,
+                        (dialog, which) -> {
+                    dialog.dismiss();
+                    PrivacyPrefs.setMessageAudience(this, which == PrivacyPrefs.MESSAGE_FRIENDS
+                            ? PrivacyPrefs.MESSAGE_FRIENDS : PrivacyPrefs.MESSAGE_EVERYBODY);
+                    // Publish the audience in our vCard so web/other clients agree.
+                    XmppManager.get(this).publishOwnMessagePrivacy();
+                    refreshAll();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void refreshBlockedInfo() {
