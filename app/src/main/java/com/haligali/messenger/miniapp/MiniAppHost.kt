@@ -597,7 +597,7 @@ object MiniAppHost {
         val pad = dp(activity, 4)
         val maxW = (screenW - sideMargin * 2).coerceAtLeast(dp(activity, 120))
         // На узком экране влезают две карточки; остальные доступны горизонтальным скроллом.
-        val cardW = minOf(dp(activity, 164), ((maxW - gap) / 2).coerceAtLeast(dp(activity, 112)))
+        val cardW = minOf(dp(activity, 176), ((maxW - gap) / 2).coerceAtLeast(dp(activity, 112)))
         val count = minimizedSessions.size
         val totalW = cardW * count + gap * (count - 1)
         val dockW = minOf(totalW, maxW) + pad * 2
