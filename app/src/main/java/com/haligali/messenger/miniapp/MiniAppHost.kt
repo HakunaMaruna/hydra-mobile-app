@@ -181,7 +181,7 @@ object MiniAppHost {
         addBtn.contentDescription = activity.getString(com.haligali.messenger.R.string.miniapp_host_add_to_self)
         addBtn.setPadding(dp(activity, 9), dp(activity, 9), dp(activity, 9), dp(activity, 9))
         addBtn.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-        addBtn.setOnClickListener { MiniAppWidgets.addWidget(hostOf(container) ?: activity, app.id) }
+        addBtn.setOnClickListener { MiniAppWidgets.addWidgetForMiniApp(hostOf(container) ?: activity, app.id) }
         val addLp = LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 44))
         addBtn.layoutParams = addLp
         actionsIsland.addView(addBtn)

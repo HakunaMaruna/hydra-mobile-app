@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<script src="/miniapps/hydra-gate.js"></script>
+<title>VPN</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:transparent}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#fff;display:flex;align-items:center;padding:9px 10px}
+.card{width:100%;min-width:0;display:flex;flex-direction:column;gap:2px}
+.title{font-size:12px;font-weight:700;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.value{font-size:15px;font-weight:800;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ok{color:#4CD964}.bad{color:#FF6B6B}.warn{color:#FFB020}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="title" id="title">VPN</div>
+  <div class="value" id="value">Проверяем…</div>
+</div>
+<script>
+(function(){
+  var value = document.getElementById('value');
+  function hasHydra(){ return !!(window.Hydra && typeof window.Hydra === 'object'); }
+  function update(){
+    if(!hasHydra()){ value.textContent = 'Нет доступа'; value.className = 'value warn'; return; }
+    var allowed = false;
+    try { allowed = !!window.Hydra.hasPermission('vpn_status'); } catch(e){}
+    if(!allowed){ value.textContent = 'Нет разрешения'; value.className = 'value warn'; return; }
+    var active = false;
+    try { active = !!window.Hydra.getVpnStatus(); } catch(e){}
+    value.textContent = active ? 'Включён' : 'Выключен';
+    value.className = 'value ' + (active ? 'ok' : 'bad');
+    try {
+      if(window.Hydra.setWidgetData) window.Hydra.setWidgetData(JSON.stringify({title:'VPN',value:active?'Включён':'Выключен',tone:active?'ok':'bad'}));
+    } catch(e){}
+  }
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) update(); });
+  update();
+  setInterval(function(){ if(!document.hidden) update(); }, 2000);
+})();
+</script>
+</body>
+</html>

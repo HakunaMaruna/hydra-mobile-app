@@ -84,7 +84,7 @@ hydra.h2onetwork.pro {
 
 	# Mini Apps are only allowed inside the Hydra app (WebView/catalog/preview user agent).
 	@miniapp_browser {
-		path /miniapps/*
+		path /miniapps/* /widgets/*
 		not header_regexp User-Agent (?i)Hydra
 		not header_regexp Cookie (?i)(^|;\s*)hg_preview=[A-Za-z0-9_-]{16,}
 	}
@@ -96,7 +96,7 @@ hydra.h2onetwork.pro {
 
 
 	handle {
-		header /miniapps/* Cache-Control "no-store"
+		header /miniapps/* /widgets/* Cache-Control "no-store"
 		file_server
 	}
 
@@ -162,7 +162,7 @@ hydrachat.online {
 	}
 
 	# Новый API каталога (/api/v1/catalog*) и приложения комнат тоже живут в server-admin (8787).
-	@catalogapi path /api/v1/catalog /api/v1/catalog/* /api/v1/rooms/apps
+	@catalogapi path /api/v1/catalog /api/v1/catalog/* /api/v1/widgets /api/v1/widgets/* /api/v1/rooms/apps
 	handle @catalogapi {
 		reverse_proxy 172.17.0.1:8787
 	}
@@ -192,7 +192,7 @@ hydrachat.online {
 
 	# Mini Apps are only allowed inside the Hydra app (WebView/catalog/preview user agent).
 	@miniapp_browser {
-		path /miniapps/*
+		path /miniapps/* /widgets/*
 		not header_regexp User-Agent (?i)Hydra
 		not header_regexp Cookie (?i)(^|;\s*)hg_preview=[A-Za-z0-9_-]{16,}
 	}
@@ -203,7 +203,7 @@ hydrachat.online {
 
 
 	handle {
-		header /miniapps/* Cache-Control "no-store"
+		header /miniapps/* /widgets/* Cache-Control "no-store"
 		file_server
 	}
 	encode zstd gzip

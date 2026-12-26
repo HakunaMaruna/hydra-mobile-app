@@ -96,13 +96,79 @@ def validate(catalog_path: str, root: str, required_ids: Iterable[str] = REQUIRE
     return errors
 
 
+def validate_widgets(catalog_path: str, root: str) -> list[str]:
+    """Validate the widget entity catalog and its widget page assets."""
+    errors: list[str] = []
+    try:
+        with open(catalog_path, encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception as exc:
+        return [f"cannot read {catalog_path}: {exc}"]
+    widgets = data.get("widgets") if isinstance(data, dict) else None
+    if not isinstance(widgets, list):
+        return [f"{catalog_path}: top-level 'widgets' must be a list"]
+    seen = set()
+    kinds = set()
+    allowed_perms = {"network", "storage", "chat", "vpn_status"}
+    for idx, w in enumerate(widgets):
+        where = f"widgets[{idx}]"
+        if not isinstance(w, dict):
+            errors.append(f"{where}: must be an object")
+            continue
+        wid = str(w.get("id") or "").strip()
+        if not wid:
+            errors.append(f"{where}: missing id")
+            continue
+        if wid in seen:
+            errors.append(f"widget {wid!r}: duplicate id")
+        seen.add(wid)
+        if not wid.endswith("_widget"):
+            errors.append(f"widget {wid!r}: id must end with _widget")
+        if w.get("type") != "widget":
+            errors.append(f"widget {wid!r}: type must be 'widget'")
+        for field in ("title", "url"):
+            if not isinstance(w.get(field), str) or not w.get(field).strip():
+                errors.append(f"widget {wid!r}: missing {field}")
+        if not str(w.get("url") or "").startswith("https://"):
+            errors.append(f"widget {wid!r}: url must be https")
+        open_url = str(w.get("open_url") or "")
+        if open_url and not open_url.startswith("https://"):
+            errors.append(f"widget {wid!r}: open_url must be https")
+        mid = str(w.get("miniapp_id") or "")
+        kind = "miniapp" if mid else "standalone"
+        kinds.add(kind)
+        if w.get("widget_kind") and w.get("widget_kind") != kind:
+            errors.append(f"widget {wid!r}: widget_kind must match miniapp_id")
+        perms = w.get("permissions") or []
+        if not isinstance(perms, list) or any(str(p) not in allowed_perms for p in perms):
+            errors.append(f"widget {wid!r}: invalid permissions")
+        for field in ("url", "open_url"):
+            local = _local_asset(w.get(field), root)
+            if local is not None:
+                if not local:
+                    errors.append(f"widget {wid!r}: invalid local URL in {field}")
+                elif not os.path.isfile(local):
+                    errors.append(f"widget {wid!r}: missing asset for {field}: {local}")
+    if "standalone" not in kinds:
+        errors.append("widget catalog must include a standalone <name>_widget")
+    if "miniapp" not in kinds:
+        errors.append("widget catalog must include a widget attached to a mini-app")
+    for wid in ("vpn_widget", "weather_widget"):
+        if wid not in seen:
+            errors.append(f"required widget missing from catalog: {wid}")
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("catalog", nargs="?", default="landing/miniapps/catalog.json")
+    parser.add_argument("--widgets", default="landing/widgets/catalog.json")
     parser.add_argument("--root", default=".")
     args = parser.parse_args()
 
     errors = validate(args.catalog, args.root)
+    if os.path.isfile(os.path.join(args.root, args.widgets.lstrip("/"))):
+        errors.extend(validate_widgets(os.path.join(args.root, args.widgets.lstrip("/")), args.root))
     if errors:
         print("Mini-app catalog validation FAILED:", file=sys.stderr)
         for err in errors:
@@ -111,7 +177,12 @@ def main() -> int:
 
     with open(args.catalog, encoding="utf-8") as f:
         apps = json.load(f).get("apps", [])
-    print(f"Mini-app catalog OK: {len(apps)} apps, required IDs and assets present")
+    widgets_count = 0
+    wpath = os.path.join(args.root, args.widgets.lstrip("/"))
+    if os.path.isfile(wpath):
+        with open(wpath, encoding="utf-8") as f:
+            widgets_count = len(json.load(f).get("widgets", []))
+    print(f"Mini-app catalog OK: {len(apps)} apps, {widgets_count} widgets, required IDs and assets present")
     return 0
 
 

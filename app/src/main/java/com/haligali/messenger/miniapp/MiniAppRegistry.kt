@@ -65,7 +65,7 @@ object MiniAppRegistry {
 
     // Каталог (метаданные) загружается лениво.
     @Volatile
-    var manifests: List<MiniAppManifest> = MiniAppCatalog.fallback()
+    var manifests: List<MiniAppManifest> = emptyList()
         private set
 
     fun manifest(id: String): MiniAppManifest? {

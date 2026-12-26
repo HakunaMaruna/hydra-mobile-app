@@ -14,9 +14,6 @@ interface MiniApp {
     // Разрешения, которые нужны мини-приложению (например, network).
     val permissions: List<String> get() = emptyList()
 
-    // Обновляет уже показанный виджет без пересоздания.
-    fun refreshWidget(context: Context, view: View) {}
-
     fun open(activity: Activity) {
         // Открываем мини-приложение внутри текущего экрана (overlay),
         // а не отдельной Activity — как в Telegram Mini Apps.
@@ -37,6 +34,4 @@ interface MiniApp {
     }
 
     fun createView(activity: Activity): View
-
-    fun createWidget(context: Context): View
 }

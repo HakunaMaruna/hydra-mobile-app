@@ -238,6 +238,7 @@ HELP_HTML = """🤖 <b>BotFather — справка</b>
 <code>/newbot</code> — создать бота (до 5, не более 3 в сутки)
 <code>/mybots</code> — список ваших ботов
 <code>/publishapp</code> — опубликовать мини-приложение (ссылка + превью на проверку)
+<code>/publishwidget</code> — создать виджет (myname_widget или виджет мини-приложения)
 <code>/show</code> — показать токен бота
 <code>/token</code> — выпустить новый токен
 <code>/setname</code> — название бота
@@ -291,6 +292,7 @@ DIALOG_BUTTONS = [
 MENU_BUTTONS = [
     [{"text": "🆕 Создать бота", "data": "/newbot"}],
     [{"text": "📱 Опубликовать мини-приложение", "data": "/publishapp"}],
+    [{"text": "🧩 Создать виджет", "data": "/publishwidget"}],
     [{"text": "📋 Мои боты", "data": "/mybots"}],
     [{"text": "🔑 Показать токен", "data": "/show"}],
     [{"text": "🔄 Новый токен", "data": "/token"}],
@@ -364,6 +366,21 @@ def _publish_miniapp(owner, payload):
             sys.path.insert(0, path)
     from hg_panel import botfather_api
     return botfather_api.publish_app(owner, payload)
+
+
+def _publish_widget(owner, payload):
+    """Создание виджета через общий hg_panel.botfather_api (как /publishapp)."""
+    import sys
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        "/opt/haligali-server-admin",
+        os.path.abspath(os.path.join(here, "..", "..", "server-admin")),
+    ]
+    for path in candidates:
+        if os.path.isdir(path) and path not in sys.path:
+            sys.path.insert(0, path)
+    from hg_panel import botfather_api
+    return botfather_api.publish_widget(owner, payload)
 
 
 def ejabberdctl(*args):
@@ -826,6 +843,9 @@ class BotFather(slixmpp.ClientXMPP):
         if cmd == "/publishapp":
             self.cmd_publishapp(bare, parts)
             return
+        if cmd == "/publishwidget":
+            self.cmd_publishwidget(bare, parts)
+            return
         if cmd in WIZARD_CMDS and self.begin_wizard(bare, cmd, parts, text):
             return
         if cmd == "/mybots":
@@ -952,6 +972,98 @@ class BotFather(slixmpp.ClientXMPP):
         ]
         self.send_text(bare, "\n".join(lines))
 
+    # --- создание виджетов (/publishwidget) ---------------------------------
+
+    def cmd_publishwidget(self, bare, parts):
+        """Диалог создания виджета: URL -> название -> slug -> приложение -> разрешения."""
+        if len(parts) >= 2 and parts[1].strip().lower().startswith("https://"):
+            self._publishwidget_step(bare, parts[1].strip(), {"flow": "publishwidget", "step": "url"})
+            return
+        pending_set(bare, flow="publishwidget", step="url")
+        self.push_state(bare, "/publishwidget")
+        self.send_with_buttons(
+            bare,
+            "🧩 <b>Создание виджета</b>\n\n"
+            "Виджет — отдельная сущность: <code>myname_widget</code> или виджет у вашего мини-приложения.\n\n"
+            "Отправьте HTTPS-ссылку на <b>страницу виджета</b> (HTML/JS, например <code>https://example.com/widget.html</code>).\n\nОтмена — /cancel",
+            DIALOG_BUTTONS)
+
+    def _publishwidget_step(self, bare, text, st):
+        step = st.get("step") or "url"
+        raw = str(text or "").strip()
+        if step == "url":
+            if not raw.lower().startswith("https://"):
+                pending_set(bare, flow="publishwidget", step="url")
+                self.push_state(bare, "/publishwidget")
+                self.send_with_buttons(bare, "❌ Нужна HTTPS-ссылка (начинается с https://). Отправьте адрес страницы виджета ещё раз.", DIALOG_BUTTONS)
+                return
+            pending_set(bare, flow="publishwidget", step="title", url=raw)
+            self.push_state(bare, "/publishwidget")
+            self.send_with_buttons(bare, "Отправьте название виджета (до 64 символов).", DIALOG_BUTTONS)
+            return
+        if step == "title":
+            title = raw[:64]
+            if not title.strip():
+                pending_set(bare, flow="publishwidget", step="title", url=st.get("url"))
+                self.send_with_buttons(bare, "Название не должно быть пустым. Отправьте название виджета.", DIALOG_BUTTONS)
+                return
+            pending_set(bare, flow="publishwidget", step="slug", url=st.get("url"), title=title.strip())
+            self.push_state(bare, "/publishwidget")
+            self.send_with_buttons(bare, "Отправьте slug виджета (например <b>myname</b>, получится <b>myname_widget</b>; 3–32 символа: латиница, цифры, _).", DIALOG_BUTTONS)
+            return
+        if step == "slug":
+            slug = raw.lower().strip()
+            if slug.endswith("_widget"):
+                slug = slug[:-7]
+            pending_set(bare, flow="publishwidget", step="miniapp", url=st.get("url"),
+                        title=st.get("title"), slug=slug)
+            self.push_state(bare, "/publishwidget")
+            self.send_with_buttons(bare, "Укажите id вашего опубликованного мини-приложения для варианта «виджет у приложения» или отправьте <b>-</b> для самостоятельного виджета.", DIALOG_BUTTONS)
+            return
+        if step == "miniapp":
+            mid = "" if raw in ("-", "—", "нет", "skip") else raw.lower()
+            pending_set(bare, flow="publishwidget", step="perms", url=st.get("url"),
+                        title=st.get("title"), slug=st.get("slug"), miniapp_id=mid)
+            self.push_state(bare, "/publishwidget")
+            self.send_with_buttons(bare, "Разрешения через запятую: <code>network</code>, <code>vpn_status</code>, <code>storage</code>, <code>chat</code> (или <b>-</b> для network).", DIALOG_BUTTONS)
+            return
+        # step == "perms" -> создаём
+        perms = [] if raw in ("-", "—", "skip") else [p.strip().lower() for p in raw.split(",") if p.strip()]
+        pending_clear(bare)
+        res, err = _publish_widget(bare, {
+            "name": st.get("slug") or "",
+            "title": st.get("title") or "",
+            "url": st.get("url") or "",
+            "miniapp_id": st.get("miniapp_id") or "",
+            "permissions": perms,
+        })
+        if err:
+            reason = {
+                "bad_url": "Нужна корректная HTTPS-ссылка.",
+                "url_private": "Ссылка ведёт на локальный или приватный адрес — нужен публичный HTTPS-адрес.",
+                "url_unreachable": "Не удалось открыть ссылку. Проверьте, что страница виджета доступна с сервера.",
+                "bad_short_name": "Slug должен быть 3–32 символа: латиница, цифры и _.",
+                "bad_permissions": "Недопустимое разрешение. Доступны: network, vpn_status, storage, chat.",
+                "miniapp_not_found": "Мини-приложение не найдено.",
+                "miniapp_forbidden": "Это мини-приложение принадлежит другому владельцу.",
+                "miniapp_not_published": "Мини-приложение ещё не опубликовано.",
+                "exists": "Виджет с таким id уже существует.",
+            }.get(str(err), "Не удалось создать виджет: " + str(err))
+            self.send_with_buttons(bare, "❌ " + esc(reason) + "\n\nПопробовать ещё раз: /publishwidget", DIALOG_BUTTONS)
+            return
+        lines = [
+            "✅ <b>Виджет отправлен на модерацию</b>",
+            "",
+            "ID: " + esc(str((res or {}).get("id") or "")),
+            "Страница виджета: " + esc(str(st.get("url") or "")),
+            ("Мини-приложение: " + esc(str(st.get("miniapp_id") or ""))) if st.get("miniapp_id") else "Вариант: самостоятельный myname_widget",
+            "API: " + esc(str((res or {}).get("api_url") or "")),
+            "",
+            "После одобрения виджет появится в GET /api/v1/widgets и в списке «+» на экране чатов.",
+            "Проверка: " + esc(str((res or {}).get("review_url") or "")),
+        ]
+        self.send_text(bare, "\n".join(lines))
+
     def start_newbot(self, bare):
         pending_set(bare, flow="newbot")
         self.push_state(bare, "/newbot")
@@ -1071,6 +1183,8 @@ class BotFather(slixmpp.ClientXMPP):
                 self.send_with_buttons(bare, "Отменено, бот @%s не тронут." % st.get("bot"), DIALOG_BUTTONS)
         elif flow == "publishapp":
             self._publishapp_step(bare, text, st)
+        elif flow == "publishwidget":
+            self._publishwidget_step(bare, text, st)
         else:
             pending_clear(bare)
 

@@ -34,6 +34,7 @@ APPEAL_TEXT_MAX = 500
 REVIEW_TOKEN_TTL_SEC = 14 * 86400
 PUBLIC_BASE_URL = "https://hydrachat.online"
 SHORT_NAME_RE = re.compile(r"^[a-z0-9_]{3,32}$")
+ALLOWED_PERMISSIONS = ("network", "storage", "chat", "vpn_status")
 
 # Поля метаданных, которые владелец может задавать/менять в черновике.
 _META_FIELDS = ("type", "title", "subtitle", "description", "icon", "photo",
@@ -94,6 +95,24 @@ def _norm_tags(value):
         if len(out) >= TAGS_MAX:
             break
     return out
+
+
+def _norm_permissions(value):
+    """Разрешения мини-приложения/виджета: только известные ключи."""
+    if value is None:
+        return [], True
+    if not isinstance(value, (list, tuple)):
+        return None, False
+    out = []
+    for p in value:
+        key = str(p or "").strip().lower()
+        if not key:
+            continue
+        if key not in ALLOWED_PERMISSIONS:
+            return None, False
+        if key not in out:
+            out.append(key)
+    return out, True
 
 
 def _norm_screenshots(value):
@@ -162,6 +181,23 @@ def _meta_from_payload(payload, items, self_id=None, require_core=False):
         meta["category"] = str(payload.get("category") or "").strip()
     if "tags" in payload:
         meta["tags"] = _norm_tags(payload.get("tags"))
+    if "permissions" in payload:
+        perms, ok = _norm_permissions(payload.get("permissions"))
+        if not ok:
+            return None, "bad_permissions"
+        meta["permissions"] = perms
+    if "miniapp_id" in payload:
+        mid = str(payload.get("miniapp_id") or "").strip().lower()
+        if mid and not catalog.catalog_valid_item_id(mid):
+            return None, "bad_miniapp_id"
+        meta["miniapp_id"] = mid
+    if "open_url" in payload:
+        open_url = str(payload.get("open_url") or "").strip()
+        if open_url and not open_url.startswith("https://"):
+            return None, "bad_url"
+        meta["open_url"] = open_url
+    if "default_visible" in payload:
+        meta["default_visible"] = bool(payload.get("default_visible"))
     return meta, None
 
 
@@ -179,6 +215,10 @@ def _snapshot(item):
         "category": item.get("category", ""),
         "tags": list(item.get("tags") or []),
         "short_name": item.get("short_name", ""),
+        "permissions": list(item.get("permissions") or []),
+        "miniapp_id": item.get("miniapp_id", ""),
+        "open_url": item.get("open_url", ""),
+        "default_visible": bool(item.get("default_visible")),
         # Результат серверной проверки URL и OG-превью. Владелец не может
         # подменить его через create/update: поле пишет только publish_app.
         "preview": dict(item.get("preview") or {}),
@@ -217,7 +257,7 @@ def _latest_submission(subs, item_id):
 
 # --- Owner-facing ------------------------------------------------------------
 
-def list_mine(owner):
+def list_mine(owner, item_type=None):
     """Список моих элементов: [{item, submission}] по убыванию updated_at."""
     uid = catalog.catalog_valid_user(owner)
     if not uid:
@@ -226,6 +266,9 @@ def list_mine(owner):
         items = catalog._load_items_locked()
         subs = _load_map(SUBMISSIONS_FILE)
         mine = [it for it in items.values() if str(it.get("owner")) == uid]
+        if item_type:
+            want = str(item_type).strip().lower()
+            mine = [it for it in mine if str(it.get("type") or "").lower() == want]
     mine.sort(key=lambda it: str(it.get("updated_at", "")), reverse=True)
     out = [{"item": it, "submission": _latest_submission(subs, it.get("id"))} for it in mine]
     return out, None
@@ -240,6 +283,9 @@ def create_draft(owner, payload):
     item_id = str(payload.get("id") or "").strip()
     if not catalog.catalog_valid_item_id(item_id):
         return None, "bad_id"
+    item_type = str(payload.get("type") or "miniapp").strip().lower() or "miniapp"
+    if item_type == "widget" and not item_id.endswith("_widget"):
+        return None, "bad_id"
     with catalog._CATALOG_LOCK:
         items = catalog._load_items_locked()
         if item_id in items:
@@ -247,6 +293,8 @@ def create_draft(owner, payload):
         meta, code = _meta_from_payload(payload, items, require_core=True)
         if code:
             return None, code
+        if item_type == "widget" and meta.get("type") not in (None, "widget"):
+            return None, "bad_type"
         now = catalog._now()
         item = {
             "id": item_id,
@@ -263,6 +311,11 @@ def create_draft(owner, payload):
             "category": meta.get("category", ""),
             "tags": meta.get("tags", []),
             "short_name": meta.get("short_name", ""),
+            "permissions": list(meta.get("permissions") or []),
+            "miniapp_id": meta.get("miniapp_id", ""),
+            "widget_kind": "miniapp" if meta.get("miniapp_id") else "standalone",
+            "open_url": meta.get("open_url", ""),
+            "default_visible": bool(meta.get("default_visible", False)),
             "is_recommended": False,
             "is_featured": False,
             "badges": [],
@@ -559,6 +612,10 @@ def _queue_entry(kind, record, item=None):
             "short_name": pick("short_name"),
             "icon": pick("icon"),
             "photo": pick("photo"),
+            "permissions": list(pick("permissions", []) or []),
+            "miniapp_id": pick("miniapp_id"),
+            "open_url": pick("open_url"),
+            "default_visible": bool(pick("default_visible", False)),
             "screenshots": list(pick("screenshots", []) or []),
             "revision": record.get("revision", 1),
             "submitted_at": record.get("submitted_at", ""),

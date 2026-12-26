@@ -137,6 +137,7 @@ from hg_panel.miniapps import (  # noqa: F401
 
 from hg_panel.catalog import (  # noqa: F401
     catalog_add_comment, catalog_admin_reports, catalog_categories, catalog_get, catalog_get_comments,
+    catalog_widget_get,
     catalog_install, catalog_list, catalog_rating, catalog_report,
     catalog_uninstall, catalog_valid_user,
     catalog_room_apps, catalog_room_app_add, catalog_room_app_remove,
@@ -435,6 +436,7 @@ def _miniapp_error_code(code):
         "url_private": 400,
         "url_redirect": 502,
         "url_too_many_redirects": 502,
+        "miniapp_forbidden": 403,
     }.get(str(code or ""), 400)
 
 
@@ -629,6 +631,15 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if method == "GET" and re.fullmatch(r"/api/v1/catalog/[a-z0-9_]+(/comments)?", path):
             return True
+        # Виджеты — отдельная сущность и отдельный публичный API /api/v1/widgets.
+        # Запись самопроверяется (_miniapp_uid), как /api/v1/miniapps.
+        if method == "GET" and path in ("/api/v1/widgets", "/api/v1/widgets/mine"):
+            return True
+        if method == "GET" and re.fullmatch(r"/api/v1/widgets/[a-z0-9_]+(/comments|/status)?", path):
+            return True
+        if method in ("POST", "DELETE") and re.fullmatch(
+                r"/api/v1/widgets(?:/[a-z0-9_]+(?:/(submit|withdraw|appeal))?)?", path):
+            return True
         if method in ("POST", "DELETE") and re.fullmatch(r"/api/v1/catalog/[a-z0-9_]+/(install|rating|comments|report)", path):
             return True
         # Room apps: public read, self-authenticated write (Basic XMPP + room role).
@@ -653,7 +664,8 @@ class Handler(BaseHTTPRequestHandler):
         # CSRF не нужны, как у остальных miniapps-путей.
         if path == "/api/v1/miniapps/initdata" and method == "POST":
             return True
-        if path in ("/api/v1/botfather/bots", "/api/v1/botfather/apps") and method in ("GET", "POST"):
+        if path in ("/api/v1/botfather/bots", "/api/v1/botfather/apps",
+                    "/api/v1/botfather/widgets") and method in ("GET", "POST"):
             return True
         if method == "GET" and re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+(/token)?", path):
             return True
@@ -1498,6 +1510,75 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "bad_room"}, 400)
                 return self.send_json(_rdata)
 
+            if path == "/api/v1/widgets":
+                if not _rate_hit("widgets_list", self.client_ip(), 60, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _wqs = urllib.parse.parse_qs(parsed.query)
+                def _wq(name, default=""):
+                    return (_wqs.get(name) or [default])[0].strip()
+                try:
+                    _wlimit = max(1, min(int(_wq("limit", "20") or 20), 100))
+                    _woffset = max(0, int(_wq("offset", "0") or 0))
+                except ValueError:
+                    _wlimit, _woffset = 20, 0
+                _wuid = catalog_valid_user(_wq("user_id"))
+                self.send_json(catalog_list(
+                    item_type="widget",
+                    category=_wq("category") or None,
+                    q=_wq("q") or None,
+                    sort=_wq("sort", "default") or "default",
+                    limit=_wlimit,
+                    offset=_woffset,
+                    installed_for=(_wuid if _wq("installed") == "true" else None),
+                    viewer_for=_wuid,
+                    miniapp_id=_wq("miniapp_id") or None,
+                    widget_kind=_wq("kind") or None,
+                ))
+                return
+            if path == "/api/v1/widgets/mine":
+                if not _rate_hit("widgets_mine", self.client_ip(), 30, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _wqs = urllib.parse.parse_qs(parsed.query)
+                _wuid, _werr = self._miniapp_uid(None, (_wqs.get("user_id") or [""])[0])
+                if _werr:
+                    return self.send_json({"error": _werr}, 401 if _werr == "bad_signature" else 400)
+                _witems, _werr = submissions.list_mine(_wuid, item_type="widget")
+                if _werr:
+                    return self.send_json({"error": _werr}, _miniapp_error_code(_werr))
+                return self.send_json({"ok": True, "items": _witems})
+            _wg = re.fullmatch(r"/api/v1/widgets/([a-z0-9_]+)(/comments|/status)?", path)
+            if _wg:
+                if _wg.group(2) == "/comments":
+                    if not _rate_hit("widget_comments", self.client_ip(), 120, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _wqs = urllib.parse.parse_qs(parsed.query)
+                    try:
+                        _wcl = max(1, min(int((_wqs.get("limit") or ["20"])[0] or 20), 100))
+                        _wco = max(0, int((_wqs.get("offset") or ["0"])[0] or 0))
+                    except ValueError:
+                        _wcl, _wco = 20, 0
+                    _wpage, _wtot = catalog_get_comments(_wg.group(1), limit=_wcl, offset=_wco)
+                    return self.send_json({"comments": _wpage, "total": _wtot, "limit": _wcl, "offset": _wco})
+                if _wg.group(2) == "/status":
+                    if not _rate_hit("widgets_status", self.client_ip(), 30, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _wqs = urllib.parse.parse_qs(parsed.query)
+                    _wuid, _werr = self._miniapp_uid(None, (_wqs.get("user_id") or [""])[0])
+                    if _werr:
+                        return self.send_json({"error": _werr}, 401 if _werr == "bad_signature" else 400)
+                    _wst, _werr = submissions.item_status(_wuid, _wg.group(1))
+                    if _werr:
+                        return self.send_json({"error": _werr}, _miniapp_error_code(_werr))
+                    return self.send_json({"ok": True, "status": _wst})
+                if not _rate_hit("widget_get", self.client_ip(), 120, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _wqs = urllib.parse.parse_qs(parsed.query)
+                _wuid = catalog_valid_user((_wqs.get("user_id") or [""])[0])
+                _wdata = catalog_widget_get(_wg.group(1), user_id=_wuid)
+                if _wdata is None:
+                    return self.send_json({"error": "not_found"}, 404)
+                return self.send_json(_wdata)
+
             if path == "/api/v1/catalog":
                 if not _rate_hit("catalog_list", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
@@ -1631,7 +1712,7 @@ class Handler(BaseHTTPRequestHandler):
 
             # --- BotFather mini app (P3): owner-scoped GET. Подписанный
             # initData приходит в query (см. _miniapp_uid).
-            if (path in ("/api/v1/botfather/bots", "/api/v1/botfather/apps")
+            if (path in ("/api/v1/botfather/bots", "/api/v1/botfather/apps", "/api/v1/botfather/widgets")
                     or re.fullmatch(r"/api/v1/botfather/bots/[a-z0-9_]+(/token)?", path)):
                 if not _rate_hit("botfather_get", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
@@ -1643,6 +1724,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(botfather_api.list_bots(_uid))
                 if path == "/api/v1/botfather/apps":
                     _items, _err = submissions.list_mine(_uid)
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    return self.send_json({"ok": True, "items": _items})
+                if path == "/api/v1/botfather/widgets":
+                    _items, _err = submissions.list_mine(_uid, item_type="widget")
                     if _err:
                         return self.send_json({"error": _err}, _miniapp_error_code(_err))
                     return self.send_json({"ok": True, "items": _items})
@@ -2351,7 +2437,7 @@ class Handler(BaseHTTPRequestHandler):
 
             _bf_tok = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/token", path)
             _bf_upd = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/update", path)
-            if path in ("/api/v1/botfather/bots", "/api/v1/botfather/apps") or _bf_tok or _bf_upd:
+            if path in ("/api/v1/botfather/bots", "/api/v1/botfather/apps", "/api/v1/botfather/widgets") or _bf_tok or _bf_upd:
                 _uid, _uerr = self._miniapp_uid(body)
                 if _uerr:
                     return self.send_json({"error": _uerr}, 401 if _uerr == "bad_signature" else 400)
@@ -2374,6 +2460,15 @@ class Handler(BaseHTTPRequestHandler):
                     self.audit("botfather.app_publish", str(_res.get("id") or ""), user=_uid)
                     invalidate_caches()
                     return self.send_json({"ok": True, **_res})
+                if path == "/api/v1/botfather/widgets":
+                    if not _rate_hit("botfather_widgets", self.client_ip(), 10, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _res, _err = botfather_api.publish_widget(_uid, body)
+                    if _err:
+                        return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                    self.audit("botfather.widget_publish", str(_res.get("id") or ""), user=_uid)
+                    invalidate_caches()
+                    return self.send_json({"ok": True, **_res})
                 if _bf_tok:
                     if not _rate_hit("botfather_token", self.client_ip(), 10, 60):
                         return self.send_json({"error": "rate_limited"}, 429)
@@ -2390,6 +2485,57 @@ class Handler(BaseHTTPRequestHandler):
                 self.audit("botfather.bot_update", _bf_upd.group(1), user=_uid)
                 invalidate_caches()
                 return self.send_json({"ok": True, "bot": _res})
+
+            # --- Widgets v1: owner-scoped writes (same auth as miniapps). ---
+            _wd_new = (path == "/api/v1/widgets")
+            _wd_id = re.fullmatch(r"/api/v1/widgets/([a-z0-9_]+)", path)
+            _wd_sub = re.fullmatch(r"/api/v1/widgets/([a-z0-9_]+)/(submit|withdraw|appeal)", path)
+            if _wd_new or _wd_id or _wd_sub:
+                _wuid, _werr = self._miniapp_uid(body)
+                if _werr:
+                    return self.send_json({"error": _werr}, 401 if _werr == "bad_signature" else 400)
+                if _wd_new:
+                    if not _rate_hit("widgets_create", self.client_ip(), 30, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _wbody = dict(body) if isinstance(body, dict) else {}
+                    _wbody["type"] = "widget"
+                    _item, _werr = submissions.create_draft(_wuid, _wbody)
+                    if _werr:
+                        return self.send_json({"error": _werr}, _miniapp_error_code(_werr))
+                    self.audit("widget.draft_create", str((_item or {}).get("id") or ""), user=_wuid)
+                    return self.send_json({"ok": True, "item": _item})
+                if _wd_id:
+                    if not _rate_hit("widgets_update", self.client_ip(), 30, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                    _item, _werr = submissions.update_draft(_wuid, _wd_id.group(1), body)
+                    if _werr:
+                        return self.send_json({"error": _werr}, _miniapp_error_code(_werr))
+                    self.audit("widget.draft_update", _wd_id.group(1), user=_wuid)
+                    return self.send_json({"ok": True, "item": _item})
+                _wid, _wact = _wd_sub.group(1), _wd_sub.group(2)
+                if _wact in ("submit", "appeal"):
+                    if not _rate_hit("widgets_" + _wact, self.client_ip(), 10, 60):
+                        return self.send_json({"error": "rate_limited"}, 429)
+                elif not _rate_hit("widgets_withdraw", self.client_ip(), 30, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                if _wact == "submit":
+                    _res, _werr = submissions.submit(_wuid, _wid)
+                    if _werr:
+                        return self.send_json({"error": _werr}, _miniapp_error_code(_werr))
+                    self.audit("widget.submit", _wid, user=_wuid)
+                    return self.send_json({"ok": True, "submission": _res})
+                if _wact == "withdraw":
+                    _res, _werr = submissions.withdraw(_wuid, _wid)
+                    if _werr:
+                        return self.send_json({"error": _werr}, _miniapp_error_code(_werr))
+                    self.audit("widget.withdraw", _wid, user=_wuid)
+                    return self.send_json({"ok": True, "submission": _res})
+                _text = str(body.get("text") or body.get("comment") or "").strip()
+                _res, _werr = submissions.file_appeal(_wuid, _wid, _text)
+                if _werr:
+                    return self.send_json({"error": _werr}, _miniapp_error_code(_werr))
+                self.audit("widget.appeal", _wid, user=_wuid)
+                return self.send_json({"ok": True, "appeal": _res})
 
             # --- Catalog v1 miniapps (P1): owner-scoped writes (self-authenticated,
             # allowlisted in _check_auth — no admin session/CSRF).

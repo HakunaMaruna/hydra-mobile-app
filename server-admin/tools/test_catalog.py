@@ -44,6 +44,7 @@ class CatalogTest(unittest.TestCase):
             "CATALOG_REPORTS_FILE": os.path.join(d, "reports.json"),
             "CATALOG_CATEGORIES_FILE": os.path.join(d, "categories.json"),
             "CATALOG_ROOM_APPS_FILE": os.path.join(d, "room_apps.json"),
+            "LANDING_WIDGETS_JSON": os.path.join(d, "no_widgets.json"),
         }
         self._saved = {}
         for name, val in self._patches.items():
@@ -264,6 +265,38 @@ class CatalogTest(unittest.TestCase):
         on_disk = catalog._load_json(catalog.CATALOG_ITEMS_FILE)
         self.assertNotIn("botfather", on_disk)
         self.assertIn("user_app", on_disk)
+
+    def test_widget_entity_standalone_and_attached(self):
+        wfile = os.path.join(self.tmp.name, "widgets.json")
+        with open(wfile, "w", encoding="utf-8") as f:
+            json.dump({"widgets": [
+                {"id": "vpn_widget", "title": "VPN", "url": "https://hydrachat.online/widgets/vpn/index.html",
+                 "open_url": "https://hydrachat.online/miniapps/vpn/index.html",
+                 "permissions": ["vpn_status"], "default_visible": True},
+                {"id": "weather_widget", "title": "Погода", "url": "https://hydrachat.online/widgets/weather/index.html",
+                 "miniapp_id": "weather_app", "permissions": ["network"]},
+            ]}, f)
+        saved = catalog.LANDING_WIDGETS_JSON
+        catalog.LANDING_WIDGETS_JSON = wfile
+        catalog._ITEMS_CACHE = None
+        try:
+            res = catalog.catalog_list(item_type="widget")
+            self.assertEqual(2, res["total"])
+            by_id = {i["id"]: i for i in res["items"]}
+            self.assertEqual("standalone", by_id["vpn_widget"]["widget_kind"])
+            self.assertEqual("miniapp", by_id["weather_widget"]["widget_kind"])
+            self.assertEqual("weather_app", by_id["weather_widget"]["miniapp_id"])
+            self.assertEqual(["vpn_status"], by_id["vpn_widget"]["permissions"])
+            self.assertTrue(by_id["vpn_widget"]["default_visible"])
+            attached = catalog.catalog_list(item_type="widget", miniapp_id="weather_app")
+            self.assertEqual(["weather_widget"], [i["id"] for i in attached["items"]])
+            standalone = catalog.catalog_list(item_type="widget", widget_kind="standalone")
+            self.assertEqual(["vpn_widget"], [i["id"] for i in standalone["items"]])
+            self.assertIsNotNone(catalog.catalog_widget_get("vpn_widget"))
+            self.assertIsNone(catalog.catalog_widget_get("weather_app"))
+        finally:
+            catalog.LANDING_WIDGETS_JSON = saved
+            catalog._ITEMS_CACHE = None
 
     def test_bad_inputs_are_rejected(self):
         self.assertEqual((None, "bad_score"), catalog.catalog_rating("weather_app", "alice@localhost", 9))

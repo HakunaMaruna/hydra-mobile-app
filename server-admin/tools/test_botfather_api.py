@@ -46,6 +46,7 @@ class BaseCase(unittest.TestCase):
         patch(botfather_api, "registered_users", lambda: [])
         # Каталог/заявки — на временные файлы (см. test_submissions.setUp).
         patch(catalog, "LANDING_CATALOG_JSON", os.path.join(d, "no_landing.json"))
+        patch(catalog, "LANDING_WIDGETS_JSON", os.path.join(d, "no_widgets.json"))
         for name, fname in (("CATALOG_ITEMS_FILE", "items.json"),
                             ("CATALOG_STATS_FILE", "stats.json"),
                             ("CATALOG_RATINGS_FILE", "ratings.json"),
@@ -356,6 +357,48 @@ class PublishAppTest(BaseCase):
                          botfather_api.publish_app("a@localhost", {"title": "T", "url": "http://insecure"}))
         self.assertEqual((None, "bad_user"),
                          botfather_api.publish_app("", {"title": "T", "url": "https://example.com/app"}))
+
+
+    def test_publish_widget_standalone_and_attached(self):
+        items = catalog._load_items_locked()
+        items["my_app"] = {"id": "my_app", "type": "miniapp", "title": "My App",
+                           "owner": "a@localhost", "status": "published",
+                           "url": "https://example.com/app"}
+        items["other_app"] = {"id": "other_app", "type": "miniapp", "title": "Other",
+                              "owner": "b@localhost", "status": "published",
+                              "url": "https://example.com/other"}
+        catalog._save_json(catalog.CATALOG_ITEMS_FILE, items)
+        res, err = botfather_api.publish_widget("a@localhost", {
+            "name": "myname", "title": "Мой виджет",
+            "url": "https://example.com/widget.html", "permissions": ["vpn_status"],
+            "default_visible": True,
+        })
+        self.assertIsNone(err)
+        self.assertEqual("myname_widget", res["id"])
+        self.assertEqual("widget", res["item"]["type"])
+        self.assertEqual("standalone", res["item"]["widget_kind"])
+        self.assertEqual("", res["item"]["miniapp_id"])
+        self.assertEqual(["vpn_status"], res["item"]["permissions"])
+        self.assertTrue(res["item"]["default_visible"])
+        res2, err2 = botfather_api.publish_widget("a@localhost", {
+            "name": "myapp", "title": "Виджет приложения",
+            "url": "https://example.com/widget2.html", "miniapp_id": "my_app",
+        })
+        self.assertIsNone(err2)
+        self.assertEqual("myapp_widget", res2["id"])
+        self.assertEqual("miniapp", res2["item"]["widget_kind"])
+        self.assertEqual("my_app", res2["item"]["miniapp_id"])
+        self.assertEqual((None, "miniapp_forbidden"), botfather_api.publish_widget("a@localhost", {
+            "name": "foreign", "title": "X", "url": "https://example.com/w.html",
+            "miniapp_id": "other_app",
+        }))
+        self.assertEqual((None, "bad_permissions"), botfather_api.publish_widget("a@localhost", {
+            "name": "badperm", "title": "X", "url": "https://example.com/w.html",
+            "permissions": ["contacts"],
+        }))
+        self.assertEqual((None, "bad_short_name"), botfather_api.publish_widget("a@localhost", {
+            "name": "x", "title": "X", "url": "https://example.com/w.html",
+        }))
 
 
 class SignInitDataTest(BaseCase):

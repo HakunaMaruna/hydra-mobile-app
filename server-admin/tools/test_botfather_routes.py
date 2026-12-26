@@ -72,6 +72,13 @@ class AuthAllowlistTest(unittest.TestCase):
             ("POST", "/api/v1/botfather/bots/echo_bot/update"),
             ("GET", "/api/v1/botfather/apps"),
             ("POST", "/api/v1/botfather/apps"),
+            ("GET", "/api/v1/botfather/widgets"),
+            ("POST", "/api/v1/botfather/widgets"),
+            ("GET", "/api/v1/widgets"),
+            ("GET", "/api/v1/widgets/vpn_widget"),
+            ("GET", "/api/v1/widgets/mine"),
+            ("POST", "/api/v1/widgets"),
+            ("POST", "/api/v1/widgets/myname_widget/submit"),
         ):
             self.assertTrue(api.Handler._check_auth(self.h, method, path),
                             "%s %s должен быть self-authenticated" % (method, path))

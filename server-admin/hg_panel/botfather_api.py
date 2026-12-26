@@ -601,6 +601,11 @@ def publish_app(owner, payload):
         item_id = short_name if catalog.catalog_valid_item_id(short_name) else ("app_" + uuid.uuid4().hex[:10] + "_app")
     elif not item_id.endswith("_app"):
         item_id += "_app"
+    permissions = []
+    if "permissions" in payload:
+        permissions, ok = submissions._norm_permissions(payload.get("permissions"))
+        if not ok:
+            return None, "bad_permissions"
     draft = {
         "id": item_id,
         "type": "miniapp",
@@ -612,6 +617,7 @@ def publish_app(owner, payload):
         "photo": payload.get("photo") or preview.get("image") or "",
         "category": payload.get("category") or "",
         "tags": payload.get("tags") or [],
+        "permissions": permissions or ["network"],
     }
     item, err = submissions.create_draft(uid, draft)
     if err:
@@ -639,6 +645,100 @@ def publish_app(owner, payload):
         "submission": submission,
         "preview": preview_saved,
         "app_url": "%s/%s" % (public_base, item["id"]),
+        "review_url": submissions._review_url(submission),
+    }, None
+
+
+def publish_widget(owner, payload):
+    """Опубликовать виджет как отдельную сущность (черновик + модерация).
+
+    Два варианта:
+      * standalone — id = "<slug>_widget", miniapp_id пустой;
+      * виджет мини-приложения — miniapp_id = собственное опубликованное
+        мини-приложение владельца (тогда widget_kind="miniapp").
+    URL — HTTPS-страница виджета, которая исполняется в WebView-карточке.
+    -> ({"id","status","item","submission","preview",...}, None) | (None, code)
+    """
+    uid = catalog.catalog_valid_user(owner)
+    if not uid:
+        return None, "bad_user"
+    payload = payload if isinstance(payload, dict) else {}
+    title = str(payload.get("title") or "").strip()
+    if not title:
+        return None, "bad_title"
+    url = str(payload.get("url") or "").strip()
+    if not url.startswith("https://"):
+        return None, "bad_url"
+    raw_slug = str(payload.get("short_name") or payload.get("name") or "").strip().lower()
+    if raw_slug.endswith("_widget"):
+        raw_slug = raw_slug[:-len("_widget")]
+    if not submissions.SHORT_NAME_RE.match(raw_slug):
+        return None, "bad_short_name"
+    widget_id = raw_slug + "_widget"
+    if not catalog.catalog_valid_item_id(widget_id):
+        return None, "bad_short_name"
+    miniapp_id = str(payload.get("miniapp_id") or payload.get("miniappId") or "").strip().lower()
+    if miniapp_id:
+        if not catalog.catalog_valid_item_id(miniapp_id):
+            return None, "bad_miniapp_id"
+        with catalog._CATALOG_LOCK:
+            items = catalog._load_items_locked()
+            parent = items.get(miniapp_id)
+        if not isinstance(parent, dict) or str(parent.get("type") or "").lower() != "miniapp":
+            return None, "miniapp_not_found"
+        if str(parent.get("owner") or "") != uid:
+            return None, "miniapp_forbidden"
+        if parent.get("status") != "published":
+            return None, "miniapp_not_published"
+    permissions, ok = submissions._norm_permissions(payload.get("permissions"))
+    if not ok:
+        return None, "bad_permissions"
+    preview = _probe_app_url(url)
+    if not preview.get("ok"):
+        return None, str(preview.get("error") or "url_unreachable")
+    draft = {
+        "id": widget_id,
+        "type": "widget",
+        "title": title,
+        "url": url,
+        "short_name": raw_slug,
+        "description": payload.get("description") or preview.get("description") or "",
+        "icon": payload.get("icon") or preview.get("icon") or "",
+        "photo": payload.get("photo") or preview.get("image") or "",
+        "category": payload.get("category") or "",
+        "tags": payload.get("tags") or [],
+        "permissions": permissions,
+        "miniapp_id": miniapp_id,
+        "open_url": str(payload.get("open_url") or "").strip(),
+        "default_visible": bool(payload.get("default_visible", False)),
+    }
+    item, err = submissions.create_draft(uid, draft)
+    if err:
+        return None, err
+    preview_saved = {
+        "ok": True,
+        "status": int(preview.get("status") or 0),
+        "final_url": str(preview.get("final_url") or url),
+        "title": str(preview.get("title") or ""),
+        "description": str(preview.get("description") or ""),
+        "image": str(preview.get("image") or ""),
+        "icon": str(preview.get("icon") or ""),
+        "checked_at": int(preview.get("checked_at") or int(time.time())),
+    }
+    submissions.set_url_preview(item["id"], preview_saved)
+    item["preview"] = preview_saved
+    submission, err = submissions.submit(uid, item["id"])
+    if err:
+        return None, err
+    public_base = PUBLIC_BASE.rstrip("/")
+    return {
+        "id": item["id"],
+        "status": "pending",
+        "item": item,
+        "submission": submission,
+        "preview": preview_saved,
+        "widget_url": url,
+        "api_url": "%s/api/v1/widgets/%s" % (public_base, item["id"]),
         "review_url": submissions._review_url(submission),
     }, None
 

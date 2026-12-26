@@ -53,7 +53,14 @@ object CatalogApi {
         @JvmField val installed: Boolean,
         @JvmField val myRating: Int,
         @JvmField val canInstall: Boolean,
-        @JvmField val createdAt: String = ""
+        @JvmField val createdAt: String = "",
+        // Виджет — отдельная сущность каталога (type="widget").
+        // miniappId != "" — вариант «виджет у мини-приложения»;
+        // пустой — самостоятельный виджет (id заканчивается на _widget).
+        @JvmField val miniappId: String = "",
+        @JvmField val openUrl: String = "",
+        @JvmField val defaultVisible: Boolean = false,
+        @JvmField val widgetKind: String = ""
     )
 
     data class CatalogComment(
@@ -137,7 +144,11 @@ object CatalogApi {
             installed = viewer.optBoolean("installed", false),
             myRating = myRating,
             canInstall = viewer.optBoolean("can_install", !viewer.optBoolean("installed", false)),
-            createdAt = o.optString("created_at", "")
+            createdAt = o.optString("created_at", ""),
+            miniappId = o.optString("miniapp_id", o.optString("miniappId", "")).trim().lowercase(),
+            openUrl = o.optString("open_url", o.optString("openUrl", "")).trim(),
+            defaultVisible = o.optBoolean("default_visible", false),
+            widgetKind = o.optString("widget_kind", "").trim().lowercase()
         )
     }
 
@@ -380,6 +391,30 @@ object CatalogApi {
         val res = request(context, "GET", "/api/v1/catalog$q")
         if (res.code !in 200..299) return emptyList()
         return parsePage(res.body)?.items ?: emptyList()
+    }
+
+    /** Публичный список виджетов из dedicated API /api/v1/widgets. */
+    @JvmStatic
+    fun fetchWidgetsRawSync(context: Context, limit: Int = 100): RequestResult {
+        val uid = ownUserId(context)
+        val q = if (uid.isNotEmpty()) "?limit=$limit&user_id=${queryParam(uid)}" else "?limit=$limit"
+        return request(context, "GET", "/api/v1/widgets$q")
+    }
+
+    @JvmStatic
+    fun fetchWidgetsSync(context: Context, limit: Int = 100): List<CatalogItem> {
+        val res = fetchWidgetsRawSync(context, limit)
+        if (res.code !in 200..299) return emptyList()
+        return parsePage(res.body)?.items.orEmpty().filter { it.type == "widget" }
+    }
+
+    /** Публичный каталог мини-приложений из API (type=miniapp), без landing-фолбэков. */
+    @JvmStatic
+    fun fetchMiniAppsRawSync(context: Context, limit: Int = 100): RequestResult {
+        val uid = ownUserId(context)
+        val q = if (uid.isNotEmpty()) "?type=miniapp&limit=$limit&user_id=${queryParam(uid)}"
+        else "?type=miniapp&limit=$limit"
+        return request(context, "GET", "/api/v1/catalog$q")
     }
 
     /** Приложения, добавленные в канал/группу (GET, Basic XMPP для viewer-состояния). */

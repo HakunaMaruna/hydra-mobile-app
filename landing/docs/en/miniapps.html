@@ -172,36 +172,37 @@ fetch("/api/v1/miniapps/mine?initData=" + encodeURIComponent(initData));</code><
   </section>
 
   <section class="doc-card">
-    <h2 id="widget">Main-screen widget</h2>
-    <p>A widget is a small card in the row under the search bar on the chats screen. The card shows two lines: a name and a value. The app sends data with <code>Hydra.setWidgetData</code>:</p>
-    <pre><code>// Weather
-Hydra.setWidgetData(JSON.stringify({
-  city: "Berlin", temp: "+3°", desc: "cloudy", code: 3
-}));
+    <h2 id="widget">Widget as a separate entity</h2>
+    <p>A widget is no longer rendered natively by the APK and is not tied to a mini-app id. It is a separate catalog entity (<code>type: "widget"</code>) served by <code>/api/v1/widgets</code>. A widget card is an HTML/JS page at <code>url</code>, rendered inside a 96×64 dp WebView card on the chats screen with the <code>Hydra</code> JS bridge.</p>
+    <h3>Two variants</h3>
+    <ul>
+      <li><b>Standalone widget</b> — id ends with <code>_widget</code>, e.g. <code>myname_widget</code>; <code>miniapp_id</code> is empty.</li>
+      <li><b>Mini-app widget</b> — same id <code>myname_widget</code>, but <code>miniapp_id</code> points to your published mini-app (e.g. <code>weather_widget</code> → <code>weather_app</code>).</li>
+    </ul>
+    <pre><code>GET /api/v1/widgets?limit=100
+GET /api/v1/widgets/&lt;id&gt;
+GET /api/v1/widgets/&lt;id&gt;/comments
 
-// Currency
-Hydra.setWidgetData(JSON.stringify({
-  from: "USD", to: "EUR", rate: "1 USD = 0.92 EUR"
-}));
-
-// VPN indicator (status is read locally, see getVpnStatus)
-Hydra.setWidgetData(JSON.stringify({
-  title: "VPN", value: "On", tone: "ok"
-}));</code></pre>
+// Create through BotFather:
+POST /api/v1/botfather/widgets
+{
+  "name": "myname",
+  "title": "My widget",
+  "url": "https://example.com/widget.html",
+  "miniapp_id": "",
+  "permissions": ["network"],
+  "default_visible": false
+}</code></pre>
+    <p>For the <code>vpn_status</code> permission the widget page calls <code>Hydra.getVpnStatus()</code> and renders the status itself; the APK has no widget-specific branches for VPN, weather, currency or bridge.</p>
     <h3>How it works</h3>
     <ul>
-      <li>The call stores the JSON in app settings under <code>miniapp_widget_&lt;id&gt;</code>. The value stays on the device and survives a restart.</li>
-      <li>The row shows two cards at once; the rest scroll sideways. A card is 96×64 dp with a 14 dp radius.</li>
-      <li>The user adds a widget with "+" in the row or "+" in the mini-app header. The list comes from catalog entries.</li>
-      <li>A long press turns on edit mode: cards shake and a red cross removes a card.</li>
-      <li>The row can be hidden and shown with the eye icon. The choice is kept for each account.</li>
-      <li>While the chats screen is open, the client refreshes the widget from saved data every 5 minutes. A background job runs every 15 minutes and fetches fresh data only for "Weather" and "Currency".</li>
-      <li>For other apps the page refreshes the data itself: keep it open or call <code>setWidgetData</code> when you can.</li>
+      <li>The server provides the widget list and metadata; the client has no built-in mini-app, bot or widget list.</li>
+      <li>The user adds a widget with "+" in the row on the chats screen; the list comes from <code>GET /api/v1/widgets</code>.</li>
+      <li>A widget with <code>default_visible: true</code> is added automatically for new users.</li>
+      <li>The widget page receives <code>Hydra.hasPermission()</code>, <code>Hydra.getVpnStatus()</code> and other bridge methods according to <code>permissions</code> in its manifest.</li>
+      <li>A widget with <code>miniapp_id</code> opens via <code>open_url</code> (the full mini-app page) or <code>url</code>.</li>
     </ul>
-    <h3>If you need your own fields</h3>
-    <p>The ready widget draws <code>city/temp/desc/code</code>, <code>from/to/rate</code> and the generic <code>title/value/tone</code> (<code>tone</code>: <code>ok</code>, <code>bad</code>, <code>warn</code>). The VPN indicator (<code>vpn_indicator</code>) also refreshes its status natively from <code>VpnStatus</code>, so the card stays current even without an open page. For other custom data the drawing code lives in the client (<code>WebMiniApp.createWidget</code> and <code>applyWidgetData</code>), so it must be added and a new app version must be released. In the request state: the app <code>id</code>, the fields you send and what the two card lines must show.</p>
-    <div class="note">A widget is a shop window, not a data screen. Keep values short: name up to 16 characters, value up to 20. Long text is cut with an ellipsis.</div>
-    <div class="note">VPN indicator security: the <code>vpn_status</code> permission grants only a boolean "on/off". The app never receives IP addresses, network names, app lists or VPN servers; the status is not sent to the server or stored in the cloud.</div>
+    <div class="note">Security: <code>vpn_status</code> returns only a boolean "on/off"; IP addresses, network names, app lists and VPN servers are unavailable, and the status is never sent to the server.</div>
   </section>
 
   <section class="doc-card">

@@ -40,11 +40,9 @@ object MiniAppWidgets {
     // Кнопки управления виджетами — 48dp, чтобы цель касания была комфортной (a11y).
     private const val BTN_SIZE_DP = 48
     private const val REFRESH_MS = 5 * 60 * 1000L
-    // Один раз добавляем VPN-индикатор существующим пользователям;
-    // после ручного удаления флаг не даёт вернуть его снова.
-    private const val KEY_VPN_SEEDED = "vpn_indicator_seeded"
-
-    private val defaultVisible = listOf("weather_app", "currency_app", "vpn_indicator")
+    // Одноразовая инициализация списка виджетов значениями default_visible
+    // из API. В APK нет захардкоженных id виджетов.
+    private const val KEY_SEEDED = "widgets_seeded"
 
     private var editMode = false
     // Защита от повторного входа в commitDrag: removeView() рассылает
@@ -66,14 +64,20 @@ object MiniAppWidgets {
     }
 
     fun populate(activity: Activity, row: LinearLayout?) {
-        // Тяжёлые операции (WorkManager/сетевой каталог) — только при первом bind,
-        // иначе клик по "скрыть/добавить" может блокировать UI.
-        if (rowRef == null) {
-            try { scheduleWidgetRefresh(activity) } catch (t: Throwable) {}
-            try { MiniAppRegistry.refreshCatalog(activity) } catch (t: Throwable) {}
-        }
+        // Сетевой каталог виджетов — только при первом bind, иначе клик по
+        // "скрыть/добавить" может блокировать UI.
+        val firstBind = rowRef == null
         activityRef = activity
         rowRef = row
+        if (firstBind) {
+            try { MiniAppRegistry.refreshCatalog(activity) } catch (t: Throwable) {}
+            try { WidgetRegistry.loadCached(activity) } catch (t: Throwable) {}
+            try {
+                WidgetRegistry.refresh(activity, force = false) {
+                    activity.runOnUiThread { if (activityRef === activity && rowRef != null) populate(activity, rowRef) }
+                }
+            } catch (t: Throwable) {}
+        }
         // Обновляем прозрачность верхнего бара в зависимости от скрытия виджетов.
         try {
             val topOverlay = activity.findViewById<android.view.View>(
@@ -120,8 +124,8 @@ object MiniAppWidgets {
         loadVisible(activity)
 
         for (id in visibleIds) {
-            val app = MiniAppRegistry.byId(id) ?: continue
-            val widget = app.createWidget(activity)
+            val manifest = WidgetRegistry.byId(id) ?: continue
+            val widget = WebWidgetView(activity, manifest)
 
             val container = FrameLayout(activity)
             container.tag = id
@@ -146,7 +150,7 @@ object MiniAppWidgets {
             touch.isClickable = true
             touch.isLongClickable = true
             touch.setOnClickListener {
-                if (editMode) exitEditMode() else app.open(activity)
+                if (editMode) exitEditMode() else WidgetRegistry.open(activity, manifest)
             }
             touch.setOnLongClickListener {
                 // Удерживаем жест за собой: после long-press сразу можно тянуть виджет,
@@ -178,7 +182,7 @@ object MiniAppWidgets {
             closeParams.setMargins(0, dp(activity, 2), dp(activity, 2), 0)
             close.layoutParams = closeParams
             close.elevation = dp(activity, 4).toFloat()
-            close.setOnClickListener { confirmRemove(activity, id, app.title) }
+            close.setOnClickListener { confirmRemove(activity, id, manifest.title) }
             container.addView(close)
 
             container.isLongClickable = true
@@ -255,20 +259,23 @@ object MiniAppWidgets {
     private fun loadVisible(activity: Activity) {
         visibleIds.clear()
         val sp = activity.getSharedPreferences(prefsName(activity), android.content.Context.MODE_PRIVATE)
-        val raw = sp.getString(KEY_VISIBLE, defaultVisible.joinToString(","))
-        raw?.split(",")?.forEach { id ->
-            var v = id.trim()
-            // Миграция старого id "weather" -> "weather_app".
-            if (v == "weather") v = "weather_app"
-            if (v.isNotEmpty()) visibleIds.add(v)
+        val raw = sp.getString(KEY_VISIBLE, "") ?: ""
+        val saved = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val known = WidgetRegistry.widgets.map { it.id }.toSet()
+        if (known.isEmpty()) {
+            visibleIds.addAll(saved)
+            return
         }
-        if (visibleIds.isEmpty()) visibleIds.addAll(defaultVisible)
-        if (!sp.getBoolean(KEY_VPN_SEEDED, false)) {
-            if (!visibleIds.contains("vpn_indicator")) {
-                visibleIds.add("vpn_indicator")
-                saveVisible(activity)
+        // Оставляем только реально существующие виджеты из API.
+        visibleIds.addAll(saved.filter { it in known })
+        if (!sp.getBoolean(KEY_SEEDED, false)) {
+            for (id in WidgetRegistry.defaultIds()) {
+                if (id !in visibleIds) visibleIds.add(id)
             }
-            sp.edit().putBoolean(KEY_VPN_SEEDED, true).apply()
+            sp.edit().putBoolean(KEY_SEEDED, true).apply()
+            saveVisible(activity)
+        } else if (visibleIds.toSet() != saved.toSet()) {
+            saveVisible(activity)
         }
     }
 
@@ -301,7 +308,20 @@ object MiniAppWidgets {
         if (visibleIds.remove(id)) saveVisible(activity)
     }
 
-    /** Добавляет виджет мини-приложения на главный экран («добавить к себе»). */
+    /** Добавляет привязанный к мини-приложению виджет, если он опубликован в API. */
+    fun addWidgetForMiniApp(activity: Activity, appId: String) {
+        WidgetRegistry.loadCached(activity)
+        val w = WidgetRegistry.widgetForMiniapp(appId)
+        if (w == null) {
+            Toast.makeText(activity, activity.getString(R.string.miniapp_widgets_all_added), Toast.LENGTH_SHORT).show()
+            return
+        }
+        addWidget(activity, w.id)
+    }
+
+    fun attachedWidgetId(appId: String): String? = WidgetRegistry.widgetForMiniapp(appId)?.id
+
+    /** Добавляет виджет на главный экран («добавить к себе»). */
     fun addWidget(activity: Activity, id: String) {
         loadVisible(activity)
         if (!visibleIds.contains(id)) {
@@ -558,12 +578,15 @@ object MiniAppWidgets {
     }
 
     private fun showAddDialog(activity: Activity) {
-        val available = MiniAppRegistry.manifests.filter { !visibleIds.contains(it.id) }
+        WidgetRegistry.loadCached(activity)
+        val available = WidgetRegistry.widgets.filter { !visibleIds.contains(it.id) }
         if (available.isEmpty()) {
             Toast.makeText(activity, activity.getString(R.string.miniapp_widgets_all_added), Toast.LENGTH_SHORT).show()
             return
         }
-        val names = available.map { it.title }.toTypedArray()
+        val names = available.map {
+            if (it.miniappId.isNotBlank()) "${it.title} (${it.miniappId})" else it.title
+        }.toTypedArray()
         com.haligali.messenger.ui.modal.AppDialogs.builder(activity)
             .setTitle("Добавить виджет")
             .setItems(names) { _, which ->
@@ -581,6 +604,11 @@ object MiniAppWidgets {
     fun onResume(activity: Activity) {
         if (activityRef !== activity || rowRef == null) return
         if (editMode || isHidden(activity)) return
+        try {
+            WidgetRegistry.refresh(activity, force = false) {
+                activity.runOnUiThread { if (activityRef === activity && rowRef != null) populate(activity, rowRef) }
+            }
+        } catch (_: Throwable) {}
         refreshAll()
         startAutoRefresh()
     }
@@ -598,35 +626,13 @@ object MiniAppWidgets {
 
     private fun refreshAll() {
         val activity = activityRef ?: return
-        visibleIds.forEachIndexed { index, id ->
-            val app = MiniAppRegistry.byId(id) ?: return@forEachIndexed
-            val container = containers.getOrNull(index) ?: return@forEachIndexed
-            val widget = if (container.childCount > 0) container.getChildAt(0) else null
-            if (widget != null) app.refreshWidget(activity, widget)
+        containers.forEachIndexed { index, container ->
+            val web = container.getChildAt(0) as? WebWidgetView
+            if (web != null) web.refresh()
             // Лёгкая пульсация при обновлении.
             container.animate().scaleX(1.06f).scaleY(1.06f).setDuration(140)
                 .withEndAction { container.animate().scaleX(1f).scaleY(1f).setDuration(140).start() }.start()
         }
-    }
-
-    private fun scheduleWidgetRefresh(activity: Activity) {
-        try {
-            val constraints = androidx.work.Constraints.Builder()
-                .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
-                .build()
-            val req = androidx.work.PeriodicWorkRequestBuilder<WidgetRefreshWorker>(15, java.util.concurrent.TimeUnit.MINUTES)
-                .setConstraints(constraints)
-                .build()
-            androidx.work.WorkManager.getInstance(activity.applicationContext)
-                .enqueueUniquePeriodicWork("miniapp_widget_refresh", androidx.work.ExistingPeriodicWorkPolicy.KEEP, req)
-
-            // Одноразовое обновление: чтобы виджет погоды/курса получил данные сразу, а не через 15 мин.
-            val once = androidx.work.OneTimeWorkRequestBuilder<WidgetRefreshWorker>()
-                .setConstraints(constraints)
-                .build()
-            androidx.work.WorkManager.getInstance(activity.applicationContext)
-                .enqueueUniqueWork("miniapp_widget_refresh_once", androidx.work.ExistingWorkPolicy.KEEP, once)
-        } catch (t: Throwable) {}
     }
 
     private fun dp(activity: Activity, v: Int): Int =

@@ -25,6 +25,10 @@ LANDING_CATALOG_JSON = os.environ.get(
     "LANDING_CATALOG_JSON",
     "/opt/haligali-server-admin/landing/miniapps/catalog.json",
 )
+LANDING_WIDGETS_JSON = os.environ.get(
+    "LANDING_WIDGETS_JSON",
+    "/opt/haligali-server-admin/landing/widgets/catalog.json",
+)
 
 CATALOG_ITEMS_FILE = os.path.join(CATALOG_DATA_DIR, "catalog_items.json")
 CATALOG_STATS_FILE = os.path.join(CATALOG_DATA_DIR, "catalog_stats.json")
@@ -241,6 +245,60 @@ def _seed_items_from_landing():
             "created_at": _now(),
             "updated_at": _now(),
         }
+    # Виджеты — отдельная сущность каталога. Они лежат в отдельном landing-
+    # файле, но публикуются через тот же /api/v1/catalog (type="widget") и
+    # dedicated /api/v1/widgets. На APK клиент ничего не хардкодит.
+    try:
+        with open(LANDING_WIDGETS_JSON, "r", encoding="utf-8") as f:
+            wlanding = json.load(f)
+    except Exception:
+        wlanding = {}
+    wlist = wlanding.get("widgets") if isinstance(wlanding, dict) else None
+    if isinstance(wlist, list):
+        raw_w_removed = wlanding.get("removed_ids") if isinstance(wlanding, dict) else None
+        if isinstance(raw_w_removed, list):
+            _REMOVED_IDS_CACHE.update(
+                str(item).strip().lower() for item in raw_w_removed if str(item).strip()
+            )
+        for add_idx, w in enumerate(wlist):
+            if not isinstance(w, dict):
+                continue
+            wid = str(w.get("id") or "widget-%d" % add_idx).strip().lower()
+            if not catalog_valid_item_id(wid):
+                continue
+            if not wid.endswith("_widget"):
+                wid = (wid[:56] + "_widget")[:64]
+            mid = str(w.get("miniapp_id") or w.get("miniappId") or "").strip().lower()
+            if mid and not catalog_valid_item_id(mid):
+                mid = ""
+            open_url = str(w.get("open_url") or w.get("openUrl") or "").strip()
+            _ITEMS_CACHE[wid] = {
+                "id": wid,
+                "type": "widget",
+                "title": str(w.get("title") or wid),
+                "subtitle": str(w.get("subtitle") or ""),
+                "description": str(w.get("description") or ""),
+                "icon": str(w.get("icon") or ""),
+                "photo": str(w.get("photo") or ""),
+                "url": str(w.get("url") or ""),
+                "open_url": open_url,
+                "miniapp_id": mid,
+                "widget_kind": "miniapp" if mid else "standalone",
+                "default_visible": bool(w.get("default_visible") or w.get("defaultVisible")),
+                "owner": str(w.get("owner") or "hydra"),
+                "status": "published",
+                "category": str(w.get("category") or ""),
+                "tags": [str(t).strip().lower() for t in (w.get("tags") or []) if str(t).strip()],
+                "is_recommended": bool(w.get("is_recommended") or w.get("recommended")),
+                "is_featured": bool(w.get("is_featured") or w.get("featured")),
+                "badges": _badges_for(w),
+                "permissions": [str(p).strip() for p in (w.get("permissions") or []) if str(p).strip()],
+                "screenshots": [str(s) for s in (w.get("screenshots") or []) if str(s).strip()],
+                "short_name": str(w.get("short_name") or "").strip().lower(),
+                "stats": w.get("stats") if isinstance(w.get("stats"), dict) else {},
+                "created_at": _now(),
+                "updated_at": _now(),
+            }
     return _ITEMS_CACHE
 
 
@@ -266,7 +324,8 @@ def _load_items_locked():
         # while preserving moderation status and timestamps.
         for field in ("screenshots", "badges", "is_recommended", "is_featured",
                       "description", "subtitle", "title", "photo", "url", "category",
-                      "tags", "icon", "owner", "stats", "permissions"):
+                      "tags", "icon", "owner", "stats", "permissions",
+                      "miniapp_id", "widget_kind", "default_visible", "open_url", "short_name"):
             if field in seeded and stored.get(field) != seeded.get(field):
                 # Never overwrite an already-populated screenshots list with an empty one.
                 if field == "screenshots" and stored.get("screenshots") and not seeded.get("screenshots"):
@@ -426,6 +485,10 @@ def _item_public(item, stats, user_items, ratings, uid=None, bot_favorites=None)
         "icon": item.get("icon", ""),
         "photo": item.get("photo", ""),
         "url": item.get("url", ""),
+        "open_url": item.get("open_url", ""),
+        "miniapp_id": item.get("miniapp_id", ""),
+        "widget_kind": item.get("widget_kind") or ("miniapp" if item.get("miniapp_id") else "standalone"),
+        "default_visible": bool(item.get("default_visible")),
         "screenshots": [str(x) for x in (item.get("screenshots") or []) if str(x).strip()][:8],
         "owner": item.get("owner", ""),
         "status": item.get("status", "published"),
@@ -465,7 +528,7 @@ def _item_matches_tokens(item, tokens):
 
 def catalog_list(item_type=None, category=None, q=None, sort="default",
                  limit=20, offset=0, installed_for=None, recommended=None,
-                 viewer_for=None):
+                 viewer_for=None, miniapp_id=None, widget_kind=None):
     """Публичная лента каталога с фильтрами, поиском и сортировкой."""
     limit = max(1, min(int(limit or 20), 100))
     offset = max(0, int(offset or 0))
@@ -504,6 +567,16 @@ def catalog_list(item_type=None, category=None, q=None, sort="default",
                 continue
             if item_type and item.get("type") != item_type:
                 continue
+            if miniapp_id:
+                if str(item.get("miniapp_id") or "").strip().lower() != str(miniapp_id).strip().lower():
+                    continue
+            if widget_kind:
+                want_kind = str(widget_kind).strip().lower()
+                if want_kind == "attached":
+                    want_kind = "miniapp"
+                kind = str(item.get("widget_kind") or ("miniapp" if item.get("miniapp_id") else "standalone")).lower()
+                if kind != want_kind:
+                    continue
             if category and str(item.get("category", "")).lower() != str(category).lower():
                 continue
             if want_recommended is not None and bool(item.get("is_recommended")) != want_recommended:
@@ -546,6 +619,14 @@ def catalog_list(item_type=None, category=None, q=None, sort="default",
         out = [_item_public(i, stats, user_items, ratings, uid=viewer_uid,
                             bot_favorites=viewer_bot_favs) for i in page]
     return {"items": out, "total": total, "limit": limit, "offset": offset}
+
+
+def catalog_widget_get(item_id, user_id=None):
+    """Деталка виджета: как catalog_get, но только для type='widget'."""
+    data = catalog_get(item_id, user_id=user_id)
+    if not data or (data.get("item") or {}).get("type") != "widget":
+        return None
+    return data
 
 
 def catalog_get(item_id, user_id=None):

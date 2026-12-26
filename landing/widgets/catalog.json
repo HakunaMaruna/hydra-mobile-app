@@ -1,0 +1,50 @@
+{
+  "widgets": [
+    {
+      "id": "vpn_widget",
+      "title": "VPN",
+      "subtitle": "Статус VPN",
+      "description": "Самостоятельный виджет: показывает, включён ли VPN на устройстве. Данные читаются локально, на сервер ничего не отправляется.",
+      "version": "1.0.0",
+      "type": "widget",
+      "url": "https://hydrachat.online/widgets/vpn/index.html",
+      "open_url": "https://hydrachat.online/miniapps/vpn/index.html",
+      "miniapp_id": "",
+      "widget_kind": "standalone",
+      "default_visible": true,
+      "permissions": ["vpn_status"],
+      "icon": "vpn",
+      "photo": "",
+      "category": "utilities",
+      "tags": ["vpn", "безопасность", "сеть", "индикатор"],
+      "featured": true,
+      "is_featured": true,
+      "recommended": false,
+      "is_recommended": false,
+      "screenshots": [],
+      "stats": {"installs": 0, "users": 0, "ratingAvg": 0, "ratingCount": 0, "commentsCount": 0}
+    },
+    {
+      "id": "weather_widget",
+      "title": "Погода",
+      "subtitle": "Температура в городе",
+      "description": "Виджет мини-приложения «Погода»: показывает сохранённые данные о температуре и городе.",
+      "version": "1.0.0",
+      "type": "widget",
+      "url": "https://hydrachat.online/widgets/weather/index.html",
+      "open_url": "https://hydrachat.online/miniapps/weather/index.html",
+      "miniapp_id": "weather_app",
+      "widget_kind": "miniapp",
+      "default_visible": false,
+      "permissions": ["network"],
+      "icon": "weather",
+      "photo": "",
+      "category": "utilities",
+      "tags": ["погода", "температура", "город"],
+      "featured": false,
+      "recommended": false,
+      "screenshots": [],
+      "stats": {"installs": 0, "users": 0, "ratingAvg": 0, "ratingCount": 0, "commentsCount": 0}
+    }
+  ]
+}

@@ -30,7 +30,6 @@ import android.widget.Toast;
 import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.miniapp.CatalogApi;
-import com.haligali.messenger.miniapp.MiniAppCatalog;
 import com.haligali.messenger.miniapp.MiniAppManifest;
 import com.haligali.messenger.miniapp.MiniAppRegistry;
 import com.haligali.messenger.util.AvatarPalette;
@@ -60,10 +59,6 @@ import com.haligali.messenger.util.Str;
 
 /** Bots island tab: my bots first, then the global catalog (BotFather pinned). */
 public class BotsActivity extends BaseActivity {
-    private static final String[] CATALOG_URLS = {
-            "https://hydrachat.online/bots/catalog.json",
-            "https://panel.hydrachat.online/api/public/bots"
-    };
     private static final int TYPE_HEADER = 0;
     private static final int TYPE_BOT = 1;
 
@@ -458,25 +453,8 @@ public class BotsActivity extends BaseActivity {
         hideStatus();
         retry.setVisibility(View.GONE);
         new Thread(() -> {
-            List<BotEntry> res = null;
-            for (String url : CATALOG_URLS) {
-                // The panel caps requests per IP, and the same catalog is
-                // fetched by search and the channel list: take one of the
-                // device-wide slots before opening a connection.
-                if (!RequestGate.PANEL.acquire(3000)) {
-                    DiagLog.w("BOTS", "catalog fetch deferred, device request limit reached");
-                    continue;
-                }
-                try {
-                    String text = fetchText(url, 512 * 1024);
-                    res = parseCatalog(text);
-                    if (res != null && !res.isEmpty()) break;
-                } catch (Throwable t) {
-                    DiagLog.w("BOTS", "catalog source failed " + url + ": " + t);
-                } finally {
-                    RequestGate.PANEL.release();
-                }
-            }
+            // Единственный источник каталога — API /api/v1/catalog (боты,
+            // мини-приложения и виджеты). В APK нет встроенных списков/фолбэков.
             List<CatalogApi.CatalogItem> serverCatalog = null;
             try {
                 serverCatalog = CatalogApi.INSTANCE.fetchAllSync(BotsActivity.this, 100);
@@ -484,10 +462,9 @@ public class BotsActivity extends BaseActivity {
                 DiagLog.w("BOTS", "server catalog fetch failed: " + t);
             }
             final boolean serverOk = serverCatalog != null && !serverCatalog.isEmpty();
-            final boolean failed = (res == null || res.isEmpty()) && !serverOk;
-            final List<BotEntry> result = (res == null || res.isEmpty()) ? fallbackBots() : res;
+            final boolean failed = !serverOk;
+            final List<BotEntry> result = new ArrayList<>();
             if (serverOk) mergeServerCatalog(result, serverCatalog);
-            if (!failed) ensureSystemBots(result);
             mergeMyBots(result);
             try { BotFavorites.fetchFromServer(BotsActivity.this); }
             catch (Throwable ignored) {}
@@ -540,6 +517,8 @@ public class BotsActivity extends BaseActivity {
         if (result == null || serverItems == null) return;
         for (CatalogApi.CatalogItem it : serverItems) {
             if (it == null || it.id == null || it.id.trim().isEmpty()) continue;
+            // Виджеты — отдельная сущность /api/v1/widgets, не карточка бота/приложения.
+            if ("widget".equalsIgnoreCase(it.type)) continue;
             String id = normName(it.id);
             BotEntry sameBot = null;
             java.util.Iterator<BotEntry> iter = result.iterator();
@@ -657,98 +636,6 @@ public class BotsActivity extends BaseActivity {
         }
     }
 
-    /** The official system bots, always present even if catalogs fail. */
-    private List<BotEntry> fallbackBots() {
-        List<BotEntry> out = new ArrayList<>();
-        out.add(systemBot("botfather_bot", "BotFather",
-                getString(R.string.botfather_fallback_desc), getString(R.string.botfather_fallback_desc), 30));
-        out.add(systemBot("hgmonitor_bot", getString(R.string.bot_hgmonitor_name),
-                getString(R.string.bot_hgmonitor_desc), getString(R.string.bot_hgmonitor_about), 29));
-        out.add(systemBot("support", getString(R.string.bot_support_name),
-                getString(R.string.bot_support_desc), getString(R.string.bot_support_about), 28));
-
-        // Мини-приложения из каталога (web mini-apps) показываем в общем каталоге.
-        try {
-            java.util.List<MiniAppManifest> catalog =
-                    MiniAppCatalog.INSTANCE.loadCached(this);
-            if (catalog == null || catalog.isEmpty()) {
-                catalog = MiniAppCatalog.INSTANCE.fallback();
-            }
-            int rank = 27;
-            for (MiniAppManifest m : catalog) {
-                if (m == null) continue;
-                String id = m.getId();
-                if (id == null || id.trim().isEmpty()) continue;
-                // не дублируем уже добавленных ботов
-                boolean exists = false;
-                for (BotEntry e : out) { if (id.equals(e.name)) { exists = true; break; } }
-                if (exists) continue;
-                if (!"web".equalsIgnoreCase(m.getType())) continue;
-                String title = (m.getTitle() == null || m.getTitle().trim().isEmpty()) ? id : m.getTitle();
-                String sub = m.getSubtitle() == null ? "" : m.getSubtitle();
-                BotEntry e = systemBot(id, title, sub, sub, rank--);
-                e.type = "miniapp";
-                e.photoUrl = m.getPhoto() == null ? "" : m.getPhoto();
-                // Фолбэк: если логотипа (photo) нет, берём первый скриншот —
-                // у части приложений картинка есть только в скриншотах.
-                if (e.photoUrl.trim().isEmpty()
-                        && m.getScreenshots() != null && !m.getScreenshots().isEmpty()) {
-                    String shot = m.getScreenshots().get(0);
-                    if (shot != null && (shot.startsWith("http://") || shot.startsWith("https://"))) {
-                        e.photoUrl = shot.trim();
-                    }
-                }
-                e.url = m.getUrl() == null ? "" : m.getUrl();
-                e.category = m.getCategory();
-                e.tags.add("app");
-                e.tags.addAll(m.getTags());
-                e.badges.addAll(m.getBadges());
-                if (m.getRecommended() && !e.badges.contains("recommended")) e.badges.add("recommended");
-                e.screenshots.addAll(m.getScreenshots());
-                e.description = sub;
-                e.installs = m.getInstalls();
-                e.installsCount = m.getInstalls();
-                e.users = m.getUsers();
-                e.ratingAvg = m.getRatingAvg();
-                e.ratingCount = m.getRatingCount();
-                e.commentsCount = 0;
-                e.featured = m.getFeatured() || m.getRecommended();
-                e.installed = MiniAppRegistry.INSTANCE.isInstalled(this, id);
-                e.version = m.getVersion() == null ? "" : m.getVersion();
-                out.add(e);
-            }
-        } catch (Throwable t) {
-            // fallback: хотя бы валюту
-            BotEntry currency = systemBot("currency_app", Str.get(R.string.mini_app_currency_title),
-                    Str.get(R.string.mini_app_currency_subtitle), Str.get(R.string.mini_app_currency_desc), 26);
-            currency.type = "miniapp";
-            currency.tags.add("app");
-            currency.description = Str.get(R.string.mini_app_currency_desc2);
-            fillMiniAppStats(currency, "currency_app");
-            out.add(currency);
-        }
-        return out;
-    }
-
-    /** Заполняет статистику mini app из MiniAppCatalog. */
-    private void fillMiniAppStats(BotEntry b, String appId) {
-        try {
-            java.util.List<MiniAppManifest> catalog =
-                    MiniAppCatalog.INSTANCE.loadCached(this);
-            if (catalog == null) catalog = MiniAppCatalog.INSTANCE.fallback();
-            for (MiniAppManifest m : catalog) {
-                if (m != null && appId.equals(m.getId())) {
-                    b.installs = m.getInstalls();
-                    b.users = m.getUsers();
-                    b.ratingAvg = m.getRatingAvg();
-                    b.ratingCount = m.getRatingCount();
-                    b.version = m.getVersion() == null ? "" : m.getVersion();
-                    break;
-                }
-            }
-        } catch (Throwable ignored) {}
-    }
-
     private BotEntry systemBot(String name, String displayName, String desc, String about, int score) {
         BotEntry b = new BotEntry();
         b.name = name;
@@ -763,17 +650,6 @@ public class BotsActivity extends BaseActivity {
         b.commands.add(getString(R.string.bot_commands_hint));
         b.score = score;
         return b;
-    }
-
-    /** Guarantee the two system bots exist in a loaded catalog. */
-    private void ensureSystemBots(List<BotEntry> list) {
-        for (BotEntry sys : fallbackBots()) {
-            boolean present = false;
-            for (BotEntry b : list) {
-                if (sys.name.equals(b.name)) { present = true; break; }
-            }
-            if (!present) list.add(sys);
-        }
     }
 
     /** Bundled avatar for system bots (used when no vCard photo is cached). */
