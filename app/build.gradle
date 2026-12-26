@@ -304,20 +304,19 @@ tasks.register("jacocoCriticalCoverageReport", JacocoReport) {
     executionData.setFrom(jacocoExecData)
 }
 
-// libsignal (smack-omemo-signal) is generated against protobuf 3.10. A newer
-// protobuf runtime (3.21+/4.x) breaks libsignal serialization
-// (ArrayIndexOutOfBoundsException in MessageSchema) and OMEMO cannot init.
-// Force the whole build onto the 3.10 runtime, both the full and the lite
-// artifact, so generated code and runtime agree.
+// Pin protobuf runtime to 3.10.0 for libsignal (OMEMO) compatibility.
+// Newer runtimes break libsignal serialization (AIOOBE in MessageSchema).
+// Transitive protobuf artifacts are excluded; the 3.10.0 jar is shipped in
+// app/libs and added as a direct dependency below.
 configurations.configureEach {
-    resolutionStrategy {
-        force 'com.google.protobuf:protobuf-java:3.8.0'
-    }
+    exclude group: 'com.google.protobuf', module: 'protobuf-java'
     exclude group: 'com.google.protobuf', module: 'protobuf-javalite'
-
 }
 
 dependencies {
+    // Pin protobuf runtime to 3.10.0 for libsignal (OMEMO) compatibility.
+    implementation files('libs/protobuf-java-3.10.0.jar')
+
     // Kotlin stdlib (remediation 2.2.1): enables mixing .kt with existing .java.
     implementation "org.jetbrains.kotlin:kotlin-stdlib:1.9.23"
 
