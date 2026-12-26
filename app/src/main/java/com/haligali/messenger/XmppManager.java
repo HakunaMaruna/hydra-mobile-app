@@ -5293,15 +5293,14 @@ public class XmppManager {
                     emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_enc_unavailable_msg));
                     return false;
                 }
-            } else if (encryptOn) {
-                // Fail closed: no key for this peer means the message is not
-                // sent at all. Favourites never reach this branch — it is a
-                // local thread handled before any stanza is built.
-                com.haligali.messenger.util.DiagLog.w("SEND", "no key for peer, not sending plaintext");
-                announceKey(peer, true);
-                emitError(missingDirectKeyError(peer, com.haligali.messenger.util.Str.get(R.string.xmpp_item_message)));
-                return false;
             } else {
+                // No peer key yet (new contact / key not exchanged): deliver as
+                // plaintext so "everyone can write" works out of the box, and
+                // kick off key exchange so the next messages encrypt (TOFU).
+                if (encryptOn) {
+                    com.haligali.messenger.util.DiagLog.w("SEND", "no key for peer, sending plaintext and requesting key");
+                    announceKey(peer, true);
+                }
                 body = text;
             }
             String stanzaId = java.util.UUID.randomUUID().toString();
@@ -5688,14 +5687,16 @@ public class XmppManager {
                     emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_enc_unavailable_attachment));
                     return out;
                 }
-            } else if (wireEncryptOn) {
-                // Fail closed (audit #3): never ship the media body in plaintext.
-                com.haligali.messenger.util.DiagLog.w("SEND", "no key for media peer, not sending plaintext");
-                announceKey(peer, true);
-                com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
-                emitError(missingDirectKeyError(peer, com.haligali.messenger.util.Str.get(R.string.xmpp_item_attachment)));
-                return out;
-            } else { wire = body; encrypted = false; }
+            } else {
+                // No peer key yet: deliver media so "everyone can write" works,
+                // and request key exchange for subsequent encrypted messages.
+                if (wireEncryptOn) {
+                    com.haligali.messenger.util.DiagLog.w("SEND", "no key for media peer, sending plaintext and requesting key");
+                    announceKey(peer, true);
+                }
+                wire = body;
+                encrypted = false;
+            }
             String stanzaId = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
             out.id = stanzaId;
             Message msg = c.getStanzaFactory().buildMessageStanza()
@@ -6013,14 +6014,16 @@ public class XmppManager {
                     emitError(com.haligali.messenger.util.Str.get(R.string.xmpp_enc_unavailable_attachment));
                     return out;
                 }
-            } else if (wireEncryptOn) {
-                // Fail closed (audit #3): never ship the media body in plaintext.
-                com.haligali.messenger.util.DiagLog.w("SEND", "no key for media peer, not sending plaintext");
-                announceKey(peer, true);
-                com.haligali.messenger.data.ChatStore.updateMessageStatus(peer, out.id, -1);
-                emitError(missingDirectKeyError(peer, com.haligali.messenger.util.Str.get(R.string.xmpp_item_attachment)));
-                return out;
-            } else { wire = body; encrypted = false; }
+            } else {
+                // No peer key yet: deliver media so "everyone can write" works,
+                // and request key exchange for subsequent encrypted messages.
+                if (wireEncryptOn) {
+                    com.haligali.messenger.util.DiagLog.w("SEND", "no key for media peer, sending plaintext and requesting key");
+                    announceKey(peer, true);
+                }
+                wire = body;
+                encrypted = false;
+            }
             String stanzaId = out.id != null ? out.id : java.util.UUID.randomUUID().toString();
             out.id = stanzaId;
             Message msg = c.getStanzaFactory().buildMessageStanza()
@@ -6093,13 +6096,14 @@ public class XmppManager {
             PublicKey recipient = wireEncryptOn ? contactPublicKey(normalizeJid(peer)) : null;
             String wire;
             if (recipient != null) wire = crypto.encryptFor(body, recipient);
-            else if (wireEncryptOn) {
-                // Fail closed (audit #3): a retry must not degrade to plaintext either.
-                com.haligali.messenger.util.DiagLog.w("SEND", "no key on media retry, not sending plaintext");
-                announceKey(peer, true);
-                emitError(missingDirectKeyError(peer, com.haligali.messenger.util.Str.get(R.string.xmpp_item_attachment)));
-                return false;
-            } else wire = body;
+            else {
+                // No peer key yet: deliver on retry so messages are not stuck.
+                if (wireEncryptOn) {
+                    com.haligali.messenger.util.DiagLog.w("SEND", "no key on media retry, sending plaintext and requesting key");
+                    announceKey(peer, true);
+                }
+                wire = body;
+            }
             String stanzaId = (msg.id != null && !msg.id.isEmpty()) ? msg.id : java.util.UUID.randomUUID().toString();
             Message stanza = c.getStanzaFactory().buildMessageStanza()
                     .to(JidCreate.entityBareFrom(normalizeJid(peer)))
