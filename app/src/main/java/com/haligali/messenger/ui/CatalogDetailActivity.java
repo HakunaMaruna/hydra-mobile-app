@@ -494,7 +494,9 @@ public class CatalogDetailActivity extends BaseActivity {
                     this, entry.name, displayName(), entry.openUrl, entry.url));
         } else if (isApp) {
             boolean installed = MiniAppRegistry.INSTANCE.isInstalled(this, entry.name) || entry.installed;
-            btnAdd.setVisibility(View.VISIBLE);
+            // «Добавить к себе» убрано в базовой версии: осталось только «Запустить».
+            btnAdd.setVisibility(View.GONE);
+            btnAdd.setOnClickListener(null);
             cta.setText(R.string.cta_run);
             cta.setOnClickListener(v -> {
                 // Запуск мини-приложения; установка на сервер — уникальная запись user_item.
@@ -504,23 +506,7 @@ public class CatalogDetailActivity extends BaseActivity {
                 }
                 MiniAppRegistry.INSTANCE.open(this, entry.name);
             });
-            if (installed) {
-                btnAdd.setText(R.string.cta_added_to_mine_short);
-                btnAdd.setEnabled(false);
-                btnAdd.setAlpha(0.65f);
-                btnAdd.setOnClickListener(null);
-            } else {
-                btnAdd.setText(R.string.cta_add_to_mine);
-                btnAdd.setEnabled(true);
-                btnAdd.setAlpha(1f);
-                btnAdd.setOnClickListener(v -> {
-                    MiniAppRegistry.INSTANCE.install(this, entry.name);
-                    CatalogApi.INSTANCE.install(this, entry.name, (ok, body) -> { });
-                    entry.installed = true;
-                    Toast.makeText(this, R.string.detail_installed_ok, Toast.LENGTH_SHORT).show();
-                    bindCta();
-                });
-            }
+
         } else {
             // Бот: основное действие — открыть чат; если ещё не добавлен — «Добавить».
             boolean added = entry.installed || BotFavorites.isFavorite(this, entry.name);
