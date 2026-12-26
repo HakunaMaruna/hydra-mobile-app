@@ -2633,9 +2633,22 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         || host.equalsIgnoreCase("hydra.h2onetwork.pro")
                         || host.equalsIgnoreCase("xmpp.h2onetwork.pro"))) return false;
                 String[] seg = path.split("/");
-                if (seg.length < 3) return false;
-                section = seg[1];
-                arg = seg[2].split("@")[0].toLowerCase(Locale.ROOT);
+                if (seg.length < 3) {
+                    // Short root link: https://hydrachat.online/<handle>.
+                    com.haligali.messenger.util.EntityLinks.Entity e =
+                            com.haligali.messenger.util.EntityLinks.fromLink(link);
+                    if (e == null) return false;
+                    section = e.section;
+                    arg = e.name;
+                    // Короткий /<id> без суффикса может быть id мини-приложения.
+                    if ("u".equals(section)
+                            && com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.byId(arg) != null) {
+                        section = "app";
+                    }
+                } else {
+                    section = seg[1];
+                    arg = seg[2].split("@")[0].toLowerCase(Locale.ROOT);
+                }
             }
             if (arg.isEmpty()) return false;
             if ("s".equals(section)) {
@@ -2682,7 +2695,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if ("a".equals(section) || "app".equals(section)) {
                 com.haligali.messenger.miniapp.MiniApp app =
                         com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.byId(arg);
-                if (app != null) { app.open(ctx); return true; }
+                if (app != null) {
+                    com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.open(ctx, arg);
+                    return true;
+                }
             }
             if ("b".equals(section) || "u".equals(section) || "chat".equals(section)) {
                 String user = arg + "@localhost";

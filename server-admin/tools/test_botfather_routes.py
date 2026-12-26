@@ -188,7 +188,7 @@ class BotsRouteTest(unittest.TestCase):
     def test_create_dispatches_and_returns_token(self):
         h = _handler("/api/v1/botfather/bots", {"user_id": USER, "name": "echo_bot"})
         payload = {"name": "echo_bot", "jid": "echo_bot@localhost",
-                   "profile_url": "https://hydrachat.online/b/echo_bot",
+                   "profile_url": "https://hydrachat.online/echo_bot",
                    "token": "tok", "bot": {"name": "echo_bot"}}
         with patch.object(api.botfather_api, "create_bot",
                           return_value=(payload, None)) as m, \

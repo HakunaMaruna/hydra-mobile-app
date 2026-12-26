@@ -384,7 +384,7 @@ public class ChannelSettingsActivity extends BaseActivity {
                 String nm = XmppManager.displayName(roomJid);
                 com.haligali.messenger.util.QrUtil.show(this,
                         nm != null && !nm.isEmpty() ? nm : "@" + slug,
-                        "https://hydrachat.online/c/" + slug);
+                        ChannelAddress.publicLink(this, roomJid));
             });
         }
         findViewById(R.id.copyPublicLink).setOnClickListener(

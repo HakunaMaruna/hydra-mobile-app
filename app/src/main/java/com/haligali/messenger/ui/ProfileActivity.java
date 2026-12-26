@@ -392,6 +392,6 @@ public class ProfileActivity extends BaseActivity {
         String local = forJid == null ? "" : forJid.split("@")[0];
         if (local.isEmpty()) return;
         com.haligali.messenger.util.QrUtil.show(this, "@" + local,
-                "https://hydrachat.online/chat/" + local);
+                com.haligali.messenger.util.ChannelAddress.userLink(local));
     }
 }

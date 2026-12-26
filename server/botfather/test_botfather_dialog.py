@@ -500,7 +500,7 @@ class FormattingTest(DialogTest):
         res = {
             "id": "app_test", "status": "pending",
             "preview": {"title": "Example App", "description": "Краткое описание"},
-            "app_url": "https://hydrachat.online/app/app_test",
+            "app_url": "https://hydrachat.online/app_test",
             "review_url": "https://hydrachat.online/api/public/miniapps/review/tok123",
         }
         def fake_publish(owner, payload):

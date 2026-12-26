@@ -50,6 +50,12 @@ public final class EntityLinks {
             "https?://(?:hydrachat\\.online|panel\\.hydrachat\\.online|(?:hydra|xmpp)\\.h2onetwork\\.pro)"
                     + "/(c|chat|u|b|join|sticker|app|emoji|my_space)/" + NAME + "(?:\\?t=([0-9a-zA-Z_-]+))?",
             Pattern.CASE_INSENSITIVE);
+    /** Short root links: https://hydrachat.online/<handle>[_channel|_group|_bot|_app] */
+    private static final Pattern SHORT_WEB = Pattern.compile(
+            "https?://(?:hydrachat\\.online|panel\\.hydrachat\\.online|(?:hydra|xmpp)\\.h2onetwork\\.pro)"
+                    + "/([a-z0-9][a-z0-9._-]{1,63})(?:\\?t=([0-9a-zA-Z_-]+))?"
+                    + "(?=$|[\\s)\\]\"'<>])",
+            Pattern.CASE_INSENSITIVE);
     private static final Pattern MINIAPP_WEB = Pattern.compile(
             "https?://(?:hydrachat\\.online|(?:hydra|xmpp)\\.h2onetwork\\.pro)/miniapps/" + NAME + "(?:/[^\\s]*)?",
             Pattern.CASE_INSENSITIVE);
@@ -67,6 +73,11 @@ public final class EntityLinks {
         if (m.find()) return fromParts("a", m.group(1), m.group(), "");
         m = WEB.matcher(text);
         if (m.find()) return fromParts(m.group(1), m.group(2), m.group(), m.group(3));
+        m = SHORT_WEB.matcher(text);
+        while (m.find()) {
+            Entity e = fromShortHandle(m.group(1), m.group(), m.group(2));
+            if (e != null) return e;
+        }
         m = HYDRA.matcher(text);
         if (m.find()) return fromParts(m.group(1), m.group(2), m.group(), m.group(3));
         m = SUBDOMAIN.matcher(text);
@@ -87,6 +98,47 @@ public final class EntityLinks {
         if ("app".equalsIgnoreCase(suffix)) return "a";
         if ("emoji".equalsIgnoreCase(suffix)) return "e";
         return "u"; // member
+    }
+
+    private static boolean isReservedShortHandle(String h) {
+        if (h.equals("api") || h.equals("bots") || h.equals("docs") || h.equals("miniapps")
+                || h.equals("updates") || h.equals("share") || h.equals("index.html")
+                || h.equals("privacy.html") || h.equals("support.html") || h.equals("styles.css")
+                || h.equals("favicon.ico") || h.equals("robots.txt") || h.equals("c") || h.equals("join")
+                || h.equals("chat") || h.equals("u") || h.equals("b") || h.equals("s")
+                || h.equals("app") || h.equals("sticker") || h.equals("emoji")
+                || h.equals("my_space")) return true;
+        return h.endsWith(".html") || h.endsWith(".css") || h.endsWith(".ico")
+                || h.endsWith(".txt") || h.endsWith(".json") || h.endsWith(".png")
+                || h.endsWith(".svg") || h.endsWith(".xml");
+    }
+
+    /** Parse short root handle (with optional _channel/_group/_bot/_app/_wiget suffix). */
+    @Nullable
+    private static Entity fromShortHandle(@Nullable String handle, String link, String token) {
+        if (handle == null || handle.isEmpty()) return null;
+        String h = handle.toLowerCase(Locale.ROOT);
+        if (isReservedShortHandle(h)) return null;
+        if (h.endsWith("_channel") && h.length() > 8) {
+            return fromParts("c", h.substring(0, h.length() - 8), link, token);
+        }
+        if (h.endsWith("_group") && h.length() > 6) {
+            return fromParts("c", h.substring(0, h.length() - 6), link, token);
+        }
+        if (h.endsWith("_bot") && h.length() > 4) {
+            // Новые боты так и называются (echo_bot). Слаг сохраняем целиком:
+            // JID бота — <slug>@localhost, снимать суффикс нельзя.
+            return fromParts("b", h, link, token);
+        }
+        if (h.endsWith("_app") && h.length() > 4) {
+            // Catalog mini-app IDs may already end in _app (e.g. weather_app).
+            return fromParts("app", h, link, token);
+        }
+        if (h.endsWith("_wiget") && h.length() > 6) {
+            return fromParts("app", h, link, token);
+        }
+        if (h.length() < 2) return null;
+        return fromParts("u", h, link, token);
     }
 
     private static Entity fromParts(String section, String name, String link, String token) {
@@ -114,6 +166,6 @@ public final class EntityLinks {
         if ("a".equals(section)) return "hydra://app/" + name;
         if ("e".equals(section)) return "hydra://emoji/" + name;
         if ("space".equals(section)) return com.haligali.messenger.util.SpaceCloudSync.deeplink(name, null);
-        return "https://hydrachat.online/chat/" + name;
+        return ChannelAddress.userLink(name);
     }
 }

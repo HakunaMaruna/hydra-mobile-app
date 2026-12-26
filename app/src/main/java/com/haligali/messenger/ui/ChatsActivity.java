@@ -1735,9 +1735,29 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
             String[] seg = path.split("/");
             String section = seg.length > 1 ? seg[1] : "";
             String arg = seg.length > 2 ? seg[2] : "";
+            boolean rootShort = seg.length < 3;
+            // Short root links: https://hydrachat.online/<name>_channel|_group|_bot|_app
+            // and https://hydrachat.online/<username>, plus subdomain links.
+            if ((section.isEmpty() || arg.isEmpty()) && uri.getScheme() != null
+                    && (uri.getScheme().equalsIgnoreCase("http") || uri.getScheme().equalsIgnoreCase("https"))) {
+                com.haligali.messenger.util.EntityLinks.Entity e =
+                        com.haligali.messenger.util.EntityLinks.find(uri.toString());
+                if (e != null) {
+                    section = e.section;
+                    arg = e.name;
+                    rootShort = true;
+                }
+            }
+            // Короткий /<id> без суффикса может быть id мини-приложения (bridge, max_web).
+            if (rootShort && "u".equals(section) && !arg.isEmpty()
+                    && com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.byId(arg) != null) {
+                section = "app";
+            }
             if (section.isEmpty()) return;
             if ("my_space".equals(section) && !arg.isEmpty()) {
                 openSpaceDeepLink(arg, uri.getQueryParameter("t"));
+            } else if (("app".equals(section) || "a".equals(section)) && !arg.isEmpty()) {
+                com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.open(this, arg);
             } else if ("c".equals(section) && !arg.isEmpty()) {
                 final String roomName = arg.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9._-]", "");
                 if (roomName.isEmpty()) return;

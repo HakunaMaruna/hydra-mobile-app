@@ -153,7 +153,7 @@ HELP_TEXT = """Я tokenbot — управление токенами ваших 
 
 Доступ только к своим ботам: чужие боты не показываю и не меняю.
 Полный токен (/show, /newtoken) виден только владельцу бота.
-Адрес бота: @<имя> · профиль: https://hydrachat.online/b/<имя> · в приложении: hydra://b/<имя>.
+Адрес бота: @<имя> · профиль: https://hydrachat.online/<имя>_bot · в приложении: hydra://b/<имя>.
 Документация: https://hydrachat.online/docs/ru/bots.html#tokenbot
 Всё то же самое теперь есть прямо в BotFather: /newbot (бот спросит имя следующим сообщением), /mybots, /show, /token. TokenBot остаётся для совместимости."""
 
@@ -401,7 +401,7 @@ class TokenBot(slixmpp.ClientXMPP):
             lines.append(f"• @{n} — токен {masked(rec.get('token'))} "
                          f"(создан {str(rec.get('created', '?'))[:10]}){extra}")
         lines.append("\nПоказать полный токен: /show <имя>. Перевыпуск: /newtoken <имя>.")
-        lines.append("Профили ботов: https://hydrachat.online/b/<имя> · документация: https://hydrachat.online/docs/ru/bots.html#tokenbot")
+        lines.append("Профили ботов: https://hydrachat.online/<имя>_bot · документация: https://hydrachat.online/docs/ru/bots.html#tokenbot")
         self.send_text(bare, "\n".join(lines))
 
     def _owned(self, bots, bare, parts, usage):

@@ -3,18 +3,31 @@ package com.haligali.messenger.util;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.haligali.messenger.data.ChatStore;
+import com.haligali.messenger.model.ChatType;
+
 
 /**
  * Public address of a channel. A channel is a MUC room, so its address is the
  * room's localpart: {@code room@conference.<domain>} is {@code @room}. The
  * public link is built on the same server the app talks to, so it never points
- * at a host this build does not know about.
+ * at a host this build does not know about. Public links use the short root
+ * form: {@code https://hydrachat.online/<room>_channel} (groups use
+ * {@code _group}); legacy {@code /c/<room>} links redirect on the server.
  */
 public final class ChannelAddress {
     /** Base for public links — the landing domain (valid TLS + App Links). */
     private static final String BASE = "https://hydrachat.online";
 
     private ChannelAddress() {}
+
+    /** Suffix for the short room link: _group for groups, _channel otherwise. */
+    @NonNull private static String roomSuffix(@Nullable String roomJid) {
+        try {
+            if (ChatStore.typeOf(roomJid) == ChatType.GROUP) return "_group";
+        } catch (RuntimeException ignored) {}
+        return "_channel";
+    }
 
     /** Channel name without '@': localpart of the room JID. */
     @NonNull public static String username(@Nullable String roomJid) {
@@ -37,16 +50,22 @@ public final class ChannelAddress {
         return username(roomJid);
     }
 
-    /** https://host/c/<username> with alias override, or empty if unusable. */
+    /** https://host/<username>_channel (or _group) with alias override, or empty if unusable. */
     @NonNull public static String publicLink(@NonNull android.content.Context ctx, @NonNull String roomJid) {
         String u = username(ctx, roomJid);
-        return u.isEmpty() ? "" : BASE + "/c/" + u;
+        return u.isEmpty() ? "" : BASE + "/" + u + roomSuffix(roomJid);
     }
 
-    /** https://host/c/<username>, or an empty string for an unusable JID. */
+    /** https://host/<username>_channel (or _group), or an empty string for an unusable JID. */
     @NonNull public static String publicLink(@NonNull String roomJid) {
         String u = username(roomJid);
-        return u.isEmpty() ? "" : BASE + "/c/" + u;
+        return u.isEmpty() ? "" : BASE + "/" + u + roomSuffix(roomJid);
+    }
+
+    /** https://host/<username> — short public user profile link. */
+    @NonNull public static String userLink(@Nullable String jidOrName) {
+        String u = username(jidOrName);
+        return u.isEmpty() ? "" : BASE + "/" + u;
     }
 
     /** https://host/join/<username>?t=<token> */
@@ -62,10 +81,13 @@ public final class ChannelAddress {
         return u.isEmpty() ? "" : "hydra://c/" + u;
     }
 
-    /** External (web) link to a bot or user profile: https://host/b/<username>. */
+    /** External (web) link to a bot profile: https://host/<username>_bot. */
     @NonNull public static String botLink(@NonNull String jidOrName) {
         String u = username(jidOrName);
-        return u.isEmpty() ? "" : BASE + "/b/" + u;
+        if (u.isEmpty()) return "";
+        // Имена новых ботов уже оканчиваются на _bot (echo_bot), старые
+        // системные аккаунты — нет (botfather). Второй _bot не добавляем.
+        return BASE + "/" + (u.endsWith("_bot") ? u : u + "_bot");
     }
 
     /** In-app deeplink to a bot/user chat: hydra://b/<username>. */

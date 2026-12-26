@@ -71,8 +71,35 @@
 <script>
 (function(){
   var parts = location.pathname.split('/').filter(Boolean);
-  var kind = parts[0] || '';
+  var kind = (parts[0] || '').toLowerCase();
   var name = (parts[1] || '').replace(/^@/, '');
+  var rootShort = false;
+  var rawHandle = '';
+  var shortSuffix = '';
+  var SITE_ORIGIN = 'https://hydrachat.online';
+  // Короткие ссылки https://hydrachat.online/<handle>: тип определяем по суффиксу
+  // (_bot, _channel, _group, _app, _wiget). Суффикс снимаем только для комнат
+  // и ботов, чтобы искать сущность по её настоящему имени; id мини-приложений
+  // уже могут оканчиваться на _app и остаются как есть.
+  if (parts.length === 1 && kind && kind !== 'share') {
+    rootShort = true;
+    rawHandle = kind.replace(/^@/, '').toLowerCase();
+    name = rawHandle;
+    kind = 'u';
+    if (name.slice(-4) === '_bot' && name.length > 4) {
+      // Не снимаем _bot: новые боты так и называются (echo_bot), для
+      // старых системных ботов (botfather) поиск попробует ещё и основу.
+      kind = 'b'; shortSuffix = '_bot';
+    } else if (name.slice(-8) === '_channel' && name.length > 8) {
+      kind = 'c'; shortSuffix = '_channel'; name = name.slice(0, -8);
+    } else if (name.slice(-6) === '_group' && name.length > 6) {
+      kind = 'c'; shortSuffix = '_group'; name = name.slice(0, -6);
+    } else if (name.slice(-4) === '_app' && name.length > 4) {
+      kind = 'app'; shortSuffix = '_app';
+    } else if (name.slice(-6) === '_wiget' && name.length > 6) {
+      kind = 'app'; shortSuffix = '_wiget';
+    }
+  }
   var params = new URLSearchParams(location.search);
   var title = document.getElementById('title');
   var desc = document.getElementById('desc');
@@ -110,6 +137,55 @@
       copyText(address);
     };
   }
+  // Канонический короткий slug сущности: <имя>_channel/_group для комнат,
+  // <имя>_bot для ботов, <имя> для пользователей, id для мини-приложений.
+  function slugFor(type, realName, suffix){
+    if (type === 'b') {
+      var b = String(realName || '');
+      return b.slice(-4) === '_bot' ? b : b + '_bot';
+    }
+    if (type === 'c') return realName + (suffix || '_channel');
+    return realName;
+  }
+  // Имена новых ботов уже оканчиваются на _bot (echo_bot), у старых
+  // системных ботов суффикса нет (botfather). Ищем оба варианта.
+  function findBot(bots, wanted){
+    var list = bots || [];
+    var w = String(wanted || '').toLowerCase();
+    var stem = w.slice(-4) === '_bot' ? w.slice(0, -4) : '';
+    var i, b;
+    for (i = 0; i < list.length; i++) {
+      b = list[i] || {};
+      if (String(b.name || '').toLowerCase() === w) return b;
+    }
+    if (stem) {
+      for (i = 0; i < list.length; i++) {
+        b = list[i] || {};
+        if (String(b.name || '').toLowerCase() === stem) return b;
+      }
+    }
+    return null;
+  }
+  function setCanonicalPath(slug){
+    if (!slug) return;
+    var next = '/' + slug;
+    try {
+      if (location.pathname !== next) {
+        history.replaceState(null, '', next + location.search + location.hash);
+      }
+    } catch(e) {}
+  }
+  function setShortPill(slug){
+    var url = SITE_ORIGIN + '/' + slug;
+    pillText.textContent = url;
+    pill.href = url;
+    pill.title = 'Скопировать ссылку';
+    pill.style.display = '';
+    pill.onclick = function(ev){
+      ev.preventDefault();
+      copyText(url);
+    };
+  }
   function copyText(text){
     function done(){
       var old = pillText.textContent;
@@ -134,7 +210,9 @@
     desc.textContent = bot.description || bot.about || 'Бот Hydra.';
     setLetter(display);
     setPhoto(AVATAR_BASE + encodeURIComponent(bot.name) + '/avatar', display);
-    setPill('@' + bot.name);
+    var slug = slugFor('b', bot.name);
+    setShortPill(slug);
+    setCanonicalPath(slug);
     var st = bot.stats || {}, rating = bot.rating || {};
     var parts = [];
     var installs = st.installs || st.users;
@@ -142,6 +220,50 @@
     if (rating.count) parts.push('★ ' + Number(rating.avg).toFixed(1) + ' (' + rating.count + ')');
     statsEl.textContent = parts.join(' · ');
     openApp.href = deeplink('b/' + encodeURIComponent(bot.name));
+  }
+  function renderCatalogItem(it){
+    var isWidget = it.type === 'widget';
+    badge.textContent = isWidget ? 'Виджет' : 'Мини-приложение';
+    title.textContent = it.title || it.id;
+    desc.textContent = it.description || it.subtitle || (isWidget ? 'Виджет Hydra.' : 'Мини-приложение Hydra.');
+    setLetter(it.title || it.id);
+    var photo = it.photo || '';
+    if (!/^https?:\/\//i.test(photo)) photo = '';
+    setPhoto(photo, it.title || it.id);
+    setShortPill(it.id);
+    setCanonicalPath(it.id);
+    var st = it.stats || {}, parts = [];
+    var inst = st.installs_count || st.installs || 0;
+    if (inst) parts.push(inst + ' установок');
+    var rc = st.rating_count || 0, ra = Number(st.rating_avg || 0);
+    if (rc && ra > 0) parts.push('★ ' + ra.toFixed(1) + ' (' + rc + ')');
+    statsEl.textContent = parts.join(' · ');
+    openApp.href = deeplink('app/' + encodeURIComponent(it.id));
+    joinBtn.style.display = 'none';
+  }
+  function fetchCatalogItem(id){
+    return fetchJson('/api/v1/catalog/' + encodeURIComponent(id)).then(function(data){
+      return data && data.item ? data.item : null;
+    }).catch(function(){ return null; });
+  }
+  function upgradeRootUser(){
+    fetchCatalogItem(name).then(function(it){
+      if (it && (it.type === 'miniapp' || it.type === 'widget')) { renderCatalogItem(it); return true; }
+      return false;
+    }).catch(function(){ return false; }).then(function(done){
+      if (done) return;
+      return fetchJson(BOTS_URL).then(function(data){
+        var bot = findBot(data.bots, name);
+        if (bot) { renderBot(bot); return true; }
+        return false;
+      }).catch(function(){ return false; });
+    }).then(function(done){
+      if (done) return;
+      return fetchJson(ROOMS_URL).then(function(data){
+        var room = (data.rooms || []).filter(function(r){ return r.name === name; })[0];
+        if (room) renderRoom(room, false);
+      }).catch(function(){});
+    });
   }
   function renderPack(id){
     badge.textContent = 'Набор стикеров';
@@ -192,29 +314,35 @@
     title.textContent = '@' + name;
     desc.textContent = 'Пользователь Hydra. Откройте диалог в приложении.';
     setLetter(name);
-    setPill('@' + name);
+    setShortPill(name);
+    setCanonicalPath(name);
     openApp.href = deeplink('chat/' + encodeURIComponent(name));
+    if (rootShort) { upgradeRootUser(); return; }
     // If this username is actually a bot, upgrade the page to the bot card.
     fetchJson(BOTS_URL).then(function(data){
-      var bot = (data.bots || []).filter(function(b){ return b.name === name; })[0];
+      var bot = findBot(data.bots, name);
       if (bot) renderBot(bot);
     }).catch(function(){});
   }
   function renderRoom(room, isJoin){
+    var real = room.name || name;
     var isChannel = !!room.moderated;
     badge.textContent = isChannel ? 'Канал' : 'Группа';
-    title.textContent = room.title || ('@' + name);
+    title.textContent = room.title || ('@' + real);
     desc.textContent = room.description || (isChannel ? 'Канал Hydra.' : 'Группа Hydra.');
-    setLetter(room.title || name);
-    setPill('@' + name);
+    setLetter(room.title || real);
+    var slug = slugFor('c', real, isChannel ? '_channel' : '_group');
+    setShortPill(slug);
+    // Приглашения (/join/<name>?t=...) не переписываем: токен должен дойти до приложения.
+    if (!isJoin) setCanonicalPath(slug);
     if (room.occupants) statsEl.textContent = room.occupants + (isChannel ? ' подписчиков' : ' участников');
     var t = params.get('t');
-    var dl = deeplink((isJoin ? 'join/' : 'c/') + encodeURIComponent(name) + (t ? '?t=' + encodeURIComponent(t) : ''));
+    var dl = deeplink((isJoin ? 'join/' : 'c/') + encodeURIComponent(real) + (t ? '?t=' + encodeURIComponent(t) : ''));
     openApp.href = dl;
     if (isJoin) {
       joinBtn.href = dl;
       joinBtn.style.display = 'block';
-      joinBtn.textContent = 'Войти в ' + (isChannel ? 'канал' : 'группу') + ' @' + name;
+      joinBtn.textContent = 'Войти в ' + (isChannel ? 'канал' : 'группу') + ' @' + real;
     }
   }
 
@@ -224,11 +352,13 @@
       title.textContent = '@' + name;
       desc.textContent = 'Бот Hydra.';
       setLetter(name);
-      setPill('@' + name);
+      var botSlug = slugFor('b', name);
+      setShortPill(botSlug);
+      setCanonicalPath(botSlug);
       setPhoto(AVATAR_BASE + encodeURIComponent(name) + '/avatar', name);
       openApp.href = deeplink('b/' + encodeURIComponent(name));
       fetchJson(BOTS_URL).then(function(data){
-        var bot = (data.bots || []).filter(function(b){ return b.name === name; })[0];
+        var bot = findBot(data.bots, name);
         if (bot) renderBot(bot);
       }).catch(function(){});
     } else {
@@ -239,7 +369,9 @@
     title.textContent = '@' + name;
     desc.textContent = 'Откройте ' + (kind === 'join' ? 'канал по приглашению' : 'канал') + ' в приложении Hydra.';
     setLetter(name);
-    setPill('@' + name);
+    var channelSlug = slugFor('c', name, shortSuffix || '_channel');
+    setShortPill(channelSlug);
+    if (kind !== 'join') setCanonicalPath(channelSlug);
     var t0 = params.get('t');
     openApp.href = deeplink(kind + '/' + encodeURIComponent(name) + (t0 ? '?t=' + encodeURIComponent(t0) : ''));
     if (kind === 'join') {
@@ -251,6 +383,48 @@
       var room = (data.rooms || []).filter(function(r){ return r.name === name; })[0];
       if (room) renderRoom(room, kind === 'join');
     }).catch(function(){});
+  } else if (kind === 'app' && name) {
+    badge.textContent = name.slice(-6) === '_wiget' ? 'Виджет' : 'Мини-приложение';
+    title.textContent = '@' + name;
+    desc.textContent = 'Откройте в приложении Hydra.';
+    setLetter(name);
+    setShortPill(name);
+    setCanonicalPath(name);
+    openApp.href = deeplink('app/' + encodeURIComponent(name));
+    fetchCatalogItem(name).then(function(it){
+      if (it && (it.type === 'miniapp' || it.type === 'widget')) { renderCatalogItem(it); return; }
+      // Старый суффикс _wiget мог быть добавлен к id без него — пробуем базу.
+      if (rootShort && shortSuffix === '_wiget' && name.slice(-6) === '_wiget') {
+        return fetchCatalogItem(name.slice(0, -6)).then(function(it2){
+          if (it2 && (it2.type === 'miniapp' || it2.type === 'widget')) renderCatalogItem(it2);
+        });
+      }
+    }).catch(function(){});
+  } else if (kind === 'my_space' && name) {
+    var st = params.get('t') || '';
+    badge.textContent = 'Пространство';
+    title.textContent = '@' + name;
+    desc.textContent = 'Пространство Hydra. Откройте список каналов и групп в приложении.';
+    setLetter(name);
+    setPill('@' + name);
+    openApp.href = deeplink('my_space/' + encodeURIComponent(name) + (st ? '?t=' + encodeURIComponent(st) : ''));
+    joinBtn.href = openApp.href;
+    joinBtn.style.display = 'block';
+    joinBtn.textContent = 'Открыть пространство';
+  } else if (kind === 'sticker' && name) {
+    badge.textContent = 'Стикер-пак';
+    title.textContent = '@sticker_' + name;
+    desc.textContent = 'Стикер-пак Hydra.';
+    setLetter(name);
+    setPill('@sticker_' + name);
+    openApp.href = deeplink('sticker/' + encodeURIComponent(name));
+  } else if (kind === 'emoji' && name) {
+    badge.textContent = 'Эмодзи-пак';
+    title.textContent = '@emoji_' + name;
+    desc.textContent = 'Эмодзи-пак Hydra.';
+    setLetter(name);
+    setPill('@emoji_' + name);
+    openApp.href = deeplink('emoji/' + encodeURIComponent(name));
   } else if (kind === 's' && name) {
     renderPack(name);
   } else if (kind === 'share') {

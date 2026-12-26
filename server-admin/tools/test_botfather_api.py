@@ -130,7 +130,7 @@ class BotViewTest(BaseCase):
         self.assertTrue(view["public"])
         self.assertEqual("echo_bot", view["display_name"])
         self.assertEqual(["news", "weather"], view["tags"])
-        self.assertTrue(view["profile_url"].endswith("/b/echo_bot"))
+        self.assertEqual("https://hydrachat.online/echo_bot", view["profile_url"])
 
     def test_private_by_default(self):
         view = botfather_api.bot_view("echo_bot", {"owner": "a@localhost"})
@@ -310,7 +310,7 @@ class PublishAppTest(BaseCase):
         self.assertEqual("Example App", subs[0]["submission"]["payload"]["preview"]["title"])
         self.assertIn("/api/public/miniapps/review/", res["review_url"])
         self.assertTrue(res["review_url"].startswith("https://"))
-        self.assertEqual("https://hydrachat.online/app/" + res["id"], res["app_url"])
+        self.assertEqual("https://hydrachat.online/" + res["id"], res["app_url"])
         # В очереди модерации есть ссылка открытия и превью.
         queue = submissions.queue_list(status="pending", kind="submission")
         entry = queue["entries"][0]
