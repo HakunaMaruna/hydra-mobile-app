@@ -119,10 +119,11 @@ public class BotsActivity extends BaseActivity {
         public String category = "";         // категория элемента (для полок/фильтров)
         public boolean system;
         public boolean featured;
-        public String type = "bot";          // "bot" | "miniapp"
+        public String type = "bot";          // "bot" | "miniapp" | "widget"
         public String version = "";          // версия из манифеста/каталога (бейдж карточки)
         public String photoUrl = "";         // URL логотипа (для miniapp)
         public String url = "";              // веб-адрес mini-app (для «Поделиться»)
+        public String openUrl = "";          // адрес открытия виджета (если отличается от url)
         public final List<String> badges = new ArrayList<>(); // ярлыки карточки
         public final List<String> screenshots = new ArrayList<>(); // скриншоты для детальной страницы
         // Fail-closed: private unless explicitly published (or a true
@@ -517,15 +518,13 @@ public class BotsActivity extends BaseActivity {
         if (result == null || serverItems == null) return;
         for (CatalogApi.CatalogItem it : serverItems) {
             if (it == null || it.id == null || it.id.trim().isEmpty()) continue;
-            // Виджеты — отдельная сущность /api/v1/widgets, не карточка бота/приложения.
-            if ("widget".equalsIgnoreCase(it.type)) continue;
             String id = normName(it.id);
             BotEntry sameBot = null;
             java.util.Iterator<BotEntry> iter = result.iterator();
             while (iter.hasNext()) {
                 BotEntry cur = iter.next();
                 if (cur == null || !normName(cur.name).equals(id)) continue;
-                if ("miniapp".equalsIgnoreCase(cur.type)) {
+                if ("miniapp".equalsIgnoreCase(cur.type) || "widget".equalsIgnoreCase(cur.type)) {
                     iter.remove();
                 } else if ("bot".equalsIgnoreCase(it.type)
                         || "bot".equalsIgnoreCase(cur.type)) {
@@ -561,7 +560,8 @@ public class BotsActivity extends BaseActivity {
         e.name = normName(it.id);
         e.jid = e.name + "@localhost";
         e.displayName = it.title == null || it.title.trim().isEmpty() ? e.name : it.title.trim();
-        e.type = "bot".equalsIgnoreCase(it.type) ? "bot" : "miniapp";
+        e.type = "bot".equalsIgnoreCase(it.type) ? "bot"
+                : ("widget".equalsIgnoreCase(it.type) ? "widget" : "miniapp");
         e.owner = it.owner == null ? "" : it.owner;
         // Синхронно с public_api._is_system_bot: системные боты не редактируются.
         e.system = "system".equalsIgnoreCase(e.owner)
@@ -572,6 +572,7 @@ public class BotsActivity extends BaseActivity {
         e.featured = it.isFeatured || it.isRecommended || it.badges.contains("recommended");
         e.photoUrl = it.photo == null ? "" : it.photo;
         e.url = it.url == null ? "" : it.url;
+        e.openUrl = it.openUrl == null ? "" : it.openUrl;
         e.category = it.category == null ? "" : it.category;
         e.subtitle = it.subtitle == null ? "" : it.subtitle;
         e.description = it.description == null || it.description.trim().isEmpty()
@@ -801,7 +802,7 @@ public class BotsActivity extends BaseActivity {
             case CHIP_BOTS:
                 return "bot".equalsIgnoreCase(b.type);
             case CHIP_APPS:
-                return "miniapp".equalsIgnoreCase(b.type);
+                return "miniapp".equalsIgnoreCase(b.type) || "widget".equalsIgnoreCase(b.type);
             case CHIP_MINE:
                 return itemInstalled(b);
             default:
@@ -855,8 +856,8 @@ public class BotsActivity extends BaseActivity {
     }
 
     private boolean itemInstalled(BotEntry b) {
-        if ("miniapp".equalsIgnoreCase(b.type)) {
-            return MiniAppRegistry.INSTANCE.isInstalled(this, b.name);
+        if ("miniapp".equalsIgnoreCase(b.type) || "widget".equalsIgnoreCase(b.type)) {
+            return MiniAppRegistry.INSTANCE.isInstalled(this, b.name) || b.installed;
         }
         return b.installed || b.isMine(ownCache) || favCache.contains(normName(b.name));
     }
@@ -868,6 +869,10 @@ public class BotsActivity extends BaseActivity {
     }
 
     private void openItem(BotEntry b) {
+        if ("widget".equalsIgnoreCase(b.type)) {
+            com.haligali.messenger.miniapp.WidgetRegistry.openOrFallback(this, b.name, b.displayName, b.openUrl, b.url);
+            return;
+        }
         if ("miniapp".equalsIgnoreCase(b.type)) {
             MiniAppRegistry.INSTANCE.open(this, b.name);
             return;
@@ -878,7 +883,7 @@ public class BotsActivity extends BaseActivity {
     }
 
     private void addItem(BotEntry b) {
-        if ("miniapp".equalsIgnoreCase(b.type)) {
+        if ("miniapp".equalsIgnoreCase(b.type) || "widget".equalsIgnoreCase(b.type)) {
             // «Добавить» только устанавливает элемент: карточка меняет CTA на «Открыть»,
             // а запуск остаётся отдельным действием (клик по строке / кнопка «Запустить»).
             MiniAppRegistry.INSTANCE.install(this, b.name);
@@ -898,7 +903,7 @@ public class BotsActivity extends BaseActivity {
     /** Подтверждение удаления с карточки: «Удалить»/«Отмена», без мгновенного сноса. */
     private void confirmRemove(BotEntry b) {
         if (b == null) return;
-        boolean isApp = "miniapp".equalsIgnoreCase(b.type);
+        boolean isApp = "miniapp".equalsIgnoreCase(b.type) || "widget".equalsIgnoreCase(b.type);
         String title = b.displayName == null || b.displayName.isEmpty() ? b.name : b.displayName;
         new AlertDialog.Builder(this)
                 .setTitle(isApp ? R.string.catalog_delete_app_title : R.string.catalog_delete_bot_title)
@@ -1299,11 +1304,14 @@ public class BotsActivity extends BaseActivity {
         if (at.isEmpty()) at = "@" + b.name;
         name.setText(title);
 
-        // Ярлык типа сразу после названия: «БОТ» и «ПРИЛОЖЕНИЕ» разными цветами.
+        // Ярлык типа сразу после названия: «БОТ», «APP» и «WIDGET» разными цветами.
         if (typeBadge != null) {
+            boolean isWidget = "widget".equalsIgnoreCase(b.type);
             boolean isApp = "miniapp".equalsIgnoreCase(b.type);
-            typeBadge.setText(isApp ? R.string.catalog_badge_app : R.string.catalog_badge_bot);
-            typeBadge.setBackgroundResource(isApp ? R.drawable.bg_cat_badge_app : R.drawable.bg_cat_badge_bot);
+            typeBadge.setText(isWidget ? R.string.catalog_badge_widget
+                    : (isApp ? R.string.catalog_badge_app : R.string.catalog_badge_bot));
+            typeBadge.setBackgroundResource(isWidget ? R.drawable.bg_cat_badge_widget
+                    : (isApp ? R.drawable.bg_cat_badge_app : R.drawable.bg_cat_badge_bot));
             typeBadge.setVisibility(View.VISIBLE);
         }
 

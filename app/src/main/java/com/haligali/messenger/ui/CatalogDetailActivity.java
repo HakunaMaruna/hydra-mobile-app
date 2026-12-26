@@ -204,12 +204,15 @@ public class CatalogDetailActivity extends BaseActivity {
         titleView.setText(name);
 
         boolean isMiniapp = isMiniapp();
+        boolean isWidget = isWidget();
         subtitleView.setText(!TextUtils.isEmpty(entry.subtitle) ? entry.subtitle : categoryLabel(entry.category));
         subtitleView.setVisibility(TextUtils.isEmpty(entry.subtitle) && TextUtils.isEmpty(categoryLabel(entry.category))
                 ? View.GONE : View.VISIBLE);
 
-        typeBadge.setText(isMiniapp ? R.string.detail_type_miniapp : R.string.detail_type_bot);
-        typeBadge.setBackgroundResource(isMiniapp ? R.drawable.tag_miniapp : R.drawable.tag_bot);
+        typeBadge.setText(isWidget ? R.string.detail_type_widget
+                : (isMiniapp ? R.string.detail_type_miniapp : R.string.detail_type_bot));
+        typeBadge.setBackgroundResource(isWidget ? R.drawable.tag_widget
+                : (isMiniapp ? R.drawable.tag_miniapp : R.drawable.tag_bot));
 
         String owner = entry.owner == null ? "" : entry.owner.trim();
         if (!owner.isEmpty()) {
@@ -232,6 +235,10 @@ public class CatalogDetailActivity extends BaseActivity {
 
     private boolean isMiniapp() {
         return "miniapp".equalsIgnoreCase(entry.type);
+    }
+
+    private boolean isWidget() {
+        return "widget".equalsIgnoreCase(entry.type);
     }
 
     private String displayName() {
@@ -471,6 +478,14 @@ public class CatalogDetailActivity extends BaseActivity {
     private void bindCta() {
         if (entry == null || destroyed) return;
         boolean isApp = isMiniapp();
+        if (isWidget()) {
+            // Виджет открывается как мини-приложение (WebView с JS-мостом Hydra).
+            btnAdd.setVisibility(View.GONE);
+            cta.setText(R.string.cta_run);
+            cta.setOnClickListener(v -> com.haligali.messenger.miniapp.WidgetRegistry.openOrFallback(
+                    this, entry.name, displayName(), entry.openUrl, entry.url));
+            return;
+        }
         if (isApp) {
             boolean installed = MiniAppRegistry.INSTANCE.isInstalled(this, entry.name) || entry.installed;
             btnAdd.setVisibility(View.VISIBLE);

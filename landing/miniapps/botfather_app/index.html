@@ -73,6 +73,7 @@ textarea{resize:vertical;min-height:64px}
 .pill.on{background:#1E3A2A;color:var(--ok);border:1px solid #2C5A40}
 .pill.off{background:#2A2D34;color:var(--muted);border:1px solid #3A3D44}
 .pill.st{padding:3px 10px}
+.pill.widget{background:#102F3A;color:#8CC8FF;border:1px solid #1E4B5C;margin-left:6px}
 .st-draft{background:#2A2D34;color:#C9CBD0}
 .st-pending{background:#3A3320;color:#E8C45A}
 .st-published{background:#1E3A2A;color:var(--ok)}
@@ -718,7 +719,7 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
           + '<button class="btn sm ghost" type="button" data-mact="copy" data-url="' + esc(absUrl) + '">Копировать ссылку</button>'
         : '';
       return '<div class="card">'
-        + '<div class="bot-head"><div class="bot-name">' + esc(it.title || it.name || it.id) + (it.type === 'widget' ? ' <span class="pill">виджет</span>' : '') + '</div>'
+        + '<div class="bot-head"><div class="bot-name">' + esc(it.title || it.name || it.id) + (it.type === 'widget' ? ' <span class="pill widget">WIDGET</span>' : '') + '</div>'
         + '<span class="pill st st-' + esc(st) + '">' + esc(statusLabel(st)) + '</span></div>'
         + previewHtml
         + (rawUrl ? '<div class="bot-meta">' + esc(rawUrl) + '</div>' : '')

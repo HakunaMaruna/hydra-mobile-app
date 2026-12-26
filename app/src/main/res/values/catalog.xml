@@ -22,6 +22,7 @@
          поэтому заданы константами без -night-версии. -->
     <color name="hg_cat_badge_bot">#B39DDB</color>                <!-- ярлык «БОТ» -->
     <color name="hg_cat_badge_app">#FFCE6B</color>                <!-- ярлык «ПРИЛОЖЕНИЕ» -->
+    <color name="hg_cat_badge_widget">#8CC8FF</color>             <!-- ярлык «WIDGET» (голубой, отличается от бота и приложения) -->
     <color name="hg_cat_badge_new">#A7E3C0</color>                <!-- ярлык «НОВЫЙ» -->
     <color name="hg_cat_on_badge">#14151A</color>                 <!-- текст на светлом бейдже -->
 </resources>

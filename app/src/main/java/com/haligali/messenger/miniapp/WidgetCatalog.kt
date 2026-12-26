@@ -158,4 +158,29 @@ object WidgetRegistry {
         val w = byId(id) ?: return
         open(context, w)
     }
+
+    /**
+     * Открывает виджет по id; если каталог виджетов ещё не загружен —
+     * собирает временный манифест из данных карточки каталога (openUrl/url).
+     * Нужен, чтобы виджет из ленты «Боты и приложения» открывался сразу.
+     */
+    @JvmStatic
+    fun openOrFallback(context: Context, id: String, title: String, openUrl: String, url: String) {
+        loadCached(context)
+        val w = byId(id)
+        if (w != null) {
+            open(context, w)
+            return
+        }
+        val target = openUrl.trim().ifEmpty { url.trim() }
+        if (target.isEmpty()) return
+        val manifest = WidgetManifest(
+            id = id,
+            title = title.ifBlank { id },
+            url = url.trim(),
+            openUrl = openUrl.trim(),
+            widgetKind = "standalone"
+        )
+        open(context, manifest)
+    }
 }

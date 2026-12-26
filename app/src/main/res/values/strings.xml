@@ -23,6 +23,7 @@
     <string name="catalog_badge_new">НОВЫЙ</string>
     <string name="catalog_badge_bot">БОТ</string>
     <string name="catalog_badge_app">APP</string>
+    <string name="catalog_badge_widget">WIDGET</string>
     <!-- Короткая мета: «980 уст.» рядом с рейтингом в серой строке. -->
     <string name="catalog_installs_short">%1$d уст.</string>
     <string name="catalog_delete_app_title">Удалить приложение?</string>
@@ -160,6 +161,7 @@
     <string name="detail_report">Пожаловаться</string>
     <string name="detail_type_bot">Бот</string>
     <string name="detail_type_miniapp">Приложение</string>
+    <string name="detail_type_widget">Виджет</string>
     <string name="screen_catalog_detail">Карточка приложения</string>
     <string name="bots_no_results">Ничего не найдено</string>
     <string name="bots_try_other">Попробуйте другой запрос или категорию</string>
