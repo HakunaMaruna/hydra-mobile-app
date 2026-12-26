@@ -311,9 +311,10 @@ tasks.register("jacocoCriticalCoverageReport", JacocoReport) {
 // artifact, so generated code and runtime agree.
 configurations.configureEach {
     resolutionStrategy {
-        force 'com.google.protobuf:protobuf-java:3.9.2'
-        force 'com.google.protobuf:protobuf-javalite:3.9.2'
+        force 'com.google.protobuf:protobuf-java:3.8.0'
     }
+    exclude group: 'com.google.protobuf', module: 'protobuf-javalite'
+
 }
 
 dependencies {
