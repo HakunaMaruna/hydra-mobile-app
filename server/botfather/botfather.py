@@ -253,7 +253,7 @@ HELP_HTML = """🤖 <b>BotFather — справка</b>
 <code>/help</code> — эта справка
 
 Имя бота всегда заканчивается на <code>_bot</code>.
-Профиль: https://hydrachat.online/b/ИМЯ
+Профиль: https://hydrachat.online/ИМЯ_bot
 Документация: https://hydrachat.online/docs/ru/bots.html#botfather
 Шифрование: ключи обмениваются через HGKEY1:, сообщения — HGENC1:"""
 
@@ -271,7 +271,7 @@ MENU_HTML = """🤖 <b>BotFather — главное меню</b>
 ━━━━━━━━━━━━━━━━━━━━
 
 Имя бота всегда заканчивается на <code>_bot</code>.
-Профиль: https://hydrachat.online/b/ИМЯ
+Профиль: https://hydrachat.online/ИМЯ_bot
 Документация: https://hydrachat.online/docs/ru/bots.html#botfather"""
 
 
@@ -461,7 +461,7 @@ class BotFather(slixmpp.ClientXMPP):
                 "\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n\n"
                 "\U0001f4cb Ваши боты: <b>%d/%d</b>\n"
                 "\u0418мя бота всегда заканчивается на <code>_bot</code>\n"
-                "\u041fрофиль: https://hydrachat.online/b/\u0418МЯ\n"
+                "\u041fрофиль: https://hydrachat.online/\u0418МЯ_bot\n"
                 "\u0414окументация: https://hydrachat.online/docs/ru/bots.html#botfather" % (count, quota))
 
     # --- crypto helpers -------------------------------------------------
@@ -1159,10 +1159,11 @@ class BotFather(slixmpp.ClientXMPP):
             "tags": [],
         }
         self._mutate_bots(lambda bots: bots.__setitem__(name, new_rec))
+        web_slug = name if str(name).endswith("_bot") else str(name) + "_bot"
         reply = (
             "🎉 <b>Бот создан!</b>\n\n"
             f"<b>Адрес:</b> @{esc(name)}\n"
-            f"<b>Профиль:</b> https://hydrachat.online/b/{esc(name)}\n\n"
+            f"<b>Профиль:</b> https://hydrachat.online/{esc(web_slug)}\n\n"
             "🔑 <b>Bot API токен</b> — нажмите, чтобы скопировать:\n"
             f"{code(api_token)}\n\n"
             "<b>Подключение</b>\n"

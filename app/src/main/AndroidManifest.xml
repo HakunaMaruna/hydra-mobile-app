@@ -71,6 +71,11 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/c/"/>
+                <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPattern="/.*_channel"/>
+                <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPattern="/.*_group"/>
+                <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPattern="/.*_bot"/>
+                <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPattern="/.*_app"/>
+                <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPattern="/.*_wiget"/>
                 <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/join/"/>
                 <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/chat/"/>
                 <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/u/"/>
@@ -80,6 +85,11 @@
                 <data android:scheme="https" android:host="hydra.h2onetwork.pro" android:pathPrefix="/my_space/"/>
                 <data android:scheme="https" android:host="xmpp.h2onetwork.pro" android:pathPrefix="/s/"/>
                 <data android:scheme="https" android:host="hydrachat.online" android:pathPrefix="/c/"/>
+                <data android:scheme="https" android:host="hydrachat.online" android:pathPattern="/.*_channel"/>
+                <data android:scheme="https" android:host="hydrachat.online" android:pathPattern="/.*_group"/>
+                <data android:scheme="https" android:host="hydrachat.online" android:pathPattern="/.*_bot"/>
+                <data android:scheme="https" android:host="hydrachat.online" android:pathPattern="/.*_app"/>
+                <data android:scheme="https" android:host="hydrachat.online" android:pathPattern="/.*_wiget"/>
                 <data android:scheme="https" android:host="hydrachat.online" android:pathPrefix="/join/"/>
                 <data android:scheme="https" android:host="hydrachat.online" android:pathPrefix="/chat/"/>
                 <data android:scheme="https" android:host="hydrachat.online" android:pathPrefix="/u/"/>

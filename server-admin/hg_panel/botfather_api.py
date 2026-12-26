@@ -183,7 +183,10 @@ def _created_ts(rec):
 
 
 def profile_url(name):
-    return PUBLIC_BASE.rstrip("/") + "/b/" + str(name or "")
+    slug = str(name or "")
+    if slug and not slug.endswith("_bot"):
+        slug += "_bot"
+    return PUBLIC_BASE.rstrip("/") + "/" + slug
 
 
 def _masked(token):
@@ -590,10 +593,14 @@ def publish_app(owner, payload):
     # добавляем суффикс _app.
     short_name = str(payload.get("short_name") or "").strip().lower()
     if not short_name:
-        short_name = "app_" + uuid.uuid4().hex[:10]
+        short_name = "app_" + uuid.uuid4().hex[:10] + "_app"
+    elif not short_name.endswith("_app"):
+        short_name += "_app"
     item_id = str(payload.get("id") or "").strip().lower()
     if not item_id:
-        item_id = short_name if catalog.catalog_valid_item_id(short_name) else ("app_" + uuid.uuid4().hex[:10])
+        item_id = short_name if catalog.catalog_valid_item_id(short_name) else ("app_" + uuid.uuid4().hex[:10] + "_app")
+    elif not item_id.endswith("_app"):
+        item_id += "_app"
     draft = {
         "id": item_id,
         "type": "miniapp",
@@ -631,7 +638,7 @@ def publish_app(owner, payload):
         "item": item,
         "submission": submission,
         "preview": preview_saved,
-        "app_url": "%s/app/%s" % (public_base, item["id"]),
+        "app_url": "%s/%s" % (public_base, item["id"]),
         "review_url": submissions._review_url(submission),
     }, None
 

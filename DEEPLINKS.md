@@ -7,9 +7,9 @@
 
 | Тип | Схема | Web | Subdomain | @префикс |
 |-----|-------|-----|-----------|----------|
-| Канал/Группа | `hydra://c/<name>` | `/c/<name>` | `<name>.channel.hydrachat.online` | — |
-| Пользователь | `hydra://u/<name>` / `hydra://chat/<name>` | `/chat/<name>` | `<name>.member.hydrachat.online` | — |
-| Бот | `hydra://b/<name>` | `/b/<name>` | `<name>.bot.hydrachat.online` | — |
+| Канал/Группа | `hydra://c/<name>` | `/<name>_channel` (`_group` для групп) | `<name>.channel.hydrachat.online` | — |
+| Пользователь | `hydra://u/<name>` / `hydra://chat/<name>` | `/<name>` | `<name>.member.hydrachat.online` | — |
+| Бот | `hydra://b/<name>` | `/<name>_bot` | `<name>.bot.hydrachat.online` | — |
 | Приглашение | `hydra://join/<name>?t=<token>` | `/join/<name>?t=<token>` | — | — |
 | Пространство | `hydra://my_space/<name>_space` | `/my_space/<name>_space` | — | `@<name>_space` |
 

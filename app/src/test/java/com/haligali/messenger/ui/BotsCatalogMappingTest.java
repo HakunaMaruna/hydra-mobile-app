@@ -22,6 +22,7 @@ public class BotsCatalogMappingTest {
         o.put("description", "Полное описание возможностей");
         o.put("owner", "hydra");
         o.put("category", "utilities");
+        o.put("created_at", "2026-12-01T12:00:00Z");
         o.put("photo", "https://hydrachat.online/p.png");
         o.put("url", "https://hydrachat.online/miniapps/weather/index.html");
         o.put("badges", new org.json.JSONArray(Arrays.asList("featured")));
@@ -49,6 +50,7 @@ public class BotsCatalogMappingTest {
         assertEquals("https://hydrachat.online/p.png", e.photoUrl);
         assertEquals("https://hydrachat.online/miniapps/weather/index.html", e.url);
         assertEquals("utilities", e.category);
+        assertEquals("2026-12-01T12:00:00Z", e.created);
         assertEquals(2, e.tags.size());
         assertEquals(3, e.screenshots.size());
         assertTrue(e.featured);

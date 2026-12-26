@@ -974,6 +974,6 @@ object MiniAppHost {
         if (raw.startsWith("http://") || raw.startsWith("https://")) return raw
         if (raw.startsWith("/")) return "https://hydrachat.online" + raw
         if (raw.isNotEmpty()) return "https://hydrachat.online/" + raw
-        return "https://hydrachat.online/app/" + app.id
+        return "https://hydrachat.online/" + app.id
     }
 }

@@ -185,8 +185,8 @@ class MyMiniAppsActivity : BaseActivity() {
 
         // Иконка запуска.
         val action = v.findViewById<ImageView>(R.id.actionIcon)
-        action.setImageResource(R.drawable.ic_play_outline)
-        action.setColorFilter(getColor(R.color.hg_cat_link))
+        action.setImageResource(R.drawable.ic_open_outline)
+        action.setColorFilter(getColor(R.color.hg_cat_text))
         action.contentDescription = getString(R.string.cta_run)
         action.setOnClickListener { open(app) }
 

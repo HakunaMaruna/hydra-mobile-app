@@ -568,7 +568,7 @@ def _queue_entry(kind, record, item=None):
             "item_status": item.get("status", ""),
             "preview": dict(payload.get("preview") or item.get("preview") or {}),
             "review_url": _review_url(record),
-            "app_url": "%s/app/%s" % (PUBLIC_BASE_URL, record.get("item_id", "")),
+            "app_url": "%s/%s" % (PUBLIC_BASE_URL, record.get("item_id", "")),
         }
     if kind == "appeal":
         return {

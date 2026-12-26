@@ -335,6 +335,80 @@ def _catalog_mod_notify(owner, action, item_id="", item_title="", note=""):
         return False
 
 
+_LINK_SECTIONS = frozenset((
+    "c", "join", "chat", "u", "b", "s", "my_space", "sticker", "app", "emoji",
+    "share",
+))
+_LINK_ROOT_RESERVED = frozenset((
+    "api", "bots", "docs", "miniapps", "updates", "share", "link.html",
+    "privacy.html", "support.html", "index.html", "styles.css", "favicon.ico",
+    "robots.txt", "c", "join", "chat", "u", "b", "my_space", "s", "app",
+    "sticker", "emoji",
+))
+_LINK_ROOT_RE = re.compile(r"^/[a-z0-9][a-z0-9._-]{1,63}$")
+
+
+def _find_link_html():
+    """Найти landing/link.html в репозитории или на проде (/opt/haligali-server-admin)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        os.path.join(here, "landing", "link.html"),
+        os.path.join(os.path.dirname(here), "landing", "link.html"),
+        "/opt/haligali-server-admin/landing/link.html",
+    ]
+    for c in candidates:
+        if os.path.isfile(c):
+            return c
+    return ""
+
+
+def _is_link_page(path):
+    """True for landing link routes served by landing/link.html."""
+    path = str(path or "").strip()
+    if path in ("/share", "share"):
+        return True
+    parts = [x for x in path.split("/") if x]
+    if len(parts) == 2 and parts[0].lower() in _LINK_SECTIONS:
+        return True
+    if len(parts) == 1 and _LINK_ROOT_RE.match("/" + parts[0]):
+        return parts[0].lower() not in _LINK_ROOT_RESERVED
+    return False
+
+
+def _canonical_link_redirect(path):
+    """Короткий канонический путь для legacy-ссылок /c|/b|/chat|/u|/app.
+
+    Каналы/группы получают суффикс по фактическому типу комнаты из
+    кэшированного списка ejabberd (moderated → _channel, иначе _group).
+    """
+    parts = [x for x in str(path or "").strip().split("/") if x]
+    if len(parts) != 2:
+        return ""
+    section = parts[0].lower()
+    try:
+        name = urllib.parse.unquote(parts[1]).strip().lstrip("@")
+    except Exception:
+        return ""
+    if not name:
+        return ""
+    safe = urllib.parse.quote(name, safe="")
+    if section == "c":
+        suffix = "_channel"
+        try:
+            for r in (rooms() or []):
+                if r.get("name") == name:
+                    suffix = "_channel" if r.get("moderated") else "_group"
+                    break
+        except Exception:
+            pass
+        return "/" + safe + suffix
+    if section == "b":
+        return "/" + safe if name.lower().endswith("_bot") else "/" + safe + "_bot"
+    if section in ("chat", "u", "app"):
+        return "/" + safe
+    return ""
+
+
 def _miniapp_error_code(code):
     """HTTP-статус для кода ошибки конвейера модерации (hg_panel.submissions).
 
@@ -743,11 +817,49 @@ class Handler(BaseHTTPRequestHandler):
             parts.append("Secure")
         return "; ".join(parts)
 
+    def serve_link_page(self):
+        """Отдать landing/link.html для /b/, /chat/, /u/, /c/, /join/, /share и /<username>."""
+        # Legacy-пути /c/<имя>, /b/<имя>, /chat/<имя>, /u/<имя>, /app/<имя>
+        # сразу уводим на канонический короткий адрес /<имя>[_channel|_group|_bot].
+        try:
+            _parsed = urllib.parse.urlparse(self.path)
+            _target = _canonical_link_redirect(_parsed.path)
+            if _target:
+                _loc = "https://hydrachat.online" + _target
+                if _parsed.query:
+                    _loc += "?" + _parsed.query
+                self.send_response(302)
+                self.send_header("Location", _loc)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+        except Exception:
+            pass
+        target = _find_link_html()
+        if not target:
+            return self.send_json({"error": "not_found", "path": "link.html"}, 404)
+        try:
+            with open(target, "rb") as f:
+                body = f.read()
+        except Exception:
+            return self.send_json({"error": "not_found", "path": "link.html"}, 404)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
     def serve_static(self, path):
         if not SERVE_STATIC:
             return self.send_json({"error": "not_found", "path": path}, 404)
         rel = urllib.parse.unquote(path).lstrip("/")
-        if not rel or rel.endswith("/"):
+        if _is_link_page(path):
+            # Landing link routes (/b/, /chat/, /u/, /c/, /join/, /share, /<username>)
+            # render link.html while keeping the original URL in the browser.
+            rel = "link.html"
+        elif not rel or rel.endswith("/"):
             rel += "index.html"
         base = os.path.realpath(STATIC_ROOT)
         target = os.path.realpath(os.path.join(base, rel))
@@ -1596,6 +1708,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(_data)
                 return
             elif path.startswith("/api/"): self.send_json({"error":"not_found","path":path},404)
+            elif _is_link_page(path): self.serve_link_page()
             elif SERVE_STATIC: self.serve_static(path)
             else: self.send_json({"error":"not_found","path":path},404)
         except Exception as e: self.send_json({"error": str(e)},500)
