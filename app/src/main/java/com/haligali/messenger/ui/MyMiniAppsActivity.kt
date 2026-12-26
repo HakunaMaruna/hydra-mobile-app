@@ -99,7 +99,9 @@ class MyMiniAppsActivity : BaseActivity() {
 
     /** Пересобирает ленту установленных приложений карточками каталога. */
     private fun render() {
+        // Виджеты отключены в базовой версии: установленные виджеты не показываем.
         val apps = MiniAppRegistry.installedApps(this)
+            .filter { !it.id.endsWith("_widget") && WidgetRegistry.byId(it.id) == null }
         list.removeAllViews()
 
         if (apps.isEmpty()) {
@@ -195,33 +197,8 @@ class MyMiniAppsActivity : BaseActivity() {
         action.contentDescription = getString(R.string.cta_run)
         action.setOnClickListener { open(app) }
 
-        // Виджет на главный экран: плюс/сетка (активно — акцентом).
-        // Слот в item_bot_catalog по умолчанию gone (каталог его не показывает),
-        // поэтому здесь его явно включаем.
-        val widgetIcon = v.findViewById<ImageView>(R.id.widgetIcon)
-        WidgetRegistry.loadCached(this)
-        val attachedWidgetId = WidgetRegistry.widgetForMiniapp(app.id)?.id
-        if (attachedWidgetId == null) {
-            // У приложения нет опубликованного виджета в API — слот скрыт.
-            widgetIcon.visibility = View.GONE
-        } else {
-            widgetIcon.visibility = View.VISIBLE
-            val onHome = MiniAppWidgets.isWidgetVisible(this, attachedWidgetId)
-            widgetIcon.setImageResource(if (onHome) R.drawable.ic_widget_on else R.drawable.ic_widget_add)
-            widgetIcon.setColorFilter(getColor(if (onHome) R.color.hg_cat_link else R.color.hg_cat_text_muted))
-            widgetIcon.contentDescription =
-                getString(if (onHome) R.string.miniapp_widgets_remove else R.string.miniapp_widgets_add)
-            com.haligali.messenger.util.PressScale.attach(widgetIcon)
-            widgetIcon.setOnClickListener {
-                com.haligali.messenger.util.UiHaptics.longPress(it)
-                if (MiniAppWidgets.isWidgetVisible(this, attachedWidgetId)) {
-                    MiniAppWidgets.removeWidget(this, attachedWidgetId)
-                } else {
-                    MiniAppWidgets.addWidget(this, attachedWidgetId)
-                }
-                render()
-            }
-        }
+        // Кнопок «добавить виджет на главную» больше нет: виджеты отключены.
+        v.findViewById<ImageView>(R.id.widgetIcon).visibility = View.GONE
 
         // Красная корзина: удалить приложение (с подтверждением).
         val delete = v.findViewById<ImageView>(R.id.deleteIcon)

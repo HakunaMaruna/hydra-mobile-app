@@ -1772,6 +1772,9 @@ public class ChannelSettingsActivity extends BaseActivity {
 
     /** Pick a published widget from the catalog and attach it to this room. */
     private void showAddRoomWidgetDialog() {
+        // Виджеты отключены в базовой версии: добавлять в комнату нечего.
+        Toast.makeText(this, R.string.room_widgets_catalog_empty, Toast.LENGTH_SHORT).show();
+        if (true) return;
         new Thread(() -> {
             List<CatalogApi.CatalogItem> all = new ArrayList<>();
             try { all = CatalogApi.fetchWidgetsSync(getApplicationContext(), 100); }

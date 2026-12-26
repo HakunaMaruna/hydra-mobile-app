@@ -253,8 +253,10 @@ def _seed_items_from_landing():
             wlanding = json.load(f)
     except Exception:
         wlanding = {}
-    wlist = wlanding.get("widgets") if isinstance(wlanding, dict) else None
-    if isinstance(wlist, list):
+    # Виджеты отключены в базовой версии продукта: landing-каталог виджетов
+    # больше не попадает в общий каталог.
+    wlist = None
+    if False and isinstance(wlist, list):
         raw_w_removed = wlanding.get("removed_ids") if isinstance(wlanding, dict) else None
         if isinstance(raw_w_removed, list):
             _REMOVED_IDS_CACHE.update(
@@ -564,6 +566,9 @@ def catalog_list(item_type=None, category=None, q=None, sort="default",
         filtered = []
         for item in all_items.values():
             if item.get("status") != "published":
+                continue
+            # Виджеты отключены в базовой версии продукта: в ленту не попадают.
+            if str(item.get("type") or "").lower() == "widget":
                 continue
             if item_type and item.get("type") != item_type:
                 continue
@@ -1133,7 +1138,8 @@ def catalog_room_apps(room_jid, viewer_uid=None, can_manage=False,
             return out
 
         apps = _collect(app_ids, "miniapp")
-        widgets = _collect(widget_ids, "widget")
+        # Виджеты отключены в базовой версии: комната их не отдаёт.
+        widgets = []
     return {
         "room": room,
         "apps": apps,
@@ -1171,6 +1177,9 @@ def catalog_room_app_add(room_jid, item_id, actor):
         if item.get("status") != "published":
             return None, "not_found"
         item_type = str(item.get("type") or "").lower()
+        if item_type == "widget":
+            # Виджеты отключены в базовой версии продукта.
+            return None, "widgets_disabled"
         if item_type not in ("miniapp", "widget"):
             return None, "not_miniapp"
         app_ids = _room_entry_apps_locked(room)

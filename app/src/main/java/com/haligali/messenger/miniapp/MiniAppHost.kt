@@ -174,18 +174,6 @@ object MiniAppHost {
         }
         actionsIsland.addView(copyBtn)
 
-        val addBtn = ImageButton(activity)
-        addBtn.setImageResource(com.haligali.messenger.R.drawable.ic_plus)
-        addBtn.setBackgroundResource(ripple.resourceId)
-        addBtn.setColorFilter(activity.getColor(com.haligali.messenger.R.color.chats_text_primary))
-        addBtn.contentDescription = activity.getString(com.haligali.messenger.R.string.miniapp_host_add_to_self)
-        addBtn.setPadding(dp(activity, 9), dp(activity, 9), dp(activity, 9), dp(activity, 9))
-        addBtn.scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-        addBtn.setOnClickListener { MiniAppWidgets.addWidgetForMiniApp(hostOf(container) ?: activity, app.id) }
-        val addLp = LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 44))
-        addBtn.layoutParams = addLp
-        actionsIsland.addView(addBtn)
-
         // Кнопка «свернуть»: прячет окно, но оставляет WebView живым и показывает
         // плашку-док, чтобы можно было продолжить пользоваться приложением.
         val minBtn = ImageButton(activity)

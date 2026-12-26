@@ -180,10 +180,9 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
             });
         }
 
-        // Mini-app widgets under search (2 visible, scroll horizontally).
-        // Размер и отступы задаются в Kotlin-хелпере MiniAppWidgets.
-        android.widget.LinearLayout widgetRow = findViewById(R.id.miniAppWidgetsRow);
-        com.haligali.messenger.miniapp.MiniAppWidgets.INSTANCE.populate(this, widgetRow);
+        // Виджеты мини-приложений отключены в базовой версии: строку не заполняем.
+        View widgetRow = findViewById(R.id.miniAppWidgets);
+        if (widgetRow != null) widgetRow.setVisibility(View.GONE);
 
         // bottom navigation "island" (shared)
         BottomIsland.attach(this, BottomIsland.TAB_CHATS);
@@ -780,7 +779,6 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
 
     @Override protected void onResume() {
         super.onResume();
-        try { com.haligali.messenger.miniapp.MiniAppWidgets.INSTANCE.onResume(this); } catch (Exception ignored) {}
         try { XmppManager.get(this).ensureConnected(); } catch (Throwable ignored) {}
         // The archive is synced on connect/login. Re-reading it on every return to
         // this screen re-imported up to a thousand old messages and rewrote their
@@ -795,8 +793,6 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         // Counts that came back empty (e.g. fetched while offline) get a retry.
         memberCounts.entrySet().removeIf(e -> e.getValue() == null || e.getValue() <= 0);
         refresh();
-        // Виджеты могли обновиться, пока был открыт мини-апп (например, «Мосты»).
-        try { com.haligali.messenger.miniapp.MiniAppWidgets.INSTANCE.refreshNow(this); } catch (Throwable t) { android.util.Log.w("HG", "widgets refresh failed", t); }
         // Bot logos live in vCard photos; re-fetch them so rows pick up new photos.
         try {
             for (com.haligali.messenger.model.Conversation c : ChatStore.conversations()) {

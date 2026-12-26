@@ -115,21 +115,19 @@
                 android:textColorHint="@color/chats_text_muted"
                 android:textAppearance="@style/TextAppearance.HG.Body"
                 android:singleLine="true" android:maxLines="1" android:imeOptions="actionSearch"/>
+            <!-- Виджеты отключены в базовой версии: переключатель не показываем. -->
             <ImageButton android:id="@+id/widgetsToggle"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:layout_marginStart="8dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_eye"
-                android:tint="@color/chats_text_primary"
-                android:padding="9dp"
-                android:scaleType="centerInside"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone"
+                android:background="@null"
                 android:contentDescription="@string/miniapp_widgets_hide"/>
         </LinearLayout>
 
-        <!-- Mini-app widgets: dark translucent cards, 2 visible, scroll horizontally. -->
+        <!-- Виджеты мини-приложений отключены в базовой версии: строка скрыта. -->
         <HorizontalScrollView android:id="@+id/miniAppWidgets"
             android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:visibility="gone"
             android:scrollbars="none" android:paddingStart="16dp" android:paddingEnd="16dp"
             android:clipChildren="false" android:clipToPadding="false"
             android:layout_marginBottom="8dp">

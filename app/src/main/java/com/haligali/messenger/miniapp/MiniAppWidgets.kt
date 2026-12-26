@@ -79,6 +79,8 @@ object MiniAppWidgets {
     }
 
     fun populate(activity: Activity, row: LinearLayout?) {
+        // Виджеты отключены в базовой версии: без строки на главной ничего не рисуем.
+        if (row == null) return
         // Сетевой каталог виджетов — только при первом bind, иначе клик по
         // "скрыть/добавить" может блокировать UI.
         val firstBind = rowRef == null

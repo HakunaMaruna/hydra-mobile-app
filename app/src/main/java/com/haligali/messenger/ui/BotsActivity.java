@@ -492,6 +492,8 @@ public class BotsActivity extends BaseActivity {
             final List<BotEntry> result = new ArrayList<>();
             if (serverOk) mergeServerCatalog(result, serverCatalog);
             mergeMyBots(result);
+            // Виджеты отключены в базовой версии: в каталоге их не показываем.
+            result.removeIf(b -> b != null && "widget".equalsIgnoreCase(b.type));
             try { BotFavorites.fetchFromServer(BotsActivity.this); }
             catch (Throwable ignored) {}
             ui.post(() -> {
@@ -530,7 +532,8 @@ public class BotsActivity extends BaseActivity {
             Set<String> have = new HashSet<>();
             for (BotEntry b : result) have.add(normName(b.name));
             for (BotEntry b : mine) {
-                if (b != null && !have.contains(normName(b.name))) result.add(b);
+                if (b == null || "widget".equalsIgnoreCase(b.type)) continue;
+                if (!have.contains(normName(b.name))) result.add(b);
             }
         } catch (Throwable t) {
             DiagLog.w("BOTS", "me bots merge failed: " + t);
@@ -543,6 +546,8 @@ public class BotsActivity extends BaseActivity {
         if (result == null || serverItems == null) return;
         for (CatalogApi.CatalogItem it : serverItems) {
             if (it == null || it.id == null || it.id.trim().isEmpty()) continue;
+            // Виджеты отключены в базовой версии каталога.
+            if ("widget".equalsIgnoreCase(it.type)) continue;
             String id = normName(it.id);
             BotEntry sameBot = null;
             java.util.Iterator<BotEntry> iter = result.iterator();

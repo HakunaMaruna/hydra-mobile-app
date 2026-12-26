@@ -101,13 +101,8 @@ object WidgetCatalog {
     }
 
     fun fetch(context: Context, force: Boolean = false): List<WidgetManifest> {
-        if (!force) loadCached(context)?.let { return it }
-        val res = CatalogApi.fetchWidgetsRawSync(context)
-        if (res.code in 200..299) {
-            save(context, res.body)
-            return parse(res.body)
-        }
-        return loadCached(context, allowStale = true) ?: emptyList()
+        // Виджеты отключены в базовой версии: каталог не запрашиваем.
+        return emptyList()
     }
 }
 

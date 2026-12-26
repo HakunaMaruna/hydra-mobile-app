@@ -551,8 +551,10 @@ public class CatalogDetailActivity extends BaseActivity {
      * у которого в каталоге есть привязанный виджет.
      */
     private void bindWidgetButton() {
+        // Виджеты отключены в базовой версии: кнопки добавления больше нет.
         btnWidget.setVisibility(View.GONE);
         btnWidget.setOnClickListener(null);
+        if (true) return;
         String widgetId = null;
         if (isWidget()) {
             widgetId = entry.name;

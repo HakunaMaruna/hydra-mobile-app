@@ -896,6 +896,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
+        # Виджеты отключены в базовой версии продукта: публичный API закрыт.
+        if path.startswith("/api/v1/widgets") or path == "/api/v1/botfather/widgets":
+            return self.send_json({"error": "widgets_disabled"}, 410)
         try:
             if not self._check_auth("GET", path):
                 return
@@ -1827,6 +1830,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path); path = parsed.path.rstrip("/")
+        # Виджеты отключены в базовой версии продукта: публичный API закрыт.
+        if path.startswith("/api/v1/widgets") or path == "/api/v1/botfather/widgets":
+            return self.send_json({"error": "widgets_disabled"}, 410)
 
         # File upload: raw body (not JSON), larger limit, auth required.
         if path == "/api/files/upload":
@@ -3377,6 +3383,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_DELETE(self):
         parsed=urllib.parse.urlparse(self.path); parts=[x for x in parsed.path.split("/") if x]
         path = parsed.path.rstrip("/")
+        # Виджеты отключены в базовой версии продукта: публичный API закрыт.
+        if path.startswith("/api/v1/widgets"):
+            return self.send_json({"error": "widgets_disabled"}, 410)
         try:
             if not self._check_auth("DELETE", path if path.startswith("/api/") else "/api/" + "/".join(parts)):
                 return

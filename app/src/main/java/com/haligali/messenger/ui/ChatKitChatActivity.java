@@ -4742,9 +4742,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             for (com.haligali.messenger.miniapp.CatalogApi.CatalogItem item : apps) {
                 if (item != null) row.addView(roomDockChip(item, false));
             }
-            for (com.haligali.messenger.miniapp.CatalogApi.CatalogItem item : widgets) {
-                if (item != null) row.addView(roomDockChip(item, true));
-            }
+            // Виджеты отключены в базовой версии: в доке комнаты только приложения.
             refreshChatListBottomPadding();
         }
 

@@ -193,7 +193,8 @@ object CatalogApi {
             val out = ArrayList<CatalogItem>()
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
-                parseItem(o)?.let { out.add(it) }
+                // Виджеты отключены в базовой версии: в ленте каталога их нет.
+                parseItem(o)?.let { if (it.type != "widget") out.add(it) }
             }
             CatalogPage(
                 items = out,
@@ -212,6 +213,8 @@ object CatalogApi {
             val root = JSONObject(body)
             val itemObj = root.optJSONObject("item") ?: return null
             val item = parseItem(itemObj) ?: return null
+            // Виджеты отключены в базовой версии: деталку виджета не отдаём.
+            if (item.type == "widget") return null
             val screenshots = stringList(root.optJSONArray("screenshots") ?: itemObj.optJSONArray("screenshots"))
             val arr = root.optJSONArray("comments") ?: JSONArray()
             val comments = ArrayList<CatalogComment>()
@@ -253,16 +256,8 @@ object CatalogApi {
             }
             // Виджеты — отдельный список в ответе сервера. Старые серверы
             // поле не отдают, поэтому пустой массив — нормальный фолбэк.
+            // Виджеты отключены в базовой версии: список виджетов комнаты всегда пуст.
             val widgets = ArrayList<CatalogItem>()
-            val wArr = root.optJSONArray("widgets")
-            if (wArr != null) {
-                for (i in 0 until wArr.length()) {
-                    val o = wArr.optJSONObject(i) ?: continue
-                    parseItem(o)?.let {
-                        if (it.type == "widget") widgets.add(it)
-                    }
-                }
-            }
             val canManage = root.optBoolean("can_manage", false)
             RoomApps(
                 apps = items,
@@ -423,9 +418,8 @@ object CatalogApi {
 
     @JvmStatic
     fun fetchWidgetsSync(context: Context, limit: Int = 100): List<CatalogItem> {
-        val res = fetchWidgetsRawSync(context, limit)
-        if (res.code !in 200..299) return emptyList()
-        return parsePage(res.body)?.items.orEmpty().filter { it.type == "widget" }
+        // Виджеты отключены в базовой версии: сеть не трогаем, список пуст.
+        return emptyList()
     }
 
     /** Публичный каталог мини-приложений из API (type=miniapp), без landing-фолбэков. */
