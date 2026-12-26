@@ -227,44 +227,37 @@ class CatalogTest(unittest.TestCase):
         self.assertIsNone(err)
         self.assertEqual([], res["apps"])
 
-    def test_room_widgets_attach_detach_and_separate_from_apps(self):
+    def test_room_widgets_are_disabled_for_miniapps(self):
+        # Виджеты отключены в базовой версии: в комнату их добавить нельзя,
+        # а список виджетов комнаты всегда пуст.
         wfile = os.path.join(self.tmp.name, "widgets.json")
         with open(wfile, "w", encoding="utf-8") as f:
             json.dump({"widgets": [
                 {"id": "vpn_widget", "title": "VPN",
                  "url": "https://hydrachat.online/widgets/vpn/index.html"},
-                {"id": "weather_widget", "title": "Погода",
-                 "miniapp_id": "weather_app",
-                 "url": "https://hydrachat.online/widgets/weather/index.html"},
             ]}, f)
         catalog.LANDING_WIDGETS_JSON = wfile
         catalog._ITEMS_CACHE = None
         room = "news@conference.localhost"
 
+        # standalone-виджет не попадает в каталог после отключения landing-сида,
+        # поэтому добавление отклоняется как not_found.
         res, err = catalog.catalog_room_app_add(room, "vpn_widget", "alice@localhost")
-        self.assertIsNone(err)
-        self.assertEqual([], [a["id"] for a in res["apps"]])
-        self.assertEqual(["vpn_widget"], [w["id"] for w in res["widgets"]])
-        self.assertEqual(1, res["total"])
+        self.assertIsNone(res)
+        self.assertIn(err, ("widgets_disabled", "not_found"))
 
         res, err = catalog.catalog_room_app_add(room, "weather_app", "alice@localhost")
         self.assertIsNone(err)
         self.assertEqual(["weather_app"], [a["id"] for a in res["apps"]])
-        self.assertEqual(["vpn_widget"], [w["id"] for w in res["widgets"]])
-        self.assertEqual(2, res["total"])
-        self.assertEqual("widget", catalog.catalog_room_item_type("vpn_widget")[0])
+        self.assertEqual([], res["widgets"])
+        self.assertEqual(1, res["total"])
         self.assertEqual("miniapp", catalog.catalog_room_item_type("weather_app")[0])
 
         got = catalog.catalog_room_apps(room, viewer_uid="alice@localhost",
                                         can_manage=True, can_manage_widgets=True)
         self.assertTrue(got["can_manage"])
-        self.assertTrue(got["can_manage_widgets"])
-        self.assertEqual(["vpn_widget"], [w["id"] for w in got["widgets"]])
-
-        res, err = catalog.catalog_room_app_remove(room, "vpn_widget", "alice@localhost")
-        self.assertIsNone(err)
-        self.assertEqual([], [w["id"] for w in res["widgets"]])
-        self.assertEqual(["weather_app"], [a["id"] for a in res["apps"]])
+        self.assertEqual(["weather_app"], [a["id"] for a in got["apps"]])
+        self.assertEqual([], got["widgets"])
 
     def test_missing_seed_editorial_item_is_preserved(self):
         # Случайно пропавшая из landing seed запись не должна исчезать из API.
@@ -305,34 +298,26 @@ class CatalogTest(unittest.TestCase):
         self.assertNotIn("botfather", on_disk)
         self.assertIn("user_app", on_disk)
 
-    def test_widget_entity_standalone_and_attached(self):
+    def test_widgets_are_not_published_anymore(self):
+        # Виджеты отключены в базовой версии: landing-каталог виджетов не
+        # публикуется, поэтому ни лента, ни деталка их не возвращают.
         wfile = os.path.join(self.tmp.name, "widgets.json")
         with open(wfile, "w", encoding="utf-8") as f:
             json.dump({"widgets": [
                 {"id": "vpn_widget", "title": "VPN", "url": "https://hydrachat.online/widgets/vpn/index.html",
                  "open_url": "https://hydrachat.online/miniapps/vpn/index.html",
                  "permissions": ["vpn_status"], "default_visible": True},
-                {"id": "weather_widget", "title": "Погода", "url": "https://hydrachat.online/widgets/weather/index.html",
-                 "miniapp_id": "weather_app", "permissions": ["network"]},
             ]}, f)
         saved = catalog.LANDING_WIDGETS_JSON
         catalog.LANDING_WIDGETS_JSON = wfile
         catalog._ITEMS_CACHE = None
         try:
             res = catalog.catalog_list(item_type="widget")
-            self.assertEqual(2, res["total"])
-            by_id = {i["id"]: i for i in res["items"]}
-            self.assertEqual("standalone", by_id["vpn_widget"]["widget_kind"])
-            self.assertEqual("miniapp", by_id["weather_widget"]["widget_kind"])
-            self.assertEqual("weather_app", by_id["weather_widget"]["miniapp_id"])
-            self.assertEqual(["vpn_status"], by_id["vpn_widget"]["permissions"])
-            self.assertTrue(by_id["vpn_widget"]["default_visible"])
-            attached = catalog.catalog_list(item_type="widget", miniapp_id="weather_app")
-            self.assertEqual(["weather_widget"], [i["id"] for i in attached["items"]])
-            standalone = catalog.catalog_list(item_type="widget", widget_kind="standalone")
-            self.assertEqual(["vpn_widget"], [i["id"] for i in standalone["items"]])
-            self.assertIsNotNone(catalog.catalog_widget_get("vpn_widget"))
-            self.assertIsNone(catalog.catalog_widget_get("weather_app"))
+            self.assertEqual(0, res["total"])
+            self.assertEqual([], res["items"])
+            self.assertEqual([], catalog.catalog_list()["items"] and
+                             [i for i in catalog.catalog_list()["items"] if i.get("type") == "widget"])
+            self.assertIsNone(catalog.catalog_widget_get("vpn_widget"))
         finally:
             catalog.LANDING_WIDGETS_JSON = saved
             catalog._ITEMS_CACHE = None
