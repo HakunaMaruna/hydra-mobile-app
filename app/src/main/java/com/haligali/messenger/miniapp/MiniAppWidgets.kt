@@ -69,6 +69,13 @@ object MiniAppWidgets {
     // Изменения (добавить/убрать виджет) могли прийти с другого экрана,
     // пока главная на паузе: пересоберём ленту при возврате в onResume.
     private var needsRepopulate = false
+    // Что реально отрисовано в строке: фоновое обновление каталога не должно
+    // пересобирать view без изменений, иначе пропадает долгий тап.
+    private var rendered = false
+    private var renderedHidden = false
+    private var renderedManifests: List<WidgetManifest> = emptyList()
+    // Палец сейчас на карточке (от ACTION_DOWN до ACTION_UP/CANCEL).
+    private var touchActive = false
 
     private val handler = Handler(Looper.getMainLooper())
     private val refreshRunnable = object : Runnable {
@@ -93,14 +100,21 @@ object MiniAppWidgets {
                     || WidgetRegistry.widgets.none { it.id == "bridge_widget" || it.miniappId == "bridge" }
             try {
                 WidgetRegistry.refresh(activity, force = staleCatalog) {
-                    activity.runOnUiThread { if (activityRef === activity && rowRef != null) populate(activity, rowRef) }
+                    activity.runOnUiThread { repopulateFromCatalog(activity) }
                 }
             } catch (t: Throwable) {}
         }
         val hidden = isHidden(activity)
         bindToggle(activity, hidden)
-        if (row == null) return
+        if (row == null) {
+            rendered = false
+            renderedHidden = false
+            renderedManifests = emptyList()
+            touchActive = false
+            return
+        }
         needsRepopulate = false
+        touchActive = false
         // Пересборка ленты всегда сбрасывает режим правки, чтобы он не залипал
         // после возврата на экран или обновления каталога.
         if (editMode) exitEditMode()
@@ -112,6 +126,9 @@ object MiniAppWidgets {
             stopShake()
             row.removeAllViews()
             containers.clear()
+            rendered = true
+            renderedHidden = true
+            renderedManifests = emptyList()
             return
         }
         hsv?.visibility = android.view.View.VISIBLE
@@ -230,7 +247,33 @@ object MiniAppWidgets {
         }
         row.addView(plus)
 
+        rendered = true
+        renderedHidden = false
+        renderedManifests = currentManifests()
+
         if (!editMode) startAutoRefresh()
+    }
+
+    private fun currentManifests(): List<WidgetManifest> =
+        visibleIds.mapNotNull { WidgetRegistry.byId(it) }
+
+    /**
+     * Пересобирает ленту после фонового обновления каталога только при реальных
+     * изменениях (набор, порядок, содержимое виджетов или видимость строки).
+     * Во время касания/режима правки view не трогаем: их удаление отменяет
+     * системный long-press, и пользователь видит, что «зажатие не работает».
+     */
+    private fun repopulateFromCatalog(activity: Activity) {
+        if (activityRef !== activity || rowRef == null) return
+        if (editMode || touchActive) return
+        val hidden = isHidden(activity)
+        if (hidden) {
+            if (rendered && renderedHidden) return
+        } else {
+            loadVisible(activity)
+            if (rendered && !renderedHidden && currentManifests() == renderedManifests) return
+        }
+        populate(activity, rowRef)
     }
 
     private fun bindToggle(activity: Activity, hidden: Boolean) {
@@ -438,11 +481,13 @@ object MiniAppWidgets {
                     targetIndex = startIndex
                     if (editMode) {
                         // В режиме правки тянем виджет, а не скроллим ряд.
+                        touchActive = true
                         v.parent?.requestDisallowInterceptTouchEvent(true)
                         true
                     } else {
                         // В обычном режиме не вмешиваемся: пусть работают
                         // click, longClick и горизонтальный скролл ряда.
+                        // touchActive не ставим: при return false мы не получим UP/CANCEL.
                         false
                     }
                 }
@@ -480,6 +525,7 @@ object MiniAppWidgets {
                     }
                 }
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    touchActive = false
                     if (!editMode) return@setOnTouchListener false
                     if (dragging) {
                         // Сбрасываем флаг ДО фиксации: removeView внутри commitDrag
@@ -663,9 +709,7 @@ object MiniAppWidgets {
         if (isHidden(activity)) return
         try {
             WidgetRegistry.refresh(activity, force = false) {
-                activity.runOnUiThread {
-                    if (activityRef === activity && rowRef != null && !editMode) populate(activity, rowRef)
-                }
+                activity.runOnUiThread { repopulateFromCatalog(activity) }
             }
         } catch (_: Throwable) {}
         refreshAll()
