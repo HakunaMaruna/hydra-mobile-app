@@ -294,10 +294,9 @@ public class CommunityMembersActivity extends BaseActivity {
             if (h.avatar != null && h.avatarPhoto != null) {
                 String seed = (local == null || local.isEmpty()) ? member : local;
                 h.avatar.setText(seed.substring(0, 1).toUpperCase(Locale.getDefault()));
-                android.graphics.Bitmap bmp = AvatarStore.load(CommunityMembersActivity.this, member);
-                int sys = AvatarStore.systemBotAvatarRes(member);
-                if (bmp != null) {
-                    h.avatarPhoto.setImageBitmap(bmp);
+                boolean hasPhoto = AvatarStore.setImage(h.avatarPhoto, CommunityMembersActivity.this, member);
+                int sys = hasPhoto ? 0 : AvatarStore.systemBotAvatarRes(member);
+                if (hasPhoto) {
                     h.avatarPhoto.setVisibility(View.VISIBLE);
                     h.avatar.setVisibility(View.GONE);
                 } else if (sys != 0) {

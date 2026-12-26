@@ -218,13 +218,15 @@ public class GroupMembersActivity extends BaseActivity {
 
             RoundImageView avatar = v.findViewById(R.id.avatar);
             avatar.setCornerRadiusPx(avatarRadiusPx);
-            Bitmap bmp = avatarCache.get(jid);
-            if (bmp == null) {
-                bmp = AvatarStore.loadOrInitial(GroupMembersActivity.this, jid, title);
-                if (avatarCache.size() > 300) avatarCache.clear();
-                avatarCache.put(jid, bmp);
+            if (!AvatarStore.setImage(avatar, GroupMembersActivity.this, jid)) {
+                Bitmap bmp = avatarCache.get(jid);
+                if (bmp == null) {
+                    bmp = AvatarStore.loadOrInitial(GroupMembersActivity.this, jid, title);
+                    if (avatarCache.size() > 300) avatarCache.clear();
+                    avatarCache.put(jid, bmp);
+                }
+                avatar.setImageBitmap(bmp);
             }
-            avatar.setImageBitmap(bmp);
 
             TextView name = v.findViewById(R.id.name);
             name.setText(title);

@@ -419,17 +419,36 @@ public class GlobalSearchActivity extends BaseActivity {
             Object o = results.get(pos);
             if (o instanceof Conversation) {
                 Conversation c = (Conversation) o;
-                bindChatLike(h, c.peer, c.title == null || c.title.isEmpty() ? c.peer : c.title);
+                String title = c.title == null || c.title.isEmpty()
+                        ? XmppManager.displayName(c.peer) : c.title;
+                bindChatLike(h, c.peer, title);
+                String preview = c.lastMessage == null ? "" : RichText.toPlain(c.lastMessage).replace('\n', ' ').trim();
+                h.subtitle.setText(preview);
+                h.subtitle.setVisibility(preview.isEmpty() ? View.GONE : View.VISIBLE);
+                h.itemView.setOnClickListener(v -> {
+                    Intent i = new Intent(GlobalSearchActivity.this, ChatKitChatActivity.class);
+                    i.putExtra(ChatActivity.EXTRA_PEER, c.peer);
+                    i.putExtra(ChatActivity.EXTRA_TITLE, title);
+                    startActivity(i);
+                });
             } else if (o instanceof com.haligali.messenger.model.Channel) {
                 com.haligali.messenger.model.Channel ch = (com.haligali.messenger.model.Channel) o;
-                String title = ch.name == null || ch.name.isEmpty() ? ch.jid : ch.name;
+                String title = ch.name == null || ch.name.isEmpty() ? XmppManager.displayName(ch.jid) : ch.name;
                 bindChatLike(h, ch.jid, title);
-                h.subtitle.setText(ch.subscriberCount >= 0 ? Str.get(R.string.search_subscribers, ch.subscriberCount) : "");
+                if (ch.subscriberCount > 0) {
+                    h.subtitle.setText(getResources().getQuantityString(
+                            R.plurals.channel_subscribers_count, ch.subscriberCount, ch.subscriberCount));
+                    h.subtitle.setVisibility(View.VISIBLE);
+                } else {
+                    h.subtitle.setText("");
+                    h.subtitle.setVisibility(View.GONE);
+                }
                 h.itemView.setOnClickListener(v -> openChannel(ch));
             } else if (o instanceof BotRow) {
                 BotRow b = (BotRow) o;
                 bindChatLike(h, b.jid, b.displayName);
                 h.subtitle.setText(b.description == null ? "" : b.description);
+                h.subtitle.setVisibility(View.VISIBLE);
                 h.itemView.setOnClickListener(v -> {
                     Intent i = new Intent(GlobalSearchActivity.this, BotProfileActivity.class);
                     i.putExtra(BotProfileActivity.EXTRA_NAME, b.name);
@@ -441,8 +460,10 @@ public class GlobalSearchActivity extends BaseActivity {
             } else if (o instanceof String) {
                 String jid = (String) o;
                 String name = XmppManager.displayName(jid);
-                bindChatLike(h, jid, name == null || name.isEmpty() ? jid : name);
-                h.subtitle.setText(jid);
+                if (name == null || name.isEmpty()) name = getString(R.string.user_placeholder);
+                bindChatLike(h, jid, name);
+                h.subtitle.setText(R.string.user_placeholder);
+                h.subtitle.setVisibility(View.VISIBLE);
                 h.itemView.setOnClickListener(v -> {
                     Intent i = new Intent(GlobalSearchActivity.this, ProfileActivity.class);
                     i.putExtra(ProfileActivity.EXTRA_JID, jid);
@@ -454,6 +475,7 @@ public class GlobalSearchActivity extends BaseActivity {
                 bindLetter(h, s.name);
                 h.title.setText(s.name);
                 h.subtitle.setText(s.description == null ? "" : s.description);
+                h.subtitle.setVisibility(View.VISIBLE);
                 h.itemView.setOnClickListener(v -> {
                     com.haligali.messenger.util.CommunityStore.Community cm =
                             com.haligali.messenger.util.CommunityStore.bySlug(GlobalSearchActivity.this, s.slug);
@@ -498,9 +520,11 @@ public class GlobalSearchActivity extends BaseActivity {
                 });
             } else if (o instanceof MsgItem) {
                 MsgItem m = (MsgItem) o;
-                String name = m.chatName == null || m.chatName.isEmpty() ? m.peer : m.chatName;
+                String name = m.chatName == null || m.chatName.isEmpty()
+                        ? XmppManager.displayName(m.peer) : m.chatName;
                 bindChatLike(h, m.peer, name);
                 h.subtitle.setText(m.text == null ? "" : m.text);
+                h.subtitle.setVisibility(View.VISIBLE);
                 h.itemView.setOnClickListener(v -> {
                     Intent i = new Intent(GlobalSearchActivity.this, ChatKitChatActivity.class);
                     i.putExtra(ChatActivity.EXTRA_PEER, m.peer);
@@ -512,10 +536,10 @@ public class GlobalSearchActivity extends BaseActivity {
 
         private void bindChatLike(Holder h, String jid, String title) {
             h.title.setText(title == null ? "" : title);
-            android.graphics.Bitmap bmp = AvatarStore.load(GlobalSearchActivity.this, jid);
-            int sys = AvatarStore.systemBotAvatarRes(jid);
-            if (bmp != null) {
-                h.avatarPhoto.setImageBitmap(bmp);
+            boolean hasPhoto = false;
+            try { hasPhoto = AvatarStore.setImage(h.avatarPhoto, GlobalSearchActivity.this, jid); } catch (Exception ignored) {}
+            int sys = hasPhoto ? 0 : AvatarStore.systemBotAvatarRes(jid);
+            if (hasPhoto) {
                 h.avatarPhoto.setVisibility(View.VISIBLE);
                 h.avatar.setVisibility(View.GONE);
             } else if (sys != 0) {
@@ -529,7 +553,6 @@ public class GlobalSearchActivity extends BaseActivity {
                 h.avatar.setVisibility(View.VISIBLE);
                 try { XmppManager.get(GlobalSearchActivity.this).fetchAvatar(jid); } catch (Throwable ignored) {}
             }
-            h.subtitle.setText(jid);
         }
 
         private void bindLetter(Holder h, String name) {

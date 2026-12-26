@@ -95,17 +95,37 @@
             </LinearLayout>
         </FrameLayout>
 
-        <!-- Compact search -->
-        <EditText android:id="@+id/search" android:layout_width="match_parent" android:layout_height="40dp"
-            android:layout_marginStart="16dp" android:layout_marginEnd="16dp"
-            android:layout_marginTop="2dp" android:layout_marginBottom="8dp"
-            android:background="@drawable/bg_chats_search"
-            android:paddingStart="14dp" android:paddingEnd="14dp"
-            android:gravity="center_vertical" android:includeFontPadding="false"
-            android:hint="@string/search_hint" android:textColor="@color/chats_text_primary"
-            android:textColorHint="@color/chats_text_muted"
-            android:textAppearance="@style/TextAppearance.HG.Body"
-            android:singleLine="true" android:maxLines="1" android:imeOptions="actionSearch"/>
+        <!-- Compact search + fixed виджет-тогл (всегда под рукой, не внутри скролла). -->
+        <LinearLayout
+            android:id="@+id/searchRow"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="12dp"
+            android:layout_marginTop="2dp"
+            android:layout_marginBottom="8dp">
+            <EditText android:id="@+id/search" android:layout_width="0dp" android:layout_height="40dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_chats_search"
+                android:paddingStart="14dp" android:paddingEnd="14dp"
+                android:gravity="center_vertical" android:includeFontPadding="false"
+                android:hint="@string/search_hint" android:textColor="@color/chats_text_primary"
+                android:textColorHint="@color/chats_text_muted"
+                android:textAppearance="@style/TextAppearance.HG.Body"
+                android:singleLine="true" android:maxLines="1" android:imeOptions="actionSearch"/>
+            <ImageButton android:id="@+id/widgetsToggle"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="8dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_eye"
+                android:tint="@color/chats_text_primary"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:contentDescription="@string/miniapp_widgets_hide"/>
+        </LinearLayout>
 
         <!-- Mini-app widgets: dark translucent cards, 2 visible, scroll horizontally. -->
         <HorizontalScrollView android:id="@+id/miniAppWidgets"

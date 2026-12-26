@@ -12,17 +12,30 @@
       "miniapp_id": "",
       "widget_kind": "standalone",
       "default_visible": true,
-      "permissions": ["vpn_status"],
+      "permissions": [
+        "vpn_status"
+      ],
       "icon": "vpn",
       "photo": "",
       "category": "utilities",
-      "tags": ["vpn", "безопасность", "сеть", "индикатор"],
+      "tags": [
+        "vpn",
+        "безопасность",
+        "сеть",
+        "индикатор"
+      ],
       "featured": true,
       "is_featured": true,
       "recommended": false,
       "is_recommended": false,
       "screenshots": [],
-      "stats": {"installs": 0, "users": 0, "ratingAvg": 0, "ratingCount": 0, "commentsCount": 0}
+      "stats": {
+        "installs": 0,
+        "users": 0,
+        "ratingAvg": 0,
+        "ratingCount": 0,
+        "commentsCount": 0
+      }
     },
     {
       "id": "weather_widget",
@@ -35,16 +48,100 @@
       "open_url": "https://hydrachat.online/miniapps/weather/index.html",
       "miniapp_id": "weather_app",
       "widget_kind": "miniapp",
-      "default_visible": false,
-      "permissions": ["network"],
+      "default_visible": true,
+      "permissions": [
+        "network"
+      ],
       "icon": "weather",
       "photo": "",
       "category": "utilities",
-      "tags": ["погода", "температура", "город"],
+      "tags": [
+        "погода",
+        "температура",
+        "город"
+      ],
       "featured": false,
       "recommended": false,
       "screenshots": [],
-      "stats": {"installs": 0, "users": 0, "ratingAvg": 0, "ratingCount": 0, "commentsCount": 0}
+      "stats": {
+        "installs": 0,
+        "users": 0,
+        "ratingAvg": 0,
+        "ratingCount": 0,
+        "commentsCount": 0
+      }
+    },
+    {
+      "id": "currency_widget",
+      "title": "Валюта",
+      "subtitle": "Курс валют",
+      "description": "Виджет мини-приложения «Курс валют»: показывает выбранную пару и сохранённый курс.",
+      "version": "1.0.0",
+      "type": "widget",
+      "url": "https://hydrachat.online/widgets/currency/index.html",
+      "open_url": "https://hydrachat.online/miniapps/currency/index.html",
+      "miniapp_id": "currency_app",
+      "widget_kind": "miniapp",
+      "default_visible": true,
+      "permissions": [
+        "network"
+      ],
+      "icon": "currency",
+      "photo": "",
+      "category": "finance",
+      "tags": [
+        "валюта",
+        "курс",
+        "обмен"
+      ],
+      "featured": false,
+      "is_featured": false,
+      "recommended": false,
+      "is_recommended": false,
+      "screenshots": [],
+      "stats": {
+        "installs": 0,
+        "users": 0,
+        "ratingAvg": 0,
+        "ratingCount": 0,
+        "commentsCount": 0
+      }
+    },
+    {
+      "id": "bridge_widget",
+      "title": "Мосты",
+      "subtitle": "Telegram в Hydra",
+      "description": "Виджет мини-приложения «Мосты»: статус подключения и число синхронизированных чатов Telegram.",
+      "version": "1.0.0",
+      "type": "widget",
+      "url": "https://hydrachat.online/widgets/bridge/index.html",
+      "open_url": "https://hydrachat.online/miniapps/bridge/index.html",
+      "miniapp_id": "bridge",
+      "widget_kind": "miniapp",
+      "default_visible": true,
+      "permissions": [
+        "network"
+      ],
+      "icon": "bridge",
+      "photo": "",
+      "category": "messaging",
+      "tags": [
+        "мосты",
+        "telegram",
+        "синхронизация"
+      ],
+      "featured": false,
+      "is_featured": false,
+      "recommended": false,
+      "is_recommended": false,
+      "screenshots": [],
+      "stats": {
+        "installs": 0,
+        "users": 0,
+        "ratingAvg": 0,
+        "ratingCount": 0,
+        "commentsCount": 0
+      }
     }
   ]
 }

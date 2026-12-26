@@ -169,7 +169,8 @@ public class ChannelInviteActivity extends BaseActivity {
             TextView avatar = row.findViewById(R.id.userAvatar);
             avatar.setText(name.substring(0, 1).toUpperCase(Locale.getDefault()));
             ((TextView) row.findViewById(R.id.userName)).setText(name);
-            ((TextView) row.findViewById(R.id.userJid)).setText(jid);
+            TextView jidView = row.findViewById(R.id.userJid);
+            if (jidView != null) jidView.setVisibility(View.GONE);
 
             final String friend = jid;
             final boolean done = invited.contains(friend);

@@ -799,7 +799,8 @@ public class CommunityActivity extends BaseActivity {
                 final String p = peer;
                 shown++;
                 TextView row = new TextView(this);
-                row.setText(label == null || label.isEmpty() ? peer : label);
+                String resolvedLabel = (label == null || label.isEmpty()) ? spacePeerLabel(peer) : label;
+                row.setText(resolvedLabel);
                 row.setTextSize(14f);
                 row.setPadding(dp(12), dp(10), dp(12), dp(10));
                 row.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_primary));
@@ -810,7 +811,7 @@ public class CommunityActivity extends BaseActivity {
                     Intent open = new Intent(this, ChatKitChatActivity.class);
                     open.putExtra(ChatKitChatActivity.EXTRA_PEER, p);
                     open.putExtra(ChatKitChatActivity.EXTRA_TITLE,
-                            (label == null || label.isEmpty()) ? p : label);
+                            (label == null || label.isEmpty()) ? spacePeerLabel(p) : label);
                     startActivity(open);
                 });
                 results.addView(row);

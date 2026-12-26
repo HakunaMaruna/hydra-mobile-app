@@ -1779,8 +1779,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (srcRow != null) srcRow.setVisibility(showSource ? View.VISIBLE : View.GONE);
             if (showSource) {
                 try {
-                    h.articleSourceAvatar.setImageBitmap(
-                            com.haligali.messenger.util.AvatarStore.loadOrInitial(ctx, m.peer, name));
+                    if (!com.haligali.messenger.util.AvatarStore.setImage(h.articleSourceAvatar, ctx, m.peer)) {
+                        h.articleSourceAvatar.setImageBitmap(
+                                com.haligali.messenger.util.AvatarStore.loadOrInitial(ctx, m.peer, name));
+                    }
                     h.articleSourceAvatar.setVisibility(View.VISIBLE);
                 } catch (Throwable ignored) {
                     h.articleSourceAvatar.setVisibility(View.GONE);
@@ -2915,9 +2917,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.entityDesc.setTextColor(ContextCompat.getColor(ctx,
                     m.outgoing ? R.color.hg_meta_on_primary : R.color.text_secondary));
         }
-        android.graphics.Bitmap bmp = null;
-        try { bmp = com.haligali.messenger.util.AvatarStore.load(ctx, ent.jid); } catch (Throwable ignored) {}
-        int sysRes = bmp == null ? com.haligali.messenger.util.AvatarStore.systemBotAvatarRes(ent.jid) : 0;
+        boolean hasPhoto = false;
+        if (h.entityPhoto != null) {
+            try { hasPhoto = com.haligali.messenger.util.AvatarStore.setImage(h.entityPhoto, ctx, ent.jid); } catch (Exception ignored) {}
+        }
+        int sysRes = hasPhoto ? 0 : com.haligali.messenger.util.AvatarStore.systemBotAvatarRes(ent.jid);
         if (h.entityAvatar != null) {
             String initial = ent.name.isEmpty() ? "?"
                     : ent.name.substring(0, 1).toUpperCase(Locale.ROOT);
@@ -2930,11 +2934,10 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             h.entityAvatar.setBackground(bg);
             h.entityAvatar.setText(initial);
             h.entityAvatar.setTextColor(Color.WHITE);
-            h.entityAvatar.setVisibility(bmp != null || sysRes != 0 ? View.GONE : View.VISIBLE);
+            h.entityAvatar.setVisibility(hasPhoto || sysRes != 0 ? View.GONE : View.VISIBLE);
         }
         if (h.entityPhoto != null) {
-            if (bmp != null) {
-                h.entityPhoto.setImageBitmap(bmp);
+            if (hasPhoto) {
                 h.entityPhoto.setVisibility(View.VISIBLE);
             } else if (sysRes != 0) {
                 h.entityPhoto.setImageResource(sysRes);

@@ -257,9 +257,14 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
 class WebMiniAppBridge(
     private val activity: Activity,
     private val app: WebMiniApp,
-    private val webView: WebView? = null
+    private val webView: WebView? = null,
+    widgetDataId: String? = null
 ) {
     private val context: Context = activity.applicationContext
+    // Виджет мини-приложения читает данные, которые пишет само мини-приложение
+    // (ключ родителя, например weather_app), а standalone-виджет — свой ключ.
+    private val widgetPrefsId: String =
+        widgetDataId?.takeIf { it.isNotBlank() } ?: app.id
 
     // ---------- Пользователь и разрешения ----------
 
@@ -445,7 +450,7 @@ class WebMiniAppBridge(
     @JavascriptInterface
     fun setWidgetData(json: String) {
         try {
-            val sp = context.getSharedPreferences("miniapp_widget_${app.id}", Context.MODE_PRIVATE)
+            val sp = context.getSharedPreferences("miniapp_widget_$widgetPrefsId", Context.MODE_PRIVATE)
             sp.edit().putString("data", json).apply()
         } catch (t: Throwable) {
         }
@@ -454,7 +459,7 @@ class WebMiniAppBridge(
     @JavascriptInterface
     fun getWidgetData(): String? {
         return try {
-            val sp = context.getSharedPreferences("miniapp_widget_${app.id}", Context.MODE_PRIVATE)
+            val sp = context.getSharedPreferences("miniapp_widget_$widgetPrefsId", Context.MODE_PRIVATE)
             sp.getString("data", null)
         } catch (t: Throwable) {
             null
