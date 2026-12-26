@@ -140,19 +140,22 @@ public class ForwardPickerActivity extends BaseActivity {
                 if (jid == null || jid.isEmpty()) continue;
                 String full = xm != null ? xm.normalizeJid(jid) : jid;
                 if (full == null || full.isEmpty()) continue;
+                if (com.haligali.messenger.util.Usernames.isBotOrRoom(full)) continue;
                 if (self != null && full.equalsIgnoreCase(self)) continue;
                 if (favPeer != null && full.equalsIgnoreCase(favPeer)) continue;
-                byJid.put(full, new Item(full, XmppManager.displayName(full)));
+                byJid.put(full, new Item(full, com.haligali.messenger.util.Usernames.displayLabel(XmppManager.displayName(full))));
             }
             for (Conversation c : ChatStore.conversations()) {
                 if (c == null || c.peer == null) continue;
                 if (ChatStore.typeOf(c.peer) != ChatType.DIRECT) continue;
                 String full = xm != null ? xm.normalizeJid(c.peer) : c.peer;
                 if (full == null || full.isEmpty()) continue;
+                if (com.haligali.messenger.util.Usernames.isBotOrRoom(full)) continue;
                 if (self != null && full.equalsIgnoreCase(self)) continue;
                 if (favPeer != null && full.equalsIgnoreCase(favPeer)) continue;
                 String title = (c.title != null && !c.title.trim().isEmpty())
                         ? c.title : XmppManager.displayName(full);
+                title = com.haligali.messenger.util.Usernames.displayLabel(title);
                 byJid.put(full, new Item(full, title));
             }
             out.addAll(byJid.values());

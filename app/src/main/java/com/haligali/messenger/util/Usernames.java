@@ -83,6 +83,34 @@ public final class Usernames {
                 || lp.endsWith("_bot");
     }
 
+    /** True for bot accounts and room JIDs: such entries are not people. */
+    public static boolean isBotOrRoom(@Nullable String jid) {
+        if (jid == null) return false;
+        String s = jid.trim().toLowerCase(Locale.ROOT);
+        if (s.isEmpty()) return false;
+        int slash = s.indexOf('/');
+        if (slash >= 0) s = s.substring(0, slash);
+        int at = s.indexOf('@');
+        String dom = at >= 0 ? s.substring(at + 1) : "";
+        return dom.startsWith("conference.") || isBot(s);
+    }
+
+    /** Clean user-visible label: never show an internal address like name@localhost. */
+    @NonNull public static String displayLabel(@Nullable String label) {
+        if (label == null) return "";
+        String s = label.trim();
+        while (s.startsWith("@")) s = s.substring(1).trim();
+        int at = s.lastIndexOf('@');
+        if (at > 0) {
+            String dom = s.substring(at + 1).trim();
+            if (!dom.isEmpty() && dom.indexOf(' ') < 0
+                    && (dom.equals("localhost") || dom.endsWith(".localhost") || dom.indexOf('.') >= 0)) {
+                s = s.substring(0, at).trim();
+            }
+        }
+        return s;
+    }
+
     /** Search query normalization: trim, lowercase, drop leading '@'. */
     @NonNull public static String normalizeQuery(@Nullable String q) {
         if (q == null) return "";

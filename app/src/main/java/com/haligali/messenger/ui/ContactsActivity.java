@@ -127,6 +127,7 @@ public class ContactsActivity extends BaseActivity {
             for (String jid : res) {
                 if (jid == null || jid.trim().isEmpty()) continue;
                 if (own != null && jid.equalsIgnoreCase(own)) continue;
+                if (com.haligali.messenger.util.Usernames.isBotOrRoom(jid)) continue;
                 if (!filtered.contains(jid)) filtered.add(jid);
             }
             final List<String> r = filtered;
@@ -203,7 +204,9 @@ public class ContactsActivity extends BaseActivity {
                         com.haligali.messenger.util.PhoneContactsMatcher.syncAndMatch(this, own, phone);
                 final List<String> jids = new ArrayList<>();
                 for (com.haligali.messenger.util.PhoneContactsMatcher.Match m : matches) {
-                    if (m != null && m.jid != null && !m.jid.isEmpty() && !jids.contains(m.jid)) jids.add(m.jid);
+                    if (m == null || m.jid == null || m.jid.isEmpty()) continue;
+                    if (com.haligali.messenger.util.Usernames.isBotOrRoom(m.jid)) continue;
+                    if (!jids.contains(m.jid)) jids.add(m.jid);
                 }
                 ui.post(() -> {
                     progress.setVisibility(View.GONE);
@@ -271,8 +274,9 @@ public class ContactsActivity extends BaseActivity {
             TextView jidView = v.findViewById(R.id.jid);
             TextView action = v.findViewById(R.id.action);
 
-            String titleRaw = XmppManager.displayName(jid);
-            final String title = (titleRaw == null || titleRaw.trim().isEmpty()) ? jid : titleRaw;
+            String titleRaw = com.haligali.messenger.util.Usernames.displayLabel(XmppManager.displayName(jid));
+            final String title = titleRaw.isEmpty()
+                    ? com.haligali.messenger.util.Usernames.localpart(jid) : titleRaw;
             avatar.setText(title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.getDefault()));
             name.setText(title);
             // Показываем @name, а не сырой JID (внутренний домен не должен светиться).
