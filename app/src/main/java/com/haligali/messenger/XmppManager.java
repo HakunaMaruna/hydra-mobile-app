@@ -4104,11 +4104,16 @@ public class XmppManager {
         if (c == null || !c.isAuthenticated()) return;
         try {
             boolean hidden = ctx != null && com.haligali.messenger.util.PrivacyPrefs.isOnlineHidden(ctx);
-            c.sendStanza(org.jivesoftware.smack.packet.PresenceBuilder.buildPresence()
+            org.jivesoftware.smack.packet.PresenceBuilder pb =
+                    org.jivesoftware.smack.packet.PresenceBuilder.buildPresence()
                     .ofType(hidden
                             ? org.jivesoftware.smack.packet.Presence.Type.unavailable
-                            : org.jivesoftware.smack.packet.Presence.Type.available)
-                    .build());
+                            : org.jivesoftware.smack.packet.Presence.Type.available);
+            // Custom status (e.g. «на связи») travels as standard XMPP presence
+            // <status>, so contacts with Hydra see it in the chat header.
+            String custom = ctx != null ? com.haligali.messenger.util.ProfilePrefs.status(ctx) : "";
+            if (!hidden && custom != null && !custom.isEmpty()) pb.setStatus(custom);
+            c.sendStanza(pb.build());
             com.haligali.messenger.util.DiagLog.i("PRESENCE", "online visibility applied hidden=" + hidden);
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("PRESENCE", "online visibility failed: " + t);
@@ -4556,6 +4561,9 @@ public class XmppManager {
             String status = com.haligali.messenger.util.PresenceRosterHelper.statusForPresence(typeName, modeName);
             if (status == null) return; // subscribe/unsubscribe/error/probe/etc
             com.haligali.messenger.data.ChatStore.setStatus(fromBare, status);
+            try {
+                com.haligali.messenger.data.ChatStore.setCustomStatus(fromBare, p.getStatus());
+            } catch (Exception ignored) {}
             if (com.haligali.messenger.data.ChatStore.STATUS_OFFLINE.equals(status) && ctx != null) {
                 com.haligali.messenger.util.LastSeenStore.markOffline(ctx, fromBare);
             }

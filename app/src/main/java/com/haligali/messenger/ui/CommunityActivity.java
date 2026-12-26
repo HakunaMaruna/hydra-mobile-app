@@ -55,6 +55,7 @@ public class CommunityActivity extends BaseActivity {
     private volatile boolean photoSyncing;
     private String bridgeRoomsSignature = "";
     private ActivityResultLauncher<String> spacePhotoPicker;
+    private ActivityResultLauncher<android.content.Intent> spacePhotoCrop;
     private Uri pendingSettingsPhoto;
     private ImageView settingsPhotoView;
     private TextView settingsPhotoLetterView;
@@ -65,6 +66,37 @@ public class CommunityActivity extends BaseActivity {
         return i;
     }
 
+    private void applyPickedSpacePhoto(android.net.Uri uri) {
+        pendingSettingsPhoto = uri;
+        if (settingsPhotoView != null) {
+            settingsPhotoView.setColorFilter(null);
+            settingsPhotoView.setPadding(0, 0, 0, 0);
+            byte[] raw = readPickedBytes(uri);
+            if (raw != null && com.haligali.messenger.util.AvatarStore.isGifBytes(raw)) {
+                try { settingsPhotoView.setImageDrawable(new com.haligali.messenger.util.GifDrawable(raw)); }
+                catch (Throwable t) { settingsPhotoView.setImageURI(uri); }
+            } else {
+                settingsPhotoView.setImageURI(uri);
+            }
+            settingsPhotoView.setVisibility(View.VISIBLE);
+        }
+        if (settingsPhotoLetterView != null) settingsPhotoLetterView.setVisibility(View.GONE);
+    }
+
+    private byte[] readPickedBytes(android.net.Uri uri) {
+        try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) return null;
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                bos.write(buf, 0, n);
+                if (bos.size() > 4 * 1024 * 1024) return null;
+            }
+            return bos.toByteArray();
+        } catch (Throwable t) { return null; }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -73,14 +105,28 @@ public class CommunityActivity extends BaseActivity {
         communityId = getIntent().getStringExtra(EXTRA_ID);
         if (communityId == null) { finish(); return; }
 
+        spacePhotoCrop = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), res -> {
+            if (res.getResultCode() != RESULT_OK || res.getData() == null) return;
+            String path = res.getData().getStringExtra(AvatarCropActivity.EXTRA_OUT_PATH);
+            if (path != null && !path.isEmpty()) applyPickedSpacePhoto(android.net.Uri.fromFile(new java.io.File(path)));
+        });
         spacePhotoPicker = registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
             if (uri == null) return;
-            pendingSettingsPhoto = uri;
-            if (settingsPhotoView != null) {
-                settingsPhotoView.setImageURI(uri);
-                settingsPhotoView.setVisibility(View.VISIBLE);
+            byte[] raw = readPickedBytes(uri);
+            if (raw != null && com.haligali.messenger.util.AvatarStore.isGifBytes(raw)) {
+                applyPickedSpacePhoto(uri);
+                return;
             }
-            if (settingsPhotoLetterView != null) settingsPhotoLetterView.setVisibility(View.GONE);
+            String p = uri.getPath();
+            if (p == null || !p.contains("/avatar_crop/")) {
+                try {
+                    android.content.Intent crop = new android.content.Intent(this, AvatarCropActivity.class);
+                    crop.putExtra(AvatarCropActivity.EXTRA_URI, uri.toString());
+                    spacePhotoCrop.launch(crop);
+                    return;
+                } catch (Exception ignored) {}
+            }
+            applyPickedSpacePhoto(uri);
         });
 
         findViewById(R.id.back).setOnClickListener(v -> finish());
@@ -386,10 +432,19 @@ public class CommunityActivity extends BaseActivity {
         if (settingsPhotoView != null && cm.photo != null && !cm.photo.isEmpty()) {
             android.graphics.Bitmap bmp = CommunityUi.loadPhoto(this, cm.photo);
             if (bmp != null) {
-                settingsPhotoView.setImageBitmap(bmp);
+                if (!CommunityUi.applyPhoto(settingsPhotoView, this, cm.photo)) {
+                    settingsPhotoView.setImageBitmap(bmp);
+                }
                 settingsPhotoView.setVisibility(View.VISIBLE);
                 if (settingsPhotoLetterView != null) settingsPhotoLetterView.setVisibility(View.GONE);
             }
+        } else if (settingsPhotoView != null && CommunityUi.isBridgeSpace(cm)) {
+            int pad = Math.round(11 * getResources().getDisplayMetrics().density);
+            settingsPhotoView.setImageResource(R.drawable.ic_bridge);
+            settingsPhotoView.setColorFilter(androidx.core.content.ContextCompat.getColor(this, R.color.hg_primary_text));
+            settingsPhotoView.setPadding(pad, pad, pad, pad);
+            settingsPhotoView.setVisibility(View.VISIBLE);
+            if (settingsPhotoLetterView != null) settingsPhotoLetterView.setVisibility(View.GONE);
         }
         android.widget.RadioGroup joinMode = content.findViewById(R.id.communitySettingsJoinMode);
         android.widget.RadioButton joinOpen = content.findViewById(R.id.communitySettingsJoinOpen);

@@ -1855,4 +1855,11 @@ Fingerprint: %2$s</string>
     <string name="mini_app_currency_desc2">Мини-приложение: актуальный курс валют</string>
     <string name="miniapp_host_copy_link">Скопировать ссылку</string>
     <string name="miniapp_link_copied">Ссылка скопирована</string>
+    <string name="avatar_crop_title">Выберите область фото</string>
+    <string name="avatar_crop_done">Готово</string>
+    <string name="profile_status_title">Статус</string>
+    <string name="profile_status_hint">Например: на связи</string>
+    <string name="profile_status_empty">Добавить статус</string>
+    <string name="profile_status_saved">Статус сохранён</string>
+    <string name="avatar_gif_saved">GIF-аватар установлен</string>
 </resources>

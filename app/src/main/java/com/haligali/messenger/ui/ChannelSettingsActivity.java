@@ -110,7 +110,14 @@ public class ChannelSettingsActivity extends BaseActivity {
 
     private final ActivityResultLauncher<String> pickPhoto =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
-                if (uri != null) savePhoto(uri);
+                if (uri != null) onPhotoPicked(uri);
+            });
+
+    private final ActivityResultLauncher<android.content.Intent> cropLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), res -> {
+                if (res.getResultCode() != RESULT_OK || res.getData() == null) return;
+                String path = res.getData().getStringExtra(AvatarCropActivity.EXTRA_OUT_PATH);
+                if (path != null && !path.isEmpty()) savePhoto(android.net.Uri.fromFile(new java.io.File(path)));
             });
 
     @Override protected void onCreate(Bundle savedInstanceState) {
@@ -405,7 +412,7 @@ public class ChannelSettingsActivity extends BaseActivity {
     private void bindAvatar() {
         Bitmap bmp = AvatarStore.load(this, roomJid);
         if (bmp != null) {
-            avatarPhoto.setImageBitmap(bmp);
+            if (!AvatarStore.setImage(avatarPhoto, this, roomJid)) avatarPhoto.setImageBitmap(bmp);
             avatarPhoto.setVisibility(View.VISIBLE);
             avatarLetter.setVisibility(View.GONE);
         } else {
@@ -444,6 +451,64 @@ public class ChannelSettingsActivity extends BaseActivity {
                 }
             });
         }, "room-photo-remove").start();
+    }
+
+    private void onPhotoPicked(Uri uri) {
+        if (!roomOwner) return;
+        byte[] picked = readPickedBytes(uri);
+        if (picked != null && com.haligali.messenger.util.AvatarStore.isGifBytes(picked)) {
+            saveGifPhoto(picked);
+            return;
+        }
+        String p = uri == null ? "" : String.valueOf(uri.getPath());
+        if (p != null && p.contains("/avatar_crop/")) {
+            savePhoto(uri);
+            return;
+        }
+        try {
+            android.content.Intent crop = new android.content.Intent(this, AvatarCropActivity.class);
+            crop.putExtra(AvatarCropActivity.EXTRA_URI, uri.toString());
+            cropLauncher.launch(crop);
+        } catch (Throwable t) {
+            savePhoto(uri);
+        }
+    }
+
+    private byte[] readPickedBytes(Uri uri) {
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) return null;
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                bos.write(buf, 0, n);
+                if (bos.size() > 4 * 1024 * 1024) return null;
+            }
+            return bos.toByteArray();
+        } catch (Throwable t) { return null; }
+    }
+
+    private void saveGifPhoto(byte[] gif) {
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                AvatarStore.saveGif(this, roomJid, gif);
+                ChannelSettings.setAvatar(this, roomJid, "local");
+                boolean published = false;
+                try { published = xmpp.publishRoomAvatar(roomJid, gif); } catch (Throwable t) {
+                    DiagLog.w("CHANNEL", "gif photo publish failed: " + t);
+                }
+                if (published) ChannelSettings.setAvatar(this, roomJid, "vcard");
+                ok = published;
+            } catch (Throwable t) {
+                DiagLog.w("CHANNEL", "gif photo save failed: " + t);
+            }
+            final boolean saved = ok;
+            runOnUiThread(() -> {
+                bindAvatar();
+                Toast.makeText(this, saved ? R.string.room_photo_saved : R.string.room_photo_failed, Toast.LENGTH_SHORT).show();
+            });
+        }, "channel-gif-photo").start();
     }
 
     private void savePhoto(Uri uri) {

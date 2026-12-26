@@ -63,6 +63,42 @@ public final class CommunityUi {
         }
     }
 
+    /** True for the private Telegram bridge space (slug tg_<id>_space). */
+    public static boolean isBridgeSpace(@Nullable CommunityStore.Community cm) {
+        if (cm == null) return false;
+        String slug = cm.slug == null ? "" : cm.slug.trim().toLowerCase(Locale.ROOT);
+        if (slug.startsWith("tg_") && slug.endsWith("_space")) return true;
+        String desc = cm.description == null ? "" : cm.description.toLowerCase(Locale.ROOT);
+        return desc.contains("telegram") && desc.contains("мост");
+    }
+
+    /** True when the photo file starts with a GIF header. */
+    public static boolean isGifFile(@Nullable String path) {
+        if (path == null) return false;
+        try (InputStream in = new java.io.FileInputStream(path)) {
+            byte[] h = new byte[6];
+            if (in.read(h) != 6) return false;
+            return h[0] == 'G' && h[1] == 'I' && h[2] == 'F' && h[3] == '8'
+                    && (h[4] == '7' || h[4] == '9') && h[5] == 'a';
+        } catch (Throwable t) { return false; }
+    }
+
+    /** Binds a space photo (static or animated GIF) into an ImageView. */
+    public static boolean applyPhoto(@Nullable ImageView view, @Nullable Context ctx, @Nullable String path) {
+        if (view == null || ctx == null || path == null) return false;
+        try {
+            if (isGifFile(path)) {
+                java.io.File f = new java.io.File(path);
+                byte[] bytes = java.nio.file.Files.readAllBytes(f.toPath());
+                view.setImageDrawable(new com.haligali.messenger.util.GifDrawable(bytes));
+                return true;
+            }
+        } catch (Exception ignored) {}
+        Bitmap bmp = loadPhoto(ctx, path);
+        if (bmp != null) { view.setImageBitmap(bmp); return true; }
+        return false;
+    }
+
     @Nullable public static Bitmap loadPhoto(@Nullable Context ctx, @Nullable String path) {
         if (ctx == null || path == null) return null;
         try {
@@ -130,11 +166,25 @@ public final class CommunityUi {
         Bitmap bmp = loadPhoto(row.getContext(), cm.photo);
         if (photo != null && avatar != null) {
             if (bmp != null) {
-                photo.setImageBitmap(bmp);
+                if (!applyPhoto(photo, row.getContext(), cm.photo)) photo.setImageBitmap(bmp);
+                photo.setColorFilter(null);
+                photo.setPadding(0, 0, 0, 0);
+                photo.setVisibility(View.VISIBLE);
+                avatar.setVisibility(View.GONE);
+            } else if (isBridgeSpace(cm)) {
+                // Telegram bridge space without a profile photo: show a paper
+                // plane icon instead of a blank/monogram avatar.
+                int pad = Math.round(11 * row.getResources().getDisplayMetrics().density);
+                photo.setImageResource(R.drawable.ic_bridge);
+                photo.setColorFilter(androidx.core.content.ContextCompat.getColor(
+                        row.getContext(), R.color.hg_primary_text));
+                photo.setPadding(pad, pad, pad, pad);
                 photo.setVisibility(View.VISIBLE);
                 avatar.setVisibility(View.GONE);
             } else {
                 photo.setVisibility(View.GONE);
+                photo.setColorFilter(null);
+                photo.setPadding(0, 0, 0, 0);
                 String letter = monogram(cm.name);
                 avatar.setText(letter);
                 avatar.setTextSize(letter.codePointCount(0, letter.length()) >= 2 ? 13f : 18f);
@@ -221,7 +271,7 @@ public final class CommunityUi {
         int sysAvatar = AvatarStore.systemBotAvatarRes(c.peer);
         if (avatar != null && avatarPhoto != null) {
             if (av != null) {
-                avatarPhoto.setImageBitmap(av);
+                if (!AvatarStore.setImage(avatarPhoto, ctx, c.peer)) avatarPhoto.setImageBitmap(av);
                 avatarPhoto.setVisibility(View.VISIBLE);
                 avatar.setVisibility(View.GONE);
             } else if (sysAvatar != 0) {

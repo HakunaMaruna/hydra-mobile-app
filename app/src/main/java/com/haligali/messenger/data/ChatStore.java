@@ -46,6 +46,8 @@ public final class ChatStore {
     public static final String STATUS_OFFLINE = "offline";
     public static final String STATUS_AWAY = "away";
     private static final Map<String, String> statuses = new HashMap<>();
+    /** User-authored XMPP presence status text (e.g. «на связи»), per bare JID. */
+    private static final Map<String, String> customStatuses = new HashMap<>();
     private static Context appCtx = null;
     private static boolean loaded = false;
     /** True while the first read from Room runs on its own thread. */
@@ -726,6 +728,20 @@ public final class ChatStore {
         String s = statuses.get(peer);
         if (s != null) return s;
         return STATUS_OFFLINE;
+    }
+
+    public static synchronized void setCustomStatus(@Nullable String peer, @Nullable String text) {
+        if (peer == null) return;
+        String v = text == null ? "" : text.trim();
+        if (v.length() > 60) v = v.substring(0, 60).trim();
+        if (v.isEmpty()) customStatuses.remove(peer);
+        else customStatuses.put(peer, v);
+        notifyChanged();
+    }
+
+    @NonNull public static synchronized String getCustomStatus(@NonNull String peer) {
+        String s = customStatuses.get(peer);
+        return s == null ? "" : s;
     }
 
     @NonNull public static synchronized List<Msg> messagesFor(@NonNull String peer) {

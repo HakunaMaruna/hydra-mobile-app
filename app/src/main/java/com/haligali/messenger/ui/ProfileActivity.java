@@ -205,7 +205,15 @@ public class ProfileActivity extends BaseActivity {
                 ? com.haligali.messenger.util.ProfilePhoto.load(this)
                 : AvatarStore.load(this, jid);
         if (bmp != null) {
-            photo.setImageBitmap(bmp);
+            if (self) {
+                byte[] gif = com.haligali.messenger.util.ProfilePhoto.loadGifBytes(this);
+                if (gif != null) {
+                    try { photo.setImageDrawable(new com.haligali.messenger.util.GifDrawable(gif)); }
+                    catch (Throwable t) { photo.setImageBitmap(bmp); }
+                } else photo.setImageBitmap(bmp);
+            } else if (!AvatarStore.setImage(photo, this, jid)) {
+                photo.setImageBitmap(bmp);
+            }
             photo.setVisibility(android.view.View.VISIBLE);
             avatar.setVisibility(android.view.View.GONE);
         }
@@ -226,7 +234,13 @@ public class ProfileActivity extends BaseActivity {
 
         TextView status = findViewById(R.id.status);
         String st = ChatStore.getStatus(jid);
-        status.setText(statusLabel(jid, st));
+        String ownStatus = self ? com.haligali.messenger.util.ProfilePrefs.status(this)
+                : ChatStore.getCustomStatus(jid);
+        if (ownStatus != null && !ownStatus.trim().isEmpty()) {
+            status.setText(ownStatus.trim());
+        } else {
+            status.setText(statusLabel(jid, st));
+        }
         bindAbout();
 
         // OMEMO fingerprint (informational)

@@ -1417,7 +1417,9 @@ public class BotsActivity extends BaseActivity {
         Bitmap bmp = AvatarStore.load(BotsActivity.this, b.jid);
         int sysAvatar = systemBotAvatarRes(b.name);
         if (bmp != null) {
-            avatarPhoto.setImageBitmap(bmp);
+            if (!AvatarStore.setImage(avatarPhoto, BotsActivity.this, b.jid)) {
+                avatarPhoto.setImageBitmap(bmp);
+            }
             avatarPhoto.setVisibility(View.VISIBLE);
             if (avatar != null) avatar.setVisibility(View.GONE);
             avatarPhoto.setClipToOutline(true);

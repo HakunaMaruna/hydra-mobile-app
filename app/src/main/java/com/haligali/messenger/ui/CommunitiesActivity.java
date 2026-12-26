@@ -47,20 +47,64 @@ public class CommunitiesActivity extends BaseActivity {
     private ImageView dialogPhoto;
     private View dialogLetter;
     private ActivityResultLauncher<String> photoPicker;
+    private ActivityResultLauncher<android.content.Intent> photoCrop;
+
+    private void applyPickedPhoto(android.net.Uri uri) {
+        pendingPhoto = uri;
+        if (dialogPhoto != null) {
+            byte[] raw = readPickedBytes(uri);
+            if (raw != null && com.haligali.messenger.util.AvatarStore.isGifBytes(raw)) {
+                try { dialogPhoto.setImageDrawable(new com.haligali.messenger.util.GifDrawable(raw)); }
+                catch (Throwable t) { dialogPhoto.setImageURI(uri); }
+            } else {
+                dialogPhoto.setImageURI(uri);
+            }
+            dialogPhoto.setVisibility(View.VISIBLE);
+        }
+        if (dialogLetter != null) dialogLetter.setVisibility(View.GONE);
+    }
+
+    private byte[] readPickedBytes(android.net.Uri uri) {
+        try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) return null;
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                bos.write(buf, 0, n);
+                if (bos.size() > 4 * 1024 * 1024) return null;
+            }
+            return bos.toByteArray();
+        } catch (Throwable t) { return null; }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_communities);
 
+        photoCrop = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), res -> {
+            if (res.getResultCode() != RESULT_OK || res.getData() == null) return;
+            String path = res.getData().getStringExtra(AvatarCropActivity.EXTRA_OUT_PATH);
+            if (path != null && !path.isEmpty()) applyPickedPhoto(android.net.Uri.fromFile(new java.io.File(path)));
+        });
         photoPicker = registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
             if (uri == null) return;
-            pendingPhoto = uri;
-            if (dialogPhoto != null) {
-                dialogPhoto.setImageURI(uri);
-                dialogPhoto.setVisibility(View.VISIBLE);
+            byte[] raw = readPickedBytes(uri);
+            if (raw != null && com.haligali.messenger.util.AvatarStore.isGifBytes(raw)) {
+                applyPickedPhoto(uri);
+                return;
             }
-            if (dialogLetter != null) dialogLetter.setVisibility(View.GONE);
+            String p = uri.getPath();
+            if (p == null || !p.contains("/avatar_crop/")) {
+                try {
+                    android.content.Intent crop = new android.content.Intent(this, AvatarCropActivity.class);
+                    crop.putExtra(AvatarCropActivity.EXTRA_URI, uri.toString());
+                    photoCrop.launch(crop);
+                    return;
+                } catch (Exception ignored) {}
+            }
+            applyPickedPhoto(uri);
         });
 
         findViewById(R.id.back).setOnClickListener(v -> BottomIsland.finishWithTransition(this));

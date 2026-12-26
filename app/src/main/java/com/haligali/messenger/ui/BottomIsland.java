@@ -192,7 +192,13 @@ public final class BottomIsland {
         if (photo != null) {
             icon.setBackgroundResource(R.drawable.bg_chats_avatar_button);
             icon.setPadding(0, 0, 0, 0);
-            icon.setImageBitmap(photo);
+            byte[] gif = com.haligali.messenger.util.ProfilePhoto.loadGifBytes(root.getContext());
+            if (gif != null) {
+                try { icon.setImageDrawable(new com.haligali.messenger.util.GifDrawable(gif)); }
+                catch (Throwable t) { icon.setImageBitmap(photo); }
+            } else {
+                icon.setImageBitmap(photo);
+            }
             icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
             icon.setClipToOutline(true);
             icon.clearColorFilter();

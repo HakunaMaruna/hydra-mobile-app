@@ -4525,8 +4525,16 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             }
             // Подзаголовок остаётся только для реально полезных меток
             // (модератор, автоудаление); иначе он скрыт и пилюля с именем — в одну строку.
-            String label = com.haligali.messenger.util.RoleStore.isModerator(this, peer)
-                    ? getString(R.string.tag_moderator) : "";
+            // Custom XMPP presence status (e.g. «на связи») is shown under the
+            // name like Telegram's "about"; moderator tag remains as fallback.
+            String custom = com.haligali.messenger.data.ChatStore.getCustomStatus(peer);
+            String label;
+            if (custom != null && !custom.trim().isEmpty()) {
+                label = custom.trim();
+            } else {
+                label = com.haligali.messenger.util.RoleStore.isModerator(this, peer)
+                        ? getString(R.string.tag_moderator) : "";
+            }
             if (sub != null) {
                 sub.setText(label);
                 appendAutoDeleteStatus(sub);

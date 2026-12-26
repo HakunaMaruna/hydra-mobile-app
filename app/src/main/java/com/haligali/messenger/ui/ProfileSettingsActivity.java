@@ -38,6 +38,7 @@ public class ProfileSettingsActivity extends BaseActivity {
     private TextView onlineAudienceValue;
     private TextView blockedInfo;
     private TextView nameValue;
+    private TextView statusValue;
     private TextView aboutValue;
     private TextView phoneValue;
     private SwitchCompat phoneDiscoverySwitch;
@@ -45,6 +46,15 @@ public class ProfileSettingsActivity extends BaseActivity {
     private final ActivityResultLauncher<String> pickImage =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
                 if (uri != null) onPhotoPicked(uri);
+            });
+
+    /** Crop result (Telegram-style area picker) → saved as the own avatar. */
+    private final ActivityResultLauncher<Intent> cropLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), res -> {
+                if (res.getResultCode() != RESULT_OK || res.getData() == null) return;
+                String path = res.getData().getStringExtra(AvatarCropActivity.EXTRA_OUT_PATH);
+                if (path == null || path.isEmpty()) return;
+                onPhotoPicked(Uri.fromFile(new java.io.File(path)));
             });
 
     @Override protected void onCreate(Bundle savedInstanceState) {
@@ -86,9 +96,12 @@ public class ProfileSettingsActivity extends BaseActivity {
         phoneValue = findViewById(R.id.phoneValue);
         phoneDiscoverySwitch = findViewById(R.id.phoneDiscoverySwitch);
         nameValue = findViewById(R.id.nameValue);
+        statusValue = findViewById(R.id.statusValue);
 
         View nameRow = findViewById(R.id.nameRow);
         if (nameRow != null) nameRow.setOnClickListener(v -> showNameDialog());
+        View statusRow = findViewById(R.id.statusRow);
+        if (statusRow != null) statusRow.setOnClickListener(v -> showStatusDialog());
 
         findViewById(R.id.photoAudienceRow).setOnClickListener(v -> showAudiencePicker(true));
         findViewById(R.id.onlineAudienceRow).setOnClickListener(v -> showAudiencePicker(false));
@@ -141,6 +154,7 @@ public class ProfileSettingsActivity extends BaseActivity {
         refreshAudiences();
         refreshBlockedInfo();
         refreshName();
+        refreshStatus();
         refreshAbout();
         refreshPhone();
     }
@@ -157,6 +171,43 @@ public class ProfileSettingsActivity extends BaseActivity {
             nameValue.setText(custom.trim());
             nameValue.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
         }
+    }
+
+    private void refreshStatus() {
+        if (statusValue == null) return;
+        String st = com.haligali.messenger.util.ProfilePrefs.status(this);
+        if (st == null || st.trim().isEmpty()) {
+            statusValue.setText(R.string.profile_status_empty);
+            statusValue.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        } else {
+            statusValue.setText(st.trim());
+            statusValue.setTextColor(ContextCompat.getColor(this, R.color.hg_primary_text));
+        }
+    }
+
+    private void showStatusDialog() {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setText(com.haligali.messenger.util.ProfilePrefs.status(this));
+        input.setSelection(input.getText() == null ? 0 : input.getText().length());
+        input.setHint(R.string.profile_status_hint);
+        input.setSingleLine(true);
+        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(40)});
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(input);
+        com.haligali.messenger.ui.modal.AppDialogs.builder(this)
+                .setTitle(R.string.profile_status_title)
+                .setView(box)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.save, (d, w) -> {
+                    String v = input.getText() == null ? "" : input.getText().toString();
+                    com.haligali.messenger.util.ProfilePrefs.setStatus(this, v);
+                    refreshStatus();
+                    try { XmppManager.get(this).applyOnlinePrivacy(); } catch (Exception ignored) {}
+                    Toast.makeText(this, R.string.profile_status_saved, Toast.LENGTH_SHORT).show();
+                })
+                .show();
     }
 
     private void showNameDialog() {
@@ -186,9 +237,13 @@ public class ProfileSettingsActivity extends BaseActivity {
     }
 
     private void refreshPhoto() {
+        byte[] gif = ProfilePhoto.loadGifBytes(this);
         android.graphics.Bitmap bmp = ProfilePhoto.load(this);
-        boolean has = bmp != null;
-        if (has) photoPreview.setImageBitmap(bmp);
+        boolean has = gif != null || bmp != null;
+        if (gif != null) {
+            try { photoPreview.setImageDrawable(new com.haligali.messenger.util.GifDrawable(gif)); }
+            catch (Exception t) { if (bmp != null) photoPreview.setImageBitmap(bmp); }
+        } else if (bmp != null) photoPreview.setImageBitmap(bmp);
         else photoPreview.setImageResource(R.drawable.avatar_bg);
         photoRemove.setVisibility(has ? View.VISIBLE : View.GONE);
         photoRemoveDivider.setVisibility(has ? View.VISIBLE : View.GONE);
@@ -245,6 +300,30 @@ public class ProfileSettingsActivity extends BaseActivity {
     }
 
     private void onPhotoPicked(Uri uri) {
+        // Animated GIF avatars are installed as-is (Telegram-style animated
+        // profile photo); static photos open the crop area picker first.
+        byte[] picked = readPickedBytes(uri);
+        if (picked != null && com.haligali.messenger.util.AvatarStore.isGifBytes(picked)) {
+            boolean gifOk = ProfilePhoto.saveGif(this, picked);
+            refreshPhoto();
+            if (gifOk) {
+                try { XmppManager.get(this).publishAvatar(); } catch (Exception ignored) {}
+                Toast.makeText(this, R.string.avatar_gif_saved, Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(this, R.string.photo_failed, Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
+        // Only launch the cropper once: its output arrives from cache as a
+        // plain JPEG and falls through to the save path below.
+        if (!isCroppedOutput(uri)) {
+            try {
+                Intent crop = new Intent(this, AvatarCropActivity.class);
+                crop.putExtra(AvatarCropActivity.EXTRA_URI, uri.toString());
+                cropLauncher.launch(crop);
+                return;
+            } catch (Exception ignored) {}
+        }
         boolean ok = ProfilePhoto.save(this, uri);
         if (ok) {
             // Own picks join the photo history (the server only ever sees
@@ -264,6 +343,27 @@ public class ProfileSettingsActivity extends BaseActivity {
             try { XmppManager.get(this).publishAvatar(); } catch (Throwable ignored) {}
         }
         Toast.makeText(this, ok ? R.string.photo_saved : R.string.photo_failed, Toast.LENGTH_SHORT).show();
+    }
+
+    private static boolean isCroppedOutput(Uri uri) {
+        try {
+            String p = uri == null ? "" : uri.getPath();
+            return p != null && p.contains("/avatar_crop/");
+        } catch (Throwable t) { return false; }
+    }
+
+    private byte[] readPickedBytes(Uri uri) {
+        try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) return null;
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                bos.write(buf, 0, n);
+                if (bos.size() > 4 * 1024 * 1024) return null;
+            }
+            return bos.toByteArray();
+        } catch (Throwable t) { return null; }
     }
 
     private void removePhoto() {

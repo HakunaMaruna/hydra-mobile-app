@@ -256,7 +256,7 @@ class MyMiniAppsActivity : BaseActivity() {
         // 1) Готовый кэш — показываем сразу, без сети.
         val cached: Bitmap? = AvatarStore.load(this, cacheKey)
         if (cached != null) {
-            photo.setImageBitmap(cached)
+            if (!AvatarStore.setImage(photo, this, cacheKey)) photo.setImageBitmap(cached)
             photo.visibility = View.VISIBLE
             photo.clipToOutline = true
             letter.visibility = View.GONE
