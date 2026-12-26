@@ -1535,8 +1535,20 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
             int audience = (c.type == com.haligali.messenger.model.ChatType.CHANNEL
                     || c.type == com.haligali.messenger.model.ChatType.GROUP)
                     ? memberCounts.getOrDefault(c.peer, 0) : 0;
-            String previewText = c.lastMessage == null ? "" : RichText.toPlain(
-                    com.haligali.messenger.util.Poll.preview(c.lastMessage)).replace('\n', ' ');
+            String previewText;
+            if (c.lastMessage != null && c.lastMessage.mediaKind != null
+                    && !"text".equals(c.lastMessage.mediaKind)) {
+                // Медиа в списке чатов показываем подписью, без служебных маркеров
+                // вроде «📷\u0001HGSTK1» (стикер).
+                String label = com.haligali.messenger.util.MediaStore.displayLabel(c.lastMessage);
+                String caption = c.lastMessage.text == null ? ""
+                        : RichText.toPlain(c.lastMessage.text).trim();
+                boolean markerOnly = caption.isEmpty() || caption.indexOf('\u0001') >= 0;
+                previewText = markerOnly ? label : label + " " + caption;
+            } else {
+                previewText = c.lastMessage == null ? "" : RichText.toPlain(
+                        com.haligali.messenger.util.Poll.preview(c.lastMessage)).replace('\n', ' ');
+            }
             // A channel subscriber never types or keeps drafts: show the audience size instead.
             boolean typing = c.type != com.haligali.messenger.model.ChatType.CHANNEL
                     && com.haligali.messenger.data.ChatStore.isTyping(c.peer);
