@@ -6808,6 +6808,7 @@ public class XmppManager {
         // Rooms use their own OMEMO config; a direct-chat control stanza sent
         // to a room bare JID is rejected by the server with an error stanza.
         if (isConferenceJid(peer)) return false;
+        if ("events".equals(com.haligali.messenger.util.Usernames.localpart(peer))) return false;
         connectionManager.ensureConnectedQuietly();
         // Wait briefly for an in-progress connect/reconnect instead of dropping
         // the state update (which left the peer stuck on the old value).

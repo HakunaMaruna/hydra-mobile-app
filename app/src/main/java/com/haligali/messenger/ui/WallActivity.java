@@ -363,8 +363,12 @@ public class WallActivity extends BaseActivity implements XmppManager.XmppListen
         if (msg == null) return;
         MessageActionSheet sheet = MessageActionSheet.create(this, msg,
                 emoji -> {
-                    try { com.haligali.messenger.XmppManager.get(this).setMyReaction(msg.peer, msg.id, emoji); }
-                    catch (Throwable ignored) {}
+                    try {
+                        String cur = msg.myReaction == null ? "" : msg.myReaction;
+                        com.haligali.messenger.XmppManager.get(this).setMyReaction(msg.peer, msg.id,
+                                emoji.equals(cur) ? "" : emoji);
+                        if (adapter != null) adapter.refreshLike(msg);
+                    } catch (Throwable ignored) {}
                 },
                 actionId -> {
                     if (actionId == R.id.actionCopy) shareMessage(msg);

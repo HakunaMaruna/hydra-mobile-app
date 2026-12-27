@@ -453,13 +453,23 @@ class BotRuntime:
                 self.client.disconnect()
             except Exception:
                 pass
+        lp = getattr(self, "_loop", None)
+        if lp is not None:
+            try:
+                lp.call_soon_threadsafe(lp.stop)
+            except Exception:
+                pass
 
     def _run(self):
         log("bot thread start", self.name)
         while not self.stop_flag:
+            loop = None
             try:
+                # slixmpp >= 1.12 is pure asyncio: there is no blocking
+                # ClientXMPP.process() anymore. Drive its loop explicitly.
                 loop = asyncio.new_event_loop()
                 asyncio.set_event_loop(loop)
+                self._loop = loop
                 client = slixmpp.ClientXMPP(
                     self.jid, self.token,
                     plugin_config={"feature_mechanisms": {"unencrypted_plain": True}})
@@ -469,14 +479,26 @@ class BotRuntime:
                 client.add_event_handler("message", self._on_message)
                 client.add_event_handler("presence", self._on_presence)
                 client.connect((HOST_CONNECT, XMPP_PORT))
-                client.process(forever=True)
+                loop.run_forever()
             except Exception as e:
                 log("bot", self.name, "loop error:", repr(e))
             finally:
                 try:
+                    if loop is not None:
+                        pending = [t for t in asyncio.all_tasks(loop) if not t.done()]
+                        for t in pending:
+                            t.cancel()
+                        if pending:
+                            loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+                        loop.close()
+                except Exception:
+                    pass
+                try:
                     asyncio.set_event_loop(None)
                 except Exception:
                     pass
+                self._loop = None
+                self.client = None
             self.connected.clear()
             if self.stop_flag:
                 break

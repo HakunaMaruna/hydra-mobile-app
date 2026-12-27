@@ -192,6 +192,7 @@ public final class Notifier {
     public static void show(@NonNull Context ctx, @Nullable String peer, @Nullable String text,
                             boolean silentPost, @Nullable String titleOverride) {
         if (peer == null || peer.trim().isEmpty()) return;
+        if ("events".equals(com.haligali.messenger.util.Usernames.localpart(peer))) return;
         // Control stanzas (reactions, reposts, retractions, clears, ciphertext)
         // must never leak into a notification as raw text.
         if (text != null && (text.startsWith(XmppManager.REACT_PREFIX)

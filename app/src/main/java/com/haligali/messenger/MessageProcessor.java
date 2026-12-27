@@ -69,6 +69,14 @@ public final class MessageProcessor {
             }
             return;
         }
+        // Server room-lifecycle notifications travel as headline messages from
+        // events@<domain>. They are consumed by XmppManager.roomEventsListener;
+        // storing them here created a bogus "events" chat full of raw JSON,
+        // unread badges and push notifications.
+        if (m.getType() == Message.Type.headline) return;
+        org.jxmpp.jid.Jid evFrom = m.getFrom();
+        if (evFrom != null && evFrom.getLocalpartOrNull() != null
+                && "events".equalsIgnoreCase(evFrom.getLocalpartOrNull().toString())) return;
         // Chat markers: <displayed xmlns='urn:xmpp:chat-markers:0' id='...'/>
         try {
             org.jivesoftware.smack.packet.XmlElement de = m.getExtensionElement("displayed", "urn:xmpp:chat-markers:0");

@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sqlite3
+import sys
 import threading
 import time
 import urllib.parse
@@ -165,16 +166,51 @@ def alerts_history(limit=50, offset=0):
             print(json.dumps({"time": int(time.time() * 1000), "alert_history_error": str(e)[:200]}, ensure_ascii=False), flush=True)
     return {"items": items, "total": total, "limit": limit, "offset": offset}
 
+def _alert_botsecrets():
+    """Ленивый импорт botsecrets (как в botfather_api.py): модуль лежит в
+    /opt/botapi на проде и в server/botapi в репозитории."""
+    for _p in ("/opt/botapi",
+               os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "server", "botapi"))):
+        if os.path.isdir(_p) and _p not in sys.path:
+            sys.path.insert(0, _p)
+    try:
+        import botsecrets  # type: ignore
+        return botsecrets
+    except Exception:
+        return None
+
+
 def _alert_bot_token():
     if ALERT_BOT_TOKEN:
         return ALERT_BOT_TOKEN
     if ALERT_BOT_NAME:
+        # 1) legacy: raw token in botfather bots.json (old installs)
         try:
             bots = bots_load()
             rec = bots.get(ALERT_BOT_NAME) or {}
             tok = (rec.get("token") or "").strip()
-            if tok:
+            if tok and not tok.startswith("v1:"):
                 return tok
+        except Exception:
+            pass
+        # 2) current: api_token зашифрован в botapi secrets.json (v1:...);
+        # расшифровываем через botsecrets, иначе передавать v1:... в URL нельзя.
+        bs = _alert_botsecrets()
+        if bs is not None:
+            try:
+                tok2 = (bs.get_api_token(ALERT_BOT_NAME) or "").strip()
+                if tok2:
+                    return tok2
+            except Exception:
+                pass
+        try:
+            sec_path = os.environ.get("ADMIN_ALERT_BOT_SECRETS_FILE", "/opt/botapi/secrets.json")
+            with open(sec_path, "r", encoding="utf-8") as f:
+                sec = json.load(f) or {}
+            rec2 = ((sec.get("bots") if isinstance(sec, dict) else None) or {}).get(ALERT_BOT_NAME) or {}
+            raw = (rec2.get("api_token") or rec2.get("token") or "").strip()
+            if raw and not raw.startswith("v1:"):
+                return raw
         except Exception:
             pass
     return ""
@@ -245,12 +281,15 @@ def _deliver_alert(text, meta=None):
         except Exception:
             return "local"
 
-    def _attempt(channel, target, url, payload):
+    def _attempt(channel, target, url, payload, headers=None):
         item = {"channel": channel, "target": target, "ok": False}
         try:
+            req_headers = {"Content-Type": "application/json"}
+            if headers:
+                req_headers.update(headers)
             req = urllib.request.Request(
                 url, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                headers={"Content-Type": "application/json"}, method="POST")
+                headers=req_headers, method="POST")
             with urllib.request.urlopen(req, timeout=10) as resp:
                 body = resp.read().decode("utf-8", errors="replace")
                 if resp.status >= 400:
@@ -302,8 +341,9 @@ def _deliver_alert(text, meta=None):
         for recipient in _alert_recipients():
             _attempt(
                 "haligali_bot", recipient,
-                "%s/bot%s/sendMessage" % (ALERT_BOT_API, bot_token),
+                "%s/v1/bot/sendMessage" % ALERT_BOT_API,
                 {"chat_id": recipient, "text": text},
+                {"Authorization": "Bearer %s" % bot_token},
             )
     _alert_history_record(meta, deliveries)
     return deliveries

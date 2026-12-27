@@ -124,7 +124,9 @@ public class GlobalSearchActivity extends BaseActivity {
             @Override public void afterTextChanged(Editable s) {}
         });
 
-        chatItems.addAll(ChatStore.conversations());
+        for (Conversation c : ChatStore.conversations()) {
+            if (c != null && !ChatStore.isEventsPeer(c.peer)) chatItems.add(c);
+        }
 
         loadChannels();
         loadBots();
@@ -221,7 +223,7 @@ public class GlobalSearchActivity extends BaseActivity {
                             if (b.displayName.isEmpty()) b.displayName = b.name;
                             b.description = o.optString("description", "");
                             b.pub = o.optBoolean("public", false);
-                            if (!b.pub && !"botfather".equals(b.name) && !"botfather_bot".equals(b.name) && !"support".equals(b.name) && !"hgmonitor_bot".equals(b.name)) continue;
+                            if (!b.pub && !"botfather".equals(b.name) && !"botfather_bot".equals(b.name) && !"support".equals(b.name)) continue;
                             res.add(b);
                         }
                     }

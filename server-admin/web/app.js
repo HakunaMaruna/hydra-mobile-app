@@ -1176,7 +1176,6 @@
       if (!catalog.length) {
         catalog = [
           normalizeCatalogItem({ id:'botfather_bot', type:'bot', title:'botfather_bot', description:'Создаёт ботов Hydra, выдаёт токены и помогает управлять ими.', jid:'botfather_bot@localhost', icon:'🤖' }),
-          normalizeCatalogItem({ id:'hgmonitor_bot', type:'bot', title:'HGM Monitor', description:'Мониторинг системы Hydra.', jid:'hgmonitor_bot@localhost', icon:'📈' }),
         ];
       }
     }

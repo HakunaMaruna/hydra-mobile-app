@@ -322,9 +322,10 @@ def _catalog_mod_notify(owner, action, item_id="", item_title="", note=""):
             return False
         payload = json.dumps({"chat_id": owner, "text": text}, ensure_ascii=False).encode("utf-8")
         req = urllib.request.Request(
-            api + "/bot" + token + "/sendMessage",
+            api + "/v1/bot/sendMessage",
             data=payload,
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json",
+                     "Authorization": "Bearer " + token},
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=5) as resp:

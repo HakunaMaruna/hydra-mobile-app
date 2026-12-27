@@ -1742,6 +1742,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                             // Повторный выбор того же эмодзи снимает реакцию (как в эталоне).
                             String cur = msg.myReaction == null ? "" : msg.myReaction;
                             xmpp.setMyReaction(msg.peer, msg.id, emoji.equals(cur) ? "" : emoji);
+                            if (adapter != null) adapter.refreshLike(msg);
                         } catch (Throwable ignored) {}
                     },
                     actionId -> handleMessageMenuAction(msg, actionId, protectedCh));

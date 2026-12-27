@@ -670,6 +670,7 @@ public final class ChatStore {
                         "pruned stale unread peer=" + peer + " was=" + v);
                 continue;
             }
+            if (isEventsPeer(peer)) continue;
             if (com.haligali.messenger.util.ChannelSettings.isDiscussionJid(peer)) continue;
             // Favorites and archived chats are not main-list rows (the list
             // filter skips them), so their unread must not stick on the
@@ -1522,6 +1523,37 @@ public final class ChatStore {
         return title != null && title.trim().equals(ShopSampleData.DEMO_SHOP_NAME);
     }
 
+    /** True for the server service peer that emits room-lifecycle headlines. */
+    public static boolean isEventsPeer(@Nullable String peer) {
+        return peer != null && "events".equals(com.haligali.messenger.util.Usernames.localpart(peer));
+    }
+
+    /** Remove every leftover service "events" conversation (memory + Room). */
+    public static synchronized void purgeEventsThreads() {
+        init(appCtx);
+        java.util.List<String> toRemove = new java.util.ArrayList<>();
+        for (String peer : new java.util.ArrayList<>(threads.keySet())) {
+            if (isEventsPeer(peer)) toRemove.add(peer);
+        }
+        if (appCtx != null) {
+            final Context ctx = appCtx;
+            dbExecute("events purge query", () -> {
+                try {
+                    for (ConversationEntity c : AppDatabase.get(ctx).conversations().all()) {
+                        if (c != null && c.peer != null && isEventsPeer(c.peer)) {
+                            deleteConversation(c.peer);
+                        }
+                    }
+                } catch (Throwable t) {
+                    persistFailed("events purge query", null, t);
+                }
+            });
+        }
+        for (String peer : toRemove) {
+            try { deleteConversation(peer); } catch (Throwable t) { persistFailed("events purge", peer, t); }
+        }
+    }
+
     /** Remove every leftover "Hydra Market" conversation (memory + Room). */
     public static synchronized void purgeMarketThreads() {
         init(appCtx);
@@ -2036,6 +2068,11 @@ public final class ChatStore {
             }
             for (int i = all.size()-1; i >= 0; i--) { // all() is DESC, we want ASC per thread
                 Msg m = fromEntity(all.get(i));
+                // Server room-lifecycle notices (events@host) are not chat messages.
+                if (m.peer != null && isEventsPeer(m.peer)) {
+                    if (m.id != null) { try { db.messages().deleteLocal(m.id); } catch (Throwable t) { persistFailed("load events purge", m.id, t); } }
+                    continue;
+                }
                 // Never restore messages for a chat the user deleted.
                 if (m.peer != null && com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, m.peer)) {
                     if (m.id != null) { try { db.messages().deleteLocal(m.id); } catch (Throwable t) { persistFailed("load deleted-chat purge", m.id, t); } }
@@ -2208,6 +2245,7 @@ public final class ChatStore {
                         ok = false;
                     }
         try { purgeMarketThreads(); } catch (Throwable t) { persistFailed("market purge on load", null, t); }
+        try { purgeEventsThreads(); } catch (Throwable t) { persistFailed("events purge on load", null, t); }
         try { migrateDeletedOnLoad(); } catch (Throwable t) { persistFailed("tombstone migration", null, t); }
 
         int totalMsgs = 0;

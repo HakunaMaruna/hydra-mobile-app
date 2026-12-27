@@ -186,7 +186,8 @@ public final class BottomIsland {
 
         boolean anyMention = false;
         for (com.haligali.messenger.model.Conversation c : com.haligali.messenger.data.ChatStore.conversations()) {
-            if (com.haligali.messenger.data.ChatStore.hasMention(c.peer)) { anyMention = true; break; }
+            if (!com.haligali.messenger.data.ChatStore.isEventsPeer(c.peer)
+                    && com.haligali.messenger.data.ChatStore.hasMention(c.peer)) { anyMention = true; break; }
         }
         View m = root.findViewById(R.id.badgeChatsMention);
         if (m != null) m.setVisibility(anyMention && total > 0 ? View.VISIBLE : View.GONE);

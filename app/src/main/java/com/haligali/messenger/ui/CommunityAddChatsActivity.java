@@ -134,6 +134,7 @@ public class CommunityAddChatsActivity extends BaseActivity {
         for (Conversation c : ChatStore.conversations()) {
             if (c == null || c.peer == null || c.peer.isEmpty()) continue;
             if (cm.peers.contains(c.peer) || cm.localPeers.contains(c.peer)) continue;
+            if (ChatStore.isEventsPeer(c.peer)) continue;
             if (c.type == ChatType.FAVORITES || ChatStore.isFavoritesPeer(c.peer)) continue;
             all.add(c);
         }

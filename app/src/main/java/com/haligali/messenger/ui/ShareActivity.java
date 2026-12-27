@@ -75,6 +75,7 @@ public class ShareActivity extends BaseActivity {
         List<Conversation> channels = new ArrayList<>();
         for (Conversation c : conversations) {
             if (c == null || c.peer == null) continue;
+            if (ChatStore.isEventsPeer(c.peer)) continue;
             if (favPeer != null && c.peer.equalsIgnoreCase(favPeer)) { favConv = c; continue; }
             if (c.type == ChatType.CHANNEL || ChatStore.isChannel(c.peer)) channels.add(c);
             else chats.add(c);
