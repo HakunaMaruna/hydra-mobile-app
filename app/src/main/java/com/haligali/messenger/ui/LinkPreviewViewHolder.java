@@ -133,21 +133,29 @@ public class LinkPreviewViewHolder extends RecyclerView.ViewHolder {
         final int pos = bindPosition;
         final LinkPreviewViewHolder holder = this;
         LinkPreviewFetcher.fetch(link, p -> {
-            if (p == null || holder.bindPosition != pos) return;
-            if (holder.linkTitle != null && p.title != null && !p.title.isEmpty())
-                holder.linkTitle.setText(p.title);
-            if (holder.linkDesc != null && p.description != null && !p.description.isEmpty()) {
-                holder.linkDesc.setVisibility(View.VISIBLE);
-                holder.linkDesc.setText(p.description);
-            }
-            if (holder.linkDomain != null && p.domain != null && !p.domain.isEmpty())
-                holder.linkDomain.setText(p.domain);
+            // fetch() runs on a worker thread (and calls back inline for cached
+            // previews), so every view touch has to hop to the UI thread.
+            if (p == null) return;
+            holder.itemView.post(() -> {
+                if (holder.bindPosition != pos) return;
+                if (holder.linkTitle != null && p.title != null && !p.title.isEmpty())
+                    holder.linkTitle.setText(p.title);
+                if (holder.linkDesc != null && p.description != null && !p.description.isEmpty()) {
+                    holder.linkDesc.setVisibility(View.VISIBLE);
+                    holder.linkDesc.setText(p.description);
+                }
+                if (holder.linkDomain != null && p.domain != null && !p.domain.isEmpty())
+                    holder.linkDomain.setText(p.domain);
+            });
             final String imageUrl = p.image;
             if (imageUrl != null && holder.linkImage != null) {
                 LinkPreviewFetcher.loadImage(imageUrl, 640, bmp -> {
-                    if (bmp == null || holder.bindPosition != pos) return;
-                    holder.linkImage.setImageBitmap(bmp);
-                    holder.linkImage.setVisibility(View.VISIBLE);
+                    if (bmp == null) return;
+                    holder.itemView.post(() -> {
+                        if (holder.bindPosition != pos) return;
+                        holder.linkImage.setImageBitmap(bmp);
+                        holder.linkImage.setVisibility(View.VISIBLE);
+                    });
                 });
             }
         });
