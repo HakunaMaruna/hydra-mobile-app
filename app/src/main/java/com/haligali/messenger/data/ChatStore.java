@@ -225,6 +225,12 @@ public final class ChatStore {
             return false;
         }
         if (m == null) return false;
+        // Серверные lifecycle-события комнат (events@host) — не сообщения чата:
+        // не даём им попасть в память/ленту/превью даже при live-доставке.
+        if (m.peer != null && isEventsPeer(m.peer)) {
+            com.haligali.messenger.util.DiagLog.i("STORE", "skip events-peer msg id=" + m.id);
+            return false;
+        }
         if (m.peer != null && appCtx != null
                 && com.haligali.messenger.util.DeletedChatsStore.isDeleted(appCtx, m.peer)) {
             // Live incoming messages resurrect the chat in handleIncoming

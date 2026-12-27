@@ -1579,7 +1579,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (h.signature != null) {
             boolean showSig = false;
             String sigText = null;
-            if (m.author != null && !m.author.trim().isEmpty()
+            // Подпись автора показываем только у чужих постов: на своих сообщениях
+            // она дублирует и так очевидного отправителя и выглядит как "@логин" в пузыре.
+            if (!m.outgoing && m.author != null && !m.author.trim().isEmpty()
                     && com.haligali.messenger.data.ChatStore.isChannel(m.peer)
                     && com.haligali.messenger.util.ChannelSettings.signatureEnabled(h.itemView.getContext(), m.peer)) {
                 showSig = true;

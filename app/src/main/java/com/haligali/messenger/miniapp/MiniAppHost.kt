@@ -232,6 +232,7 @@ object MiniAppHost {
         rateBtn.elevation = dp(activity, 4).toFloat()
         rateBtn.setOnClickListener {
             var selected = 0
+            var sendButton: android.widget.Button? = null
             val root = LinearLayout(activity)
             root.orientation = LinearLayout.VERTICAL
             root.setPadding(dp(activity, 16), dp(activity, 8), dp(activity, 16), dp(activity, 8))
@@ -245,6 +246,8 @@ object MiniAppHost {
                     val sv = starViews[i] ?: continue
                     sv.setTextColor(if (i + 1 <= selected) 0xFFFFC107.toInt() else 0xFF555555.toInt())
                 }
+                // Кнопка «Отправить» активна только после выбора хотя бы одной звезды.
+                sendButton?.isEnabled = selected in 1..5
             }
             for (i in 0 until 5) {
                 val star = TextView(activity)
@@ -285,10 +288,12 @@ object MiniAppHost {
                 .setNegativeButton(activity.getString(com.haligali.messenger.R.string.cancel), null)
                 .create()
             com.haligali.messenger.ui.modal.AppDialogs.showStyled(dlg)
+            sendButton = dlg.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+            sendButton?.isEnabled = false
         }
         ratingRow.addView(rateBtn)
 
-        updateRatingUi(activity, ratingText)
+        updateRatingUi(activity, app, ratingText)
         fetchServerRatings(activity, app.id, ratingText)
         column.addView(ratingRow)
 
@@ -829,114 +834,64 @@ object MiniAppHost {
         errorView.visibility = View.VISIBLE
     }
 
-    private fun updateRatingUi(activity: Activity, ratingText: TextView) {
-        ratingText.text = activity.getString(com.haligali.messenger.R.string.miniapp_host_rating_loading)
-    }
-
-    private fun getInitData(activity: Activity, app: MiniApp): String {
-        // Нативный хост формирует initData напрямую (без WebView/origin-гейта bridge),
-        // чтобы рейтинг/отзыв из меню приложения доходил до сервера с user id.
-        return try {
-            val userId = com.haligali.messenger.XmppManager.get(activity.applicationContext).ownBareJid() ?: ""
-            val authDate = (System.currentTimeMillis() / 1000).toString()
-            val queryId = java.util.UUID.randomUUID().toString()
-            val params = linkedMapOf(
-                "user" to userId,
-                "chat" to "",
-                "auth_date" to authDate,
-                "query_id" to queryId
-            )
-            params.entries.joinToString("&") { (k, v) ->
-                "${java.net.URLEncoder.encode(k, "UTF-8")}=${java.net.URLEncoder.encode(v, "UTF-8")}"
-            }
-        } catch (t: Throwable) {
-            ""
+    private fun updateRatingUi(activity: Activity, app: MiniApp, ratingText: TextView) {
+        // Показываем рейтинг из манифеста каталога сразу, без мигания «Загрузка…»,
+        // чтобы строка в шапке мини-аппа совпадала с карточкой каталога.
+        val manifest = (app as? WebMiniApp)?.manifest
+        if (manifest != null && manifest.ratingCount > 0 && manifest.ratingAvg >= 0) {
+            ratingText.text = formatRatingLabel(activity, manifest.ratingAvg, manifest.ratingCount)
+        } else {
+            ratingText.text = activity.getString(com.haligali.messenger.R.string.miniapp_host_rating_loading)
         }
     }
 
+    private fun formatRatingLabel(activity: Activity, avg: Double, count: Int): CharSequence {
+        return activity.getString(
+            com.haligali.messenger.R.string.miniapp_host_rating_label,
+            String.format(java.util.Locale.US, "%.1f", avg),
+            count
+        )
+    }
+
     private fun fetchServerRatings(activity: Activity, appId: String, ratingText: TextView) {
-        Thread {
-            try {
-                val url = java.net.URL("https://hydrachat.online/api/public/miniapps/$appId/ratings")
-                val conn = url.openConnection() as java.net.HttpURLConnection
-                conn.connectTimeout = 10000
-                conn.readTimeout = 15000
-                if (conn.responseCode in 200..299) {
-                    val text = conn.inputStream.bufferedReader().use { it.readText() }
-                    val o = org.json.JSONObject(text)
-                    val avg = o.optDouble("avg", -1.0)
-                    val count = o.optInt("count", 0)
-                    activity.runOnUiThread {
-                        ratingText.text = activity.getString(
-                            com.haligali.messenger.R.string.miniapp_host_rating_label,
-                            if (avg >= 0) String.format("%.1f", avg) else "—",
-                            count
-                        )
-                    }
+        // Рейтинг берём из того же каталога /api/v1/catalog/{id}, что и карточка,
+        // а не из устаревшего публичного счётчика (там мог быть другой срез данных).
+        CatalogApi.fetchDetail(activity.applicationContext, appId) { detail ->
+            val item = detail?.item
+            if (item != null) {
+                if (item.ratingCount > 0 && item.ratingAvg >= 0) {
+                    ratingText.text = formatRatingLabel(activity, item.ratingAvg, item.ratingCount)
                 } else {
-                    activity.runOnUiThread {
-                        ratingText.text = activity.getString(com.haligali.messenger.R.string.miniapp_host_rating_error)
-                    }
+                    ratingText.text = activity.getString(com.haligali.messenger.R.string.bot_no_ratings)
                 }
-            } catch (t: Throwable) {
-                activity.runOnUiThread {
-                    ratingText.text = activity.getString(com.haligali.messenger.R.string.miniapp_host_rating_error)
-                }
+            } else if (ratingText.text == activity.getString(
+                    com.haligali.messenger.R.string.miniapp_host_rating_loading)) {
+                ratingText.text = activity.getString(com.haligali.messenger.R.string.miniapp_host_rating_error)
             }
-        }.start()
+        }
     }
 
     private fun submitRating(activity: Activity, app: MiniApp, score: Int, ratingText: TextView) {
-        Thread {
-            try {
-                val initData = getInitData(activity, app)
-                val url = java.net.URL("https://hydrachat.online/api/public/miniapps/${app.id}/rating")
-                val conn = url.openConnection() as java.net.HttpURLConnection
-                conn.connectTimeout = 10000
-                conn.readTimeout = 15000
-                conn.requestMethod = "POST"
-                conn.setRequestProperty("Content-Type", "application/json")
-                conn.doOutput = true
-                val body = org.json.JSONObject()
-                body.put("initData", initData)
-                body.put("score", score)
-                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                val code = conn.responseCode
-                if (code in 200..299) {
-                    activity.runOnUiThread {
-                        android.widget.Toast.makeText(activity, activity.getString(com.haligali.messenger.R.string.bot_rating_thanks), android.widget.Toast.LENGTH_SHORT).show()
-                        fetchServerRatings(activity, app.id, ratingText)
-                    }
-                }
-            } catch (t: Throwable) {
-                android.util.Log.w(TAG, "submitRating failed", t)
+        CatalogApi.setRating(activity.applicationContext, app.id, score) { ok, _, _ ->
+            if (ok) {
+                MiniAppRatingStore.setUserRating(activity.applicationContext, app.id, score)
+                android.widget.Toast.makeText(
+                    activity,
+                    activity.getString(com.haligali.messenger.R.string.bot_rating_thanks),
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+                fetchServerRatings(activity, app.id, ratingText)
+            } else {
+                android.util.Log.w(TAG, "submitRating failed")
             }
-        }.start()
+        }
     }
 
     private fun submitReview(activity: Activity, app: MiniApp, text: String) {
-        Thread {
-            try {
-                val initData = getInitData(activity, app)
-                val url = java.net.URL("https://hydrachat.online/api/public/miniapps/${app.id}/review")
-                val conn = url.openConnection() as java.net.HttpURLConnection
-                conn.connectTimeout = 10000
-                conn.readTimeout = 15000
-                conn.requestMethod = "POST"
-                conn.setRequestProperty("Content-Type", "application/json")
-                conn.doOutput = true
-                val body = org.json.JSONObject()
-                body.put("initData", initData)
-                body.put("text", text)
-                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                val code = conn.responseCode
-                if (code !in 200..299) {
-                    android.util.Log.w(TAG, "submitReview failed: HTTP $code")
-                }
-            } catch (t: Throwable) {
-                android.util.Log.w(TAG, "submitReview failed", t)
-            }
-        }.start()
+        // Отзыв уходит в те же комментарии каталога, что видны в карточке.
+        CatalogApi.addComment(activity.applicationContext, app.id, text, 0) { ok, _ ->
+            if (!ok) android.util.Log.w(TAG, "submitReview failed")
+        }
     }
 
     private fun miniAppShareUrl(app: MiniApp): String {

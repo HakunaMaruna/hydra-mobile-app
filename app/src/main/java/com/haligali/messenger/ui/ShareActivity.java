@@ -222,6 +222,8 @@ public class ShareActivity extends BaseActivity {
     }
 
     private static final class Payload {
+        private static final int MAX_TEXT_CHARS = 32_000;
+        private static final long MAX_STREAM_BYTES = 100L * 1024L * 1024L;
         String text = "";
         String type = "";
         final ArrayList<String> streams = new ArrayList<>();
@@ -238,6 +240,9 @@ public class ShareActivity extends BaseActivity {
             if (p.text.trim().isEmpty() && intent.getCharSequenceExtra(Intent.EXTRA_HTML_TEXT) != null) {
                 p.text = intent.getCharSequenceExtra(Intent.EXTRA_HTML_TEXT).toString();
             }
+            // Внешний отправитель может прислать мегабайтный текст: ограничиваем,
+            // чтобы не раздувать Intent и не вешать композер чата.
+            if (p.text.length() > MAX_TEXT_CHARS) p.text = p.text.substring(0, MAX_TEXT_CHARS);
 
             if (Intent.ACTION_SEND.equals(action)) {
                 Uri uri = extraStream(intent);
@@ -264,8 +269,17 @@ public class ShareActivity extends BaseActivity {
 
         private static void addStream(ShareActivity activity, Payload p, Uri uri) {
             if (uri == null) return;
+            // Принимаем только content:// — так система сама выдаёт временный grant
+            // на чтение и отправитель не может подсунуть произвольный file-путь.
+            if (!ContentResolver.SCHEME_CONTENT.equalsIgnoreCase(uri.getScheme())) return;
             String s = uri.toString();
             if (s.isEmpty()) return;
+            long size = -1L;
+            try (android.database.Cursor c = activity.getContentResolver()
+                    .query(uri, new String[]{android.provider.OpenableColumns.SIZE}, null, null, null)) {
+                if (c != null && c.moveToFirst() && !c.isNull(0)) size = c.getLong(0);
+            } catch (Exception ignored) {}
+            if (size > MAX_STREAM_BYTES) return;
             p.streams.add(s);
             activity.grantRead(uri);
         }

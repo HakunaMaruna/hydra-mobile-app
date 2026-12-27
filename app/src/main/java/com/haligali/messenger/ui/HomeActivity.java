@@ -5,12 +5,8 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.TextView;
 
-import android.app.AlertDialog;
-
-import androidx.appcompat.app.AppCompatActivity;
-import androidx.appcompat.widget.SwitchCompat;
-
 import com.haligali.messenger.R;
+import com.haligali.messenger.ui.modal.ModalUi;
 import com.haligali.messenger.util.ThemePrefs;
 
 /**
@@ -61,27 +57,20 @@ public class HomeActivity extends BaseActivity {
         if (row == null) return;
         row.setOnClickListener(v -> {
             String[] modes = {ThemePrefs.MODE_DARK, ThemePrefs.MODE_AMOLED, ThemePrefs.MODE_LIGHT, ThemePrefs.MODE_SYSTEM};
-            CharSequence[] labels = {
+            java.util.List<String> labels = java.util.Arrays.asList(
                     getString(R.string.settings_theme_dark),
                     getString(R.string.settings_theme_amoled),
                     getString(R.string.settings_theme_light),
                     getString(R.string.settings_theme_system)
-            };
-            String cur = ThemePrefs.getMode(this);
-            int checked = 0;
-            for (int i = 0; i < modes.length; i++) if (modes[i].equals(cur)) { checked = i; break; }
-            new AlertDialog.Builder(this)
-                    .setTitle(R.string.settings_theme_dialog_title)
-                    .setSingleChoiceItems(labels, checked, (d, which) -> {
-                        String picked = modes[which];
-                        d.dismiss();
-                        if (!picked.equals(ThemePrefs.getMode(this))) {
-                            ThemePrefs.setMode(this, picked);
-                            recreate();
-                        }
-                    })
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
+            );
+            // Тема-переключатель оформлен общим ModalUi (правило проекта: без системных AlertDialog).
+            ModalUi.showListPicker(this, row, getString(R.string.settings_theme_dialog_title), labels, which -> {
+                String picked = modes[which];
+                if (!picked.equals(ThemePrefs.getMode(this))) {
+                    ThemePrefs.setMode(this, picked);
+                    recreate();
+                }
+            });
         });
     }
 }
