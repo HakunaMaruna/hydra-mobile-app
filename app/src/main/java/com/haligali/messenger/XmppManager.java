@@ -828,15 +828,20 @@ public class XmppManager {
                 // and invited members could not write.
                 org.jivesoftware.smackx.xdata.form.FillableForm form =
                         muc.getConfigurationForm().getFillableForm();
-                form.setAnswer("muc#roomconfig_moderatedroom", Boolean.valueOf(!group));
-                form.setAnswer("muc#roomconfig_publicroom", Boolean.TRUE);
-                form.setAnswer("muc#roomconfig_membersonly", Boolean.FALSE);
-                form.setAnswer("muc#roomconfig_roomname", name.trim());
+                // Some fields (e.g. muc#roomconfig_mam on ejabberd) may be
+                // absent from the server form: one raw setAnswer threw and
+                // aborted the whole configuration, leaving the room at server
+                // defaults (moderated => a group turned into a channel).
+                // formAnswer skips unknown fields and still sends the form.
+                formAnswer(form, "muc#roomconfig_moderatedroom", !group);
+                formAnswer(form, "muc#roomconfig_publicroom", true);
+                formAnswer(form, "muc#roomconfig_membersonly", false);
+                formAnswer(form, "muc#roomconfig_roomname", name.trim());
                 // Rooms created without an explicit answer here stay
                 // non-persistent: ejabberd never stores them in muc_room, so
                 // the room and its whole MAM archive vanish on restart.
-                form.setAnswer("muc#roomconfig_persistentroom", Boolean.TRUE);
-                form.setAnswer("muc#roomconfig_mam", Boolean.TRUE);
+                formAnswer(form, "muc#roomconfig_persistentroom", true);
+                formAnswer(form, "muc#roomconfig_mam", true);
                 if (group) {
                     // Groups must expose real JIDs or membership/OMEMO role
                     // checks for occupants cannot work.
@@ -1944,12 +1949,12 @@ public class XmppManager {
             boolean moderated = ChatStore.typeOf(roomJid)
                     == com.haligali.messenger.model.ChatType.CHANNEL
                     || com.haligali.messenger.util.ChannelSettings.adminsOnly(ctx, roomJid);
-            form.setAnswer("muc#roomconfig_moderatedroom", Boolean.valueOf(moderated));
-            form.setAnswer("muc#roomconfig_membersonly", Boolean.valueOf(isPrivate));
-            form.setAnswer("muc#roomconfig_publicroom", Boolean.valueOf(!isPrivate));
+            formAnswer(form, "muc#roomconfig_moderatedroom", Boolean.valueOf(moderated));
+            formAnswer(form, "muc#roomconfig_membersonly", Boolean.valueOf(isPrivate));
+            formAnswer(form, "muc#roomconfig_publicroom", Boolean.valueOf(!isPrivate));
             if (!isPrivate) {
                 // An old password on the room also keeps it out of the public list.
-                form.setAnswer("muc#roomconfig_passwordprotectedroom", Boolean.FALSE);
+                formAnswer(form, "muc#roomconfig_passwordprotectedroom", Boolean.FALSE);
             }
             muc.sendConfigurationForm(form);
             com.haligali.messenger.util.ChannelSettings.setInviteOnly(ctx, roomJid, isPrivate);
@@ -2029,7 +2034,7 @@ public class XmppManager {
             if (!muc.isJoined()) joinChannel(roomJid);
             org.jivesoftware.smackx.xdata.form.FillableForm form =
                     muc.getConfigurationForm().getFillableForm();
-            form.setAnswer("muc#roomconfig_publicroom", Boolean.valueOf(published));
+            formAnswer(form, "muc#roomconfig_publicroom", Boolean.valueOf(published));
             muc.sendConfigurationForm(form);
             com.haligali.messenger.util.ChannelSettings.setPublished(ctx, roomJid, published);
             com.haligali.messenger.util.DiagLog.i("MUC",
@@ -2053,7 +2058,7 @@ public class XmppManager {
             if (!muc.isJoined()) joinChannel(roomJid);
             org.jivesoftware.smackx.xdata.form.FillableForm form =
                     muc.getConfigurationForm().getFillableForm();
-            form.setAnswer("muc#roomconfig_moderatedroom", Boolean.valueOf(onlyAdmins));
+            formAnswer(form, "muc#roomconfig_moderatedroom", Boolean.valueOf(onlyAdmins));
             muc.sendConfigurationForm(form);
             com.haligali.messenger.util.ChannelSettings.setAdminsOnly(ctx, roomJid, onlyAdmins);
             com.haligali.messenger.util.DiagLog.i("MUC",
@@ -2103,8 +2108,8 @@ public class XmppManager {
                     org.jivesoftware.smackx.xdata.form.FillableForm cfg =
                             muc.getConfigurationForm().getFillableForm();
                     if (cfg != null) {
-                        cfg.setAnswer("muc#roomconfig_publicroom", Boolean.TRUE);
-                        cfg.setAnswer("muc#roomconfig_membersonly", Boolean.FALSE);
+                        formAnswer(cfg, "muc#roomconfig_publicroom", Boolean.TRUE);
+                        formAnswer(cfg, "muc#roomconfig_membersonly", Boolean.FALSE);
                         muc.sendConfigurationForm(cfg);
                     }
                 } catch (Throwable ignored) {}
@@ -2125,13 +2130,13 @@ public class XmppManager {
                 muc.create(org.jxmpp.jid.parts.Resourcepart.from(resource));
                 org.jivesoftware.smackx.xdata.form.FillableForm form =
                         muc.getConfigurationForm().getFillableForm();
-                form.setAnswer("muc#roomconfig_moderatedroom", Boolean.FALSE);
+                formAnswer(form, "muc#roomconfig_moderatedroom", Boolean.FALSE);
                 // Comments are open to everyone who can reach the channel, so the
                 // discussion room must not gate on membership (otherwise late
                 // joiners can never read or write comments).
-                form.setAnswer("muc#roomconfig_publicroom", Boolean.TRUE);
-                form.setAnswer("muc#roomconfig_membersonly", Boolean.FALSE);
-                form.setAnswer("muc#roomconfig_roomname", title);
+                formAnswer(form, "muc#roomconfig_publicroom", Boolean.TRUE);
+                formAnswer(form, "muc#roomconfig_membersonly", Boolean.FALSE);
+                formAnswer(form, "muc#roomconfig_roomname", title);
                 muc.sendConfigurationForm(form);
                 // Add all channel members to the discussion room so they can join.
                 // We need to grant membership (not just invite) because a member
@@ -3608,7 +3613,7 @@ public class XmppManager {
                 try {
                     org.jivesoftware.smackx.xdata.form.FillableForm form =
                             muc.getConfigurationForm().getFillableForm();
-                    form.setAnswer("muc#roomconfig_roomdesc", description);
+                    formAnswer(form, "muc#roomconfig_roomdesc", description);
                     muc.sendConfigurationForm(form);
                 } catch (Throwable t) {
                     // The name was already submitted; a lost description leaves
