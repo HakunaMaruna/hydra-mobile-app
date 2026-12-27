@@ -929,6 +929,14 @@ public class XmppManager {
                     if (rawCatalogName.toLowerCase(java.util.Locale.ROOT).contains("(private")) continue;
                     String catalogJid = r.getJid().toString();
                     if (ChatStore.isBridgePeer(catalogJid)) continue;
+                    // Private (invite-only) or unpublished rooms must never appear
+                    // in the public catalog, even if the conference service lists
+                    // them with a "(private, N)" marker that slipped past the
+                    // name filter above.
+                    try {
+                        if (ctx != null && (!com.haligali.messenger.util.ChannelSettings.published(ctx, catalogJid)
+                                || com.haligali.messenger.util.ChannelSettings.inviteOnly(ctx, catalogJid))) continue;
+                    } catch (Throwable ignored) {}
                     Channel ch = new Channel();
                     ch.jid = catalogJid;
                     String nm = r.getName();
@@ -1031,6 +1039,11 @@ public class XmppManager {
                     }
                 }
                 if (known) continue;
+                // Private/unpublished rooms are never part of the public catalog.
+                try {
+                    if (ctx != null && (!com.haligali.messenger.util.ChannelSettings.published(ctx, c.peer)
+                            || com.haligali.messenger.util.ChannelSettings.inviteOnly(ctx, c.peer))) continue;
+                } catch (Throwable ignored) {}
                 // Сервер отвечает, а комнаты нет в его списке — значит она
                 // удалена с сервера, не добавляем в каталог.
                 if (serverReachable) continue;
