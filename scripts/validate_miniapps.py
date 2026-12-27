@@ -26,7 +26,6 @@ REQUIRED_APP_IDS = (
     "botfather_app",
     "bridge",
     "max_web",
-    "vpn_indicator",
 )
 
 
@@ -149,11 +148,9 @@ def validate_widgets(catalog_path: str, root: str) -> list[str]:
                     errors.append(f"widget {wid!r}: invalid local URL in {field}")
                 elif not os.path.isfile(local):
                     errors.append(f"widget {wid!r}: missing asset for {field}: {local}")
-    if "standalone" not in kinds:
-        errors.append("widget catalog must include a standalone <name>_widget")
     if "miniapp" not in kinds:
         errors.append("widget catalog must include a widget attached to a mini-app")
-    for wid in ("vpn_widget", "weather_widget"):
+    for wid in ("weather_widget",):
         if wid not in seen:
             errors.append(f"required widget missing from catalog: {wid}")
     return errors

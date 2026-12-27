@@ -51,8 +51,6 @@ object MiniAppWidgets {
         "weather_web" to "weather_widget",
         "currency_app" to "currency_widget",
         "currency" to "currency_widget",
-        "vpn_indicator" to "vpn_widget",
-        "vpn" to "vpn_widget",
         "bridge" to "bridge_widget"
     )
 
