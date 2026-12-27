@@ -147,7 +147,7 @@ android {
             applicationIdSuffix ".hydrabeta"
             // versionCode inherited from -Pvc like alice/bob, so every dev
             // build is a newer beta; versionName stays on the release line.
-            versionName "1.0.25"
+            versionName "1.0.30"
             buildConfigField "String", "TEST_USER", "\"hydra-beta\""
             resValue "string", "app_name", "Hydra beta"
             resValue "string", "app_name_short", "Hydraβ"
