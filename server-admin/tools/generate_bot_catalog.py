@@ -161,6 +161,11 @@ def build_catalog(source_bots, ratings, favorites, roster_by_bot, avatars_dir=""
         # legacy/panel-created records never leak through stale snapshots.
         if src.get("public") is not True and name not in SYSTEM_NAMES and owner != "system":
             continue
+        # Defense-in-depth: even if a stale source snapshot says public=true,
+        # a bot without explicit moderation approval must not enter the catalog.
+        _mod = str(src.get("moderation_status") or "approved").strip().lower()
+        if name not in SYSTEM_NAMES and owner != "system" and _mod != "approved":
+            continue
         for forbidden in ("token", "webhook_url", "webhook_secret"):
             if forbidden in src:
                 raise ValueError("refusing to emit secrets in catalog entry for %s" % src.get("name"))

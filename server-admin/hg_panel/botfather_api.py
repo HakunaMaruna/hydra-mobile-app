@@ -224,6 +224,11 @@ def bot_view(name, rec):
         "tags": normalize_tags(rec.get("tags")),
         # Fail-closed: бот публичен только после явного включения публикации.
         "public": rec.get("public") is True,
+        # Модерация ботов: старые записи без поля считаются одобренными.
+        "moderation_status": (str(rec.get("moderation_status") or "approved").strip().lower()
+                              if str(rec.get("moderation_status") or "approved").strip().lower()
+                              in ("pending", "approved", "rejected") else "approved"),
+        "moderation_note": str(rec.get("moderation_note") or ""),
         "created": rec.get("created") or "",
         "profile_url": profile_url(name),
         "has_token": bool(token or rec.get("token_sha256") or rec.get("api_token_sha256")),
@@ -314,6 +319,8 @@ def create_bot(owner, name, description=""):
         "webhook_secret": None,
         # Приватный по умолчанию: создание != публикация в каталоге.
         "public": False,
+        # Новый бот проходит модерацию до публикации в каталоге.
+        "moderation_status": "pending",
         "tags": [],
     }
     if description:
@@ -411,8 +418,29 @@ def update_bot(owner, name, payload):
         if "tags" in payload:
             rec["tags"] = list(normalize_tags(payload.get("tags")) or [])
         if "public" in payload:
-            # Публикация — явное действие владельца (on/off).
-            rec["public"] = bool(payload.get("public"))
+            # Публикация — явное действие владельца (on/off), но включить
+            # её можно только после одобрения бота модератором.
+            want_public = bool(payload.get("public"))
+            if want_public:
+                st = str(rec.get("moderation_status") or "approved").strip().lower()
+                if st == "pending":
+                    return None, "moderation_pending"
+                if st == "rejected":
+                    return None, "moderation_rejected"
+            rec["public"] = want_public
+        # Изменение публичного контента одобренного бота требует повторной
+        # модерации: иначе владелец мог бы одобрить безобидный профиль, а
+        # затем подменить описание/название/теги и остаться в каталоге.
+        _content_keys = ("display_name", "displayName", "description",
+                         "about_text", "about", "tags")
+        if any(k in payload for k in _content_keys):
+            st = str(rec.get("moderation_status") or "approved").strip().lower()
+            if st == "approved":
+                rec["moderation_status"] = "pending"
+                rec["moderation_note"] = ""
+                rec["reviewer"] = ""
+                rec["reviewed_at"] = ""
+                rec["public"] = False
         bots[name] = rec
         _write_bots(bots)
     return bot_view(name, rec), None
@@ -783,12 +811,15 @@ def sign_init_data(user, auth_date=None, query_id=None, bot=None, app_id=""):
             auth_date=auth_date, query_id=query_id)
         return {"initData": init_data, "auth_date": auth_date, "user": uid,
                 "bot": bot_name, "app_id": app, "signature_version": 2}, None
+    # Legacy-подпись (общий секрет) обязана быть привязана к аудитории:
+    # без app_id токен можно было бы переиспользовать из любого мини-приложения.
+    if not app or not miniapps._valid_app(app):
+        return None, "bad_app_id"
     secret = str(miniapps.MINIAPP_SECRET or "").strip()
     if not secret or secret == "HydraMiniAppSecret":
         return None, "no_secret"
-    data = {"user": uid, "auth_date": str(auth_date), "query_id": query_id}
-    if app:
-        data["app_id"] = app
+    data = {"user": uid, "auth_date": str(auth_date), "query_id": query_id,
+            "app_id": app}
     # data_check_string: "key=value" по отсортированным ключам через \n —
     # ровно то, что проверяет miniapps.verify_init_data.
     dcs = "\n".join("%s=%s" % (k, data[k]) for k in sorted(data))
@@ -796,7 +827,5 @@ def sign_init_data(user, auth_date=None, query_id=None, bot=None, app_id=""):
     pairs = [(k, data[k]) for k in sorted(data)] + [("hash", digest)]
     init_data = urllib.parse.urlencode(pairs)
     out = {"initData": init_data, "auth_date": auth_date, "user": uid,
-           "signature_version": 1}
-    if app:
-        out["app_id"] = app
+           "signature_version": 1, "app_id": app}
     return out, None

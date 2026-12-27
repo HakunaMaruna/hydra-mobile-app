@@ -24,10 +24,16 @@ xmpp.h2onetwork.pro {
 		reverse_proxy 172.17.0.1:8789
 	}
 
-	handle {
+	# Панель — только статика дашборда. Исходники (api.py, hg_panel, Caddyfile,
+	# бэкапы) лежат в том же /srv, поэтому отдаём строго перечисленные файлы.
+	@panel_static path / /index.html /app.js /styles.css /tokens.css /favicon.ico /manifest.webmanifest
+	handle @panel_static {
 		root * /srv
 		file_server
 		encode zstd gzip
+	}
+	handle {
+		respond "Not found" 404
 	}
 }
 
@@ -127,10 +133,16 @@ panel.hydrachat.online {
 	handle @bot {
 		reverse_proxy 172.17.0.1:8789
 	}
-	handle {
+	# Панель — только статика дашборда. Исходники (api.py, hg_panel, Caddyfile,
+	# бэкапы) лежат в том же /srv, поэтому отдаём строго перечисленные файлы.
+	@panel_static path / /index.html /app.js /styles.css /tokens.css /favicon.ico /manifest.webmanifest
+	handle @panel_static {
 		root * /srv
 		file_server
 		encode zstd gzip
+	}
+	handle {
+		respond "Not found" 404
 	}
 }
 
@@ -312,7 +324,9 @@ www.hydrachat.online {
 app.hydrachat.online {
 	header {
 		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
 		Referrer-Policy same-origin
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	}
 	@auth path /api/auth/captcha /api/auth/register
 	handle @auth {
@@ -367,6 +381,17 @@ app.hydrachat.online {
 	handle @sw {
 		header Cache-Control "no-cache"
 		root * /srv/web
+		file_server
+	}
+	# Static pages with clean URLs: /terms -> /terms.html
+	handle /terms {
+		root * /srv/web
+		rewrite * /terms.html
+		file_server
+	}
+	handle /privacy {
+		root * /srv/web
+		rewrite * /privacy.html
 		file_server
 	}
 	handle {

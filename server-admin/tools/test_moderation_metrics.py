@@ -130,6 +130,7 @@ class ModerationNotifyTest(unittest.TestCase):
         def fake_urlopen(req, timeout=0):
             captured["url"] = req.full_url
             captured["body"] = json.loads(req.data.decode("utf-8"))
+            captured["auth"] = req.get_header("Authorization")
             captured["timeout"] = timeout
             return FakeResp()
 
@@ -139,8 +140,9 @@ class ModerationNotifyTest(unittest.TestCase):
                     with patch("urllib.request.urlopen", side_effect=fake_urlopen):
                         ok = api_mod._catalog_mod_notify("alice@localhost", "rejected", "app1", "My App", "bad desc")
         self.assertTrue(ok)
-        self.assertIn("/botTOKEN123/sendMessage", captured["url"])
+        self.assertIn("/v1/bot/sendMessage", captured["url"])
         self.assertEqual(captured["body"]["chat_id"], "alice@localhost")
+        self.assertEqual(captured["auth"], "Bearer TOKEN123")
         self.assertIn("My App", captured["body"]["text"])
         self.assertIn("bad desc", captured["body"]["text"])
 

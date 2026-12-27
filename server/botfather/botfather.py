@@ -1266,8 +1266,9 @@ class BotFather(slixmpp.ClientXMPP):
             "webhook_secret": None,
             # Private by default: a new bot enters the public catalog only
             # after the owner explicitly publishes it (/public on or the
-            # app profile toggle). Creation must not equal publication.
+            # app profile toggle) AND moderation approves it.
             "public": False,
+            "moderation_status": "pending",
             "tags": [],
         }
         self._mutate_bots(lambda bots: bots.__setitem__(name, new_rec))
@@ -1286,7 +1287,8 @@ class BotFather(slixmpp.ClientXMPP):
             f"<code>/show {esc(name)}</code> покажет его снова, "
             f"<code>/token {esc(name)}</code> выпустит новый (старый сразу перестанет работать).\n"
             "🔒 Бот <b>не опубликован</b> в каталоге: его видно только вам в /mybots. "
-            f"Чтобы показать всем, отправьте <code>/public {esc(name)} on</code> или включите публикацию на странице бота в приложении.\n"
+            "Новый бот проходит модерацию; после одобрения включите публикацию командой "
+            f"<code>/public {esc(name)} on</code> или на странице бота в приложении.\n"
             "Документация: https://api.hydrachat.online/"
         )
         self.send_secret(bare, reply)
@@ -1304,7 +1306,15 @@ class BotFather(slixmpp.ClientXMPP):
             facts = ["токен " + (masked(_tok) if _tok else "скрыт"),
                      "создан " + str(rec.get("created", "?"))[:10]]
             # Publish state must be visible here: private is the default.
-            facts.append("🌐 в каталоге" if rec.get("public") else "🔒 скрыт из каталога")
+            _mod = str(rec.get("moderation_status") or "approved").lower()
+            if _mod == "pending":
+                facts.append("⏳ на модерации")
+            elif _mod == "rejected":
+                facts.append("⛔ отклонён модератором")
+            elif rec.get("public"):
+                facts.append("🌐 в каталоге")
+            else:
+                facts.append("🔒 скрыт из каталога")
             if rec.get("commands"):
                 facts.append("команд: %d" % len(rec["commands"]))
             block = "\n<b>@%s</b>" % esc(n)
@@ -1341,12 +1351,40 @@ class BotFather(slixmpp.ClientXMPP):
             self.send_text(bare, "Укажите on или off: /public " + name + " on|off")
             return
         pub = val in ("on", "1", "true")
+        if pub:
+            _mod = str((rec or {}).get("moderation_status") or "approved").lower()
+            if _mod == "pending":
+                self.send_text(bare, "⏳ Бот @" + name + " ещё на модерации — публикация в каталоге станет доступна после одобрения.")
+                return True
+            if _mod == "rejected":
+                note = str((rec or {}).get("moderation_note") or "").strip()
+                self.send_text(bare, "⛔ Бот @" + name + " отклонён модератором" + (": " + note if note else "") + ". Исправьте профиль и обратитесь к администрации.")
+                return True
         def _apply(bots):
             fresh = bots.get(name)
-            if fresh:
-                fresh["public"] = pub
-                bots[name] = fresh
-        self._mutate_bots(_apply)
+            if not fresh:
+                return "missing"
+            if pub:
+                # Перепроверяем статус под flock: пока шла команда, модератор
+                # мог отклонить бота, и публиковать его уже нельзя.
+                _fresh_mod = str(fresh.get("moderation_status") or "approved").lower()
+                if _fresh_mod in ("pending", "rejected"):
+                    return _fresh_mod
+            fresh["public"] = pub
+            bots[name] = fresh
+            return "ok"
+        _res = self._mutate_bots(_apply)
+        if _res == "pending":
+            self.send_text(bare, "⏳ Бот @" + name + " ещё на модерации — публикация в каталоге станет доступна после одобрения.")
+            return True
+        if _res == "rejected":
+            _fresh = (self.bots.get(name) or {})
+            _note = str(_fresh.get("moderation_note") or "").strip()
+            self.send_text(bare, "⛔ Бот @" + name + " отклонён модератором" + (": " + _note if _note else "") + ". Публикация недоступна.")
+            return True
+        if _res != "ok":
+            self.send_text(bare, "Бот @" + name + " не найден.")
+            return True
         self.send_text(bare, ("🌐 Бот @" + name + " теперь в публичном каталоге.") if pub else ("🔒 Бот @" + name + " убран из публичного каталога. Он останется в вашем списке /mybots."))
         return True
 

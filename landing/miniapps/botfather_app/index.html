@@ -345,6 +345,8 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
     bad_title:'Некорректное название.',
     bad_short_name:'Некорректное имя/slug. Нужно 3–32 символа: латиница, цифры и «_».',
     bad_permissions:'Недопустимое разрешение. Доступны: network, vpn_status, storage, chat.',
+    moderation_pending:'Бот ещё на модерации — публикация станет доступна после одобрения.',
+    moderation_rejected:'Бот отклонён модератором — публикация недоступна.',
     bad_miniapp_id:'Некорректный id мини-приложения.',
     miniapp_not_found:'Мини-приложение не найдено.',
     miniapp_forbidden:'Это мини-приложение принадлежит другому владельцу.',
@@ -487,18 +489,25 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
     var html = bots.map(function(b){
       var name = esc(b.name);
       var pub = !!b.public;
+      var mst = b.moderation_status || 'approved';
+      var modLabel = mst === 'pending' ? 'На модерации' : (mst === 'rejected' ? 'Отклонён' : '');
+      var canPublish = mst === 'approved';
       var token = b.has_token ? esc(b.token_masked || '•••') : 'нет';
       return '<div class="card">'
         + '<div class="bot-head"><div class="bot-name">@' + name + '</div>'
-        + '<span class="pill ' + (pub ? 'on' : 'off') + '">' + (pub ? 'Публичный' : 'Приватный') + '</span></div>'
+        + '<span class="pill ' + (pub ? 'on' : 'off') + '">' + (pub ? 'Публичный' : 'Приватный') + '</span>'
+        + (modLabel ? ' <span class="pill st st-' + esc(mst) + '">' + esc(modLabel) + '</span>' : '') + '</div>'
         + (b.display_name ? '<div class="bot-meta">' + esc(b.display_name) + '</div>' : '')
         + (b.jid ? '<div class="bot-meta">' + esc(b.jid) + '</div>' : '')
         + (b.description ? '<div class="bot-desc">' + esc(b.description) + '</div>' : '')
+        + (b.moderation_note ? '<div class="bot-meta">Причина: ' + esc(b.moderation_note) + '</div>' : '')
         + '<div class="bot-token">Токен: ' + token + '</div>'
         + '<div class="bot-actions">'
         + '<button class="btn sm" type="button" data-act="token" data-name="' + name + '">Показать токен</button>'
         + '<button class="btn sm ghost" type="button" data-act="reissue" data-name="' + name + '">Перевыпустить</button>'
-        + '<button class="btn sm ghost" type="button" data-act="toggle" data-name="' + name + '" data-public="' + (pub ? '1' : '0') + '">' + (pub ? 'Сделать приватным' : 'Сделать публичным') + '</button>'
+        + (canPublish
+            ? '<button class="btn sm ghost" type="button" data-act="toggle" data-name="' + name + '" data-public="' + (pub ? '1' : '0') + '">' + (pub ? 'Сделать приватным' : 'Сделать публичным') + '</button>'
+            : '<button class="btn sm ghost" type="button" disabled>Публикация после модерации</button>')
         + '<button class="btn sm ghost" type="button" data-act="edit" data-name="' + name + '">Редактировать</button>'
         + '</div></div>';
     }).join('');
@@ -550,7 +559,7 @@ select{width:100%;background:#14171d;border:1px solid #2A2D34;color:#fff;border-
     return apiPost(API + '/botfather/bots', payload).then(function(d){
       document.getElementById('newbot-name').value = '';
       document.getElementById('newbot-desc').value = '';
-      showTokenModal('Бот создан — сохраните токен', d && d.token);
+      showTokenModal('Бот создан — сохраните токен (публикация доступна после модерации)', d && d.token);
       return loadBots();
     }).catch(function(e){
       toast(e.message, 'err');

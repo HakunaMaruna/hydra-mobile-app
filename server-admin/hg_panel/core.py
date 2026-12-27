@@ -332,6 +332,9 @@ def bots_snapshot():
             "webhook_url": r.get("webhook_url"),
             "has_secret": bool(r.get("webhook_secret")),
             "has_token": bool(r.get("token") or r.get("token_sha256")),
+            "public": r.get("public") is True,
+            "moderation_status": str(r.get("moderation_status") or "approved"),
+            "moderation_note": str(r.get("moderation_note") or ""),
         })
     return {"bots": out}
 

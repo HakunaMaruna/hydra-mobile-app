@@ -131,6 +131,10 @@ class AuthAllowlistTest(unittest.TestCase):
             ("POST", "/api/v1/catalog/admin/queue/sub-1/reject"),
             ("POST", "/api/v1/catalog/admin/items/app1/status"),
             ("POST", "/api/v1/catalog/admin/appeals/ap-1/resolve"),
+            ("GET", "/api/v1/botfather/admin/queue"),
+            ("GET", "/api/v1/botfather/admin/metrics"),
+            ("POST", "/api/v1/botfather/admin/bots/echo_bot/approve"),
+            ("POST", "/api/v1/botfather/admin/bots/echo_bot/reject"),
         ):
             self.assertFalse(api.Handler._check_auth(self.h, method, path),
                              "%s %s без сессии не должен проходить" % (method, path))
@@ -154,6 +158,15 @@ class AuthAllowlistTest(unittest.TestCase):
 
 class OwnerDispatchTest(unittest.TestCase):
     """Диспетчеризация owner-роутов на замоканном submissions."""
+
+    def setUp(self):
+        # Идентичность владельца теперь только Basic/initData; в юнит-тесте
+        # подменяем резолвер, чтобы проверить именно диспетчеризацию.
+        self._orig_miniapp_uid = api.Handler._miniapp_uid
+        self.p = patch.object(api.Handler, "_miniapp_uid",
+                              return_value=(USER, ""))
+        self.p.start()
+        self.addCleanup(self.p.stop)
 
     def test_mine_returns_items(self):
         h = _handler("/api/v1/miniapps/mine?user_id=" + USER)
@@ -205,9 +218,19 @@ class OwnerDispatchTest(unittest.TestCase):
 
     def test_bad_user_is_400(self):
         h = _handler("/api/v1/miniapps/app1/submit", {})
-        # нет Basic/initData/user_id → bad_user, submissions не вызывается
-        with patch.object(api.submissions, "submit") as m:
+        # нет Basic/initData → bad_user, submissions не вызывается
+        with patch.object(api.Handler, "_miniapp_uid", return_value=("", "bad_user")), \
+                patch.object(api.submissions, "submit") as m:
             api.Handler.do_POST(h)
+        self.assertEqual(({"error": "bad_user"}, 400), h._responses[-1])
+        self.assertFalse(m.called)
+
+    def test_user_id_fallback_removed(self):
+        # Голый user_id в query/теле больше не доказывает личность.
+        h = _handler("/api/v1/miniapps/mine?user_id=" + USER)
+        with patch.object(api.Handler, "_miniapp_uid", self._orig_miniapp_uid), \
+                patch.object(api.submissions, "list_mine") as m:
+            api.Handler.do_GET(h)
         self.assertEqual(({"error": "bad_user"}, 400), h._responses[-1])
         self.assertFalse(m.called)
 

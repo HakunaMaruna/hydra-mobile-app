@@ -111,13 +111,21 @@ def _public_bot_entry(name, r):
         # panel-created bots without the key must not leak into the catalog.
         # True system bots are always public.
         "public": r.get("public") is True or is_system,
+        "moderation_status": str(r.get("moderation_status") or "approved"),
         "tags": normalize_tags(r.get("tags")),
     }
+
+def _bot_moderation_approved(rec):
+    """Статус модерации бота: отсутствие поля = одобрен (legacy-записи)."""
+    st = str((rec or {}).get("moderation_status") or "approved").strip().lower()
+    return st in ("approved", "")
+
 
 def public_bots():
     bots = bots_load()
     entries = [_public_bot_entry(name, bots[name]) for name in bots
-               if (bots[name] or {}).get("public") is True
+               if ((bots[name] or {}).get("public") is True
+                   and _bot_moderation_approved(bots[name]))
                or _is_system_bot(name, bots[name])]
     if "botfather_bot" not in bots:
         # System BotFather lives outside bots.json but is part of the catalog.
@@ -208,7 +216,8 @@ def _bot_is_public(name):
     record = bots_load().get(name)
     if record is None:
         return False
-    return _is_system_bot(name, record) or (record or {}).get("public") is True
+    return _is_system_bot(name, record) or (
+        (record or {}).get("public") is True and _bot_moderation_approved(record))
 
 
 def public_bot_avatar(name):

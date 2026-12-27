@@ -752,8 +752,8 @@
     $content.innerHTML=`
       <div class="pageHead"><div><h1>Боты</h1><p>Bot API-шлюз: https://panel.hydrachat.online/bot&lt;TOKEN&gt;/метод. Токен показывается один раз.</p></div><button class="btn btnPrimary" id="newBot">+ Бот</button></div>
       <div class="panel"><div class="tableWrap"><table>
-        <thead><tr><th>Имя</th><th>JID</th><th>Владелец</th><th>Создан</th><th>Webhook</th><th>Токен</th><th class="right">Действия</th></tr></thead>
-        <tbody id="botRows">${bots.length?bots.map(b=>`<tr data-bot="${esc(b.name)}"><td><strong>${esc(b.name)}</strong></td><td class="mono muted">${esc(b.jid||'')}</td><td>${esc(b.owner||'')}</td><td>${esc((b.created||'').slice(0,10))}</td><td class="mono muted">${b.webhook_url?esc(b.webhook_url):pill('нет')}</td><td>${b.has_token?pill('есть','muted'):pill('нет','danger')}</td><td class="actions"><button class="btn btnSm" data-act="token">Токен</button> <button class="btn btnSm" data-act="webhook">Webhook</button> <button class="btn btnSm btnDanger" data-act="delete">Удалить</button></td></tr>`).join(''):'<tr><td colspan="7" class="empty">Нет ботов</td></tr>'}</tbody>
+        <thead><tr><th>Имя</th><th>JID</th><th>Владелец</th><th>Создан</th><th>Модерация</th><th>Webhook</th><th>Токен</th><th class="right">Действия</th></tr></thead>
+        <tbody id="botRows">${bots.length?bots.map(b=>{const _mst=b.moderation_status||'approved'; return `<tr data-bot="${esc(b.name)}"><td><strong>${esc(b.name)}</strong></td><td class="mono muted">${esc(b.jid||'')}</td><td>${esc(b.owner||'')}</td><td>${esc((b.created||'').slice(0,10))}</td><td>${modStatusPill(_mst)}${b.public?pill('public','pillGreen'):''}</td><td class="mono muted">${b.webhook_url?esc(b.webhook_url):pill('нет')}</td><td>${b.has_token?pill('есть','muted'):pill('нет','danger')}</td><td class="actions"><button class="btn btnSm" data-act="token">Токен</button> <button class="btn btnSm" data-act="webhook">Webhook</button> <button class="btn btnSm btnDanger" data-act="delete">Удалить</button></td></tr>`;}).join(''):'<tr><td colspan="8" class="empty">Нет ботов</td></tr>'}</tbody>
       </table></div></div>`;
     const nb=document.getElementById('newBot');
     if(nb) nb.addEventListener('click', async()=>{
@@ -776,6 +776,95 @@
         renderBots(); return;
       }
       if(act==='delete'){ if(!confirm('Удалить бота '+name+'? Токен перестанет работать.')) return; await apiFetch(base,{method:'DELETE'}); renderBots(); }
+    }));
+  }
+
+  // --- Модерация ботов BotFather ---------------------------------------------
+  // Новые боты создаются со статусом pending и не видны в публичном каталоге,
+  // пока модератор не одобрит запись (или не отклонит с причиной).
+  let botModState = { status:'pending', q:'' };
+  async function updateBotsModBadge(){
+    const badge = document.getElementById('botsModBadge'); if(!badge || !authenticated) return;
+    try {
+      const d = await apiFetch('/api/v1/botfather/admin/queue?status=pending&limit=1');
+      const n = (d && d.total) || 0;
+      badge.textContent = n ? String(n) : '';
+      badge.style.display = n ? '' : 'none';
+    } catch(e) {}
+  }
+  async function renderBotsModeration(){
+    if(!$content) return;
+    renderLoading('Модерация ботов');
+    const params = new URLSearchParams({ status: botModState.status || 'pending', limit:'200', offset:'0' });
+    if(botModState.q) params.set('q', botModState.q);
+    let d;
+    try { d = await apiFetch('/api/v1/botfather/admin/queue?' + params.toString()); }
+    catch(e){ pageError('Модерация ботов', e); return; }
+    const rows = (d && d.entries) || []; const counts = (d && d.counts) || {};
+    const statuses = [['pending','На модерации'],['approved','Одобренные'],['rejected','Отклонённые'],['all','Все']];
+    const body = rows.length ? rows.map(b=>{
+      const st = b.moderation_status || 'approved';
+      const actions = st === 'pending'
+        ? `<button class="btn btnSm btnPrimary" data-bmact="approve" data-bname="${esc(b.name)}">Одобрить</button>
+           <button class="btn btnSm" data-bmact="reject" data-bname="${esc(b.name)}">Отклонить</button>`
+        : (st === 'approved'
+          ? `<button class="btn btnSm" data-bmact="reject" data-bname="${esc(b.name)}">Снять с публикации</button>`
+          : '');
+      return `<tr>
+        <td><strong>${esc(b.name)}</strong><div class="muted" style="font-size:11px">${esc(b.description||'')}</div></td>
+        <td class="mono muted">${esc(b.owner||'—')}</td>
+        <td class="muted">${esc(String(b.created||'').slice(0,19).replace('T',' '))}</td>
+        <td>${b.public?pill('публичный','pillGreen'):pill('приватный')}</td>
+        <td>${modStatusPill(st)}${b.moderation_note?`<div class="muted" style="font-size:11px">${esc(b.moderation_note)}</div>`:''}</td>
+        <td class="actions">${actions}<a class="btn btnSm" href="${esc(b.profile_url||'#')}" target="_blank" rel="noopener noreferrer">Профиль</a></td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="6" class="empty">Нет ботов</td></tr>';
+    $content.innerHTML = `
+      <div class="pageHead"><div><h1>Модерация ботов</h1><p>Новые боты BotFather ждут одобрения. После одобрения владелец может включить публикацию в каталоге.</p></div><div class="rowActions"><button class="btn" id="bmRefresh">Обновить</button></div></div>
+      <div class="cards">
+        ${card('Ждут решения', counts.pending||0, 'pending')}
+        ${card('Одобрены', counts.approved||0, 'approved')}
+        ${card('Отклонены', counts.rejected||0, 'rejected')}
+        ${card('Всего ботов', (counts.pending||0)+(counts.approved||0)+(counts.rejected||0), 'в реестре')}
+      </div>
+      <div class="panel" style="padding:0">
+        <div class="toolbar">
+          <select id="bmStatus">${statuses.map(([v,l])=>`<option value="${v}" ${botModState.status===v?'selected':''}>${esc(l)}</option>`).join('')}</select>
+          <input id="bmQ" placeholder="Поиск: имя / владелец / описание" value="${esc(botModState.q)}"/>
+          <button class="btn btnPrimary" id="bmApply">Применить</button>
+        </div>
+        <div class="tableWrap"><table>
+          <thead><tr><th>Бот</th><th>Владелец</th><th>Создан</th><th>Видимость</th><th>Модерация</th><th class="right">Действия</th></tr></thead>
+          <tbody>${body}</tbody></table></div>
+        <div class="tableFooter"><span class="muted">Показано: ${rows.length} · всего: ${(d&&d.total)||0}</span></div>
+      </div>`;
+    const apply = ()=>{
+      botModState.status = document.getElementById('bmStatus')?.value || 'pending';
+      botModState.q = (document.getElementById('bmQ')?.value || '').trim();
+      renderBotsModeration();
+    };
+    document.getElementById('bmRefresh')?.addEventListener('click', renderBotsModeration);
+    document.getElementById('bmApply')?.addEventListener('click', apply);
+    document.getElementById('bmStatus')?.addEventListener('change', apply);
+    document.getElementById('bmQ')?.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); apply(); } });
+    $content.querySelectorAll('[data-bmact]').forEach(btn=>btn.addEventListener('click', async()=>{
+      const name = btn.dataset.bname; const act = btn.dataset.bmact; if(!name||!act) return;
+      let note = '';
+      if(act==='reject'){
+        note = prompt('Причина отклонения/снятия бота @'+name+' (обязательно)');
+        if(note===null) return;
+        note = note.trim();
+        if(!note){ alert('Причина обязательна'); return; }
+      } else {
+        const n = prompt('Комментарий (необязательно)', '');
+        if(n===null) return;
+        note = n.trim();
+      }
+      try {
+        await apiFetch('/api/v1/botfather/admin/bots/'+encodeURIComponent(name)+'/'+act, {method:'POST', body:JSON.stringify({note})});
+        updateBotsModBadge();
+        renderBotsModeration();
+      } catch(e){ alert('Ошибка: '+(e?.message||e)); }
     }));
   }
 
@@ -2223,7 +2312,7 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
     document.getElementById('auditNext')?.addEventListener('click', () => { auditState.offset += auditState.limit; renderAudit(); });
   }
 
-  const VALID_PAGES=new Set(['dashboard','users','bans','reports','rooms','channels','groups','sessions','messages','mam','reactions','offline','bots','moderation','vhosts','acl','modules','logs','audit','docs','settings','powerdns','files','tickets']);
+  const VALID_PAGES=new Set(['dashboard','users','bans','reports','rooms','channels','groups','sessions','messages','mam','reactions','offline','bots','moderation','moderation-bots','vhosts','acl','modules','logs','audit','docs','settings','powerdns','files','tickets']);
   function normalizePage(page){ return (page==='channels'||page==='groups') ? 'rooms' : (VALID_PAGES.has(page) ? page : 'dashboard'); }
   function pageFromHash(){ const h=(location.hash||'').replace(/^#/, '').split('?')[0]; return VALID_PAGES.has(h) ? h : null; }
   let currentPage=pageFromHash() || 'dashboard';
@@ -2418,11 +2507,13 @@ ADMIN_ALERT_TELEGRAM_CHAT_ID=...`)}
     else if(currentPage==='docs') renderDocs();
     else if(currentPage==='bots') renderBots();
     else if(currentPage==='moderation') renderModeration();
+    else if(currentPage==='moderation-bots') renderBotsModeration();
     else if(currentPage==='powerdns') renderPowerdns();
     else if(currentPage==='files') renderFiles();
     else if(currentPage==='settings') renderSettings();
     updateReportsBadge().catch(()=>{});
     updateModerationBadge().catch(()=>{});
+    updateBotsModBadge().catch(()=>{});
   }
   window.addEventListener('hashchange', ()=>{ if(authenticated) renderPage(pageFromHash() || 'dashboard'); });
 

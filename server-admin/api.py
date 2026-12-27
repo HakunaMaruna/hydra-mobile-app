@@ -153,6 +153,7 @@ from hg_panel import submissions  # noqa: F401
 # P3: BotFather mini app — создание ботов/токены/публикация приложений и
 # подпись initData. Модуль целиком, чтобы тесты патчили hg_panel.botfather_api.
 from hg_panel import botfather_api  # noqa: F401
+from hg_panel import bot_moderation  # noqa: F401
 
 from hg_panel.spaces import (  # noqa: F401
     approve_join_request, ban_member, create_invite, get_space_for_link,
@@ -318,6 +319,14 @@ def _catalog_mod_notify(owner, action, item_id="", item_title="", note=""):
             text = "⚠️ Ваше приложение «" + title + "» скрыто модератором."
             if note:
                 text += "\nПричина: " + note
+        elif action == "bot_approved":
+            text = "✅ Ваш бот @" + title + " одобрен модератором. Теперь его можно опубликовать в каталоге."
+            if note:
+                text += "\nКомментарий: " + note
+        elif action == "bot_rejected":
+            text = "❌ Ваш бот @" + title + " отклонён модератором."
+            if note:
+                text += "\nПричина: " + note
         else:
             return False
         payload = json.dumps({"chat_id": owner, "text": text}, ensure_ascii=False).encode("utf-8")
@@ -440,6 +449,9 @@ def _miniapp_error_code(code):
         "url_redirect": 502,
         "url_too_many_redirects": 502,
         "miniapp_forbidden": 403,
+        # Модерация ботов BotFather
+        "moderation_pending": 403,
+        "moderation_rejected": 403,
     }.get(str(code or ""), 400)
 
 
@@ -792,12 +804,15 @@ class Handler(BaseHTTPRequestHandler):
                     pass
         return True
 
-    def _miniapp_uid(self, body=None, user_id=""):
+    def _miniapp_uid(self, body=None, legacy_apps=None):
         """Резолв владельца мини-приложения для /api/v1/miniapps/*.
 
-        Порядок тот же, что у каталога (блок _ca_match в do_POST): HTTP Basic
-        (логин XMPP нативного клиента) → подписанный initData (веб-мини-
-        приложение) → переходный fallback на user_id (тело или query).
+        Порядок: HTTP Basic (логин XMPP нативного клиента) → подписанный
+        initData (веб-мини-приложение). Fallback на user_id удалён: чужой
+        идентификатор в теле/query больше не принимается за личность.
+        Для legacy-подписи (общий MINIAPP_SECRET) обязательна привязка к
+        аудитории: непустой app_id, а если передан legacy_apps — входящий в
+        белый список. Per-bot v2-подпись уже привязана к владельцу бота.
         Возвращает (uid, err): uid='' при ошибке, err в ('', 'bad_signature',
         'bad_user'), чтобы хендлер сам выбрал код ответа.
         """
@@ -821,12 +836,11 @@ class Handler(BaseHTTPRequestHandler):
                 _ok, _parsed = verify_init_data(_init_data)
                 if not _ok:
                     return "", "bad_signature"
+                if str(_parsed.get("signature_version") or "") != "2":
+                    _aud = str(_parsed.get("app_id") or "").strip()
+                    if not _aud or (legacy_apps is not None and _aud not in legacy_apps):
+                        return "", "bad_signature"
                 _uid = catalog_valid_user(_parsed.get("user") or _parsed.get("user_id") or "")
-        if not _uid:
-            # Переходный fallback на user_id из тела или query (будет удалён
-            # после обновления клиентов на Basic/initData).
-            _fb = str(user_id or _body.get("user_id") or "").strip()
-            _uid = catalog_valid_user(_fb) if _fb else ""
         if not _uid:
             return "", "bad_user"
         return _uid, ""
@@ -856,6 +870,10 @@ class Handler(BaseHTTPRequestHandler):
                 _ok, _parsed = verify_init_data(_init_data)
                 if not _ok:
                     return "", "bad_signature"
+                if str(_parsed.get("signature_version") or "") != "2":
+                    _aud = str(_parsed.get("app_id") or "").strip()
+                    if _aud not in ("bridge", "bridge_widget"):
+                        return "", "bad_signature"
                 _uid = catalog_valid_user(_parsed.get("user") or _parsed.get("user_id") or "")
         if not _uid:
             return "", "bad_user"
@@ -1590,7 +1608,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not _rate_hit("widgets_mine", self.client_ip(), 30, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
                 _wqs = urllib.parse.parse_qs(parsed.query)
-                _wuid, _werr = self._miniapp_uid(None, (_wqs.get("user_id") or [""])[0])
+                _wuid, _werr = self._miniapp_uid(legacy_apps=("botfather_app",))
                 if _werr:
                     return self.send_json({"error": _werr}, 401 if _werr == "bad_signature" else 400)
                 _witems, _werr = submissions.list_mine(_wuid, item_type="widget")
@@ -1614,7 +1632,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not _rate_hit("widgets_status", self.client_ip(), 30, 60):
                         return self.send_json({"error": "rate_limited"}, 429)
                     _wqs = urllib.parse.parse_qs(parsed.query)
-                    _wuid, _werr = self._miniapp_uid(None, (_wqs.get("user_id") or [""])[0])
+                    _wuid, _werr = self._miniapp_uid(legacy_apps=("botfather_app",))
                     if _werr:
                         return self.send_json({"error": _werr}, 401 if _werr == "bad_signature" else 400)
                     _wst, _werr = submissions.item_status(_wuid, _wg.group(1))
@@ -1686,6 +1704,32 @@ class Handler(BaseHTTPRequestHandler):
                     _limit, _offset = 50, 0
                 self.send_json(catalog_admin_reports(status=_status, limit=_limit, offset=_offset))
                 return
+
+            # --- BotFather bot moderation (admin-only): новые боты ждут
+            # одобрения, после чего владелец может публиковать их в каталоге.
+            if path == "/api/v1/botfather/admin/queue":
+                _bmqs = urllib.parse.parse_qs(parsed.query)
+                def _bq(name, default=""):
+                    return (_bmqs.get(name) or [default])[0].strip()
+                try:
+                    _bmlimit = max(1, min(int(_bq("limit", "50") or 50), 200))
+                    _bmoffset = max(0, int(_bq("offset", "0") or 0))
+                except ValueError:
+                    _bmlimit, _bmoffset = 50, 0
+                return self.send_json(bot_moderation.list_bots(
+                    status=_bq("status", "pending"),
+                    q=_bq("q") or None,
+                    limit=_bmlimit,
+                    offset=_bmoffset,
+                ))
+            if path == "/api/v1/botfather/admin/metrics":
+                return self.send_json(bot_moderation.metrics())
+            _bmq = re.fullmatch(r"/api/v1/botfather/admin/queue/([a-z0-9_]+)", path)
+            if _bmq:
+                _entry, _err = bot_moderation.get_bot(_bmq.group(1))
+                if _err:
+                    return self.send_json({"error": _err}, _miniapp_error_code(_err))
+                return self.send_json({"ok": True, "entry": _entry})
 
             # --- Catalog v1 moderation (P1): admin-only, NOT in the allowlist —
             # _check_auth above already enforced the admin session (+ role gate).
@@ -1768,7 +1812,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not _rate_hit("botfather_get", self.client_ip(), 60, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
                 _bqs = urllib.parse.parse_qs(parsed.query)
-                _uid, _uerr = self._miniapp_uid(None, (_bqs.get("user_id") or [""])[0])
+                _uid, _uerr = self._miniapp_uid(legacy_apps=("botfather_app",))
                 if _uerr:
                     return self.send_json({"error": _uerr}, 401 if _uerr == "bad_signature" else 400)
                 if path == "/api/v1/botfather/bots":
@@ -1799,7 +1843,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not _rate_hit("miniapps_mine", self.client_ip(), 30, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
                 _qs = urllib.parse.parse_qs(parsed.query)
-                _uid, _uerr = self._miniapp_uid(None, (_qs.get("user_id") or [""])[0])
+                _uid, _uerr = self._miniapp_uid(legacy_apps=("botfather_app",))
                 if _uerr:
                     return self.send_json({"error": _uerr}, 401 if _uerr == "bad_signature" else 400)
                 _items, _err = submissions.list_mine(_uid)
@@ -1811,7 +1855,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not _rate_hit("miniapps_status", self.client_ip(), 30, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
                 _qs = urllib.parse.parse_qs(parsed.query)
-                _uid, _uerr = self._miniapp_uid(None, (_qs.get("user_id") or [""])[0])
+                _uid, _uerr = self._miniapp_uid(legacy_apps=("botfather_app",))
                 if _uerr:
                     return self.send_json({"error": _uerr}, 401 if _uerr == "bad_signature" else 400)
                 _st, _err = submissions.item_status(_uid, _msg.group(1))
@@ -2398,6 +2442,9 @@ class Handler(BaseHTTPRequestHandler):
                 ok, parsed = verify_init_data(init_data)
                 if not ok:
                     return self.send_json({"ok": False, "error": "bad_signature"}, 401)
+                if (str(parsed.get("signature_version") or "") != "2"
+                        and not str(parsed.get("app_id") or "").strip()):
+                    return self.send_json({"ok": False, "error": "bad_signature"}, 401)
                 return self.send_json({"ok": True, "user": parsed.get("user"), "data": parsed})
             if path == "/api/v1/rooms/apps":
                 _rme = ""
@@ -2470,6 +2517,9 @@ class Handler(BaseHTTPRequestHandler):
                         _ok, _parsed = verify_init_data(_init_data)
                         if not _ok:
                             return self.send_json({"error": "bad_signature"}, 401)
+                        if (str(_parsed.get("signature_version") or "") != "2"
+                                and not str(_parsed.get("app_id") or "").strip()):
+                            return self.send_json({"error": "bad_signature"}, 401)
                         _uid = catalog_valid_user(_parsed.get("user") or _parsed.get("user_id") or "")
                 if not _uid:
                     return self.send_json({"error": "bad_user"}, 400)
@@ -2539,7 +2589,7 @@ class Handler(BaseHTTPRequestHandler):
             _bf_tok = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/token", path)
             _bf_upd = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/update", path)
             if path in ("/api/v1/botfather/bots", "/api/v1/botfather/apps", "/api/v1/botfather/widgets") or _bf_tok or _bf_upd:
-                _uid, _uerr = self._miniapp_uid(body, str(body.get("user_id") or ""))
+                _uid, _uerr = self._miniapp_uid(body, legacy_apps=("botfather_app",))
                 if _uerr:
                     return self.send_json({"error": _uerr}, 401 if _uerr == "bad_signature" else 400)
                 if path == "/api/v1/botfather/bots":
@@ -2592,7 +2642,7 @@ class Handler(BaseHTTPRequestHandler):
             _wd_id = re.fullmatch(r"/api/v1/widgets/([a-z0-9_]+)", path)
             _wd_sub = re.fullmatch(r"/api/v1/widgets/([a-z0-9_]+)/(submit|withdraw|appeal)", path)
             if _wd_new or _wd_id or _wd_sub:
-                _wuid, _werr = self._miniapp_uid(body, str(body.get("user_id") or ""))
+                _wuid, _werr = self._miniapp_uid(body, legacy_apps=("botfather_app",))
                 if _werr:
                     return self.send_json({"error": _werr}, 401 if _werr == "bad_signature" else 400)
                 if _wd_new:
@@ -2644,7 +2694,7 @@ class Handler(BaseHTTPRequestHandler):
             _mi_id = re.fullmatch(r"/api/v1/miniapps/([a-z0-9_]+)", path)
             _mi_sub = re.fullmatch(r"/api/v1/miniapps/([a-z0-9_]+)/(submit|withdraw|appeal)", path)
             if _mi_new or _mi_id or _mi_sub:
-                _uid, _uerr = self._miniapp_uid(body, str(body.get("user_id") or ""))
+                _uid, _uerr = self._miniapp_uid(body, legacy_apps=("botfather_app",))
                 if _uerr:
                     return self.send_json({"error": _uerr}, 401 if _uerr == "bad_signature" else 400)
                 if _mi_new:
@@ -2691,6 +2741,31 @@ class Handler(BaseHTTPRequestHandler):
             # --- Catalog v1 moderation (P1): admin-only, session/CSRF enforced
             # by _check_auth above. actor — admin-пользователь из сессии.
             _actor = self._admin_actor()
+            _bmod_app = re.fullmatch(r"/api/v1/botfather/admin/bots/([a-z0-9_]+)/approve", path)
+            _bmod_rej = re.fullmatch(r"/api/v1/botfather/admin/bots/([a-z0-9_]+)/reject", path)
+            if _bmod_app or _bmod_rej:
+                _bname = (_bmod_app or _bmod_rej).group(1)
+                _bnote = str(body.get("note") or "").strip()
+                if _bmod_rej and not _bnote:
+                    return self.send_json({"error": "note_required"}, 400)
+                _bres, _berr = (bot_moderation.approve if _bmod_app
+                                else bot_moderation.reject)(_actor, _bname, _bnote)
+                if _berr:
+                    return self.send_json({"error": _berr}, _miniapp_error_code(_berr))
+                self.audit("botfather.bot_" + ("approve" if _bmod_app else "reject"),
+                           _bname, details=("note=" + _bnote[:120]) if _bnote else "")
+                invalidate_caches()
+                try:
+                    _catalog_mod_notify(
+                        str((_bres or {}).get("owner") or ""),
+                        "bot_approved" if _bmod_app else "bot_rejected",
+                        item_id=_bname,
+                        item_title=_bname,
+                        note=_bnote,
+                    )
+                except Exception:
+                    pass
+                return self.send_json({"ok": True, "bot": _bres})
             _mod_c_app = re.fullmatch(r"/api/v1/catalog/admin/queue/comment/([A-Za-z0-9_-]+)/approve", path)
             _mod_c_rej = re.fullmatch(r"/api/v1/catalog/admin/queue/comment/([A-Za-z0-9_-]+)/reject", path)
             _mod_s_app = re.fullmatch(r"/api/v1/catalog/admin/queue/([A-Za-z0-9_-]+)/approve", path)
@@ -3245,7 +3320,9 @@ class Handler(BaseHTTPRequestHandler):
                               "token_sha256": hashlib.sha256(api_token.encode()).hexdigest(),
                               "api_token_sha256": hashlib.sha256(api_token.encode()).hexdigest(),
                               "xmpp_pass_sha256": hashlib.sha256(xmpp_password.encode()).hexdigest(),
-                              "webhook_url": None, "webhook_secret": None}
+                              "webhook_url": None, "webhook_secret": None,
+                              "public": False, "moderation_status": "approved",
+                              "tags": []}
                 bots_save(bots)
                 _dns_sync_batch("bot", [name])
                 self.audit("bot.create", name)
@@ -3565,7 +3642,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not _rate_hit("miniapps_delete", self.client_ip(), 30, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
                 qs = urllib.parse.parse_qs(parsed.query)
-                _uid, _uerr = self._miniapp_uid(None, (qs.get("user_id") or [""])[0])
+                _uid, _uerr = self._miniapp_uid(legacy_apps=("botfather_app",))
                 if _uerr:
                     return self.send_json({"error": _uerr}, 401 if _uerr == "bad_signature" else 400)
                 _ok, _err = submissions.delete_item(_uid, _md.group(1))

@@ -160,6 +160,13 @@ class InitDataRouteTest(unittest.TestCase):
 
 
 class BotsRouteTest(unittest.TestCase):
+    def setUp(self):
+        self._orig_uid = api.Handler._miniapp_uid
+        self.p = patch.object(api.Handler, "_miniapp_uid",
+                              return_value=(USER, ""))
+        self.p.start()
+        self.addCleanup(self.p.stop)
+
     def test_list_returns_bots(self):
         h = _handler("/api/v1/botfather/bots?user_id=" + USER)
         with patch.object(api.botfather_api, "list_bots",
@@ -171,23 +178,50 @@ class BotsRouteTest(unittest.TestCase):
     def test_list_accepts_signed_initdata_in_query(self):
         # Веб-мини-приложение не имеет пароля: идентичность идёт подписью в query.
         h = _handler("/api/v1/botfather/bots?initData=user%3D" + USER + "%26hash%3Dx")
-        with patch.object(api, "verify_init_data",
-                          return_value=(True, {"user": USER})) as v, \
+        with patch.object(api.Handler, "_miniapp_uid", self._orig_uid), \
+                patch.object(api, "verify_init_data",
+                          return_value=(True, {"user": USER, "app_id": "botfather_app"})) as v, \
                 patch.object(api.botfather_api, "list_bots",
                              return_value={"bots": []}) as m:
             api.Handler.do_GET(h)
         self.assertTrue(v.called)
         self.assertEqual(USER, m.call_args[0][0])
 
+    def test_foreign_app_audience_rejected(self):
+        # initData стороннего мини-приложения нельзя переиспользовать в BotFather.
+        h = _handler("/api/v1/botfather/bots?initData=user%3D" + USER + "%26app_id%3Dother_app%26hash%3Dx")
+        with patch.object(api.Handler, "_miniapp_uid", self._orig_uid), \
+                patch.object(api, "verify_init_data",
+                          return_value=(True, {"user": USER, "app_id": "other_app"})), \
+                patch.object(api.botfather_api, "list_bots") as m:
+            api.Handler.do_GET(h)
+        self.assertEqual(({"error": "bad_signature"}, 401), h._responses[-1])
+        self.assertFalse(m.called)
+
+    def test_v2_bot_audience_allowed(self):
+        # Per-bot v2-подпись не требует legacy app_id.
+        h = _handler("/api/v1/botfather/bots?initData=user%3D" + USER + "%26hash%3Dx")
+        with patch.object(api.Handler, "_miniapp_uid", self._orig_uid), \
+                patch.object(api, "verify_init_data",
+                          return_value=(True, {"user": USER, "bot": "echo_bot", "signature_version": "2"})), \
+                patch.object(api.botfather_api, "list_bots",
+                             return_value={"bots": []}) as m:
+            api.Handler.do_GET(h)
+        self.assertEqual(200, h._responses[-1][1])
+        self.assertEqual(USER, m.call_args[0][0])
+
     def test_bad_signature_is_401(self):
         h = _handler("/api/v1/botfather/bots?initData=user%3D" + USER + "%26hash%3Dbad")
-        with patch.object(api, "verify_init_data", return_value=(False, {})):
+        with patch.object(api.Handler, "_miniapp_uid", self._orig_uid), \
+                patch.object(api, "verify_init_data", return_value=(False, {})):
             api.Handler.do_GET(h)
         self.assertEqual(({"error": "bad_signature"}, 401), h._responses[-1])
 
     def test_missing_identity_is_400(self):
         h = _handler("/api/v1/botfather/bots")
-        with patch.object(api.botfather_api, "list_bots") as m:
+        with patch.object(api.Handler, "_miniapp_uid", self._orig_uid), \
+                patch.object(api.Handler, "_me_user_bare", return_value=""), \
+                patch.object(api.botfather_api, "list_bots") as m:
             api.Handler.do_GET(h)
         self.assertEqual(({"error": "bad_user"}, 400), h._responses[-1])
         self.assertFalse(m.called)
@@ -267,6 +301,12 @@ class BotsRouteTest(unittest.TestCase):
 
 
 class AppsRouteTest(unittest.TestCase):
+    def setUp(self):
+        self.p = patch.object(api.Handler, "_miniapp_uid",
+                              return_value=(USER, ""))
+        self.p.start()
+        self.addCleanup(self.p.stop)
+
     def test_publish_dispatches(self):
         h = _handler("/api/v1/botfather/apps",
                      {"user_id": USER, "title": "App", "url": "https://example.com/app"})

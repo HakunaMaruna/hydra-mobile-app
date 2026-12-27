@@ -19,7 +19,7 @@ from unittest import mock
 
 import hg_panel  # noqa: F401  (сначала локальный пакет, как в test_moderation_api)
 
-from hg_panel import botfather_api, catalog, submissions
+from hg_panel import botfather_api, bot_moderation, catalog, submissions
 
 
 class BaseCase(unittest.TestCase):
@@ -256,16 +256,42 @@ class UpdateBotTest(BaseCase):
         with self._ej_ok():
             self.assertIsNone(botfather_api.create_bot("a@localhost", "upd_bot")[1])
 
+    def test_new_bot_requires_moderation_before_public(self):
+        view, err = botfather_api.update_bot("a@localhost", "upd_bot", {"public": True})
+        self.assertIsNone(view)
+        self.assertEqual("moderation_pending", err)
+        self.assertEqual("pending", botfather_api.list_bots("a@localhost")["bots"][0]["moderation_status"])
+        self.assertEqual((None, "pending"), (None, bot_moderation.list_bots("pending")["entries"][0]["moderation_status"]))
+
+    def test_rejected_bot_cannot_be_public(self):
+        res, err = bot_moderation.reject("root", "upd_bot", "spam")
+        self.assertIsNone(err)
+        self.assertEqual("rejected", res["moderation_status"])
+        view, err = botfather_api.update_bot("a@localhost", "upd_bot", {"public": True})
+        self.assertIsNone(view)
+        self.assertEqual("moderation_rejected", err)
+
     def test_update_fields_and_public_toggle(self):
+        # После одобрения модератором публикация снова доступна.
+        res, err = bot_moderation.approve("root", "upd_bot", "")
+        self.assertIsNone(err)
         view, err = botfather_api.update_bot("a@localhost", "upd_bot", {
             "display_name": "Echo", "description": "desc", "about_text": "about",
-            "tags": "news, weather", "public": True,
+            "tags": "news, weather",
         })
         self.assertIsNone(err)
         self.assertEqual("Echo", view["display_name"])
         self.assertEqual("desc", view["description"])
         self.assertEqual("about", view["about_text"])
         self.assertEqual(["news", "weather"], view["tags"])
+        # Правка контента одобренного бота отправляет его на повторную модерацию.
+        self.assertEqual("pending", view["moderation_status"])
+        self.assertFalse(view["public"])
+        self.assertEqual((None, "moderation_pending"),
+                         botfather_api.update_bot("a@localhost", "upd_bot", {"public": True}))
+        self.assertIsNone(bot_moderation.approve("root", "upd_bot", "")[1])
+        view, err = botfather_api.update_bot("a@localhost", "upd_bot", {"public": True})
+        self.assertIsNone(err)
         self.assertTrue(view["public"])
 
     def test_unknown_bot_and_foreign_owner(self):
@@ -404,7 +430,7 @@ class PublishAppTest(BaseCase):
 class SignInitDataTest(BaseCase):
     def test_round_trip_verifies(self):
         with mock.patch.object(botfather_api.miniapps, "MINIAPP_SECRET", "s3cret"):
-            res, err = botfather_api.sign_init_data("Alice@Localhost")
+            res, err = botfather_api.sign_init_data("Alice@Localhost", app_id="botfather_app")
             self.assertIsNone(err)
             ok, parsed = botfather_api.miniapps.verify_init_data(res["initData"], secret="s3cret")
         self.assertTrue(ok)
@@ -413,7 +439,7 @@ class SignInitDataTest(BaseCase):
 
     def test_query_string_is_url_encoded(self):
         with mock.patch.object(botfather_api.miniapps, "MINIAPP_SECRET", "s3cret"):
-            res, _ = botfather_api.sign_init_data("a@localhost")
+            res, _ = botfather_api.sign_init_data("a@localhost", app_id="botfather_app")
         # '@' в user не должен ломать парсинг query-строки.
         self.assertIn("user=a%40localhost", res["initData"])
         self.assertEqual(1, res["initData"].count("hash="))
@@ -421,15 +447,17 @@ class SignInitDataTest(BaseCase):
     def test_fails_closed(self):
         for secret in ("", "HydraMiniAppSecret"):
             with mock.patch.object(botfather_api.miniapps, "MINIAPP_SECRET", secret):
-                self.assertEqual((None, "no_secret"), botfather_api.sign_init_data("a@localhost"))
+                self.assertEqual((None, "no_secret"), botfather_api.sign_init_data("a@localhost", app_id="botfather_app"))
         with mock.patch.object(botfather_api.miniapps, "MINIAPP_SECRET", "s3cret"):
-            self.assertEqual((None, "bad_user"), botfather_api.sign_init_data("!!!"))
+            self.assertEqual((None, "bad_user"), botfather_api.sign_init_data("!!!", app_id="botfather_app"))
+            # Legacy-подпись без аудитории запрещена.
+            self.assertEqual((None, "bad_app_id"), botfather_api.sign_init_data("a@localhost"))
 
     def test_signature_changes_with_secret(self):
         with mock.patch.object(botfather_api.miniapps, "MINIAPP_SECRET", "one"):
-            a, _ = botfather_api.sign_init_data("a@localhost", auth_date=1000, query_id="q")
+            a, _ = botfather_api.sign_init_data("a@localhost", auth_date=1000, query_id="q", app_id="botfather_app")
         with mock.patch.object(botfather_api.miniapps, "MINIAPP_SECRET", "two"):
-            b, _ = botfather_api.sign_init_data("a@localhost", auth_date=1000, query_id="q")
+            b, _ = botfather_api.sign_init_data("a@localhost", auth_date=1000, query_id="q", app_id="botfather_app")
         self.assertNotEqual(a["initData"], b["initData"])
 
 
