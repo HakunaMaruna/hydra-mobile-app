@@ -823,6 +823,11 @@ class Handler(BaseHTTPRequestHandler):
                     return "", "bad_signature"
                 _uid = catalog_valid_user(_parsed.get("user") or _parsed.get("user_id") or "")
         if not _uid:
+            # Переходный fallback на user_id из тела или query (будет удалён
+            # после обновления клиентов на Basic/initData).
+            _fb = str(user_id or _body.get("user_id") or "").strip()
+            _uid = catalog_valid_user(_fb) if _fb else ""
+        if not _uid:
             return "", "bad_user"
         return _uid, ""
 
@@ -2534,7 +2539,7 @@ class Handler(BaseHTTPRequestHandler):
             _bf_tok = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/token", path)
             _bf_upd = re.fullmatch(r"/api/v1/botfather/bots/([a-z0-9_]+)/update", path)
             if path in ("/api/v1/botfather/bots", "/api/v1/botfather/apps", "/api/v1/botfather/widgets") or _bf_tok or _bf_upd:
-                _uid, _uerr = self._miniapp_uid(body)
+                _uid, _uerr = self._miniapp_uid(body, str(body.get("user_id") or ""))
                 if _uerr:
                     return self.send_json({"error": _uerr}, 401 if _uerr == "bad_signature" else 400)
                 if path == "/api/v1/botfather/bots":
@@ -2587,7 +2592,7 @@ class Handler(BaseHTTPRequestHandler):
             _wd_id = re.fullmatch(r"/api/v1/widgets/([a-z0-9_]+)", path)
             _wd_sub = re.fullmatch(r"/api/v1/widgets/([a-z0-9_]+)/(submit|withdraw|appeal)", path)
             if _wd_new or _wd_id or _wd_sub:
-                _wuid, _werr = self._miniapp_uid(body)
+                _wuid, _werr = self._miniapp_uid(body, str(body.get("user_id") or ""))
                 if _werr:
                     return self.send_json({"error": _werr}, 401 if _werr == "bad_signature" else 400)
                 if _wd_new:
@@ -2639,7 +2644,7 @@ class Handler(BaseHTTPRequestHandler):
             _mi_id = re.fullmatch(r"/api/v1/miniapps/([a-z0-9_]+)", path)
             _mi_sub = re.fullmatch(r"/api/v1/miniapps/([a-z0-9_]+)/(submit|withdraw|appeal)", path)
             if _mi_new or _mi_id or _mi_sub:
-                _uid, _uerr = self._miniapp_uid(body)
+                _uid, _uerr = self._miniapp_uid(body, str(body.get("user_id") or ""))
                 if _uerr:
                     return self.send_json({"error": _uerr}, 401 if _uerr == "bad_signature" else 400)
                 if _mi_new:
