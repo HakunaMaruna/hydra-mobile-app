@@ -497,7 +497,7 @@
             android:layout_marginTop="4dp"
             android:background="@color/hg_outline" android:visibility="gone"/>
         <LinearLayout android:id="@+id/commentActionRow"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical"
             android:paddingStart="@dimen/hg_bubble_padding_h"
             android:paddingEnd="@dimen/hg_bubble_padding_h"
@@ -507,10 +507,9 @@
             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                 android:src="@drawable/ic_comment" android:contentDescription="@null"/>
             <TextView android:id="@+id/commentActionText"
-                android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginStart="10dp"
                 android:lineSpacingExtra="2dp"
-                android:paddingBottom="8dp"
                 android:text="@string/channel_comment_action"
                 android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.Body"/>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -610,7 +609,7 @@
             android:layout_marginTop="6dp"
             android:background="@color/hg_outline" android:visibility="gone"/>
         <LinearLayout android:id="@+id/articleCommentActionRow"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical"
             android:paddingTop="8dp" android:paddingBottom="6dp"
             android:background="?attr/selectableItemBackground"
@@ -618,10 +617,9 @@
             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                 android:src="@drawable/ic_comment" android:contentDescription="@null"/>
             <TextView android:id="@+id/articleCommentActionText"
-                android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginStart="10dp"
                 android:lineSpacingExtra="2dp"
-                android:paddingBottom="8dp"
                 android:text="@string/channel_comment_action"
                 android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.Body"/>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
