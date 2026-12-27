@@ -237,6 +237,18 @@ public final class ConnectionManager {
         XMPPTCPConnectionConfiguration.Builder b = XMPPTCPConnectionConfiguration.builder();
         b.setXmppDomain(xmpp.domain);
         b.setHost(xmpp.host);
+        // Smack's bundled minidns resolver can return an empty host lookup
+        // (no endpoints AND no failures), which trips an AssertionError in
+        // RemoteXmppTcpConnectionEndpoints.lookup and leaves the app stuck on
+        // "Подключение…". Resolve the configured host with Android's own
+        // resolver and hand Smack the concrete address so no DNS is needed.
+        try {
+            java.net.InetAddress addr = java.net.InetAddress.getByName(xmpp.host);
+            b.setHostAddress(addr);
+        } catch (Throwable t) {
+            com.haligali.messenger.util.DiagLog.w("XMPP",
+                    "host resolve failed for " + xmpp.host + ": " + t);
+        }
         b.setPort(xmpp.port);
         b.setUsernameAndPassword(username, password);
         b.setResource(Resourcepart.from(xmpp.resource));
