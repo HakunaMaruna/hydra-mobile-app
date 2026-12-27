@@ -1589,6 +1589,22 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (showSig) h.signature.setText(sigText);
         }
         bindLinkPreview(h, m);
+        // A link preview inside a captioned photo bubbles calls applyBubbleLayout()
+        // (fixed 0.74 screen width), which left the pinned photo narrower than
+        // the bubble and created a one-sided gap. Restore the photo-pinned width.
+        if (h.linkPreview != null && h.linkPreview.getVisibility() == View.VISIBLE
+                && h.imageWrap != null && h.imageWrap.getVisibility() == View.VISIBLE
+                && h.body != null && h.body.getVisibility() == View.VISIBLE
+                && h.bubble != null && h.bubble.getLayoutParams() != null) {
+            android.view.ViewGroup.LayoutParams wlp = h.imageWrap.getLayoutParams();
+            int pinnedW = wlp != null ? wlp.width : 0;
+            if (pinnedW > 0) {
+                android.view.ViewGroup.LayoutParams blp = h.bubble.getLayoutParams();
+                blp.width = pinnedW + h.bubble.getPaddingLeft() + h.bubble.getPaddingRight();
+                h.bubble.setLayoutParams(blp);
+                h.body.setMaxWidth(pinnedW);
+            }
+        }
         bindAlbum(h, m);
         bindPoll(h, m);
         bindButtons(h, m);
