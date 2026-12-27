@@ -75,6 +75,116 @@ public class ProfileActivity extends BaseActivity {
         }
     }
 
+    /**
+     * Shows the right key owner: own fingerprint on the own profile, peer
+     * device fingerprints on someone else's. Previously every profile showed
+     * our own fingerprint, which could make a contact's key look "verified"
+     * against the wrong value.
+     */
+    private void bindFingerprint() {
+        final View card = findViewById(R.id.fingerprintCard);
+        if (card == null) return;
+        if (profileSelf) {
+            String fp = null;
+            try { fp = XmppManager.get(this).omemoFingerprint(); } catch (Throwable ignored) {}
+            if (fp == null || fp.isEmpty()) {
+                card.setVisibility(View.GONE);
+                return;
+            }
+            java.util.List<com.haligali.messenger.util.OmemoTrustStore.PeerDevice> own =
+                    new java.util.ArrayList<>();
+            own.add(new com.haligali.messenger.util.OmemoTrustStore.PeerDevice(
+                    profileJid, 0, fp, "", com.haligali.messenger.util.OmemoTrustStore.STATE_VERIFIED));
+            renderFingerprint(own, true);
+            return;
+        }
+
+        final String target = profileJid;
+        // Cached keys first so the card does not flash empty, then refresh from
+        // the peer's published device list off the main thread.
+        java.util.Map<Integer, String> noLive = new java.util.HashMap<>();
+        final java.util.List<com.haligali.messenger.util.OmemoTrustStore.PeerDevice> cached =
+                com.haligali.messenger.util.OmemoTrustStore.describe(this, target, noLive);
+        if (cached.isEmpty()) card.setVisibility(View.GONE);
+        else renderFingerprint(cached, false);
+
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            java.util.List<com.haligali.messenger.util.OmemoTrustStore.PeerDevice> keys = null;
+            try { keys = XmppManager.get(app).omemoPeerKeys(target); } catch (Throwable ignored) {}
+            final java.util.List<com.haligali.messenger.util.OmemoTrustStore.PeerDevice> result = keys;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (!target.equals(profileJid)) return;
+                if (result != null && !result.isEmpty()) {
+                    renderFingerprint(result, false);
+                } else if (cached.isEmpty()) {
+                    card.setVisibility(View.GONE);
+                }
+            });
+        }, "profile-peer-keys").start();
+    }
+
+    private void renderFingerprint(
+            java.util.List<com.haligali.messenger.util.OmemoTrustStore.PeerDevice> keys,
+            boolean self) {
+        View card = findViewById(R.id.fingerprintCard);
+        TextView f = findViewById(R.id.fingerprint);
+        TextView status = findViewById(R.id.fingerprintStatus);
+        TextView copy = findViewById(R.id.fingerprintCopy);
+        if (card == null || f == null) return;
+        if (keys == null || keys.isEmpty()) {
+            card.setVisibility(View.GONE);
+            return;
+        }
+        StringBuilder shown = new StringBuilder();
+        StringBuilder raw = new StringBuilder();
+        boolean changed = false;
+        boolean allVerified = true;
+        for (com.haligali.messenger.util.OmemoTrustStore.PeerDevice k : keys) {
+            if (k == null || k.fingerprint == null || k.fingerprint.isEmpty()) continue;
+            if (shown.length() > 0) shown.append("\n\n");
+            if (!self && keys.size() > 1) {
+                shown.append(getString(R.string.key_verification_device, k.deviceId)).append('\n');
+            }
+            shown.append(formatFingerprint(k.fingerprint));
+            if (raw.length() > 0) raw.append('\n');
+            raw.append(k.fingerprint);
+            if (com.haligali.messenger.util.OmemoTrustStore.STATE_CHANGED.equals(k.state)) {
+                changed = true;
+            }
+            if (!com.haligali.messenger.util.OmemoTrustStore.STATE_VERIFIED.equals(k.state)) {
+                allVerified = false;
+            }
+        }
+        if (shown.length() == 0) {
+            card.setVisibility(View.GONE);
+            return;
+        }
+        card.setVisibility(View.VISIBLE);
+        f.setText(shown.toString());
+        if (status != null) {
+            if (self) {
+                status.setText(R.string.encryption_ok);
+            } else if (changed) {
+                status.setText(R.string.key_verification_changed);
+            } else if (allVerified) {
+                status.setText(R.string.key_verification_verified);
+            } else {
+                status.setText(R.string.key_verification_unverified);
+            }
+        }
+        final String rawText = raw.toString();
+        if (copy != null) copy.setOnClickListener(v -> {
+            android.content.ClipboardManager cm =
+                    (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("fingerprint", rawText));
+            }
+            Toast.makeText(this, R.string.fingerprint_copied, Toast.LENGTH_SHORT).show();
+        });
+    }
+
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_profile);
@@ -247,25 +357,7 @@ public class ProfileActivity extends BaseActivity {
             status.setText(statusLabel(jid, st));
         }
         bindAbout();
-
-        // OMEMO fingerprint (informational)
-        try {
-            String fp = XmppManager.get(this).omemoFingerprint();
-            if (fp != null && !fp.isEmpty()) {
-                android.view.View card = findViewById(R.id.fingerprintCard);
-                TextView f = findViewById(R.id.fingerprint);
-                TextView copy = findViewById(R.id.fingerprintCopy);
-                if (card != null) card.setVisibility(android.view.View.VISIBLE);
-                String formatted = formatFingerprint(fp);
-                f.setText(formatted);
-                final String raw = fp;
-                if (copy != null) copy.setOnClickListener(v -> {
-                    android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("fingerprint", raw));
-                    android.widget.Toast.makeText(this, R.string.fingerprint_copied, android.widget.Toast.LENGTH_SHORT).show();
-                });
-            }
-        } catch (Throwable ignored) {}
+        bindFingerprint();
 
         String finalJid = jid;
         String finalTitle = title;
