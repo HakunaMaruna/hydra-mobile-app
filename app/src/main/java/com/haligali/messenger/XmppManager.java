@@ -6269,6 +6269,11 @@ public class XmppManager {
     }
 
     public void sendChatState(@NonNull String toBareJid, @NonNull String state) {
+        // Typing/composing indicators for a MUC room are not part of our
+        // protocol: sending a private type=chat stanza to the room address is
+        // rejected by the server with `not-acceptable`. Rooms never show
+        // per-member typing anyway, so just skip them.
+        if (isConferenceJid(bare(toBareJid))) return;
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return;
         // Typing privacy (device-local): "composing" is simply never sent.
