@@ -86,7 +86,7 @@ public class ProfileActivity extends BaseActivity {
         if (card == null) return;
         if (profileSelf) {
             String fp = null;
-            try { fp = XmppManager.get(this).omemoFingerprint(); } catch (Throwable ignored) {}
+            try { fp = XmppManager.get(this).omemoFingerprint(); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("Profile", "own fingerprint failed: " + t); }
             if (fp == null || fp.isEmpty()) {
                 card.setVisibility(View.GONE);
                 return;
@@ -111,7 +111,7 @@ public class ProfileActivity extends BaseActivity {
         final android.content.Context app = getApplicationContext();
         new Thread(() -> {
             java.util.List<com.haligali.messenger.util.OmemoTrustStore.PeerDevice> keys = null;
-            try { keys = XmppManager.get(app).omemoPeerKeys(target); } catch (Throwable ignored) {}
+            try { keys = XmppManager.get(app).omemoPeerKeys(target); } catch (Throwable t) { com.haligali.messenger.util.DiagLog.w("Profile", "peer keys failed: " + t); }
             final java.util.List<com.haligali.messenger.util.OmemoTrustStore.PeerDevice> result = keys;
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
