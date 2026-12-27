@@ -48,9 +48,9 @@
 ## Статусы
 | ID | Тема | Воркер | Статус |
 |----|------|--------|--------|
-| T1 | Security hardening | W1 | in_progress |
-| T2 | Группы и поиск | W2 | in_progress |
-| T3 | Остров/инсеты/настройки | W3 | in_progress |
+| T1 | Security hardening | W1 | done |
+| T2 | Группы и поиск | W2 | done |
+| T3 | Остров/инсеты/настройки | W3 | done |
 | T4 | QA/эталоны baseline | W4 | in_progress |
-| R1–R4 | Cross-review | A→B→C→D→A | pending |
-| Final | Сборка CI, APK, smoke, отчёт | boss | pending |
+| R1–R3 | Cross-review | W3→W1, W1→W2, W2→W3 | done (находки исправлены) |
+| Final | Сборка CI, APK, smoke, отчёт | boss | build-apk in_progress |
