@@ -66,7 +66,22 @@
                 <data android:scheme="hydra" android:pathPrefix="/app/"/>
                 <data android:scheme="hydra" android:pathPrefix="/emoji/"/>
                 <data android:scheme="hydra" android:pathPrefix="/sticker/"/>
-                <!-- Authority-form deep links: hydra://<section>/<name> -->
+                <data android:scheme="haligali" android:pathPrefix="/c/"/>
+                <data android:scheme="haligali" android:pathPrefix="/join/"/>
+                <data android:scheme="haligali" android:pathPrefix="/chat/"/>
+                <data android:scheme="haligali" android:pathPrefix="/u/"/>
+                <data android:scheme="haligali" android:pathPrefix="/b/"/>
+                <data android:scheme="haligali" android:pathPrefix="/s/"/>
+                <data android:scheme="haligali" android:pathPrefix="/app/"/>
+                <data android:scheme="haligali" android:pathPrefix="/emoji/"/>
+                <data android:scheme="haligali" android:pathPrefix="/sticker/"/>
+            </intent-filter>
+            <!-- Authority-form deep links: hydra://<section>/<name> (separate
+                 filter: paths/hosts from one filter are combined as a matrix). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="hydra" android:host="c"/>
                 <data android:scheme="hydra" android:host="join"/>
                 <data android:scheme="hydra" android:host="chat"/>
@@ -80,7 +95,6 @@
                 <data android:scheme="hydra" android:host="download"/>
                 <data android:scheme="hydra" android:host="stickerpack"/>
                 <data android:scheme="hydra" android:host="my_space"/>
-                <!-- Legacy haligali:// scheme -->
                 <data android:scheme="haligali" android:host="c"/>
                 <data android:scheme="haligali" android:host="join"/>
                 <data android:scheme="haligali" android:host="chat"/>
