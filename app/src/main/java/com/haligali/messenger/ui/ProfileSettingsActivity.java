@@ -62,6 +62,9 @@ public class ProfileSettingsActivity extends BaseActivity {
         setContentView(R.layout.activity_profile_settings);
 
         findViewById(R.id.back).setOnClickListener(v -> finish());
+        // Reserve room for the bottom island/navigation area dynamically instead
+        // of the old hardcoded ScrollView bottom padding.
+        BottomIsland.applyContentClearance(this, R.id.profileScroll);
 
         photoPreview = findViewById(R.id.photoPreview);
         photoPreview.setOutlineProvider(new android.view.ViewOutlineProvider() {

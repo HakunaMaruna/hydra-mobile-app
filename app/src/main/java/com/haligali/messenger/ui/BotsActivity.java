@@ -265,6 +265,7 @@ public class BotsActivity extends BaseActivity {
         retry.setOnClickListener(v -> refreshCatalog());
         updateFilterButton();
         BottomIsland.attach(this, BottomIsland.TAB_BOTS);
+        BottomIsland.applyContentClearance(this, R.id.catalogScroll);
         refreshCatalog();
     }
 

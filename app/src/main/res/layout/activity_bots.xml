@@ -6,11 +6,17 @@
   Структура: шапка → отдельная строка поиска → один ряд выпадающих фильтров →
   прокручиваемая лента с секциями → нижняя панель-остров.
 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="@color/hg_cat_bg">
+    android:background="@color/hg_cat_bg"
+    android:clipChildren="false"
+    android:clipToPadding="false">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
     <!-- Шапка: назад, заголовок, поиск, меню. Ripple-фон без «пузыря». -->
     <LinearLayout
@@ -207,14 +213,14 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:fillViewport="true"
+        android:clipToPadding="false"
         android:overScrollMode="ifContentScrolls"
         android:scrollbars="none">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingBottom="12dp">
+            android:orientation="vertical">
 
             <ProgressBar
                 android:id="@+id/progress"
@@ -401,7 +407,16 @@
                 android:orientation="vertical" />
         </LinearLayout>
     </ScrollView>
+    </LinearLayout>
 
-    <include layout="@layout/island" />
+    <!-- Bottom floating island (dock). Container transparent; island draws itself. -->
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@android:color/transparent"
+        android:clickable="false" android:focusable="false"
+        android:clipChildren="false" android:clipToPadding="false">
+        <include layout="@layout/island"/>
+    </LinearLayout>
 
-</LinearLayout>
+</FrameLayout>

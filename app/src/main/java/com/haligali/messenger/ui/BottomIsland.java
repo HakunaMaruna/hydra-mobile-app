@@ -17,6 +17,11 @@ import androidx.core.content.ContextCompat;
 
 import com.haligali.messenger.R;
 
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.WeakHashMap;
+
 /** Shared bottom "island" nav. Call {@link #attach} from any tab activity. */
 public final class BottomIsland {
 
@@ -32,6 +37,21 @@ public final class BottomIsland {
     private static final int[] ICONS = {R.id.icWall, R.id.icChats, R.id.icSpaces, R.id.icBots};
     // Tabs are icon-only now; titles are kept for accessibility descriptions.
     private static final int[] TITLES = {R.string.tab_wall, R.string.tab_chats, R.string.communities_title, R.string.tab_bots};
+
+    // Visible island geometry without the system navigation inset:
+    // capsule 56dp + top padding 6dp + bottom padding 8dp.
+    private static final int ISLAND_VISIBLE_DP = 56 + 6 + 8;
+    // Extra gap between the last scrollable item and the island.
+    private static final int CONTENT_GAP_DP = 12;
+
+    /**
+     * Content views registered per activity root for bottom clearance above the island.
+     * Значения — WeakReference: сильная ссылка на дочерний View через parent chain
+     * удерживала бы ключ (корень Activity) и не давала экрану собраться GC.
+     */
+    private static final WeakHashMap<View, List<WeakReference<View>>> CLEARANCE_CONTENT = new WeakHashMap<>();
+    /** Last reported bottom window inset per activity root (for screens without an island). */
+    private static final WeakHashMap<View, Integer> BOTTOM_INSETS = new WeakHashMap<>();
 
     private BottomIsland() {}
 
@@ -265,6 +285,75 @@ public final class BottomIsland {
     }
 
     /**
+     * Registers a scrollable content view whose last item must stay above the
+     * floating bottom island and the system navigation bar. Padding is derived
+     * from the real island height plus the navigation inset and a small gap, so
+     * it follows gesture/3-button navigation, insets changes and font scale
+     * instead of a hardcoded dp value.
+     */
+    public static void applyContentClearance(@NonNull Activity a, int contentViewId) {
+        View root = a.findViewById(android.R.id.content);
+        if (root == null) return;
+        View content = root.findViewById(contentViewId);
+        if (content == null) return;
+
+        List<WeakReference<View>> views = CLEARANCE_CONTENT.get(root);
+        if (views == null) {
+            views = new ArrayList<>();
+            CLEARANCE_CONTENT.put(root, views);
+        }
+        boolean already = false;
+        for (WeakReference<View> ref : views) {
+            if (ref.get() == content) { already = true; break; }
+        }
+        if (!already) views.add(new WeakReference<>(content));
+
+        View island = root.findViewById(R.id.islandRoot);
+        if (island == null) {
+            // No island on this screen (profile settings). Reserve the island
+            // height plus the live navigation inset so the last row still clears
+            // the gesture/navigation bar.
+            content.setOnApplyWindowInsetsListener((v, insets) -> {
+                BOTTOM_INSETS.put(root, insets.getSystemWindowInsetBottom());
+                updateContentClearance(a, root);
+                return insets;
+            });
+            content.requestApplyInsets();
+        }
+        updateContentClearance(a, root);
+    }
+
+    private static void updateContentClearance(Activity a, View root) {
+        List<WeakReference<View>> views = CLEARANCE_CONTENT.get(root);
+        if (views == null || views.isEmpty()) return;
+
+        Integer storedInset = BOTTOM_INSETS.get(root);
+        int bottomInset = storedInset == null ? 0 : storedInset;
+        View island = root.findViewById(R.id.islandRoot);
+
+        // The island root's own bottom padding already contains the navigation
+        // inset (see applyInsets); add the gap only once.
+        int islandHeight;
+        if (island != null) {
+            int fallbackPadding = (bottomInset > 0) ? 0 : dp(a, 6); // 14dp fallback vs 8dp inset
+            int fallbackIsland = dp(a, ISLAND_VISIBLE_DP) + bottomInset + fallbackPadding;
+            islandHeight = Math.max(island.getHeight(), fallbackIsland);
+        } else {
+            islandHeight = dp(a, ISLAND_VISIBLE_DP) + bottomInset;
+        }
+        int clearance = islandHeight + dp(a, CONTENT_GAP_DP);
+
+        for (WeakReference<View> ref : views) {
+            View content = ref == null ? null : ref.get();
+            if (content == null) continue;
+            if (content.getPaddingBottom() != clearance) {
+                content.setPaddingRelative(content.getPaddingStart(), content.getPaddingTop(),
+                        content.getPaddingEnd(), clearance);
+            }
+        }
+    }
+
+    /**
      * Keep the island above the gesture/navigation bar. The XML padding is the
      * no-inset fallback; when insets are available we use 8 dp + the inset.
      */
@@ -277,11 +366,16 @@ public final class BottomIsland {
         final int fallback = dp(a, 14);
         island.setOnApplyWindowInsetsListener((v, insets) -> {
             int bottom = insets.getSystemWindowInsetBottom();
+            BOTTOM_INSETS.put(root, bottom);
             int pad = bottom > 0 ? dp(a, 8) + bottom : fallback;
             v.setPaddingRelative(start, top, end, pad);
+            updateContentClearance(a, root);
             return insets;
         });
+        island.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) ->
+                updateContentClearance(a, root));
         island.requestApplyInsets();
+        updateContentClearance(a, root);
     }
 
     private static int dp(Activity a, int value) {

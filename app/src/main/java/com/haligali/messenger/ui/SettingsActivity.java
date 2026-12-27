@@ -155,6 +155,7 @@ public class SettingsActivity extends BaseActivity {
 
         findViewById(R.id.back).setOnClickListener(v -> BottomIsland.finishWithTransition(this));
         BottomIsland.attach(this, BottomIsland.TAB_SETTINGS);
+        BottomIsland.applyContentClearance(this, R.id.settingsScroll);
     }
 
     @Override protected void onNewIntent(Intent intent) {

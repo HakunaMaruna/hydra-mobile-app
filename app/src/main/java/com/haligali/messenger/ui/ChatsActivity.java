@@ -99,21 +99,27 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
         me = null; // the "Вы alice / E2E" row was removed from the header
 
         // Список в нормальном вертикальном потоке под шапкой/виджетами/фильтрами.
-        // Нижний островок остаётся overlay — для него оставляем только нижний inset.
+        // Верхний блок получает системный инсет статус-бара, а динамический нижний
+        // отступ под остров/навигацию выставляет BottomIsland.
         final View topOverlay = findViewById(R.id.chatsTopOverlay);
-        final View bottomIsland = findViewById(R.id.islandRoot);
-        if (bottomIsland != null && list != null) {
-            final Runnable adjustListInsets = () -> {
-                int bottom = bottomIsland.getHeight();
-                int padTop = 0; // top overlay теперь в потоке, доп. отступ сверху не нужен
-                int padBottom = bottom > 0 ? bottom : list.getPaddingBottom();
-                if (list.getPaddingTop() != padTop || list.getPaddingBottom() != padBottom) {
-                    list.setPadding(list.getPaddingLeft(), padTop, list.getPaddingRight(), padBottom);
+        if (topOverlay != null) {
+            final int baseTop = topOverlay.getPaddingTop();
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(topOverlay, (v, insets) -> {
+                // На окнах с fitsSystemWindows=true (текущая тема, targetSdk 34)
+                // системные инсеты уже применены декорацией; не добавляем их второй раз.
+                if (v.getRootView() != null && v.getRootView().getFitsSystemWindows()) {
+                    return insets;
                 }
-            };
-            if (topOverlay != null) topOverlay.post(adjustListInsets);
-            bottomIsland.post(adjustListInsets);
-            bottomIsland.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> adjustListInsets.run());
+                androidx.core.graphics.Insets bars = insets.getInsets(
+                        androidx.core.view.WindowInsetsCompat.Type.statusBars()
+                                | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+                int padTop = baseTop + bars.top;
+                if (v.getPaddingTop() != padTop) {
+                    v.setPaddingRelative(v.getPaddingStart(), padTop, v.getPaddingEnd(), v.getPaddingBottom());
+                }
+                return insets;
+            });
+            androidx.core.view.ViewCompat.requestApplyInsets(topOverlay);
         }
 
         // RoomStatusStore нужен для индикаторов удалённой/забаненной комнаты (10.1.2/10.1.3).
@@ -186,6 +192,7 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
 
         // bottom navigation "island" (shared)
         BottomIsland.attach(this, BottomIsland.TAB_CHATS);
+        BottomIsland.applyContentClearance(this, R.id.list);
 
         // Market chat is disabled: purge any leftover thread (exact jid or title).
         try { com.haligali.messenger.data.ChatStore.purgeMarketThreads(); } catch (Throwable ignored) {}

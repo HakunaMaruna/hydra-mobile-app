@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:background="@color/screen_bg"
+    android:background="@color/screen_bg"
     android:clipChildren="false" android:clipToPadding="false">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical">
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical"
@@ -13,8 +16,8 @@
             android:textColor="@color/text_primary" android:textAppearance="@style/TextAppearance.HG.H1" android:layout_marginStart="8dp"/>
     </LinearLayout>
 
-    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:clipToPadding="false" android:scrollbars="none">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="16dp" android:paddingBottom="112dp">
+    <ScrollView android:id="@+id/settingsScroll" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:clipToPadding="false" android:scrollbars="none">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="16dp" android:paddingBottom="16dp">
 
             <!-- My profile shortcut: photo/privacy live in the profile gear,
                  not in app settings. The island Settings tab stays app-only. -->
@@ -326,6 +329,15 @@
                 android:text=""/>
         </LinearLayout>
     </ScrollView>
+    </LinearLayout>
 
-    <include layout="@layout/island"/>
-</LinearLayout>
+    <!-- Bottom floating island (dock). Container transparent; island draws itself. -->
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@android:color/transparent"
+        android:clickable="false" android:focusable="false"
+        android:clipChildren="false" android:clipToPadding="false">
+        <include layout="@layout/island"/>
+    </LinearLayout>
+</FrameLayout>
