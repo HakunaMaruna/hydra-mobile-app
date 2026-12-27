@@ -1119,6 +1119,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // A recycled row must not keep a height from an earlier message.
         lp.height = LinearLayout.LayoutParams.WRAP_CONTENT;
         h.bubble.setLayoutParams(lp);
+        // Quote replies widen the bubble to a readable minimum; clear it so a
+        // recycled holder (e.g. now an article/photo bubble) does not inherit it.
+        h.bubble.setMinimumWidth(0);
         h.bubble.setBackground(new BubbleDrawable(ctx, out,
                 ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out : R.color.hg_bubble_in),
                 ContextCompat.getColor(ctx, out ? R.color.hg_bubble_out_end : R.color.hg_bubble_in_end)));
@@ -1287,6 +1290,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
 
         // Reply preview (XEP-0461-style local quote)
         boolean hasReply = showsQuote(m);
+        // A reply bubble must stay wide enough for the quote card: with
+        // WRAP_CONTENT a one-word reply shrunk the bubble to that word and the
+        // match_parent quote wrapped into a squashed narrow column. Reset to 0
+        // for recycled holders that show no quote.
+        h.bubble.setMinimumWidth(hasReply
+                ? Math.min(maxBubbleW, dp(h, 200)) : 0);
         if (hasReply && h.replyBlock != null) {
             h.replyBlock.setVisibility(View.VISIBLE);
             // Restore the layout-default quote margins/width (voice replies
