@@ -513,6 +513,7 @@
                 android:text="@string/channel_comment_action"
                 android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.Body"/>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
                 android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
         </LinearLayout>
     </LinearLayout>
@@ -623,6 +624,7 @@
                 android:text="@string/channel_comment_action"
                 android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.Body"/>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
                 android:text="›" android:textColor="@color/text_tertiary" android:textSize="22sp"/>
         </LinearLayout>
     </LinearLayout>
