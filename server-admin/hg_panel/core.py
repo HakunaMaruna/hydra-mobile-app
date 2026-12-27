@@ -55,10 +55,11 @@ _EJ_READ_TTL = {
     "list_banned": 120,
     "get_mam_count": 120,
     "get_offline_count": 120,
-    "muc_online_rooms": 60,
-    "get_room_occupants_number": 60,
-    "get_room_affiliations": 60,
-    "get_room_options": 300,
+    "muc_online_rooms": 300,
+    "get_room_occupants_number": 600,
+    "get_room_occupants": 120,
+    "get_room_affiliations": 600,
+    "get_room_options": 1800,
     "get_loglevel": 300,
     "modules_installed": 900,
     "modules_available": 900,
@@ -71,6 +72,10 @@ def _cache_get(store, key):
         if hit and hit[0] > time.time():
             return hit[1]
     return None
+
+_EJ_FAIL_TTL = 30
+ROOMS_CACHE_TTL = 300
+
 
 def _cache_put(store, key, ttl, value):
     with _cache_lock:
@@ -213,11 +218,12 @@ def ej(args, timeout=8):
             out, err, code = hit
             return out if code == 0 else ""
     out, err, code = _ej_run(args, timeout=timeout)
-    # Cache only successful reads: a transient docker exec timeout must not
-    # pin a fake "down/empty" state for the whole TTL (caused false ejabberd
-    # critical alerts in the monitor).
-    if ttl and code == 0:
-        _cache_put(_ej_cache, key, ttl, (out, err, code))
+    # Successful reads are cached for the full TTL. Failures (usually an
+    # ejabberdctl timeout while the server is busy) are cached briefly: without
+    # this, every 10s room refresh retried every failed call, spawning more
+    # Erlang VMs and turning an overload into a permanent storm.
+    if ttl:
+        _cache_put(_ej_cache, key, ttl if code == 0 else min(ttl, _EJ_FAIL_TTL), (out, err, code))
     return out if code == 0 else ""
 
 def ej_result(args, timeout=8):
@@ -229,11 +235,9 @@ def ej_result(args, timeout=8):
             return hit
     res = _ej_run(args, timeout=timeout)
     out, err, code = res
-    # Cache only successful reads: a transient docker exec timeout must not
-    # pin a fake "down/empty" state for the whole TTL (caused false ejabberd
-    # critical alerts in the monitor).
-    if ttl and code == 0:
-        _cache_put(_ej_cache, key, ttl, res)
+    # Negative-cache failures for a short window (see ej() above).
+    if ttl:
+        _cache_put(_ej_cache, key, ttl if code == 0 else min(ttl, _EJ_FAIL_TTL), res)
     return res
 
 _LOG_NOISE_RE = re.compile(
@@ -646,7 +650,7 @@ def user_card(localpart):
     # rooms where user has an affiliation (best effort, bounded by room count)
     rooms_in = []
     try:
-        for room in cached("rooms", 10, rooms):
+        for room in rooms_cached():
             rname = room.get("name") or (room.get("jid") or "").split("@")[0]
             if not rname:
                 continue
@@ -807,6 +811,12 @@ def parse_opts(raw):
         parts=line.split("\t")
         if len(parts)>=2: opts[parts[0].strip()] = parts[1].strip()
     return opts
+
+
+def rooms_cached():
+    """Cached room list. Each refresh spawns ejabberdctl VMs for every room,
+    so keep this coarse (ROOMS_CACHE_TTL) instead of refreshing every 10s."""
+    return cached("rooms", ROOMS_CACHE_TTL, rooms)
 
 
 def rooms():
@@ -1200,4 +1210,4 @@ def snapshot():
         "onlineSessions": online,
     }
 
-__all__ = ['ALLOWED_LOG_FILES', 'BOTS_FILE', 'BOT_NAME_RE', 'CONTAINER', 'DOMAIN', 'HOST', 'MAX_JSON_BODY', 'MESSAGE_TOTALS_TTL', 'MUC_SERVICE', 'PORT', '_EJ_READ_TTL', '_cache', '_cache_generation', '_cache_get', '_cache_lock', '_cache_put', '_cpu_smooth', '_ej_cache', '_ej_run', '_ejabberd_config_dump', '_history', '_inflight', '_lock', '_message_totals', '_message_totals_cache', '_message_totals_lock', '_net_prev', '_prev_cpu', '_refresh_in_background', 'acl_snapshot', 'backup_metrics', 'bans_snapshot', 'bots_load', 'bots_save', 'bots_snapshot', 'builtin_modules_snapshot', 'cached', 'connected_count', 'connected_sessions', 'connected_users', 'cpu_percent', 'disk', 'ej', 'ej_result', 'ej_secret', 'ej_secret_result', 'ejabberd_certificates', 'ejabberd_int', 'ensure_backup_dir', 'int_or_none', 'invalidate_caches', 'kick_session', 'kick_user', 'lines', 'list_backups', 'loadavg', 'logs_snapshot', 'mam_count', 'mem', 'message_rows', 'messages_snapshot', 'modules_snapshot', 'net_bytes', 'net_rate', 'offline_count', 'parallel_map', 'parse_opts', 'raw_lines', 'read_cpu', 'registered_users', 'registered_users_for_host', 'restore_ejabberd_backup', 'room_detail', 'rooms', 'run', 'safe_backup_name', 'safe_name', 'sanitize_config', 'sensitive_config_key', 'session_lines', 'session_target', 'settings_snapshot', 'snapshot', 'tab_field', 'uptime', 'user_card', 'user_rows', 'users_snapshot', 'valid_host', 'valid_localpart', 'valid_reason', 'valid_resource', 'vhost_rows', 'write_json_backup']
+__all__ = ['ALLOWED_LOG_FILES', 'BOTS_FILE', 'BOT_NAME_RE', 'CONTAINER', 'DOMAIN', 'HOST', 'MAX_JSON_BODY', 'MESSAGE_TOTALS_TTL', 'MUC_SERVICE', 'PORT', '_EJ_READ_TTL', '_cache', '_cache_generation', '_cache_get', '_cache_lock', '_cache_put', '_cpu_smooth', '_ej_cache', '_ej_run', '_ejabberd_config_dump', '_history', '_inflight', '_lock', '_message_totals', '_message_totals_cache', '_message_totals_lock', '_net_prev', '_prev_cpu', '_refresh_in_background', 'acl_snapshot', 'backup_metrics', 'bans_snapshot', 'bots_load', 'bots_save', 'bots_snapshot', 'builtin_modules_snapshot', 'cached', 'connected_count', 'connected_sessions', 'connected_users', 'cpu_percent', 'disk', 'ej', 'ej_result', 'ej_secret', 'ej_secret_result', 'ejabberd_certificates', 'ejabberd_int', 'ensure_backup_dir', 'int_or_none', 'invalidate_caches', 'kick_session', 'kick_user', 'lines', 'list_backups', 'loadavg', 'logs_snapshot', 'mam_count', 'mem', 'message_rows', 'messages_snapshot', 'modules_snapshot', 'net_bytes', 'net_rate', 'offline_count', 'parallel_map', 'parse_opts', 'raw_lines', 'read_cpu', 'registered_users', 'registered_users_for_host', 'restore_ejabberd_backup', 'room_detail', 'rooms', 'rooms_cached', 'run', 'safe_backup_name', 'safe_name', 'sanitize_config', 'sensitive_config_key', 'session_lines', 'session_target', 'settings_snapshot', 'snapshot', 'tab_field', 'uptime', 'user_card', 'user_rows', 'users_snapshot', 'valid_host', 'valid_localpart', 'valid_reason', 'valid_resource', 'vhost_rows', 'write_json_backup']

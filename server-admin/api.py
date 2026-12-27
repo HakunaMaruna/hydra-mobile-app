@@ -1046,7 +1046,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not valid_localpart(localpart):
                     return self.send_json({"error": "bad_localpart"}, 400)
                 self.send_json(user_card(localpart))
-            elif path == "/api/rooms": self.send_json(cached("rooms", 10, rooms))
+            elif path == "/api/rooms": self.send_json(rooms_cached())
             elif path == "/api/rooms/maintenance":
                 _qs = urllib.parse.parse_qs(parsed.query)
                 self.send_json(rooms_maintenance((_qs.get("days") or ["90"])[0]))
@@ -1148,7 +1148,7 @@ class Handler(BaseHTTPRequestHandler):
                                               [{**r, "online":"yes" if r.get("online") else "no", "banned":"yes" if r.get("banned") else "no"} for r in rows])
                 self.send_json({"items": rows, "total": len(rows)})
             elif path == "/api/export/rooms":
-                rows = cached("rooms", 10, rooms)
+                rows = rooms_cached()
                 self.send_json({"items": rows, "total": len(rows)})
             elif path == "/api/export/acl":
                 self.send_json(cached("acl", 120, acl_snapshot))
@@ -3079,7 +3079,7 @@ class Handler(BaseHTTPRequestHandler):
                 snap = {
                     "createdAt": int(time.time()*1000),
                     "users": cached("users", 10, user_rows),
-                    "rooms": cached("rooms", 10, rooms),
+                    "rooms": rooms_cached(),
                     "vhosts": cached("vhosts", 30, vhost_rows),
                     "acl": cached("acl", 120, acl_snapshot),
                 }

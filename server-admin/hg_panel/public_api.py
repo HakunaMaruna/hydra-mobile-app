@@ -14,7 +14,7 @@ import socket
 import threading
 import time
 import urllib.parse
-from hg_panel.core import BOT_NAME_RE, DOMAIN, MUC_SERVICE, bots_load, cached, ej, ej_secret, invalidate_caches, lines, registered_users, room_detail, rooms  # noqa: F401
+from hg_panel.core import rooms_cached, BOT_NAME_RE, DOMAIN, MUC_SERVICE, bots_load, cached, ej, ej_secret, invalidate_caches, lines, registered_users, room_detail, rooms  # noqa: F401
 
 # ---------------- Public API (unauthenticated, rate-limited, safe fields only) ----------------
 # Read-only directory/catalog endpoints used by the mobile app and landing
@@ -318,7 +318,7 @@ def public_rooms(since=None, limit=None, offset=None):
         limit = hard_max
     # Bound offset to avoid pathological deep scans from untrusted input.
     offset = max(0, min(100000, _int_or_zero(offset)))
-    rows = cached("rooms", 10, rooms)
+    rows = rooms_cached()
     store = _room_tags_load()
     versions = _room_versions_load()
     now = int(time.time() * 1000)
@@ -409,7 +409,7 @@ def room_tags_set(caller_bare, room_name, raw_tags):
     if not re.fullmatch(r"[a-z0-9_.\-]{1,64}", name):
         return None, None, "bad_room"
     jid = name + "@" + MUC_SERVICE
-    rows = cached("rooms", 10, rooms) or []
+    rows = rooms_cached() or []
     if not any((r.get("name") or "") == name for r in rows):
         return None, None, "room_not_found"
     caller = (caller_bare or "").strip().lower()
