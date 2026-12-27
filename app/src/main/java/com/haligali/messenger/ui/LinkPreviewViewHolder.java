@@ -94,6 +94,14 @@ public class LinkPreviewViewHolder extends RecyclerView.ViewHolder {
             linkImage.setVisibility(View.GONE);
             linkImage.setImageDrawable(null);
             linkImage.setTag(null);
+            // Clear the deterministic height set on bitmap load so a recycled
+            // holder does not inherit the previous photo's aspect height.
+            LinearLayout.LayoutParams ilp =
+                    (LinearLayout.LayoutParams) linkImage.getLayoutParams();
+            if (ilp != null && ilp.height != android.view.ViewGroup.LayoutParams.WRAP_CONTENT) {
+                ilp.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+                linkImage.setLayoutParams(ilp);
+            }
         }
     }
 
@@ -154,6 +162,19 @@ public class LinkPreviewViewHolder extends RecyclerView.ViewHolder {
                     holder.itemView.post(() -> {
                         if (holder.bindPosition != pos) return;
                         holder.linkImage.setImageBitmap(bmp);
+                        // Deterministic height from the real aspect ratio:
+                        // adjustViewBounds alone can measure against stale
+                        // recycled bounds and collapse the photo to a strip.
+                        // Cap tall images at the XML maxHeight (160dp).
+                        int w = holder.linkImage.getWidth();
+                        if (w > 0 && bmp.getWidth() > 0) {
+                            LinearLayout.LayoutParams ilp =
+                                    (LinearLayout.LayoutParams) holder.linkImage.getLayoutParams();
+                            float d = holder.itemView.getResources().getDisplayMetrics().density;
+                            int h = (int) (w * (float) bmp.getHeight() / bmp.getWidth());
+                            ilp.height = Math.max(1, Math.min(h, (int) (160 * d)));
+                            holder.linkImage.setLayoutParams(ilp);
+                        }
                         holder.linkImage.setVisibility(View.VISIBLE);
                     });
                 });
