@@ -56,7 +56,9 @@ jobs:
           # xmpp library that ejabberd 26.09 links, not from its own source.
           curl -fsSL -o xmpp.tar https://repo.hex.pm/tarballs/xmpp-1.13.5.tar
           mkdir -p xmpp && tar xf xmpp.tar -C xmpp && tar xzf xmpp/contents.tar.gz -C xmpp
-          erlc -I xmpp/include -I ejabberd-26.09/include -I ejabberd-26.09/src \
+          curl -fsSL -o fast_xml.tar https://repo.hex.pm/tarballs/fast_xml-1.1.61.tar
+          mkdir -p fast_xml && tar xf fast_xml.tar -C fast_xml && tar xzf fast_xml/contents.tar.gz -C fast_xml
+          erlc -I xmpp/include -I fast_xml/include -I ejabberd-26.09/include -I ejabberd-26.09/src \
                -o beams server/ejabberd/mod_hg_room_events.erl \
                               server/ejabberd/mod_hg_fcm_push.erl
           ls -la beams
