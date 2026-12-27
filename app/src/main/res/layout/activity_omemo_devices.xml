@@ -2,60 +2,314 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="16dp">
+    android:background="@color/screen_bg"
+    android:orientation="vertical">
 
-    <TextView
-        android:id="@+id/omemoDevicesTitle"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Устройства OMEMO"
-        android:textStyle="bold"
-        android:textAppearance="@style/TextAppearance.HG.H2" />
-
-    <TextView
-        android:id="@+id/omemoCurrentDevice"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="Текущее устройство: —" />
-
+    <!-- Шапка в стиле остальных экранов приложения. -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:orientation="horizontal">
+        android:gravity="center_vertical"
+        android:minHeight="64dp"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="8dp">
 
-        <Button
-            android:id="@+id/omemoRefreshBtn"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Обновить" />
+        <ImageButton
+            android:id="@+id/back"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_chat_header_island_circle"
+            android:contentDescription="@string/back"
+            android:elevation="6dp"
+            android:padding="13dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_back"
+            android:tint="@color/chats_text_primary" />
 
-        <Button
-            android:id="@+id/omemoDeleteBtn"
+        <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
-            android:text="Удалить выбранное" />
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/omemo_devices_screen_title"
+            android:textAppearance="@style/TextAppearance.HG.H1"
+            android:textColor="@color/text_primary" />
+
+        <ImageButton
+            android:id="@+id/omemoRefreshBtn"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_chat_header_island_circle"
+            android:contentDescription="@string/omemo_refresh_cd"
+            android:elevation="6dp"
+            android:padding="13dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_refresh"
+            android:tint="@color/chats_text_primary" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/omemoDevicesHint"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="Удаляйте только старые/неизвестные устройства. Текущее устройство удалять нельзя."
-        android:textAppearance="@style/TextAppearance.HG.Caption" />
-
-    <ListView
-        android:id="@+id/omemoDevicesList"
+    <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="12dp"
         android:layout_weight="1"
-        android:choiceMode="singleChoice" />
+        android:clipToPadding="false"
+        android:scrollbars="none">
 
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="24dp">
+
+            <!-- Карточка текущего устройства и его отпечатка. -->
+            <LinearLayout
+                android:id="@+id/omemoCurrentCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_settings_card"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:background="@drawable/bg_icon_circle"
+                        android:contentDescription="@null"
+                        android:padding="10dp"
+                        android:src="@drawable/ic_shield"
+                        android:tint="@color/hg_primary_text" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:letterSpacing="0.04"
+                            android:text="@string/omemo_current_section"
+                            android:textAppearance="@style/TextAppearance.HG.Label"
+                            android:textColor="@color/hg_primary_text" />
+
+                        <TextView
+                            android:id="@+id/omemoCurrentTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/omemo_current_none"
+                            android:textAppearance="@style/TextAppearance.HG.Title"
+                            android:textColor="@color/text_primary" />
+
+                        <TextView
+                            android:id="@+id/omemoCurrentStatus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/omemo_loading"
+                            android:textAppearance="@style/TextAppearance.HG.BodySmall"
+                            android:textColor="@color/text_secondary" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <View
+                    android:id="@+id/omemoCurrentDivider"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="14dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="@color/divider" />
+
+                <LinearLayout
+                    android:id="@+id/omemoFingerprintBlock"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:letterSpacing="0.04"
+                        android:text="@string/omemo_fingerprint_section"
+                        android:textAppearance="@style/TextAppearance.HG.Label"
+                        android:textColor="@color/text_tertiary" />
+
+                    <TextView
+                        android:id="@+id/omemoCurrentFingerprint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:fontFamily="monospace"
+                        android:lineSpacingExtra="4dp"
+                        android:text="@string/omemo_fingerprint_unavailable"
+                        android:textColor="@color/text_primary"
+                        android:textIsSelectable="true"
+                        android:textSize="13sp" />
+
+                    <LinearLayout
+                        android:id="@+id/omemoCopyFp"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingTop="4dp"
+                        android:paddingBottom="4dp">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_copy"
+                            android:tint="@color/hg_primary_text" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:text="@string/omemo_copy_fingerprint"
+                            android:textAppearance="@style/TextAppearance.HG.BodySmall"
+                            android:textColor="@color/hg_primary_text" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Подсказка о безопасном удалении устройств. -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_settings_card"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="14dp">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_info"
+                    android:tint="@color/text_secondary" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:lineSpacingExtra="2dp"
+                    android:text="@string/omemo_devices_hint"
+                    android:textAppearance="@style/TextAppearance.HG.BodySmall"
+                    android:textColor="@color/text_secondary" />
+            </LinearLayout>
+
+            <!-- Заголовок списка устройств. -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/omemo_devices_section"
+                    android:textAppearance="@style/TextAppearance.HG.Label"
+                    android:textColor="@color/hg_primary_text" />
+
+                <TextView
+                    android:id="@+id/omemoDevicesCount"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_badge_soft"
+                    android:paddingStart="8dp"
+                    android:paddingTop="2dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="2dp"
+                    android:text="0"
+                    android:textAppearance="@style/TextAppearance.HG.CaptionStrong"
+                    android:textColor="@color/hg_primary_text" />
+            </LinearLayout>
+
+            <ProgressBar
+                android:id="@+id/omemoLoading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="24dp"
+                android:indeterminateTint="@color/hg_primary" />
+
+            <TextView
+                android:id="@+id/omemoEmpty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:gravity="center"
+                android:text="@string/omemo_list_empty"
+                android:textAppearance="@style/TextAppearance.HG.BodySmall"
+                android:textColor="@color/text_secondary"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/omemoDevicesContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="vertical" />
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- Нижняя панель с единственным основным действием удаления. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/screen_bg"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="16dp">
+
+        <TextView
+            android:id="@+id/omemoSelectHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:gravity="center"
+            android:text="@string/omemo_select_hint"
+            android:textAppearance="@style/TextAppearance.HG.Caption"
+            android:textColor="@color/text_tertiary" />
+
+        <Button
+            android:id="@+id/omemoDeleteBtn"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:background="@drawable/bg_modal_button_danger"
+            android:enabled="false"
+            android:stateListAnimator="@null"
+            android:text="@string/omemo_delete_selected"
+            android:textAllCaps="false"
+            android:textAppearance="@style/TextAppearance.HG.BodyStrong"
+            android:textColor="@color/hg_danger_text" />
+    </LinearLayout>
 </LinearLayout>
