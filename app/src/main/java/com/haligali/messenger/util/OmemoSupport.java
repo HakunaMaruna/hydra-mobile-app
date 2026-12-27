@@ -681,7 +681,14 @@ public final class OmemoSupport {
      */
     private boolean decryptAndDeliver(OmemoManager m, org.jivesoftware.smack.packet.Stanza stanza,
                                       String senderBare, OmemoElement el) throws Exception {
-        OmemoMessage.Received r = m.decrypt(JidCreate.bareFrom(senderBare), el);
+        OmemoMessage.Received r;
+        // Hold the manager monitor while decrypting (same pattern as the MUC
+        // path in XmppManager): Smack's encrypt() and its internal decrypt
+        // listener take Mgr -> session lock order, so an unlocked decrypt
+        // here (session -> Mgr via store callbacks) deadlocks against them.
+        synchronized (m) {
+            r = m.decrypt(JidCreate.bareFrom(senderBare), el);
+        }
         if (r == null) return false;
         if (!verifySender(r)) return false;
         if (r.isKeyTransportMessage()) return false;
