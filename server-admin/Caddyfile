@@ -54,9 +54,6 @@ hydra.h2onetwork.pro {
 		reverse_proxy 172.17.0.1:8787
 	}
 	# Короткие корневые ссылки: /<username>_channel|_group|_bot|_app, /<username>
-	# Short entity links only: no dots (real files like /privacy.html or
-	# /styles.css must reach file_server) and never /upload (media endpoint
-	# below). Otherwise the root-link handler intercepted media uploads.
 	@rootlink {
 		path_regexp rootlink "^/[a-z0-9][a-z0-9_-]{1,63}$"
 		not path /upload
@@ -158,9 +155,6 @@ hydrachat.online {
 		reverse_proxy 172.17.0.1:8787
 	}
 	# Короткие корневые ссылки: /<username>_channel|_group|_bot|_app, /<username>
-	# Short entity links only: no dots (real files like /privacy.html or
-	# /styles.css must reach file_server) and never /upload (media endpoint
-	# below). Otherwise the root-link handler intercepted media uploads.
 	@rootlink {
 		path_regexp rootlink "^/[a-z0-9][a-z0-9_-]{1,63}$"
 		not path /upload
@@ -171,6 +165,13 @@ hydrachat.online {
 	@media path /upload /files/*
 	handle @media {
 		reverse_proxy 172.17.0.1:8081
+	}
+
+	# ejabberd XEP-0363 HTTP Upload (public HTTPS path; ejabberd serves /ejb-upload on :5280)
+	handle /ejb-upload/* {
+		reverse_proxy 172.17.0.1:5280 {
+			header_down -Content-Security-Policy
+		}
 	}
 	# Phone-book mutual discovery (hashed phone identifiers only, no raw numbers).
 	@phonebook path /phonebook/*
@@ -306,6 +307,73 @@ www.hydrachat.online {
 		file_server
 		encode zstd gzip
 	}
+}
+
+app.hydrachat.online {
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+	}
+	@auth path /api/auth/captcha /api/auth/register
+	handle @auth {
+		reverse_proxy 172.17.0.1:8787
+	}
+	@ws path /websocket /websocket/*
+	handle @ws {
+		reverse_proxy 172.17.0.1:5280
+	}
+	@media path /upload /files/*
+	handle @media {
+		reverse_proxy 172.17.0.1:8081
+	}
+	@publicapi path /api/public/*
+	handle @publicapi {
+		reverse_proxy 172.17.0.1:8787
+	}
+	@catalogapi path /api/v1/catalog /api/v1/catalog/* /api/v1/widgets /api/v1/widgets/* /api/v1/rooms/apps
+	handle @catalogapi {
+		reverse_proxy 172.17.0.1:8787
+	}
+	@miniappapi path /api/v1/botfather /api/v1/botfather/* /api/v1/miniapps /api/v1/miniapps/*
+	handle @miniappapi {
+		reverse_proxy 172.17.0.1:8787
+	}
+	# Мост (mini-app «Мосты»): owner-scoped API /api/me/bridge/*.
+	@bridgeapi path /api/me/bridge /api/me/bridge/*
+	handle @bridgeapi {
+		reverse_proxy 172.17.0.1:8787
+	}
+	# Xytor VPS mini-app backend (открывается с same-origin /miniapps/vps/).
+	@vpsapi path /api/me /api/vps/* /api/account /api/account/* /api/servers /api/servers/* /api/locations /api/locations/* /api/plans /api/plans/* /api/images /api/images/* /api/register /api/register/* /api/billing /api/billing/* /api/admin /api/admin/*
+	handle @vpsapi {
+		reverse_proxy https://vps.cluster.h2onetwork.pro {
+			header_up Host vps.cluster.h2onetwork.pro
+		}
+	}
+	@miniapp_static path /miniapps/* /widgets/*
+	handle @miniapp_static {
+		header Cache-Control "no-store"
+		root * /srv/landing
+		file_server
+	}
+	@manifest path /manifest.webmanifest
+	handle @manifest {
+		header Content-Type "application/manifest+json"
+		header Cache-Control "no-cache"
+		root * /srv/web
+		file_server
+	}
+	@sw path /sw.js
+	handle @sw {
+		header Cache-Control "no-cache"
+		root * /srv/web
+		file_server
+	}
+	handle {
+		root * /srv/web
+		file_server
+	}
+	encode zstd gzip
 }
 
 *.app.hydrachat.online {
