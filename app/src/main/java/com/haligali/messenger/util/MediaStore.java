@@ -297,6 +297,29 @@ public final class MediaStore {
      *
      * @return total number of bytes downloaded (IV + ciphertext + tag)
      */
+    /**
+     * Opens the temporary output file, recreating its folder first.
+     *
+     * <p>The system trims the app cache while it runs, so the media folder can be
+     * gone even though it existed a moment ago; without the retry the whole
+     * download failed with {@code open failed: ENOENT}.</p>
+     */
+    @NonNull private static FileOutputStream openTempFile(@NonNull File tmp) throws IOException {
+        File parent = tmp.getParentFile();
+        if (parent != null && !parent.isDirectory()) {
+            //noinspection ResultOfMethodCallIgnored
+            parent.mkdirs();
+        }
+        try {
+            return new FileOutputStream(tmp);
+        } catch (java.io.FileNotFoundException first) {
+            if (parent == null) throw first;
+            //noinspection ResultOfMethodCallIgnored
+            parent.mkdirs();
+            return new FileOutputStream(tmp);
+        }
+    }
+
     static long decryptStream(String urlStr, byte[] key, File tmp, Progress progress,
                               int progressMax, long maxBytes) throws Exception {
         if (urlStr == null || urlStr.trim().isEmpty()) throw new IOException("missing media url");
@@ -318,7 +341,7 @@ public final class MediaStore {
             if (total > maxBytes) throw new IOException("media too large: " + total);
             long totalCipher = total > GCM_IV ? total - GCM_IV : -1;
             try (InputStream in = c.getInputStream();
-                 FileOutputStream fos = new FileOutputStream(tmp)) {
+                 FileOutputStream fos = openTempFile(tmp)) {
                 byte[] iv = readFully(in, GCM_IV);
                 if (iv == null) throw new IOException("empty media");
                 Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");

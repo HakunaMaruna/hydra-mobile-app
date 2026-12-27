@@ -6822,6 +6822,9 @@ public class XmppManager {
         // a visible control message to all participants (and MUC OMEMO uses device
         // lists, not HGKEY1 chat messages).
         if (peerBare == null || isConferenceJid(peerBare)) return;
+        // The "events" peer is a server service, not an account: an announcement
+        // there is rejected with service-unavailable and only fills the log.
+        if ("events".equals(com.haligali.messenger.util.Usernames.localpart(peerBare))) return;
         long now = System.currentTimeMillis();
         if (!force) {
             Long last = keyAnnounceAt.get(peerBare);
