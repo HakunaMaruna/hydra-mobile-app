@@ -12,9 +12,9 @@ connection per active bot and speaks the app crypto protocol
 """
 import asyncio
 import base64
+import hmac
 import fcntl
 import hashlib
-import hmac
 import ipaddress
 import json
 import os
@@ -30,6 +30,22 @@ import urllib.request
 import uuid
 
 import slixmpp
+
+
+_HKDF_SALT = b"Hydra/ECDH-HKDF/v1"
+_HKDF_INFO = b"Hydra/ECDH/fallback"
+
+
+def _hkdf_sha256(ikm: bytes, salt: bytes = _HKDF_SALT, info: bytes = _HKDF_INFO, length: int = 32) -> bytes:
+    prk = hmac.new(salt, ikm, hashlib.sha256).digest()
+    okm = b""
+    t = b""
+    counter = 1
+    while len(okm) < length:
+        t = hmac.new(prk, t + info + bytes([counter]), hashlib.sha256).digest()
+        okm += t
+        counter += 1
+    return okm[:length]
 from aiohttp import web
 
 import botsecrets
@@ -399,7 +415,28 @@ class BotRuntime:
         if pub is None:
             return None
         secret = self.priv.exchange(ec.ECDH(), pub)
+        return _hkdf_sha256(secret)
+
+    def shared_key_legacy(self, bare):
+        pub = self.peer_pubkey(bare)
+        if pub is None:
+            return None
+        secret = self.priv.exchange(ec.ECDH(), pub)
         return hashlib.sha256(secret).digest()
+
+    def decrypt_wire(self, bare, wire_b64):
+        raw = base64.b64decode(wire_b64)
+        last = None
+        for key in (self.shared_key(bare), self.shared_key_legacy(bare)):
+            if key is None:
+                continue
+            try:
+                return AESGCM(key).decrypt(raw[:12], raw[12:], None).decode("utf-8")
+            except Exception as e:
+                last = e
+        if last is not None:
+            raise last
+        return None
 
     # -- lifecycle --
     def start(self):
@@ -505,9 +542,7 @@ class BotRuntime:
                     self._announce(bare)
                     return
                 try:
-                    key = self.shared_key(bare)
-                    raw = base64.b64decode(body[len("HGENC1:"):])
-                    text = AESGCM(key).decrypt(raw[:12], raw[12:], None).decode("utf-8")
+                    text = self.decrypt_wire(bare, body[len("HGENC1:"):])
                 except Exception as e:
                     log("decrypt failed", self.name, bare, repr(e))
                     self._send_plain(bare, "Не удалось расшифровать сообщение. Отправьте ещё раз.")

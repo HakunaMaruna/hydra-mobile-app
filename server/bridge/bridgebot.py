@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hmac
 import hashlib
 import json
 import os
@@ -29,6 +30,22 @@ import urllib.request
 from typing import Any
 
 import slixmpp
+
+
+_HKDF_SALT = b"Hydra/ECDH-HKDF/v1"
+_HKDF_INFO = b"Hydra/ECDH/fallback"
+
+
+def _hkdf_sha256(ikm: bytes, salt: bytes = _HKDF_SALT, info: bytes = _HKDF_INFO, length: int = 32) -> bytes:
+    prk = hmac.new(salt, ikm, hashlib.sha256).digest()
+    okm = b""
+    t = b""
+    counter = 1
+    while len(okm) < length:
+        t = hmac.new(prk, t + info + bytes([counter]), hashlib.sha256).digest()
+        okm += t
+        counter += 1
+    return okm[:length]
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -226,6 +243,11 @@ class BridgeBot(slixmpp.ClientXMPP):
     def shared_key(self, bare: str) -> bytes:
         pub = serialization.load_der_public_key(b64d(self.peers[bare]))
         shared = self.priv.exchange(ec.ECDH(), pub)
+        return _hkdf_sha256(shared)
+
+    def shared_key_legacy(self, bare: str) -> bytes:
+        pub = serialization.load_der_public_key(b64d(self.peers[bare]))
+        shared = self.priv.exchange(ec.ECDH(), pub)
         return hashlib.sha256(shared).digest()
 
     def encrypt_for(self, bare: str, text: str) -> str | None:
@@ -240,9 +262,16 @@ class BridgeBot(slixmpp.ClientXMPP):
         if not body.startswith("HGENC1:") or bare not in self.peers:
             return None
         raw = b64d(body[len("HGENC1:"):])
-        key = self.shared_key(bare)
-        pt = AESGCM(key).decrypt(raw[:12], raw[12:], None)
-        return pt.decode("utf-8", errors="replace")
+        last = None
+        for key in (self.shared_key(bare), self.shared_key_legacy(bare)):
+            try:
+                pt = AESGCM(key).decrypt(raw[:12], raw[12:], None)
+                return pt.decode("utf-8", errors="replace")
+            except Exception as e:
+                last = e
+        if last is not None:
+            raise last
+        return None
 
     def send_text(self, bare: str, text: str) -> None:
         body = self.encrypt_for(bare, text)

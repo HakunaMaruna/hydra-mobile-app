@@ -28,6 +28,7 @@ plain login to 127.0.0.1:5222 domain localhost (same as BotFather).
 Crypto: HGKEY1:/HGENC1: like BotFather; plaintext also works.
 """
 import base64
+import hmac
 import hashlib
 import json
 import os
@@ -38,6 +39,22 @@ import time
 from datetime import datetime, timedelta, timezone
 
 import slixmpp
+
+
+_HKDF_SALT = b"Hydra/ECDH-HKDF/v1"
+_HKDF_INFO = b"Hydra/ECDH/fallback"
+
+
+def _hkdf_sha256(ikm: bytes, salt: bytes = _HKDF_SALT, info: bytes = _HKDF_INFO, length: int = 32) -> bytes:
+    prk = hmac.new(salt, ikm, hashlib.sha256).digest()
+    okm = b""
+    t = b""
+    counter = 1
+    while len(okm) < length:
+        t = hmac.new(prk, t + info + bytes([counter]), hashlib.sha256).digest()
+        okm += t
+        counter += 1
+    return okm[:length]
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -358,12 +375,28 @@ class SupportBot(slixmpp.ClientXMPP):
         if pub is None:
             return None
         secret = self.priv.exchange(ec.ECDH(), pub)
+        return _hkdf_sha256(secret)
+
+    def shared_key_legacy(self, bare):
+        pub = self.peer_pubkey(bare)
+        if pub is None:
+            return None
+        secret = self.priv.exchange(ec.ECDH(), pub)
         return hashlib.sha256(secret).digest()
 
     def decrypt(self, bare, wire_b64):
         raw = base64.b64decode(wire_b64)
-        key = self.shared_key(bare)
-        return AESGCM(key).decrypt(raw[:12], raw[12:], None).decode("utf-8")
+        last = None
+        for key in (self.shared_key(bare), self.shared_key_legacy(bare)):
+            if key is None:
+                continue
+            try:
+                return AESGCM(key).decrypt(raw[:12], raw[12:], None).decode("utf-8")
+            except Exception as e:
+                last = e
+        if last is not None:
+            raise last
+        return None
 
     def send_plain(self, bare, text):
         self.make_message(mto=bare, mbody=text, mtype="chat").send()

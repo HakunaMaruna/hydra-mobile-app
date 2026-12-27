@@ -532,9 +532,7 @@ class BotFather(slixmpp.ClientXMPP):
         if pub is None:
             return None
         secret = self.priv.exchange(ec.ECDH(), pub)
-        # Must match the Android client: HKDF-SHA256 over the ECDH shared
-        # secret, not plain SHA-256 (see _hkdf_sha256 constants above).
-        return _hkdf_sha256(secret, _HKDF_SALT, _HKDF_INFO)
+        return hashlib.sha256(secret).digest()
 
     def decrypt(self, bare, wire_b64):
         raw = base64.b64decode(wire_b64)
