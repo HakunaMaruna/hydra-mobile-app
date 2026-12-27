@@ -237,6 +237,7 @@ def verify_init_data(init_data, secret=None, expected_app_id=None,
             return False, data
         calc = hmac.new(sec.encode("utf-8"), dcs.encode("utf-8"),
                         hashlib.sha256).hexdigest()
+        max_age = min(int(max_age), 300)
     if not hmac.compare_digest(calc, provided_hash):
         return False, data
     # Audience binding: если приложение/бот ожидаются — они должны совпасть.
