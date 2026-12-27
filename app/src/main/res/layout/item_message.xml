@@ -510,6 +510,7 @@
                 android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_weight="1"
                 android:layout_marginStart="10dp"
                 android:lineSpacingExtra="2dp"
+                android:paddingBottom="8dp"
                 android:text="@string/channel_comment_action"
                 android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.Body"/>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -620,6 +621,7 @@
                 android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_weight="1"
                 android:layout_marginStart="10dp"
                 android:lineSpacingExtra="2dp"
+                android:paddingBottom="8dp"
                 android:text="@string/channel_comment_action"
                 android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.Body"/>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
