@@ -936,7 +936,7 @@ public class XmppManager {
                     try {
                         if (ctx != null && (!com.haligali.messenger.util.ChannelSettings.published(ctx, catalogJid)
                                 || com.haligali.messenger.util.ChannelSettings.inviteOnly(ctx, catalogJid))) continue;
-                    } catch (Throwable ignored) {}
+                    } catch (RuntimeException ignored) {}
                     Channel ch = new Channel();
                     ch.jid = catalogJid;
                     String nm = r.getName();
@@ -1043,7 +1043,7 @@ public class XmppManager {
                 try {
                     if (ctx != null && (!com.haligali.messenger.util.ChannelSettings.published(ctx, c.peer)
                             || com.haligali.messenger.util.ChannelSettings.inviteOnly(ctx, c.peer))) continue;
-                } catch (Throwable ignored) {}
+                } catch (RuntimeException ignored) {}
                 // Сервер отвечает, а комнаты нет в его списке — значит она
                 // удалена с сервера, не добавляем в каталог.
                 if (serverReachable) continue;
