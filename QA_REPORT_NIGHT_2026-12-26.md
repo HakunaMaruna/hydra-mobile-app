@@ -171,3 +171,37 @@
 отправка `media sent via OMEMO kind=video` — работает.
 Отправка на `qaemu@localhost` падает с `service-unavailable`: этого аккаунта на сервере нет.
 Это не ошибка клиента.
+
+### Падение при открытии чата со ссылкой (найдено и исправлено)
+Открытие группы `githubjust` закрывало приложение с
+`CalledFromWrongThreadException`. Причина: карточка предпросмотра ссылки
+(`LinkPreviewViewHolder.fetchOg`) меняла `TextView` из фонового потока
+`link-preview`. Теперь обновление вида идёт через `itemView.post(...)`.
+Коммит `c831a4b4`, CI `52041059641` — success, сборка `build-1995`.
+Проверка на эмуляторе: `qa/shots/grp_ok1995.png` — группа открывается,
+предпросмотр ссылки (заголовок, описание, картинка, домен) на месте,
+в `logcat -b crash` новых записей нет.
+
+### Медиа в канале и группе без шифрования (сборка `build-1995`)
+- Канал `ch1797346409604`: текст `channel_test_media` ушёл (✓✓),
+  видео 3 с: `direct upload ok`, `media sent to MUC kind=video`
+  (`qa/shots/ch_video_sent.png`).
+- Группа `githubjust`: текст `group_test_media` ушёл (✓✓),
+  видео 3 с: `media sent to MUC kind=video`
+  (`qa/shots/grp_video_sent.png`).
+- Загрузки: `https://hydrachat.online/files/9e347e65868149b6a6132f2c2f54099e` (канал),
+  `https://hydrachat.online/files/5af12ead191f4573bc16be5b892d919f` (группа).
+
+### BotFather: бот сейчас недоступен
+На сборке `build-1995` команда `/newbot` уходит (`stanza sent`, ✓✓), но ответа нет.
+Запрос аватара бота тоже без ответа: `NoResponseException` через 5 с для
+`botfather@localhost` и `botfather_bot@localhost`. Значит процесс бота на сервере
+не отвечает, а зелёная точка — старое присутствие. Клиент тут не виноват:
+ключ боту отправляется (`announceKeyReply`), сообщение доставлено.
+Нужен перезапуск бота на сервере; SSH до `root@hydrachat.online` по-прежнему
+закрыт (`Permission denied`).
+
+### Мелочь для дизайна
+В группе карточка предпросмотра ссылки рисуется поверх шапки чата, когда
+сообщение прокручено вверх (`qa/shots/grp_ok1995.png`). Нужно подрезать
+список под шапкой.
