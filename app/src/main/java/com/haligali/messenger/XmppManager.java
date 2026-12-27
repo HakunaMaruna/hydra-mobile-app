@@ -5576,6 +5576,11 @@ public class XmppManager {
                 org.jivesoftware.smackx.httpfileupload.HttpFileUploadManager mgr =
                         org.jivesoftware.smackx.httpfileupload.HttpFileUploadManager.getInstanceFor(c);
                 if (mgr != null && mgr.isUploadServiceDiscovered()) {
+                    // XEP fallback still buffers in heap: never attempt huge files here.
+                    long srcLen = com.haligali.messenger.util.MediaStore.sourceSize(ctx, source);
+                    if (srcLen > 16L * 1024 * 1024) {
+                        throw new java.io.IOException("file too large for XEP fallback: " + srcLen);
+                    }
                     byte[] plain = readBytesFromUri(source);
                     if (progress != null) progress.onProgress(10);
                     byte[] key = new byte[32];

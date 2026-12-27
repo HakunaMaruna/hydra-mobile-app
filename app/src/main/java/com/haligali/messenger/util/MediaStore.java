@@ -21,6 +21,7 @@ import java.net.URL;
 import java.security.SecureRandom;
 
 import javax.crypto.Cipher;
+import javax.crypto.CipherOutputStream;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -78,15 +79,42 @@ public final class MediaStore {
 
     @NonNull public static UploadResult uploadEncrypted(@NonNull Context ctx, @NonNull Uri source, @Nullable ProgressListener progress) throws Exception {
         if (progress != null) progress.onProgress(1);
-        byte[] plain = readAll(ctx, source);
-        if (progress != null) progress.onProgress(10);
+        // Stream AES-GCM ciphertext (iv || ct || tag) through a temp file so
+        // large videos/files never need several full copies in heap (OOM).
         byte[] key = new byte[32];
         new SecureRandom().nextBytes(key);
-        byte[] cipher = encrypt(key, plain);
-        if (progress != null) progress.onProgress(25);
-        String url = httpPut(cipher, progress);
-        if (progress != null) progress.onProgress(100);
-        return new UploadResult(url, Base64.encodeToString(key, Base64.NO_WRAP));
+        byte[] iv = new byte[GCM_IV];
+        new SecureRandom().nextBytes(iv);
+        File tmp = new File(ctx.getCacheDir(), "upload_enc_" + System.currentTimeMillis() + ".bin");
+        try {
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(GCM_TAG, iv));
+            try (InputStream in = ctx.getContentResolver().openInputStream(source);
+                 FileOutputStream fos = openTempFile(tmp)) {
+                if (in == null) throw new IllegalArgumentException("cannot open " + source);
+                fos.write(iv);
+                try (CipherOutputStream cos = new CipherOutputStream(fos, cipher)) {
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) >= 0) cos.write(buf, 0, n);
+                }
+            }
+            if (progress != null) progress.onProgress(10);
+            String url;
+            try (InputStream fin = new FileInputStream(tmp)) {
+                url = httpPutStream(fin, tmp.length(), progress);
+            }
+            if (progress != null) progress.onProgress(100);
+            return new UploadResult(url, Base64.encodeToString(key, Base64.NO_WRAP));
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+        }
+    }
+
+    /** Exact byte size of a picker Uri, or -1 when the provider cannot report it. */
+    public static long sourceSize(@NonNull Context ctx, @NonNull Uri uri) {
+        return querySize(ctx, uri);
     }
 
     /**
@@ -640,8 +668,21 @@ public final class MediaStore {
 
     /** True when the local album entry still points at a usable file/content URI. */
     public static boolean albumLocalValid(@Nullable String local) {
+        return albumLocalValid(null, local);
+    }
+
+    /** Same as above, but probes content:// URIs (dead picker grants must self-heal). */
+    public static boolean albumLocalValid(@Nullable Context ctx, @Nullable String local) {
         if (local == null || local.trim().isEmpty()) return false;
-        if (local.startsWith("content://")) return true;
+        if (local.startsWith("content://")) {
+            if (ctx == null) return true;
+            try (android.content.res.AssetFileDescriptor afd =
+                         ctx.getContentResolver().openAssetFileDescriptor(android.net.Uri.parse(local), "r")) {
+                return afd != null;
+            } catch (Exception e) {
+                return false;
+            }
+        }
         if (local.startsWith("file://")) {
             try {
                 File f = new File(android.net.Uri.parse(local).getPath());
@@ -654,9 +695,13 @@ public final class MediaStore {
 
     /** Usable local source (path or URI) for album item {@code index}, or null. */
     @Nullable public static String albumLocalSource(@Nullable com.haligali.messenger.model.Msg m, int index) {
+        return albumLocalSource(null, m, index);
+    }
+
+    @Nullable public static String albumLocalSource(@Nullable Context ctx, @Nullable com.haligali.messenger.model.Msg m, int index) {
         if (m == null || m.albumMediaLocals == null || index < 0 || index >= m.albumMediaLocals.size()) return null;
         String p = m.albumMediaLocals.get(index);
-        return albumLocalValid(p) ? p : null;
+        return albumLocalValid(ctx, p) ? p : null;
     }
 
     /**
@@ -680,7 +725,7 @@ public final class MediaStore {
             try {
                 for (int i = 0; i < urls.size(); i++) {
                     String existing = i < locals.size() ? locals.get(i) : null;
-                    if (albumLocalValid(existing)) continue;
+                    if (albumLocalValid(app, existing)) continue;
                     String url = urls.get(i);
                     String key = i < keys.size() ? keys.get(i) : null;
                     if (url == null || url.isEmpty() || key == null || key.isEmpty()) continue;
@@ -746,7 +791,7 @@ public final class MediaStore {
                 if (existing == null) return;
                 if (existing.albumMediaUrls != null && !existing.albumMediaUrls.isEmpty()) {
                     downloadAlbumAsync(app, existing);
-                } else if (albumLocalValid(existing.mediaLocalPath)) {
+                } else if (albumLocalValid(app, existing.mediaLocalPath)) {
                     return;
                 } else {
                     downloadSingleAsync(app, existing);

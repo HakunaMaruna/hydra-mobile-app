@@ -69,6 +69,14 @@ class WebWidgetView(
         webView.addJavascriptInterface(bridge, "Hydra")
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                bridge.refreshTrust()
+            }
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                bridge.refreshTrust()
+            }
         }
         addView(webView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         if (widget.url.isNotBlank()) webView.loadUrl(widget.url)

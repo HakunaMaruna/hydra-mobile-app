@@ -2745,6 +2745,9 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             pickerTabEmoji = pickerPanel.findViewById(R.id.tabEmoji);
             pickerTabStickers = pickerPanel.findViewById(R.id.tabStickers);
             pickerTabVideo = pickerPanel.findViewById(R.id.tabVideoStickers);
+            // Video stickers are not implemented as a separate wire format yet:
+            // hide the tab instead of sending a regular video from it.
+            if (pickerTabVideo != null) pickerTabVideo.setVisibility(View.GONE);
             pickerSearchView = pickerPanel.findViewById(R.id.packSearch);
             pickerVideoBox = pickerPanel.findViewById(R.id.videoBox);
             pickerEmptyView = pickerPanel.findViewById(R.id.pickerEmpty);
@@ -2761,6 +2764,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             final View closeBtn = pickerPanel.findViewById(R.id.pickerCloseBtn);
             final View addBtn = pickerPanel.findViewById(R.id.pickerAddBtn);
             final View videoBtn = pickerPanel.findViewById(R.id.videoPickBtn);
+            if (videoBtn != null) videoBtn.setVisibility(View.GONE);
 
             pickerGridAdapter = new PickerGridAdapter();
             pickerGridAdapter.afterPick = () -> hideEmojiPicker();

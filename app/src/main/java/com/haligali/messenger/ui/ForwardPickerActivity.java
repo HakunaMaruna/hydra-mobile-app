@@ -256,8 +256,8 @@ public class ForwardPickerActivity extends BaseActivity {
                         // A content:// uri without a read grant is useless for
                         // sendMedia; treat it as missing and use the server copy.
                         if (uri != null && "content".equals(uri.getScheme())) {
-                            try {
-                                getContentResolver().openFileDescriptor(uri, "r");
+                            try (android.os.ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(uri, "r")) {
+                                if (pfd == null) uri = null;
                             } catch (Exception unreadable) {
                                 uri = null;
                             }

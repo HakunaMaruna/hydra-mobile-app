@@ -149,6 +149,7 @@ class WebMiniApp(val manifest: MiniAppManifest) : MiniApp {
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
+                bridge?.refreshTrust()
                 activity.runOnUiThread {
                     progress.visibility = View.VISIBLE
                     progress.progress = 0
@@ -347,6 +348,7 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun initData(): String {
+        if (!isTrustedOrigin()) return ""
         // Подписанную строку выдаёт сервер (POST /api/v1/miniapps/initdata): секрет
         // MINIAPP_SECRET хранится только на сервере (Telegram-модель — платформа
         // подписывает). Пока подписи нет (офлайн/таймаут) — прежняя неподписанная
@@ -375,6 +377,7 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun rateApp(score: Int): Boolean {
+        if (!isTrustedOrigin()) return false
         val result = postMiniApp("rating", org.json.JSONObject().put("score", score))
         if (result) MiniAppRatingStore.setUserRating(context, app.id, score) // локальный кэш my_rating
         return result
@@ -382,6 +385,7 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun reviewApp(text: String): Boolean {
+        if (!isTrustedOrigin()) return false
         val result = postMiniApp("review", org.json.JSONObject().put("text", text))
         if (result) MiniAppRatingStore.addReview(context, app.id, text) // локальный кэш отзывов
         return result
@@ -390,6 +394,7 @@ class WebMiniAppBridge(
     /** Установлен ли элемент для текущего пользователя (user_item: локальные prefs + сервер). */
     @JavascriptInterface
     fun getInstalledState(): Boolean {
+        if (!isTrustedOrigin()) return false
         val installed = MiniAppRegistry.isInstalled(context, app.id)
         alignInstalledStateAsync() // подтягиваем серверное состояние user_item в фоне
         return installed
@@ -442,6 +447,7 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun initDataUnsafe(): String {
+        if (!isTrustedOrigin()) return ""
         val obj = JSONObject()
         obj.put("user", JSONObject().put("id", getUserId() ?: ""))
         obj.put("chat", getChatId() ?: JSONObject.NULL)
@@ -454,6 +460,7 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun themeParams(): String {
+        if (!isTrustedOrigin()) return "{}"
         val obj = JSONObject()
         obj.put("bg_color", "#111318")
         obj.put("text_color", "#FFFFFF")
@@ -472,6 +479,7 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun setWidgetData(json: String) {
+        if (!isTrustedOrigin()) return
         try {
             val sp = context.getSharedPreferences("miniapp_widget_$widgetPrefsId", Context.MODE_PRIVATE)
             sp.edit().putString("data", json).apply()
@@ -481,6 +489,7 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun getWidgetData(): String? {
+        if (!isTrustedOrigin()) return null
         return try {
             val sp = context.getSharedPreferences("miniapp_widget_$widgetPrefsId", Context.MODE_PRIVATE)
             sp.getString("data", null)
@@ -537,6 +546,7 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun cloudStorageGet(key: String): String? {
+        if (!isTrustedOrigin()) return null
         return try {
             val sp = context.getSharedPreferences("miniapp_cloud_${app.id}", Context.MODE_PRIVATE)
             sp.getString(key, null)
@@ -547,6 +557,7 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun cloudStorageSet(key: String, value: String): Boolean {
+        if (!isTrustedOrigin()) return false
         return try {
             val sp = context.getSharedPreferences("miniapp_cloud_${app.id}", Context.MODE_PRIVATE)
             sp.edit().putString(key, value).apply()
@@ -558,6 +569,7 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun cloudStorageRemove(key: String): Boolean {
+        if (!isTrustedOrigin()) return false
         return try {
             val sp = context.getSharedPreferences("miniapp_cloud_${app.id}", Context.MODE_PRIVATE)
             sp.edit().remove(key).apply()
@@ -571,6 +583,7 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun close() {
+        if (!isTrustedOrigin()) return
         activity.runOnUiThread {
             MiniAppHost.close(activity)
         }
@@ -578,6 +591,7 @@ class WebMiniAppBridge(
 
     @JavascriptInterface
     fun openLink(url: String) {
+        if (!isTrustedOrigin()) return
         try {
             val uri = android.net.Uri.parse(url)
             val scheme = uri.scheme?.lowercase()

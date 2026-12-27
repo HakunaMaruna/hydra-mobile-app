@@ -1945,7 +1945,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         try {
             Msg m = h.currentMsg;
             if (m != null && "video".equals(m.mediaKind) && h.inlineVideo != null) {
-                Uri uri = resolveVideoUri(m);
+                Uri uri = resolveVideoUri(h.itemView.getContext(), m);
                 if (uri != null) tryStartInline(h, m, uri);
                 h.itemView.post(() -> reevaluateInlineVideos());
             }
@@ -2243,7 +2243,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         // cached file lands and the row rebinds with local thumbnails.
         boolean needDl = false;
         for (int i = 0; i < show; i++) {
-            if (com.haligali.messenger.util.MediaStore.albumLocalSource(m, i) == null
+            if (com.haligali.messenger.util.MediaStore.albumLocalSource(ctx, m, i) == null
                     && m.albumMediaKeys != null
                     && i < m.albumMediaKeys.size() && m.albumMediaKeys.get(i) != null
                     && !m.albumMediaKeys.get(i).isEmpty()
@@ -3525,7 +3525,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         iv.setLayoutParams(ivLp);
         iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
         iv.setBackgroundColor(android.graphics.Color.TRANSPARENT);
-        String local = com.haligali.messenger.util.MediaStore.albumLocalSource(m, index);
+        String local = com.haligali.messenger.util.MediaStore.albumLocalSource(ctx, m, index);
         String url = (m.albumMediaUrls != null && index < m.albumMediaUrls.size())
                 ? m.albumMediaUrls.get(index) : null;
         String key = (m.albumMediaKeys != null && index < m.albumMediaKeys.size())
@@ -3596,7 +3596,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 return;
             }
         } catch (Exception ignored) {}
-        String src = com.haligali.messenger.util.MediaStore.albumLocalSource(m, index);
+        String src = com.haligali.messenger.util.MediaStore.albumLocalSource(ctx, m, index);
         if (src == null && m.albumMediaUrls != null && index < m.albumMediaUrls.size()) {
             String u = m.albumMediaUrls.get(index);
             if (u != null && u.startsWith("http")) src = u;
@@ -3726,6 +3726,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         if (imageMetaBar != null) imageMetaBar.setVisibility(View.VISIBLE);
         h.meta.setVisibility(View.GONE);
         String src = mediaSource(m);
+        if (src != null && !isLocalReadable(h.itemView.getContext(), src)) {
+            src = null;
+        }
         if (src == null) maybeDownloadImage(h, m);
         h.image.setTag(src);
         int photoW = 0, photoH = 0;
@@ -4184,7 +4187,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     + " dims=" + m.mediaWidth + "x" + m.mediaHeight
                     + " dur=" + m.durationMs + " kind=" + m.mediaKind);
         } catch (Throwable ignored) {}
-        Uri videoUri = resolveVideoUri(m);
+        Uri videoUri = resolveVideoUri(ctx, m);
         boolean hasFrame = videoUri != null;
         boolean hasCaption = m.text != null && !m.text.trim().isEmpty()
                 && !m.text.trim().startsWith("🎬")
@@ -4423,7 +4426,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 maybeStartInline(h);
                 continue;
             }
-            Uri uri = resolveVideoUri(m);
+            Uri uri = resolveVideoUri(h.itemView.getContext(), m);
             if (uri != null) tryStartInline(h, m, uri);
         }
     }
@@ -4578,21 +4581,42 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         } catch (Throwable ignored) {}
     }
 
-    /** Playable local video source: a real file, or the picked content/file URI. */
-    private static Uri resolveVideoUri(Msg m) {
+    /** True when a local path/content URI can actually be opened right now. */
+    private static boolean isLocalReadable(Context ctx, String src) {
+        if (src == null || src.isEmpty()) return false;
+        try {
+            if (src.startsWith("content://")) {
+                if (ctx == null) return false;
+                try (android.content.res.AssetFileDescriptor afd =
+                             ctx.getContentResolver().openAssetFileDescriptor(Uri.parse(src), "r")) {
+                    return afd != null;
+                } catch (Exception e) {
+                    return false;
+                }
+            }
+            if (src.startsWith("file://")) {
+                File f = new File(Uri.parse(src).getPath());
+                return f.exists() && f.length() > 0;
+            }
+            if (src.startsWith("http://") || src.startsWith("https://")) return true;
+            File f = new File(src);
+            return f.exists() && f.length() > 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Playable local video source: a readable file, or a still-valid content URI. */
+    private static Uri resolveVideoUri(Context ctx, Msg m) {
         String p = m.mediaLocalPath;
-        if (p != null && !p.isEmpty()) {
+        if (p != null && !p.isEmpty() && isLocalReadable(ctx, p)) {
             if (p.startsWith("content://") || p.startsWith("file://")) return Uri.parse(p);
-            File f = new File(p);
-            if (f.exists()) return Uri.fromFile(f);
+            return Uri.fromFile(new File(p));
         }
         String iu = m.imageUri;
-        if (iu != null && !iu.isEmpty()) {
+        if (iu != null && !iu.isEmpty() && isLocalReadable(ctx, iu)) {
             if (iu.startsWith("content://") || iu.startsWith("file://")) return Uri.parse(iu);
-            if (iu.startsWith("/")) {
-                File f = new File(iu);
-                if (f.exists()) return Uri.fromFile(f);
-            }
+            if (iu.startsWith("/")) return Uri.fromFile(new File(iu));
         }
         return null;
     }
@@ -4621,6 +4645,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             final android.graphics.Bitmap bmp = frame;
             h.itemView.post(() -> {
                 if (h.currentMsg != m || !cacheKey.equals(h.image.getTag())) return;
+                if (bmp == null && m.mediaUrl != null && m.mediaKey != null) {
+                    maybeDownloadVideo(h, m);
+                }
                 if (bmp != null && !bmp.isRecycled()) {
                     IMG_CACHE.put(cacheKey, bmp);
                     h.image.setImageBitmap(bmp);
@@ -5008,7 +5035,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
     private void openNow(H h, Msg m) {
         try {
             if ("video".equals(m.mediaKind)) {
-                Uri vuri = resolveVideoUri(m);
+                Uri vuri = resolveVideoUri(h.itemView.getContext(), m);
                 if (vuri != null) {
                     openVideoViewer(h.itemView.getContext(), vuri, resolvePath(m), m);
                     return;

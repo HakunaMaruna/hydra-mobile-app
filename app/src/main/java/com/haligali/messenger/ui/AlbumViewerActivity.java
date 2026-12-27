@@ -47,7 +47,7 @@ public class AlbumViewerActivity extends BaseActivity {
             if (isFinishing() || isDestroyed()) return;
             Msg m = current();
             if (m == null) { finish(); return; }
-            if (MediaStore.albumLocalSource(m, index) != null) {
+            if (MediaStore.albumLocalSource(this, m, index) != null) {
                 show(index);
                 return;
             }
@@ -105,7 +105,7 @@ public class AlbumViewerActivity extends BaseActivity {
         if (m == null || n == 0) { finish(); return; }
         index = Math.max(0, Math.min(i, n - 1));
         handler.removeCallbacks(poll);
-        String local = MediaStore.albumLocalSource(m, index);
+        String local = MediaStore.albumLocalSource(this, m, index);
         if (local != null) {
             Bitmap bmp = decodeLocal(this, local);
             if (bmp != null) {
