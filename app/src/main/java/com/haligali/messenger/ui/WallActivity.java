@@ -595,7 +595,8 @@ public class WallActivity extends BaseActivity implements XmppManager.XmppListen
         if (island != null && island.getHeight() > 0) islandH = island.getHeight();
         int bottom = islandH + dp(12);
         list.setPadding(list.getPaddingStart(), top, list.getPaddingEnd(), bottom);
-        list.setClipToPadding(false);
+        // Same as the chat list: posts must not be drawn under the header.
+        list.setClipToPadding(true);
         View scrollDown = findViewById(R.id.wallScrollDown);
         if (scrollDown != null) {
             android.view.ViewGroup.LayoutParams lp = scrollDown.getLayoutParams();

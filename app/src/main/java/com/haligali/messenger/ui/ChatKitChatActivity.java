@@ -2106,7 +2106,9 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             int top = getResources().getDimensionPixelSize(R.dimen.hg_chat_header_height);
             if (header != null && header.getHeight() > 0) top = header.getHeight();
             list.setPadding(list.getPaddingStart(), top, list.getPaddingEnd(), list.getPaddingBottom());
-            list.setClipToPadding(false);
+            // Clip at the header line: tall cards (link previews) used to be drawn
+            // under the transparent header and showed through it.
+            list.setClipToPadding(true);
         }
 
         /** Keeps the last message visible above the floating composer/island. */

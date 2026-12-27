@@ -6422,6 +6422,10 @@ public class XmppManager {
         if (stanzaId == null || stanzaId.isEmpty()) return;
         // Read-receipt privacy (device-local): suppress the marker entirely.
         if (ctx != null && !com.haligali.messenger.util.PrivacyPrefs.isReadReceiptsOn(ctx)) return;
+        // A room is not a peer: a private (type=chat) stanza to the room address is
+        // rejected by the server with `not-acceptable`, and groups/channels do not
+        // show per-member checkmarks anyway (bridged rooms use sendBridgeReadReceipt).
+        if (isConferenceJid(bare(toBareJid))) return;
         AbstractXMPPConnection c = conn;
         if (c == null || !c.isAuthenticated()) return;
         try {
@@ -6429,6 +6433,8 @@ public class XmppManager {
                     .to(JidCreate.entityBareFrom(bare(toBareJid)))
                     .ofType(Message.Type.chat)
                     .build();
+            // Own id, so a rejected marker error never maps to a real message.
+            msg.setStanzaId(java.util.UUID.randomUUID().toString());
             org.jivesoftware.smack.packet.StandardExtensionElement ext =
                     org.jivesoftware.smack.packet.StandardExtensionElement.builder("displayed", "urn:xmpp:chat-markers:0")
                             .addAttribute("id", stanzaId)
