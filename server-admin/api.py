@@ -845,6 +845,36 @@ class Handler(BaseHTTPRequestHandler):
             return "", "bad_user"
         return _uid, ""
 
+    def _catalog_viewer_uid(self, qs=None, body=None):
+        """Личность зрителя каталога без доверия к query user_id.
+
+        Viewer (installed/ratings) определяется только по HTTP Basic нативного
+        клиента или по подписанному initData с аудиторией. Произвольный
+        user_id из query/тела игнорируется, чтобы нельзя было читать чужие
+        установки/оценки.
+        """
+        try:
+            _me = self._me_user_bare() or ""
+        except Exception:
+            _me = ""
+        _uid = catalog_valid_user(_me)
+        if _uid:
+            return _uid
+        _init = ""
+        if isinstance(body, dict):
+            _init = str(body.get("initData") or body.get("init_data") or "")
+        if not _init and qs is not None:
+            try:
+                _init = str((qs.get("initData") or qs.get("init_data") or [""])[0] or "")
+            except Exception:
+                _init = ""
+        if _init:
+            _ok, _parsed = verify_init_data(_init)
+            if _ok and (str(_parsed.get("signature_version") or "") == "2"
+                        or str(_parsed.get("app_id") or "").strip()):
+                _uid = catalog_valid_user(_parsed.get("user") or _parsed.get("user_id") or "")
+        return _uid
+
     def _bridge_uid(self, body=None):
         """Резолв владельца моста: Basic XMPP либо подписанный initData.
 
@@ -1590,7 +1620,12 @@ class Handler(BaseHTTPRequestHandler):
                     _woffset = max(0, int(_wq("offset", "0") or 0))
                 except ValueError:
                     _wlimit, _woffset = 20, 0
-                _wuid = catalog_valid_user(_wq("user_id"))
+                _wuid = self._catalog_viewer_uid(_wqs)
+                _winst = None
+                if _wq("installed") == "true":
+                    # Без подтверждённой личности список установок пуст,
+                    # а не «весь каталог».
+                    _winst = _wuid or "__unauthenticated__@localhost"
                 self.send_json(catalog_list(
                     item_type="widget",
                     category=_wq("category") or None,
@@ -1598,7 +1633,7 @@ class Handler(BaseHTTPRequestHandler):
                     sort=_wq("sort", "default") or "default",
                     limit=_wlimit,
                     offset=_woffset,
-                    installed_for=(_wuid if _wq("installed") == "true" else None),
+                    installed_for=_winst,
                     viewer_for=_wuid,
                     miniapp_id=_wq("miniapp_id") or None,
                     widget_kind=_wq("kind") or None,
@@ -1642,7 +1677,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not _rate_hit("widget_get", self.client_ip(), 120, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
                 _wqs = urllib.parse.parse_qs(parsed.query)
-                _wuid = catalog_valid_user((_wqs.get("user_id") or [""])[0])
+                _wuid = self._catalog_viewer_uid(_wqs)
                 _wdata = catalog_widget_get(_wg.group(1), user_id=_wuid)
                 if _wdata is None:
                     return self.send_json({"error": "not_found"}, 404)
@@ -1659,8 +1694,10 @@ class Handler(BaseHTTPRequestHandler):
                     _offset = max(0, int(_cq("offset", "0") or 0))
                 except ValueError:
                     _limit, _offset = 20, 0
-                _viewer_for = catalog_valid_user(_cq("user_id"))
-                _installed_for = _viewer_for if _cq("installed") == "true" else None
+                _viewer_for = self._catalog_viewer_uid(qs)
+                _installed_for = None
+                if _cq("installed") == "true":
+                    _installed_for = _viewer_for or "__unauthenticated__@localhost"
                 _sort = _cq("sort", "default") or "default"
                 _shelf = _cq("shelf").lower()
                 _recommended = (_cq("recommended") == "true") or None
@@ -1882,7 +1919,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not _rate_hit("catalog_get", self.client_ip(), 120, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
                 _qsx = urllib.parse.parse_qs(parsed.query)
-                _uidx = catalog_valid_user((_qsx.get("user_id") or [""])[0])
+                _uidx = self._catalog_viewer_uid(_qsx)
                 _data = catalog_get(_cg.group(1), user_id=_uidx)
                 if _data is None:
                     return self.send_json({"error": "not_found"}, 404)

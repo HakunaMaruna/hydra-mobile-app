@@ -1225,8 +1225,16 @@ class BridgeRelay:
             url, data=payload, method="POST",
             headers={"Content-Type": "application/json; charset=utf-8"},
         )
+
+        class _NoRedirect(urllib.request.HTTPRedirectHandler):
+            # Redirects must not be followed: a registered public endpoint
+            # could otherwise bounce the worker to an internal address.
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                return None
+
         try:
-            with urllib.request.urlopen(req, timeout=8) as resp:
+            opener = urllib.request.build_opener(_NoRedirect)
+            with opener.open(req, timeout=8) as resp:
                 # ntfy answers 200 with a JSON object; any 2xx means accepted.
                 return 200 <= int(getattr(resp, "status", 200) or 200) < 300
         except Exception:

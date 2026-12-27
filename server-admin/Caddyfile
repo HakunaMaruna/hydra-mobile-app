@@ -9,6 +9,7 @@ xmpp.h2onetwork.pro {
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy same-origin
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	}
 	@api path /api/* /s/*
 
@@ -122,6 +123,7 @@ panel.hydrachat.online {
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy same-origin
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	}
 	@api path /api/* /s/*
 	handle @api {
@@ -151,6 +153,7 @@ hydrachat.online {
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy same-origin
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	}
 	@assetlinks path /.well-known/assetlinks.json
 	handle @assetlinks {
@@ -425,6 +428,7 @@ xmpp.hydrachat.online {
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy same-origin
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	}
 	handle {
 		respond "ok" 200
