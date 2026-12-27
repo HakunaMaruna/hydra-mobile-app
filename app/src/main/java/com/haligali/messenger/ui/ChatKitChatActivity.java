@@ -811,6 +811,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             silentBtn.setOnClickListener(v -> {
                 silentPost = !silentPost;
                 silentBtn.setImageResource(silentPost ? R.drawable.ic_volume_off : R.drawable.ic_volume_on);
+                if (sender != null) sender.setSilentPost(silentPost);
             });
         }
         ImageButton attachBtn = findViewById(R.id.attach);
@@ -1247,7 +1248,7 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     try {
                         if (com.haligali.messenger.data.ChatStore.isChannel(peer)) {
                             String[] err = new String[1];
-                            ok = xmpp.sendChannelMessage(peer, body, false, err);
+                            ok = xmpp.sendChannelMessage(peer, body, silentPost, err);
                         } else {
                             ok = xmpp.sendMessage(peer, body);
                         }
@@ -1780,7 +1781,21 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
             } else if (actionId == R.id.actionCopy) {
                 android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                 String clip = msg.text == null ? "" : msg.text;
-                if (com.haligali.messenger.util.Article.isArticle(clip)) {
+                if (com.haligali.messenger.util.Poll.isPoll(clip)) {
+                    // Copy what the poll shows (question + options), not the
+                    // raw HGPOLL1 protocol payload.
+                    com.haligali.messenger.util.Poll.Data pd =
+                            com.haligali.messenger.util.Poll.parse(clip);
+                    if (pd != null) {
+                        StringBuilder sb = new StringBuilder(pd.question == null ? "" : pd.question);
+                        if (pd.options != null) {
+                            for (String opt : pd.options) {
+                                if (opt != null) sb.append("\n• ").append(opt);
+                            }
+                        }
+                        clip = sb.toString();
+                    }
+                } else if (com.haligali.messenger.util.Article.isArticle(clip)) {
                     clip = com.haligali.messenger.util.Article.title(clip) + "\n\n"
                             + com.haligali.messenger.ui.RichText.toPlain(
                                     com.haligali.messenger.util.Article.body(clip));
@@ -3882,6 +3897,10 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 dir.mkdirs();
                 recordFile = new File(dir, "voice_" + System.currentTimeMillis() + ".m4a");
                 MediaRecorder mr = new MediaRecorder();
+                // Publish the reference right away: if prepare() throws, the
+                // catch path calls cleanupRecorder(), which must see and
+                // release this instance or the mic stays locked.
+                recorder = mr;
                 mr.setAudioSource(MediaRecorder.AudioSource.MIC);
                 mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
                 mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
@@ -3891,7 +3910,6 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                 mr.setOutputFile(recordFile.getAbsolutePath());
                 mr.prepare();
                 mr.start();
-                recorder = mr;
                 recordAmps.clear();
                 recordStartMs = SystemClock.elapsedRealtime();
                 recordPausedAccumMs = 0;

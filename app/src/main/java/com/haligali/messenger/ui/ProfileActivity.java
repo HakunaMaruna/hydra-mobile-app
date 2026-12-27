@@ -232,6 +232,13 @@ public class ProfileActivity extends BaseActivity {
 
         TextView status = findViewById(R.id.status);
         String st = ChatStore.getStatus(jid);
+        // Own card: we are connected right now unless privacy hides us, even
+        // if no mirrored self-presence has been stored yet.
+        if (self && !ChatStore.STATUS_ONLINE.equals(st)
+                && XmppManager.get(this).isConnected()
+                && !com.haligali.messenger.util.PrivacyPrefs.isOnlineHidden(this)) {
+            st = ChatStore.STATUS_ONLINE;
+        }
         String ownStatus = self ? com.haligali.messenger.util.ProfilePrefs.status(this)
                 : ChatStore.getCustomStatus(jid);
         if (ownStatus != null && !ownStatus.trim().isEmpty()) {

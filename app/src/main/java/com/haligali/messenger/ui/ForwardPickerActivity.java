@@ -31,6 +31,7 @@ import com.haligali.messenger.model.ChatType;
 import com.haligali.messenger.model.Conversation;
 import com.haligali.messenger.model.Msg;
 import com.haligali.messenger.util.FriendsStore;
+import com.haligali.messenger.util.MediaStore;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -47,6 +48,9 @@ public class ForwardPickerActivity extends BaseActivity {
     public static final String EXTRA_DURATION_MS = "durationMs";
     public static final String EXTRA_WAVEFORM = "waveform";
     public static final String EXTRA_SOURCE_PEER = "sourcePeer";
+    public static final String EXTRA_MEDIA_URL = "mediaUrl";
+    public static final String EXTRA_MEDIA_KEY = "mediaKey";
+    public static final String EXTRA_MIME = "mime";
 
     @NonNull public static Intent intent(@NonNull Context ctx, @Nullable Msg msg, @NonNull String sourcePeer) {
         Intent i = new Intent(ctx, ForwardPickerActivity.class);
@@ -59,6 +63,9 @@ public class ForwardPickerActivity extends BaseActivity {
             i.putExtra(EXTRA_IMAGE_URI, msg.imageUri);
             i.putExtra(EXTRA_DURATION_MS, msg.durationMs);
             i.putExtra(EXTRA_WAVEFORM, msg.waveform);
+            i.putExtra(EXTRA_MEDIA_URL, msg.mediaUrl);
+            i.putExtra(EXTRA_MEDIA_KEY, msg.mediaKey);
+            i.putExtra(EXTRA_MIME, msg.mime);
         }
         i.putExtra(EXTRA_SOURCE_PEER, sourcePeer);
         return i;
@@ -88,6 +95,9 @@ public class ForwardPickerActivity extends BaseActivity {
         msg.imageUri = getIntent().getStringExtra(EXTRA_IMAGE_URI);
         msg.durationMs = getIntent().getLongExtra(EXTRA_DURATION_MS, 0L);
         msg.waveform = getIntent().getStringExtra(EXTRA_WAVEFORM);
+        msg.mediaUrl = getIntent().getStringExtra(EXTRA_MEDIA_URL);
+        msg.mediaKey = getIntent().getStringExtra(EXTRA_MEDIA_KEY);
+        msg.mime = getIntent().getStringExtra(EXTRA_MIME);
         sourcePeer = getIntent().getStringExtra(EXTRA_SOURCE_PEER);
 
         ImageButton back = findViewById(R.id.back);
@@ -237,20 +247,41 @@ public class ForwardPickerActivity extends BaseActivity {
         new Thread(() -> {
             try {
                 XmppManager xmpp = XmppManager.get(this);
-                if (m.mediaKind != null && (m.mediaLocalPath != null || m.imageUri != null)) {
+                if (m.mediaKind != null) {
                     String local = m.mediaLocalPath != null ? m.mediaLocalPath : m.imageUri;
-                    Uri uri = (local.startsWith("content://") || local.startsWith("file://"))
-                            ? Uri.parse(local) : Uri.fromFile(new File(local));
-                    if (uri != null) {
-                        String caption = "";
-                        if (m.text != null
-                                && !m.text.startsWith("\uD83D\uDCF7")
-                                && !m.text.startsWith("\uD83C\uDFA4")
-                                && !m.text.startsWith("\uD83D\uDCCE")) caption = m.text;
-                        xmpp.sendMedia(toPeer, uri, m.mediaKind, caption, m.durationMs, m.waveform);
-                    } else if (m.text != null && !m.text.isEmpty()) {
-                        xmpp.sendMessage(toPeer, m.text);
+                    Uri uri = null;
+                    if (local != null && !local.isEmpty()) {
+                        uri = (local.startsWith("content://") || local.startsWith("file://"))
+                                ? Uri.parse(local) : Uri.fromFile(new File(local));
+                        // A content:// uri without a read grant is useless for
+                        // sendMedia; treat it as missing and use the server copy.
+                        if (uri != null && "content".equals(uri.getScheme())) {
+                            try {
+                                getContentResolver().openFileDescriptor(uri, "r");
+                            } catch (Exception unreadable) {
+                                uri = null;
+                            }
+                        }
                     }
+                    if (uri == null && m.mediaUrl != null && m.mediaKey != null) {
+                        // Media was never downloaded to this device: fetch and
+                        // decrypt it first instead of forwarding the caption.
+                        File cached = MediaStore.downloadDecrypted(this, m.mediaUrl, m.mediaKey,
+                                "fwd_" + m.mediaKind);
+                        uri = Uri.fromFile(cached);
+                    }
+                    if (uri == null) {
+                        // No local file and no remote key: forwarding would
+                        // send a placeholder caption and falsely mark it as
+                        // forwarded, so report failure instead.
+                        throw new IllegalStateException("no media for forward");
+                    }
+                    String caption = "";
+                    if (m.text != null
+                            && !m.text.startsWith("\uD83D\uDCF7")
+                            && !m.text.startsWith("\uD83C\uDFA4")
+                            && !m.text.startsWith("\uD83D\uDCCE")) caption = m.text;
+                    xmpp.sendMedia(toPeer, uri, m.mediaKind, caption, m.durationMs, m.waveform);
                 } else {
                     String text = m.text == null ? "" : m.text;
                     if (!text.isEmpty()) xmpp.sendMessage(toPeer, text);

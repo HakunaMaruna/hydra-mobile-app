@@ -37,7 +37,7 @@ public class MessageSender {
     private final Context ctx;
     private final XmppManager xmpp;
     private final String peer;
-    private final boolean silentPost;
+    private volatile boolean silentPost;
     private final Callback cb;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
@@ -47,6 +47,11 @@ public class MessageSender {
         this.peer = peer;
         this.silentPost = silentPost;
         this.cb = cb;
+    }
+
+    /** The silent-post toggle can change after the sender is constructed. */
+    public void setSilentPost(boolean silent) {
+        this.silentPost = silent;
     }
 
     /**

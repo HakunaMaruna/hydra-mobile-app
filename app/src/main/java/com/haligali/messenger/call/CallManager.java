@@ -196,9 +196,9 @@ public final class CallManager {
             switch (action) {
                 case "offer": onRemoteOffer(fromPeer, sid, sdp, timestampOverride); break;
                 case "answer": onRemoteAnswer(fromPeer, sid, sdp); break;
-                case "decline": remoteEnd(fromPeer, "declined"); break;
-                case "busy": remoteEnd(fromPeer, "busy"); break;
-                case "end": remoteEnd(fromPeer, "ended"); break;
+                case "decline": remoteEnd(fromPeer, "declined", sid); break;
+                case "busy": remoteEnd(fromPeer, "busy", sid); break;
+                case "end": remoteEnd(fromPeer, "ended", sid); break;
                 default: break;
             }
         } catch (Throwable t) {
@@ -355,9 +355,16 @@ public final class CallManager {
         });
     }
 
-    private void remoteEnd(String fromPeer, String reason) {
+    private void remoteEnd(String fromPeer, String reason, String sid) {
         if (peer == null || !peer.equalsIgnoreCase(fromPeer)) return;
         if (state == State.IDLE || state == State.ENDED || state == State.FAILED) return;
+        // A late decline/end from a previous call with the same peer must not
+        // tear down the current one.
+        if (sid != null && !sid.trim().isEmpty() && sessionId != null
+                && !sessionId.trim().isEmpty() && !sid.trim().equals(sessionId.trim())) {
+            DiagLog.i("CALL", "stale " + reason + " signal ignored sid=" + sid + " current=" + sessionId);
+            return;
+        }
         finishCall(State.ENDED, reason);
     }
 

@@ -783,6 +783,12 @@ public class ArticleEditorActivity extends BaseActivity {
     }
 
     private void sendHtml(String html) {
+        if (uploading) {
+            // Photo/file is still uploading: posting now would publish the
+            // article without the media that is about to be inserted.
+            Toast.makeText(this, R.string.article_wait_upload, Toast.LENGTH_SHORT).show();
+            return;
+        }
         String title = titleInput.getText().toString().trim();
         String body = com.haligali.messenger.util.HtmlSanitizer.sanitize(html).trim();
         if (title.isEmpty() && RichText.toPlain(body).trim().isEmpty()) {

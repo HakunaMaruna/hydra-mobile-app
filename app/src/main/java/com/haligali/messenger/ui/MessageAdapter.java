@@ -4920,7 +4920,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             if (selectionMode) { toggleSelection(m); return; }
             String path = resolvePath(m);
             if (path == null) return;
-            if (!vp.isPlaying(m.id) && !m.id.equals(vp.currentId())) vp.play(m.id, path, null);
+            // Start through startVoice so the UI listener drives play/pause
+            // state and progress; vp.play(id, path, null) left the wave frozen.
+            if (!vp.isPlaying(m.id)) startVoice(h, m, path);
             vp.seekTo(m.id, fraction);
         });
         h.voiceSpeed.setOnClickListener(v -> {

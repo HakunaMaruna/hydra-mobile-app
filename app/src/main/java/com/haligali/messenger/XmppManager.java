@@ -1950,8 +1950,13 @@ public class XmppManager {
                     == com.haligali.messenger.model.ChatType.CHANNEL
                     || com.haligali.messenger.util.ChannelSettings.adminsOnly(ctx, roomJid);
             formAnswer(form, "muc#roomconfig_moderatedroom", Boolean.valueOf(moderated));
+            // Public visibility also depends on the local publish toggle:
+            // making a channel public again must not re-list it when the
+            // owner had unpublished it.
+            boolean published = ctx == null
+                    || com.haligali.messenger.util.ChannelSettings.published(ctx, roomJid);
             formAnswer(form, "muc#roomconfig_membersonly", Boolean.valueOf(isPrivate));
-            formAnswer(form, "muc#roomconfig_publicroom", Boolean.valueOf(!isPrivate));
+            formAnswer(form, "muc#roomconfig_publicroom", Boolean.valueOf(!isPrivate && published));
             if (!isPrivate) {
                 // An old password on the room also keeps it out of the public list.
                 formAnswer(form, "muc#roomconfig_passwordprotectedroom", Boolean.FALSE);
@@ -4295,6 +4300,19 @@ public class XmppManager {
             String custom = ctx != null ? com.haligali.messenger.util.ProfilePrefs.status(ctx) : "";
             if (!hidden && custom != null && !custom.isEmpty()) pb.setStatus(custom);
             c.sendStanza(pb.build());
+            // Own presence never comes back through presenceListener (it is
+            // filtered as self), so mirror our announced state locally: the
+            // profile card otherwise reads a missing status and shows offline.
+            String self = ownBareJid();
+            if (self != null && !self.isEmpty()) {
+                com.haligali.messenger.data.ChatStore.setStatus(self,
+                        hidden ? com.haligali.messenger.data.ChatStore.STATUS_OFFLINE
+                                : com.haligali.messenger.data.ChatStore.STATUS_ONLINE);
+                try {
+                    com.haligali.messenger.data.ChatStore.setCustomStatus(self,
+                            hidden || custom == null ? "" : custom);
+                } catch (Exception ignored) {}
+            }
             com.haligali.messenger.util.DiagLog.i("PRESENCE", "online visibility applied hidden=" + hidden);
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("PRESENCE", "online visibility failed: " + t);
@@ -4707,7 +4725,21 @@ public class XmppManager {
             String fromBare = bare(from.toString());
             String self = ownBareJid();
             if (fromBare == null || fromBare.isEmpty()) return;
-            if (self != null && fromBare.equalsIgnoreCase(self)) return;
+            if (self != null && fromBare.equalsIgnoreCase(self)) {
+                // Keep our own mirrored status in sync with the server echo
+                // (e.g. after another client changes it), but skip friend
+                // request handling for ourselves.
+                try {
+                    String t = p.getType() == null ? null : p.getType().name();
+                    String md = p.getMode() == null ? null : p.getMode().name();
+                    String st = com.haligali.messenger.util.PresenceRosterHelper.statusForPresence(t, md);
+                    if (st != null) {
+                        com.haligali.messenger.data.ChatStore.setStatus(fromBare, st);
+                        com.haligali.messenger.data.ChatStore.setCustomStatus(fromBare, p.getStatus());
+                    }
+                } catch (Exception ignored) {}
+                return;
+            }
 
             // Friend-request flow: decision is pure (PresenceFriendFlow), side effects stay here
             // so order/logging remains explicit and behavior-preserving.

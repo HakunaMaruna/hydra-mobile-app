@@ -1468,6 +1468,7 @@
     <string name="article_collapse">Свернуть панели редактора</string>
     <string name="article_expand">Показать панели редактора</string>
     <string name="article_uploading">Загрузка… %1$d%%</string>
+    <string name="article_wait_upload">Дождитесь окончания загрузки</string>
     <string name="article_insert_photo">Вставить фото</string>
     <string name="article_insert_file">Вставить файл</string>
     <string name="article_insert_failed">Не удалось загрузить файл</string>

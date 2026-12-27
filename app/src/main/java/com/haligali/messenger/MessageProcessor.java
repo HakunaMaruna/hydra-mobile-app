@@ -166,7 +166,15 @@ public final class MessageProcessor {
         if (body != null && body.startsWith(xmpp.CALL_PREFIX)) {
             // Ignore offers that arrive during the first seconds after a
             // (re)connect: that is the offline/MAM sync window, not a live call.
-            boolean initialSyncWindow = System.currentTimeMillis()
+            // The window only guards against archived/stale offers being
+            // replayed on reconnect. Answers and hang-ups for a call we just
+            // started are live and must always pass through.
+            boolean isOffer = false;
+            try {
+                String payload = body.substring(xmpp.CALL_PREFIX.length()).trim();
+                isOffer = "offer".equals(new JSONObject(payload).optString("a", ""));
+            } catch (Exception ignored) {}
+            boolean initialSyncWindow = isOffer && System.currentTimeMillis()
                     - com.haligali.messenger.XmppManager.lastConnectedAt < 15_000L;
             if (!outgoing && !conference && !archived && !fromArchive && !initialSyncWindow) {
                 long callTs = timestampOverride > 0L ? timestampOverride : xmpp.tsOf(m);

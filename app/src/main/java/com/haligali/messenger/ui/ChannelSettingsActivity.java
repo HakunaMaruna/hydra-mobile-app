@@ -1115,7 +1115,12 @@ public class ChannelSettingsActivity extends BaseActivity {
                                 Toast.LENGTH_LONG).show();
                     }
                     if (isPrivate && publishedSwitch != null && publishedSwitch.isChecked()) {
+                        // Programmatic uncheck: guard the listener so it does
+                        // not fire a second setRoomPublished on top of the
+                        // explicit one below.
+                        bindingPublished = true;
                         publishedSwitch.setChecked(false);
+                        bindingPublished = false;
                         new Thread(() -> {
                             try { xmpp.setRoomPublished(roomJid, false); } catch (Throwable ignored) {}
                         }, "room-unpublish").start();
