@@ -21,6 +21,7 @@ import com.haligali.messenger.R;
 import com.haligali.messenger.XmppManager;
 import com.haligali.messenger.data.ChatStore;
 import com.haligali.messenger.util.FriendsStore;
+import com.haligali.messenger.util.Usernames;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -120,8 +121,8 @@ public class NewChatActivity extends BaseActivity {
         List<String> filteredFriends = new ArrayList<>();
         for (String jid : friends) {
             // Phonebook hides bots and rooms; the New chat list must match.
-            if (com.haligali.messenger.util.Usernames.isBotOrRoom(jid)) continue;
-            String name = XmppManager.displayName(jid);
+            if (Usernames.isBotOrRoom(jid)) continue;
+            String name = userLabel(jid);
             if (lower.isEmpty() || name.toLowerCase(Locale.getDefault()).contains(lower)
                     || jid.toLowerCase(Locale.getDefault()).contains(lower)) {
                 filteredFriends.add(jid);
@@ -137,7 +138,7 @@ public class NewChatActivity extends BaseActivity {
                 Row r = new Row();
                 r.type = Row.TYPE_FRIEND;
                 r.jid = jid;
-                r.title = XmppManager.displayName(jid);
+                r.title = userLabel(jid);
                 r.subtitle = statusLabel(ChatStore.getStatus(jid));
                 rows.add(r);
             }
@@ -180,23 +181,28 @@ public class NewChatActivity extends BaseActivity {
                         Row r = new Row();
                         r.type = Row.TYPE_GLOBAL;
                         r.jid = jid;
-                        r.title = XmppManager.displayName(jid);
+                        r.title = userLabel(jid);
                         r.subtitle = Str.get(R.string.newchat_user_subtitle);
                         rows.add(r);
                     }
                 }
                 if (filteredFriends.isEmpty() && filteredGlobal.isEmpty()) {
-                    // Allow opening a chat by a full JID even when server search
-                    // returns nothing (e.g. bob@localhost).
-                    String addr = q;
-                    if (!addr.contains("@")) addr = addr + "@localhost";
-                    Row direct = new Row();
-                    direct.type = Row.TYPE_FRIEND;
-                    direct.jid = addr;
-                    direct.title = com.haligali.messenger.XmppManager.displayName(addr);
-                    direct.subtitle = Str.get(R.string.newchat_open_chat);
-                    rows.add(direct);
-                    showStatus(Str.get(R.string.newchat_not_found_hint));
+                    // Allow opening a chat by a typed address even when server
+                    // search returns nothing; the domain is never shown in UI.
+                    String typed = q == null ? "" : q.trim();
+                    while (typed.startsWith("@")) typed = typed.substring(1).trim();
+                    String addr = typed.isEmpty() ? null : XmppManager.get(this).normalizeJid(typed);
+                    if (addr != null && !addr.isEmpty()) {
+                        Row direct = new Row();
+                        direct.type = Row.TYPE_FRIEND;
+                        direct.jid = addr;
+                        direct.title = userLabel(addr);
+                        direct.subtitle = Str.get(R.string.newchat_open_chat);
+                        rows.add(direct);
+                        showStatus(Str.get(R.string.newchat_not_found_hint));
+                    } else {
+                        hideStatus();
+                    }
                 } else {
                     hideStatus();
                 }
@@ -209,6 +215,13 @@ public class NewChatActivity extends BaseActivity {
         performSearch(q);
     }
 
+    /** User-visible label for a peer: never leak the internal local domain. */
+    private String userLabel(String jid) {
+        String name = Usernames.displayLabel(XmppManager.displayName(jid));
+        if (name.isEmpty()) name = Usernames.displayLabel(Usernames.localpart(jid));
+        return name;
+    }
+
     private void openChat(String jid, String title) {
         String normalized = XmppManager.get(this).normalizeJid(jid);
         String own = XmppManager.get(this).ownBareJid();
@@ -216,6 +229,9 @@ public class NewChatActivity extends BaseActivity {
             Toast.makeText(this, R.string.err_self_chat, Toast.LENGTH_SHORT).show();
             return;
         }
+        String cleanTitle = Usernames.displayLabel(title);
+        if (cleanTitle.isEmpty()) cleanTitle = userLabel(normalized);
+        final String threadTitle = cleanTitle;
         new Thread(() -> {
             boolean exists = XmppManager.get(this).userExists(normalized);
             ui.post(() -> {
@@ -224,10 +240,10 @@ public class NewChatActivity extends BaseActivity {
                     return;
                 }
                 com.haligali.messenger.util.DeletedChatsStore.forget(this, normalized);
-                ChatStore.ensureThread(normalized, title == null || title.isEmpty() ? XmppManager.displayName(normalized) : title);
+                ChatStore.ensureThread(normalized, threadTitle);
                 Intent i = new Intent(this, ChatKitChatActivity.class);
                 i.putExtra(ChatActivity.EXTRA_PEER, normalized);
-                i.putExtra(ChatActivity.EXTRA_TITLE, title == null || title.isEmpty() ? XmppManager.displayName(normalized) : title);
+                i.putExtra(ChatActivity.EXTRA_TITLE, threadTitle);
                 startActivity(i);
                 finish();
             });

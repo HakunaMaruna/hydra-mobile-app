@@ -24,6 +24,7 @@ import com.haligali.messenger.data.ChatStore;
 import com.haligali.messenger.model.Conversation;
 import com.haligali.messenger.util.AvatarStore;
 import com.haligali.messenger.util.SearchTokens;
+import com.haligali.messenger.util.Usernames;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -108,10 +109,13 @@ public class GlobalSearchActivity extends BaseActivity {
         }
         updateTabs();
 
-        if (clearBtn != null) clearBtn.setOnClickListener(v -> {
-            search.setText("");
-            search.requestFocus();
-        });
+        if (clearBtn != null) {
+            clearBtn.setContentDescription(getString(R.string.clear));
+            clearBtn.setOnClickListener(v -> {
+                search.setText("");
+                search.requestFocus();
+            });
+        }
 
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
@@ -218,10 +222,16 @@ public class GlobalSearchActivity extends BaseActivity {
                             BotRow b = new BotRow();
                             b.name = o.optString("name", "").trim();
                             if (b.name.isEmpty()) continue;
-                            b.jid = o.optString("jid", b.name + "@localhost");
-                            b.displayName = o.optString("displayName", b.name);
-                            if (b.displayName.isEmpty()) b.displayName = b.name;
-                            b.description = o.optString("description", "");
+                            // A missing address must not fabricate a local-domain
+                            // address in the displayed name; keep it empty instead.
+                            b.jid = o.isNull("jid") ? "" : o.optString("jid", "").trim();
+                            String rawDisplay = o.isNull("displayName") ? "" : o.optString("displayName", "");
+                            if (rawDisplay.trim().isEmpty()) rawDisplay = b.name;
+                            b.displayName = Usernames.displayLabel(
+                                    rawDisplay == null || rawDisplay.trim().isEmpty()
+                                            ? b.name : rawDisplay);
+                            if (b.displayName.isEmpty()) b.displayName = Usernames.displayLabel(b.name);
+                            b.description = o.isNull("description") ? "" : o.optString("description", "");
                             b.pub = o.optBoolean("public", false);
                             if (!b.pub && !"botfather".equals(b.name) && !"botfather_bot".equals(b.name) && !"support".equals(b.name)) continue;
                             res.add(b);
@@ -315,7 +325,7 @@ public class GlobalSearchActivity extends BaseActivity {
             case 3: // users
                 if (!q.isEmpty()) loadUsers(q);
                 for (String jid : userItems) {
-                    String name = XmppManager.displayName(jid);
+                    String name = Usernames.displayLabel(XmppManager.displayName(jid));
                     if (q.isEmpty() || name.toLowerCase(Locale.ROOT).contains(q.toLowerCase(Locale.ROOT))
                             || jid.toLowerCase(Locale.ROOT).contains(q.toLowerCase(Locale.ROOT))) {
                         results.add(jid);
@@ -448,23 +458,26 @@ public class GlobalSearchActivity extends BaseActivity {
                 h.itemView.setOnClickListener(v -> openChannel(ch));
             } else if (o instanceof BotRow) {
                 BotRow b = (BotRow) o;
-                bindChatLike(h, b.jid, b.displayName);
+                String botTitle = Usernames.displayLabel(b.displayName);
+                if (botTitle.isEmpty()) botTitle = Usernames.displayLabel(b.name);
+                if (botTitle.isEmpty()) botTitle = getString(R.string.user_placeholder);
+                final String displayTitle = botTitle;
+                bindChatLike(h, b.jid, displayTitle);
                 h.subtitle.setText(b.description == null ? "" : b.description);
                 h.subtitle.setVisibility(View.VISIBLE);
                 h.itemView.setOnClickListener(v -> {
                     Intent i = new Intent(GlobalSearchActivity.this, BotProfileActivity.class);
                     i.putExtra(BotProfileActivity.EXTRA_NAME, b.name);
                     i.putExtra(BotProfileActivity.EXTRA_JID, b.jid);
-                    i.putExtra(BotProfileActivity.EXTRA_DISPLAY_NAME, b.displayName);
+                    i.putExtra(BotProfileActivity.EXTRA_DISPLAY_NAME, displayTitle);
                     i.putExtra(BotProfileActivity.EXTRA_DESCRIPTION, b.description == null ? "" : b.description);
                     startActivity(i);
                 });
             } else if (o instanceof String) {
                 String jid = (String) o;
-                String name = com.haligali.messenger.util.Usernames.displayLabel(XmppManager.displayName(jid));
+                String name = Usernames.displayLabel(XmppManager.displayName(jid));
                 if (name == null || name.isEmpty()) {
-                    name = com.haligali.messenger.util.Usernames.displayLabel(
-                            com.haligali.messenger.util.Usernames.localpart(jid));
+                    name = Usernames.displayLabel(Usernames.localpart(jid));
                 }
                 if (name == null || name.isEmpty()) name = getString(R.string.user_placeholder);
                 final String displayTitle = name;
@@ -556,9 +569,12 @@ public class GlobalSearchActivity extends BaseActivity {
             } else {
                 h.avatarPhoto.setVisibility(View.GONE);
                 String seed = (title == null || title.isEmpty()) ? jid : title;
+                if (seed == null || seed.isEmpty()) seed = "?";
                 h.avatar.setText(seed.substring(0, 1).toUpperCase(Locale.getDefault()));
                 h.avatar.setVisibility(View.VISIBLE);
-                try { XmppManager.get(GlobalSearchActivity.this).fetchAvatar(jid); } catch (Throwable ignored) {}
+                if (jid != null && !jid.isEmpty()) {
+                    try { XmppManager.get(GlobalSearchActivity.this).fetchAvatar(jid); } catch (Throwable ignored) {}
+                }
             }
         }
 

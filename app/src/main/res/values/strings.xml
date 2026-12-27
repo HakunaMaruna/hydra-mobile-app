@@ -1508,6 +1508,10 @@
     <string name="group_members_summary">Участников: %1$d</string>
     <string name="group_empty_friends">Список друзей пуст. Сначала добавьте друзей.</string>
     <string name="group_empty_search">Никого не найдено</string>
+    <string name="group_add_member">Добавить @%1$s</string>
+    <string name="group_add_member_hint">Нажмите, чтобы пригласить в группу</string>
+    <string name="group_add_invalid">Некорректный адрес: введите @имя или имя@адрес</string>
+    <string name="group_member_already_added">Уже добавлен</string>
     <string name="group_avatar_placeholder">Фото группы</string>
     <string name="group_member_selected">выбран</string>
     <string name="status_online">в сети</string>

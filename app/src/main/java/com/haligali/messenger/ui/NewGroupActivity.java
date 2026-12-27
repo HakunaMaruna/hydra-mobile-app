@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
@@ -51,8 +52,6 @@ public class NewGroupActivity extends BaseActivity {
 
     private final List<String> members = new ArrayList<>();
     private boolean creating;
-    private boolean unameTouched;
-    private boolean applyingSuggestion;
     private Uri pickedPhotoUri;
     private byte[] pickedGifBytes;
     private ImageView photoPreview;
@@ -72,6 +71,8 @@ public class NewGroupActivity extends BaseActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Keep the create button reachable while the keyboard is open.
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         setContentView(R.layout.activity_new_group);
 
         ArrayList<String> picked = getIntent() == null ? null
@@ -97,20 +98,9 @@ public class NewGroupActivity extends BaseActivity {
         nameInput.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                // The public link is optional and always typed manually; never
+                // derive it from the group name.
                 updateCreateState();
-                if (!unameTouched && usernameInput != null) {
-                    applyingSuggestion = true;
-                    usernameInput.setText(Usernames.suggestSlug(s == null ? "" : s.toString()));
-                    usernameInput.setSelection(usernameInput.getText().length());
-                    applyingSuggestion = false;
-                }
-            }
-            @Override public void afterTextChanged(Editable s) {}
-        });
-        usernameInput.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
-            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
-                if (!applyingSuggestion) unameTouched = true;
             }
             @Override public void afterTextChanged(Editable s) {}
         });

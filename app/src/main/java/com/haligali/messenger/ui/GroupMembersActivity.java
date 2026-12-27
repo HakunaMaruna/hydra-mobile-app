@@ -3,15 +3,18 @@ package com.haligali.messenger.ui;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.ListView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -56,6 +59,8 @@ public class GroupMembersActivity extends BaseActivity {
 
     private RowAdapter adapter;
     private float avatarRadiusPx;
+    /** Normalized JID shown as the top "Add @username" row for the current query, or null. */
+    private String pendingAddJid;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -93,9 +98,31 @@ public class GroupMembersActivity extends BaseActivity {
             }
         });
 
+        search.setOnEditorActionListener((v, actionId, event) -> {
+            boolean enter = event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                    && event.getAction() == KeyEvent.ACTION_DOWN;
+            if (actionId == EditorInfo.IME_ACTION_DONE
+                    || actionId == EditorInfo.IME_ACTION_GO
+                    || actionId == EditorInfo.IME_ACTION_SEND
+                    || enter) {
+                String q = search.getText() == null ? "" : search.getText().toString().trim();
+                if (!q.isEmpty()) addManualFromQuery();
+                return true;
+            }
+            return false;
+        });
+
         listView.setOnItemClickListener((parent, view, position, id) -> {
-            if (position < 0 || position >= filtered.size()) return;
-            String jid = filtered.get(position);
+            int index = position;
+            if (pendingAddJid != null) {
+                if (position == 0) {
+                    addManualFromQuery();
+                    return;
+                }
+                index = position - 1;
+            }
+            if (index < 0 || index >= filtered.size()) return;
+            String jid = filtered.get(index);
             if (!selected.add(jid)) selected.remove(jid);
             updateHeader();
             adapter.notifyDataSetChanged();
@@ -105,7 +132,20 @@ public class GroupMembersActivity extends BaseActivity {
         if (savedInstanceState != null) {
             ArrayList<String> savedSelected = savedInstanceState.getStringArrayList(
                     STATE_SELECTED);
-            if (savedSelected != null) selected.addAll(savedSelected);
+            if (savedSelected != null) {
+                // Manually invited members are not in FriendsStore, so restore
+                // them into the visible list as well as into the selection.
+                boolean addedManual = false;
+                for (String jid : savedSelected) {
+                    if (jid == null || jid.isEmpty()) continue;
+                    selected.add(jid);
+                    if (!containsJid(allFriends, jid)) {
+                        allFriends.add(jid);
+                        addedManual = true;
+                    }
+                }
+                if (addedManual) sortFriends();
+            }
             String savedQuery = savedInstanceState.getString(STATE_QUERY, "");
             if (!savedQuery.isEmpty()) search.setText(savedQuery);
         }
@@ -139,24 +179,105 @@ public class GroupMembersActivity extends BaseActivity {
                 if (Usernames.isBot(full)) continue;
                 if (!allFriends.contains(full)) allFriends.add(full);
             }
-            Collections.sort(allFriends, Comparator.comparing(
-                    j -> XmppManager.displayName(j).toLowerCase(Locale.getDefault())));
+            sortFriends();
         } catch (Throwable ignored) {}
     }
 
+    private void sortFriends() {
+        Collections.sort(allFriends, Comparator.comparing(
+                j -> XmppManager.displayName(j).toLowerCase(Locale.getDefault())));
+    }
+
+    private boolean containsJid(List<String> list, String jid) {
+        if (jid == null) return false;
+        for (String existing : list) {
+            if (existing != null && existing.equalsIgnoreCase(jid)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Resolve a manually typed invite: "@name", "name" or a full address.
+     * Returns the canonical bare JID or null when the input is empty/invalid,
+     * belongs to a bot/room, or is our own account.
+     */
+    private String resolveManualJid(String raw) {
+        if (raw == null) return null;
+        String s = raw.trim();
+        while (s.startsWith("@")) s = s.substring(1).trim();
+        if (s.isEmpty()) return null;
+        String local = Usernames.normalize(s);
+        if (local.isEmpty() || !Usernames.isValid(local)) return null;
+        XmppManager xm = XmppManager.get(this);
+        String jid = xm.normalizeJid(s);
+        if (jid == null || jid.isEmpty()) return null;
+        if (Usernames.isBotOrRoom(jid)) return null;
+        String own = xm.ownBareJid();
+        if (own != null && jid.equalsIgnoreCase(own)) return null;
+        return jid;
+    }
+
+    private void addManualFromQuery() {
+        String q = search.getText() == null ? "" : search.getText().toString().trim();
+        if (q.isEmpty()) return;
+        String jid = resolveManualJid(q);
+        if (jid == null) {
+            Toast.makeText(this, R.string.group_add_invalid, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (selected.contains(jid)) {
+            Toast.makeText(this, R.string.group_member_already_added, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!containsJid(allFriends, jid)) {
+            allFriends.add(jid);
+            sortFriends();
+        } else {
+            for (String existing : allFriends) {
+                if (existing.equalsIgnoreCase(jid)) {
+                    jid = existing;
+                    break;
+                }
+            }
+        }
+        selected.add(jid);
+        search.setText("");
+        applyFilter("");
+        updateHeader();
+        adapter.notifyDataSetChanged();
+    }
+
     private void applyFilter(String q) {
-        String lower = q == null ? "" : q.trim().toLowerCase(Locale.getDefault());
+        String raw = q == null ? "" : q.trim();
+        String lower = raw.toLowerCase(Locale.getDefault());
+        String needle = Usernames.normalizeQuery(raw);
+        String localNeedle = Usernames.normalize(needle);
         filtered.clear();
         for (String jid : allFriends) {
+            String title = XmppManager.displayName(jid).toLowerCase(Locale.getDefault());
+            String jidLower = jid.toLowerCase(Locale.getDefault());
+            String local = Usernames.localpart(jid);
             if (lower.isEmpty()
-                    || XmppManager.displayName(jid).toLowerCase(Locale.getDefault()).contains(lower)
-                    || jid.toLowerCase(Locale.getDefault()).contains(lower)) {
+                    || title.contains(lower)
+                    || jidLower.contains(lower)
+                    || (!needle.isEmpty()
+                            && (title.contains(needle) || local.contains(needle)))
+                    || (!localNeedle.isEmpty()
+                            && (title.contains(localNeedle) || local.contains(localNeedle)))) {
                 filtered.add(jid);
             }
         }
+        pendingAddJid = null;
+        if (!raw.isEmpty()) {
+            String candidate = resolveManualJid(raw);
+            if (candidate != null && !containsJid(allFriends, candidate)) {
+                pendingAddJid = candidate;
+            }
+        }
         if (adapter != null) adapter.notifyDataSetChanged();
-        if (filtered.isEmpty()) {
-            emptyView.setText(allFriends.isEmpty()
+        boolean hasRows = !filtered.isEmpty() || pendingAddJid != null;
+        if (!hasRows) {
+            emptyView.setText(allFriends.isEmpty() && raw.isEmpty()
                     ? R.string.group_empty_friends : R.string.group_empty_search);
             emptyView.setVisibility(View.VISIBLE);
             listView.setVisibility(View.GONE);
@@ -201,8 +322,16 @@ public class GroupMembersActivity extends BaseActivity {
     }
 
     private class RowAdapter extends BaseAdapter {
-        @Override public int getCount() { return filtered.size(); }
-        @Override public Object getItem(int position) { return filtered.get(position); }
+        @Override public int getCount() {
+            return filtered.size() + (pendingAddJid != null ? 1 : 0);
+        }
+        @Override public Object getItem(int position) {
+            if (pendingAddJid != null) {
+                if (position == 0) return pendingAddJid;
+                return filtered.get(position - 1);
+            }
+            return filtered.get(position);
+        }
         @Override public long getItemId(int position) { return position; }
 
         @Override
@@ -213,15 +342,22 @@ public class GroupMembersActivity extends BaseActivity {
                         .inflate(R.layout.item_group_member, parent, false);
                 v.setTag("member");
             }
-            String jid = filtered.get(position);
-            String title = XmppManager.displayName(jid);
+            boolean addRow = pendingAddJid != null && position == 0;
+            int index = addRow ? -1 : (pendingAddJid != null ? position - 1 : position);
+            String jid = addRow ? pendingAddJid : filtered.get(index);
+            String local = Usernames.localpart(jid);
+            String title = addRow
+                    ? getString(R.string.group_add_member, local)
+                    : Usernames.displayLabel(XmppManager.displayName(jid));
+            if (title == null || title.isEmpty()) title = local;
 
             RoundImageView avatar = v.findViewById(R.id.avatar);
             avatar.setCornerRadiusPx(avatarRadiusPx);
             if (!AvatarStore.setImage(avatar, GroupMembersActivity.this, jid)) {
                 Bitmap bmp = avatarCache.get(jid);
                 if (bmp == null) {
-                    bmp = AvatarStore.loadOrInitial(GroupMembersActivity.this, jid, title);
+                    bmp = AvatarStore.loadOrInitial(GroupMembersActivity.this, jid,
+                            addRow ? local : title);
                     if (avatarCache.size() > 300) avatarCache.clear();
                     avatarCache.put(jid, bmp);
                 }
@@ -232,10 +368,18 @@ public class GroupMembersActivity extends BaseActivity {
             name.setText(title);
 
             TextView st = v.findViewById(R.id.status);
+            ImageView check = v.findViewById(R.id.check);
+            if (addRow) {
+                String hint = getString(R.string.group_add_member_hint);
+                st.setText(hint);
+                check.setImageResource(R.drawable.ic_check_circle_off);
+                v.setContentDescription(title + ", " + hint);
+                return v;
+            }
             String statusText = statusLabel(ChatStore.getStatus(jid));
             st.setText(statusText);
+            v.setContentDescription(title + ", " + statusText);
 
-            ImageView check = v.findViewById(R.id.check);
             boolean isSelected = selected.contains(jid);
             check.setImageResource(isSelected
                     ? R.drawable.ic_check_circle_on : R.drawable.ic_check_circle_off);
