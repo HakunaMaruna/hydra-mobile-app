@@ -7249,6 +7249,34 @@ public class XmppManager {
                     .apply();
         } catch (Throwable ignored) {}
         try { ctx.stopService(new android.content.Intent(ctx, com.haligali.messenger.service.XmppForegroundService.class)); } catch (Throwable ignored) {}
+        // Security hardening (audit): wipe local account data on logout so the
+        // next person using the device cannot read old chats, media or keys.
+        // Keep app-wide preferences (theme/font) in haligali_theme.
+        try { android.app.NotificationManager nm = (android.app.NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE); if (nm != null) nm.cancelAll(); } catch (Exception ignored) {}
+        try {
+            java.io.File dbDir = ctx.getDatabasePath("haligali.db").getParentFile();
+            if (dbDir != null && dbDir.isDirectory()) {
+                java.io.File[] fs = dbDir.listFiles();
+                if (fs != null) for (java.io.File f : fs) deleteRecursively(f);
+            }
+        } catch (Exception ignored) {}
+        try { deleteRecursively(new java.io.File(ctx.getFilesDir(), "outgoing")); } catch (Exception ignored) {}
+        try { deleteRecursively(ctx.getCacheDir()); } catch (Exception ignored) {}
+        for (String name : new String[]{"haligali_prefs", "haligali_keys", "hg_pending_controls", "omemo_device", "tombstones"}) {
+            try { ctx.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().apply(); } catch (Exception ignored) {}
+        }
+        try { deleteRecursively(ctx.getFilesDir()); } catch (Exception ignored) {}
+    }
+
+    private static void deleteRecursively(java.io.File f) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) {
+            java.io.File[] children = f.listFiles();
+            if (children != null) for (java.io.File c : children) deleteRecursively(c);
+        }
+        // Best effort: delete() may fail on files still open by another thread.
+        //noinspection ResultOfMethodCallIgnored
+        f.delete();
     }
 
     // ---------------- user existence / search ----------------

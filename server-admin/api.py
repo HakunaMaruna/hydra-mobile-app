@@ -47,6 +47,7 @@ from hg_panel.metrics import (  # noqa: F401
 from hg_panel.kpi import ingest_client_metrics, kpi_summary, kpi_init  # noqa: F401
 from hg_panel import bridge as bridge_api  # noqa: F401
 from hg_panel import push as push_api  # noqa: F401
+FCM_INTERNAL_TOKEN_FILE = "/etc/haligali/fcm-internal.token"
 
 
 # ---------------- Health / status checks (P2: hg_panel/health.py) ----------------
@@ -563,6 +564,21 @@ class Handler(BaseHTTPRequestHandler):
         token = _cookie_token(self.headers.get("Cookie"), COOKIE_NAME)
         return token, _session(token)
 
+    def _internal_fcm_auth(self):
+        """Loopback / docker-bridge only + shared token from root-only file."""
+        if self.headers.get("X-Forwarded-For"):
+            return False
+        ip = self.client_address[0] if self.client_address else ""
+        if ip not in ("127.0.0.1", "::1", "213.171.30.186") and not ip.startswith("172.17."):
+            return False
+        try:
+            with open(FCM_INTERNAL_TOKEN_FILE, "r", encoding="utf-8") as f:
+                expected = f.read().strip()
+        except Exception:
+            return False
+        got = str(self.headers.get("X-HG-Internal-Token") or "").strip()
+        return bool(expected) and got == expected
+
     def _reject_unauthorized(self):
         self.send_json({"error": "unauthorized"}, 401)
 
@@ -691,6 +707,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/me/rooms/tags" and method == "POST":
             return True
         if path in ("/api/me/push/unified", "/api/me/push/unified/unregister") and method == "POST":
+            return True
+        if path in ("/api/me/push/fcm", "/api/me/push/fcm/unregister") and method == "POST":
+            return True
+        if path == "/api/internal/push/fcm" and method == "POST":
+            if not self._internal_fcm_auth():
+                self._reject_unauthorized()
+                return False
             return True
         _token, sess = self._auth_session()
         if not sess:
@@ -2268,6 +2291,34 @@ class Handler(BaseHTTPRequestHandler):
                 if not push_api.push_register(_me, _endpoint, _app_id):
                     return self.send_json({"error": "register_failed"}, 400)
                 return self.send_json({"ok": True})
+            if path in ("/api/me/push/fcm", "/api/me/push/fcm/unregister"):
+                if not _rate_hit("me_push_fcm", self.client_ip(), 60, 60):
+                    return self.send_json({"error": "rate_limited"}, 429)
+                _me = self._me_user_bare()
+                if not _me:
+                    return self.send_json({"error": "unauthorized"}, 401)
+                if path.endswith("/unregister"):
+                    _token = str(body.get("token") or "").strip()
+                    _removed = push_api.fcm_unregister(_me, _token)
+                    return self.send_json({"ok": True, "removed": _removed})
+                _token = str(body.get("token") or "").strip()
+                if not push_api.valid_fcm_token(_token):
+                    return self.send_json({"error": "bad_token"}, 400)
+                _app_id = str(body.get("appId") or body.get("app_id") or "").strip()[:200]
+                if not push_api.fcm_register(_me, _token, _app_id):
+                    return self.send_json({"error": "register_failed"}, 400)
+                return self.send_json({"ok": True})
+            if path == "/api/internal/push/fcm":
+                _to = str(body.get("to") or "").strip().lower()
+                _peer = str(body.get("peer") or _to).strip()
+                _text = str(body.get("text") or "").strip()[:300]
+                _title = str(body.get("title") or "").strip()[:100]
+                _msg_id = str(body.get("id") or "").strip()[:128]
+                if not _to or not _text:
+                    return self.send_json({"error": "bad_request"}, 400)
+                _res = push_api.fcm_send_data(_to, {
+                    "peer": _peer, "title": _title, "text": _text, "id": _msg_id})
+                return self.send_json(_res, 200)
             if path == "/api/public/stickers":
                 if not _rate_hit("sticker_publish", self.client_ip(), 20, 3600):
                     return self.send_json({"error": "rate_limited"}, 429)

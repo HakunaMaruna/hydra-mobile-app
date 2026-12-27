@@ -57,7 +57,8 @@ jobs:
           curl -fsSL -o xmpp.tar https://repo.hex.pm/tarballs/xmpp-1.13.5.tar
           mkdir -p xmpp && tar xf xmpp.tar -C xmpp && tar xzf xmpp/contents.tar.gz -C xmpp
           erlc -I xmpp/include -I ejabberd-26.09/include -I ejabberd-26.09/src \
-               -o beams server/ejabberd/mod_hg_room_events.erl
+               -o beams server/ejabberd/mod_hg_room_events.erl \
+                              server/ejabberd/mod_hg_fcm_push.erl
           ls -la beams
 
       - uses: actions/upload-artifact@v4
