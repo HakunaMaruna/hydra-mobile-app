@@ -1757,19 +1757,42 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                 return;
             }
             String[] seg = path.split("/");
-            String section = seg.length > 1 ? seg[1] : "";
-            String arg = seg.length > 2 ? seg[2] : "";
-            boolean rootShort = seg.length < 3;
-            // Short root links: https://hydrachat.online/<name>_channel|_group|_bot|_app
-            // and https://hydrachat.online/<username>, plus subdomain links.
-            if ((section.isEmpty() || arg.isEmpty()) && uri.getScheme() != null
-                    && (uri.getScheme().equalsIgnoreCase("http") || uri.getScheme().equalsIgnoreCase("https"))) {
-                com.haligali.messenger.util.EntityLinks.Entity e =
-                        com.haligali.messenger.util.EntityLinks.find(uri.toString());
-                if (e != null) {
-                    section = e.section;
-                    arg = e.name;
-                    rootShort = true;
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(java.util.Locale.ROOT);
+            boolean hydraScheme = "hydra".equals(scheme) || "haligali".equals(scheme);
+            String section;
+            String arg;
+            boolean rootShort;
+            if (hydraScheme) {
+                // Authority form: hydra://<section>/<name> (c, u, b, join, app, emoji, sticker…).
+                // Path form: hydra:///c/<name> (legacy/hostless).
+                String h = host == null ? "" : host.toLowerCase(java.util.Locale.ROOT);
+                boolean authoritySection = h.equals("c") || h.equals("join") || h.equals("chat")
+                        || h.equals("u") || h.equals("b") || h.equals("s") || h.equals("app")
+                        || h.equals("a") || h.equals("emoji") || h.equals("e") || h.equals("sticker")
+                        || h.equals("share");
+                if (authoritySection && seg.length > 1) {
+                    section = h;
+                    arg = seg[1];
+                } else {
+                    section = seg.length > 1 ? seg[1] : "";
+                    arg = seg.length > 2 ? seg[2] : "";
+                }
+                rootShort = true;
+            } else {
+                section = seg.length > 1 ? seg[1] : "";
+                arg = seg.length > 2 ? seg[2] : "";
+                rootShort = seg.length < 3;
+                // Short root links: https://hydrachat.online/<name>_channel|_group|_bot|_app
+                // and https://hydrachat.online/<username>, plus subdomain links.
+                if ((section.isEmpty() || arg.isEmpty())
+                        && (scheme.equals("http") || scheme.equals("https"))) {
+                    com.haligali.messenger.util.EntityLinks.Entity e =
+                            com.haligali.messenger.util.EntityLinks.find(uri.toString());
+                    if (e != null) {
+                        section = e.section;
+                        arg = e.name;
+                        rootShort = true;
+                    }
                 }
             }
             // Короткий /<id> без суффикса может быть id мини-приложения (bridge, max_web).
@@ -1781,7 +1804,11 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
             if ("my_space".equals(section) && !arg.isEmpty()) {
                 openSpaceDeepLink(arg, uri.getQueryParameter("t"));
             } else if (("app".equals(section) || "a".equals(section)) && !arg.isEmpty()) {
-                com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.open(this, arg);
+                String appId = arg.replaceAll("[^A-Za-z0-9_.-]", "");
+                if (!appId.isEmpty()) com.haligali.messenger.miniapp.MiniAppRegistry.INSTANCE.open(this, appId);
+            } else if (("sticker".equals(section) || "s".equals(section)
+                    || "emoji".equals(section) || "e".equals(section)) && !arg.isEmpty()) {
+                openStickerOrEmojiPack(arg);
             } else if ("c".equals(section) && !arg.isEmpty()) {
                 final String roomName = arg.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9._-]", "");
                 if (roomName.isEmpty()) return;
@@ -1857,15 +1884,25 @@ public class ChatsActivity extends BaseActivity implements XmppManager.XmppListe
                     if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("hydra", text));
                     Toast.makeText(this, R.string.deeplink_copied, Toast.LENGTH_SHORT).show();
                 }
-            } else if ("s".equals(section) && !arg.isEmpty()) {
-                // Published sticker pack short link: https://…/s/<id>
-                String packId = arg.replaceAll("[^A-Za-z0-9_-]", "");
-                if (packId.isEmpty()) return;
-                StickerPreview.showLink(this, "hydra://stickerpack?id=" + packId, null);
             }
         } catch (Throwable t) {
             com.haligali.messenger.util.DiagLog.w("DEEPLINK", "handle failed: " + t);
         }
+    }
+
+    /** Open a sticker or emoji pack from hydra://sticker/<name>, /emoji/<name> or /s/<id>. */
+    private void openStickerOrEmojiPack(String raw) {
+        String clean = raw == null ? "" : raw.replaceAll("[^A-Za-z0-9_-]", "");
+        if (clean.isEmpty()) return;
+        try {
+            com.haligali.messenger.util.StickerStore.Pack local =
+                    com.haligali.messenger.util.StickerStore.findPackByName(this, clean);
+            if (local != null) {
+                StickerPreview.present(this, local, null);
+                return;
+            }
+        } catch (Throwable ignored) {}
+        StickerPreview.showLink(this, "hydra://stickerpack?id=" + clean, null);
     }
 
     private void closeStoreObserver() {

@@ -1738,7 +1738,11 @@ public class ChatKitChatActivity extends BaseActivity implements XmppManager.Xmp
                     && com.haligali.messenger.util.ChannelSettings.protectedChannel(this, peer);
             MessageActionSheet sheet = MessageActionSheet.create(this, msg,
                     emoji -> {
-                        try { xmpp.setMyReaction(msg.peer, msg.id, emoji); } catch (Throwable ignored) {}
+                        try {
+                            // Повторный выбор того же эмодзи снимает реакцию (как в эталоне).
+                            String cur = msg.myReaction == null ? "" : msg.myReaction;
+                            xmpp.setMyReaction(msg.peer, msg.id, emoji.equals(cur) ? "" : emoji);
+                        } catch (Throwable ignored) {}
                     },
                     actionId -> handleMessageMenuAction(msg, actionId, protectedCh));
             if (sheet == null) return;

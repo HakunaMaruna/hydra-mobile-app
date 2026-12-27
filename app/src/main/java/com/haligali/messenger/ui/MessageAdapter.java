@@ -2620,19 +2620,23 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
             String path = u.getPath() == null ? "" : u.getPath();
             String section;
             String arg;
-            if (scheme != null && scheme.equalsIgnoreCase("hydra")) {
+            if (scheme != null && (scheme.equalsIgnoreCase("hydra") || scheme.equalsIgnoreCase("haligali"))) {
                 // hydra://c/<name>, hydra://u/<user>, hydra://b/<bot> ...
                 section = host == null ? "" : host.toLowerCase(Locale.ROOT);
                 String[] hseg = path.split("/");
                 arg = hseg.length > 1 ? hseg[1].split("@")[0].toLowerCase(Locale.ROOT) : "";
                 if ("stickerpack".equals(section)) {
                     String id = u.getQueryParameter("id");
-                    arg = id != null ? id.toLowerCase(Locale.ROOT) : "";
                     // Inline packs carry no id: the preview needs the full link.
-                    if (arg.isEmpty() && ctx instanceof android.app.Activity) {
-                        StickerPreview.showLink((android.app.Activity) ctx, link, null);
-                        return true;
+                    if (id == null || id.isEmpty()) {
+                        if (ctx instanceof android.app.Activity) {
+                            StickerPreview.showLink((android.app.Activity) ctx, link, null);
+                            return true;
+                        }
+                        return false;
                     }
+                    section = "s";
+                    arg = id.toLowerCase(Locale.ROOT);
                 }
             } else if (host != null && host.toLowerCase(Locale.ROOT).endsWith(".hydrachat.online")
                     && !(host.equalsIgnoreCase("hydrachat.online")
@@ -2678,10 +2682,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 }
             }
             if (arg.isEmpty()) return false;
-            if ("s".equals(section)) {
-                // Published sticker pack: https://…/s/<id> (same as in ChatsActivity).
+            if ("s".equals(section) || "sticker".equals(section)
+                    || "e".equals(section) || "emoji".equals(section)) {
+                // Sticker/emoji pack: hydra://sticker/<name>, /emoji/<name>, /s/<id>.
                 if (ctx instanceof android.app.Activity) {
-                    StickerPreview.showLink((android.app.Activity) ctx, "hydra://stickerpack?id=" + arg, null);
+                    android.app.Activity act = (android.app.Activity) ctx;
+                    com.haligali.messenger.util.StickerStore.Pack local =
+                            com.haligali.messenger.util.StickerStore.findPackByName(ctx, arg);
+                    if (local != null) {
+                        StickerPreview.present(act, local, null);
+                    } else {
+                        StickerPreview.showLink(act, "hydra://stickerpack?id=" + arg, null);
+                    }
                     return true;
                 }
                 return false;

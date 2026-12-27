@@ -48,7 +48,7 @@ public final class EntityLinks {
     private static final String NAME = "([a-z0-9_]{2,64})";
     private static final Pattern WEB = Pattern.compile(
             "https?://(?:hydrachat\\.online|panel\\.hydrachat\\.online|(?:hydra|xmpp)\\.h2onetwork\\.pro)"
-                    + "/(c|chat|u|b|join|sticker|app|emoji|my_space)/" + NAME + "(?:\\?t=([0-9a-zA-Z_-]+))?",
+                    + "/(c|chat|u|b|join|s|sticker|app|emoji|my_space)/" + NAME + "(?:\\?t=([0-9a-zA-Z_-]+))?",
             Pattern.CASE_INSENSITIVE);
     /** Short root links: https://hydrachat.online/<handle>[_channel|_group|_bot|_app] */
     private static final Pattern SHORT_WEB = Pattern.compile(
@@ -145,6 +145,9 @@ public final class EntityLinks {
         if (name == null || name.isEmpty()) return null;
         String s = section == null ? "" : section.toLowerCase(Locale.ROOT);
         if ("my_space".equals(s)) s = "space";
+        else if ("sticker".equals(s)) s = "s";
+        else if ("emoji".equals(s)) s = "e";
+        else if ("app".equals(s)) s = "a";
         if (!(s.equals("c") || s.equals("u") || s.equals("b") || s.equals("chat")
                 || s.equals("join") || s.equals("sticker") || s.equals("app") || s.equals("emoji")
                 || s.equals("space"))) {

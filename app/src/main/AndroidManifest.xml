@@ -62,9 +62,38 @@
                 <data android:scheme="hydra" android:pathPrefix="/chat/"/>
                 <data android:scheme="hydra" android:pathPrefix="/u/"/>
                 <data android:scheme="hydra" android:pathPrefix="/b/"/>
+                <data android:scheme="hydra" android:pathPrefix="/s/"/>
+                <data android:scheme="hydra" android:pathPrefix="/app/"/>
+                <data android:scheme="hydra" android:pathPrefix="/emoji/"/>
+                <data android:scheme="hydra" android:pathPrefix="/sticker/"/>
+                <!-- Authority-form deep links: hydra://<section>/<name> -->
+                <data android:scheme="hydra" android:host="c"/>
+                <data android:scheme="hydra" android:host="join"/>
+                <data android:scheme="hydra" android:host="chat"/>
+                <data android:scheme="hydra" android:host="u"/>
+                <data android:scheme="hydra" android:host="b"/>
+                <data android:scheme="hydra" android:host="s"/>
+                <data android:scheme="hydra" android:host="app"/>
+                <data android:scheme="hydra" android:host="emoji"/>
+                <data android:scheme="hydra" android:host="sticker"/>
+                <data android:scheme="hydra" android:host="share"/>
                 <data android:scheme="hydra" android:host="download"/>
                 <data android:scheme="hydra" android:host="stickerpack"/>
                 <data android:scheme="hydra" android:host="my_space"/>
+                <!-- Legacy haligali:// scheme -->
+                <data android:scheme="haligali" android:host="c"/>
+                <data android:scheme="haligali" android:host="join"/>
+                <data android:scheme="haligali" android:host="chat"/>
+                <data android:scheme="haligali" android:host="u"/>
+                <data android:scheme="haligali" android:host="b"/>
+                <data android:scheme="haligali" android:host="s"/>
+                <data android:scheme="haligali" android:host="app"/>
+                <data android:scheme="haligali" android:host="emoji"/>
+                <data android:scheme="haligali" android:host="sticker"/>
+                <data android:scheme="haligali" android:host="share"/>
+                <data android:scheme="haligali" android:host="download"/>
+                <data android:scheme="haligali" android:host="stickerpack"/>
+                <data android:scheme="haligali" android:host="my_space"/>
             </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>
@@ -96,6 +125,9 @@
                 <data android:scheme="https" android:host="hydrachat.online" android:pathPrefix="/b/"/>
                 <data android:scheme="https" android:host="hydrachat.online" android:pathPrefix="/share"/>
                 <data android:scheme="https" android:host="hydrachat.online" android:pathPrefix="/s/"/>
+                <data android:scheme="https" android:host="hydrachat.online" android:pathPrefix="/app/"/>
+                <data android:scheme="https" android:host="hydrachat.online" android:pathPrefix="/sticker/"/>
+                <data android:scheme="https" android:host="hydrachat.online" android:pathPrefix="/emoji/"/>
                 <data android:scheme="https" android:host="hydrachat.online" android:pathPrefix="/my_space/"/>
                 <data android:scheme="https" android:host="panel.hydrachat.online" android:pathPrefix="/s/"/>
             </intent-filter>

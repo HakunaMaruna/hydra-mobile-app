@@ -57,7 +57,10 @@ public class ChannelSettingsActivity extends BaseActivity {
     private EditText channelNameField;
     private android.widget.ImageButton editNameBtn;
     private android.widget.ImageButton editAddressBtn;
-    private android.view.View saveNameBtn;
+    private android.view.View channelSaveBar;
+    private android.view.View channelSaveButton;
+    private boolean nameEditing;
+    private boolean savingInfo;
     private TextView channelAddressValue;
     private EditText descriptionField;
     private EditText tagsField;
@@ -163,7 +166,8 @@ public class ChannelSettingsActivity extends BaseActivity {
         channelNameField = findViewById(R.id.channelName);
         if (channelNameField != null) { channelNameField.setText(title); channelNameField.setEnabled(false); }
         editNameBtn = findViewById(R.id.editNameBtn);
-        saveNameBtn = findViewById(R.id.saveName);
+        channelSaveBar = findViewById(R.id.channelSaveBar);
+        channelSaveButton = findViewById(R.id.channelSaveButton);
         editAddressBtn = findViewById(R.id.editAddressBtn);
         channelAddressValue = findViewById(R.id.channelAddressValue);
         if (editNameBtn != null && channelNameField != null) {
@@ -171,11 +175,10 @@ public class ChannelSettingsActivity extends BaseActivity {
                 channelNameField.setEnabled(true);
                 channelNameField.requestFocus();
                 channelNameField.setSelection(channelNameField.getText() == null ? 0 : channelNameField.getText().length());
+                nameEditing = true;
                 editNameBtn.setVisibility(View.GONE);
-                if (saveNameBtn != null) saveNameBtn.setVisibility(View.VISIBLE);
             });
         }
-        if (saveNameBtn != null) saveNameBtn.setOnClickListener(v -> saveName());
         if (editAddressBtn != null) editAddressBtn.setOnClickListener(v -> showAddressDialog());
 
         findViewById(R.id.changePhoto).setVisibility(View.GONE);
@@ -198,8 +201,10 @@ public class ChannelSettingsActivity extends BaseActivity {
                     ChannelSettings.tags(this, roomJid)));
             tagsField.setEnabled(false);
         }
-        findViewById(R.id.saveDescription).setEnabled(false);
-        findViewById(R.id.saveDescription).setOnClickListener(v -> saveDescription());
+        if (channelSaveButton != null) {
+            channelSaveButton.setEnabled(false);
+            channelSaveButton.setOnClickListener(v -> saveDescription());
+        }
         RichTextPanel.attach(findViewById(android.R.id.content), (RichEditText) descriptionField);
 
         omemoSwitch.setEnabled(false);
@@ -660,6 +665,9 @@ public class ChannelSettingsActivity extends BaseActivity {
             Toast.makeText(this, R.string.channel_admins_only, Toast.LENGTH_SHORT).show();
             return;
         }
+        if (savingInfo) return;
+        savingInfo = true;
+        if (channelSaveButton != null) channelSaveButton.setEnabled(false);
         String name = title;
         if (channelNameField != null) {
             name = channelNameField.getText().toString().trim();
@@ -685,10 +693,21 @@ public class ChannelSettingsActivity extends BaseActivity {
             boolean ok = false;
             try { ok = xmpp.updateChannelInfo(roomJid, safeName, safeDesc); }
             catch (Throwable t) { DiagLog.w("CHANNEL", "description update failed: " + t); }
-            if (!ok) {
-                runOnUiThread(() -> rollbackInfo(previousName, previousDesc, previousTags));
-                return;
-            }
+            final boolean done = ok;
+            runOnUiThread(() -> {
+                savingInfo = false;
+                if (channelSaveButton != null) channelSaveButton.setEnabled(managerRole);
+                if (!done) {
+                    rollbackInfo(previousName, previousDesc, previousTags);
+                    return;
+                }
+                if (channelNameField != null) channelNameField.setEnabled(false);
+                nameEditing = false;
+                if (editNameBtn != null && roomOwner) editNameBtn.setVisibility(View.VISIBLE);
+                if (tagsField != null) tagsField.setText(com.haligali.messenger.util.SearchTokens.joinTags(newTags));
+                Toast.makeText(ChannelSettingsActivity.this, R.string.channel_saved, Toast.LENGTH_SHORT).show();
+            });
+            if (!ok) return;
             try { com.haligali.messenger.util.RoomTagsSync.sync(ChannelSettingsActivity.this, roomJid, newTags); } catch (Throwable ignored) {}
         }, "channel-info").start();
     }
@@ -703,6 +722,11 @@ public class ChannelSettingsActivity extends BaseActivity {
         }
         ChannelSettings.setDescription(this, roomJid, previousDesc == null ? "" : previousDesc);
         if (previousTags != null) ChannelSettings.setTags(this, roomJid, previousTags);
+        if (tagsField != null) tagsField.setText(com.haligali.messenger.util.SearchTokens.joinTags(
+                ChannelSettings.tags(this, roomJid)));
+        if (descriptionField != null) descriptionField.setText(RichText.fromHtml(ChannelSettings.description(this, roomJid)));
+        savingInfo = false;
+        if (channelSaveButton != null) channelSaveButton.setEnabled(managerRole);
         Toast.makeText(this, R.string.channel_info_save_failed, Toast.LENGTH_SHORT).show();
     }
 
@@ -889,8 +913,8 @@ public class ChannelSettingsActivity extends BaseActivity {
                 if (editAddressBtn != null) editAddressBtn.setVisibility(owner ? View.VISIBLE : View.GONE);
                 if (descriptionField != null) descriptionField.setEnabled(owner);
                 if (tagsField != null) tagsField.setEnabled(owner);
-                android.view.View saveBtn = findViewById(R.id.saveDescription);
-                if (saveBtn != null) saveBtn.setEnabled(owner);
+                if (channelSaveBar != null) channelSaveBar.setVisibility(owner ? View.VISIBLE : View.GONE);
+                if (channelSaveButton != null) channelSaveButton.setEnabled(owner && !savingInfo);
                 roomOwner = owner;
                 // The server accepts room-photo changes from the owner only.
                 // No badge for non-owners (etalon: permission shown by absence).
@@ -1164,52 +1188,6 @@ public class ChannelSettingsActivity extends BaseActivity {
         if (channelPublicLink != null) {
             channelPublicLink.setText(ChannelAddress.publicLink(this, roomJid));
         }
-    }
-
-    /** Pencil-editable channel name: save goes through the MUC room config. */
-    private void saveName() {
-        if (!managerRole) {
-            Toast.makeText(this, R.string.channel_admins_only, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String name = channelNameField == null ? "" : channelNameField.getText().toString().trim();
-        if (name.isEmpty()) {
-            channelNameField.setText(title);
-            name = title;
-        }
-        final String safeName = name;
-        // Optimistic rename (remediation 4.4.2): restore the old title when
-        // the server rejects the new room name.
-        final String previousName = title;
-        title = safeName;
-        try { com.haligali.messenger.data.ChatStore.setTitle(roomJid, safeName); } catch (Throwable ignored) {}
-        if (channelNameField != null) channelNameField.setEnabled(false);
-        if (saveNameBtn != null) saveNameBtn.setVisibility(View.GONE);
-        if (editNameBtn != null) editNameBtn.setVisibility(View.VISIBLE);
-        com.haligali.messenger.ui.SuccessCheckView.show(this);
-        new Thread(() -> {
-            boolean ok = false;
-            try {
-                ok = xmpp.updateChannelInfo(roomJid, safeName, ChannelSettings.description(this, roomJid));
-            } catch (Throwable t) {
-                DiagLog.w("CHANNEL", "name update failed: " + t);
-            }
-            if (!ok) runOnUiThread(() -> rollbackName(previousName));
-        }, "channel-name").start();
-    }
-
-    /** Restore the previous room name after a failed server update. */
-    private void rollbackName(String previousName) {
-        if (isFinishing() || isDestroyed()) return;
-        if (previousName != null && !previousName.isEmpty()) {
-            title = previousName;
-            try { com.haligali.messenger.data.ChatStore.setTitle(roomJid, previousName); } catch (Throwable ignored) {}
-            if (channelNameField != null) channelNameField.setText(previousName);
-        }
-        if (channelNameField != null) channelNameField.setEnabled(true);
-        if (saveNameBtn != null) saveNameBtn.setVisibility(View.VISIBLE);
-        if (editNameBtn != null) editNameBtn.setVisibility(View.GONE);
-        Toast.makeText(this, R.string.channel_name_failed, Toast.LENGTH_SHORT).show();
     }
 
     /** Deeplink alias change: validated, availability-checked, once per 30 days (local policy). */
