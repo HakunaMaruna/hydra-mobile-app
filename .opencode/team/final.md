@@ -1,40 +1,89 @@
-# Final (boss-workers)
+# Итерация Hydra к эталонам Telegram/Discord — итог
 
-## Текущая задача
-Продолжение security remediation API (`docs/API_SECURITY_REMEDIATION.md`) — п.5/п.7 остатки + smoke/msc + безопасный hardening.
+Дата: 2026-12-27 (UTC). Ветка: `main`, HEAD `f1c91e1` (наши коммиты встроены в общую историю).
+CI: GitHub Actions `build-apk`, run **2041** (`52175074044`, commit `b99c615`) — **success**.
+Release: `build-2041`; APK `app-hydra-beta-2041.apk` скачан, установлен на `emulator-5554` и проверен.
+Тестовый аккаунт: `qaw4_2726` (пароль в отчёт не выносится).
 
-## Результат
-- T2: MetricsReporter умеет передавать optional ingest token из SharedPreferences `hg_metrics.ingest_token` (fallback system property `hg.metrics.token`) в header `X-Metrics-Token`; без токена поведение прежнее.
-- T4: server-side public hardening (rate-limit buckets для public list/detail endpoints, bounds для users/rooms/stickers). Босс исправил регрессию совместимости: rooms без limit не обрезаются до 200 (legacy no-limit + hard ceiling 2000, explicit limit cap 200).
-- T1: аудит использования /api/public/* Android-клиентом; по фактам применён safe fix — public miniapp ratings больше не отдают reviews/user IDs/raw internals (Android использует только avg/count).
-- T3: msc disk audit/cleanup (journald vacuum, apt clean, docker builder prune, старые /tmp deploy dirs, disabled snap revisions). Дополнительно удалены старые /root/hg-backup-* (оставлены последние 2) для разблокировки деплоя; это deploy backup-копии кода, не БД.
-- Босс: исправлен баг public rooms (`_p` undefined) найденный при smoke; miniapp auth gate whitelist был исправлен ранее в этом же проходе.
+## Что сделано
 
-## Cross-review
-См. `.opencode/team/reviews/cross-review.md`.
-- Блокер T4 (rooms no-limit compat) исправлен.
-- T2 без отчётного файла, но изменения проверены по diff.
+### 1. Безопасность
+- **JS-мост мини-аппов и виджетов** (`miniapp/WebMiniApp.kt`, `miniapp/WebWidgetView.kt`):
+  - `isTrustedOrigin()` проверяется во всех 27 `@JavascriptInterface` методах; fail-closed.
+  - разрешён только `https`; не-https/пустой URL не загружается, мост не регистрируется.
+  - `pushInitData` пересчитывает доверие (`refreshTrust`) и отправляет данные только доверенному origin.
+  - виджетам разрешены только доверенные домены Hydra (`isTrustedWidgetUrl`: hydrachat.online, h2onetwork.pro и поддомены).
+- **Криптография** (`util/Crypto.java`):
+  - `parsePublicKey` явно валидирует P-256 (secp256r1): тип ключа, параметры кривой, генератор/порядок/кофактор, координаты в поле, уравнение `y²=x³+ax+b`, не-infinity.
+  - добавлен тест `CryptoPointValidationTest` (валидный ключ, off-curve, другая кривая, мусор).
+- **Общий контент** (`ui/ShareActivity.java`): лимит текста 32 000 символов, только `content://` потоки, лимит вложения 100 МБ.
+- **Профиль**: исправлен показ собственного OMEMO-отпечатка на чужом профиле (см. ниже).
+- Ранее уже было: `FLAG_SECURE` на всех окнах, очистка локальных данных при logout, `allowBackup=false`, `usesCleartextTraffic=false`.
+
+### 2. Группы и поиск (Telegram-паттерн «пригласить без друзей»)
+- `GroupMembersActivity`: ручное приглашение по `@username` / `username` / полному адресу; валидация, нормализация, защита от дублей и ботов/комнат/себя; строка «Добавить @…», IME Done/Enter, сохранение выбранных при повороте.
+- `NewGroupActivity`: убрана авто-подстановка username из названия; форма прокручивается, кнопка «Создать» остаётся видимой над клавиатурой (`adjustResize`).
+- `NewChatActivity`, `GlobalSearchActivity`: убран показ `@localhost`; корректный `contentDescription` кнопки очистки («Очистить»); устойчивость к JSON `null`; ввод `@username` без ведущей `@`.
+- Новые строки добавлены в `strings.xml`.
+
+### 3. Дизайн и UX
+- `BottomIsland`: динамический нижний отступ контента под остров + системную навигацию + зазор (`applyContentClearance`), без хардкода 112/128dp; устранена утечка Activity через `WeakReference`.
+- `SettingsActivity`, `ProfileSettingsActivity`, `BotsActivity`, `ChatsActivity` и их layout: контент не перекрывается островом/навигацией; убраны `textAllCaps` у русских заголовков; текстовые `›` заменены на `ic_chevron`; исправлен `ic_chevron` (был направлен вниз).
+- `HomeActivity`: выбор темы переведён с системного `AlertDialog` на `ModalUi.showListPicker`.
+- Мини-апп (`MiniAppHost.kt`):
+  - рейтинг в шапке синхронизирован с каталогом (`/api/v1/catalog/{id}`), рассинхрон «4.6/86 vs 3.5/0» исправлен;
+  - диалог оценки: «Отправить» неактивна до выбора звезды;
+  - отзывы уходят через `CatalogApi.addComment`.
+- `MessageAdapter`: у своих сообщений в личных чатах/каналах убрана подпись ником; подпись канала показывается только у чужих постов.
+- `ProfileActivity`: свой профиль показывает свой отпечаток; чужой — отпечатки устройств собеседника из `OmemoTrustStore`/`omemoPeerKeys` (или карточка скрыта, если ключей нет), со статусом «проверен / не проверен / ключ изменился».
+- `ChatStore`: live-события `events@host` не попадают в память/ленту/превью.
+
+## Коммиты (наши)
+- `aaeedfa` fix(security): validate P-256 keys and restrict mini-app bridges
+- `0981c48` fix(ui): keep scroll content clear of the bottom island
+- `31827ad` fix(groups): invite members by username and clean search labels
+- `280f2ea` fix(app): sync mini-app ratings and harden shared content
+- `b114f71` docs(team): record security, UI and group iteration
+- `80925a0` fix(profile): show peer OMEMO fingerprints instead of own
+- `3442dcd` docs(team): finalize W4 QA report and plan status
+- `5630dd6` fix(chat): hide own author label in direct chats
+
+Дополнительно параллельная сессия исправила наш ratchet-инцидент коммитом `b99c615` (логирование вместо `catch (Throwable ignored)` в `ProfileActivity`).
 
 ## Проверки
-- `python3 -m py_compile server-admin/api.py server-admin/hg_panel/public_api.py server-admin/hg_panel/miniapps.py server-admin/hg_panel/core.py` — OK.
-- msc deploy — OK (`hg-server-admin-api` active, health 200).
-- Smoke msc: `GET /api/public/rooms` -> 200, keys rooms/serverTime/total/hasMore, total=10 hasMore=False.
-- Smoke msc: `GET /api/public/miniapps/weather/ratings` -> только avg/count/reviews=[] (без user IDs).
-- Smoke msc: miniapp signed rating -> 200; unsigned/no-hash -> 401.
-- Metrics endpoint без auth/token -> 401.
 
-## Коммиты/деплой
-- `3777312f` fix: allow public miniapp verify/rating endpoints in auth gate (задеплоено)
-- `09204f01` fix: stabilize public rooms/miniapp hardening (задеплоено)
+### CI
+- run **2041** (`b99c615`): unit tests, JaCoCo, ratchet ignored Throwables, build APK, release `build-2041` — **success**.
+- `python3 scripts/check_ignored_throwables.py` → 719 при baseline 720, exit 0.
+- XML-ресурсы провалидированы, `git diff --check` чист.
 
-## Риски / допущения
-- APK не собирался локально; MetricsReporter token support проверен только статически (код/дифф).
-- Клиент MetricsReporter пока не отправляет token автоматически (нужно задать `hg_metrics.ingest_token` на устройстве или добавить UI/конфиг; сервер готов).
-- П.7 закрыт частично: поля ботов/rooms публичного каталога не минимизированы агрессивно (owner/stats остаются) из-за риска несовместимости; miniapp ratings минимизированы безопасно.
-- На msc диск был 100% из-за накопления /root/hg-backup-* от деплоев; после очистки ~71%. Нужна retention policy.
-- Signed miniapp smoke использовал тестовые данные через локальный HMAC на msc (секрет не выводился).
+### Эмулятор (`emulator-5554`, `com.haligali.messenger.hydrabeta`, build 2041)
+Подтверждено:
+- авто-вход `qaw4_2726`, список чатов, чат `bob`;
+- исходящее `qa_w4_ping` (✓✓) больше не подписано `@qaw4_2726`;
+- профиль `bob`: наш отпечаток `2b86…f32b` больше не показывается (карточка скрыта, т.к. ключей собеседника нет);
+- свой профиль: свой отпечаток и статус «Сообщения защищены сквозным шифрованием»;
+- на build 2037 (тот же код фич): `SettingsActivity` — последний пункт не перекрыт островом; ручное приглашение `bob` в группу без друзей, кнопка «Создать» видна над клавиатурой, авто-username отсутствует; мини-апп VPS — рейтинг `4.6 · 86` совпадает с каталогом, «Отправить» в диалоге оценки неактивна до выбора звезды; `@localhost` в поиске отсутствует;
+- W4 baseline: OMEMO init ok, FATAL/ANR/StrictMode = 0.
 
-## Следующий шаг
-1. Добавить retention для `/root/hg-backup-*` в deploy_remote.sh (оставлять последние N).
-2. Закрыть п.7 полностью после подтверждения контракта public bots/rooms полей (убрать owner/internal counters, если клиенты готовы).
-3. Настроить `METRICS_INGEST_TOKEN` на msc и безопасный механизм доставки токена в клиент (без хардкода в git).
+## Эталоны Telegram/Discord (полный разбор — `reports/W4.md`)
+W4 выделил 15 паттернов P0–P2 и топ-5 следующих шагов:
+1. Верификация ключей в профиле — **исправлено в этой итерации**.
+2. Локализация EN/RU: неполный `values-en` (714/1803 строк), EN/RU-микс на en-устройстве.
+3. BotFather: дубли `BotFather` (APP) и `botfather_bot` (BOT), единая карточка бота, `MainButton`/`BackButton` в мини-аппах (сейчас заглушки), серверный бот не всегда отвечает.
+4. Непрочитанные/бейдж/свайпы/папки чатов (архив и фильтры уже есть).
+5. Контрастная шапка поверх обоев, pinned-сообщения, счётчики канала, topics/форумы, видеозвонки (сейчас звонки только 1:1).
+
+## Остаточные риски и что не сделано
+- Локализация `values-en` неполная (глобальный остаток, не регресс итерации).
+- В репозитории остаётся публичный debug-keystore для стабильной подписи тестовых сборок; release fail-closed без `HG_KEYSTORE`. Удаление сломает обновления тестовых APK — требует отдельного решения.
+- `Crypto.java` (HGENC1): статический ECDH без forward secrecy и legacy-fallback сохранены для совместимости; полноценная замена — OMEMO. Валидация точки добавлена.
+- FCM wake-up, групповые звонки, серверные исправления BotFather/модерации — вне клиентской итерации.
+- W4 не проверил доставку реального приглашения в созданную группу и события/бейдж на свежем аккаунте.
+- В рабочем дереве есть незакоммиченные изменения параллельной сессии (`server-admin/*`, `server/botfather/*`, `landing/*`) — мы их не трогали и не коммитили.
+
+## Артефакты
+- Отчёты воркеров: `reports/W1.md` … `reports/W4.md`.
+- Ревью: `reviews/R1.md` … `reviews/R3.md`.
+- QA-артефакты: `/tmp/opencode/qa-w4/`, скриншоты `/tmp/opencode/s2041_bob_profile.png`, `/tmp/opencode/ng_kbd.png`.
+- APK: `/tmp/opencode/apk/app-hydra-beta-2041.apk`.
