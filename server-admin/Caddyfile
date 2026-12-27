@@ -359,7 +359,8 @@ backup.h2onetwork.pro {
 }
 
 msc.h2onetwork.pro {
-	reverse_proxy 172.17.0.1:4096
+	# Public OpenCode Serve proxy disabled (security audit): keep it local-only.
+	respond "Not found" 404
 }
 
 turn.hydrachat.online {

@@ -147,7 +147,13 @@ def invalidate_caches():
     with _cache_lock:
         _cache_generation += 1
         _cache.clear()
-        _ej_cache.clear()
+        # Keep the expensive ejabberdctl read cache: dropping it on every
+        # panel action caused a fresh ejabberdctl storm (each call spawns an
+        # Erlang VM). Only volatile mutation-sensitive entries are evicted.
+        for key in list(_ej_cache.keys()):
+            cmd = key[0] if key else ""
+            if cmd in ("registered_users", "registered_users_for_host", "list_banned", "muc_online_rooms"):
+                _ej_cache.pop(key, None)
     try:
         with _message_totals_lock:
             _message_totals_cache["value"] = None
@@ -906,7 +912,7 @@ def safe_name(name):
 # every snapshot is O(users) docker-exec calls; keep the pair cached for two
 # minutes and recompute both counters in one parallel pass. The dedicated
 # messages page still computes exact per-account rows on demand.
-MESSAGE_TOTALS_TTL = max(0, int(os.environ.get("ADMIN_MESSAGE_TOTALS_TTL", "120")))
+MESSAGE_TOTALS_TTL = max(0, int(os.environ.get("ADMIN_MESSAGE_TOTALS_TTL", "1800")))
 _message_totals_lock = threading.Lock()
 _message_totals_cache = {"value": None, "checked_at": 0}
 
@@ -925,7 +931,7 @@ def _message_totals(force=False):
             except Exception:
                 vals.append(0)
         return tuple(vals)
-    pairs = parallel_map(one, registered_users())
+    pairs = parallel_map(one, registered_users(), workers=2)
     total = (sum(x[0] for x in pairs), sum(x[1] for x in pairs))
     if MESSAGE_TOTALS_TTL > 0:
         with _message_totals_lock:

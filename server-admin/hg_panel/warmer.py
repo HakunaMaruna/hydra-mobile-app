@@ -6,7 +6,7 @@ import json
 import os
 import threading
 import time
-from hg_panel.core import cached, rooms, snapshot, user_rows  # noqa: F401
+from hg_panel.core import cached, rooms_cached, snapshot, user_rows  # noqa: F401
 from hg_panel.health import status_snapshot  # noqa: F401
 
 # ---------------- Background cache warmer ----------------
@@ -18,7 +18,7 @@ WARM_INTERVAL = max(2.0, float(os.environ.get("ADMIN_WARM_INTERVAL", "5")))
 WARM_TARGETS = (
     ("snapshot", 10, snapshot, True),
     ("users", 10, user_rows, True),
-    ("rooms", 10, rooms, True),
+    ("rooms", 300, rooms_cached, True),
     ("status", 30, status_snapshot, False),
 )
 
