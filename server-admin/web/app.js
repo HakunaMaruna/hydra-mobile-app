@@ -1,6 +1,6 @@
 /* Hydra Web (PWA) — реальный вход/регистрация + XMPP over WebSocket (RFC 7395).
-   Ограничения веб-версии: OMEMO-шифрование пока не реализовано (зашифрованные
-   сообщения лучше открыть в приложении Hydra). */
+   В веб-версии реализовано E2E-шифрование Hydra (ECDH P-256 + HKDF-SHA256 +
+   AES-256-GCM), совместимое с Android-клиентом: HGKEY1/HGENC1. */
 (() => {
   'use strict';
 
@@ -179,7 +179,7 @@
   function displayBody(body) {
     const t = String(body || '').trim();
     if (t.startsWith('HGENC1:') && !/^HGENC1:(ON|OFF)$/i.test(t)) {
-      return '[Зашифрованное сообщение] Откройте его в приложении Hydra';
+      return '[Зашифрованное сообщение] Ожидаем ключ шифрования…';
     }
     if (t.startsWith('HGBTN1:')) {
       try {
@@ -245,6 +245,217 @@
     localStorage.removeItem(STORAGE_KEY);
   }
 
+  // ---------- E2E-шифрование (совместимо с Android Crypto.java) ----------
+  // Android использует ECDH P-256 + HKDF-SHA256 + AES-256-GCM и формат
+  // HGKEY1:<SPKI> / HGENC1:<base64(iv||ciphertext||tag)>. Здесь повторяем
+  // тот же протокол на WebCrypto, чтобы веб и Android читали друг друга.
+  const E2E_STORAGE_PREFIX = 'hydra-web-e2e-v1:';
+  const E2E_SPKI_PREFIX = new Uint8Array([
+    0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01,
+    0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00
+  ]);
+  const E2E_SALT = new TextEncoder().encode('Hydra/ECDH-HKDF/v1');
+  const E2E_INFO = new TextEncoder().encode('Hydra/ECDH/fallback');
+
+  function bytesEqual(a, b) {
+    if (!a || !b || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+
+  function parseP256Spki(pubB64) {
+    const clean = String(pubB64 || '').replace(/\s+/g, '');
+    if (!clean || !/^[A-Za-z0-9+/]+=*$/.test(clean)) throw new Error('bad_key');
+    const raw = b64ToBytes(clean);
+    // SPKI P-256: 26 байт ASN.1-заголовка + 65 байт несжатой точки (0x04 || X || Y).
+    if (raw.length !== 91 || raw[26] !== 0x04) throw new Error('bad_key');
+    for (let i = 0; i < E2E_SPKI_PREFIX.length; i++) {
+      if (raw[i] !== E2E_SPKI_PREFIX[i]) throw new Error('bad_key');
+    }
+    return { raw, clean };
+  }
+
+  async function importP256Public(pubB64) {
+    const { raw } = parseP256Spki(pubB64);
+    return crypto.subtle.importKey('spki', raw, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  }
+
+  async function hmacSha256(keyBytes, dataBytes) {
+    const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    return new Uint8Array(await crypto.subtle.sign('HMAC', key, dataBytes));
+  }
+
+  async function deriveE2EKeys(privKey, peerPubB64) {
+    const pubKey = await importP256Public(peerPubB64);
+    const secret = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: pubKey }, privKey, 256));
+    // HKDF-SHA256 (одна итерация — 32 байта): PRK=HMAC(salt, secret), OKM=HMAC(PRK, info||0x01).
+    const prk = await hmacSha256(E2E_SALT, secret);
+    const infoPlus = new Uint8Array(E2E_INFO.length + 1);
+    infoPlus.set(E2E_INFO, 0);
+    infoPlus[E2E_INFO.length] = 0x01;
+    const hkdf = await hmacSha256(prk, infoPlus);
+    // Старый Android-клиент мог шифровать на SHA-256(ECDH secret) — оставляем fallback.
+    const legacy = new Uint8Array(await crypto.subtle.digest('SHA-256', secret));
+    return [hkdf, legacy];
+  }
+
+  class HydraE2E {
+    constructor() {
+      this.username = '';
+      this.storageKey = '';
+      this.privKey = null;
+      this.privB64 = '';
+      this.pubB64 = '';
+      this.peers = {};
+    }
+
+    async init(username) {
+      this.username = String(username || '').toLowerCase();
+      this.storageKey = E2E_STORAGE_PREFIX + this.username;
+      if (!window.crypto || !crypto.subtle) throw new Error('WebCrypto недоступен');
+      let stored = null;
+      try { stored = JSON.parse(localStorage.getItem(this.storageKey) || 'null'); } catch (_) {}
+      if (stored && stored.v === 1 && stored.priv && stored.pub && stored.peers && typeof stored.peers === 'object') {
+        try {
+          parseP256Spki(stored.pub);
+          const privKey = await crypto.subtle.importKey(
+            'pkcs8', b64ToBytes(stored.priv), { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']
+          );
+          this.privKey = privKey;
+          this.privB64 = stored.priv;
+          this.pubB64 = stored.pub;
+          this.peers = {};
+          for (const [peer, rec] of Object.entries(stored.peers)) {
+            if (!rec || typeof rec !== 'object') continue;
+            const history = Array.isArray(rec.history)
+              ? rec.history.filter((x) => typeof x === 'string' && x).slice(0, 3)
+              : [];
+            this.peers[peer] = {
+              current: typeof rec.current === 'string' ? rec.current : '',
+              history,
+              ts: Number(rec.ts) || 0,
+              updatedAt: Number(rec.updatedAt) || 0,
+            };
+          }
+          return this;
+        } catch (e) {
+          console.warn('Hydra E2E: не удалось загрузить ключ, создаём новый', e);
+        }
+      }
+      const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+      const privRaw = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
+      const pubRaw = new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey));
+      this.privB64 = bytesToB64(privRaw);
+      this.pubB64 = bytesToB64(pubRaw);
+      this.privKey = await crypto.subtle.importKey(
+        'pkcs8', privRaw, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']
+      );
+      this.peers = {};
+      this._save();
+      return this;
+    }
+
+    _save() {
+      if (!this.storageKey) return;
+      try {
+        localStorage.setItem(this.storageKey, JSON.stringify({
+          v: 1, priv: this.privB64, pub: this.pubB64, peers: this.peers
+        }));
+      } catch (_) { /* приватный режим/переполнение — ключ живёт до перезагрузки */ }
+    }
+
+    hasKey(peer) {
+      const rec = this.peers[bare(peer)];
+      return !!(rec && rec.current);
+    }
+
+    getPeerKey(peer) {
+      const rec = this.peers[bare(peer)];
+      return rec ? rec.current || '' : '';
+    }
+
+    /** Сохраняет ключ собеседника. archived-ключи не перетирают более свежий. */
+    storePeerKey(peer, pubB64, ts, archived = false) {
+      const p = bare(peer);
+      if (!p || !pubB64) return { changed: false };
+      let rec = this.peers[p];
+      if (!rec) rec = { current: '', history: [], ts: 0, updatedAt: 0 };
+      if (archived && rec.current) {
+        if (pubB64 === rec.current) {
+          if (ts && ts > (rec.ts || 0)) { rec.ts = ts; this._save(); }
+          return { changed: false };
+        }
+        if (!ts || ts <= (rec.ts || 0)) return { changed: false };
+      }
+      if (rec.current === pubB64) {
+        if (ts && ts > (rec.ts || 0)) { rec.ts = ts; this._save(); }
+        return { changed: false };
+      }
+      if (rec.current && rec.current !== pubB64) {
+        rec.history = [rec.current, ...(rec.history || []).filter((x) => x !== rec.current && x !== pubB64)].slice(0, 3);
+      }
+      rec.current = pubB64;
+      rec.ts = ts || Date.now();
+      rec.updatedAt = Date.now();
+      this.peers[p] = rec;
+      this._save();
+      return { changed: true };
+    }
+
+    /** Убирает текущий ключ (при ошибке расшифровки), сохраняя историю для старых сообщений. */
+    removeCurrentKey(peer) {
+      const p = bare(peer);
+      const rec = this.peers[p];
+      if (!rec || !rec.current) return;
+      rec.history = [rec.current, ...(rec.history || []).filter((x) => x !== rec.current)].slice(0, 3);
+      rec.current = '';
+      rec.updatedAt = Date.now();
+      this._save();
+    }
+
+    async encrypt(peer, plaintext) {
+      const rec = this.peers[bare(peer)];
+      if (!rec || !rec.current) throw new Error('no_key');
+      const keys = await deriveE2EKeys(this.privKey, rec.current);
+      const key = await crypto.subtle.importKey('raw', keys[0], { name: 'AES-GCM' }, false, ['encrypt']);
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const cipher = new Uint8Array(await crypto.subtle.encrypt(
+        { name: 'AES-GCM', iv, tagLength: 128 }, key, new TextEncoder().encode(String(plaintext))
+      ));
+      const wire = new Uint8Array(iv.length + cipher.length);
+      wire.set(iv, 0);
+      wire.set(cipher, iv.length);
+      return 'HGENC1:' + bytesToB64(wire);
+    }
+
+    async decrypt(peer, body) {
+      const raw = String(body || '').trim();
+      if (!/^HGENC1:/i.test(raw)) throw new Error('bad_format');
+      const wire = b64ToBytes(raw.slice('HGENC1:'.length));
+      if (wire.length < 12 + 16) throw new Error('bad_format');
+      const iv = wire.slice(0, 12);
+      const cipher = wire.slice(12);
+      const rec = this.peers[bare(peer)];
+      if (!rec) throw new Error('no_key');
+      const candidates = [];
+      if (rec.current) candidates.push(rec.current);
+      for (const h of rec.history || []) if (h && !candidates.includes(h)) candidates.push(h);
+      if (!candidates.length) throw new Error('no_key');
+      for (const pub of candidates) {
+        let keys;
+        try { keys = await deriveE2EKeys(this.privKey, pub); } catch (_) { continue; }
+        for (const rawKey of keys) {
+          try {
+            const key = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['decrypt']);
+            const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv, tagLength: 128 }, key, cipher);
+            return new TextDecoder().decode(plain);
+          } catch (_) { /* пробуем следующий ключ/fallback */ }
+        }
+      }
+      throw new Error('decrypt_failed');
+    }
+  }
+
   // ---------- XMPP клиент (WebSocket + XMPP framing) ----------
   class XmppClient {
     constructor() {
@@ -264,6 +475,14 @@
       this._connectPromise = null;
       this._reconnectTimer = null;
       this._reconnectDelay = 1500;
+      this._e2e = null;
+      this._e2eReady = Promise.resolve(null);
+      this._e2eChain = Promise.resolve();
+      this._pendingEncrypted = new Map(); // peer -> [{...message}]
+      this._lastForceAt = new Map();
+      this._lastReplyAt = new Map();
+      this._lastProactiveAt = new Map();
+      this._lastWasReply = new Map();
     }
 
     connect({ jid, password }) {
@@ -271,6 +490,19 @@
       this.jid = bare(jid);
       this.pass = password;
       this._manualClose = false;
+      // Ключи E2E поднимаем до bind/presence, чтобы первые же сообщения могли шифроваться.
+      this._pendingEncrypted.clear();
+      this._e2eChain = Promise.resolve();
+      this._lastForceAt.clear();
+      this._lastReplyAt.clear();
+      this._lastProactiveAt.clear();
+      this._lastWasReply.clear();
+      this._e2e = new HydraE2E();
+      this._e2eReady = this._e2e.init(local(this.jid)).catch((e) => {
+        console.warn('Hydra E2E: инициализация недоступна', e);
+        this._e2e = null;
+        return null;
+      });
       this._connectPromise = new Promise((resolve, reject) => {
         this._connectResolve = resolve;
         this._connectReject = reject;
@@ -479,10 +711,12 @@
       if (bind && !this._bound) {
         const id = 'bind1';
         this.sendIq(`<iq type='set' id='${id}'><bind xmlns='${NS.bind}'><resource>${xmlEscape(RESOURCE)}</resource></bind></iq>`, id)
-          .then((resIq) => {
+          .then(async (resIq) => {
             const bindEl = byNs(resIq, NS.bind, 'bind');
             const jidEl = bindEl ? directChild(bindEl, 'jid') || bindEl.getElementsByTagNameNS(NS.bind, 'jid')[0] : null;
             if (jidEl && textOf(jidEl)) this.jid = bare(textOf(jidEl));
+            await this._e2eReady;
+            if (!this.ws) return;
             this._bound = true;
             this._setStatus('online');
             // initial presence + enable carbons (best effort)
@@ -594,11 +828,6 @@
       const retractEl = byNs(msgEl, NS.retract, 'retract');
       const retractedId = retractEl ? (retractEl.getAttribute('id') || '') : '';
       if (!bodyRaw && !retractedId) return;
-      const trimmed = bodyRaw.trim();
-      const actionableControl = /^(HGEDIT1:|HGDEL1:|HGREACT1:)/i.test(trimmed);
-      if (isHiddenBody(bodyRaw) && !actionableControl && !retractedId) return;
-      const body = actionableControl ? '' : displayBody(bodyRaw);
-      if (!body && !actionableControl && !retractedId) return;
       const id = msgEl.getAttribute('id') || uid('m');
       let ts = stamp ? Date.parse(stamp) : NaN;
       if (Number.isNaN(ts)) {
@@ -632,10 +861,183 @@
       if (!replyToId && hgReplyEl) replyToId = hgReplyEl.getAttribute('id') || '';
       const replyPreview = hgReplyEl ? (hgReplyEl.getAttribute('preview') || '') : '';
 
-      this.onMessage({
-        peer, from, to, body, rawBody: bodyRaw, ts, id, type, fromSelf, nick,
+      const fields = {
+        peer, from, to, ts, id, type, fromSelf, nick,
         archived: !!archived, replyToId, replyPreview, retractedId
-      });
+      };
+      const trimmed = bodyRaw.trim();
+      if (!isMucJid(peer)) {
+        if (!fromSelf && /^HGKEY1:/i.test(trimmed)) {
+          const keyPub = trimmed.slice('HGKEY1:'.length).trim();
+          this._enqueueE2E(() => this._handleIncomingKey(peer, keyPub, ts, !!archived));
+          return;
+        }
+        if (/^HGENC1:/i.test(trimmed) && !/^HGENC1:(ON|OFF)$/i.test(trimmed)) {
+          const item = Object.assign({}, fields, {
+            rawBody: bodyRaw, placeholderEmitted: false, ownCopy: !!fromSelf
+          });
+          this._enqueueE2E(() => this._handleIncomingEncrypted(item));
+          return;
+        }
+      }
+      this._deliverMessage(fields, bodyRaw, false);
+    }
+
+    /** Отдаёт приложению расшифрованное/обычное сообщение (общие проверки скрытых тел). */
+    _deliverMessage(fields, rawBody, replaceExisting = false) {
+      const trimmed = String(rawBody || '').trim();
+      const actionableControl = /^(HGEDIT1:|HGDEL1:|HGREACT1:)/i.test(trimmed);
+      if (isHiddenBody(rawBody) && !actionableControl && !fields.retractedId) return false;
+      const body = actionableControl ? '' : displayBody(rawBody);
+      if (!body && !actionableControl && !fields.retractedId) return false;
+      this.onMessage(Object.assign({}, fields, {
+        body, rawBody, replaceExisting: !!replaceExisting
+      }));
+      return true;
+    }
+
+    _enqueueE2E(task) {
+      this._e2eChain = (this._e2eChain || Promise.resolve())
+        .then(task)
+        .catch((e) => { console.warn('Hydra E2E: ошибка обработки', e); });
+      return this._e2eChain;
+    }
+
+    _canExchangeKey(peerJid) {
+      const peer = bare(peerJid);
+      if (!peer || !peer.includes('@') || isMucJid(peer)) return false;
+      if (peer === bare(this.jid)) return false;
+      const lp = local(peer);
+      if (lp === 'events' || lp.endsWith('_bot')) return false;
+      return true;
+    }
+
+    async _handleIncomingKey(peer, pubB64, ts, archived) {
+      const e2e = await this._e2eReady;
+      if (!e2e) return;
+      let clean;
+      try {
+        clean = parseP256Spki(pubB64).clean;
+        await importP256Public(clean);
+      } catch (_) {
+        return;
+      }
+      if (!clean || clean === e2e.pubB64) return;
+      const result = e2e.storePeerKey(peer, clean, ts, archived);
+      const hasPending = (this._pendingEncrypted.get(peer) || []).length > 0;
+      if (result.changed || hasPending) await this._retryPendingForPeer(peer);
+      if (archived) return; // на архивные анонсы не отвечаем
+      if (result.changed) {
+        // Живой новый/изменившийся ключ — подтверждаем свой ключ принудительно.
+        this.announceKey(peer, true, false).catch(() => {});
+      } else if (this._lastWasReply.get(peer) !== true) {
+        // На неизменённый ключ отвечаем один раз, иначе будет пинг-понг.
+        this.announceKey(peer, false, true).catch(() => {});
+      }
+    }
+
+    async _handleIncomingEncrypted(item) {
+      const e2e = await this._e2eReady;
+      if (!e2e) {
+        this._emitEncryptedPlaceholder(item);
+        this._addPendingEncrypted(item);
+        return;
+      }
+      const hadKey = e2e.hasKey(item.peer);
+      try {
+        const plain = await e2e.decrypt(item.peer, item.rawBody);
+        const replaced = !!item.placeholderEmitted || !!item.ownCopy;
+        const delivered = this._deliverMessage(item, plain, replaced);
+        if (!delivered && replaced) {
+          // Расшифровали служебное скрытое сообщение — убираем placeholder.
+          this.onMessage(Object.assign({}, item, {
+            removeOnly: true, replaceExisting: true, rawBody: item.rawBody, body: ''
+          }));
+        }
+        return;
+      } catch (e) {
+        const missing = /^no_key$/.test(String((e && e.message) || ''));
+        console.warn('Hydra E2E: расшифровка не удалась', item && item.id, item && item.peer, e && e.message);
+        if (item.ownCopy) {
+          // Своя копия из MAM/карбона: живой карбон не должен затирать
+          // оптимистично показанное сообщение; архивную копию показываем
+          // placeholder'ом и пробуем расшифровать после обновления ключа.
+          if (!item.archived) return;
+          if (!item.placeholderEmitted) {
+            this._emitEncryptedPlaceholder(item);
+            item.placeholderEmitted = true;
+          }
+          this._addPendingEncrypted(item);
+          if (missing) this.announceKey(item.peer, true, false).catch(() => {});
+          return;
+        }
+        if (!item.archived && hadKey && !missing) {
+          e2e.removeCurrentKey(item.peer);
+        }
+        if (!item.placeholderEmitted) {
+          this._emitEncryptedPlaceholder(item);
+          item.placeholderEmitted = true;
+        }
+        this._addPendingEncrypted(item);
+        if (!item.archived) {
+          this.announceKey(item.peer, true, false).catch(() => {});
+        }
+      }
+    }
+
+    _emitEncryptedPlaceholder(item) {
+      this.onMessage(Object.assign({}, item, {
+        body: '[Зашифрованное сообщение] Ожидаем ключ шифрования…',
+        rawBody: item.rawBody,
+        placeholder: true,
+        replaceExisting: false
+      }));
+    }
+
+    _addPendingEncrypted(item) {
+      let list = this._pendingEncrypted.get(item.peer);
+      if (!list) { list = []; this._pendingEncrypted.set(item.peer, list); }
+      if (!list.some((x) => x.id === item.id)) list.push(item);
+    }
+
+    async _retryPendingForPeer(peer) {
+      const list = this._pendingEncrypted.get(peer);
+      if (!list || !list.length) return;
+      this._pendingEncrypted.set(peer, []);
+      for (const item of list) await this._handleIncomingEncrypted(item);
+    }
+
+    /**
+     * Отправляет свой HGKEY1. force=true — принудительно (смена/ошибка ключа),
+     * isReply=true — ответ на неизменённый ключ. Лимиты как в Android:
+     * forced/reply 10 сек, proactive 10 мин.
+     */
+    async announceKey(peerJid, force = false, isReply = false) {
+      const peer = bare(peerJid);
+      if (!this._canExchangeKey(peer)) return false;
+      const e2e = await this._e2eReady;
+      if (!e2e || !e2e.pubB64) return false;
+      const now = Date.now();
+      if (isReply) {
+        if (now - (this._lastReplyAt.get(peer) || 0) < 10000) return false;
+        this._lastReplyAt.set(peer, now);
+      } else if (force) {
+        if (now - (this._lastForceAt.get(peer) || 0) < 10000) return false;
+        this._lastForceAt.set(peer, now);
+      } else {
+        if (now - (this._lastProactiveAt.get(peer) || 0) < 600000) return false;
+        this._lastProactiveAt.set(peer, now);
+      }
+      this._lastWasReply.set(peer, !!isReply);
+      const id = uid('key');
+      const xml = `<message to='${xmlEscape(peer)}' type='chat' id='${xmlEscape(id)}'><body>HGKEY1:${e2e.pubB64}</body></message>`;
+      if (!this.send(xml)) {
+        if (isReply) this._lastReplyAt.delete(peer);
+        else if (force) this._lastForceAt.delete(peer);
+        else this._lastProactiveAt.delete(peer);
+        return false;
+      }
+      return true;
     }
 
     async fetchRoster() {
@@ -653,6 +1055,12 @@
         subscription: it.getAttribute('subscription') || '',
       })).filter((x) => x.jid);
       this.onRoster(roster);
+      // Друзьям сразу сообщаем свой ключ, чтобы они могли шифровать без ручного обмена.
+      for (const it of roster) {
+        if (it.subscription === 'both' && this._canExchangeKey(it.jid)) {
+          this.announceKey(it.jid, false, false).catch(() => {});
+        }
+      }
     }
 
     async fetchBookmarks() {
@@ -683,10 +1091,27 @@
       } catch (_) { /* MAM can be unavailable */ }
     }
 
-    sendChatMessage(to, body, opts = {}) {
+    async sendChatMessage(to, body, opts = {}) {
       const id = (opts && opts.id) || uid('msg');
       const peer = bare(to);
       const type = isMucJid(peer) ? 'groupchat' : 'chat';
+      const ts = Date.now();
+      let wireBody = String(body == null ? '' : body);
+      const alreadyService = /^HG(ENC1|KEY\d*):/i.test(wireBody.trim());
+      if (type === 'chat' && !alreadyService && this._canExchangeKey(peer)) {
+        const e2e = await this._e2eReady;
+        if (e2e && e2e.hasKey(peer)) {
+          // Ключ есть — шифруем. При ошибке fail-closed: открытый текст не отправляем.
+          try {
+            wireBody = await e2e.encrypt(peer, wireBody);
+          } catch (e) {
+            throw new Error('Не удалось зашифровать сообщение');
+          }
+        } else {
+          // Ключа ещё нет: как Android, отправляем открыто и просим ключ.
+          this.announceKey(peer, true, false).catch(() => {});
+        }
+      }
       let extras = '';
       if (opts && opts.replyToId) {
         const rid = xmlEscape(opts.replyToId);
@@ -694,9 +1119,9 @@
         const preview = opts.replyPreview ? String(opts.replyPreview) : '';
         extras += `<hg-reply xmlns='${NS.hgReply}' id='${rid}'${preview ? ` preview='${xmlEscape(preview)}'` : ''}/>`;
       }
-      const xml = `<message to='${xmlEscape(peer)}' type='${type}' id='${xmlEscape(id)}'><body>${xmlEscape(body)}</body>${extras}</message>`;
+      const xml = `<message to='${xmlEscape(peer)}' type='${type}' id='${xmlEscape(id)}'><body>${xmlEscape(wireBody)}</body>${extras}</message>`;
       this._sendRaw(xml);
-      return { id, ts: Date.now() };
+      return { id, ts, encrypted: wireBody.startsWith('HGENC1:') };
     }
 
     sendControl(to, body) {
@@ -1004,6 +1429,26 @@
   function addMessage(peerJid, msg) {
     const peer = bare(peerJid);
     if (!peer || !msg) return;
+    // Расшифрованное сообщение заменяет placeholder с тем же id (или удаляет его).
+    if (msg.replaceExisting && msg.id) {
+      const rawPre = String(msg.rawBody !== undefined ? msg.rawBody : (msg.body || '')).trim();
+      const regularPre = !msg.retractedId && !/^(HGEDIT1:|HGDEL1:|HGREACT1:)/i.test(rawPre) && !isHiddenBody(rawPre);
+      if (regularPre) {
+        const dedupePre = peer + '|' + msg.id + '|' + (msg.fromSelf ? '1' : '0') + '|' + (rawPre || String(msg.body || ''));
+        // Повторный MAM-результат не должен удалять уже показанное сообщение.
+        if (seenMsgIds.has(dedupePre)) return;
+      }
+      const arr0 = messagesByPeer.get(peer);
+      if (arr0) {
+        const idx0 = arr0.findIndex((x) => x.id === msg.id);
+        if (idx0 >= 0) arr0.splice(idx0, 1);
+      }
+      if (msg.removeOnly) {
+        renderChats();
+        if (state.chatId === peer) renderMessages();
+        return;
+      }
+    }
     const rawBody = String(msg.rawBody !== undefined ? msg.rawBody : (msg.body || ''));
     const trimmedRaw = rawBody.trim();
     if (msg.retractedId) processDeleteControl(peer, msg.retractedId);
@@ -1652,7 +2097,7 @@
     $('#msg-action-sheet').hidden = true;
   }
 
-  function toggleReaction(msgId, emoji) {
+  async function toggleReaction(msgId, emoji) {
     const peer = state.chatId;
     if (!peer || !msgId) return;
     if (xmpp.status !== 'online') { toast('Нет подключения к серверу'); return; }
@@ -1662,17 +2107,21 @@
     const current = (m.reactions || {})[key] || '';
     const next = current === emoji ? '' : emoji;
     if (next) m.reactions[key] = next; else delete m.reactions[key];
-    try { xmpp.sendControl(peer, 'HGREACT1:' + msgId + ':' + next); }
-    catch (_) { toast('Не удалось отправить реакцию'); }
     renderMessages();
+    try { await xmpp.sendControl(peer, 'HGREACT1:' + msgId + ':' + next); }
+    catch (_) {
+      if (current) m.reactions[key] = current; else delete m.reactions[key];
+      renderMessages();
+      toast('Не удалось отправить реакцию');
+    }
   }
 
-  function deleteMessageForAll(msgId) {
+  async function deleteMessageForAll(msgId) {
     const peer = state.chatId;
     if (!peer || !msgId) return;
     if (xmpp.status !== 'online') { toast('Нет подключения к серверу'); return; }
     try {
-      xmpp.sendControl(peer, 'HGDEL1:' + msgId);
+      await xmpp.sendControl(peer, 'HGDEL1:' + msgId);
       xmpp.retractMessage(peer, msgId, false);
     } catch (_) { toast('Не удалось удалить сообщение'); return; }
     processDeleteControl(peer, msgId);
@@ -1689,11 +2138,11 @@
     setTimeout(() => el.classList.remove('is-highlight'), 1300);
   }
 
-  function handleBotButton(btn) {
+  async function handleBotButton(btn) {
     if (btn.disabled) return;
     if (!state.chatId || xmpp.status !== 'online') { toast('Нет подключения к серверу'); return; }
     try {
-      xmpp.sendBotCallback(state.chatId, btn.dataset.botMsg || '', btn.dataset.botData || '');
+      await xmpp.sendBotCallback(state.chatId, btn.dataset.botMsg || '', btn.dataset.botData || '');
       btn.disabled = true;
       btn.classList.add('is-pressed');
     } catch (_) { toast('Не удалось отправить ответ'); }
@@ -1943,6 +2392,7 @@
     friends.add(peer);
     incomingRequests.delete(peer);
     outgoingRequests.delete(peer);
+    xmpp.announceKey(peer, true, false).catch(() => {});
     renderFriendRequests();
     renderChats();
   }
@@ -2028,6 +2478,7 @@
         friends.add(from);
         incomingRequests.delete(from);
         outgoingRequests.delete(from);
+        xmpp.announceKey(from, true, false).catch(() => {});
       } else if (!incomingRequests.has(from)) {
         incomingRequests.add(from);
         toast('@' + local(from) + ' хочет добавить вас в друзья');
@@ -2037,6 +2488,7 @@
       friends.add(from);
       outgoingRequests.delete(from);
       incomingRequests.delete(from);
+      xmpp.announceKey(from, true, false).catch(() => {});
       renderFriendRequests();
     } else if (type === 'unsubscribed') {
       outgoingRequests.delete(from);
@@ -2213,7 +2665,7 @@
       const targetPeer = state.chatId;
       if (!(await ensureCanMessage(targetPeer))) return;
       try {
-        const meta = xmpp.sendChatMessage(targetPeer, text);
+        const meta = await xmpp.sendChatMessage(targetPeer, text);
         addMessage(targetPeer, { id: meta.id, fromSelf: true, body: text, ts: meta.ts });
       } catch (_) {}
       return;
@@ -2308,7 +2760,7 @@
       const body = 'HGMEDIA1:' + JSON.stringify(payload);
       const opts = {};
       if (reply) { opts.replyToId = reply.id; opts.replyPreview = reply.preview; }
-      const meta = xmpp.sendChatMessage(peer, body, opts);
+      const meta = await xmpp.sendChatMessage(peer, body, opts);
       const media = parseMediaBody(body);
       if (previewUrl && payload.key) cacheDecryptedMedia({ url: payload.url, key: payload.key }, previewUrl);
       addMessage(peer, {
@@ -2501,7 +2953,7 @@
         if (state.editing) {
           const target = findMessage(peer, state.editing.id);
           if (!target || !target.fromSelf || target.deleted || target.media) { toast('Это сообщение нельзя изменить'); clearComposerContext(false); return; }
-          xmpp.sendControl(peer, 'HGEDIT1:' + JSON.stringify({ id: target.id, text }));
+          await xmpp.sendControl(peer, 'HGEDIT1:' + JSON.stringify({ id: target.id, text }));
           target.body = text;
           target.edited = true;
           const curChat = chats.get(peer);
@@ -2519,7 +2971,7 @@
           opts.replyPreview = (state.replyTo.ref && messagePreviewText(state.replyTo.ref)) || state.replyTo.preview || '';
           replyRef = { id: state.replyTo.id, ref: state.replyTo.ref };
         }
-        const meta = xmpp.sendChatMessage(peer, text, opts);
+        const meta = await xmpp.sendChatMessage(peer, text, opts);
         addMessage(peer, { id: meta.id, fromSelf: true, body: text, rawBody: text, ts: meta.ts, replyToId: opts.replyToId || '', replyPreview: opts.replyPreview || '' });
         state.replyTo = null;
         updateComposerBar();
