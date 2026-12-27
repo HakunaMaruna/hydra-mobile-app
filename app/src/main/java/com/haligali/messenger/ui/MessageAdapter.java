@@ -5598,6 +5598,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
         boolean bridgeAuthor = com.haligali.messenger.data.ChatStore.isBridgePeer(m.peer)
                 && m.author != null && !m.author.trim().isEmpty();
         String authorJid = bridgeAuthor ? m.author.trim() : authorJidOf(m, domain);
+        // В личных чатах и каналах свои сообщения не подписываем ником:
+        // строка автора нужна только для чужих в группах и в комментариях.
+        if (m.outgoing && !commentsMode) return;
         if (groupMode && !commentsMode) {
             // Group chat: header only attributes OTHER people's messages, and
             // only at the head of a same-sender burst (Telegram pattern).
