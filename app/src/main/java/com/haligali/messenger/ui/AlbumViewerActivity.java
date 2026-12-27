@@ -47,7 +47,7 @@ public class AlbumViewerActivity extends BaseActivity {
             if (isFinishing() || isDestroyed()) return;
             Msg m = current();
             if (m == null) { finish(); return; }
-            if (MediaStore.albumLocalSource(this, m, index) != null) {
+            if (MediaStore.albumLocalSource(AlbumViewerActivity.this, m, index) != null) {
                 show(index);
                 return;
             }
