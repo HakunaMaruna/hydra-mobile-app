@@ -102,25 +102,33 @@ object OmemoDeviceRepository {
                 purge?.invoke(m, device)
             }
 
-            // 2) Удаляем deviceId из опубликованного device list (основное действие).
+            // 2) Удаляем deviceId из опубликованного OMEMO device list (PEP).
+            // В Smack 4.5 у OmemoService нет публичного publishDeviceIds,
+            // поэтому публикуем урезанный OmemoDeviceListElement через
+            // PepManager. LeafNode/publisher берём из приватного поля
+            // pepManager менеджера — это единственный способ без доступа к
+            // package-private API Smack.
             val removedFromList = runCatching {
-                val svc = m.javaClass.methods.firstOrNull { it.name == "getOmemoService" && it.parameterCount == 0 }?.invoke(m)
-                if (svc != null) {
-                    val publish = svc.javaClass.methods.firstOrNull {
-                        it.name == "publishDeviceIds" && it.parameterCount == 3
-                    }
-                    val getIds = svc.javaClass.methods.firstOrNull {
-                        it.name == "getActiveDeviceIds" && it.parameterCount == 2
-                    }
-                    if (publish != null && getIds != null) {
-                        @Suppress("UNCHECKED_CAST")
-                        val ids = (getIds.invoke(svc, m, ownJid) as? MutableSet<Int>)?.toMutableSet()
-                            ?: mutableSetOf<Int>()
-                        ids.remove(deviceId)
-                        publish.invoke(svc, m, ownJid, ids)
-                        true
-                    } else false
-                } else false
+                val ids = (runCatching { m.getDevicesOf(ownJid) }.getOrNull() ?: emptySet())
+                    .mapNotNull { runCatching { it.deviceId }.getOrNull() }
+                    .toMutableSet()
+                if (ownId > 0) ids.add(ownId)
+                ids.remove(deviceId)
+                val pep = m.javaClass.getDeclaredField("pepManager")
+                    .apply { isAccessible = true }.get(m) ?: return@runCatching false
+                val element = org.jivesoftware.smackx.omemo.element.OmemoDeviceListElement_VAxolotl(ids)
+                val item = org.jivesoftware.smackx.pubsub.PayloadItem(element)
+                val publish = pep.javaClass.getMethod(
+                    "publish",
+                    String::class.java,
+                    org.jivesoftware.smackx.pubsub.Item::class.java
+                )
+                publish.invoke(
+                    pep,
+                    org.jivesoftware.smackx.omemo.util.OmemoConstants.PEP_NODE_DEVICE_LIST,
+                    item
+                )
+                true
             }.getOrDefault(false)
 
             // 3) Fallback: хотя бы обновим публикацию текущего устройства.
@@ -147,21 +155,15 @@ object OmemoDeviceRepository {
     private fun managerOrNull(support: OmemoSupport?): OmemoManager? = try { support?.manager() } catch (_: Throwable) { null }
 
     private fun ownFingerprint(m: OmemoManager): String = runCatching {
-        // Smack 4.4+: getOwnFingerprint(); fallback to empty if unavailable.
-        val method = m.javaClass.methods.firstOrNull { it.name == "getOwnFingerprint" && it.parameterCount == 0 }
-        val fp = method?.invoke(m)
-        fp?.toString().orEmpty()
+        // Прямой API Smack 4.5: getOwnFingerprint() — тот же вызов, что
+        // использует OmemoSupport.ownFingerprint() на экране профиля.
+        m.ownFingerprint?.toString().orEmpty()
     }.getOrDefault("")
 
     private fun fingerprintOf(m: OmemoManager, device: OmemoDevice): String = runCatching {
-        // Пытаемся получить fingerprint через OmemoService store backend, если доступно.
-        val service = runCatching { m.javaClass.getMethod("getService").invoke(m) }.getOrNull()
-            ?: runCatching { m.javaClass.getDeclaredField("service").apply { isAccessible = true }.get(m) }.getOrNull()
-        if (service == null) return ""
-        val method = service.javaClass.methods.firstOrNull {
-            it.name == "getFingerprint" && it.parameterCount == 2
-        }
-        val fp = method?.invoke(service, m, device)
-        fp?.toString().orEmpty()
+        // Прямой API Smack 4.5: getFingerprint(OmemoDevice). Раньше здесь
+        // искали несуществующий метод сервиса с 2 аргументами, поэтому у всех
+        // устройств показывалось "—".
+        m.getFingerprint(device)?.toString().orEmpty()
     }.getOrDefault("")
 }
