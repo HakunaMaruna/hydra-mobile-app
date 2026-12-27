@@ -5703,12 +5703,18 @@ public class XmppManager {
         return sendMedia(toBareJid, source, kind, caption, durationMs, waveform, false);
     }
 
-    /** Real absolute path for file:// Uris (MediaPlayer cannot open "file://..." as a File). */
-    private static String localFilePath(android.net.Uri uri) {
+    /**
+     * Real absolute path for file:// Uris (MediaPlayer cannot open "file://..."
+     * as a File). Picked content:// Uris are copied into app-private storage
+     * first: their transient GetContent grant dies with the process and the
+     * stored path would stop resolving after a restart or reinstall.
+     */
+    private String localFilePath(android.net.Uri uri) {
         if (uri == null) return null;
         try {
-            if ("file".equals(uri.getScheme())) {
-                String p = uri.getPath();
+            android.net.Uri local = com.haligali.messenger.util.MediaStore.ensureLocalCopy(ctx, uri);
+            if (local != null && "file".equals(local.getScheme())) {
+                String p = local.getPath();
                 if (p != null && !p.isEmpty()) return new java.io.File(p).getAbsolutePath();
             }
         } catch (Throwable ignored) {}

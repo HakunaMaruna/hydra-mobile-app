@@ -507,8 +507,9 @@
             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                 android:src="@drawable/ic_comment" android:contentDescription="@null"/>
             <TextView android:id="@+id/commentActionText"
-                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_weight="1"
                 android:layout_marginStart="10dp"
+                android:lineSpacingExtra="2dp"
                 android:text="@string/channel_comment_action"
                 android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.Body"/>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -616,8 +617,9 @@
             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                 android:src="@drawable/ic_comment" android:contentDescription="@null"/>
             <TextView android:id="@+id/articleCommentActionText"
-                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_weight="1"
                 android:layout_marginStart="10dp"
+                android:lineSpacingExtra="2dp"
                 android:text="@string/channel_comment_action"
                 android:textColor="@color/hg_primary_text" android:textAppearance="@style/TextAppearance.HG.Body"/>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"

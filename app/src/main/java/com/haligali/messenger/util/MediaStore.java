@@ -179,6 +179,51 @@ public final class MediaStore {
         return normalizeDownloadUrl(body);
     }
 
+    /**
+     * Copies a picked content:// Uri into app-private storage and returns a
+     * file:// Uri. GetContent only grants a transient read permission, so the
+     * raw content Uri becomes unreadable after the process dies or the app is
+     * reinstalled (video posters/playback then stay black).
+     */
+    @NonNull
+    public static Uri ensureLocalCopy(@NonNull Context ctx, @Nullable Uri uri) {
+        if (uri == null) return null;
+        if ("file".equals(uri.getScheme())) return uri;
+        try {
+            File dir = new File(ctx.getFilesDir(), "outgoing");
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+            String name = guessName(ctx, uri, KIND_FILE);
+            String ext = "";
+            int dot = name == null ? -1 : name.lastIndexOf('.');
+            if (dot > 0 && dot < name.length() - 1) ext = name.substring(dot);
+            String fn = "m_" + Integer.toHexString(uri.toString().hashCode()) + ext;
+            File out = new File(dir, fn);
+            if (out.exists() && out.length() > 0) return Uri.fromFile(out);
+            File tmp = new File(dir, fn + ".tmp");
+            try (InputStream in = ctx.getContentResolver().openInputStream(uri);
+                 FileOutputStream fos = new FileOutputStream(tmp)) {
+                if (in == null) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tmp.delete();
+                    return uri;
+                }
+                copy(in, fos);
+            }
+            if (!tmp.renameTo(out)) {
+                try (FileInputStream fin = new FileInputStream(tmp); FileOutputStream fos = new FileOutputStream(out)) {
+                    copy(fin, fos);
+                }
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+            }
+            if (out.exists() && out.length() > 0) return Uri.fromFile(out);
+        } catch (Throwable t) {
+            DiagLog.w("MEDIA", "ensureLocalCopy failed: " + t);
+        }
+        return uri;
+    }
+
     /** Compress image to JPEG for "normal" send; returns a temp file Uri. */
     @NonNull public static Uri compressImage(@NonNull Context ctx, @NonNull Uri source, int maxPx, int quality) {
         try {
