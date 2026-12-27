@@ -54,7 +54,13 @@ hydra.h2onetwork.pro {
 		reverse_proxy 172.17.0.1:8787
 	}
 	# Короткие корневые ссылки: /<username>_channel|_group|_bot|_app, /<username>
-	@rootlink path_regexp rootlink "^/[a-z0-9][a-z0-9._-]{1,63}$"
+	# Short entity links only: no dots (real files like /privacy.html or
+	# /styles.css must reach file_server) and never /upload (media endpoint
+	# below). Otherwise the root-link handler intercepted media uploads.
+	@rootlink {
+		path_regexp rootlink "^/[a-z0-9][a-z0-9_-]{1,63}$"
+		not path /upload
+	}
 	handle @rootlink {
 		reverse_proxy 172.17.0.1:8787
 	}
@@ -152,7 +158,13 @@ hydrachat.online {
 		reverse_proxy 172.17.0.1:8787
 	}
 	# Короткие корневые ссылки: /<username>_channel|_group|_bot|_app, /<username>
-	@rootlink path_regexp rootlink "^/[a-z0-9][a-z0-9._-]{1,63}$"
+	# Short entity links only: no dots (real files like /privacy.html or
+	# /styles.css must reach file_server) and never /upload (media endpoint
+	# below). Otherwise the root-link handler intercepted media uploads.
+	@rootlink {
+		path_regexp rootlink "^/[a-z0-9][a-z0-9_-]{1,63}$"
+		not path /upload
+	}
 	handle @rootlink {
 		reverse_proxy 172.17.0.1:8787
 	}
