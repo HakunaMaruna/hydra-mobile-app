@@ -145,9 +145,6 @@ public final class EntityLinks {
         if (name == null || name.isEmpty()) return null;
         String s = section == null ? "" : section.toLowerCase(Locale.ROOT);
         if ("my_space".equals(s)) s = "space";
-        else if ("sticker".equals(s)) s = "s";
-        else if ("emoji".equals(s)) s = "e";
-        else if ("app".equals(s)) s = "a";
         if (!(s.equals("c") || s.equals("u") || s.equals("b") || s.equals("chat")
                 || s.equals("join") || s.equals("sticker") || s.equals("app") || s.equals("emoji")
                 || s.equals("space"))) {

@@ -2924,11 +2924,11 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                     : R.string.entity_community;
         } else if ("b".equals(ent.section) || com.haligali.messenger.util.Usernames.isBot(ent.jid)) {
             typeRes = R.string.entity_bot;
-        } else if ("s".equals(ent.section)) {
+        } else if ("s".equals(ent.section) || "sticker".equals(ent.section)) {
             typeRes = R.string.entity_sticker;
-        } else if ("a".equals(ent.section)) {
+        } else if ("a".equals(ent.section) || "app".equals(ent.section)) {
             typeRes = R.string.entity_app;
-        } else if ("e".equals(ent.section)) {
+        } else if ("e".equals(ent.section) || "emoji".equals(ent.section)) {
             typeRes = R.string.entity_emoji;
         } else if ("space".equals(ent.section)) {
             typeRes = R.string.entity_space;
@@ -3080,7 +3080,7 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                         h.getBindingAdapterPosition())) return;
             }
             // Sticker pack entity (@sticker_<name>): show sticker pack card
-            if ("s".equals(ent.section)) {
+            if ("s".equals(ent.section) || "sticker".equals(ent.section)) {
                 com.haligali.messenger.util.StickerStore.Pack pack =
                         com.haligali.messenger.util.StickerStore.findPackByName(h.itemView.getContext(), ent.name);
                 if (pack != null) {
@@ -3089,12 +3089,12 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
                 }
             }
             // Mini App entity (@app_<name>): show app card (placeholder for now)
-            if ("a".equals(ent.section)) {
+            if ("a".equals(ent.section) || "app".equals(ent.section)) {
                 bindAppPreviewCard(h, m, ent);
                 return;
             }
             // Emoji pack entity (@emoji_<name>): show emoji pack card (placeholder)
-            if ("e".equals(ent.section)) {
+            if ("e".equals(ent.section) || "emoji".equals(ent.section)) {
                 bindEmojiPackPreviewCard(h, m, ent);
                 return;
             }
