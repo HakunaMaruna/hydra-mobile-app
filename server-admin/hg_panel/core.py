@@ -152,7 +152,8 @@ def invalidate_caches():
         # Erlang VM). Only volatile mutation-sensitive entries are evicted.
         for key in list(_ej_cache.keys()):
             cmd = key[0] if key else ""
-            if cmd in ("registered_users", "registered_users_for_host", "list_banned", "muc_online_rooms"):
+            if cmd in ("registered_users", "registered_users_for_host", "list_banned", "muc_online_rooms",
+                       "get_room_options", "get_room_affiliations", "connected_users_info", "status"):
                 _ej_cache.pop(key, None)
     try:
         with _message_totals_lock:
@@ -297,11 +298,25 @@ def bots_load():
 
 
 def bots_save(bots):
-    tmp = BOTS_FILE + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(bots, f, ensure_ascii=False, indent=1)
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, BOTS_FILE)
+    import fcntl
+    tmp = BOTS_FILE + ".tmp-%d" % os.getpid()
+    lock_path = BOTS_FILE + ".lock"
+    with open(lock_path, "a") as lockf:
+        fcntl.flock(lockf.fileno(), fcntl.LOCK_EX)
+        try:
+            with open(tmp, "w") as f:
+                json.dump(bots, f, ensure_ascii=False, indent=1)
+                f.flush()
+                os.fsync(f.fileno())
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, BOTS_FILE)
+        finally:
+            try:
+                if os.path.exists(tmp):
+                    os.unlink(tmp)
+            except Exception:
+                pass
+            fcntl.flock(lockf.fileno(), fcntl.LOCK_UN)
 
 
 def bots_snapshot():

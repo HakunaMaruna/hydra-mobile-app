@@ -136,13 +136,20 @@ def miniapp_ratings_get(app_id):
     # Bayesian average (prior 3.5, weight 10) to match bot catalog.
     bayes = (10 * 3.5 + total) / (10 + n) if n else 3.5
     # Public response: do not expose reviewer user IDs/raw internals.
+    public_reviews = []
+    for text in reviews.values():
+        if isinstance(text, str) and text.strip():
+            public_reviews.append({"text": text.strip()[:500]})
+    avg = round(bayes, 2)
     return {
         "app": app_id,
+        "avg": avg,
+        "count": n,
         "rating": {
-            "avg": round(bayes, 2),
+            "avg": avg,
             "count": n,
         },
-        "reviews": [],
+        "reviews": public_reviews[:50],
     }
 
 
@@ -239,11 +246,22 @@ def verify_init_data(init_data, secret=None, expected_app_id=None,
         return False, data
     try:
         auth_date = int(data.get("auth_date", "0"))
-        if auth_date and abs(time.time() - auth_date) > max_age:
-            return False, data
     except Exception:
-        pass
+        return False, data
+    if auth_date <= 0 or abs(time.time() - auth_date) > max_age:
+        return False, data
     user = _valid_user(data.get("user") or data.get("username") or data.get("user_id") or "")
-    if user:
-        data["user"] = user
+    if not user:
+        return False, data
+    if is_v2:
+        # Per-bot initData is valid only for a bot owned by that user.
+        try:
+            with open(os.environ.get("BOTS_FILE", "/opt/botfather/bots.json"), encoding="utf-8") as f:
+                bots = json.load(f)
+            owner = str(((bots or {}).get(bot) or {}).get("owner") or "").strip().lower()
+        except Exception:
+            owner = ""
+        if not owner or owner != user:
+            return False, data
+    data["user"] = user
     return True, data

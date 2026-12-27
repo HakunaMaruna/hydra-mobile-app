@@ -95,7 +95,7 @@ def tickets_list(status=None, q="", limit=50, offset=0):
                 "is_anon": bool(row[7]),
             })
         # Count total
-        cur2 = conn.execute(count_q, params)
+        cur2 = conn.execute(count_q, params[:-2])
         total = cur2.fetchone()[0]
         return items, total
     except Exception as e:
@@ -115,8 +115,8 @@ def ticket_create(jid, subject, is_anon=False, response=None):
     try:
         created_at = int(time.time() * 1000)
         conn.execute(
-            "INSERT INTO tickets (jid, subject, status, response, created_at, answered_at, is_anon) VALUES (?, ?, 'open', ?, ?, 0)",
-            (jid, subject, response, created_at)
+            "INSERT INTO tickets (jid, subject, status, response, created_at, answered_at, is_anon) VALUES (?, ?, 'open', ?, ?, 0, ?)",
+            (jid, subject, response, created_at, 1 if is_anon else 0)
         )
         conn.commit()
         cur = conn.execute("SELECT last_insert_rowid()")
@@ -141,10 +141,13 @@ def ticket_answer(tid, response, set_status="in_progress"):
         valid_statuses = {"open", "in_progress", "resolved", "closed"}
         if set_status not in valid_statuses:
             set_status = "open"
-        conn.execute(
+        cur = conn.execute(
             "UPDATE tickets SET response = ?, status = ?, answered_at = ? WHERE id = ?",
             (response, set_status, now, tid)
         )
+        if cur.rowcount == 0:
+            conn.rollback()
+            return False
         if set_status in ("resolved", "closed") and not conn.execute(
             "SELECT answered_at FROM tickets WHERE id = ?", (tid,)
         ).fetchone()[0]:

@@ -31,11 +31,11 @@ start(Host, Opts) ->
     Token = opt_bin(Opts, token, <<"">>),
     persistent_term:put({?MODULE, url}, Url),
     persistent_term:put({?MODULE, token}, Token),
-    ejabberd_hooks:add(offline_message_hook, Host, ?MODULE, offline_message, 50),
+    ejabberd_hooks:add(offline_message_hook, Host, ?MODULE, offline_message, 56),
     ok.
 
 stop(Host) ->
-    ejabberd_hooks:delete(offline_message_hook, Host, ?MODULE, offline_message, 50),
+    ejabberd_hooks:delete(offline_message_hook, Host, ?MODULE, offline_message, 56),
     ok.
 
 mod_options(_Host) ->

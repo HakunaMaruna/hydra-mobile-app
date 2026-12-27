@@ -520,7 +520,7 @@ def _item_matches_tokens(item, tokens):
     if not tokens:
         return True
     haystack = " ".join([
-        str(item.get("title", "")), str(item.get("subtitle", "")),
+        str(item.get("id", "")), str(item.get("title", "")), str(item.get("subtitle", "")),
         str(item.get("description", "")), str(item.get("category", "")),
         str(item.get("owner", "")),
         " ".join(str(t) for t in (item.get("tags") or [])),
@@ -959,6 +959,10 @@ def catalog_report(item_id, user_id, reason):
         reports = _load_json(CATALOG_REPORTS_FILE) or {}
         if not isinstance(reports, dict):
             reports = {}
+        for r in reports.values():
+            if (isinstance(r, dict) and r.get("item_id") == item_id
+                    and r.get("user_id") == uid and r.get("status") == "open"):
+                return None, "already_reported"
         report = {
             "id": "report-%d" % int(time.time() * 1000000),
             "item_id": item_id,

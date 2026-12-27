@@ -7,7 +7,7 @@ import ssl
 import shutil
 import subprocess
 import time
-from hg_panel.core import MUC_SERVICE, backup_metrics, ej_result, run  # noqa: F401
+from hg_panel.core import MUC_SERVICE, backup_metrics, cpu_percent, disk, ej_result, mem, net_rate, run  # noqa: F401
 
 # ---------------- Health / status checks ----------------
 PUBLIC_DOMAIN = os.environ.get("ADMIN_PUBLIC_DOMAIN", "panel.hydrachat.online")
@@ -119,7 +119,8 @@ def status_snapshot():
     # Host resources
     try:
         m = mem(); d = disk(); cpu = cpu_percent(); net = net_rate()
-    except Exception:
+    except Exception as e:
+        print(json.dumps({"time": int(time.time()*1000), "health_resource_error": str(e)[:200]}), flush=True)
         m = {"percent": 0}; d = {"percent": 0}; cpu = 0; net = {"rxBps":0,"txBps":0}
     components["memory"] = {"ok": m.get("percent", 0) < 90, "percent": m.get("percent", 0)}
     components["disk"] = {"ok": d.get("percent", 0) < 90, "percent": d.get("percent", 0)}

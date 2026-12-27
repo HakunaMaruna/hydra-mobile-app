@@ -10,7 +10,7 @@ import sqlite3
 import threading
 import time
 
-from hg_panel.core import DOMAIN, MUC_SERVICE, rooms
+from hg_panel.core import DOMAIN, MUC_SERVICE, ROOMS_CACHE_TTL, cached, rooms
 
 SPACES_FILE = os.environ.get("SPACES_FILE", "/var/lib/hg-server-admin/spaces.json")
 SPACES_DB = os.environ.get("SPACES_DB", "/var/lib/hg-server-admin/spaces.db")
@@ -156,7 +156,7 @@ def _clean_peers(raw, visibility):
     known_rooms = set()
     known_public = set()
     try:
-        for row in rooms() or []:
+        for row in (cached("rooms", ROOMS_CACHE_TTL, rooms) or []):
             name = str(row.get("name") or "").strip().lower()
             jid = str(row.get("jid") or "").strip().lower()
             if not jid and name:
@@ -538,6 +538,7 @@ def _init_db(conn):
     tables = {r[0] for r in conn.execute(
         "SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
     legacy_rows = []
+    had_spaces_table = "spaces" in tables
     if "spaces" in tables:
         cols = [r[1] for r in conn.execute("PRAGMA table_info(spaces)").fetchall()]
         if "data" in cols:
@@ -560,7 +561,9 @@ def _init_db(conn):
                 pass
     # Migrate from JSON file if empty
     count = conn.execute("SELECT COUNT(*) FROM spaces").fetchone()[0]
-    if count == 0:
+    # Import the legacy JSON only on a brand-new DB. Otherwise deleting the
+    # last space would make the next connection resurrect old deleted rows.
+    if count == 0 and not had_spaces_table and not legacy_rows:
         try:
             with open(SPACES_FILE, "r", encoding="utf-8") as f:
                 raw = json.load(f)
@@ -739,10 +742,11 @@ def join_space(user, slug, token=""):
                 return _member_record(space, user), None
             if space.get("joinMode") == "approval":
                 requests = list(space.get("joinRequests") or [])
-                if user not in requests:
+                already = user in requests
+                if not already:
                     requests.append(user)
                     _log_event(space, user, "requested")
-                _consume_token(space, token)
+                    _consume_token(space, token)
                 space["joinRequests"] = sorted(requests)
                 space["updatedAt"] = int(time.time() * 1000)
                 _insert_space(conn, space)
@@ -1449,7 +1453,7 @@ def get_space_photo_for_member(user, slug):
         space = _get_space(conn, slug)
         if not space:
             return None, "", "not_found"
-        if _member_role(space, user) not in ("owner", "admin", "member"):
+        if _member_role(space, user) not in ("owner", "admin", "moderator", "member"):
             return None, "", "not_found"
         mime = str(space.get("photoMime") or "")
         updated = int(space.get("photoUpdatedAt") or 0)

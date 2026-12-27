@@ -399,7 +399,7 @@ def _canonical_link_redirect(path):
     if section == "c":
         suffix = "_channel"
         try:
-            for r in (rooms() or []):
+            for r in (rooms_cached() or []):
                 if r.get("name") == name:
                     suffix = "_channel" if r.get("moderated") else "_group"
                     break
@@ -626,7 +626,10 @@ class Handler(BaseHTTPRequestHandler):
     def _check_auth(self, method, path):
         """Return True if request is allowed. Handles /api/login, /api/session, /api/health publicly."""
         if not path.startswith("/api/"):
-            return True
+            # Static files are served by Caddy, not this API. Never let an
+            # unauthenticated POST on an unknown path pass the gate and reach
+            # the unconditional cache invalidation at the end of do_POST.
+            return method == "GET"
         public = {"/api/health", "/api/login", "/api/session", "/api/caddy/ask", "/api/auth/captcha"}
         if path in public and method == "GET":
             return True
@@ -731,6 +734,11 @@ class Handler(BaseHTTPRequestHandler):
         if _role == "viewer" and (method != "GET" or _sensitive_get):
             self.send_json({"error": "forbidden_role"}, 403)
             return False
+        if _role == "viewer" and method == "GET" and (
+                (path == "/api/users" and "format=csv" in (self.path or "").lower())
+                or (path == "/api/logs" and "format=text" in (self.path or "").lower())):
+            self.send_json({"error": "forbidden_role"}, 403)
+            return False
         if path.startswith("/api/admin/accounts") and _role != "admin":
             self.send_json({"error": "forbidden_role"}, 403)
             return False
@@ -740,6 +748,16 @@ class Handler(BaseHTTPRequestHandler):
         if method == "POST" and path in _admin_only_post and _role != "admin":
             self.send_json({"error": "forbidden_role"}, 403)
             return False
+        if _role == "operator" and method == "POST":
+            if path == "/api/users/bulk" and str((body if isinstance(body, dict) else {}).get("action") or "").lower() == "delete":
+                self.send_json({"error": "forbidden_role"}, 403)
+                return False
+            if path.startswith("/api/rooms/") and path.endswith("/destroy"):
+                self.send_json({"error": "forbidden_role"}, 403)
+                return False
+            if path in ("/api/maintenance/mam/purge", "/api/maintenance/offline/purge") and not bool((body if isinstance(body, dict) else {}).get("dryRun", True)):
+                self.send_json({"error": "forbidden_role"}, 403)
+                return False
         if method == "POST" and path.endswith("/rollback") and "/history/" in path and _role != "admin":
             self.send_json({"error": "forbidden_role"}, 403)
             return False
@@ -804,8 +822,6 @@ class Handler(BaseHTTPRequestHandler):
                 if not _ok:
                     return "", "bad_signature"
                 _uid = catalog_valid_user(_parsed.get("user") or _parsed.get("user_id") or "")
-        if not _uid:
-            _uid = catalog_valid_user(_body.get("user_id") or user_id)
         if not _uid:
             return "", "bad_user"
         return _uid, ""
@@ -1921,6 +1937,8 @@ class Handler(BaseHTTPRequestHandler):
                 code = 200 if result.get("ok") else 400
                 return self.send_json(result, code)
             if path == "/api/files/delete":
+                if not self._check_auth("POST", path):
+                    return
                 name = (body.get("name") or body.get("file") or "").strip()
                 if not name:
                     return self.send_json({"error": "bad_name"}, 400)
@@ -1930,6 +1948,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.audit("file.delete", name)
                 return self.send_json({"ok": True, "name": name})
             if path == "/api/tickets":
+                if not self._check_auth("POST", path):
+                    return
                 subject = (body.get("subject") or "").strip()
                 message = (body.get("message") or body.get("text") or "").strip()
                 jid = (body.get("jid") or "").strip() or "panel"
@@ -1942,6 +1962,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": True, "ticket": str(tid)})
             _ticket_parts = [x for x in path.split("/") if x]
             if len(_ticket_parts) == 4 and _ticket_parts[:2] == ["api", "tickets"] and _ticket_parts[3] == "status":
+                if not self._check_auth("POST", path):
+                    return
                 _ticket_id = urllib.parse.unquote(_ticket_parts[2] or "").strip()
                 _status = (body.get("status") or "in_progress").strip().lower()
                 _response = (body.get("response") or body.get("answer") or "").strip()
@@ -2445,8 +2467,6 @@ class Handler(BaseHTTPRequestHandler):
                             return self.send_json({"error": "bad_signature"}, 401)
                         _uid = catalog_valid_user(_parsed.get("user") or _parsed.get("user_id") or "")
                 if not _uid:
-                    _uid = catalog_valid_user(body.get("user_id"))
-                if not _uid:
                     return self.send_json({"error": "bad_user"}, 400)
                 if not _rate_hit("catalog_" + _action, self.client_ip(), 30, 60):
                     return self.send_json({"error": "rate_limited"}, 429)
@@ -2484,6 +2504,8 @@ class Handler(BaseHTTPRequestHandler):
                     _res, _err = catalog_report(_item_id, _uid, _reason)
                     if _err == "not_found":
                         return self.send_json({"error": "not_found"}, 404)
+                    if _err == "already_reported":
+                        return self.send_json({"error": "already_reported"}, 409)
                     return self.send_json({"ok": True, "report": _res})
                 return self.send_json({"error": "not_found"}, 404)
 
@@ -2732,8 +2754,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": True, "item": _item})
             if _mod_i_feature:
                 _iid = _mod_i_feature.group(1)
-                _feat = body.get("featured")
-                _rec = body.get("recommended")
+                _feat = body.get("featured", body.get("is_featured"))
+                _rec = body.get("recommended", body.get("is_recommended"))
                 _item, _err = submissions.set_feature(_actor, _iid, featured=_feat, recommended=_rec)
                 if _err:
                     return self.send_json({"error": _err}, _miniapp_error_code(_err))
@@ -3405,6 +3427,12 @@ class Handler(BaseHTTPRequestHandler):
                 ej_secret(["change_password", name, DOMAIN], token, timeout=15)
                 bots[name]["token"] = token
                 bots[name]["token_sha256"] = hashlib.sha256(token.encode()).hexdigest()
+                bots[name]["api_token_sha256"] = hashlib.sha256(token.encode()).hexdigest()
+                try:
+                    import botsecrets as _bsec
+                    _bsec.set_bot_secret(name, xmpp_password=token, api_token=token)
+                except Exception:
+                    pass
                 bots_save(bots)
                 self.audit("bot.token", name)
                 return self.send_json({"ok": True, "token": token})
@@ -3519,8 +3547,6 @@ class Handler(BaseHTTPRequestHandler):
                     _uid = catalog_valid_user(self._me_user_bare() or "")
                 except Exception:
                     _uid = ""
-                if not _uid:
-                    _uid = catalog_valid_user((qs.get("user_id") or [""])[0])
                 if not _uid:
                     return self.send_json({"error": "bad_user"}, 400)
                 _item_id = path.rsplit("/", 2)[1]

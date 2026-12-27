@@ -13,7 +13,7 @@ import time
 import urllib.parse
 import urllib.request
 import urllib.error
-from hg_panel.core import MUC_SERVICE, bots_load, rooms, snapshot  # noqa: F401
+from hg_panel.core import MUC_SERVICE, bots_load, registered_users, rooms, snapshot  # noqa: F401
 from hg_panel.health import PUBLIC_DOMAIN  # noqa: F401
 from hg_panel.metrics import METRICS_DB  # noqa: F401
 
@@ -630,6 +630,10 @@ def watch_snapshot_events(registered, muc_rooms):
     with _event_watch_lock:
         previous_users = _event_watch_state.get("users")
         previous_rooms = _event_watch_state.get("rooms")
+        # ejabberdctl failure returns an empty list; never treat that as
+        # "all accounts were deleted" (that would mass-delete DNS records).
+        if previous_users and not users_now:
+            return
         _event_watch_state["users"] = set(users_now)
         _event_watch_state["rooms"] = set(rooms_now.keys())
     if previous_users is None or previous_rooms is None:
@@ -663,8 +667,11 @@ def watch_snapshot_events(registered, muc_rooms):
     if deleted_users:
         _dns_sync_batch("member", [u.split("@")[0] for u in deleted_users], delete=True)
     _new_room_ids_early = sorted(set(rooms_now.keys()) - previous_rooms)
+    _deleted_room_ids = sorted(previous_rooms - set(rooms_now.keys()))
     if _new_room_ids_early:
         _dns_sync_batch("channel", [j.split("@")[0] for j in _new_room_ids_early])
+    if _deleted_room_ids:
+        _dns_sync_batch("channel", [j.split("@")[0] for j in _deleted_room_ids], delete=True)
     if not alerts_enabled():
         return
     if new_people:
@@ -792,7 +799,13 @@ def alert_login_failed(username, ip="", reason="invalid_credentials"):
         "Время": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime()),
     }
     msg = _format_alert("Безопасность", "Неудачная попытка входа в панель", _det, ok=False, label="Вход")
+    guard_key = "login_fail:" + str(username) + ":" + str(ip) + ":" + str(reason)
+    now = time.time()
+    with _alert_lock:
+        if now - _alert_state["last_sent"].get("event:" + guard_key, 0) < 300:
+            return
+        _alert_state["last_sent"]["event:" + guard_key] = now
     meta = {"status": "Безопасность", "title": "Неудачная попытка входа в панель",
             "label": "Вход", "ok": False, "details": _det,
-            "key": "login_fail:" + str(username) + ":" + str(ip) + ":" + str(reason)}
+            "key": guard_key}
     threading.Thread(target=_alert_send, args=(msg, meta), daemon=True).start()

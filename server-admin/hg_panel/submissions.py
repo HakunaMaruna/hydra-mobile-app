@@ -675,7 +675,7 @@ def queue_list(kind=None, status="pending", item_type=None, category=None, q=Non
                 continue
             entries.append(_queue_entry("appeal", ap, items.get(str(ap.get("item_id")))))
     if kind in ("", "comment") and (status == "" or status in COMMENT_STATUSES):
-        comments = catalog.catalog_list_comments(status=status or None, limit=200, offset=0)["comments"]
+        comments = catalog.catalog_list_comments(status=status or None, limit=500, offset=0)["comments"]
         for c in comments:
             entries.append(_queue_entry("comment", c, items.get(str(c.get("item_id")))))
 
@@ -918,6 +918,26 @@ def resolve_appeal(actor, appeal_id, decision, note=""):
                 item["updated_at"] = now
                 items[item["id"]] = item
                 catalog._save_json(catalog.CATALOG_ITEMS_FILE, items)
+                # Re-open a pending submission so the item actually appears
+                # in the moderation queue again.
+                subs = _load_map(SUBMISSIONS_FILE)
+                has_pending = any(str(s.get("item_id")) == str(item["id"]) and str(s.get("status")) == "pending"
+                                  for s in subs.values())
+                if not has_pending:
+                    sub_id = _gen_id("sub", subs)
+                    owner = str(appeal.get("user") or item.get("owner") or appeal.get("actor") or "")
+                    subs[sub_id] = {
+                        "id": sub_id,
+                        "item_id": item["id"],
+                        "user_id": owner,
+                        "status": "pending",
+                        "kind": "appeal",
+                        "created_at": catalog._now(),
+                        "updated_at": catalog._now(),
+                        "review_note": "appeal accepted",
+                        "payload": {},
+                    }
+                    catalog._save_json(SUBMISSIONS_FILE, subs)
     _log(actor, "appeal_resolve", item_id=appeal.get("item_id", ""),
          appeal_id=appeal["id"], note=note)
     return appeal, None

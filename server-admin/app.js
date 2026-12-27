@@ -1221,7 +1221,8 @@
           if(status==='hidden' || status==='moderation') note = (prompt('Комментарий (необязательно)') || '').trim();
           await apiFetch('/api/v1/catalog/admin/items/' + encodeURIComponent(id) + '/status', { method:'POST', body:JSON.stringify({status, note}) });
         } else if(act==='feature'){
-          const flag = btn.dataset.mflag || ''; const val = btn.dataset.mval === '1';
+          const flag = btn.dataset.mflag === 'is_featured' ? 'featured' : (btn.dataset.mflag === 'is_recommended' ? 'recommended' : (btn.dataset.mflag || ''));
+          const val = btn.dataset.mval === '1';
           const payload = {}; payload[flag] = val;
           await apiFetch('/api/v1/catalog/admin/items/' + encodeURIComponent(id) + '/feature', { method:'POST', body:JSON.stringify(payload) });
         } else if(act==='appeal'){

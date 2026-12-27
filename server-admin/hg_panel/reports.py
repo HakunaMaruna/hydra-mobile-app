@@ -5,7 +5,7 @@ import os
 import time
 from hg_panel.alerts import (  # noqa: F401
     REPORTS_FILE, REPORT_STATUS_FILE, REPORTS_LOCK,
-    _panel_link, alert_event, alerts_enabled,
+    _event_watch_lock, _event_watch_state, _panel_link, alert_event, alerts_enabled,
 )
 from hg_panel.core import rooms  # noqa: F401
 

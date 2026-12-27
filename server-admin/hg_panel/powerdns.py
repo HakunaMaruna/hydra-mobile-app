@@ -11,7 +11,7 @@ import urllib.parse
 import urllib.request
 import urllib.error
 from hg_panel.alerts import dns_watcher_status  # noqa: F401
-from hg_panel.core import DOMAIN, MUC_SERVICE  # noqa: F401
+from hg_panel.core import DOMAIN, MUC_SERVICE, ej, ej_result, lines, registered_users  # noqa: F401
 from hg_panel.metrics import history  # noqa: F401
 
 # ---------------- PowerDNS (authoritative DNS, docker container "powerdns") ----------------

@@ -53,9 +53,25 @@ def valid_endpoint(endpoint: object) -> bool:
         parsed = urllib.parse.urlparse(raw)
     except Exception:
         return False
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+    if parsed.scheme != "https" or not parsed.netloc:
         return False
     if parsed.username or parsed.password:
+        return False
+    try:
+        import ipaddress as _ipaddress
+        import socket as _socket
+        host = str(parsed.hostname or "").strip().lower()
+        if not host:
+            return False
+        infos = _socket.getaddrinfo(host, parsed.port or 443, proto=_socket.IPPROTO_TCP)
+        if not infos:
+            return False
+        for info in infos:
+            ip = _ipaddress.ip_address(info[4][0])
+            if (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved
+                    or ip.is_multicast or ip.is_unspecified):
+                return False
+    except Exception:
         return False
     return True
 
