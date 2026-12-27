@@ -1,46 +1,56 @@
-# План (boss + workers): BotFather mini app + публикация + модерация
+# План (boss + workers): Hydra к эталонам Telegram/Discord — функционал, дизайн, баги, безопасность
 
 ## Цель
-Подготовить **план реализации** (и проработанную архитектуру) для:
-1. Mini app **BotFather** (как эталон Telegram): кнопка запуска в приложении; пользователь создаёт и управляет **ботами** и **мини-приложениями**.
-2. Система **публикации приложений пользователями** (submission + жизненный цикл статусов).
-3. Система **модерации**, встроенная в **панель управления ejabberd**.
+Довести Hydra Mobile до максимально близкого к Telegram/Discord состояния в рамках текущей итерации:
+- закрыть подтверждённые баги и UX-неточности из QA-отчётов и security review;
+- усилить безопасность (JS-мост, криптография, приватность);
+- добавить недостающий сценарий создания группы без друзей (приглашение по @username/адресу);
+- проверить результат на эмуляторе и через CI-сборку.
 
 ## Definition of Done
-Документ `docs/botfather-publish-moderation-plan.md` в ветке `feat/botfather-publish-moderation`, содержащий:
-- анализ текущего состояния (как приложения сейчас попадают в каталог: клиент + сервер);
-- целевую архитектуру (клиент/сервер/ejabberd, потоки данных, статусы);
-- модель данных (сущности, поля, статусы, права);
-- спецификацию API (существующие + новые эндпоинты, контракты);
-- вариант встраивания модерации в админку ejabberd (с обоснованием и альтернативами);
-- UI/UX BotFather mini app (экраны, действия, команды) по эталону Telegram;
-- безопасность/секреты/анти-абуз;
-- пошаговый план задач по фазам с критериями приёмки;
-- риски, допущения, открытые вопросы;
-- результаты cross-review.
-
-## Scope
-- Только документация/план + вспомогательные списки задач. Код не обязателен (если будет — отдельно и по согласованию).
-- Рабочая директория: `/tmp/opencode/hydra-botfather` (worktree, ветка `feat/botfather-publish-moderation`).
-- Прод-сервер `msc` — только READ-ONLY разведка (никаких изменений!).
+1. Код исправлений в `main`, без локальной сборки APK.
+2. Юнит-тесты/проверки проходят (JVM unit tests; серверные — при необходимости).
+3. CI GitHub Actions `build-apk` зелёный для нового коммита; выпущен `build-<run>` с `app-hydra-beta-<run>.apk`.
+4. APK установлен на `hydra-light-1`, выполнен smoke-прогон, баги проверены по возможности.
+5. Cross-review воркеров и финальный отчёт `.opencode/team/final.md` + ответ пользователю на русском.
 
 ## Ограничения
-- APK локально не собирать (только GitHub Actions).
-- Модерация «встраивается в панель управления ejabberd» — но нужно проверить, что там реально есть (web-admin/mod_admin_extra/REST API) и предложить рабочий путь.
-- Не ломать прод-сервисы (ejabberd, Caddy, xray, dnsproxy).
+- APK не собирать локально (`assemble*`/`build` APK запрещены); только push в `main` → GitHub Actions.
+- Не трогать прод-сервисы без необходимости; на `msc` не заходить без задачи.
+- Пользовательские тексты без XMPP/ejabberd/Jabber/JID.
+- Модалки — только `ModalUi`/`AppDialogs`, цвета `hg_*`.
+- Не добавлять новые `catch(Throwable)`.
+- Воркеры работают строго в своих файлах, без общих правок.
 
-## Разбивка на воркеров
-- **W1 (explore)** — клиентская часть: как сейчас создаются/публикуются/показываются боты и мини-приложения. → `reports/W1.md`
-- **W2 (general, SSH)** — серверная часть + ejabberd (READ-ONLY разведка на `msc`). → `reports/W2.md`
-- **W3 (explore)** — существующая модерация/статусы/админ-код/тесты в репозитории. → `reports/W3.md`
-- **W4 (general)** — эталоны: Telegram BotFather + Bot Store (публикация/модерация) и расширяемость админки ejabberd (web-исследование). → `reports/W4.md`
+## Разбивка (непересекающиеся scope)
+- **W1 / T1 — Security hardening** (`general`)
+  - `miniapp/WebMiniApp.kt`, `miniapp/WebWidgetView.kt`: `isTrustedOrigin()` во ВСЕХ `@JavascriptInterface` методах; запрет не-https/недоверенных URL виджетов; защита `pushInitData`.
+  - `util/Crypto.java`: явная проверка точки P-256 в `parsePublicKey` (координаты в поле, на кривой, не infinity, параметры кривой); тест `app/src/test/java/.../CryptoPointValidationTest.java`.
+  - Не менять build.gradle/keystore/манифест.
+  - Отчёт: `reports/W1.md`.
+- **W2 / T2 — Группы и поиск** (`general`)
+  - `ui/GroupMembersActivity.java`, `res/layout/activity_group_members.xml`, `ui/NewGroupActivity.java`, `res/layout/activity_new_group.xml`, `ui/NewChatActivity.java`, `ui/GlobalSearchActivity.java`, `res/values/strings.xml`.
+  - Добавить ручное приглашение участника по @username/полному адресу в `GroupMembersActivity` (Telegram-паттерн: ввод в поиске → строка «Добавить @…»/IME → выбранный участник; работает без друзей).
+  - Убрать авто-подстановку username из названия группы в `NewGroupActivity`; обеспечить доступность кнопки «Создать» при клавиатуре (`adjustResize`) и корректный back/close.
+  - Убрать показ `@localhost` в глобальном поиске (боты/пользователи), корректный contentDescription кнопки очистки; не ломать open-chat по адресу.
+  - Отчёт: `reports/W2.md`.
+- **W3 / T3 — Нижний остров и экраны настроек/каталога/чатов** (`general`)
+  - `ui/BottomIsland.java`, `ui/ChatsActivity.java`, `ui/SettingsActivity.java`, `ui/ProfileSettingsActivity.java`, `ui/BotsActivity.java`, `res/layout/activity_settings.xml`, `res/layout/activity_profile_settings.xml`, `res/layout/activity_bots.xml`, `res/layout/activity_chats.xml`, при необходимости `res/layout/island.xml`.
+  - Динамические нижние отступы контента под остров + системную навигацию (не хардкод 112dp): последние строки настроек/профиля/ботов и список чатов не перекрываются.
+  - Убрать `textAllCaps` у русских заголовков, заменить текстовые `›` на `ic_chevron` в затронутых экранах; не ломать существующую вёрстку.
+  - Отчёт: `reports/W3.md`.
+- **W4 / T4 — QA/эталоны (read-only)** (`explore`)
+  - Без правок production-файлов.
+  - Исследовать эталонные паттерны Telegram/Discord (открытые источники/доки/собственные знания + `agent-reach` при наличии) применительно к Hydra: чаты, группы, каналы, пространства, мини-аппы, боты, звонки; выделить 10–15 конкретных разрывов с приоритетами.
+  - Baseline-прогон установленного APK `com.haligali.messenger.hydrabeta` на `emulator-5554`: UI-дампы/скриншоты/логи, проверка доступных экранов (вход/регистрация — можно создать тестовый аккаунт, если открыто; иначе зафиксировать ограничение). Проверить, какие баги из QA ещё воспроизводимы.
+  - Отчёт: `reports/W4.md`.
 
 ## Статусы
-| ID | Тема | Статус |
-|----|------|--------|
-| T1 | W1 клиентская часть | done |
-| T2 | W2 сервер + ejabberd | done |
-| T3 | W3 модерация/статусы/тесты | done |
-| T4 | W4 эталоны (Telegram/ejabberd) | done |
-| Синтез | план `docs/botfather-publish-moderation-plan.md` | done |
-| Cross-review | R1..R4 (A→B→C→D→A) | done (все OK) |
+| ID | Тема | Воркер | Статус |
+|----|------|--------|--------|
+| T1 | Security hardening | W1 | in_progress |
+| T2 | Группы и поиск | W2 | in_progress |
+| T3 | Остров/инсеты/настройки | W3 | in_progress |
+| T4 | QA/эталоны baseline | W4 | in_progress |
+| R1–R4 | Cross-review | A→B→C→D→A | pending |
+| Final | Сборка CI, APK, smoke, отчёт | boss | pending |
